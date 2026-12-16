@@ -1,5 +1,5 @@
 import { CustodyStore, type DocKey } from '@inkeep/openknowledge-daemon';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 
 const OUTSIDE_EDIT = 'external-edit';
 const DESTINATION_CONFLICTS: ReadonlySet<string> = new Set([OUTSIDE_EDIT, 'external-deletion']);
@@ -12,7 +12,7 @@ interface LatestObligation {
 }
 
 export function latestObligation(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   docId: string,
 ): LatestObligation | undefined {
@@ -31,7 +31,7 @@ function isDestinationConflict(reason: string): boolean {
 }
 
 function conflictPaths(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   key: DocKey,
   admits: (reason: string) => boolean,
@@ -50,7 +50,7 @@ function conflictPaths(
 }
 
 export function destinationConflictPaths(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   key: DocKey,
 ): string[] | undefined {
@@ -58,7 +58,7 @@ export function destinationConflictPaths(
 }
 
 export function destinationHoldPath(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   key: DocKey,
 ): string | undefined {
@@ -70,7 +70,7 @@ export function destinationHoldPath(
 }
 
 export function heldOnlyByFileAt(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   key: DocKey,
   relPath: string,
@@ -88,7 +88,7 @@ export function heldOnlyByFileAt(
 }
 
 export function outsideEditAwaitsIntake(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   key: DocKey,
   relPath: string,
 ): boolean {

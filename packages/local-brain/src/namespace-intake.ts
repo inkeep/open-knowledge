@@ -12,8 +12,8 @@ import {
   type WriterActor,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContent } from '@inkeep/openknowledge-server/text-only-write';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
@@ -58,7 +58,7 @@ function renamedBirth(file: ImportedFile, original: DocMapping): string | null {
 }
 
 function activeNamespaceBinding(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
 ): LocalNamespaceBinding | undefined {
   const binding = tx.query<{ generation: string; binding_epoch: number; brain_id: string }>(
@@ -74,7 +74,7 @@ function activeNamespaceBinding(
   };
 }
 
-function assertBinding(tx: ProjectTransaction, binding: LocalNamespaceBinding): void {
+function assertBinding(tx: BrainTransaction, binding: LocalNamespaceBinding): void {
   if (
     !tx.query(
       `SELECT 1 FROM local_projection_bindings WHERE binding_id = ? AND generation = ?
@@ -87,7 +87,7 @@ function assertBinding(tx: ProjectTransaction, binding: LocalNamespaceBinding): 
 }
 
 function liveLogHead(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   docId: DocId,
 ): { readonly epoch: string; readonly seq: number } | undefined {
   const doc = tx.query<{ current_epoch: string }>(
@@ -118,7 +118,7 @@ function request(binding: LocalNamespaceBinding): ExecCatalogRequest {
 }
 
 function retargetLatestProjection(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   docId: string,
   relPath: string,
@@ -146,7 +146,7 @@ const CHAIN_FROM_FOLDER = `SELECT f.folder_id, f.parent_folder_id FROM folders f
       JOIN paths ON paths.folder_id = f.folder_id WHERE paths.path = ?`;
 
 function recordFoldersFoundOnDisk(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   binding: LocalNamespaceBinding,
   root: string,
   start: FolderChainStart,
@@ -187,7 +187,7 @@ function recordFoldersFoundOnDisk(
 }
 
 export function recordFoldersHolding(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   workspaceId: string,
   root: string,
@@ -212,7 +212,7 @@ export type LocalFolderCreate =
     };
 
 export async function createLocalFolder(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   root: string,
   path: string,
@@ -236,7 +236,7 @@ export async function createLocalFolder(
 export type LocalFileCreateClaim = 'path-changed' | 'deleted-page-file' | 'moved-page-file';
 
 function claimedSince(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   binding: LocalNamespaceBinding,
   file: ImportedFile,
   obligationsSeen: number,
@@ -272,7 +272,7 @@ function claimedSince(
 }
 
 export async function createLocalFile(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   root: string,
   file: ImportedFile,
@@ -348,7 +348,7 @@ export async function createLocalFile(
 }
 
 export async function adoptRecreatedFolder(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   binding: LocalNamespaceBinding,
   folder: FolderIdentity & { readonly folder_id: string; readonly rel_path: string },
   current: FolderIdentity,
@@ -384,7 +384,7 @@ const LIVE_SUBTREE = `subtree(folder_id) AS (
 )`;
 
 function releaseDiskCustodyUnder(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   binding: LocalNamespaceBinding,
   folderId: string,
 ): void {
@@ -413,7 +413,7 @@ function releaseDiskCustodyUnder(
   );
 }
 
-function liveFolderPath(tx: ProjectTransaction, folderId: string): string | undefined {
+function liveFolderPath(tx: BrainTransaction, folderId: string): string | undefined {
   return tx.query<{ path: string }>(
     `WITH RECURSIVE ancestry(folder_id, parent_folder_id, path) AS (
       SELECT folder_id, parent_folder_id, name FROM folders WHERE folder_id = ? AND deleted_at IS NULL
@@ -426,7 +426,7 @@ function liveFolderPath(tx: ProjectTransaction, folderId: string): string | unde
 }
 
 function folderStillRemovable(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   folder: { readonly folder_id: string; readonly path: string },
 ): boolean {
   if (liveFolderPath(tx, folder.folder_id) !== folder.path) return false;
@@ -440,7 +440,7 @@ function folderStillRemovable(
 }
 
 async function dropRemovedLocalAssetsUnder(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   folder: { readonly folder_id: string; readonly path: string },
 ): Promise<boolean> {
@@ -476,7 +476,7 @@ async function dropRemovedLocalAssetsUnder(
 }
 
 export async function deleteEmptyLocalFolder(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   folder: { readonly folder_id: string; readonly path: string },
   joined: NonNullable<ExecCatalogRequest['joinedRemovals']>,
@@ -514,7 +514,7 @@ export interface LocalFolderRename {
 }
 
 export async function renameLocalFolder(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   move: FolderMove,
 ): Promise<LocalFolderRename | undefined> {
@@ -579,7 +579,7 @@ export type RenamedFileContent =
   | { readonly intake: 'held' };
 
 function renamedContentDecision(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   content: RenamedFileContent,
   proposal: Parameters<typeof reconcileLocalFile>[1],
 ): LocalFileRename['decision'] {
@@ -589,7 +589,7 @@ function renamedContentDecision(
 }
 
 async function keepLocalDocument(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   binding: LocalNamespaceBinding,
   docId: string,
 ): Promise<'kept'> {
@@ -600,7 +600,7 @@ async function keepLocalDocument(
   return 'kept';
 }
 
-function supersedeOlderObligations(tx: ProjectTransaction, bindingId: string, docId: string): void {
+function supersedeOlderObligations(tx: BrainTransaction, bindingId: string, docId: string): void {
   tx.query(
     `UPDATE local_projection_obligations SET superseded_by =
   (SELECT MAX(operation_id) FROM local_projection_obligations WHERE binding_id = ? AND doc_id = ?)
@@ -611,7 +611,7 @@ function supersedeOlderObligations(tx: ProjectTransaction, bindingId: string, do
 }
 
 function commitLocalRemoval(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   plan: { sql(tx: never): void },
   binding: LocalNamespaceBinding,
   mapping: { readonly doc_id: string; readonly rel_path: string },
@@ -643,7 +643,7 @@ function commitLocalRemoval(
 }
 
 export async function deleteLocalFile(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   mapping: { readonly doc_id: string; readonly rel_path: string },
   removal: {
@@ -694,7 +694,7 @@ export async function deleteLocalFile(
 }
 
 export function retireLocalFile(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   mapping: { readonly doc_id: string; readonly rel_path: string },
 ): Promise<LocalFileDeletion> {
@@ -705,7 +705,7 @@ export function retireLocalFile(
 }
 
 export async function releaseLocalTextDocument(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   mapping: { readonly doc_id: string; readonly rel_path: string },
 ): Promise<DocLifetime | false> {
@@ -734,7 +734,7 @@ export async function releaseLocalTextDocument(
 }
 
 function adoptLocalRename(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   binding: LocalNamespaceBinding,
   mapping: { readonly doc_id: string; readonly rel_path: string },
   file: ImportedFile,
@@ -772,7 +772,7 @@ function adoptLocalRename(
 }
 
 export function adoptUnwrittenPage(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   binding: LocalNamespaceBinding,
   docId: DocId,
   file: ImportedFile,
@@ -844,7 +844,7 @@ export function adoptUnwrittenPage(
 }
 
 export async function renameLocalFile(
-  storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
   root: string,
   mapping: { readonly doc_id: string; readonly rel_path: string },

@@ -246,7 +246,7 @@ export function ShellUnavailablePage({
 }
 
 export interface ShellReadFailure {
-  readonly read: 'account' | 'workspaces' | 'projects';
+  readonly read: 'account' | 'workspaces' | 'brains';
   readonly error: unknown;
 }
 

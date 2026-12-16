@@ -7,12 +7,9 @@ import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger, stageFileContentInto } from '@inkeep/openknowledge-server';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
-import { createBrainStorageProviders as createProjectStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { createBrainStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
@@ -61,7 +58,7 @@ async function syncWithSettleDocument(
   } = {},
 ): Promise<DeadlineFixture> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-agent-write-deadline-')));
-  const resources: { db?: NodeProjectDb; sync?: LocalFileSync } = {};
+  const resources: { db?: NodeBrainDb; sync?: LocalFileSync } = {};
   onTestFinished(async () => {
     vi.useRealTimers();
     try {
@@ -80,7 +77,7 @@ async function syncWithSettleDocument(
   await mkdir(state);
   const db = openNodeSqliteDb(join(root, 'project.sqlite'));
   resources.db = db;
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const bindingId = randomUUID();
   await writeFile(join(folder, 'note.md'), NOTE, { flag: 'wx', flush: true });
@@ -102,7 +99,7 @@ async function syncWithSettleDocument(
   });
   await importer.stage();
   await importer.activate(async () => {});
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,

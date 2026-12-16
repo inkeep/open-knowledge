@@ -6,7 +6,7 @@ import {
 } from '@inkeep/openknowledge-server';
 import type { DocId, WriterActor } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContentInto } from '@inkeep/openknowledge-server/text-only-write';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
@@ -49,7 +49,7 @@ export interface LocalFileRead {
 }
 
 export function localFileProposal(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   binding: LocalFileBinding,
   docId: DocId,
   epoch: string,
@@ -131,7 +131,7 @@ function observedMapping(mapping: DocMapping, proposal: LocalFileProposal): DocM
 }
 
 export function reconcileLocalFile(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   proposal: LocalFileProposal,
   embeds: LocalEmbeds | undefined,
   rendersAsBaseline?: BaselinePredicate,

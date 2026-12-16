@@ -9,14 +9,11 @@ import { getLogger, stageFileContent } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
-  createBrainStorageProviders as createProjectStorageProviders,
-  type BrainStorageBundle as ProjectStorageBundle,
+  type BrainStorageBundle,
+  createBrainStorageProviders,
 } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import {
   highestLogSeqs,
   pruneLogThroughHead,
@@ -40,7 +37,7 @@ import { LocalProjector } from './projector.ts';
 
 let folder: string;
 let state: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let importer: LocalBrainImport;
 let proposal: LocalFileProposal;
 let brainId: string;
@@ -52,7 +49,7 @@ beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'ok-local-intake-'));
   state = await mkdtemp(join(tmpdir(), 'ok-local-intake-state-'));
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   brainId = randomUUID();
   const bindingId = randomUUID();
   const generation = randomUUID();
@@ -125,9 +122,9 @@ async function ingest(content: string) {
 }
 
 async function withFileSync(
-  body: (sync: LocalFileSync, storage: ProjectStorageBundle) => Promise<void>,
+  body: (sync: LocalFileSync, storage: BrainStorageBundle) => Promise<void>,
 ): Promise<void> {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -153,7 +150,7 @@ async function withFileSync(
 }
 
 async function syncAfterPruning(
-  body: (sync: LocalFileSync, storage: ProjectStorageBundle) => Promise<void>,
+  body: (sync: LocalFileSync, storage: BrainStorageBundle) => Promise<void>,
 ): Promise<void> {
   await pruneLogThroughHead(
     db,
@@ -187,7 +184,7 @@ async function recordedFileBirth(docId: string): Promise<string | null | undefin
 }
 
 test('a fenced sync pass ingests offline edits before publishing and updates shared stored heads', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -245,7 +242,7 @@ test('local import, file intake, file sync and namespace intake each keep the st
   expect((await ingest(`${base}Edited on disk.\n`)).kind).toBe('accepted');
   expect(await storedLogHeads(db)).toEqual([{ ...note, head: 2 }]);
 
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -471,7 +468,7 @@ test('an offline deletion after the log rows are pruned is checked against the s
 });
 
 test('an offline deletion of a file with an unpublished edit recreates the file with the edit', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -528,7 +525,7 @@ test('an offline deletion of a file with an unpublished edit recreates the file 
 });
 
 test('a deletion conflict recorded before keep-both sync is cleared and its file recreated', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -576,7 +573,7 @@ test('a deletion conflict recorded before keep-both sync is cleared and its file
 });
 
 test('offline creation and deletion commit through the shared catalog and settle on disk', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -634,7 +631,7 @@ test('offline creation and deletion commit through the shared catalog and settle
 });
 
 test('offline rename retains document identity and publishes pending canonical bytes at its new path', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -672,7 +669,7 @@ test('offline rename retains document identity and publishes pending canonical b
 });
 
 test('an offline rename with edited bytes preserves its original document identity', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -711,7 +708,7 @@ test('an offline rename with edited bytes preserves its original document identi
 });
 
 test('excluding a tracked file does not turn absence from inventory into deletion', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -748,7 +745,7 @@ test('excluding a tracked file does not turn absence from inventory into deletio
 });
 
 test('the watcher ingests writes and the file-operation queue reconciles before resuming publication', async () => {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -993,7 +990,7 @@ async function withTargetedRefresh(
   body: (sync: LocalFileSync, published: () => Promise<void>) => Promise<void>,
   isExcluded: (path: string) => boolean = () => false,
 ): Promise<void> {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,

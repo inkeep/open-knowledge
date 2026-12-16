@@ -35,14 +35,11 @@ import { stageFileContent } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
-  createBrainStorageProviders as createProjectStorageProviders,
-  type BrainStorageBundle as ProjectStorageBundle,
+  type BrainStorageBundle,
+  createBrainStorageProviders,
 } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -80,11 +77,11 @@ async function fixture(
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-projector-recovery-')));
   const resources: {
-    db?: NodeProjectDb;
+    db?: NodeBrainDb;
     importer?: LocalBrainImport;
     sync?: LocalFileSync;
-    storage?: ProjectStorageBundle;
-    lease?: Awaited<ReturnType<ProjectStorageBundle['lease']['acquire']>>;
+    storage?: BrainStorageBundle;
+    lease?: Awaited<ReturnType<BrainStorageBundle['lease']['acquire']>>;
   } = {};
   onTestFinished(async () => {
     await resources.sync?.close();
@@ -120,7 +117,7 @@ async function fixture(
     throw new Error('Fixture writes refuse symlinks');
   const db = openNodeSqliteDb(databasePath);
   resources.db = db;
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const bindingId = randomUUID();
   const generation = randomUUID();
@@ -138,7 +135,7 @@ async function fixture(
   resources.importer = importer;
   await importer.stage();
   await importer.activate(async () => {});
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,

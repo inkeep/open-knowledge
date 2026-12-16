@@ -108,7 +108,7 @@ describe("what a workspace's brain list says about when it was last opened", () 
     opened: BrainsOpened;
   }>([
     {
-      name: 'a list with no project ever opened',
+      name: 'a list with no brain ever opened',
       read: { kind: 'listed', brains: [FRESH] },
       opened: { kind: 'never' },
     },
@@ -118,7 +118,7 @@ describe("what a workspace's brain list says about when it was last opened", () 
       opened: { kind: 'never' },
     },
     {
-      name: 'a list with opened projects, newest anywhere in it',
+      name: 'a list with opened brains, newest anywhere in it',
       read: { kind: 'listed', brains: [GUIDES, FRESH, ARCHIVE, HANDBOOK] },
       opened: { kind: 'opened', at: openedAt(500) },
     },
@@ -296,7 +296,7 @@ describe('which workspace the doorway lands in', () => {
 describe('where a person lands inside a workspace', () => {
   test.each<{ name: string; read: LandingBrainsRead; landing: string | null }>([
     {
-      name: "this tab's project beats this browser's",
+      name: "this tab's brain beats this browser's",
       read: listedBrains([HANDBOOK, GUIDES], {
         tab: GUIDES.brainId,
         browser: HANDBOOK.brainId,
@@ -304,22 +304,22 @@ describe('where a person lands inside a workspace', () => {
       landing: 'guides',
     },
     {
-      name: "this browser's project, when this tab's is gone",
+      name: "this browser's brain, when this tab's is gone",
       read: listedBrains([HANDBOOK, GUIDES], { tab: 'gone-id', browser: GUIDES.brainId }),
       landing: 'guides',
     },
     {
-      name: 'the most recently opened ready project, when the remembered one is not ready',
+      name: 'the most recently opened ready brain, when the remembered one is not ready',
       read: listedBrains([DRAFTS, HANDBOOK, GUIDES], { tab: DRAFTS.brainId, browser: null }),
       landing: 'handbook',
     },
     {
-      name: 'the most recently opened project, with nothing remembered',
+      name: 'the most recently opened brain, with nothing remembered',
       read: listedBrains([HANDBOOK, GUIDES, FRESH]),
       landing: 'handbook',
     },
     {
-      name: 'its Home, when no ready project was ever opened',
+      name: 'its Home, when no ready brain was ever opened',
       read: listedBrains([FRESH, DRAFTS, ARCHIVE]),
       landing: null,
     },
@@ -330,7 +330,7 @@ describe('where a person lands inside a workspace', () => {
     },
   ])('$name', ({ read, landing }) => {
     const derived = deriveWorkspaceLanding(read);
-    expect(derived.kind === 'project' ? derived.brain.alias : null).toBe(landing);
+    expect(derived.kind === 'brain' ? derived.brain.alias : null).toBe(landing);
   });
 });
 
@@ -402,27 +402,27 @@ describe('the step the doorway takes next', () => {
       step: { kind: 'this-computer' },
     },
     {
-      name: 'an unverified landing fails on the projects',
+      name: 'an unverified landing fails on the brains',
       facts: listing([DOCS, SALES], {
         landingWorkspace: { kind: 'unverified', workspace: SALES, cause: CAUSE },
       }),
-      step: { kind: 'read-failed', read: 'projects', cause: CAUSE },
+      step: { kind: 'read-failed', read: 'brains', cause: CAUSE },
     },
     {
-      name: "with a workspace chosen, it reads that workspace's projects",
+      name: "with a workspace chosen, it reads that workspace's brains",
       facts: listing([DOCS, SALES], { landingWorkspace: { kind: 'chosen', workspace: SALES } }),
-      step: { kind: 'read-landing-projects', accountId: 'user_1', workspace: SALES },
+      step: { kind: 'read-landing-brains', accountId: 'user_1', workspace: SALES },
     },
     {
-      name: 'it opens the project the person lands on',
+      name: 'it opens the brain the person lands on',
       facts: listing([DOCS, SALES], {
         landingWorkspace: { kind: 'chosen', workspace: SALES },
         landingBrains: listedBrains([HANDBOOK]),
       }),
-      step: { kind: 'project', workspace: 'sales', brain: 'handbook' },
+      step: { kind: 'brain', workspace: 'sales', brain: 'handbook' },
     },
     {
-      name: "with no project to open, it lands on the workspace's Home",
+      name: "with no brain to open, it lands on the workspace's Home",
       facts: listing([DOCS, SALES], {
         landingWorkspace: { kind: 'chosen', workspace: SALES },
         landingBrains: listedBrains([FRESH]),
@@ -430,7 +430,7 @@ describe('the step the doorway takes next', () => {
       step: { kind: 'home', workspace: 'sales' },
     },
     {
-      name: "with the chosen workspace's projects unreadable, it lands on its Home",
+      name: "with the chosen workspace's brains unreadable, it lands on its Home",
       facts: listing([DOCS], {
         landingWorkspace: { kind: 'chosen', workspace: DOCS },
         landingBrains: BRAINS_FAILED,
@@ -448,22 +448,22 @@ describe('the step the doorway takes next', () => {
       step: { kind: 'not-listed', accountId: 'user_1' },
     },
     {
-      name: 'a listed workspace has its projects read',
+      name: 'a listed workspace has its brains read',
       facts: listing([DOCS, SALES]),
-      step: { kind: 'read-landing-projects', accountId: 'user_1', workspace: SALES },
+      step: { kind: 'read-landing-brains', accountId: 'user_1', workspace: SALES },
     },
     {
-      name: 'it opens the project the person lands on',
+      name: 'it opens the brain the person lands on',
       facts: listing([DOCS, SALES], {
         landingBrains: listedBrains([HANDBOOK, GUIDES], {
           tab: null,
           browser: GUIDES.brainId,
         }),
       }),
-      step: { kind: 'project', workspace: 'sales', brain: 'guides' },
+      step: { kind: 'brain', workspace: 'sales', brain: 'guides' },
     },
     {
-      name: "with its projects unreadable, it lands on that workspace's Home",
+      name: "with its brains unreadable, it lands on that workspace's Home",
       facts: listing([DOCS, SALES], { landingBrains: BRAINS_FAILED }),
       step: { kind: 'home', workspace: 'sales' },
     },
@@ -478,7 +478,7 @@ describe('the step the doorway takes next', () => {
       step: { kind: 'not-listed', accountId: 'user_1' },
     },
     {
-      name: 'a listed workspace opens that section of its settings, reading no projects',
+      name: 'a listed workspace opens that section of its settings, reading no brains',
       facts: listing([DOCS, SALES]),
       step: { kind: 'workspace-settings', workspace: 'sales', section: 'members' },
     },
@@ -568,8 +568,8 @@ function recordingReads(answers: {
       return answer('the landing workspace', answers.landingWorkspace);
     },
     landingBrains: (accountId, landed) => {
-      calls.push(`landing projects ${accountId} ${landed.alias}`);
-      return answer('the landing projects', answers.landingBrains);
+      calls.push(`landing brains ${accountId} ${landed.alias}`);
+      return answer('the landing brains', answers.landingBrains);
     },
   };
   return { reads, calls };
@@ -586,7 +586,7 @@ describe('walking the doorway to a destination', () => {
       landingBrains: listedBrains([HANDBOOK]),
     });
     expect(await settleBareDoorway(reads)).toEqual({
-      kind: 'project',
+      kind: 'brain',
       workspace: 'sales',
       brain: 'handbook',
     });
@@ -594,7 +594,7 @@ describe('walking the doorway to a destination', () => {
       'account',
       'workspaces user_1 cached',
       'landing workspace user_1 docs,sales',
-      'landing projects user_1 sales',
+      'landing brains user_1 sales',
     ]);
   });
 
@@ -611,7 +611,7 @@ describe('walking the doorway to a destination', () => {
       landingBrains: BRAINS_FAILED,
     });
     expect(await settleDoorway(BY_ID, reads)).toEqual({ kind: 'home', workspace: 'sales' });
-    expect(calls).toEqual(['account', 'workspaces user_1 fresh', 'landing projects user_1 sales']);
+    expect(calls).toEqual(['account', 'workspaces user_1 fresh', 'landing brains user_1 sales']);
   });
 
   test("a workspace's settings by id read no brain list", async () => {

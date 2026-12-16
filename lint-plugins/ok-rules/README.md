@@ -1094,7 +1094,7 @@ The rule does NOT catch:
 - a path assembled from pieces (`'/v1/' + 'me'`, `[...].join('/')`), or a full URL written as one literal;
 - a call that sends a contract path but the wrong method or body, which only the typed client prevents.
 
-Exemptions: `// oxlint-disable-next-line ok/no-hand-written-api-path -- <why this call does not go through the contract yet>` above the literal, held by the same census and table as `no-hand-kept-operation-list`. Each site that existed when the rule landed carries one: `/internal/v1/` routes filled in by hand that `internalProjectPath`, which fills only the project routes, does not cover, an internal readiness path the contract does not declare, and `/v1` paths in startup prefetch, the upload client, the background host, the worker, the local host and a few router predicates.
+Exemptions: `// oxlint-disable-next-line ok/no-hand-written-api-path -- <why this call does not go through the contract yet>` above the literal, held by the same census and table as `no-hand-kept-operation-list`. Each site that existed when the rule landed carries one: `/internal/v1/` routes filled in by hand that `internalBrainPath`, which fills only the brain routes, does not cover, an internal readiness path the contract does not declare, and `/v1` paths in startup prefetch, the upload client, the background host, the worker, the local host and a few router predicates.
 
 **Scope** (`RULE_SCOPES['no-hand-written-api-path']` in [`scope.mjs`](scope.mjs)). The same as `no-hand-kept-operation-list`.
 

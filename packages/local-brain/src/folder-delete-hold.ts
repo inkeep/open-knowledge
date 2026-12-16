@@ -3,13 +3,13 @@ import {
   ContentTrashStillMovingError,
   ContentTrashUnsettledError,
 } from '@inkeep/openknowledge-server';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import type { LocalAssetLane } from './asset-lane.ts';
 import type { LocalFileSync } from './file-sync.ts';
 import { movingItemsUnder, recordedContentUnder } from './folder-projector.ts';
 
 export interface FolderDeleteHoldOptions {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly projectId: string;
   readonly bindingId: string;
   readonly files: Pick<LocalFileSync, 'unsettledReason'>;

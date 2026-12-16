@@ -5,13 +5,10 @@ import { dirname, join } from 'node:path';
 import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   NO_REPLACE_PUBLICATION_UNSUPPORTED,
-  UnsupportedBrainFilesystemError as UnsupportedProjectFilesystemError,
+  UnsupportedBrainFilesystemError,
 } from '@inkeep/openknowledge-daemon';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LocalBrainImport } from './import.ts';
 import { identifyRoot } from './inventory.ts';
@@ -49,7 +46,7 @@ vi.mock('@inkeep/openknowledge-native-config', async (importOriginal) => {
 
 let folder: string;
 let stateDir: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let importer: LocalBrainImport | undefined;
 let locator: BrainLocator;
 
@@ -61,7 +58,7 @@ beforeEach(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), 'ok-no-hard-links-')));
   stateDir = await mkdtemp(join(tmpdir(), 'ok-no-hard-links-state-'));
   db = openNodeSqliteDb(join(stateDir, 'project.sqlite'));
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   locator = { formatVersion: 1, projectId: randomUUID(), generation: randomUUID() };
 });
 
@@ -99,7 +96,7 @@ test('a first import on a drive that cannot add a file without replacing one ref
     (error: unknown) => error,
   );
 
-  expect(refusal).toBeInstanceOf(UnsupportedProjectFilesystemError);
+  expect(refusal).toBeInstanceOf(UnsupportedBrainFilesystemError);
   expect(refusal).toMatchObject({ code: 'unsupported-project-filesystem', path: folder });
   expect((refusal as Error).message).toContain(
     `did not open ${folder} because the drive that holds ${metadata()}`,
@@ -169,7 +166,7 @@ test('a refusal because another locator took the name is not blamed on the drive
     (error: unknown) => error,
   );
 
-  expect(refusal).not.toBeInstanceOf(UnsupportedProjectFilesystemError);
+  expect(refusal).not.toBeInstanceOf(UnsupportedBrainFilesystemError);
   expect(refusal).toMatchObject({ message: 'File exists (os error 17)' });
 });
 
@@ -183,7 +180,7 @@ test('a first import on a full drive fails with the drive error, not as an unsup
     (error: unknown) => error,
   );
 
-  expect(failure).not.toBeInstanceOf(UnsupportedProjectFilesystemError);
+  expect(failure).not.toBeInstanceOf(UnsupportedBrainFilesystemError);
   expect(failure).toMatchObject({ message: 'No space left on device (os error 28)' });
   expect((await db.query('SELECT doc_id FROM docs')).rows).toEqual([]);
 });
@@ -199,7 +196,7 @@ test('a first import with external metadata on a full content drive fails with t
     (error: unknown) => error,
   );
 
-  expect(failure).not.toBeInstanceOf(UnsupportedProjectFilesystemError);
+  expect(failure).not.toBeInstanceOf(UnsupportedBrainFilesystemError);
   expect(failure).toMatchObject({ message: 'No space left on device (os error 28)' });
   expect((await db.query('SELECT doc_id FROM docs')).rows).toEqual([]);
   expect(await readdir(folder)).toEqual(['note.md']);

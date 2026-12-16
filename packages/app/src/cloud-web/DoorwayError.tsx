@@ -13,7 +13,7 @@ export function DoorwayError({ error }: ErrorComponentProps) {
   const titles: Record<DoorwayReadFailure['read'], string> = {
     account: t`Your account couldn't be loaded.`,
     workspaces: t`Your workspaces couldn't be loaded.`,
-    projects: t`Brains couldn't be loaded.`,
+    brains: t`Brains couldn't be loaded.`,
   };
   return (
     <ShellPageError

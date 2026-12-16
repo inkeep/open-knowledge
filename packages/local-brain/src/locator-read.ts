@@ -15,7 +15,7 @@ import {
   brainLocatorFileNames,
 } from '@inkeep/openknowledge-core/constants/product';
 import type { LocatorVersionCeiling } from '@inkeep/openknowledge-core/server';
-import { isCanonicalBrainId as isCanonicalProjectId } from '@inkeep/openknowledge-sqlite-storage/brain-id';
+import { isCanonicalBrainId } from '@inkeep/openknowledge-sqlite-storage/brain-id';
 
 export type BrainConversionState = 'converting' | 'converted';
 
@@ -84,7 +84,7 @@ const GENERATION_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 export function isBrainId(value: unknown): value is string {
   return (
-    isCanonicalProjectId(value) &&
+    isCanonicalBrainId(value) &&
     (process.platform !== 'win32' || windowsSegmentHazard(value) === null)
   );
 }

@@ -6,7 +6,7 @@ import {
   storedDocNoticeSpelling,
 } from '@inkeep/openknowledge-core';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { documentPathOfFile } from './document-class.ts';
 
 export const DOCUMENT_NOTICE_ACTOR = 'local-file-sync';
@@ -81,7 +81,7 @@ export function resolveHostDocumentNotice(row: KeptVersionNoticeRow): KeptVersio
 }
 
 export function resolveKeptVersionNotice(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   brainId: string,
   row: KeptVersionNoticeRow,
 ): KeptVersionNoticeState {
@@ -98,7 +98,7 @@ export function resolveKeptVersionNotice(
 }
 
 export function settleKeptVersionNotice(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   brainId: string,
   row: KeptVersionNoticeRow,
   resolved: KeptVersionNoticeState,
@@ -116,7 +116,7 @@ export function settleKeptVersionNotice(
   }
 }
 
-function mappedFileOf(tx: ProjectTransaction, brainId: string, docId: string): string | undefined {
+function mappedFileOf(tx: BrainTransaction, brainId: string, docId: string): string | undefined {
   const binding = tx.query<{ binding_id: string; generation: string; binding_epoch: number }>(
     "SELECT binding_id, generation, binding_epoch FROM local_projection_bindings WHERE brain_id = ? AND state = 'active'",
     [brainId],
@@ -135,7 +135,7 @@ interface NoticeSlot {
 }
 
 export function recordKeptVersionNotice(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   target: KeptVersionTarget,
   event: KeptVersionEvent,
   at: string = new Date().toISOString(),
@@ -159,7 +159,7 @@ export function recordKeptVersionNotice(
 }
 
 export function recordHostDocumentNotice(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   target: HostDocumentTarget,
   event: HostDocumentEvent,
   at: string = new Date().toISOString(),
@@ -181,7 +181,7 @@ export function recordHostDocumentNotice(
 }
 
 function writeNotice(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   target: HostDocumentTarget,
   slot: NoticeSlot,
   event: HostDocumentEvent,

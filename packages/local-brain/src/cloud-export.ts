@@ -7,8 +7,8 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { brainSettingsFile, LOCATOR_VERSION_CEILING } from '@inkeep/openknowledge-core/server';
 import type {
-  BrainImportBatch as ProjectImportBatch,
-  BrainImportManifest as ProjectImportManifest,
+  BrainImportBatch,
+  BrainImportManifest,
 } from '@inkeep/openknowledge-sqlite-storage/brain-import';
 import {
   bindingWorkspaceId,
@@ -82,8 +82,8 @@ export interface CloudExportStranded {
 
 export interface CloudConversionExport {
   readonly localProjectId: string;
-  readonly manifest: ProjectImportManifest;
-  readonly batches: readonly ProjectImportBatch[];
+  readonly manifest: BrainImportManifest;
+  readonly batches: readonly BrainImportBatch[];
   readonly attachments: readonly CloudExportAttachment[];
   readonly localOnlyAttachments: readonly string[];
   readonly keptAttachments: readonly string[];
@@ -95,7 +95,7 @@ export interface CloudConversionExport {
 }
 
 function exportedLinks(
-  batches: readonly ProjectImportBatch[],
+  batches: readonly BrainImportBatch[],
   folders: readonly LiveFolder[],
 ): CloudExportLink[] {
   const folderPaths = new Map(folders.map((folder) => [folder.folderId, folder.path]));

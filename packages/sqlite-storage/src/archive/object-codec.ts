@@ -114,14 +114,14 @@ const headerSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export function projectObjectPrefix(project: string): string {
-  if (!isSafePathSegment(project)) throw new TypeError('Unsafe project segment in an archive key');
-  return `${OBJECT_KEY_PREFIX}${project}/`;
+export function brainObjectPrefix(brainId: string): string {
+  if (!isSafePathSegment(brainId)) throw new TypeError('Unsafe brain segment in an archive key');
+  return `${OBJECT_KEY_PREFIX}${brainId}/`;
 }
 
-function legacyDocObjectPrefix(projectPrefix: string, doc: string): string | undefined {
+function legacyDocObjectPrefix(brainPrefix: string, doc: string): string | undefined {
   if (!doc.isWellFormed() || doc.includes('\0')) return undefined;
-  const prefix = `${projectPrefix}docs/${doc}/`;
+  const prefix = `${brainPrefix}docs/${doc}/`;
   return new TextEncoder().encode(prefix).byteLength + ARCHIVE_DIGEST_LENGTH <=
     MAX_ARCHIVE_KEY_BYTES
     ? prefix
@@ -129,12 +129,12 @@ function legacyDocObjectPrefix(projectPrefix: string, doc: string): string | und
 }
 
 function docObjectPrefixes(lineage: Pick<ObjectLineage, 'project' | 'doc'>) {
-  const projectPrefix = projectObjectPrefix(lineage.project);
-  const legacy = legacyDocObjectPrefix(projectPrefix, lineage.doc);
+  const brainPrefix = brainObjectPrefix(lineage.project);
+  const legacy = legacyDocObjectPrefix(brainPrefix, lineage.doc);
   if (legacy !== undefined && isSafePathSegment(lineage.doc)) return { current: legacy };
 
   const documentHash = createHash('sha256').update(JSON.stringify(lineage.doc)).digest('hex');
-  const current = `${projectPrefix}docs-by-id/${documentHash}/`;
+  const current = `${brainPrefix}docs-by-id/${documentHash}/`;
   return { current, legacy };
 }
 

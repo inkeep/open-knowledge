@@ -5,12 +5,9 @@ import { join } from 'node:path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContent } from '@inkeep/openknowledge-server/text-only-write';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
-import { createBrainStorageProviders as createProjectStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { createBrainStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { expect, onTestFinished, test } from 'vitest';
@@ -41,7 +38,7 @@ const MERMAID_FIXTURE: TextOnlyFixtureOptions = {
 async function textOnlyFixture(options: TextOnlyFixtureOptions = MERMAID_FIXTURE) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-filesync-text-only-')));
   const resources: {
-    db?: NodeProjectDb;
+    db?: NodeBrainDb;
     importer?: LocalBrainImport;
     sync?: LocalFileSync;
   } = {};
@@ -62,7 +59,7 @@ async function textOnlyFixture(options: TextOnlyFixtureOptions = MERMAID_FIXTURE
   await mkdir(state);
   const db = openNodeSqliteDb(join(root, 'project.sqlite'));
   resources.db = db;
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const bindingId = randomUUID();
   const generation = randomUUID();
@@ -82,7 +79,7 @@ async function textOnlyFixture(options: TextOnlyFixtureOptions = MERMAID_FIXTURE
   resources.importer = importer;
   await importer.stage();
   await importer.activate(async () => {});
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,

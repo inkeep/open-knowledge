@@ -40,8 +40,8 @@ import {
   type WriterActor,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContentInto } from '@inkeep/openknowledge-server/text-only-write';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
-import type { NodeBrainDb as NodeProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { NodeBrainDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { EMPTY_LOG_HEAD, readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { openImportWindow } from '@inkeep/openknowledge-sqlite-storage/link-tables/mirror-wait';
@@ -96,7 +96,7 @@ export type LocalImportProgressListener = (progress: LocalImportProgress) => voi
 
 export interface LocalImportOptions {
   readonly initialName?: string;
-  readonly db: NodeProjectDb;
+  readonly db: NodeBrainDb;
   readonly folder: string;
   readonly stateDir: string;
   readonly projectId: string;
@@ -312,7 +312,7 @@ function folderIdentityUnder(root: string, relPath: string): FolderIdentity | nu
   return stat ? brainFolderIdentity(stat, root) : null;
 }
 
-function refreshProjectedFolders(tx: ProjectTransaction, bindingId: string, root: string): void {
+function refreshProjectedFolders(tx: BrainTransaction, bindingId: string, root: string): void {
   const folders = tx.query<{ folder_id: string; rel_path: string }>(
     'SELECT folder_id, rel_path FROM local_projected_folders WHERE binding_id = ?',
     [bindingId],
@@ -347,7 +347,7 @@ interface ImportObligation {
 }
 
 function latestImportObligation(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   docId: string,
 ): (ImportObligation & { readonly deleted: number; readonly pathRevision: number }) | undefined {
@@ -372,7 +372,7 @@ function latestImportObligation(
 }
 
 function mintImportObligation(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   binding: { readonly bindingId: string; readonly generation: string; readonly epoch: number },
   head: { readonly docId: string; readonly epoch: string; readonly seq: number },
 ): ImportObligation {
@@ -854,7 +854,7 @@ export class LocalBrainImport {
     }
   }
 
-  #assertPreparing(tx: ProjectTransaction): number {
+  #assertPreparing(tx: BrainTransaction): number {
     const binding = tx.query<{ binding_epoch: number }>(
       "SELECT binding_epoch FROM local_projection_bindings WHERE binding_id = ? AND state = 'preparing' AND generation = ?",
       [this.#options.bindingId, this.#options.generation],
@@ -934,7 +934,7 @@ export class LocalBrainImport {
     return true;
   }
 
-  #adoptRespelledFolders(tx: ProjectTransaction, relPath: string): void {
+  #adoptRespelledFolders(tx: BrainTransaction, relPath: string): void {
     const { bindingId, projectId: brainId } = this.#options;
     const parts = relPath.split('/');
     parts.pop();
@@ -975,7 +975,7 @@ export class LocalBrainImport {
   }
 
   #capture(
-    tx: ProjectTransaction,
+    tx: BrainTransaction,
     file: ImportedFile,
     round: string,
     precomputed?: PrecomputedParse,
@@ -1145,7 +1145,7 @@ export class LocalBrainImport {
     const checked = new Set<string>();
     const failures: ImportCheckFailure[] = [];
     let failureCount = 0;
-    const checkCapturedCopy = (tx: ProjectTransaction, row: ImportRow): void => {
+    const checkCapturedCopy = (tx: BrainTransaction, row: ImportRow): void => {
       this.#assertPreparing(tx);
       const mismatch = capturedCopyMismatch(
         tx,
@@ -1234,7 +1234,7 @@ export class LocalBrainImport {
 }
 
 function capturedCopyMismatch(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   key: ReturnType<typeof importCustodyKey>,
   row: ImportRow,
 ): ImportCheckFailure['mismatch'] | undefined {

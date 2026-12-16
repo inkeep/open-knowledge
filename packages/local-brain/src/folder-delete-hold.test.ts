@@ -3,21 +3,18 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isContentTrashPutError } from '@inkeep/openknowledge-server';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { folderDeleteHold } from './folder-delete-hold.ts';
 
 let directory: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'ok-folder-delete-hold-'));
   db = openNodeSqliteDb(join(directory, 'project.sqlite'));
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
 });
 
 afterEach(async () => {

@@ -78,8 +78,8 @@ export function notificationKeys(accountId: string) {
 function inboxLookupKeys(accountId: string) {
   const all = [accountQueryPrefix(accountId), 'inbox-lookup'] as const;
   return {
-    brainWorkspace: (brainId: string) => [...all, 'project-workspace', brainId] as const,
-    workspaceBrains: (workspaceId: string) => [...all, 'workspace-projects', workspaceId] as const,
+    brainWorkspace: (brainId: string) => [...all, 'brain-workspace', brainId] as const,
+    workspaceBrains: (workspaceId: string) => [...all, 'workspace-brains', workspaceId] as const,
   };
 }
 
@@ -204,11 +204,7 @@ export function inboxListOptions(source: NotificationsSource, filter: InboxFilte
   });
 }
 
-const BRAIN_WORKSPACE_WITHOUT_ACCOUNT = [
-  'inbox-lookup',
-  'project-workspace',
-  'no-account',
-] as const;
+const BRAIN_WORKSPACE_WITHOUT_ACCOUNT = ['inbox-lookup', 'brain-workspace', 'no-account'] as const;
 
 export function brainWorkspaceOptions(accountId: string | null, brainId: string) {
   return queryOptions({
@@ -228,7 +224,7 @@ export function brainWorkspaceOptions(accountId: string | null, brainId: string)
     refetchInterval: lookupRecoveryInterval,
     refetchOnReconnect: lookupRefetchOnReconnect,
     staleTime: Number.POSITIVE_INFINITY,
-    meta: { diagnostic: 'inbox project workspace' },
+    meta: { diagnostic: 'inbox brain workspace' },
   });
 }
 
@@ -253,7 +249,7 @@ export function workspaceBrainsOptions(accountId: string, workspaceId: string) {
     retry: lookupRetry,
     refetchInterval: lookupRecoveryInterval,
     refetchOnReconnect: lookupRefetchOnReconnect,
-    meta: { diagnostic: 'inbox workspace projects' },
+    meta: { diagnostic: 'inbox workspace brains' },
   });
 }
 

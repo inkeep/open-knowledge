@@ -19,7 +19,7 @@ import {
 } from '@inkeep/openknowledge-daemon';
 import { getLogger } from '@inkeep/openknowledge-server';
 import type { DocMutationAttribution } from '@inkeep/openknowledge-server/storage-runtime';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
 import { LIVE_FOLDER_PATHS } from './folder-projector.ts';
 import type { LocalFolderCreate } from './namespace-intake.ts';
 
@@ -46,7 +46,7 @@ interface StoredBytes {
 }
 
 export interface LocalLinkProjection {
-  readonly transact: ProjectStorageBundle['transactCanonical'];
+  readonly transact: BrainStorageBundle['transactCanonical'];
   readonly bindingId: string;
   readonly folder: string;
   readonly trash: Pick<Trash, 'recover'> | undefined;
@@ -69,7 +69,7 @@ export function projectLocalLinks(projection: LocalLinkProjection): Promise<void
 export interface LocalLinkImport {
   readonly candidates: Iterable<string>;
   readonly registry: Pick<
-    ProjectStorageBundle['docRegistry'],
+    BrainStorageBundle['docRegistry'],
     'createSymlink' | 'removeSymlink' | 'repointSymlink'
   >;
   readonly createFolder: (path: string) => Promise<LocalFolderCreate>;

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import { publishFile } from '@inkeep/openknowledge-native-config';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { UpdateAppender } from '@inkeep/openknowledge-sqlite-storage/persistence/append';
@@ -75,7 +75,7 @@ test('projection preserves an outside save made after accounting alongside the q
   };
 
   try {
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     await db.transaction((tx) => {
       tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Project']);
       tx.query(

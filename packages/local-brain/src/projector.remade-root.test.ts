@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { statKeepsBirthTimesNow } from '@inkeep/openknowledge-daemon';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { UpdateAppender } from '@inkeep/openknowledge-sqlite-storage/persistence/append';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -105,7 +105,7 @@ test('on Linux, a folder made again at the path a projector writes to, reporting
     db.close();
     rmSync(parent, { recursive: true, force: true });
   });
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brain, 'Project']);
     tx.query(

@@ -13,8 +13,8 @@ import {
   unloadResidents,
   type WriterActor,
 } from '@inkeep/openknowledge-server/storage-runtime';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { createRenameCandidateReader } from '@inkeep/openknowledge-sqlite-storage/persistence/rename-candidates';
 import type * as Y from 'yjs';
 import { movedFolderPath, pathCovers } from './folder-projector.ts';
@@ -107,8 +107,8 @@ const UNBOUNDED_RENAME_BUDGET = {
 } as const;
 
 export function movedReferenceRewriter(options: {
-  readonly db: ProjectDb;
-  readonly storage: Pick<ProjectStorageBundle, 'docRegistry' | 'collaborationPersistence'>;
+  readonly db: BrainDb;
+  readonly storage: Pick<BrainStorageBundle, 'docRegistry' | 'collaborationPersistence'>;
   readonly bindingId: string;
   readonly writer?: WriterActor;
   readonly residents: () => ReadonlyMap<string, Y.Doc>;

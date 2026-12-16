@@ -756,7 +756,7 @@ export class ProviderPool {
     this.storageNamespace = storageNamespace;
     this.accountId = options?.accountId;
     if (this.accountId !== undefined && (!this.accountId || !storageNamespace)) {
-      throw new Error('Account-bound persistence requires an account and project namespace');
+      throw new Error('Account-bound persistence requires an account and brain namespace');
     }
     this.unregisterRecoveryBrain =
       this.readOnlyDocument === undefined ? registerRecoveryBrain(this.recoveryScope()) : () => {};

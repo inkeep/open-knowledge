@@ -3,6 +3,7 @@ import { UNATTRIBUTED, type WriterAttribution } from '../db/writer-attribution.t
 import { sha256Hex } from './archive.ts';
 import {
   type ArchivedRowRecord,
+  brainObjectPrefix,
   decodeObject,
   docObjectPrefix,
   docObjectPrefixesForDeletion,
@@ -14,7 +15,6 @@ import {
   type ObjectIdentity,
   objectKey,
   parseRowsBody,
-  projectObjectPrefix,
   RowsBodyBuilder,
   type RowsObjectFormat,
   readObjectFrame,
@@ -271,8 +271,8 @@ describe('brain and document ids in an object', () => {
     );
   });
 
-  test('a prefix builder refuses an unsafe project segment', () => {
-    expect(() => projectObjectPrefix('')).toThrow(TypeError);
+  test('a prefix builder refuses an unsafe brain segment', () => {
+    expect(() => brainObjectPrefix('')).toThrow(TypeError);
   });
 
   test('a previously stored unsafe document uses a disjoint prefix and retains access to its legacy prefix', () => {
@@ -281,7 +281,7 @@ describe('brain and document ids in an object', () => {
     expect(prefix).toMatch(/\/docs-by-id\/[0-9a-f]{64}\/$/);
     expect(docObjectPrefixesForDeletion(lineage)).toEqual([
       prefix,
-      `${projectObjectPrefix(lineage.project)}docs/./`,
+      `${brainObjectPrefix(lineage.project)}docs/./`,
     ]);
   });
 

@@ -168,7 +168,7 @@ test('replay outboxes are isolated by account within the same brain', async () =
 
 test('account-bound pools require a brain namespace', () => {
   expect(() => new ProviderPool(3, 'ws://localhost:1/collab', { accountId: 'a' })).toThrow(
-    'project namespace',
+    'brain namespace',
   );
 });
 

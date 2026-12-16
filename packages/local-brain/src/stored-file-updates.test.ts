@@ -5,11 +5,8 @@ import { join } from 'node:path';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { readBinaryPayload } from '@inkeep/openknowledge-sqlite-storage/persistence/payloads';
 import { SOCKET_EDITOR_CONTEXT } from '@inkeep/openknowledge-sqlite-storage/persistence/socket-context.test-helper';
@@ -56,7 +53,7 @@ interface StoredRow {
   readonly session: string;
 }
 
-async function storedRows(db: NodeProjectDb, docId: string): Promise<StoredRow[]> {
+async function storedRows(db: NodeBrainDb, docId: string): Promise<StoredRow[]> {
   return (
     await db.query<StoredRow>(
       'SELECT seq, total_bytes, session FROM doc_updates WHERE doc_id = ? ORDER BY seq',
@@ -65,7 +62,7 @@ async function storedRows(db: NodeProjectDb, docId: string): Promise<StoredRow[]
   ).rows;
 }
 
-async function replayFromScratch(db: NodeProjectDb, docId: string, epoch: string): Promise<Y.Doc> {
+async function replayFromScratch(db: NodeBrainDb, docId: string, epoch: string): Promise<Y.Doc> {
   const doc = new Y.Doc();
   await db.transaction((tx) => {
     const rows = tx.query<{ seq: number }>(
@@ -80,11 +77,7 @@ async function replayFromScratch(db: NodeProjectDb, docId: string, epoch: string
   return doc;
 }
 
-async function custodyReplica(
-  db: NodeProjectDb,
-  workspaceId: string,
-  docId: string,
-): Promise<Y.Doc> {
+async function custodyReplica(db: NodeBrainDb, workspaceId: string, docId: string): Promise<Y.Doc> {
   const row = (
     await db.query<{ update_bytes: Uint8Array }>(
       'SELECT update_bytes FROM replica WHERE workspace_id = ? AND doc_id = ?',
@@ -138,7 +131,7 @@ function captureEdit(doc: Y.Doc, change: (text: Y.Text) => void): Uint8Array {
 
 async function importedBrain(content: string) {
   const db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const bindingId = randomUUID();
   const generation = randomUUID();
@@ -311,7 +304,7 @@ test('a file edit merged with a concurrent canonical edit stores only the merge 
 test('re-staged imports store diffs that replay across a database reload and later file intake', async () => {
   const dbPath = join(stateDir, 'project.sqlite');
   let db = openNodeSqliteDb(dbPath);
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const options = {
     folder,
     stateDir,

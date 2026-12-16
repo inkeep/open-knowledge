@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DISPLACED_VERSION_TTL_MS } from '@inkeep/openknowledge-core';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 
 interface DisplacedDocument {
   readonly workspaceId: string;
@@ -12,7 +12,7 @@ function contentHash(bytes: Uint8Array): string {
 }
 
 export function recordDisplacedVersion(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   document: DisplacedDocument,
   displaced: Uint8Array | undefined,
   written: Uint8Array,
@@ -36,7 +36,7 @@ export function recordDisplacedVersion(
 }
 
 export function isDisplacedVersion(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   document: DisplacedDocument,
   bytes: Uint8Array,
 ): boolean {
@@ -54,7 +54,7 @@ export function isDisplacedVersion(
   );
 }
 
-export function forgetDisplacedVersions(tx: ProjectTransaction, docId?: string): void {
+export function forgetDisplacedVersions(tx: BrainTransaction, docId?: string): void {
   if (docId === undefined) tx.query('DELETE FROM local_displaced_versions');
   else tx.query('DELETE FROM local_displaced_versions WHERE doc_id = ?', [docId]);
 }

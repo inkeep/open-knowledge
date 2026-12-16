@@ -15,11 +15,8 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import { type DocId, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { UpdateAppender } from '@inkeep/openknowledge-sqlite-storage/persistence/append';
 import { createSqliteDocRegistry } from '@inkeep/openknowledge-sqlite-storage/registry/registry';
@@ -55,7 +52,7 @@ const TEXTS = {
 } as const;
 
 let root: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let projector: LocalProjector;
 let folderC: string;
 const brain = randomUUID();
@@ -70,7 +67,7 @@ beforeEach(async () => {
   touched.length = 0;
   root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-projector-name-spelling-')));
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   folderC = randomUUID();
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brain, 'Project']);

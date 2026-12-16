@@ -8,7 +8,7 @@ import {
   reportReconcileCheckFailed,
   reportReconcileKeptLive,
 } from '@inkeep/openknowledge-server';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { type KeptVersionTarget, recordKeptVersionNotice } from './document-notices.ts';
 
 export type KeptVersionSite = 'watcher' | 'branch-switch' | 'agent-write';
@@ -27,7 +27,7 @@ export const NOTHING_KEPT: KeptVersions = {
 };
 
 export function noticeKeptVersions(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   document: KeptVersionTarget,
   outcome: Exclude<KeepBothOutcome, { kind: 'noop' }> | { readonly kind: 'older-copy' },
   site: KeptVersionSite,

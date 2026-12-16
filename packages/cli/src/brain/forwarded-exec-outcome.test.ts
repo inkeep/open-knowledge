@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startNodeBrain as startNodeProject } from '@inkeep/openknowledge-node-sqlite-host';
+import { startNodeBrain } from '@inkeep/openknowledge-node-sqlite-host';
 import { directoryResolver, getLogger } from '@inkeep/openknowledge-server';
 import {
   type FederatedBrains,
@@ -42,7 +42,7 @@ async function fixture(signal: AbortSignal) {
   let fault: Fault | undefined;
   let downstream: unknown;
   let transport: number | 'rejected' | undefined;
-  const starting = startNodeProject({
+  const starting = startNodeBrain({
     brainId: brain.id,
     brain,
     databasePath: join(directory, 'brain.sqlite'),

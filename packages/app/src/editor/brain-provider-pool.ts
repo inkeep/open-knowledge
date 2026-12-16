@@ -32,7 +32,7 @@ export function createBrainProviderPool(session: CollaborationSession): Provider
   const pendingBrainId = desktop ? shownCloudBrainId : getBrowserBrainId();
   const cloudWindow = pendingBrainId !== null;
   if (desktop && cloudWindow && principal === null) {
-    throw new Error('Cloud collaboration requires an authenticated project account');
+    throw new Error('Cloud collaboration requires an authenticated brain account');
   }
   const pool = new ProviderPool(MAX_POOL, {
     session,
