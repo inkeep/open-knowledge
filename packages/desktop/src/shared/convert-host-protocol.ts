@@ -63,6 +63,12 @@ export interface ConvertExportSummary {
   readonly seedDocuments: number;
   readonly settings: ConvertBrainSettings;
   readonly waiting: CloudConvertWaiting;
+  readonly storageBytes: ConvertStorageBytes;
+}
+
+export interface ConvertStorageBytes {
+  readonly documentStorage: number;
+  readonly assetStorage: number;
 }
 
 interface ConvertConversionRecord {

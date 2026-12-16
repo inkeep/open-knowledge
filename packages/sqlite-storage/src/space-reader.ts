@@ -9,9 +9,14 @@ import {
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb, BrainTransaction } from './db/contract.ts';
 import { EFFECTIVE_KEY } from './doclog/erase-assets.ts';
+import { docFileSuffix } from './registry/catalog/names.ts';
 
 export function textDocumentCounts(path: string): boolean {
   return !isSystemDoc(path) && parseBrainSkillBundleDoc(path)?.kind !== 'skill';
+}
+
+export function documentStorageCounts(path: string): boolean {
+  return docFileSuffix(path) !== '' || textDocumentCounts(path);
 }
 
 export const LIVE_FOLDER_PATHS = `folder_paths(folder_id, path) AS (

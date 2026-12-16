@@ -2125,6 +2125,7 @@ export type CloudConvertProblem =
   | 'create-unconfirmed'
   | 'workspace-read-only'
   | 'plan-limit'
+  | 'brain-attachment-limit'
   | 'workspace-unavailable'
   | 'permission-denied'
   | 'sign-in-required'

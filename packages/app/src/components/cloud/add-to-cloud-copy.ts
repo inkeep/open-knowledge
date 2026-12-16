@@ -51,6 +51,17 @@ export function planLimitRemedy(billing: CloudConvertPlanLimitBilling): string {
   }
 }
 
+export function storageLimitRemedy(billing: CloudConvertPlanLimitBilling): string {
+  switch (billing.access) {
+    case 'manage':
+      return t`To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings.`;
+    case 'none':
+      return t`To make room, delete content in this workspace or ask a workspace owner to upgrade the plan.`;
+    case 'unknown':
+      return t`To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings.`;
+  }
+}
+
 export function tooLargeFileLabel(): string {
   const intakeLimit = formatLocalizedFileSize(CLOUD_INTAKE_MAX_ASSET_BYTES);
   return t`Files larger than ${intakeLimit}`;
@@ -113,6 +124,7 @@ export const PROBLEM_COPY: Record<CloudConvertProblem, MessageDescriptor> = {
   'create-conflict': msg`Another brain took this URL first. Try again to get a new one.`,
   'workspace-read-only': REASON_COPY.workspace_read_only(),
   'plan-limit': msg`This workspace has reached a limit of its plan.`,
+  'brain-attachment-limit': msg`This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again.`,
   'workspace-unavailable': msg`This workspace is no longer available.`,
   'permission-denied': msg`You can no longer create brains in this workspace. Ask a workspace admin for access, or choose a different workspace.`,
   'brain-action-permission': msg`You do not have permission to import into this brain. Ask a brain Owner or Editor for edit access.`,

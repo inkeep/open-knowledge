@@ -9072,6 +9072,12 @@ msgstr "Для переноса мозга в облако нужно прило
 msgid "Moving this brain to the cloud"
 msgstr "Перенос этого мозга в облако"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "Перенос вложений этого мозга приведёт к превышению лимита хранилища ресурсов рабочего пространства ({limit})."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "Перенос страниц этого мозга приведёт к превышению лимита хранилища документов рабочего пространства ({limit})."
+
 msgid "Moving to .agents"
 msgstr "Перемещение в .agents"
 
@@ -15341,6 +15347,9 @@ msgstr "Этот мозг возьмёт файлы из <0/>. Правки, с�
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "Этот мозг возьмёт файлы из папки в их текущем виде. Правки, сделанные здесь после приостановки синхронизации, объединяются; при конфликте сохраняются обе версии. Файлы, которые есть только в папке, добавляются. Страницы, которых нет в папке, удаляются из этого мозга, если только вы не редактировали их, пока синхронизация была приостановлена."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "Вложений в этом мозге больше, чем может вместить один облачный мозг. Удалите часть вложений и повторите попытку."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "На этом компьютере нет базы данных этого мозга"
 
@@ -16328,6 +16337,15 @@ msgstr "Чтобы продолжить сохранение, начните н�
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "Чтобы оставить исходную папку, выберите «Найти папку» и укажите её или укажите пустую папку, чтобы скачать в неё этот мозг. Чтобы вместо этого синхронизировать папку, которая находится там сейчас, выберите «Использовать эту папку»; вы подтвердите действие, прежде чем что-либо изменится."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "Чтобы освободить место, удалите часть содержимого в этом рабочем пространстве или попросите владельца рабочего пространства повысить тариф."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "Чтобы освободить место, удалите часть содержимого в этом рабочем пространстве или повысьте тариф в разделе настроек «Оплата» рабочего пространства."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "Чтобы освободить место, удалите часть содержимого в этом рабочем пространстве, либо владелец рабочего пространства может повысить тариф в разделе настроек «Оплата»."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "Чтобы открыть её как локальный мозг, перезапустите OpenKnowledge и выберите «Файл» > «Открыть папку»."

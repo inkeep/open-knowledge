@@ -73,6 +73,16 @@ function nativeOnly(context: ConvertHostContext): { nativeBindingRoot?: string }
     : { nativeBindingRoot: context.nativeBindingRoot };
 }
 
+function resolvedNativeBinding(context: ConvertHostContext): { nativeBinding?: string } {
+  return context.nativeBindingRoot === undefined
+    ? {}
+    : {
+        nativeBinding: context.modules.binding.resolveCurrentNativeBinding(
+          context.nativeBindingRoot,
+        ),
+      };
+}
+
 function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 }
@@ -230,12 +240,27 @@ async function exportFromSource(
   };
 }
 
+function distinctContentBytes(attachments: ConvertExportSummary['attachments']): number {
+  const sizes = new Map(attachments.map((attachment) => [attachment.sha256, attachment.size]));
+  let total = 0;
+  for (const size of sizes.values()) total += size;
+  return total;
+}
+
 async function exportBrain(
   context: ConvertHostContext,
   request: Extract<ConvertHostRequest, { kind: 'export' }>,
 ): Promise<ConvertExportSummary> {
   const exported = await exportFromSource(context, request);
-  const { records } = context.modules;
+  const { records, receipt } = context.modules;
+  const storageBytes = {
+    documentStorage: await receipt.measureImportedDocumentBytes(
+      exported.manifest,
+      exported.batches,
+      resolvedNativeBinding(context),
+    ),
+    assetStorage: distinctContentBytes(exported.attachments),
+  };
   await mkdir(request.outDir, { recursive: true });
   const manifestFile = join(request.outDir, 'manifest.json');
   await writeFile(
@@ -275,6 +300,7 @@ async function exportBrain(
     seedDocuments: folder?.seeds.length ?? 0,
     settings: exported.settings,
     waiting: exported.waiting,
+    storageBytes,
   };
 }
 
@@ -282,7 +308,7 @@ async function expectedReceipt(
   context: ConvertHostContext,
   request: Extract<ConvertHostRequest, { kind: 'expected-receipt' }>,
 ): Promise<ConvertReceipt> {
-  const { records, receipt, binding: nativeBinding } = context.modules;
+  const { records, receipt } = context.modules;
   const manifest = records.ImportManifestCodec.parse(
     JSON.parse(await readFile(request.manifestFile, 'utf8')),
   );
@@ -292,9 +318,7 @@ async function expectedReceipt(
   }
   return receipt.computeExpectedImportReceipt(manifest, batches(), {
     ownerSubject: request.ownerSubject,
-    ...(context.nativeBindingRoot === undefined
-      ? {}
-      : { nativeBinding: nativeBinding.resolveCurrentNativeBinding(context.nativeBindingRoot) }),
+    ...resolvedNativeBinding(context),
   });
 }
 

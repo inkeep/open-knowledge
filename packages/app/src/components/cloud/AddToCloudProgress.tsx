@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Circle, CircleCheck, CircleX, CloudCheck } from '
 import { Progress } from '@/components/ui/base-progress';
 import { Spinner } from '@/components/ui/spinner';
 import { TextLink } from '@/components/ui/text-link';
+import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
 import type {
   CloudConvertPlanLimit,
   CloudConvertStage,
@@ -12,7 +13,12 @@ import type {
 } from '@/lib/desktop-bridge-types';
 import { REASON_COPY } from '@/lib/reason-copy';
 import { cn } from '@/lib/utils';
-import { PROBLEM_COPY, planLimitRemedy, STAGE_LABELS } from './add-to-cloud-copy';
+import {
+  PROBLEM_COPY,
+  planLimitRemedy,
+  STAGE_LABELS,
+  storageLimitRemedy,
+} from './add-to-cloud-copy';
 
 const ACTIVE_STAGES = ['preparing', 'creating', 'uploading', 'checking', 'connecting'] as const;
 
@@ -81,11 +87,24 @@ export function AddToCloudProgress({ status, showFolderStage }: AddToCloudProgre
   const stages = ACTIVE_STAGES.filter((stage) => showFolderStage || stage !== 'connecting');
 
   const planLimitMessage = (planLimit: CloudConvertPlanLimit): string => {
-    const reached =
-      planLimit.limit === ('brainCount' satisfies MeasureId)
-        ? t(REASON_COPY.plan_limit(planLimit.maximum))
-        : t`This workspace has reached a limit of its plan.`;
-    return `${reached} ${planLimitRemedy(planLimit.billing)}`;
+    switch (planLimit.limit) {
+      case 'brainCount' satisfies MeasureId:
+        return `${t(REASON_COPY.plan_limit(planLimit.maximum))} ${planLimitRemedy(planLimit.billing)}`;
+      case 'documentStorage' satisfies MeasureId: {
+        const limit = formatLocalizedDecimalByteSize(planLimit.maximum);
+        const reached = t`Moving this brain's pages would take the workspace past its document storage limit of ${limit}.`;
+        return `${reached} ${storageLimitRemedy(planLimit.billing)}`;
+      }
+      case 'assetStorage' satisfies MeasureId: {
+        const limit = formatLocalizedDecimalByteSize(planLimit.maximum);
+        const reached = t`Moving this brain's attachments would take the workspace past its asset storage limit of ${limit}.`;
+        return `${reached} ${storageLimitRemedy(planLimit.billing)}`;
+      }
+      default: {
+        const reached = t`This workspace has reached a limit of its plan.`;
+        return `${reached} ${planLimitRemedy(planLimit.billing)}`;
+      }
+    }
   };
 
   if (status.stage === 'ready') {

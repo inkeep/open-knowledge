@@ -56,7 +56,7 @@ interface DocumentReceipt {
 }
 
 export interface BrainImportReceiptOptions {
-  readonly onPageBytes?: (bytes: number) => void;
+  readonly onPageBytes?: (bytes: number, path: string) => void;
 }
 
 interface ReceiptDocumentRow {
@@ -151,7 +151,7 @@ export function computeBrainImportReceipt(
     `${folderPath(doc.parent_folder_id)}${doc.name}`;
   for (const doc of docRows) {
     const receipt = documentReceipt(tx, doc, refuseOversizedAt);
-    options.onPageBytes?.(receipt.sourceBytes);
+    options.onPageBytes?.(receipt.sourceBytes, refuseOversizedAt(doc));
     updates += receipt.updates;
     documents.push({ documentId: doc.doc_id, digest: receipt.digest });
     overall.update(`${line('d', [doc.doc_id, receipt.digest])}\n`);

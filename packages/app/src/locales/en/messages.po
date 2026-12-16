@@ -9070,6 +9070,12 @@ msgstr "Moving a brain to the cloud needs the OpenKnowledge Cloud app."
 msgid "Moving this brain to the cloud"
 msgstr "Moving this brain to the cloud"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+
 msgid "Moving to .agents"
 msgstr "Moving to .agents"
 
@@ -15339,6 +15345,9 @@ msgstr "This brain will take the files on <0/>. Edits you made here since sync p
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "This brain’s database isn’t on this computer"
 
@@ -16326,6 +16335,15 @@ msgstr "To keep saving, start a new chat. The OpenKnowledge log has the details.
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"

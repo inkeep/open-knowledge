@@ -142,6 +142,7 @@ const EXPORTED: ConvertExportSummary = {
   seedDocuments: 2,
   settings: { 'validation.links': 'on' },
   waiting: [],
+  storageBytes: { documentStorage: 40, assetStorage: 3 },
 };
 
 interface FakeCloudOptions {
@@ -179,7 +180,23 @@ interface FakeCloudOptions {
   readonly abortDelay?: () => Promise<void>;
   readonly aliasPreviewRefusal?: { readonly status: number; readonly body: unknown };
   readonly accountDeactivated?: boolean;
+  readonly registerRefusal?: () => Response;
+  readonly workspaceUsage?: Readonly<
+    Record<
+      'documentStorage' | 'assetStorage',
+      { readonly used: number; readonly limit: number | null }
+    >
+  >;
+  readonly workspaceUsageStatus?: number;
+  readonly workspaceUsageLater?: WorkspaceUsageFixture | number;
 }
+
+type WorkspaceUsageFixture = NonNullable<FakeCloudOptions['workspaceUsage']>;
+
+const ROOMY_WORKSPACE = {
+  documentStorage: { used: 0, limit: 1_000_000_000 },
+  assetStorage: { used: 0, limit: 10_000_000_000 },
+} as const;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -232,6 +249,8 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
   const batches: number[] = [];
   let outOfOrderSent = false;
   let deleted = false;
+  let importSealed = options.importSealed === true;
+  let workspaceUsageReads = 0;
   let importing = false;
   let accountReads = 0;
   let brainReads = 0;
@@ -330,6 +349,40 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         ],
         nextCursor: null,
       });
+    if (path === '/v1/workspaces/ws-1' && method === 'GET') {
+      expect(parsed.searchParams.get('includeUsage')).toBe('true');
+      workspaceUsageReads += 1;
+      const later = workspaceUsageReads > 1 ? options.workspaceUsageLater : undefined;
+      const status = typeof later === 'number' ? later : (options.workspaceUsageStatus ?? 200);
+      if (status !== 200)
+        return json(
+          {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Billing data is unavailable',
+            data: { requestId: 'req-usage' },
+          },
+          status,
+        );
+      const usage =
+        (typeof later === 'object' ? later : undefined) ??
+        options.workspaceUsage ??
+        ROOMY_WORKSPACE;
+      return json({
+        id: 'ws-1',
+        name: 'Acme',
+        alias: 'acme',
+        role: 'member',
+        ...answeredWorkspace(
+          false,
+          options.canManageBilling === true ? ['can_manage_billing'] : [],
+        ),
+        usage: {
+          documentStorage: { unit: 'bytes', status: 'within', ...usage.documentStorage },
+          assetStorage: { unit: 'bytes', status: 'within', ...usage.assetStorage },
+          brainCount: { unit: 'count', used: 1, limit: null, status: 'within' },
+        },
+      });
+    }
     if (path === '/v1/workspaces/ws-1/brains' && method === 'POST') {
       if (options.createRefusal !== undefined) return json({ ...options.createRefusal }, 409);
       if (options.createStatus === 409)
@@ -422,6 +475,15 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       deleted = true;
       return json({ brainId: BRAIN_ID });
     }
+    if (
+      path.startsWith(`/v1/brains/${BRAIN_ID}/`) &&
+      !path.startsWith(IMPORTS_PATH) &&
+      !importSealed
+    )
+      return new Response(
+        JSON.stringify({ code: 'brain-importing', message: 'This brain is still being set up' }),
+        { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '5' } },
+      );
     if (path === `/v1/brains/${BRAIN_ID}/settings` && method === 'PATCH') {
       settingsChange = body;
       return json({
@@ -466,6 +528,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         return importProblem(409, 'receipt-mismatch', 'mismatch', {
           receipt: { ...RECEIPT, digest: 'f'.repeat(64), documents: [RECEIPT.documents[0]] },
         });
+      importSealed = true;
       return json({
         status: 'sealed',
         receipt: RECEIPT,
@@ -474,6 +537,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       });
     }
     if (step === undefined && batchSegment === undefined && method === 'PUT') {
+      if (options.registerRefusal !== undefined) return options.registerRefusal();
       const status = importing ? 200 : 201;
       importing = true;
       return json({ status: 'importing', nextBatchNumber: 1, ownerPrincipalId: OWNER }, status);
@@ -1799,6 +1863,249 @@ describe('cloud convert coordinator', () => {
       planLimit: { limit: 'brainCount', maximum: 3, billing: { access: 'unknown' } },
     });
     expect(rig.cloud.log).toContain('GET /v1/workspaces');
+  });
+
+  const importRequests = (log: readonly string[]) =>
+    log.filter((entry) => entry.startsWith(`PUT ${IMPORTS_PATH}`));
+
+  test('a move whose pages would take the workspace past its document storage limit stops before registering, naming that limit', async () => {
+    const rig = createRig({
+      workspaceUsage: {
+        documentStorage: { used: 999_999_970, limit: 1_000_000_000 },
+        assetStorage: { used: 0, limit: 10_000_000_000 },
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: { limit: 'documentStorage', maximum: 1_000_000_000, billing: { access: 'none' } },
+    });
+    expect(importRequests(rig.cloud.log)).toEqual([]);
+  });
+
+  test('a move whose attachments would take the workspace past its asset storage limit stops before registering, links billing, and closing removes the empty cloud brain and reopens the local one', async () => {
+    const rig = createRig({
+      canManageBilling: true,
+      workspaceUsage: {
+        documentStorage: { used: 0, limit: 1_000_000_000 },
+        assetStorage: { used: 9_999_999_998, limit: 10_000_000_000 },
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: {
+        limit: 'assetStorage',
+        maximum: 10_000_000_000,
+        billing: { access: 'manage', url: `${ORIGIN}/~/workspaces/ws-1/settings/billing` },
+      },
+    });
+    expect(importRequests(rig.cloud.log)).toEqual([]);
+    await rig.coordinator.dismiss(rig.event);
+    expect(rig.cloud.deleted).toBe(true);
+    expect(rig.calls).toContain(`reopen:/work/notes:${WINDOW}:folder`);
+  });
+
+  test('a move whose attachments are more than one cloud brain holds stops before registering with that problem', async () => {
+    const rig = createRig({
+      exported: {
+        ...EXPORTED,
+        storageBytes: { documentStorage: 40, assetStorage: 100_000_000_001 },
+      },
+      workspaceUsage: {
+        documentStorage: { used: 0, limit: null },
+        assetStorage: { used: 0, limit: null },
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'brain-attachment-limit',
+      planLimit: null,
+    });
+    expect(importRequests(rig.cloud.log)).toEqual([]);
+  });
+
+  test('a move that fits exactly up to each limit goes ahead', async () => {
+    const rig = createRig({
+      workspaceUsage: {
+        documentStorage: { used: 999_999_960, limit: 1_000_000_000 },
+        assetStorage: { used: 9_999_999_997, limit: 10_000_000_000 },
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+  });
+
+  test('a move with no attachments goes ahead while only the workspace asset storage limit is over', async () => {
+    const rig = createRig({
+      exported: {
+        ...EXPORTED,
+        attachments: [],
+        storageBytes: { documentStorage: 40, assetStorage: 0 },
+      },
+      workspaceUsage: {
+        documentStorage: { used: 0, limit: 1_000_000_000 },
+        assetStorage: { used: 11_000_000_000, limit: 10_000_000_000 },
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+    expect(importRequests(rig.cloud.log)[0]).toMatch(new RegExp(`^PUT ${IMPORTS_PATH}[^/]+$`));
+  });
+
+  test('a workspace storage read that keeps failing ends as a cloud problem without registering', async () => {
+    const rig = createRig({ workspaceUsageStatus: 503 });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'cloud-unavailable' });
+    expect(rig.cloud.log.filter((entry) => entry === 'GET /v1/workspaces/ws-1')).toHaveLength(5);
+    expect(importRequests(rig.cloud.log)).toEqual([]);
+  });
+
+  test('the import brain answers no other brain route until it is sealed, and a full move still finishes and applies its settings', async () => {
+    const rig = createRig();
+    const gated = await rig.cloud.fetch(`${ORIGIN}/v1/brains/${BRAIN_ID}/uploads/usage`, {
+      method: 'GET',
+      headers: { authorization: 'Bearer import-api-token' },
+    });
+    expect(gated.status).toBe(503);
+    expect(await gated.json()).toMatchObject({ code: 'brain-importing' });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+    expect(rig.cloud.settingsChange).toEqual({ set: { 'validation.links': 'on' } });
+  });
+
+  const assetStorageLimitReached = async () =>
+    importProblem(507, 'storage-limit-reached', 'The workspace is over its asset storage limit.', {
+      retryable: false,
+    });
+
+  test('an attachment refused for the asset storage limit after the check cancels the import without sealing, then names the limit the workspace has now', async () => {
+    const rig = createRig({
+      workspaceUsage: {
+        documentStorage: { used: 0, limit: 1_000_000_000 },
+        assetStorage: { used: 0, limit: 1_000_000 },
+      },
+      workspaceUsageLater: {
+        documentStorage: { used: 0, limit: 1_000_000_000 },
+        assetStorage: { used: 300_000, limit: 300_000 },
+      },
+      assetGate: assetStorageLimitReached,
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: { limit: 'assetStorage', maximum: 300_000, billing: { access: 'none' } },
+    });
+    const cancelled = rig.cloud.log.findIndex((entry) => /^DELETE .*\/imports\/[^/]+$/.test(entry));
+    const reread = rig.cloud.log.lastIndexOf('GET /v1/workspaces/ws-1');
+    expect(cancelled).toBeGreaterThan(-1);
+    expect(cancelled).toBeLessThan(reread);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
+    await rig.coordinator.dismiss(rig.event);
+    expect(rig.cloud.deleted).toBe(true);
+    expect(cancelled).toBeLessThan(rig.cloud.log.indexOf(`DELETE /v1/brains/${BRAIN_ID}`));
+  });
+
+  test('an attachment refused for the asset storage limit reports the plan limit without a size when the workspace can no longer be read', async () => {
+    const rig = createRig({ workspaceUsageLater: 503, assetGate: assetStorageLimitReached });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: null,
+    });
+    expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
+  });
+
+  test('an attachment refused for the asset storage limit of a workspace the check found unlimited reports the plan limit without a size', async () => {
+    const rig = createRig({
+      workspaceUsage: {
+        documentStorage: { used: 0, limit: null },
+        assetStorage: { used: 0, limit: null },
+      },
+      assetGate: async () =>
+        importProblem(
+          507,
+          'storage-limit-reached',
+          'The workspace is over its asset storage limit.',
+          {
+            retryable: false,
+          },
+        ),
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: null,
+    });
+    expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
+  });
+
+  test('an attachment refused because the brain attachments would pass their total cancels the import without sealing and reports the brain attachment limit', async () => {
+    const rig = createRig({
+      assetGate: async () =>
+        importProblem(
+          507,
+          'storage-full',
+          'This 3-byte attachment would take the brain past the 2 bytes its attachments can use.',
+          { retryable: false },
+        ),
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'brain-attachment-limit',
+      planLimit: null,
+    });
+    expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
+  });
+
+  test('an attachment refused because the brain storage space is at its stop is not reported as too many attachments', async () => {
+    const full =
+      "This import does not fit in the brain's storage space. Cancel it, then register a smaller import on this brain or import into another brain.";
+    const rig = createRig({
+      assetGate: async () =>
+        importProblem(507, 'storage-full', full, {
+          retryable: false,
+          capacity: {
+            state: 'full',
+            usedBytes: 16_000_000,
+            stopBytes: 15_938_356,
+            resumeBelowBytes: 15_099_495,
+            message: full,
+          },
+        }),
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    const status = await rig.settle();
+    expect(status).toMatchObject({ stage: 'failed', message: full, planLimit: null });
+    expect(status.problem).not.toBe('brain-attachment-limit');
+    expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
+  });
+
+  test('an import refused at register because the workspace is over a storage limit reports the plan limit', async () => {
+    const rig = createRig({
+      registerRefusal: () =>
+        importProblem(507, 'storage-limit-reached', 'The workspace is over its storage limit.', {
+          retryable: false,
+        }),
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      problem: 'plan-limit',
+      planLimit: null,
+    });
+    expect(rig.cloud.batches).toEqual([]);
   });
 
   test('a cloud outage while checking the account is retried, then reported as a cloud problem', async () => {
@@ -4124,6 +4431,51 @@ describe('attachments moving to the cloud', () => {
       problem: 'unexpected',
       message: 'Another attachment already uses this path',
     });
+  });
+
+  test('an attachment refused for the asset storage limit cancels the import only after the upload beside it has landed', async () => {
+    const inFlight = exportedAttachment('media/in-flight.png', 3);
+    const refused = exportedAttachment('media/refused.png', 3);
+    const inFlightArrived = Promise.withResolvers<void>();
+    const inFlightAnswer = Promise.withResolvers<Response | undefined>();
+    onTestFinished(() => inFlightAnswer.resolve(undefined));
+    let uploading = false;
+    let cancelledWhileUploading = false;
+    const rig = createRig({
+      exported: { ...EXPORTED, attachments: [inFlight, refused] },
+      assetGate: async ({ relPath }) => {
+        if (relPath === inFlight.relPath) {
+          uploading = true;
+          inFlightArrived.resolve();
+          const answer = await inFlightAnswer.promise;
+          uploading = false;
+          return answer;
+        }
+        await inFlightArrived.promise;
+        return importProblem(507, 'storage-limit-reached', 'The workspace is over its limit.', {
+          retryable: false,
+        });
+      },
+      abortDelay: async () => {
+        cancelledWhileUploading ||= uploading;
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+
+    await vi.waitFor(() => {
+      expect(rig.logs).toContainEqual(
+        expect.objectContaining({
+          message: 'cloud.convert.attachment-upload-failed',
+          payload: expect.objectContaining({ sha256: refused.sha256 }),
+        }),
+      );
+    });
+    inFlightAnswer.resolve(undefined);
+
+    expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'plan-limit' });
+    expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+    expect(cancelledWhileUploading).toBe(false);
+    expect(rig.cloud.log.filter((entry) => entry.endsWith('/seal'))).toEqual([]);
   });
 
   test('an attachment the cloud refuses fails the move once the uploads beside it finish, sends nothing more and cleans up', async () => {

@@ -9070,6 +9070,12 @@ msgstr "Pour déplacer un cerveau vers le cloud, il faut l’app OpenKnowledge C
 msgid "Moving this brain to the cloud"
 msgstr "Déplacement de ce cerveau vers le cloud"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "Déplacer les pièces jointes de ce cerveau ferait dépasser à l’espace de travail sa limite de stockage de ressources de {limit}."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "Déplacer les pages de ce cerveau ferait dépasser à l’espace de travail sa limite de stockage de documents de {limit}."
+
 msgid "Moving to .agents"
 msgstr "Déplacement vers .agents"
 
@@ -15339,6 +15345,9 @@ msgstr "Ce cerveau reprendra les fichiers de <0/>. Les modifications faites ici 
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "Ce cerveau reprendra les fichiers du dossier tels qu’ils sont maintenant. Les modifications faites ici depuis la mise en pause de la synchronisation sont fusionnées ; en cas de conflit, les deux versions sont conservées. Les fichiers présents uniquement dans le dossier sont ajoutés. Les pages absentes du dossier sont retirées de ce cerveau, sauf si vous les avez modifiées pendant la pause de la synchronisation."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "Les pièces jointes de ce cerveau dépassent ce qu’un cerveau cloud peut contenir. Retirez des pièces jointes, puis réessayez."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "La base de données de ce cerveau n'est pas sur cet ordinateur"
 
@@ -16326,6 +16335,15 @@ msgstr "Pour continuer à enregistrer, démarrez une nouvelle discussion. Le jou
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "Pour garder le dossier d'origine, choisissez Localiser le dossier et sélectionnez-le, ou sélectionnez un dossier vide pour y télécharger ce cerveau. Pour synchroniser à la place le dossier qui s'y trouve maintenant, choisissez Utiliser ce dossier ; vous confirmez avant tout changement."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "Pour libérer de la place, supprimez du contenu dans cet espace de travail ou demandez à un propriétaire de l’espace de travail de passer à une offre supérieure."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "Pour libérer de la place, supprimez du contenu dans cet espace de travail ou passez à une offre supérieure depuis les paramètres de Facturation de l’espace de travail."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "Pour libérer de la place, supprimez du contenu dans cet espace de travail, ou un propriétaire de l’espace de travail peut passer à une offre supérieure depuis les paramètres de Facturation de l’espace de travail."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "Pour l’ouvrir comme cerveau local, redémarrez OpenKnowledge, puis utilisez Fichier > Ouvrir le dossier."

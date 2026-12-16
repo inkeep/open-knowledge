@@ -45,6 +45,25 @@ function renderUnfinishedSetup(
   return renderWithI18n(<AddToCloudProgress status={status} showFolderStage />);
 }
 
+function renderFailure(
+  problem: CloudConvertStatus['problem'],
+  planLimit: CloudConvertStatus['planLimit'],
+) {
+  const status: CloudConvertStatus = {
+    attemptId: 'sample-attempt',
+    stage: 'failed',
+    progress: null,
+    problem,
+    planLimit,
+    message: null,
+    projectUrl: null,
+    canStop: false,
+    canResume: false,
+    waiting: [],
+  };
+  return renderWithI18n(<AddToCloudProgress status={status} showFolderStage={false} />);
+}
+
 const BRAIN_CLOSED = 'Nobody can open the cloud brain until setup finishes.';
 
 test.each([
@@ -112,4 +131,38 @@ test('a moved brain whose folder sync could not start says so and where to start
   );
   expect(panel.textContent).not.toMatch(/delete the cloud brain/i);
   expect(view.queryByText(BRAIN_CLOSED)).toBeNull();
+});
+
+test('an import refused for the document storage limit names that limit and its size, and links someone who manages billing to Billing', async () => {
+  const view = renderFailure('plan-limit', {
+    limit: 'documentStorage',
+    maximum: 5_000_000_000,
+    billing: { access: 'manage', url: 'https://cloud.example/~/workspaces/ws-1/settings/billing' },
+  });
+  expect(view.getByTestId('add-to-cloud-problem').textContent).toBe(
+    "Moving this brain's pages would take the workspace past its document storage limit of 5 GB. To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings.",
+  );
+  expect(view.getByTestId('add-to-cloud-billing-link').getAttribute('href')).toBe(
+    'https://cloud.example/~/workspaces/ws-1/settings/billing',
+  );
+});
+
+test('an import refused for the asset storage limit names that limit and asks a workspace owner to upgrade when the person cannot manage billing', async () => {
+  const view = renderFailure('plan-limit', {
+    limit: 'assetStorage',
+    maximum: 10_000_000_000,
+    billing: { access: 'none' },
+  });
+  expect(view.getByTestId('add-to-cloud-problem').textContent).toBe(
+    "Moving this brain's attachments would take the workspace past its asset storage limit of 10 GB. To make room, delete content in this workspace or ask a workspace owner to upgrade the plan.",
+  );
+  expect(view.getByTestId('add-to-cloud-failed')).not.toBeNull();
+  expect(view.queryByTestId('add-to-cloud-billing-link')).toBeNull();
+});
+
+test('an import with more attachments than one cloud brain can hold says to remove some attachments', async () => {
+  const view = renderFailure('brain-attachment-limit', null);
+  expect(view.getByTestId('add-to-cloud-problem').textContent).toBe(
+    "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again.",
+  );
 });

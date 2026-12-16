@@ -232,14 +232,41 @@ async function planLimitRefusal(
   const refusal = PlanLimitSchema.safeParse(failure.data);
   if (!refusal.success) return null;
   const { limit, maximum } = refusal.data;
-  const reached = `This workspace has reached its plan limit (${limit}: ${maximum}).`;
+  return planLimitError(
+    api,
+    workspaceId,
+    { limit, maximum },
+    `This workspace has reached its plan limit (${limit}: ${maximum}).`,
+  );
+}
+
+export function storageLimitRefusal(
+  api: ConvertAccountApi,
+  workspaceId: string,
+  limit: 'documentStorage' | 'assetStorage',
+  maximum: number,
+): Promise<ConvertPlanLimitError> {
+  return planLimitError(
+    api,
+    workspaceId,
+    { limit, maximum },
+    `This import would take the workspace past its plan limit (${limit}: ${maximum} bytes).`,
+  );
+}
+
+async function planLimitError(
+  api: ConvertAccountApi,
+  workspaceId: string,
+  reached: Omit<CloudConvertPlanLimit, 'billing'>,
+  message: string,
+): Promise<ConvertPlanLimitError> {
   try {
     const billing = await workspaceBillingAccess(api, workspaceId);
-    return new ConvertPlanLimitError({ limit, maximum, billing }, reached);
+    return new ConvertPlanLimitError({ ...reached, billing }, message);
   } catch (lookupError) {
     return new ConvertPlanLimitError(
-      { limit, maximum, billing: { access: 'unknown' } },
-      `${reached} Checking who can manage billing failed: ${
+      { ...reached, billing: { access: 'unknown' } },
+      `${message} Checking who can manage billing failed: ${
         lookupError instanceof Error ? lookupError.message : String(lookupError)
       }`,
     );

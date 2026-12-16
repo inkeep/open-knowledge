@@ -9070,6 +9070,12 @@ msgstr "Przeniesienie mózgu do chmury wymaga aplikacji OpenKnowledge Cloud."
 msgid "Moving this brain to the cloud"
 msgstr "Przenoszenie tego mózgu do chmury"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "Przeniesienie załączników tego mózgu spowodowałoby przekroczenie przez obszar roboczy limitu miejsca na zasoby wynoszącego {limit}."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "Przeniesienie stron tego mózgu spowodowałoby przekroczenie przez obszar roboczy limitu miejsca na dokumenty wynoszącego {limit}."
+
 msgid "Moving to .agents"
 msgstr "Przenoszenie do .agents"
 
@@ -15339,6 +15345,9 @@ msgstr "Ten mózg przejmie pliki z <0/>. Zmiany wprowadzone tu od wstrzymania sy
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "Ten mózg przejmie pliki z folderu w obecnym stanie. Zmiany wprowadzone tu od wstrzymania synchronizacji zostaną scalone; w razie konfliktu zachowane zostaną obie wersje. Pliki, które są tylko w folderze, zostaną dodane. Strony, których nie ma w folderze, zostaną usunięte z tego mózgu, chyba że edytowano je w czasie wstrzymania synchronizacji."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "Załączników tego mózgu jest więcej, niż zmieści jeden mózg w chmurze. Usuń część załączników i spróbuj ponownie."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "Bazy danych tego mózgu nie ma na tym komputerze"
 
@@ -16326,6 +16335,15 @@ msgstr "Aby dalej zapisywać, rozpocznij nowy czat. Szczegóły znajdziesz w dzi
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "Aby zachować pierwotny folder, wybierz Wskaż folder i wskaż go albo wskaż pusty folder, do którego zostanie pobrany ten mózg. Aby zamiast tego synchronizować folder, który jest tam teraz, wybierz Użyj tego folderu; potwierdzasz, zanim cokolwiek się zmieni."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "Aby zwolnić miejsce, usuń część treści z tego obszaru roboczego lub poproś właściciela obszaru roboczego o zmianę planu na wyższy."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "Aby zwolnić miejsce, usuń część treści z tego obszaru roboczego lub zmień plan na wyższy w ustawieniach Rozliczeń obszaru roboczego."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "Aby zwolnić miejsce, usuń część treści z tego obszaru roboczego albo właściciel obszaru roboczego może zmienić plan na wyższy w ustawieniach Rozliczeń obszaru roboczego."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "Aby otworzyć go jako mózg lokalny, uruchom ponownie OpenKnowledge, a następnie użyj polecenia Plik > Otwórz folder."

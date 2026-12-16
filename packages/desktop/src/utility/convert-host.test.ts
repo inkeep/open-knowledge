@@ -31,8 +31,8 @@ test('an app-only export writes each page that moves as a read-only file into th
     localBrainId: 'local-project',
     manifest: {
       formatVersion: 1,
-      migrationTag: 'tag',
-      migrationCount: 1,
+      migrationTag: currentMigrationTag().tag,
+      migrationCount: currentMigrationTag().count,
       ownerLocalIds: [],
       counts: {},
       batches: 0,
@@ -220,6 +220,66 @@ test('an export writes its batches as import records to files numbered from 1, i
   ).toEqual(await receipt.computeExpectedImportReceipt(manifest, batches, { ownerSubject }));
 });
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('a folder export reports the bytes its pages take and the bytes of its attachments, counting two attachments with the same content once, and leaves them out of the manifest it sends', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-convert-host-sizes-')));
+  made.push(root);
+  const folder = join(root, 'handbook');
+  const stateRoot = join(root, 'state');
+  await mkdir(join(folder, '.openknowledge'), { recursive: true });
+  await mkdir(join(folder, 'media'));
+  await mkdir(stateRoot);
+  await writeFile(join(folder, 'note.md'), '# Note\n');
+  await writeFile(join(folder, 'guide.md'), '# Guide\n\nRead me.\n');
+  await writeFile(join(folder, 'media/first.png'), PNG);
+  await writeFile(join(folder, 'media/copy.png'), PNG);
+  const runtime = await local.openLocalBrainRuntime({
+    folder,
+    projectDir: folder,
+    stateRoot,
+    resident: async () => undefined,
+    invalidateResident: async () => undefined,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  await runtime.close();
+
+  const summary = await handleConvertHostRequest(
+    {
+      modules: { local, daemon, receipt, records, binding, named },
+      nativeBindingRoot: undefined,
+      stateRoot,
+    },
+    {
+      kind: 'export',
+      project: { kind: 'folder', projectDir: folder, contentDir: folder, name: 'handbook' },
+      ownerLocalIds: [],
+      include: { history: true, comments: true, attachments: true, settings: true },
+      outDir: join(root, 'out'),
+    },
+  );
+
+  if (!('manifestFile' in summary)) throw new Error('expected an export summary');
+  expect(summary.attachments.map(({ relPath, size }) => ({ relPath, size }))).toEqual([
+    { relPath: 'media/copy.png', size: 70 },
+    { relPath: 'media/first.png', size: 70 },
+  ]);
+  expect(summary.storageBytes).toEqual({ documentStorage: 25, assetStorage: 70 });
+  expect(Object.keys(JSON.parse(await readFile(summary.manifestFile, 'utf8')))).toEqual([
+    'formatVersion',
+    'migrationTag',
+    'migrationCount',
+    'ownerLocalIds',
+    'counts',
+    'batches',
+  ]);
+});
+
 test('a folder export carries its links into the seed, which records each one still on disk as already synced', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-convert-host-links-')));
   made.push(root);
@@ -231,8 +291,8 @@ test('a folder export carries its links into the seed, which records each one st
     localProjectId: 'local-project',
     manifest: {
       formatVersion: 1,
-      migrationTag: 'tag',
-      migrationCount: 1,
+      migrationTag: currentMigrationTag().tag,
+      migrationCount: currentMigrationTag().count,
       ownerLocalIds: [],
       counts: {},
       batches: 0,
@@ -339,8 +399,8 @@ test('a folder export lists what waits and writes each hold and each stranded fi
     localProjectId: 'local-project',
     manifest: {
       formatVersion: 1,
-      migrationTag: 'tag',
-      migrationCount: 1,
+      migrationTag: currentMigrationTag().tag,
+      migrationCount: currentMigrationTag().count,
       ownerLocalIds: [],
       counts: {},
       batches: 0,
