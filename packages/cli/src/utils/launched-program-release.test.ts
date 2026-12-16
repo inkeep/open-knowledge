@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { type AddressInfo, createServer, type Server } from 'node:net';
+import { once } from 'node:events';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { shellSingleQuote } from '@inkeep/openknowledge-core';
 import {
   exportReleaseVersion,
@@ -102,6 +104,10 @@ describe.skipIf(process.platform === 'win32')(
       standInBin = join(root, 'bin');
       mkdirSync(standInBin);
       writeExecutable(join(standInBin, 'xdg-open'), launcher);
+      writeExecutable(
+        join(standInBin, 'xdg-mime'),
+        '#!/bin/sh\nIFS=/\nset -- $3\necho "$2.desktop"\n',
+      );
       standInDesktop = join(root, 'desktop', 'open-knowledge-cloud');
       mkdirSync(join(root, 'desktop'));
       writeExecutable(standInDesktop, launcher);
@@ -188,7 +194,12 @@ describe.skipIf(process.platform === 'win32')(
         cwd: root,
         home: root,
         env: { ...process.env },
-        launchEnv: { ...process.env },
+        launchEnv: {
+          PATH: standInBin,
+          OK_TEST_LAUNCH_TOKEN: token,
+          OK_RELEASE_VERSION: process.env.OK_RELEASE_VERSION,
+          ELECTRON_RUN_AS_NODE: '1',
+        },
         out: (text) => out.push(text),
         err: (text) => out.push(text),
         resolve: async () => ({
@@ -205,6 +216,177 @@ describe.skipIf(process.platform === 'win32')(
       expect(launched.argv[0]).toMatch(/^openknowledge(-[a-z]+)?:\/\/open\?/);
       expect(launched.env.OK_TEST_LAUNCH_TOKEN).toBe(token);
       expect(desktopRelease(launched)).toBe(desktopVersion);
+      expect(launched.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    });
+
+    test("when the page handler keeps the caller's logging settings despite a foreground override", async (ctx) => {
+      const token = stampedCli(ctx);
+      asLinux(ctx);
+      vi.stubEnv('PATH', standInBin);
+      vi.stubEnv('LOG_LEVEL', 'silent');
+      vi.stubEnv('OK_CONSOLE_LEVEL', 'silent');
+      const command = cloudOpenCommand({
+        cwd: root,
+        home: root,
+        env: { ...process.env },
+        launchEnv: {
+          PATH: standInBin,
+          OK_TEST_LAUNCH_TOKEN: token,
+          OK_RELEASE_VERSION: cliVersion,
+          ELECTRON_RUN_AS_NODE: '1',
+          LOG_LEVEL: 'debug',
+          OK_CONSOLE_LEVEL: 'warn',
+        },
+        out: () => undefined,
+        err: () => undefined,
+        resolve: async () => ({
+          ok: true as const,
+          brain: { id: 'notes', scope: 'this-device', name: 'notes', folder: root },
+          target: root,
+        }),
+      }).exitOverride();
+
+      await command.parseAsync(['intro.md', '--json'], { from: 'user' });
+      const launched = await reportFor(token);
+
+      expect(desktopRelease(launched)).toBe(desktopVersion);
+      expect(launched.env.LOG_LEVEL).toBe('debug');
+      expect(launched.env.OK_CONSOLE_LEVEL).toBe('warn');
+    });
+
+    function openLocalPage(
+      ctx: TestContext,
+      launcher: string,
+      registeredScheme: string,
+      handler = `${registeredScheme}.desktop`,
+    ) {
+      asLinux(ctx);
+      const bin = mkdtempSync(join(root, 'opener-'));
+      vi.stubEnv('PATH', bin);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      ctx.onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      writeExecutable(
+        join(bin, 'xdg-mime'),
+        `#!/bin/sh\nif [ "$*" = "query default x-scheme-handler/${registeredScheme}" ]; then echo ${handler}; fi\n`,
+      );
+      writeExecutable(join(bin, 'xdg-open'), `#!/bin/sh\n${launcher}\n`);
+      const out: string[] = [];
+      const command = cloudOpenCommand({
+        cwd: root,
+        home: root,
+        env: {},
+        launchEnv: { PATH: bin, ELECTRON_RUN_AS_NODE: '1' },
+        out: (line) => out.push(line),
+        err: (line) => out.push(line),
+        resolve: async () => ({
+          ok: true as const,
+          brain: { id: 'notes', scope: 'this-device', name: 'notes', folder: root },
+          target: root,
+        }),
+      }).exitOverride();
+      const pending = command.parseAsync(['intro.md', '--json'], { from: 'user' });
+      return { out, result: Promise.allSettled([pending]) };
+    }
+
+    async function openWithForegroundLauncher(ctx: TestContext, registeredScheme: string) {
+      const listener = createServer();
+      ctx.onTestFinished(() => listener[Symbol.asyncDispose]());
+      listener.listen(0, '127.0.0.1');
+      await once(listener, 'listening', { signal: ctx.signal });
+      const address = listener.address();
+      if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+      const connected = new Promise<Socket>((resolve) => listener.once('connection', resolve));
+      const receiver = `
+        const socket = require('node:net').connect(${address.port}, '127.0.0.1');
+        socket.once('data', () => socket.end('released'));
+        socket.write(new URL(process.argv[1]).searchParams.get('path') === 'intro.md' ? 'Y' : 'N');
+      `;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      ctx.onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { out, result } = openLocalPage(
+        ctx,
+        `exec ${shellSingleQuote(process.execPath)} -e ${shellSingleQuote(receiver)} "$@"`,
+        registeredScheme,
+      );
+      const socket = await Promise.race([connected, result.then(() => undefined)]);
+      if (socket === undefined) return { out, result, socket };
+      ctx.onTestFinished(() => {
+        socket.destroy();
+      });
+      const [received] = await once(socket, 'data', { signal: ctx.signal });
+      expect(received.toString()).toBe('Y');
+      await vi.advanceTimersByTimeAsync(10_000);
+      return { out, result, socket };
+    }
+
+    test('when the Linux page launcher stays open after receiving the link', async (ctx) => {
+      const { out, result, socket } = await openWithForegroundLauncher(ctx, 'openknowledge-beta');
+      const [settled] = await result;
+      if (socket === undefined)
+        throw new Error(
+          `open settled as ${settled.status} before the receiver connected: ${out.join('')}`,
+        );
+      expect(settled.status, out.join('')).toBe('fulfilled');
+      expect(JSON.parse(out.join(''))).toMatchObject({ opened: true, path: 'intro.md' });
+      const reply = text(socket);
+      socket.write('release');
+      expect(await reply).toBe('released');
+    });
+
+    test('rejects a Linux page link with no matching handler when the browser stays open', async (ctx) => {
+      const { out, result } = await openWithForegroundLauncher(ctx, 'openknowledge');
+      const [settled] = await result;
+      expect(settled).toMatchObject({ status: 'rejected', reason: { exitCode: 69 } });
+      expect(JSON.parse(out.join(''))).toMatchObject({ error: { code: 'open-failed' } });
+    });
+
+    test('rejects a Linux page link with no matching handler when the browser exits successfully', async (ctx) => {
+      const { out, result } = openLocalPage(ctx, 'exit 0', 'openknowledge');
+      const [settled] = await result;
+      expect(settled).toMatchObject({ status: 'rejected', reason: { exitCode: 69 } });
+      expect(JSON.parse(out.join(''))).toMatchObject({ error: { code: 'open-failed' } });
+    });
+
+    test('rejects a Linux page link another app handles even when its launcher stays open', async (ctx) => {
+      const { out, result } = openLocalPage(
+        ctx,
+        'exec sleep 20',
+        'openknowledge-beta',
+        'browser.desktop',
+      );
+      const [settled] = await result;
+      expect(settled).toMatchObject({ status: 'rejected', reason: { exitCode: 69 } });
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        error: {
+          code: 'open-failed',
+          message: expect.stringContaining(
+            'xdg-mime default openknowledge-beta.desktop x-scheme-handler/openknowledge-beta',
+          ),
+        },
+      });
+    });
+
+    test('when the Linux page launcher refuses the link', async (ctx) => {
+      const receipt = join(root, 'refused-url');
+      const launchedIn = join(root, 'refused-cwd');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      ctx.onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { out, result } = openLocalPage(
+        ctx,
+        `pwd -P > ${shellSingleQuote(launchedIn)}\nprintf %s "$1" > ${shellSingleQuote(receipt)}\nexit 4`,
+        'openknowledge-beta',
+      );
+      const [settled] = await result;
+      expect(new URL(readFileSync(receipt, 'utf8')).searchParams.get('path')).toBe('intro.md');
+      expect(readFileSync(launchedIn, 'utf8').trim()).toBe('/usr');
+      expect(settled).toMatchObject({ status: 'rejected', reason: { exitCode: 69 } });
+      expect(JSON.parse(out.join(''))).toMatchObject({ error: { code: 'open-failed' } });
     });
 
     test('when the CLI opens the app sign-in link', async (ctx) => {

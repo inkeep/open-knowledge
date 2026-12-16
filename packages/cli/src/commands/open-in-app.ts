@@ -22,7 +22,7 @@ export interface CloudOpenDeps {
   readonly launchEnv?: NodeJS.ProcessEnv;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
-  readonly launch?: (url: string, env: NodeJS.ProcessEnv) => boolean;
+  readonly launch?: (url: string, env: NodeJS.ProcessEnv) => LaunchOutcome | Promise<LaunchOutcome>;
   readonly openApp?: () => Promise<boolean>;
   readonly resolve?: typeof resolveBrainOpenTarget;
   readonly start?: Parameters<typeof resolveBrainOpenTarget>[0]['start'];
@@ -73,17 +73,52 @@ async function openInstalledCloudApp(env: NodeJS.ProcessEnv): Promise<boolean> {
   return openCloudApp({ ...createRealDetectDeps(), env, spawn });
 }
 
-function launchUrl(url: string, env: NodeJS.ProcessEnv): boolean {
+type LaunchOutcome = boolean | 'not-registered';
+
+function linuxHandlerDesktopName(): string {
+  return `${brainCliProduct().linuxExecutableName}.desktop`;
+}
+
+async function launchUrl(url: string, env: NodeJS.ProcessEnv): Promise<LaunchOutcome> {
   const [command, args] =
     process.platform === 'darwin'
       ? ['/usr/bin/open', [url]]
       : process.platform === 'win32'
         ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
         : ['xdg-open', [url]];
+  const timeoutMs = 10_000;
+  const launcherEnv = withoutOwnRelease(env);
+  delete launcherEnv.ELECTRON_RUN_AS_NODE;
+  if (command === 'xdg-open') {
+    const { spawnDetachedScrubbedAndWait } = await import('../utils/detached-spawn.ts');
+    const cwd = backgroundWorkingDirectory();
+    const scheme = new URL(url).protocol.slice(0, -1);
+    const deadline = performance.now() + timeoutMs;
+    const handler = spawnSync('xdg-mime', ['query', 'default', `x-scheme-handler/${scheme}`], {
+      cwd,
+      env: launcherEnv,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+      windowsHide: true,
+    });
+    if (handler.error || handler.status !== 0) return false;
+    if (handler.stdout.trim() !== linuxHandlerDesktopName()) return 'not-registered';
+    const remainingMs = deadline - performance.now();
+    if (remainingMs <= 0) return false;
+    const launched = await spawnDetachedScrubbedAndWait(command, args, {
+      env,
+      cwd,
+      timeoutMs: remainingMs,
+      observeExitWithinSpawnBudget: true,
+    });
+    return launched.ok;
+  }
   const result = spawnSync(command, args, {
-    env: withoutOwnRelease(env),
+    env: launcherEnv,
     stdio: 'ignore',
-    timeout: 10_000,
+    timeout: timeoutMs,
     windowsHide: true,
   });
   return result.error === undefined && result.status === 0;
@@ -169,7 +204,14 @@ export function cloudOpenCommand(deps: CloudOpenDeps): Command {
         resolved.target,
         clean === undefined ? undefined : { kind, path: clean },
       );
-      if (!(deps.launch ?? launchUrl)(url, deps.launchEnv ?? process.env))
+      const launched = await (deps.launch ?? launchUrl)(url, deps.launchEnv ?? process.env);
+      if (launched === 'not-registered')
+        return fail(
+          'open-failed',
+          `${app} does not open ${brainCliProduct().protocolScheme}:// links on this system. Run \`xdg-mime default ${linuxHandlerDesktopName()} x-scheme-handler/${brainCliProduct().protocolScheme}\`, then try again.`,
+          EXIT.service,
+        );
+      if (!launched)
         return fail(
           'open-failed',
           `${app} could not be opened. Check that the app is installed.`,
