@@ -4,22 +4,18 @@ import { linkAudienceOf, type PageAudienceInputs, pageAudience } from './page-au
 import type { DocumentAccessPerson, PendingFileInvitation } from './share-reads';
 
 const inherited: DocumentAccessPerson = {
-  userId: 'usr_sarah',
-  name: 'Sarah',
-  email: 'sarah@example.test',
   kind: 'member',
+  user: { userId: 'usr_sarah', name: 'Sarah', image: null, email: 'sarah@example.test' },
   role: 'owner',
   inheritedFrom: 'brain',
   direct: null,
 };
 const added: DocumentAccessPerson = {
-  userId: 'usr_jamie',
-  name: 'Jamie',
-  email: 'jamie@acme.co',
   kind: 'guest',
+  user: { userId: 'usr_jamie', name: 'Jamie', image: null, email: 'jamie@acme.co' },
   role: 'viewer',
   inheritedFrom: 'document',
-  direct: { role: 'viewer' },
+  direct: { role: 'viewer', grantVersion: 'grant_1' },
 };
 const invite: PendingFileInvitation = {
   kind: 'document',

@@ -30,7 +30,7 @@ export type ShareRow =
       readonly userId: string;
       readonly name: string;
       readonly email: string | null;
-      readonly recipient: 'member' | 'guest' | null;
+      readonly recipient: 'member' | 'guest';
       readonly role: 'viewer' | null;
       readonly raised: boolean;
       readonly sourceUnrecognized: boolean;
@@ -72,10 +72,6 @@ export type ShareSuggestion =
 
 const ROLE_ORDER = { owner: 0, editor: 1, viewer: 2 } as const;
 
-function knownRecipient(kind: string): 'member' | 'guest' | null {
-  return kind === 'member' || kind === 'guest' ? kind : null;
-}
-
 function knownDirectRole(role: string | undefined): 'viewer' | null {
   return role === 'viewer' ? role : null;
 }
@@ -100,9 +96,9 @@ export function shareRows(
   const pushInherited = (person: DocumentAccessPerson, name: string, role: ShareBrainRole) =>
     inherited.push({
       kind: 'inherited',
-      userId: person.userId,
+      userId: person.user.userId,
       name,
-      email: person.email,
+      email: person.user.email,
       role,
       raised: isRaisedRole(role, workspaceEdits),
     });
@@ -116,10 +112,10 @@ export function shareRows(
     added.push({
       kind: 'added',
       grantVersion: person.direct.grantVersion,
-      userId: person.userId,
+      userId: person.user.userId,
       name,
-      email: person.email,
-      recipient: knownRecipient(person.kind),
+      email: person.user.email,
+      recipient: person.kind,
       role:
         sourceUnrecognized && person.role !== 'viewer' ? null : knownDirectRole(person.direct.role),
       raised,
@@ -129,20 +125,20 @@ export function shareRows(
   for (const person of access.people) {
     switch (person.inheritedFrom) {
       case 'brain':
-        pushInherited(person, person.name, person.role);
+        pushInherited(person, person.user.name, person.role);
         break;
       case 'document':
-        pushAdded(person, person.name, false);
+        pushAdded(person, person.user.name, false);
         break;
       case 'workspace': {
-        const brainRole = brainRoles?.get(person.userId);
-        if (brainRole !== undefined) pushInherited(person, person.name, brainRole);
-        else pushAdded(person, person.name, workspaceEdits);
+        const brainRole = brainRoles?.get(person.user.userId);
+        if (brainRole !== undefined) pushInherited(person, person.user.name, brainRole);
+        else pushAdded(person, person.user.name, workspaceEdits);
         break;
       }
       default:
-        if (person.direct !== null) pushAdded(person, person.name, false, true);
-        else pushInherited(person, person.name, person.role);
+        if (person.direct !== null) pushAdded(person, person.user.name, false, true);
+        else pushInherited(person, person.user.name, person.role);
     }
   }
   inherited.sort(
@@ -180,11 +176,11 @@ function candidatesOf(
   for (const member of members ?? [])
     byId.set(member.userId, { userId: member.userId, name: member.name, email: member.email });
   for (const person of people)
-    if (person.email !== null && person.kind === 'member' && !byId.has(person.userId))
-      byId.set(person.userId, {
-        userId: person.userId,
-        name: person.name,
-        email: person.email,
+    if (person.kind === 'member' && !byId.has(person.user.userId))
+      byId.set(person.user.userId, {
+        userId: person.user.userId,
+        name: person.user.name,
+        email: person.user.email,
       });
   return [...byId.values()];
 }
@@ -211,7 +207,7 @@ export function shareSuggestions(input: {
   const needle = input.query.trim().toLowerCase();
   if (needle === '') return [];
   const chosen = new Set(input.chosen.map(recipientKey));
-  const withAccess = new Set(input.access.people.map((person) => person.userId));
+  const withAccess = new Set(input.access.people.map((person) => person.user.userId));
   const invitedEmails = new Set(
     input.invitations.map((invitation) => invitation.email.toLowerCase()),
   );
@@ -232,7 +228,7 @@ export function shareSuggestions(input: {
     }));
   const typedIsKnown = candidates.some((candidate) => candidate.email.toLowerCase() === needle);
   const guestHasAccess = input.access.people.some(
-    (person) => person.email !== null && person.email.toLowerCase() === needle,
+    (person) => person.user.email?.toLowerCase() === needle,
   );
   if (isValidContactEmail(needle) && !typedIsKnown && !chosen.has(`email:${needle}`))
     suggestions.push({

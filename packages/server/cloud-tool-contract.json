@@ -31452,107 +31452,232 @@
               },
               "items": {
                 "items": {
-                  "properties": {
-                    "direct": {
-                      "anyOf": [
-                        {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "direct": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "grantVersion": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "examples": [
+                                    "viewer"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "viewer"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "role",
+                                "grantVersion"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inheritedFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
+                        "kind": {
+                          "const": "member",
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ]
+                        },
+                        "user": {
                           "properties": {
-                            "grantVersion": {
-                              "maxLength": 128,
-                              "minLength": 1,
+                            "email": {
                               "type": "string"
                             },
-                            "role": {
-                              "examples": [
-                                "viewer"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "viewer"
+                            "image": {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "maxLength": 2048,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
                               ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "userId": {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "role",
-                            "grantVersion"
+                            "userId",
+                            "name",
+                            "image",
+                            "email"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "kind",
+                        "user",
+                        "role",
+                        "direct",
+                        "inheritedFrom"
+                      ],
+                      "type": "object"
                     },
-                    "email": {
-                      "anyOf": [
-                        {
-                          "format": "email",
+                    {
+                      "properties": {
+                        "direct": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "grantVersion": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "examples": [
+                                    "viewer"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "viewer"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "role",
+                                "grantVersion"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inheritedFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
+                        "kind": {
+                          "const": "guest",
                           "type": "string"
                         },
-                        {
-                          "type": "null"
+                        "role": {
+                          "examples": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ]
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "anyOf": [
+                                {
+                                  "format": "email",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "examples": [
+                                "jordan@acme.com"
+                              ]
+                            },
+                            "image": {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "maxLength": 2048,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "userId": {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "userId",
+                            "name",
+                            "image",
+                            "email"
+                          ],
+                          "type": "object"
                         }
+                      },
+                      "required": [
+                        "kind",
+                        "user",
+                        "role",
+                        "direct",
+                        "inheritedFrom"
                       ],
-                      "examples": [
-                        "jordan@acme.com"
-                      ]
-                    },
-                    "inheritedFrom": {
-                      "examples": [
-                        "workspace",
-                        "brain",
-                        "document"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "workspace",
-                        "brain",
-                        "document"
-                      ]
-                    },
-                    "kind": {
-                      "examples": [
-                        "member",
-                        "guest"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "member",
-                        "guest"
-                      ]
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "role": {
-                      "examples": [
-                        "owner",
-                        "editor",
-                        "viewer"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "owner",
-                        "editor",
-                        "viewer"
-                      ]
-                    },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "userId",
-                    "name",
-                    "email",
-                    "kind",
-                    "role",
-                    "direct",
-                    "inheritedFrom"
                   ],
-                  "type": "object"
+                  "x-openknowledge-closed-union": true
                 },
                 "type": "array"
               },
@@ -31583,169 +31708,463 @@
             "type": "object"
           },
           {
-            "properties": {
-              "direct": {
-                "anyOf": [
-                  {
+            "oneOf": [
+              {
+                "properties": {
+                  "direct": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "grantVersion": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "role": {
+                            "examples": [
+                              "viewer"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "viewer"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "grantVersion"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "inheritedFrom": {
+                    "examples": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ]
+                  },
+                  "kind": {
+                    "const": "member",
+                    "type": "string"
+                  },
+                  "role": {
+                    "examples": [
+                      "owner",
+                      "editor",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "editor",
+                      "viewer"
+                    ]
+                  },
+                  "user": {
                     "properties": {
-                      "grantVersion": {
-                        "maxLength": 128,
-                        "minLength": 1,
+                      "email": {
                         "type": "string"
                       },
-                      "role": {
-                        "examples": [
-                          "viewer"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "viewer"
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
                       }
                     },
                     "required": [
-                      "role",
-                      "grantVersion"
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
                     ],
                     "type": "object"
-                  },
-                  {
-                    "type": "null"
                   }
-                ]
+                },
+                "required": [
+                  "kind",
+                  "user",
+                  "role",
+                  "direct",
+                  "inheritedFrom"
+                ],
+                "type": "object"
               },
-              "email": {
-                "anyOf": [
-                  {
-                    "format": "email",
+              {
+                "properties": {
+                  "direct": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "grantVersion": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "role": {
+                            "examples": [
+                              "viewer"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "viewer"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "grantVersion"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "inheritedFrom": {
+                    "examples": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ]
+                  },
+                  "kind": {
+                    "const": "guest",
                     "type": "string"
                   },
-                  {
-                    "type": "null"
+                  "role": {
+                    "examples": [
+                      "owner",
+                      "editor",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "editor",
+                      "viewer"
+                    ]
+                  },
+                  "user": {
+                    "properties": {
+                      "email": {
+                        "anyOf": [
+                          {
+                            "format": "email",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "examples": [
+                          "jordan@acme.com"
+                        ]
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
                   }
+                },
+                "required": [
+                  "kind",
+                  "user",
+                  "role",
+                  "direct",
+                  "inheritedFrom"
                 ],
-                "examples": [
-                  "jordan@acme.com"
-                ]
-              },
-              "inheritedFrom": {
-                "examples": [
-                  "workspace",
-                  "brain",
-                  "document"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "workspace",
-                  "brain",
-                  "document"
-                ]
-              },
-              "kind": {
-                "examples": [
-                  "member",
-                  "guest"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "member",
-                  "guest"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "role": {
-                "examples": [
-                  "owner",
-                  "editor",
-                  "viewer"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "owner",
-                  "editor",
-                  "viewer"
-                ]
-              },
-              "userId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
+                "type": "object"
               }
-            },
-            "required": [
-              "userId",
-              "name",
-              "email",
-              "kind",
-              "role",
-              "direct",
-              "inheritedFrom"
             ],
-            "type": "object"
+            "x-openknowledge-closed-union": true
           },
           {
             "properties": {
-              "brainId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              },
-              "remainingAccess": {
+              "items": {
                 "items": {
-                  "properties": {
-                    "access": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "inheritedFrom": {
-                              "examples": [
-                                "brain",
-                                "workspace"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "direct": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "grantVersion": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "examples": [
+                                    "viewer"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "viewer"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "role",
+                                "grantVersion"
                               ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "brain",
-                                "workspace"
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inheritedFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
+                        "kind": {
+                          "const": "member",
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ]
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "string"
+                            },
+                            "image": {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "maxLength": 2048,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
                               ]
                             },
-                            "role": {
-                              "examples": [
-                                "owner",
-                                "editor",
-                                "viewer"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "owner",
-                                "editor",
-                                "viewer"
-                              ]
+                            "name": {
+                              "type": "string"
+                            },
+                            "userId": {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "inheritedFrom",
-                            "role"
+                            "userId",
+                            "name",
+                            "image",
+                            "email"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "kind",
+                        "user",
+                        "role",
+                        "direct",
+                        "inheritedFrom"
+                      ],
+                      "type": "object"
                     },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
+                    {
+                      "properties": {
+                        "direct": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "grantVersion": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "examples": [
+                                    "viewer"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "viewer"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "role",
+                                "grantVersion"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inheritedFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
+                        "kind": {
+                          "const": "guest",
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "editor",
+                            "viewer"
+                          ]
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "anyOf": [
+                                {
+                                  "format": "email",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "examples": [
+                                "jordan@acme.com"
+                              ]
+                            },
+                            "image": {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "maxLength": 2048,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "userId": {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "userId",
+                            "name",
+                            "image",
+                            "email"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "user",
+                        "role",
+                        "direct",
+                        "inheritedFrom"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "userId",
-                    "access"
                   ],
-                  "type": "object"
+                  "x-openknowledge-closed-union": true
                 },
                 "type": "array"
               },
@@ -31901,8 +32320,7 @@
               }
             },
             "required": [
-              "brainId",
-              "remainingAccess"
+              "items"
             ],
             "type": "object"
           },
@@ -32083,67 +32501,233 @@
           },
           {
             "properties": {
-              "brainId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              },
-              "remainingAccess": {
-                "items": {
-                  "properties": {
-                    "access": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "inheritedFrom": {
-                              "examples": [
-                                "brain",
-                                "workspace"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "brain",
-                                "workspace"
-                              ]
+              "entry": {
+                "oneOf": [
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
                             },
-                            "role": {
-                              "examples": [
-                                "owner",
-                                "editor",
-                                "viewer"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "owner",
-                                "editor",
-                                "viewer"
-                              ]
-                            }
+                            "required": [
+                              "role",
+                              "grantVersion"
+                            ],
+                            "type": "object"
                           },
-                          "required": [
-                            "inheritedFrom",
-                            "role"
-                          ],
-                          "type": "object"
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "member",
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
+                        ],
+                        "type": "object"
+                      }
                     },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
-                    }
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
+                    ],
+                    "type": "object"
                   },
-                  "required": [
-                    "userId",
-                    "access"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "grantVersion"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "guest",
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
+                        "properties": {
+                          "email": {
+                            "anyOf": [
+                              {
+                                "format": "email",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "examples": [
+                              "jordan@acme.com"
+                            ]
+                          },
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-openknowledge-closed-union": true
               },
               "warnings": {
                 "items": {
@@ -32297,8 +32881,7 @@
               }
             },
             "required": [
-              "brainId",
-              "remainingAccess"
+              "entry"
             ],
             "type": "object"
           },
@@ -32573,107 +33156,232 @@
             },
             "items": {
               "items": {
-                "properties": {
-                  "direct": {
-                    "anyOf": [
-                      {
+                "oneOf": [
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "grantVersion"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "member",
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
                         "properties": {
-                          "grantVersion": {
-                            "maxLength": 128,
-                            "minLength": 1,
+                          "email": {
                             "type": "string"
                           },
-                          "role": {
-                            "examples": [
-                              "viewer"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "viewer"
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
                           }
                         },
                         "required": [
-                          "role",
-                          "grantVersion"
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
                         ],
                         "type": "object"
-                      },
-                      {
-                        "type": "null"
                       }
-                    ]
+                    },
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
+                    ],
+                    "type": "object"
                   },
-                  "email": {
-                    "anyOf": [
-                      {
-                        "format": "email",
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "grantVersion"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "guest",
                         "type": "string"
                       },
-                      {
-                        "type": "null"
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
+                        "properties": {
+                          "email": {
+                            "anyOf": [
+                              {
+                                "format": "email",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "examples": [
+                              "jordan@acme.com"
+                            ]
+                          },
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
+                        ],
+                        "type": "object"
                       }
+                    },
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
                     ],
-                    "examples": [
-                      "jordan@acme.com"
-                    ]
-                  },
-                  "inheritedFrom": {
-                    "examples": [
-                      "workspace",
-                      "brain",
-                      "document"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "workspace",
-                      "brain",
-                      "document"
-                    ]
-                  },
-                  "kind": {
-                    "examples": [
-                      "member",
-                      "guest"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "member",
-                      "guest"
-                    ]
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "role": {
-                    "examples": [
-                      "owner",
-                      "editor",
-                      "viewer"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "owner",
-                      "editor",
-                      "viewer"
-                    ]
-                  },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "userId",
-                  "name",
-                  "email",
-                  "kind",
-                  "role",
-                  "direct",
-                  "inheritedFrom"
                 ],
-                "type": "object"
+                "x-openknowledge-closed-union": true
               },
               "type": "array"
             },
@@ -32704,169 +33412,463 @@
           "type": "object"
         },
         "get": {
-          "properties": {
-            "direct": {
-              "anyOf": [
-                {
+          "oneOf": [
+            {
+              "properties": {
+                "direct": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "grantVersion": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "grantVersion"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "inheritedFrom": {
+                  "examples": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ]
+                },
+                "kind": {
+                  "const": "member",
+                  "type": "string"
+                },
+                "role": {
+                  "examples": [
+                    "owner",
+                    "editor",
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "editor",
+                    "viewer"
+                  ]
+                },
+                "user": {
                   "properties": {
-                    "grantVersion": {
-                      "maxLength": 128,
-                      "minLength": 1,
+                    "email": {
                       "type": "string"
                     },
-                    "role": {
-                      "examples": [
-                        "viewer"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "viewer"
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "role",
-                    "grantVersion"
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
                   ],
                   "type": "object"
-                },
-                {
-                  "type": "null"
                 }
-              ]
+              },
+              "required": [
+                "kind",
+                "user",
+                "role",
+                "direct",
+                "inheritedFrom"
+              ],
+              "type": "object"
             },
-            "email": {
-              "anyOf": [
-                {
-                  "format": "email",
+            {
+              "properties": {
+                "direct": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "grantVersion": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "grantVersion"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "inheritedFrom": {
+                  "examples": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ]
+                },
+                "kind": {
+                  "const": "guest",
                   "type": "string"
                 },
-                {
-                  "type": "null"
+                "role": {
+                  "examples": [
+                    "owner",
+                    "editor",
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "editor",
+                    "viewer"
+                  ]
+                },
+                "user": {
+                  "properties": {
+                    "email": {
+                      "anyOf": [
+                        {
+                          "format": "email",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "examples": [
+                        "jordan@acme.com"
+                      ]
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
                 }
+              },
+              "required": [
+                "kind",
+                "user",
+                "role",
+                "direct",
+                "inheritedFrom"
               ],
-              "examples": [
-                "jordan@acme.com"
-              ]
-            },
-            "inheritedFrom": {
-              "examples": [
-                "workspace",
-                "brain",
-                "document"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "workspace",
-                "brain",
-                "document"
-              ]
-            },
-            "kind": {
-              "examples": [
-                "member",
-                "guest"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "member",
-                "guest"
-              ]
-            },
-            "name": {
-              "type": "string"
-            },
-            "role": {
-              "examples": [
-                "owner",
-                "editor",
-                "viewer"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "owner",
-                "editor",
-                "viewer"
-              ]
-            },
-            "userId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
+              "type": "object"
             }
-          },
-          "required": [
-            "userId",
-            "name",
-            "email",
-            "kind",
-            "role",
-            "direct",
-            "inheritedFrom"
           ],
-          "type": "object"
+          "x-openknowledge-closed-union": true
         },
         "add": {
           "properties": {
-            "brainId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "remainingAccess": {
+            "items": {
               "items": {
-                "properties": {
-                  "access": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "inheritedFrom": {
-                            "examples": [
-                              "brain",
-                              "workspace"
+                "oneOf": [
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "grantVersion"
                             ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "brain",
-                              "workspace"
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "member",
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
-                          "role": {
-                            "examples": [
-                              "owner",
-                              "editor",
-                              "viewer"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "owner",
-                              "editor",
-                              "viewer"
-                            ]
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
                           }
                         },
                         "required": [
-                          "inheritedFrom",
-                          "role"
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
                         ],
                         "type": "object"
-                      },
-                      {
-                        "type": "null"
                       }
-                    ]
+                    },
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
+                    ],
+                    "type": "object"
                   },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
+                  {
+                    "properties": {
+                      "direct": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "grantVersion": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "role": {
+                                "examples": [
+                                  "viewer"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "viewer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "grantVersion"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "inheritedFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
+                      "kind": {
+                        "const": "guest",
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "editor",
+                          "viewer"
+                        ]
+                      },
+                      "user": {
+                        "properties": {
+                          "email": {
+                            "anyOf": [
+                              {
+                                "format": "email",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "examples": [
+                              "jordan@acme.com"
+                            ]
+                          },
+                          "image": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "maxLength": 2048,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "name",
+                          "image",
+                          "email"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "user",
+                      "role",
+                      "direct",
+                      "inheritedFrom"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "userId",
-                  "access"
                 ],
-                "type": "object"
+                "x-openknowledge-closed-union": true
               },
               "type": "array"
             },
@@ -33022,8 +34024,7 @@
             }
           },
           "required": [
-            "brainId",
-            "remainingAccess"
+            "items"
           ],
           "type": "object"
         },
@@ -33204,67 +34205,233 @@
         },
         "remove": {
           "properties": {
-            "brainId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "remainingAccess": {
-              "items": {
-                "properties": {
-                  "access": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "inheritedFrom": {
-                            "examples": [
-                              "brain",
-                              "workspace"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "brain",
-                              "workspace"
-                            ]
+            "entry": {
+              "oneOf": [
+                {
+                  "properties": {
+                    "direct": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "grantVersion": {
+                              "maxLength": 128,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "role": {
+                              "examples": [
+                                "viewer"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "viewer"
+                              ]
+                            }
                           },
-                          "role": {
-                            "examples": [
-                              "owner",
-                              "editor",
-                              "viewer"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "owner",
-                              "editor",
-                              "viewer"
-                            ]
-                          }
+                          "required": [
+                            "role",
+                            "grantVersion"
+                          ],
+                          "type": "object"
                         },
-                        "required": [
-                          "inheritedFrom",
-                          "role"
-                        ],
-                        "type": "object"
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "inheritedFrom": {
+                      "examples": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ]
+                    },
+                    "kind": {
+                      "const": "member",
+                      "type": "string"
+                    },
+                    "role": {
+                      "examples": [
+                        "owner",
+                        "editor",
+                        "viewer"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "editor",
+                        "viewer"
+                      ]
+                    },
+                    "user": {
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "maxLength": 2048,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                      "required": [
+                        "userId",
+                        "name",
+                        "image",
+                        "email"
+                      ],
+                      "type": "object"
+                    }
                   },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  }
+                  "required": [
+                    "kind",
+                    "user",
+                    "role",
+                    "direct",
+                    "inheritedFrom"
+                  ],
+                  "type": "object"
                 },
-                "required": [
-                  "userId",
-                  "access"
-                ],
-                "type": "object"
-              },
-              "type": "array"
+                {
+                  "properties": {
+                    "direct": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "grantVersion": {
+                              "maxLength": 128,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "role": {
+                              "examples": [
+                                "viewer"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "viewer"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "role",
+                            "grantVersion"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "inheritedFrom": {
+                      "examples": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ]
+                    },
+                    "kind": {
+                      "const": "guest",
+                      "type": "string"
+                    },
+                    "role": {
+                      "examples": [
+                        "owner",
+                        "editor",
+                        "viewer"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "editor",
+                        "viewer"
+                      ]
+                    },
+                    "user": {
+                      "properties": {
+                        "email": {
+                          "anyOf": [
+                            {
+                              "format": "email",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "examples": [
+                            "jordan@acme.com"
+                          ]
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "maxLength": 2048,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "name",
+                        "image",
+                        "email"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "user",
+                    "role",
+                    "direct",
+                    "inheritedFrom"
+                  ],
+                  "type": "object"
+                }
+              ],
+              "x-openknowledge-closed-union": true
             },
             "warnings": {
               "items": {
@@ -33418,8 +34585,7 @@
             }
           },
           "required": [
-            "brainId",
-            "remainingAccess"
+            "entry"
           ],
           "type": "object"
         },

@@ -5,9 +5,10 @@ import {
   AddDocumentAccessInputSchema,
   DocumentAccessListInputSchema,
   DocumentIdSchema,
-  PublicDocumentAccessChangeSchema,
+  PublicDocumentAccessAddedSchema,
   PublicDocumentAccessEntrySchema,
   PublicDocumentAccessListSchema,
+  PublicDocumentAccessRemovedSchema,
   PublicDocumentGeneralAccessChangeSchema,
   RemoveDocumentAccessInputSchema,
   SetDocumentGeneralAccessInputSchema,
@@ -82,7 +83,7 @@ export const listDocumentAccess = procedure(
   },
   {
     credentials: 'api-client',
-    defaultOrder: { kind: 'fields', keys: [{ field: 'userId', direction: 'asc' }] },
+    defaultOrder: { kind: 'fields', keys: [{ field: 'user.userId', direction: 'asc' }] },
     permission,
     stability: 'beta',
     effect: 'read',
@@ -148,7 +149,7 @@ export const addDocumentAccess = procedure(
 )
   .errors(addErrors)
   .input(AddDocumentAccessInputSchema.omit({ kind: true }).extend({ brainId: BrainPathIdSchema }))
-  .output(PublicDocumentAccessChangeSchema);
+  .output(PublicDocumentAccessAddedSchema);
 
 export const updateDocumentAccess = procedure(
   {
@@ -185,7 +186,7 @@ export const removeDocumentAccess = procedure(
     path: `${base}/{userId}`,
     operationId: 'brains_documents_access_remove',
     summary: 'Remove a direct document role',
-    description: `Removes one direct role. Other shares remain. Check \`remainingAccess\` for inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass \`direct.grantVersion\` from \`brains_documents_access_list\` as the \`grantVersion\` query parameter. List deleted files with \`includeDeleted=true\`. To leave this document, use \`userId\` from \`me_get\` and \`grantVersion\` from \`me_sharedDocuments_list\`. On \`412\`, review the changed share before retrying. ${ACCESS_APPLIES}`,
+    description: `Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass \`direct.grantVersion\` from \`brains_documents_access_list\` as the \`grantVersion\` query parameter. List deleted files with \`includeDeleted=true\`. To leave this document, use \`userId\` from \`me_get\` and \`grantVersion\` from \`me_sharedDocuments_list\`. On \`412\`, review the changed share before retrying. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
@@ -215,4 +216,4 @@ export const removeDocumentAccess = procedure(
       body: z.undefined().optional(),
     }),
   )
-  .output(PublicDocumentAccessChangeSchema);
+  .output(PublicDocumentAccessRemovedSchema);

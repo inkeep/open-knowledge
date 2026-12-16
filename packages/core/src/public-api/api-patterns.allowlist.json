@@ -297,11 +297,7 @@
   },
   "public brains_documents_access_get": {
     "rules": ["get-has-id"],
-    "reason": "Answers `DocumentAccessEntry`, the row `brains_documents_access_list` lists, which names the person by `userId`, with no `id`. Listed when this operation was added."
-  },
-  "public brains_documents_access_list": {
-    "rules": ["list-created-at"],
-    "reason": "Lists who can open a document as `DocumentAccessEntry` rows, keyed by `userId`, which have no `createdAt`: each row is computed per person on every read from three sources, the person's brain role, their workspace membership and a direct file share, and access through a brain role has no stored time. Listed when this rule was added."
+    "reason": "Answers `DocumentAccessEntry`, the row `brains_documents_access_list` lists, which names the person by `user.userId`, with no `id` of its own. Listed when this operation was added."
   },
   "public brains_documents_get": {
     "rules": ["get-has-list"],
@@ -711,14 +707,6 @@
     "rules": ["get-has-list"],
     "reason": "Answers a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitationDetail`, and no `_list` lists that union. Listed when this rule was added."
   },
-  "public kind[\"BrainDocumentShare\"][\"properties/person\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "BrainDocumentShare person holds `kind` member | guest in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "public kind[\"DocumentAccessEntry\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "DocumentAccessEntry holds `kind` member | guest in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "public kind[\"DocumentEditHint\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "DocumentEditHint, the item of the `hints` a document create or content write answers, holds `kind` as an open enum whose one value is `orphan`, so a client ignores a hint kind it does not know. A single schema describes all hints because the fields do not vary by kind."
@@ -854,6 +842,10 @@
   "public record[\"itemId\"][\"FolderSyncItem\"]": {
     "rules": ["record-has-id"],
     "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
+  },
+  "public record[\"userId\"][\"GuestUser\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`GuestUser` is `User` with an email that can be hidden, and names a Guest by `userId` with no `id`, as `User` does. Remove this exception with `User`'s."
   },
   "public record[\"userId\"][\"Me\"]": {
     "rules": ["record-has-id"],

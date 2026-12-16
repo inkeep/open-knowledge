@@ -155,7 +155,7 @@ export function BrainSharedFilesSection({
             <TableBody {...focusHeadingOnRemoval}>
               {people.map((entry) => (
                 <PersonSharedFiles
-                  key={entry.person.userId}
+                  key={entry.person.user.userId}
                   context={context}
                   entry={entry}
                   stop={setStopping}
@@ -214,7 +214,7 @@ function PersonSharedFiles({
   const { t } = useLingui();
   const roleLabel = useBrainRoleLabel();
   const { person, files } = entry;
-  const name = person.name;
+  const name = person.user.name;
   const [showingAll, setShowingAll] = useState(false);
   const fileMenus = useRef(new Map<string, HTMLButtonElement>());
   const focusFirstRevealed = useRef(false);
@@ -223,20 +223,20 @@ function PersonSharedFiles({
   const hidden = files.length - FILES_SHOWN_FIRST;
   const collapsed = !showingAll && hidden > 1;
   const shown = collapsed ? files.slice(0, FILES_SHOWN_FIRST) : files;
-  const firstName = firstNameOf(person.name);
+  const firstName = firstNameOf(person.user.name);
   return (
     <TableRow noHover>
       <TableCell className="align-top">
         <SettingsPersonCell
           avatar={
             <PersonAvatar
-              seed={person.email ?? person.userId}
-              name={person.name}
+              seed={person.user.email ?? person.user.userId}
+              name={person.user.name}
               image={null}
               className="size-7"
             />
           }
-          name={person.name}
+          name={person.user.name}
           tag={
             context.tagsGuests && person.kind === 'guest' ? (
               <Badge variant="gray" size="sm">
@@ -244,7 +244,7 @@ function PersonSharedFiles({
               </Badge>
             ) : null
           }
-          detail={person.email ?? ''}
+          detail={person.user.email ?? ''}
         />
       </TableCell>
       <TableCell className="align-top">
@@ -371,7 +371,7 @@ function StopSharingDialog({
   readonly closed: () => void;
 }) {
   const { t } = useLingui();
-  const name = person.name;
+  const name = person.user.name;
   const fileName = file.name;
   const filePath = file.path;
   const stop = useMutation(stopSharingOptions(context.host, context.scope));
@@ -393,7 +393,7 @@ function StopSharingDialog({
     shares.isSuccess &&
     shares.data.items.some(
       (share) =>
-        share.person.userId === person.userId &&
+        share.person.user.userId === person.user.userId &&
         share.document.id === file.documentId &&
         share.grantVersion === file.grantVersion,
     );
@@ -418,7 +418,7 @@ function StopSharingDialog({
   };
   const confirm = () => {
     stop.mutate(
-      { userId: person.userId, documentId: file.documentId, grantVersion: file.grantVersion },
+      { userId: person.user.userId, documentId: file.documentId, grantVersion: file.grantVersion },
       {
         onSuccess: () => {
           toast.show({

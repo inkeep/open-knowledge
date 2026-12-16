@@ -1484,10 +1484,15 @@ describe('the bug_report tool', () => {
   });
 });
 
-test('a relayed share removal preserves the remaining access', async () => {
+test('a relayed share removal preserves the removed entry', async () => {
   const earlier = {
-    brainId: wine.id,
-    remainingAccess: [{ userId: 'guest-a', access: null }],
+    entry: {
+      kind: 'guest',
+      user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+      role: 'viewer',
+      direct: { role: 'viewer', grantVersion: '3' },
+      inheritedFrom: 'document',
+    },
   };
   const hosted = answering(() => {
     throw new Error('The relay should answer this share removal.');
@@ -1525,8 +1530,13 @@ test('a relayed share removal preserves the remaining access', async () => {
 test('file access uses the same typed API operations and grant version as HTTP', async () => {
   const documentId = '22222222-2222-4222-8222-222222222222';
   const hosted = answering(() => ({
-    brainId: wine.id,
-    remainingAccess: [{ userId: 'guest-a', access: null }],
+    entry: {
+      kind: 'guest',
+      user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+      role: 'viewer',
+      direct: { role: 'viewer', grantVersion: '3' },
+      inheritedFrom: 'document',
+    },
   }));
   const client = await connect(hosted.projects);
   const result = await client.callTool({

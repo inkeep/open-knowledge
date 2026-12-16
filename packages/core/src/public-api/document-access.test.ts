@@ -2,8 +2,11 @@ import { expect, test } from 'vitest';
 import { publicApiContract } from './contract.ts';
 import {
   DocumentAccessConflictSchema,
+  type DocumentAccessEntry,
   DocumentAccessManagementRefusalSchema,
   DocumentAccessServiceChangeInputSchema,
+  publicDocumentAccessAdded,
+  publicDocumentAccessRemoved,
 } from './document-access.ts';
 import { removeDocumentAccess } from './document-access-procedures.ts';
 
@@ -102,4 +105,63 @@ test('file access refuses Editor grants while preserving Viewer sharing', () => 
       }).success,
     ).toBe(role === 'viewer');
   }
+});
+
+const member: DocumentAccessEntry = {
+  kind: 'member',
+  user: { userId: 'sam', name: 'Sam', image: null, email: 'sam@example.com' },
+  role: 'editor',
+  via: 'project',
+  direct: { role: 'viewer', grantVersion: 'grant-sam' },
+};
+const guest: DocumentAccessEntry = {
+  kind: 'guest',
+  user: { userId: 'gail', name: 'Gail', image: null, email: 'gail@example.com' },
+  role: 'viewer',
+  via: 'document',
+  direct: { role: 'viewer', grantVersion: 'grant-gail' },
+};
+const change = { projectId: 'brn_1', deliveries: [] };
+
+test('an add answers each person as a member or Guest entry with their account', async () => {
+  const added = publicDocumentAccessAdded({ ...change, entries: [member, guest] });
+  expect(added).toEqual({
+    items: [
+      {
+        kind: 'member',
+        user: member.user,
+        role: 'editor',
+        direct: member.direct,
+        inheritedFrom: 'brain',
+      },
+      {
+        kind: 'guest',
+        user: guest.user,
+        role: 'viewer',
+        direct: guest.direct,
+        inheritedFrom: 'document',
+      },
+    ],
+  });
+  const schema = access.add['~orpc'].outputSchemas[0];
+  expect((await schema['~standard'].validate(added)).issues).toBeUndefined();
+  const hiddenGuestEmail = {
+    items: [
+      { ...added.items[1], user: { userId: 'gail', name: 'Gail', image: null, email: null } },
+    ],
+  };
+  expect((await schema['~standard'].validate(hiddenGuestEmail)).issues).toBeUndefined();
+  const memberWithoutEmail = {
+    items: [{ ...added.items[0], user: { ...member.user, email: null } }],
+  };
+  expect((await schema['~standard'].validate(memberWithoutEmail)).issues).toBeDefined();
+});
+
+test('a removal answers the one entry as it was, so inherited access stays readable', async () => {
+  const removed = publicDocumentAccessRemoved({ ...change, entries: [member] });
+  expect(removed.entry).toMatchObject({ kind: 'member', inheritedFrom: 'brain', role: 'editor' });
+  const schema = access.remove['~orpc'].outputSchemas[0];
+  expect((await schema['~standard'].validate(removed)).issues).toBeUndefined();
+  expect(() => publicDocumentAccessRemoved({ ...change, entries: [] })).toThrow();
+  expect(() => publicDocumentAccessRemoved({ ...change, entries: [member, guest] })).toThrow();
 });

@@ -3,9 +3,10 @@ import {
   type DocumentAccessServiceChangeInput,
   listPublicApiProcedures,
   publicApiContract,
-  publicDocumentAccessChange,
+  publicDocumentAccessAdded,
   publicDocumentAccessEntry,
   publicDocumentAccessList,
+  publicDocumentAccessRemoved,
   publicDocumentGeneralAccessChange,
 } from '@inkeep/openknowledge-core/public-api';
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
@@ -183,7 +184,7 @@ export function createDocumentAccessPublicApi(
             const change = { kind: 'add' as const, ...input };
             const { brainId: _brainId, ...request } = change;
             await checkWriteAvailability(context, request);
-            return publicDocumentAccessChange(await access.change(request));
+            return publicDocumentAccessAdded(await access.change(request));
           }),
           get: api.brains.documents.access.get.handler(async ({ input, context }) => {
             const { access, targetMissing } = service(
@@ -229,7 +230,7 @@ export function createDocumentAccessPublicApi(
               };
               await checkWriteAvailability(context, request);
               const removal = await context.documentAccessService.remove(request);
-              return publicDocumentAccessChange(removal);
+              return publicDocumentAccessRemoved(removal);
             }),
           ),
         },

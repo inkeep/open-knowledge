@@ -46,10 +46,13 @@ function renderPersonalBrainGeneral(
               'Plans/Launch',
             ),
             person: {
-              userId: 'user_ravi_00000000000000000000000',
-              name: 'Ravi Menon',
-              email: 'ravi@vendor.test',
               kind: 'guest',
+              user: {
+                userId: 'user_ravi_00000000000000000000000',
+                name: 'Ravi Menon',
+                image: null,
+                email: 'ravi@vendor.test',
+              },
             },
             role: 'viewer',
             sharedBy: {

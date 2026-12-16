@@ -29,22 +29,31 @@ const SCOPE: SettingsLayerScope<'project'> = {
 };
 
 const RAVI = {
-  userId: 'user_ravi_00000000000000000000000',
-  name: 'Ravi Menon',
-  email: 'ravi@vendor.test',
   kind: 'guest',
+  user: {
+    userId: 'user_ravi_00000000000000000000000',
+    name: 'Ravi Menon',
+    image: null,
+    email: 'ravi@vendor.test',
+  },
 } as const;
 const GIA = {
-  userId: 'user_gia_000000000000000000000000',
-  name: 'Gia Outside',
-  email: null,
   kind: 'guest',
+  user: {
+    userId: 'user_gia_000000000000000000000000',
+    name: 'Gia Outside',
+    image: null,
+    email: null,
+  },
 } as const;
 const SAM = {
-  userId: 'user_sam_000000000000000000000000',
-  name: 'Sam Rivera',
-  email: 'sam@acme.test',
   kind: 'member',
+  user: {
+    userId: 'user_sam_000000000000000000000000',
+    name: 'Sam Rivera',
+    image: null,
+    email: 'sam@acme.test',
+  },
 } as const;
 const ALEX = {
   userId: 'user_alex_00000000000000000000000',
@@ -123,12 +132,16 @@ function personRows(table: HTMLElement): HTMLElement[] {
 function personOf(row: HTMLElement): string {
   const cell = within(row).getAllByRole('cell')[0];
   if (cell === undefined) throw new Error('Expected a name cell');
-  const person = [GIA, RAVI, SAM].find((entry) => within(cell).queryByText(entry.name) !== null);
+  const person = [GIA, RAVI, SAM].find(
+    (entry) => within(cell).queryByText(entry.user.name) !== null,
+  );
   if (person === undefined) throw new Error('Expected a known person');
   const guest = within(cell).queryByText('Guest') === null ? '' : ' (Guest)';
   const email =
-    person.email !== null && within(cell).queryByText(person.email) ? ` ${person.email}` : '';
-  return `${person.name}${guest}${email}`;
+    person.user.email !== null && within(cell).queryByText(person.user.email)
+      ? ` ${person.user.email}`
+      : '';
+  return `${person.user.name}${guest}${email}`;
 }
 
 function fileNamesOf(row: HTMLElement): string[] {
@@ -375,7 +388,7 @@ describe('Shared files on brain People and access', () => {
     expect(removals.map((request) => request.params)).toEqual([
       expect.objectContaining({
         documentId: files[1]?.document.id,
-        userId: RAVI.userId,
+        userId: RAVI.user.userId,
         grantVersion: files[1]?.grantVersion,
       }),
     ]);
