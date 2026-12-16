@@ -4,7 +4,6 @@ import { type FileHandle, lstat, open, readlink, realpath, stat } from 'node:fs/
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import {
-  assetCollisionCandidates,
   isStorableAssetName,
   resolveUploadPlacement,
 } from '@inkeep/openknowledge-core/asset-naming';
@@ -79,6 +78,7 @@ import {
   uploadToolError,
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import { z } from 'zod';
+import { asSentence } from '../utils/as-sentence.ts';
 import {
   AttachmentFolderUnansweredError,
   brainAttachmentFolder,
@@ -93,6 +93,7 @@ import {
   watchingCompletion,
 } from './upload-ending.ts';
 import {
+  numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
   uploadForbiddenMessage,
@@ -588,7 +589,13 @@ function failureResult(failure: UploadCallFailure, fileName: string): CallToolRe
       const { type } = failure.problem;
       if (failure.status === 401) return signInRefused(failure.status, code);
       if (!isLifecycleProblemType(type))
-        return toolError(code, failure.problem.title, isRetryableUploadProblem(type));
+        return toolError(
+          code,
+          failure.status === 403
+            ? `${asSentence(failure.problem.title)} Nothing was uploaded.`
+            : failure.problem.title,
+          isRetryableUploadProblem(type),
+        );
       const { concurrencyReason, field, nameReason, ...problem } = failure.problem;
       const knownReason = UploadConcurrencyReasonSchema.safeParse(concurrencyReason);
       const knownNameReason = internalNameReason(nameReason);
@@ -915,11 +922,6 @@ function brainApi(
   });
 }
 
-function numberedBeside(path: string): string {
-  const leaf = path.lastIndexOf('/') + 1;
-  return path.slice(0, leaf) + assetCollisionCandidates(path.slice(leaf))[1];
-}
-
 function importFailure(error: unknown, fileName: string, path: string): CallToolResult {
   const failure = classifyPublicApiError(error);
   const file = `'${escapeNameForDisplay(fileName)}'`;
@@ -928,12 +930,15 @@ function importFailure(error: unknown, fileName: string, path: string): CallTool
       `${CLOUD} saved ${file} but could not confirm its final path. Check the brain for '${escapeNameForDisplay(path)}' or a numbered copy beside it. Do not upload it again.`,
       false,
     );
+  if (failure.source === 'api' && failure.kind === 'forbidden')
+    return toolError('brain-access-denied', uploadForbiddenMessage(), false);
   const refused = cloudRefusal(failure, error, fileName);
   if (refused !== undefined) return refused;
   if (publicApiChangeMayHaveApplied(failure))
     return cloudUnavailable(
       `${CLOUD} did not confirm whether it took ${file}, so it may already be in the brain at '${escapeNameForDisplay(path)}', or, if a different page already held that name, at a numbered name beside it such as '${escapeNameForDisplay(numberedBeside(path))}'. Check those paths before uploading it again.`,
       false,
+      UPLOAD_LANDING_CODES.unconfirmed,
     );
   return relayedApiRetryable(error, false)
     ? cloudUnavailable(`${CLOUD} did not take ${file}, so it was not uploaded.`, true)

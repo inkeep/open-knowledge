@@ -572,3 +572,60 @@ test.each([
     expect(run.out.map((line) => JSON.parse(line).error.code)).toEqual([code]);
   },
 );
+
+function pageImportAnswering(answer: (request: Request) => Promise<Response>) {
+  const sent: string[] = [];
+  const fetchWith = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    sent.push(`${request.method} ${pathname}`);
+    return pathname === `/v1/brains/${BRAIN_ID}`
+      ? Response.json(readyCloudBrain(BRAIN_ID, 'wine'))
+      : answer(request);
+  }) as typeof fetch;
+  return { fetch: fetchWith, sent };
+}
+
+const pageMayHaveSaved = () => ({
+  code: 'write-outcome-unknown',
+  shown: 'write-outcome-unknown',
+  message: `OpenKnowledge Cloud did not confirm whether it took ${page}, so it may already be in the brain at notes/plan.md, or, if a different page already held that name, at a numbered name beside it such as notes/plan-1.md. Check those paths before uploading it again.`,
+});
+
+describe('a page upload whose import was sent but whose answer Cloud never confirmed', () => {
+  const dropped = async () => {
+    throw new TypeError('fetch failed', {
+      cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+    });
+  };
+
+  test.each([
+    { history: 'an unknown 5xx', flags: [], answer: async () => lost() },
+    { history: 'an unknown 5xx', flags: ['--json'], answer: async () => lost() },
+    { history: 'a connection dropped after sending', flags: [], answer: dropped },
+    { history: 'a connection dropped after sending', flags: ['--json'], answer: dropped },
+  ])(
+    'after $history says it may already be in the brain at its path and exits 1, with $flags',
+    async ({ flags, answer }) => {
+      const cloud = pageImportAnswering(answer);
+
+      const run = await upload(page, cloud.fetch, ['--folder', 'notes', ...flags]);
+
+      expect(cloud.sent.at(-1)).toMatch(/^POST .*\/files\/import$/);
+      expect(run).toEqual({ exit: 1, ...failedWith(flags, pageMayHaveSaved()) });
+    },
+  );
+
+  test('a connection refused before anything was sent still says running it again is safe', async () => {
+    const cloud = pageImportAnswering(async () => {
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      });
+    });
+
+    const run = await upload(page, cloud.fetch, ['--folder', 'notes']);
+
+    expect(run.exit).toBe(69);
+    expect(run.err).toEqual([expect.stringContaining('running the command again is safe')]);
+  });
+});

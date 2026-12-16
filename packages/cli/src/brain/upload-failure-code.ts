@@ -1,3 +1,4 @@
+import { assetCollisionCandidates } from '@inkeep/openknowledge-core/asset-naming';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { type ErrorName, problemTypeName } from '@inkeep/openknowledge-core/public-api';
 import type { UploadCallFailure } from '@inkeep/openknowledge-core/uploads';
@@ -29,3 +30,8 @@ export const UPLOAD_LANDING_CODES = {
 
 export const uploadForbiddenMessage = () =>
   `You don't have permission to do this in ${DESKTOP_PRODUCTS.cloud.productName}, so nothing was uploaded. ${cloudAuthGuidance().forbidden.next}`;
+
+export function numberedBeside(path: string): string {
+  const leaf = path.lastIndexOf('/') + 1;
+  return path.slice(0, leaf) + assetCollisionCandidates(path.slice(leaf))[1];
+}

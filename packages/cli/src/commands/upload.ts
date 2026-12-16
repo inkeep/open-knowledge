@@ -34,6 +34,7 @@ import {
   type PublicApiOutputs,
   problemTypeName,
   publicApiChangeMayHaveApplied,
+  publicApiRefusalSavedChanges,
   readingOwnIdFrom,
   retryAfterMs,
 } from '@inkeep/openknowledge-core/public-api';
@@ -80,6 +81,7 @@ import {
   FederatedBrainError,
   isProtectedUploadSource,
   relayedApiRetryable,
+  wasNotSent,
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import {
   federatedBrainsOutputSchema,
@@ -112,6 +114,7 @@ import {
   watchingCompletion,
 } from '../brain/upload-ending.ts';
 import {
+  numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
   uploadForbiddenMessage,
@@ -827,6 +830,19 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
           detail: { retryable: false },
         });
     }
+    if (
+      sentTo !== undefined &&
+      !(failure.defined && publicApiRefusalSavedChanges(failure.data)) &&
+      !(failure.kind === 'network' && wasNotSent(error)) &&
+      publicApiChangeMayHaveApplied(failure)
+    )
+      return fail({
+        code: UPLOAD_LANDING_CODES.unconfirmed,
+        shown: UPLOAD_LANDING_CODES.unconfirmed,
+        message: `${CLOUD} did not confirm whether it took ${escapeNameForDisplay(markdown.file)}, so it may already be in the brain at ${escapeNameForDisplay(sentTo)}, or, if a different page already held that name, at a numbered name beside it such as ${escapeNameForDisplay(numberedBeside(sentTo))}. Check those paths before uploading it again.`,
+        exit: EXIT.failed,
+        detail: { retryable: false },
+      });
     return importFailureExit(error, name, fail);
   }
   const { body: imported, status } = answer;
