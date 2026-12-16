@@ -5,6 +5,7 @@ import { cleanupCloudWeb, renderCloudWebAt } from '@/cloud-web/cloud-web-shell.t
 import { brainDocumentSocket } from '@/cloud-web/desktop-window/brain-document-socket.test-helper';
 import { startPageSessionAfresh } from '@/lib/page-session.test-helper';
 import { accessibilityNodes } from '@/test-utils/chromium-accessibility.test-helper';
+import { browserPoint } from '@/test-utils/chromium-touch.test-helper';
 import {
   box,
   breadcrumb,
@@ -128,6 +129,16 @@ test('a touch viewer can find text in a shared plain-text file', async () => {
 });
 
 test('a Cloud brain member can reach Share, both sidebars and the folded actions on one row with no tab strip at 390px', async () => {
+  async function tapPhoneControl(target: Locator) {
+    const { x, y, width, height } = box(target);
+    const point = browserPoint(x + width / 2, y + height / 2);
+    const input = cdp();
+    await Promise.all([
+      input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] }),
+      input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+    ]);
+  }
+
   const { group, share } = await openShareableCloudPage();
   await page.getByText('A page to share.', { exact: true }).hover();
   await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -168,13 +179,13 @@ test('a Cloud brain member can reach Share, both sidebars and the folded actions
   expect(before).toContainEqual(['button', 'Share. Everyone in Acme']);
   await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
 
-  await tap(share);
+  await tapPhoneControl(share);
   const dialog = page.getByRole('dialog');
   const audience = dialog.getByRole('region', { name: 'Workspace access' });
   await expect.element(audience.getByText('Everyone in Acme', { exact: true })).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(dialog).not.toBeInTheDocument();
-  await tap(more);
+  await tapPhoneControl(more);
   const menu = page.getByRole('menu');
   for (const name of ['Copy page', 'Add properties']) {
     await expect.element(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
@@ -182,27 +193,30 @@ test('a Cloud brain member can reach Share, both sidebars and the folded actions
   await expect
     .element(menu.getByRole('menuitemcheckbox', { name: 'Markdown editor', exact: true }))
     .toBeVisible();
-  await tap(menu.getByRole('menuitem', { name: 'Find and replace', exact: true }));
+  await tapPhoneControl(menu.getByRole('menuitem', { name: 'Find and replace', exact: true }));
   const findBar = page.getByTestId('find-replace-bar');
   await expect.element(findBar.getByRole('textbox', { name: 'Find', exact: true })).toHaveFocus();
-  await tap(findBar.getByRole('button', { name: 'Close find' }));
+  await expect.element(menu).not.toBeInTheDocument();
+  await tapPhoneControl(findBar.getByRole('button', { name: 'Close find' }));
   await expect.element(findBar).not.toBeInTheDocument();
-  await tap(more);
+  await tapPhoneControl(more);
   const markdownItem = page.getByRole('menuitemcheckbox', { name: 'Markdown editor', exact: true });
   await expect.element(markdownItem).toBeVisible();
-  await tap(markdownItem);
+  await tapPhoneControl(markdownItem);
   await expect.element(source).toHaveTextContent('A page to share.');
 
-  await tap(files);
+  await tapPhoneControl(files);
   const filesCover = page.getByRole('region', { name: 'Files', exact: true });
   await expect.element(filesCover.getByRole('treeitem', { name: 'launch-plan.md' })).toBeVisible();
-  await tap(filesCover.getByRole('button', { name: 'Back to editor' }));
+  await tapPhoneControl(filesCover.getByRole('button', { name: 'Back to editor' }));
   await expect.element(filesCover).not.toBeInTheDocument();
 
-  await tap(panelToggle);
+  await tapPhoneControl(panelToggle);
   const panel = page.getByRole('region', { name: 'Document panel', exact: true });
   await expect.element(panel.getByRole('tab', { name: 'Outline', exact: true })).toBeVisible();
-  await tap(panel.getByRole('button', { name: 'Back to editor' }));
+  const backToEditor = panel.getByRole('button', { name: 'Back to editor' });
+  await tapPhoneControl(backToEditor);
+  await expect.element(backToEditor).not.toBeInTheDocument();
   await expect.element(source).toBeVisible();
 });
 
