@@ -130,13 +130,12 @@ test('the desktop sidebar reads each folder once per directory revision, not aga
   const folders = [`alpha-${stamp}`, `beta-${stamp}`, `gamma-${stamp}`];
   const diskOnly = `pictures-${stamp}`;
   const recoveryFolder = `new-pictures-${stamp}`;
-  const savedDoc = `saved-${stamp}`;
-  const startDocName = `start-${stamp}`;
-  const startDoc = storedDocumentPath(`${startDocName}.md`);
+  const savedDoc = storedDocumentPath(`saved-${stamp}.md`);
+  const startDoc = storedDocumentPath(`start-${stamp}.md`);
   const startupPhoto = storedDocumentPath(`startup-photo-${stamp}.png`);
   mkdirSync(join(contentDir, '.openknowledge'), { recursive: true });
   writeFileSync(join(contentDir, '.openknowledge', 'config.yml'), '');
-  writeFileSync(join(contentDir, `${savedDoc}.md`), '# Saved tab\n');
+  writeFileSync(join(contentDir, savedDoc), '# Saved tab\n');
   writeFileSync(join(contentDir, startDoc), '# Start\n');
   writeFileSync(
     join(contentDir, startupPhoto),
@@ -268,15 +267,15 @@ test('the desktop sidebar reads each folder once per directory revision, not aga
       'aria-current',
       'page',
     );
-    await expect(row(editor, `${savedDoc}.md`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(editor, savedDoc)).toHaveAttribute('aria-selected', 'true');
     await firstRow.press('ControlOrMeta+Space');
-    await expect.poll(readSelectedPaths).toEqual([`${first}/`, `${savedDoc}.md`]);
+    await expect.poll(readSelectedPaths).toEqual([`${first}/`, savedDoc]);
     await expect(firstRow).toHaveAttribute('aria-expanded', 'false');
     await firstRow.focus();
     await expect(firstRow).toBeFocused();
     await expect(start).toHaveAttribute('aria-selected', 'false');
     docStartupList.release();
-    await expect(editor.locator(`[data-editor-tab-id="${startDocName}"]`)).toHaveAttribute(
+    await expect(editor.locator(`[data-editor-tab-id="${startDoc}"]`)).toHaveAttribute(
       'aria-current',
       'page',
     );
