@@ -1,8 +1,16 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SPAWN_ERROR_LOG_MAX_BYTES } from '@inkeep/openknowledge-core';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import {
   type AcpLaunchFailureEntry,
   acpLaunchFailureLogPath,
@@ -111,4 +119,22 @@ test('concurrent writes at the bound keep every entry', async () => {
   expect(text).not.toContain('xxxx');
   expect(text).toContain('thread=thread-1');
   expect(text).toContain('thread=thread-2');
+});
+
+describe.skipIf(process.platform === 'win32')('a link at the log path', () => {
+  test.each([
+    ['below the size bound', 'outside\n'],
+    ['at the size bound', 'x'.repeat(SPAWN_ERROR_LOG_MAX_BYTES)],
+  ])('leaves the linked file unchanged when it is %s', async (_size, body) => {
+    const localDir = tmp();
+    const outside = join(tmp(), 'notes.txt');
+    writeFileSync(outside, body);
+    symlinkSync(outside, acpLaunchFailureLogPath(localDir));
+
+    const [outcome] = await Promise.allSettled([recordAcpLaunchFailure(localDir, entry())]);
+
+    expect(readFileSync(outside, 'utf8')).toBe(body);
+    expect(outcome.status).toBe('rejected');
+    expect(lstatSync(acpLaunchFailureLogPath(localDir)).isSymbolicLink()).toBe(true);
+  });
 });

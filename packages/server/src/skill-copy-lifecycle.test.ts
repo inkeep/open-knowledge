@@ -102,7 +102,10 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       chmodSync(join(source, 'references/guide.md'), 0o644);
       writeFileSync(join(source, 'references/guide.md'), 'Updated reference.\n');
       chmodSync(join(source, 'references/guide.md'), 0o444);
-      await expect(resyncRecordedSkillCopies(root, root)).resolves.toBe(1);
+      await expect(resyncRecordedSkillCopies(root, root)).resolves.toEqual({
+        refreshed: 1,
+        refused: 0,
+      });
       expect(readFileSync(join(copy, 'references/guide.md'), 'utf8')).toBe('Updated reference.\n');
       expect(statSync(source).mode & 0o777).toBe(0o555);
       expect(() => reverseProjectSkill('readonly-source', root, ['claude'])).not.toThrow();

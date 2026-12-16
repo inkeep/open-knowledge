@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterAll, describe, expect, test } from 'vitest';
@@ -98,6 +98,39 @@ describe('removed-docs journal — missing project folder', () => {
     expect(existsSync(brainDir)).toBe(false);
   });
 });
+
+describe.skipIf(process.platform === 'win32')(
+  'removed-docs journal — links in the state folder',
+  () => {
+    const entries = [
+      [storedDocumentPath('gone.md'), { kind: 'deleted', addedAt: 7 }],
+    ] satisfies Parameters<typeof saveRemovedDocsJournal>[1];
+
+    function outsideFile(): string {
+      const path = join(makeTempDir('ok-removed-docs-outside-'), 'notes.txt');
+      writeFileSync(path, 'outside\n', 'utf-8');
+      return path;
+    }
+
+    test.each([
+      ['the temporary name beside the journal', (journal: string) => `${journal}.tmp`],
+      ['the journal path', (journal: string) => journal],
+    ])('a save with a link at %s leaves the linked file unchanged', (_where, linkAt) => {
+      const brainDir = makeBrainDir();
+      const journal = removedDocsJournalPath(brainDir);
+      mkdirSync(dirname(journal), { recursive: true });
+      const outside = outsideFile();
+      symlinkSync(outside, linkAt(journal));
+
+      saveRemovedDocsJournal(brainDir, entries);
+
+      expect(readFileSync(outside, 'utf-8')).toBe('outside\n');
+      expect(loadRemovedDocsJournal(brainDir)).toEqual([
+        ['gone.md', { kind: 'deleted', addedAt: 7 }],
+      ]);
+    });
+  },
+);
 
 describe('RecentlyRemovedDocs — onMutate hook (journal wiring point)', () => {
   test('fires on set, delete, and restore — not on get/has/peek/entries', () => {

@@ -6,9 +6,12 @@ import {
   RESERVED_CONFIG_SEGMENTS,
 } from '@inkeep/openknowledge-core';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
+import { canonicalContentPathIsRefused } from './fs-safety.ts';
 import { tracedCpSync, tracedMkdirSync, tracedRmSync } from './fs-traced.ts';
 import { type InPlaceSkill, scanInPlaceSkills } from './in-place-skills.ts';
+import { getLogger } from './logger.ts';
 import { makeManagedSkillCopyWritable } from './managed-skill-copy.ts';
+import type { SkillScope } from './skill-locations.ts';
 import {
   mutateSkillPlacementsStore,
   readSkillPlacementsStore,
@@ -17,6 +20,8 @@ import {
 } from './skill-placements-store.ts';
 
 export type { SkillPlacement } from './skill-placements-store.ts';
+
+const log = getLogger('skill-placements');
 
 const RESERVED_SHORT_NAME_PREFIXES = RESERVED_CONFIG_SEGMENTS.map((name) =>
   name.slice(1, 7).toLowerCase(),
@@ -173,11 +178,23 @@ function replaceDirContents(source: string, target: string): void {
   }
 }
 
+function firstEntryLeavingFolder(path: string, contentDir: string): string | null {
+  if (canonicalContentPathIsRefused(path, realpathSync(path), contentDir))
+    return relative(contentDir, path);
+  if (!statSync(path).isDirectory()) return null;
+  for (const entry of readdirSync(path)) {
+    const refused = firstEntryLeavingFolder(join(path, entry), contentDir);
+    if (refused !== null) return refused;
+  }
+  return null;
+}
+
 export async function resyncRecordedSkillCopies(
   brainDir: string,
   contentDir: string,
   skillsOverride?: InPlaceSkill[],
-): Promise<number> {
+  scope: SkillScope = 'project',
+): Promise<{ refreshed: number; refused: number }> {
   const placements = readSkillPlacements(brainDir);
   const chosen = new Map<string, InPlaceSkill>();
   for (const skill of skillsOverride ?? scanInPlaceSkills(contentDir))
@@ -193,13 +210,14 @@ export async function resyncRecordedSkillCopies(
       placements[skill.name] = [...(placements[skill.name] ?? []), placement];
     }
   }
-  if (Object.keys(placements).length === 0) return 0;
+  if (Object.keys(placements).length === 0) return { refreshed: 0, refused: 0 };
   let refreshed = 0;
+  let refused = 0;
   for (const skill of chosen.values()) {
     const list = placements[skill.name];
     if (!list) continue;
     const canonicalAbs = resolveSkillPlacementPath(contentDir, skill.dir);
-    if (canonicalAbs === null) continue;
+    if (canonicalAbs === null && scope === 'global') continue;
     for (const p of list) {
       if (p.mode !== 'copy' || p.hash === undefined) continue;
       let copyAbs = resolveSkillPlacementPath(brainDir, p.path);
@@ -216,11 +234,25 @@ export async function resyncRecordedSkillCopies(
       if (current !== p.hash) continue;
       copyAbs = resolveSkillPlacementPath(brainDir, p.path);
       if (copyAbs === null) continue;
+      const refusedEntry =
+        canonicalAbs === null
+          ? skill.dir
+          : scope === 'project'
+            ? firstEntryLeavingFolder(canonicalAbs, contentDir)
+            : null;
+      if (canonicalAbs === null || refusedEntry !== null) {
+        log.warn(
+          { skill: skill.name, path: p.path, entry: refusedEntry },
+          'Recorded skill copy not refreshed: an entry in the skill resolves outside the brain folder or into its private state',
+        );
+        refused += 1;
+        continue;
+      }
       makeManagedSkillCopyWritable(copyAbs);
       replaceDirContents(canonicalAbs, copyAbs);
       await recordSkillPlacement(brainDir, skill.name, { ...p, hash: skill.contentHash });
       refreshed += 1;
     }
   }
-  return refreshed;
+  return { refreshed, refused };
 }

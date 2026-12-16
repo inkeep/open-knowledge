@@ -108,7 +108,7 @@ describe('placement ledger path safety', () => {
     expect(readSkillPlacements(brainDir)).toEqual({});
     expect(
       await resyncRecordedSkillCopies(brainDir, brainDir, [canonicalSkill(canonicalHash)]),
-    ).toBe(0);
+    ).toEqual({ refreshed: 0, refused: 0 });
     expect(readFileSync(join(outsideSkill, 'SKILL.md'), 'utf-8')).toContain('# Outside');
   });
 
@@ -122,8 +122,83 @@ describe('placement ledger path safety', () => {
     expect(readSkillPlacements(brainDir)).toEqual({});
     expect(
       await resyncRecordedSkillCopies(brainDir, brainDir, [canonicalSkill(canonicalHash)]),
-    ).toBe(0);
+    ).toEqual({ refreshed: 0, refused: 0 });
     expect(readFileSync(join(outsideSkill, 'SKILL.md'), 'utf-8')).toContain('# Outside');
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('recorded copy resync with linked entries', () => {
+  async function recordedCopyWithLinkedFolder(target: string, linkName = 'shared') {
+    const canonicalDir = join(brainDir, '.agents/skills/guarded');
+    const copyDir = join(brainDir, '.codex/skills/guarded');
+    const before = writeSkill(canonicalDir, '# One');
+    writeSkill(copyDir, '# One');
+    await recordSkillPlacement(brainDir, 'guarded', {
+      path: '.codex/skills/guarded',
+      mode: 'copy',
+      hash: before,
+    });
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'notes.txt'), 'linked bytes');
+    symlinkSync(target, join(canonicalDir, linkName), 'dir');
+    const after = writeSkill(canonicalDir, '# Two');
+    return { copyDir, before, skill: { ...canonicalSkill(after), dir: '.agents/skills/guarded' } };
+  }
+
+  test.each([
+    ['outside the brain', 'shared', () => join(outsideDir, 'shared')],
+    ['into its local state', 'shared', () => join(getLocalDir(brainDir), 'shared')],
+    [
+      'to the config folder it is named for',
+      '.openknowledge',
+      () => {
+        mkdirSync(join(brainDir, '.openknowledge/local'), { recursive: true });
+        writeFileSync(join(brainDir, '.openknowledge/local/secret.txt'), 'machine-local bytes');
+        return join(brainDir, '.openknowledge');
+      },
+    ],
+    [
+      'to a folder that holds a nested repository',
+      'shared',
+      () => {
+        mkdirSync(join(brainDir, 'docs/repo/.git'), { recursive: true });
+        writeFileSync(join(brainDir, 'docs/repo/.git/config'), 'repository bytes');
+        return join(brainDir, 'docs/repo');
+      },
+    ],
+  ])(
+    'a linked folder that resolves %s is not copied and the copy stays as recorded',
+    async (_where, linkName, target) => {
+      const { copyDir, before, skill } = await recordedCopyWithLinkedFolder(target(), linkName);
+
+      const result = await resyncRecordedSkillCopies(brainDir, brainDir, [skill]);
+
+      expect(existsSync(join(copyDir, linkName))).toBe(false);
+      expect(result).toEqual({ refreshed: 0, refused: 1 });
+      expect(readFileSync(join(copyDir, 'SKILL.md'), 'utf-8')).toContain('# One');
+      expect(readSkillPlacements(brainDir).guarded?.[0]?.hash).toBe(before);
+    },
+  );
+
+  test('a linked folder that resolves elsewhere in the brain is still copied', async () => {
+    const { copyDir, skill } = await recordedCopyWithLinkedFolder(join(brainDir, 'docs', 'shared'));
+
+    expect(await resyncRecordedSkillCopies(brainDir, brainDir, [skill])).toEqual({
+      refreshed: 1,
+      refused: 0,
+    });
+    expect(readFileSync(join(copyDir, 'shared', 'notes.txt'), 'utf-8')).toBe('linked bytes');
+    expect(readFileSync(join(copyDir, 'SKILL.md'), 'utf-8')).toContain('# Two');
+  });
+
+  test('the home-folder pass still copies a linked folder from outside it', async () => {
+    const { copyDir, skill } = await recordedCopyWithLinkedFolder(join(outsideDir, 'shared'));
+
+    expect(await resyncRecordedSkillCopies(brainDir, brainDir, [skill], 'global')).toEqual({
+      refreshed: 1,
+      refused: 0,
+    });
+    expect(readFileSync(join(copyDir, 'shared', 'notes.txt'), 'utf-8')).toBe('linked bytes');
   });
 });
 
@@ -136,7 +211,10 @@ describe('recorded copy resync', () => {
     }
     writeSkill(join(brainDir, '.codex/skills/guarded'), '# Fork');
 
-    expect(await resyncRecordedSkillCopies(brainDir, brainDir)).toBe(0);
+    expect(await resyncRecordedSkillCopies(brainDir, brainDir)).toEqual({
+      refreshed: 0,
+      refused: 0,
+    });
     expect(readFileSync(join(brainDir, '.cursor/skills/guarded/SKILL.md'), 'utf-8')).toContain(
       '# Shared',
     );
@@ -156,7 +234,10 @@ describe('recorded copy resync', () => {
       skill('.codex/skills/guarded', ['.opencode/skills/guarded'], fork),
     ];
 
-    expect(await resyncRecordedSkillCopies(brainDir, brainDir, scan)).toBe(0);
+    expect(await resyncRecordedSkillCopies(brainDir, brainDir, scan)).toEqual({
+      refreshed: 0,
+      refused: 0,
+    });
     expect(readSkillPlacements(brainDir).guarded).toBeUndefined();
     for (const path of forkDirs)
       expect(readFileSync(join(brainDir, path, 'SKILL.md'), 'utf-8')).toContain('# Fork');
@@ -183,7 +264,7 @@ describe('recorded copy resync', () => {
       await resyncRecordedSkillCopies(brainDir, contentDir, [
         { ...canonicalSkill(after), dir: '.agents/skills/guarded', copyDirs: [] },
       ]),
-    ).toBe(1);
+    ).toEqual({ refreshed: 1, refused: 0 });
     expect(readFileSync(join(contentDir, '.codex/skills/guarded/SKILL.md'), 'utf-8')).toContain(
       '# Two',
     );
@@ -216,7 +297,7 @@ describe('recorded copy resync', () => {
       await resyncRecordedSkillCopies(brainDir, brainDir, [
         { ...canonicalSkill(after), dir: '.agents/skills/guarded', copyDirs: [] },
       ]),
-    ).toBe(1);
+    ).toEqual({ refreshed: 1, refused: 0 });
     expect(parseSkillDir(copyDir)?.contentHash).toBe(after);
     expect(existsSync(join(copyDir, 'references', 'dropped.md'))).toBe(false);
     expect(readFileSync(join(copyDir, 'tool', 'nested', 'run.sh'), 'utf-8')).toBe('echo run');
@@ -232,7 +313,10 @@ describe('recorded copy resync', () => {
     writeSkill(join(brainDir, '.codex/skills/guarded'), '# Fork');
     writeSkill(join(brainDir, '.agents/skills/guarded'), '# Two');
 
-    expect(await resyncRecordedSkillCopies(brainDir, brainDir)).toBe(1);
+    expect(await resyncRecordedSkillCopies(brainDir, brainDir)).toEqual({
+      refreshed: 1,
+      refused: 0,
+    });
     expect(readFileSync(join(brainDir, '.cursor/skills/guarded/SKILL.md'), 'utf-8')).toContain(
       '# Two',
     );
