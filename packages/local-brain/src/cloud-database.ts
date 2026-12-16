@@ -586,7 +586,7 @@ function text(row: BrainImportRow, column: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-function skillImportWithoutCredentials(row: ProjectImportRow): ProjectImportRow {
+function skillImportWithoutCredentials(row: BrainImportRow): BrainImportRow {
   const entry = SkillLockEntrySchema.safeParse(JSON.parse(text(row, 'entry_json') ?? 'null'));
   if (!entry.success) return row;
   const source = sourceWithoutCredentials(entry.data.source);
@@ -595,7 +595,7 @@ function skillImportWithoutCredentials(row: ProjectImportRow): ProjectImportRow 
     : { ...row, entry_json: JSON.stringify({ ...entry.data, source }) };
 }
 
-function summaryWithoutCredentials(row: ProjectImportRow): ProjectImportRow {
+function summaryWithoutCredentials(row: BrainImportRow): BrainImportRow {
   const summary = text(row, 'summary');
   if (summary === null) return row;
   const cleaned = summary.split(' ').map(sourceWithoutCredentials).join(' ');
