@@ -24,6 +24,8 @@ import {
   type CloudBrain,
   classifyPublicApiError,
   createPublicApiClient,
+  type ErrorName,
+  isErrorName,
   onlyCloudBrain,
   operationRefusalProblemType,
   type PublicApiClient,
@@ -115,10 +117,33 @@ import {
 } from '../brain/upload-part-digests.ts';
 import { outputFormat } from '../output-format.ts';
 import { createCliCloudAuth } from './cli-auth.ts';
+import { classifyCloudCommandError } from './command-error.ts';
 
 interface CloudCliIo {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
+}
+
+interface UploadFailure {
+  readonly code: ErrorName;
+  readonly message: string;
+  readonly exit: number;
+  readonly detail?: Readonly<Record<string, unknown>>;
+  readonly shown?: string;
+  readonly text?: string;
+}
+
+type Fail = (failure: UploadFailure) => number;
+
+function uploadFailureReporter(io: CloudCliIo, json: boolean): Fail {
+  let reported = false;
+  return ({ code, message, exit, detail, shown, text }) => {
+    if (reported) return exit;
+    reported = true;
+    if (json) io.out(JSON.stringify({ error: { code, message, ...detail } }));
+    else io.err(text ?? `error: ${message}${shown === undefined ? '' : ` [${shown}]`}`);
+    return exit;
+  };
 }
 
 export interface CloudUploadDeps {
@@ -163,17 +188,28 @@ async function signedInAuth(
   };
 }
 
-function interruptedBeforeStart(file: string, io: CloudCliIo): number {
-  io.err(
-    `error: The upload of ${escapeNameForDisplay(file)} was interrupted before it started, so nothing was uploaded. [upload-interrupted]`,
-  );
-  return EXIT.cancelled;
+const INTERRUPTED = 'upload-interrupted';
+const INTERRUPTED_CODE = 'api-cancelled';
+
+function interruptedBeforeStart(file: string, fail: Fail): number {
+  return fail({
+    code: INTERRUPTED_CODE,
+    shown: INTERRUPTED,
+    message: `The upload of ${escapeNameForDisplay(file)} was interrupted before it started, so nothing was uploaded.`,
+    exit: EXIT.cancelled,
+  });
 }
 
-function credentialRefusal(error: unknown, io: CloudCliIo): number {
+function credentialRefusal(error: unknown, fail: Fail): number {
   if (!(error instanceof FederatedBrainError)) throw error;
-  io.err(`error: ${error.detail.message} [${error.detail.code}]`);
-  return errorCodeExit(error.detail.code, error.detail.retryable) ?? EXIT.service;
+  const { code, message, ...detail } = error.detail;
+  return fail({
+    code,
+    message,
+    shown: code,
+    detail,
+    exit: errorCodeExit(code, error.detail.retryable) ?? EXIT.service,
+  });
 }
 
 const CLOUD = DESKTOP_PRODUCTS.cloud.productName;
@@ -194,6 +230,11 @@ const IMPORT_REFUSAL_KINDS: ReadonlySet<PublicApiErrorKind> = new Set([
 ]);
 const signInHint = () => `${appSignInAdvice()} ${cliLoginAdvice(' --server <cloud-url>')}`;
 const UNREACHABLE = `${CLOUD} could not be reached. Try again shortly.`;
+const CLOUD_UNREACHABLE: UploadFailure = {
+  code: 'cloud-unavailable',
+  message: UNREACHABLE,
+  exit: EXIT.service,
+};
 const OLDER_CLOUD = `${CLOUD} runs an older version than this app, so it does not take uploads from it yet. Nothing was uploaded. Try again once ${CLOUD} is updated.`;
 
 const usage = () =>
@@ -211,7 +252,7 @@ const usage = () =>
     '  --summary <text>     a one-line summary of the change, cut to 80 characters, shown in the history of the document the file becomes',
     '  --replace <assetId>  overwrite that file in place, keeping its path and links; needs --if-match',
     '  --if-match <etag>    with --replace: the version the upload that wrote the file printed with --json, as storedEtag (etag for an inline import)',
-    '  --json               print the imported document or asset metadata, or the upload result, instead of the path',
+    '  --json               print the imported document or asset metadata, or the upload result, instead of the path; print a failure as an error object',
     '  -h, --help           show this help',
   ].join('\n');
 
@@ -223,26 +264,27 @@ type Resolved =
     }
   | { readonly ok: false; readonly exit: number };
 
+type ReportingDeps = Omit<CloudUploadDeps, 'io'> & { readonly fail: Fail };
+
 async function resolveBrainId(
   selector: string,
   resource: string,
-  deps: CloudUploadDeps & { readonly auth: UploadAuth },
+  deps: ReportingDeps & { readonly auth: UploadAuth },
 ): Promise<Resolved> {
-  const failed = (message: string, exit: number): Resolved => {
-    deps.io.err(`error: ${message}`);
-    return { ok: false, exit };
-  };
+  const failed = (failure: UploadFailure): Resolved => ({ ok: false, exit: deps.fail(failure) });
+  const unreachable = () => failed(CLOUD_UNREACHABLE);
   let token: Awaited<ReturnType<UploadAuth['token']>>;
   try {
     token = await deps.auth.token(resource);
   } catch (error) {
-    return { ok: false, exit: credentialRefusal(error, deps.io) };
+    return { ok: false, exit: credentialRefusal(error, deps.fail) };
   }
   if (!token || token.expiresAt <= Date.now() + TOKEN_SKEW_MS)
-    return failed(
-      `${CLOUD} did not provide a credential to list brains. ${signInHint()}`,
-      EXIT.service,
-    );
+    return failed({
+      code: 'cloud-sign-in-required',
+      message: `${CLOUD} did not provide a credential to list brains. ${signInHint()}`,
+      exit: EXIT.service,
+    });
   const lookupSignal = () => {
     const timeout = AbortSignal.timeout(BRAIN_LOOKUP_TIMEOUT_MS);
     return deps.signal === undefined ? timeout : AbortSignal.any([deps.signal, timeout]);
@@ -258,7 +300,11 @@ async function resolveBrainId(
     try {
       const answer = await api.brains.get({ brainId: selector }, { signal: lookupSignal() });
       if (exactCloudBrain.safeParse(answer).data?.id !== selector)
-        return failed(`${CLOUD} did not answer with the selected brain.`, EXIT.service);
+        return failed({
+          code: 'api-unreadable',
+          message: `${CLOUD} did not answer with the selected brain.`,
+          exit: EXIT.service,
+        });
       const read = BrainSchema.safeParse(answer);
       const brain = read.success && read.data.kind === 'cloud' ? read.data : undefined;
       return brain?.status === 'ready'
@@ -268,9 +314,8 @@ async function resolveBrainId(
       if (deps.signal?.aborted) return { ok: false, exit: EXIT.cancelled };
       const refusal = classifyPublicApiError(error);
       if (refusal.source !== 'api' || refusal.code !== 'NOT_FOUND') {
-        if (refusal.kind === 'network') return failed(UNREACHABLE, EXIT.service);
-        const reported = operationFailure(error, { effect: 'read' });
-        return failed(reported.message, reported.exit);
+        if (refusal.kind === 'network') return unreachable();
+        return failed(operationFailure(error, { effect: 'read' }));
       }
     }
   }
@@ -298,24 +343,31 @@ async function resolveBrainId(
       ),
   ).catch(() => undefined);
   if (deps.signal?.aborted) return { ok: false, exit: EXIT.cancelled };
-  if (listSignal.aborted) {
-    const reported = operationFailure(listSignal.reason, { effect: 'read' });
-    return failed(reported.message, reported.exit);
-  }
-  if (listed === undefined) return failed(UNREACHABLE, EXIT.service);
+  if (listSignal.aborted) return failed(operationFailure(listSignal.reason, { effect: 'read' }));
+  if (listed === undefined) return unreachable();
   const parsed = federatedBrainsOutputSchema.safeParse(listed.structuredContent);
   const brains = parsed.success ? parsed.data.brains : undefined;
   if (!brains) {
     const error = parsed.success ? parsed.data.error : undefined;
     if (error?.code === 'client-outdated')
-      return failed(
-        `${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`,
-        EXIT.outdated,
-      );
-    return failed(
-      error?.message ?? `${CLOUD} could not list brains. Try again shortly.`,
-      (error && errorCodeExit(error.code, error.retryable)) ?? EXIT.service,
-    );
+      return failed({
+        code: 'client-outdated',
+        message: `${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`,
+        exit: EXIT.outdated,
+      });
+    if (error === undefined)
+      return failed({
+        code: 'brains-unavailable',
+        message: `${CLOUD} could not list brains. Try again shortly.`,
+        exit: EXIT.service,
+      });
+    const { code, message, ...detail } = error;
+    return failed({
+      code: isErrorName(code) ? code : 'brains-unavailable',
+      message,
+      detail,
+      exit: errorCodeExit(code, error.retryable) ?? EXIT.service,
+    });
   }
   const candidates = brains.flatMap(({ id, qualifiedName }) => {
     const slash = qualifiedName.indexOf('/');
@@ -326,12 +378,16 @@ async function resolveBrainId(
   const resolution = resolveBrain(selector, candidates);
   return resolution.ok
     ? { ok: true, id: resolution.project.id }
-    : failed(resolution.error.message, EXIT.usage);
+    : failed({
+        code: resolution.error.code,
+        message: resolution.error.message,
+        exit: EXIT.usage,
+      });
 }
 
 async function defaultBrainId(
   resource: string,
-  deps: CloudUploadDeps & { readonly auth: UploadAuth },
+  deps: ReportingDeps & { readonly auth: UploadAuth },
 ): Promise<Resolved> {
   const { resolveCloudBrain } = await import('../brain/routing.ts');
   const selected = await resolveCloudBrain({
@@ -340,13 +396,20 @@ async function defaultBrainId(
     env: deps.env,
     fetch: deps.fetch,
   });
-  if (!selected.ok) {
-    deps.io.err(`error: ${selected.message} [${selected.code}]`);
+  if (!selected.ok)
     return {
       ok: false,
-      exit: brainErrorExitCode(selected.code, selected.retryable, selected.status),
+      exit: deps.fail({
+        code: selected.code,
+        message: selected.message,
+        shown: selected.code,
+        detail: {
+          ...(selected.retryable === undefined ? {} : { retryable: selected.retryable }),
+          ...(selected.status === undefined ? {} : { status: selected.status }),
+        },
+        exit: brainErrorExitCode(selected.code, selected.retryable, selected.status),
+      }),
     };
-  }
   return selected.brainId === undefined
     ? resolveBrainId(selected.qualified, resource, deps)
     : { ok: true, id: selected.brainId };
@@ -366,9 +429,9 @@ async function waitForUploadBrain(
   brainId: string,
   first: CloudBrain | undefined,
   file: string,
-  deps: CloudUploadDeps,
+  deps: ReportingDeps,
 ): Promise<number | undefined> {
-  const { io } = deps;
+  const { fail } = deps;
   const deadline = AbortSignal.timeout(BRAIN_SETUP_TIMEOUT_MS);
   const signal = deps.signal === undefined ? deadline : AbortSignal.any([deps.signal, deadline]);
   const sleep = deps.sleep ?? abortableUploadSleep;
@@ -417,44 +480,50 @@ async function waitForUploadBrain(
           await sleep(BRAIN_SETUP_POLL_MS, signal);
           break;
         case 'failed':
-          io.err(`error: ${CLOUD} could not create the brain, so nothing was uploaded.`);
-          return EXIT.refused;
+          return fail({
+            code: 'brain-creation-failed',
+            message: `${CLOUD} could not create the brain, so nothing was uploaded.`,
+            exit: EXIT.refused,
+          });
         case 'suspended':
-          io.err(
-            `error: ${CLOUD} has suspended this brain, so nothing was uploaded. Contact support@inkeep.com to find out why.`,
-          );
-          return EXIT.refused;
+          return fail({
+            code: 'brain-access-denied',
+            message: `${CLOUD} has suspended this brain, so nothing was uploaded. Contact support@inkeep.com to find out why.`,
+            exit: EXIT.refused,
+          });
         default:
-          io.err(`error: ${CLOUD} says this brain is unavailable, so nothing was uploaded.`);
-          return EXIT.service;
+          return fail({
+            code: 'brain-unavailable',
+            message: `${CLOUD} says this brain is unavailable, so nothing was uploaded.`,
+            exit: EXIT.service,
+          });
       }
     }
   } catch (error) {
-    if (deps.signal?.aborted) return interruptedBeforeStart(file, io);
+    if (deps.signal?.aborted) return interruptedBeforeStart(file, fail);
     if (deadline.aborted) {
-      if (lastReadError === undefined) {
-        io.err(
-          `error: ${waiting === undefined ? 'Could not confirm that the brain is ready' : `${CLOUD} is still ${waiting} the brain`}, so nothing was uploaded. Run the upload again later.`,
-        );
-        return EXIT.retry;
-      }
+      const notReady = {
+        code: 'brain-setting-up',
+        exit: EXIT.retry,
+        detail: { retryable: true },
+      } as const;
+      if (lastReadError === undefined)
+        return fail({
+          ...notReady,
+          message: `${waiting === undefined ? 'Could not confirm that the brain is ready' : `${CLOUD} is still ${waiting} the brain`}, so nothing was uploaded. Run the upload again later.`,
+        });
       const lastFailure =
         classifyPublicApiError(lastReadError).kind === 'network'
           ? `${CLOUD} could not be reached.`
           : operationFailure(lastReadError, { effect: 'read' }).message;
-      io.err(
-        `error: Could not confirm that the brain is ready, so nothing was uploaded; run the upload again later. ${lastFailure}`,
-      );
-      return EXIT.retry;
+      return fail({
+        ...notReady,
+        message: `Could not confirm that the brain is ready, so nothing was uploaded; run the upload again later. ${lastFailure}`,
+      });
     }
-    if (error instanceof FederatedBrainError) return credentialRefusal(error, io);
-    if (classifyPublicApiError(error).kind === 'network') {
-      io.err(`error: ${UNREACHABLE}`);
-      return EXIT.service;
-    }
-    const reported = operationFailure(error, { effect: 'read' });
-    io.err(`error: ${reported.message}`);
-    return reported.exit;
+    if (error instanceof FederatedBrainError) return credentialRefusal(error, fail);
+    if (classifyPublicApiError(error).kind === 'network') return fail(CLOUD_UNREACHABLE);
+    return fail(operationFailure(error, { effect: 'read' }));
   }
 }
 
@@ -515,55 +584,100 @@ const TARGET_FIELD_OPTIONS: ReadonlyMap<string, string> = new Map(
   }),
 );
 
-function problemLine(problem: UploadProblem, name: string) {
+function problemMessage(problem: UploadProblem, name: string): string {
   if (problem.type === 'urn:openknowledge:error:invalid-request' && problem.field !== undefined)
-    return `error: The upload request is malformed: \`${TARGET_FIELD_OPTIONS.get(problem.field) ?? problem.field}\` is missing or invalid. [${problem.type}]`;
+    return `The upload request is malformed: \`${TARGET_FIELD_OPTIONS.get(problem.field) ?? problem.field}\` is missing or invalid.`;
   const figures = storageQuotaFigures(problem);
   if (figures !== undefined)
-    return `error: This brain's storage limit is ${formatDecimalByteSize(figures.limitBytes)} and ${formatDecimalByteSize(figures.usedBytes)} is in use, so this ${formatDecimalByteSize(figures.requestedBytes)} file does not fit. [${problem.type}]`;
+    return `This brain's storage limit is ${formatDecimalByteSize(figures.limitBytes)} and ${formatDecimalByteSize(figures.usedBytes)} is in use, so this ${formatDecimalByteSize(figures.requestedBytes)} file does not fit.`;
   const refusal = uploadRefusalOfProblem(name, problem);
   const text = refusal === undefined ? undefined : refusalText(refusal);
-  return `error: ${text ?? problem.title} [${problem.type}]`;
+  return text ?? problem.title;
+}
+
+const PROBLEM_MEMBERS: ReadonlySet<string> = new Set([
+  'type',
+  'title',
+  'status',
+  'detail',
+  'instance',
+  'retryable',
+]);
+
+function problemFailure(problem: UploadProblem, message: string, exit: number): UploadFailure {
+  const data = Object.fromEntries(
+    Object.entries(problem).filter(([member]) => !PROBLEM_MEMBERS.has(member)),
+  );
+  return {
+    code: problemTypeName(problem.type),
+    message,
+    shown: problem.type,
+    exit,
+    detail: {
+      ...(problem.retryable === undefined ? {} : { retryable: problem.retryable }),
+      ...(Object.keys(data).length === 0 ? {} : { data }),
+    },
+  };
 }
 
 function refusalExit(
   outcome: Extract<RunUploadOutcome, { kind: 'refused' }>,
   file: string,
   name: string,
-  io: CloudCliIo,
+  fail: Fail,
 ): number {
   const failure = outcome.failure;
-  if (failure.kind === 'network') {
-    io.err(`error: ${UNREACHABLE}`);
-    return EXIT.service;
-  }
-  if (failure.kind === 'unserved') {
-    io.err(`error: ${OLDER_CLOUD}`);
-    return EXIT.service;
-  }
-  if (failure.kind === 'unexpected' && failure.clientOutdated !== undefined) {
-    io.err(`error: ${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`);
-    return EXIT.outdated;
-  }
+  if (failure.kind === 'network') return fail(CLOUD_UNREACHABLE);
+  if (failure.kind === 'unserved')
+    return fail({ code: 'server-outdated', message: OLDER_CLOUD, exit: EXIT.service });
+  if (failure.kind === 'unexpected' && failure.clientOutdated !== undefined)
+    return fail({
+      code: 'client-outdated',
+      message: `${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`,
+      exit: EXIT.outdated,
+    });
+  const exit =
+    failure.kind === 'problem'
+      ? exitForUploadProblem(failure.problem.type)
+      : exitForStatus(failure.status);
   if (failure.status === 401)
-    io.err(`error: ${cloudAuthGuidance().unauthorized.what} ${signInHint()}`);
-  else if (failure.status === 403)
-    io.err(`error: ${cloudAuthGuidance().forbidden.what} ${cloudAuthGuidance().forbidden.next}`);
-  else if (failure.kind === 'problem' && isChangedWhileSent(outcome)) {
-    io.err(
-      `error: ${file} changed while it was sent, so it was not uploaded. Upload it again once it stops changing. [${failure.problem.type}]`,
+    return fail({
+      code: 'cloud-sign-in-refused',
+      message: `${cloudAuthGuidance().unauthorized.what} ${signInHint()}`,
+      exit,
+      detail: { status: failure.status },
+    });
+  if (failure.status === 403)
+    return fail({
+      code: 'brain-access-denied',
+      message: `${cloudAuthGuidance().forbidden.what} ${cloudAuthGuidance().forbidden.next}`,
+      exit,
+      detail: { status: failure.status },
+    });
+  if (failure.kind === 'problem' && isChangedWhileSent(outcome))
+    return fail(
+      problemFailure(
+        failure.problem,
+        `${file} changed while it was sent, so it was not uploaded. Upload it again once it stops changing.`,
+        EXIT.retry,
+      ),
     );
-    return EXIT.retry;
-  } else if (failure.kind === 'problem')
-    io.err(
-      isCapacityWaitExhausted(outcome)
-        ? `error: ${CLOUD} stayed busy for too long, so ${file} was not uploaded. Run the upload again later. [${failure.problem.type}]`
-        : problemLine(failure.problem, name),
+  if (failure.kind === 'problem')
+    return fail(
+      problemFailure(
+        failure.problem,
+        isCapacityWaitExhausted(outcome)
+          ? `${CLOUD} stayed busy for too long, so ${file} was not uploaded. Run the upload again later.`
+          : problemMessage(failure.problem, name),
+        exit,
+      ),
     );
-  else io.err(`error: ${CLOUD} answered HTTP ${failure.status}.`);
-  return failure.kind === 'problem'
-    ? exitForUploadProblem(failure.problem.type)
-    : exitForStatus(failure.status);
+  return fail({
+    code: 'upload-failed',
+    message: `${CLOUD} answered HTTP ${failure.status}.`,
+    exit,
+    detail: { status: failure.status },
+  });
 }
 
 interface MarkdownImport {
@@ -578,12 +692,13 @@ interface MarkdownImport {
   readonly summary: string | undefined;
   readonly json: boolean;
   readonly io: CloudCliIo;
+  readonly fail: Fail;
   readonly signal: AbortSignal | undefined;
   readonly waitForBrain: () => Promise<number | undefined>;
   readonly file: string;
 }
 
-function importFailureExit(error: unknown, name: string, io: CloudCliIo): number {
+function importFailureExit(error: unknown, name: string, fail: Fail): number {
   const failure = classifyPublicApiError(error);
   if (failure.source === 'api' && failure.defined && IMPORT_REFUSAL_KINDS.has(failure.kind)) {
     const data = (failure.data ?? {}) as {
@@ -602,15 +717,18 @@ function importFailureExit(error: unknown, name: string, io: CloudCliIo): number
         : undefined;
     const message =
       clash ?? escapeNameForDisplay(error instanceof Error ? error.message : String(error));
-    io.err(`error: ${message} [${code}]`);
     const invalidRequest =
       data.reason === 'invalid_request' ||
       (failure.cause === undefined && failure.code === 'BAD_REQUEST');
-    return invalidRequest ? EXIT.usage : EXIT.refused;
+    return fail({
+      code,
+      message,
+      shown: code,
+      exit: invalidRequest ? EXIT.usage : EXIT.refused,
+      ...(failure.data === undefined ? {} : { detail: { data: failure.data } }),
+    });
   }
-  const reported = operationFailure(error, { effect: 'create' });
-  io.err(`error: ${reported.message}`);
-  return reported.exit;
+  return fail(operationFailure(error, { effect: 'create' }));
 }
 
 function readOnlyNote(path: string, size: number, shortfall: DocumentBytesShortfall): string {
@@ -645,15 +763,16 @@ function importedShortfall(
   }
 }
 
-function refuseMarkdownFolder(name: string, io: CloudCliIo): number {
-  io.err(
-    `error: A brain cannot hold that folder, so ${escapeNameForDisplay(name)} was not uploaded. Pass another --folder.`,
-  );
-  return EXIT.usage;
+function refuseMarkdownFolder(name: string, fail: Fail): number {
+  return fail({
+    code: 'invalid-arguments',
+    message: `A brain cannot hold that folder, so ${escapeNameForDisplay(name)} was not uploaded. Pass another --folder.`,
+    exit: EXIT.usage,
+  });
 }
 
 async function importMarkdown(markdown: MarkdownImport): Promise<number> {
-  const { api, io, name, brainId } = markdown;
+  const { api, io, fail, name, brainId } = markdown;
   const options = markdown.signal === undefined ? undefined : { signal: markdown.signal };
   const stopped = await markdown.waitForBrain();
   if (stopped !== undefined) return stopped;
@@ -667,7 +786,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
         { parentDocName: markdown.parent, placement: markdown.placement },
         () => brainAttachmentFolder(markdown.settingsApi, brainId, options),
       ));
-    if (folder === undefined) return refuseMarkdownFolder(name, io);
+    if (folder === undefined) return refuseMarkdownFolder(name, fail);
     requestedPath = folder === '' ? name : `${folder}/${name}`;
     markdown.signal?.throwIfAborted();
     sending = true;
@@ -686,8 +805,8 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
       markdown.signal?.aborted &&
       (!sending || !publicApiChangeMayHaveApplied(classifyPublicApiError(error)))
     )
-      return interruptedBeforeStart(markdown.file, io);
-    return importFailureExit(error, name, io);
+      return interruptedBeforeStart(markdown.file, fail);
+    return importFailureExit(error, name, fail);
   }
   const { body: imported, status } = answer;
   if (status === 200) io.err(alreadyHeld(imported.path));
@@ -716,73 +835,110 @@ export async function runCloudUpload(
   try {
     parsed = parseUploadArgs(argv);
   } catch (error) {
-    io.err(`error: ${(error as Error).message}`);
+    const { message } = error as Error;
+    if (asksForJson(argv)) return uploadFailureReporter(io, true)(invalidArguments(message));
+    io.err(`error: ${message}`);
     io.err(usage());
     return EXIT.usage;
   }
-  const { values, positionals } = parsed;
-  const json = outputFormat(values) === 'json';
-  if (values.help) {
+  if (parsed.values.help) {
     io.out(usage());
     return EXIT.ok;
   }
+  const json = outputFormat(parsed.values) === 'json';
+  const fail = uploadFailureReporter(io, json);
+  if (!json) return uploadParsed(parsed, json, fail, deps);
+  try {
+    return await uploadParsed(parsed, json, fail, deps);
+  } catch (error) {
+    return fail(thrownFailure(error));
+  }
+}
+
+function thrownFailure(error: unknown): UploadFailure {
+  const { code, message, exitCode } = classifyCloudCommandError(error, 'upload-failed');
+  return { code, message, exit: exitCode };
+}
+
+const invalidArguments = (message: string): UploadFailure => ({
+  code: 'invalid-arguments',
+  message,
+  exit: EXIT.usage,
+});
+
+async function uploadParsed(
+  { values, positionals }: ReturnType<typeof parseUploadArgs>,
+  json: boolean,
+  fail: Fail,
+  deps: CloudUploadDeps,
+): Promise<number> {
+  const { io } = deps;
   const [file] = positionals;
   const selector = values.brain ?? deps.brain;
-  if (file === undefined || positionals.length > 1) {
-    io.err(usage());
-    return EXIT.usage;
-  }
-  if (deps.signal?.aborted) return interruptedBeforeStart(file, io);
+  if (file === undefined || positionals.length > 1)
+    return fail({
+      ...invalidArguments('Pass exactly one file to upload.'),
+      text: usage(),
+    });
+  if (deps.signal?.aborted) return interruptedBeforeStart(file, fail);
   const replacing = values.replace !== undefined;
-  if (replacing !== (values['if-match'] !== undefined)) {
-    io.err('error: Pass --replace and --if-match together: the file to overwrite and its etag.');
-    return EXIT.usage;
-  }
+  if (replacing !== (values['if-match'] !== undefined))
+    return fail(
+      invalidArguments(
+        'Pass --replace and --if-match together: the file to overwrite and its etag.',
+      ),
+    );
   if (
     replacing &&
     (values.folder !== undefined || values.parent !== undefined || values.placement !== undefined)
-  ) {
-    io.err(
-      'error: --replace keeps the file where it is, so it takes no --folder, --parent or --placement.',
+  )
+    return fail(
+      invalidArguments(
+        '--replace keeps the file where it is, so it takes no --folder, --parent or --placement.',
+      ),
     );
-    return EXIT.usage;
-  }
-  if (values.folder !== undefined && values.placement !== undefined) {
-    io.err(
-      'error: --folder names the folder the file goes in, so it takes no --placement. Pass one of --folder or --placement.',
+  if (values.folder !== undefined && values.placement !== undefined)
+    return fail(
+      invalidArguments(
+        '--folder names the folder the file goes in, so it takes no --placement. Pass one of --folder or --placement.',
+      ),
     );
-    return EXIT.usage;
-  }
   if (
     values.parent !== undefined &&
     !NewUploadTargetSchema.shape.parentDocumentPath.safeParse(values.parent).success
-  ) {
-    io.err(
-      `error: --parent takes the full path of a page, ending in .md or .mdx, such as notes/plan.md, not ${values.parent}.`,
+  )
+    return fail(
+      invalidArguments(
+        `--parent takes the full path of a page, ending in .md or .mdx, such as notes/plan.md, not ${values.parent}.`,
+      ),
     );
-    return EXIT.usage;
-  }
   const placement =
     values.placement === undefined ? undefined : UploadPlacementSchema.safeParse(values.placement);
-  if (placement !== undefined && !placement.success) {
-    io.err(
-      `error: --placement takes ${UploadPlacementSchema.options.join(' or ')}, not ${values.placement}.`,
+  if (placement !== undefined && !placement.success)
+    return fail(
+      invalidArguments(
+        `--placement takes ${UploadPlacementSchema.options.join(' or ')}, not ${values.placement}.`,
+      ),
     );
-    return EXIT.usage;
-  }
   const path = resolve(deps.cwd ?? '.', file);
-  const stats = await stat(path).catch(() => undefined);
-  if (!stats?.isFile()) {
-    io.err(`error: ${escapeNameForDisplay(file)} is not a file.`);
-    return EXIT.usage;
-  }
+  let missing = false;
+  const stats = await stat(path).catch((error: unknown) => {
+    missing = (error as { code?: unknown }).code === 'ENOENT';
+    return undefined;
+  });
+  if (!stats?.isFile())
+    return fail({
+      ...invalidArguments(`${escapeNameForDisplay(file)} is not a file.`),
+      ...(missing ? { code: 'file-not-found' } : {}),
+    });
   const real = await realpath(path);
-  const protectedFile = () => {
-    io.err(
-      `error: ${escapeNameForDisplay(path)} is a protected file (keys, credentials and environment files are never uploaded), so nothing was uploaded. Credentials stay on your computer; if this file holds none, rename it and upload it again. [path-not-allowed]`,
-    );
-    return EXIT.refused;
-  };
+  const protectedFile = () =>
+    fail({
+      code: 'path-not-allowed',
+      shown: 'path-not-allowed',
+      message: `${escapeNameForDisplay(path)} is a protected file (keys, credentials and environment files are never uploaded), so nothing was uploaded. Credentials stay on your computer; if this file holds none, rename it and upload it again.`,
+      exit: EXIT.refused,
+    });
   if (isProtectedUploadSource(path) || isProtectedUploadSource(real)) return protectedFile();
   const name = values.name ?? basename(file);
   const head = await fileHead(path);
@@ -790,10 +946,12 @@ export async function runCloudUpload(
     return protectedFile();
 
   const identity = publicAgentIdentityHeaders(deps.env ?? process.env);
-  if (identity.kind === 'unrepresentable') {
-    io.err(`error: ${unrepresentableIdentityMessage(identity)}`);
-    return EXIT.usage;
-  }
+  if (identity.kind === 'unrepresentable')
+    return fail({
+      code: 'agent-header-invalid',
+      message: unrepresentableIdentityMessage(identity),
+      exit: EXIT.usage,
+    });
   const headers = {
     ...identity.headers,
     ...cloudAppVersionHeaders(),
@@ -803,32 +961,37 @@ export async function runCloudUpload(
   try {
     pointer = await auth.pointer();
   } catch (error) {
-    return credentialRefusal(error, io);
+    return credentialRefusal(error, fail);
   }
-  if (!pointer) {
-    io.err(`error: This computer is not signed in to ${CLOUD}. ${signInHint()}`);
-    return EXIT.service;
-  }
+  if (!pointer)
+    return fail({
+      code: 'cloud-sign-in-required',
+      message: `This computer is not signed in to ${CLOUD}. ${signInHint()}`,
+      exit: EXIT.service,
+    });
   const importsDocument = !replacing && takesDocumentImport(name, stats.size);
   let explicitMarkdownFolder: string | undefined;
   if (importsDocument) {
     if (!isStorableAssetName(name)) {
-      io.err(
-        `error: ${refusalText(uploadRefusal({ cause: 'name', fileName: name, nameReason: 'invalid-name' }))} [urn:openknowledge:error:asset-name-refused]`,
-      );
-      return exitForUploadProblem('urn:openknowledge:error:asset-name-refused');
+      const refused = 'urn:openknowledge:error:asset-name-refused';
+      return fail({
+        code: problemTypeName(refused),
+        shown: refused,
+        message: `${refusalText(uploadRefusal({ cause: 'name', fileName: name, nameReason: 'invalid-name' }))}`,
+        exit: exitForUploadProblem(refused),
+      });
     }
     if (values.folder !== undefined) {
       explicitMarkdownFolder = await resolveUploadPlacement({ folder: values.folder }, undefined);
-      if (explicitMarkdownFolder === undefined) return refuseMarkdownFolder(name, io);
+      if (explicitMarkdownFolder === undefined) return refuseMarkdownFolder(name, fail);
     }
   }
   const origin = new URL(pointer.resource).origin;
   const brain =
     selector === undefined
-      ? await defaultBrainId(pointer.resource, { ...deps, auth })
-      : await resolveBrainId(selector, pointer.resource, { ...deps, auth });
-  if (deps.signal?.aborted) return interruptedBeforeStart(file, io);
+      ? await defaultBrainId(pointer.resource, { ...deps, auth, fail })
+      : await resolveBrainId(selector, pointer.resource, { ...deps, auth, fail });
+  if (deps.signal?.aborted) return interruptedBeforeStart(file, fail);
   if (!brain.ok) return brain.exit;
   const brainUrl = cloudBrainBaseUrl(origin, brain.id);
   const token = accountToken(auth, pointer.resource);
@@ -836,12 +999,14 @@ export async function runCloudUpload(
   try {
     first = await token();
   } catch (error) {
-    return credentialRefusal(error, io);
+    return credentialRefusal(error, fail);
   }
-  if (first === undefined) {
-    io.err(`error: ${CLOUD} did not provide an API credential. ${signInHint()}`);
-    return EXIT.service;
-  }
+  if (first === undefined)
+    return fail({
+      code: 'cloud-sign-in-required',
+      message: `${CLOUD} did not provide an API credential. ${signInHint()}`,
+      exit: EXIT.service,
+    });
   const connection = {
     connectionType: agentConnectionType(deps.env ?? process.env, 'cli'),
   };
@@ -853,7 +1018,7 @@ export async function runCloudUpload(
           brain.id,
           brain.setup.first,
           file,
-          deps,
+          { ...deps, fail },
         );
   if (importsDocument) {
     const client = {
@@ -876,6 +1041,7 @@ export async function runCloudUpload(
       summary: values.summary,
       json,
       io,
+      fail,
       signal: deps.signal,
       waitForBrain,
       file,
@@ -903,14 +1069,9 @@ export async function runCloudUpload(
       },
     );
   } catch (error) {
-    if (deps.signal?.aborted) return interruptedBeforeStart(file, io);
-    if (classifyPublicApiError(error).kind === 'network') {
-      io.err(`error: ${UNREACHABLE}`);
-      return EXIT.service;
-    }
-    const reported = operationFailure(error, { effect: 'read' });
-    io.err(`error: ${reported.message}`);
-    return reported.exit;
+    if (deps.signal?.aborted) return interruptedBeforeStart(file, fail);
+    if (classifyPublicApiError(error).kind === 'network') return fail(CLOUD_UNREACHABLE);
+    return fail(operationFailure(error, { effect: 'read' }));
   }
   const transfer = new AbortController();
   let credentialFailure: FederatedBrainError | undefined;
@@ -945,12 +1106,14 @@ export async function runCloudUpload(
     const uploadHead = await readHead(handle);
     if (isProtectedUploadSource(uploadPath, uploadHead)) return protectedFile();
     const hashed = await hashUploadFile(handle, stats.size, limits);
-    if (hashed === undefined) {
-      io.err(
-        `error: ${escapeNameForDisplay(file)} changed while it was read, so nothing was uploaded. Upload it again once it stops changing. [file-changed]`,
-      );
-      return EXIT.retry;
-    }
+    if (hashed === undefined)
+      return fail({
+        code: 'file-changed',
+        shown: 'file-changed',
+        message: `${escapeNameForDisplay(file)} changed while it was read, so nothing was uploaded. Upload it again once it stops changing.`,
+        exit: EXIT.retry,
+        detail: { retryable: true },
+      });
     const { sha256, partSha256 } = hashed;
     const placed = {
       ...(values.folder === undefined ? {} : { folder: values.folder }),
@@ -1026,24 +1189,24 @@ export async function runCloudUpload(
     const where = landedAt === undefined ? '' : ` at ${escapeNameForDisplay(landedAt)}`;
     const missing =
       landedAt === undefined ? 'its path or version tag (etag)' : 'its version tag (etag)';
-    if (json || landedAt === undefined) {
-      io.err(
-        `error: ${CLOUD} stored ${shownFile}${where}, but did not return ${missing}. Run the upload again to read it; it lands on the same file.`,
-      );
-      return interrupted ? EXIT.cancelled : EXIT.service;
-    }
+    if (json || landedAt === undefined)
+      return fail({
+        code: 'api-unreadable',
+        message: `${CLOUD} stored ${shownFile}${where}, but did not return ${missing}. Run the upload again to read it; it lands on the same file.`,
+        exit: interrupted ? EXIT.cancelled : EXIT.service,
+      });
     io.err(
       `warning: ${CLOUD} stored ${shownFile}${where}, but did not return its version tag (etag). Run the upload again to read it; it lands on the same file.`,
     );
     io.out(escapeNameForDisplay(landedAt));
     return interrupted ? EXIT.cancelled : EXIT.ok;
   };
-  const gone = (interrupted: boolean): number => {
-    io.err(
-      `error: ${CLOUD} stored ${shownFile}, but it has since been moved to the trash or deleted, so there is no path to show. Someone may have removed it on purpose, so check before restoring it or uploading it again; an agent should do either only if the user asks.`,
-    );
-    return interrupted ? EXIT.cancelled : EXIT.service;
-  };
+  const gone = (interrupted: boolean): number =>
+    fail({
+      code: 'asset-not-found',
+      message: `${CLOUD} stored ${shownFile}, but it has since been moved to the trash or deleted, so there is no path to show. Someone may have removed it on purpose, so check before restoring it or uploading it again; an agent should do either only if the user asks.`,
+      exit: interrupted ? EXIT.cancelled : EXIT.service,
+    });
   const landedFile = (
     asset: UploadAssetResult['asset'],
     etag: string | null,
@@ -1097,10 +1260,10 @@ export async function runCloudUpload(
       const failedCredential = credentialFailure;
       const exit =
         outcome.kind === 'refused'
-          ? refusalExit(outcome, shownFile, name, io)
+          ? refusalExit(outcome, shownFile, name, fail)
           : failedCredential === undefined
             ? undefined
-            : credentialRefusal(failedCredential, io);
+            : credentialRefusal(failedCredential, fail);
       const pending =
         ended.kind === 'unanswered'
           ? UNANSWERED_RESERVATION
@@ -1111,16 +1274,22 @@ export async function runCloudUpload(
         if (pending !== undefined) io.err(`warning: ${pending}`);
         return exit;
       }
-      io.err(
-        pending === undefined
-          ? `error: The upload of ${shownFile} was interrupted, so it was discarded and nothing was added to the brain. [upload-interrupted]`
-          : `error: The upload of ${shownFile} was interrupted, and ${pending} [upload-interrupted]`,
-      );
-      return EXIT.cancelled;
+      return fail({
+        code: INTERRUPTED_CODE,
+        shown: INTERRUPTED,
+        message:
+          pending === undefined
+            ? `The upload of ${shownFile} was interrupted, so it was discarded and nothing was added to the brain.`
+            : `The upload of ${shownFile} was interrupted, and ${pending}`,
+        exit: EXIT.cancelled,
+      });
     }
     case 'digest-mismatch':
-      io.err(`error: ${CLOUD} stored a damaged copy of ${shownFile}. Try uploading it again.`);
-      return EXIT.failed;
+      return fail({
+        code: 'upload-failed',
+        message: `${CLOUD} stored a damaged copy of ${shownFile}. Try uploading it again.`,
+        exit: EXIT.failed,
+      });
   }
 }
 
@@ -1146,22 +1315,31 @@ function alreadyHeld(path: string): string {
   return `${escapeNameForDisplay(path)} already holds this file, so nothing was uploaded.`;
 }
 
+const UPLOAD_OPTIONS = {
+  brain: { type: 'string' },
+  folder: { type: 'string' },
+  parent: { type: 'string' },
+  placement: { type: 'string' },
+  name: { type: 'string' },
+  summary: { type: 'string' },
+  replace: { type: 'string' },
+  'if-match': { type: 'string' },
+  json: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
 function parseUploadArgs(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     allowPositionals: true,
     strict: true,
-    options: {
-      brain: { type: 'string' },
-      folder: { type: 'string' },
-      parent: { type: 'string' },
-      placement: { type: 'string' },
-      name: { type: 'string' },
-      summary: { type: 'string' },
-      replace: { type: 'string' },
-      'if-match': { type: 'string' },
-      json: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-    },
+    options: UPLOAD_OPTIONS,
   });
+}
+
+function asksForJson(argv: readonly string[]): boolean {
+  const end = argv.indexOf('--');
+  return (end === -1 ? argv : argv.slice(0, end)).some(
+    (arg) => arg === '--json' || arg.startsWith('--json='),
+  );
 }
