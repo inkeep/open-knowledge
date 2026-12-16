@@ -1014,6 +1014,9 @@ msgstr "Удалено: {name}"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "Удалено: {name}. OpenKnowledge не удалось подтвердить, перемещена ли ваша папка в системную папку «{trash}». Проверьте её расположение и системную папку «{trash}»."
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} удалён. OpenKnowledge не удалось проверить папку. Проверьте её расположение."
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "Удалено: {name}. Не удалось переместить вашу папку в системную папку «{trash}», поэтому она по-прежнему на этом компьютере."
 
@@ -3439,6 +3442,9 @@ msgstr "Убедитесь, что вы открыли полную ссылку
 msgid "Check the latest message before saving your changes again."
 msgstr "Прежде чем снова сохранить изменения, проверьте последнее сообщение."
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "Перед удалением этого мозга проверьте состояние переноса в облако."
+
 msgid "Check the name and address, then tap Add."
 msgstr "Проверьте название и адрес, затем нажмите «Добавить»."
 
@@ -4752,6 +4758,9 @@ msgstr "Не удалось переместить файл в {path}: там у
 msgid "Couldn't move skill: {0}"
 msgstr "Не удалось переместить навык: {0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "Не удалось переместить папку в «{trash}». Мозг не удалён. Проверьте папку или выберите, чтобы она осталась на месте, и повторите попытку."
+
 msgid "Couldn’t move to the Trash"
 msgstr "Не удалось переместить в корзину"
 
@@ -5110,6 +5119,9 @@ msgstr "Не удалось проверить синхронизацию пап
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "Не удалось проверить доступность {displayName} ({bin}), поэтому запущена обычная оболочка. Вы по-прежнему можете запустить {bin} вручную."
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "Не удалось проверить папку этого мозга. Ничего не перемещено и не удалено."
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "Не удалось записать расширение OpenKnowledge. В этом диалоге нет инструментов OpenKnowledge."
@@ -6690,6 +6702,9 @@ msgstr "Завершить настройку"
 msgid "Finish signing in using your browser."
 msgstr "Завершите вход в браузере."
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "Завершите операцию Git в этой папке, прежде чем удалять мозг."
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "Открытие завершается. Редактировать можно будет через несколько секунд."
 
@@ -8083,6 +8098,9 @@ msgstr "Сохранить подписку"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "Описание не должно быть длиннее {maximum} симв."
+
+msgid "Keep the folder on this device"
+msgstr "Оставить папку на этом устройстве"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "Имя не должно быть длиннее {maximum} симв."
@@ -13507,6 +13525,9 @@ msgstr "В этой папке уже есть объект с таким име
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Прежде чем удалить ваш аккаунт, нужно изменить кое-что ещё. Напишите на {cancelEmail} с адреса, который вы используете для входа."
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "На месте этой папки находится другой объект. Ничего не перемещено и не удалено. Выберите сохранение папки и повторите попытку."
+
 msgid "Something else named {name} is already in {root}."
 msgstr "В {root} уже есть что-то другое с именем {name}."
 
@@ -14281,6 +14302,9 @@ msgstr "Пробный период тарифа {offered} закончился.
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "Плагин {sourceName} предоставляет эти навыки из своего кэша. OpenKnowledge никогда их не редактирует и не обновляет."
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "«{trash}» недоступна. Ничего не удалено. Выберите сохранение папки и повторите попытку."
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "Подписка <0>{plan}</0> рабочего пространства {workspace} заканчивается сегодня и не будет продлена. Возврат средств регулируется §7 <1>Условий самостоятельного обслуживания</1>."
 
@@ -14594,6 +14618,9 @@ msgstr "Файл сохранён. Перед повторной загрузк�
 msgid "The folder"
 msgstr "Папка"
 
+msgid "The folder and its files stay where they are."
+msgstr "Папка и её файлы останутся на месте."
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "Папка <0>{folder}</0> — не та, с которой был связан этот мозг. Если использовать её, мозг будет связан с ней."
 
@@ -14671,6 +14698,9 @@ msgstr "Папка возвращена к состоянию в облаке. �
 
 msgid "The folder was replaced."
 msgstr "Папка заменена."
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "Папка не найдена. Если она находится на отключённом диске, сначала подключите его."
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "Формула <0>c = √(a² + b²)</0> отображается в строке."
@@ -15872,6 +15902,9 @@ msgstr "Этот компьютер"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "{folder} и все идентичные копии в папках других инструментов ИИ будут удалены без возможности восстановления."
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "История, комментарии и содержимое корзины этого мозга будут удалены навсегда. Существующие резервные копии сохранятся."
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "Навыки {names} будут удалены безвозвратно. Агенты, вызывающие эти навыки по имени, будут получать ошибку, пока навыки не будут созданы заново."
@@ -18169,6 +18202,9 @@ msgstr "Ваша папка сохранена на этом компьютер�
 
 msgid "Your folder was moved to the {trash}."
 msgstr "Ваша папка перемещена в системную папку «{trash}»."
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "Папка перемещена в «{trash}». Повторите попытку, чтобы завершить удаление мозга."
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "В вашем аккаунте GitHub нет подтверждённого основного адреса электронной почты. Подтвердите адрес в настройках GitHub и повторите попытку."

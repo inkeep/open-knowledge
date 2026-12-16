@@ -1012,6 +1012,9 @@ msgstr "{name} মুছে ফেলা হয়েছে"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "{name} মুছে ফেলা হয়েছে। আপনার ফোল্ডারটি {trash}-এ সরানো হয়েছে কি না OpenKnowledge নিশ্চিত করতে পারেনি। ফোল্ডারটির অবস্থান এবং {trash} দেখুন।"
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} মুছে ফেলা হয়েছে। OpenKnowledge ফোল্ডারটি যাচাই করতে পারেনি। এর অবস্থান দেখুন।"
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "{name} মুছে ফেলা হয়েছে। আপনার ফোল্ডারটি {trash}-এ সরানো যায়নি, তাই এটি এখনও এই কম্পিউটারে আছে।"
 
@@ -3437,6 +3440,9 @@ msgstr "দেখুন আপনি আমন্ত্রণ ইমেলের
 msgid "Check the latest message before saving your changes again."
 msgstr "আপনার পরিবর্তন আবার সংরক্ষণ করার আগে সর্বশেষ বার্তাটি দেখুন।"
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "এই ব্রেইন মুছে ফেলার আগে ক্লাউডে স্থানান্তরের অবস্থা দেখুন।"
+
 msgid "Check the name and address, then tap Add."
 msgstr "নাম ও ঠিকানা মিলিয়ে দেখুন, তারপর যোগ করুন-এ ট্যাপ করুন।"
 
@@ -4750,6 +4756,9 @@ msgstr "একটি ফাইল {path}-এ সরানো যায়নি,
 msgid "Couldn't move skill: {0}"
 msgstr "স্কিল সরানো যায়নি: {0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "ফোল্ডারটি {trash}-এ সরানো যায়নি। ব্রেইনটি মুছে ফেলা হয়নি। ফোল্ডারটি দেখুন বা এটি রাখার বিকল্প বেছে নিয়ে আবার চেষ্টা করুন।"
+
 msgid "Couldn’t move to the Trash"
 msgstr "ট্র্যাশে পাঠানো যায়নি"
 
@@ -5108,6 +5117,9 @@ msgstr "ফোল্ডার সিঙ্ক এবং AI টুল যাচ�
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "{displayName} ({bin}) উপলব্ধ কি না তা যাচাই করা যায়নি, তাই এটি একটি সাধারণ শেল। আপনি এখনও নিজে {bin} চালাতে পারেন।"
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "এই ব্রেইনের ফোল্ডারটি যাচাই করা যায়নি। কিছুই সরানো বা মুছে ফেলা হয়নি।"
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge এক্সটেনশন লেখা যায়নি। এই থ্রেডে OpenKnowledge টুল নেই।"
@@ -6688,6 +6700,9 @@ msgstr "সেটআপ শেষ করুন"
 msgid "Finish signing in using your browser."
 msgstr "আপনার ব্রাউজারে সাইন ইন শেষ করুন।"
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "ব্রেইনটি মুছে ফেলার আগে এই ফোল্ডারে চলমান Git অপারেশনটি শেষ করুন।"
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "খোলা শেষ করা হচ্ছে। কয়েক সেকেন্ডের মধ্যে আপনি সম্পাদনা করতে পারবেন।"
 
@@ -8081,6 +8096,9 @@ msgstr "সাবস্ক্রিপশন রাখুন"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "বিবরণটি {maximum} অক্ষর বা তার কমে রাখুন।"
+
+msgid "Keep the folder on this device"
+msgstr "এই ডিভাইসে ফোল্ডারটি রাখুন"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "নামটি {maximum} অক্ষর বা তার কমে রাখুন।"
@@ -13505,6 +13523,9 @@ msgstr "এই ফোল্ডারে ওই নামে অন্য কি�
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "আপনার অ্যাকাউন্ট মোছার আগে অন্য কিছু বদলাতে হবে। যে ইমেল ঠিকানা দিয়ে সাইন ইন করেন সেটি থেকে {cancelEmail}-এ ইমেল করুন।"
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "এই ফোল্ডারের জায়গায় অন্য কিছু আছে। কিছুই সরানো বা মুছে ফেলা হয়নি। ফোল্ডারটি রাখার বিকল্প বেছে নিয়ে আবার চেষ্টা করুন।"
+
 msgid "Something else named {name} is already in {root}."
 msgstr "{root}-এ {name} নামে অন্য কিছু আগে থেকেই আছে।"
 
@@ -14279,6 +14300,9 @@ msgstr "{offered} ট্রায়াল শেষ হয়ে গেছে�
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "{sourceName} প্লাগইন এই স্কিলগুলো তার ক্যাশ থেকে সরবরাহ করে — OpenKnowledge কখনো এগুলো সম্পাদনা বা আপডেট করে না।"
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "{trash} উপলভ্য নয়। কিছুই মুছে ফেলা হয়নি। ফোল্ডারটি রাখার বিকল্প বেছে নিয়ে আবার চেষ্টা করুন।"
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "{workspace}-এর <0>{plan}</0> সাবস্ক্রিপশন আজ শেষ হবে এবং নবায়ন হবে না। যেকোনো ফেরত <1>Self-Serve Terms</1>-এর §7 অনুযায়ী হবে।"
 
@@ -14592,6 +14616,9 @@ msgstr "ফাইলটি সংরক্ষণ করা হয়েছে।
 msgid "The folder"
 msgstr "ফোল্ডারটি"
 
+msgid "The folder and its files stay where they are."
+msgstr "ফোল্ডার ও এর ফাইলগুলো যেখানে আছে সেখানেই থাকবে।"
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "<0>{folder}</0>-এর ফোল্ডারটি সেই ফোল্ডার নয় যার সঙ্গে এই ব্রেইন লিংক করা ছিল। এটি ব্যবহার করলে এই ব্রেইন তার বদলে এটির সঙ্গে লিংক হবে।"
 
@@ -14669,6 +14696,9 @@ msgstr "ফোল্ডারটিকে ক্লাউডের মতো আ
 
 msgid "The folder was replaced."
 msgstr "ফোল্ডারটি প্রতিস্থাপিত হয়েছে।"
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "ফোল্ডারটি পাওয়া যায়নি। এটি কোনো বিচ্ছিন্ন ড্রাইভে থাকলে আগে ড্রাইভটি সংযুক্ত করুন।"
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "সূত্র <0>c = √(a² + b²)</0> ইনলাইনে রেন্ডার হয়।"
@@ -15870,6 +15900,9 @@ msgstr "এই PC"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "এটি {folder} এবং অন্যান্য AI টুল ফোল্ডারে থাকা হুবহু একই কপিগুলো স্থায়ীভাবে মুছে ফেলে।"
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "এই ব্রেইনের ইতিহাস, মন্তব্য ও ট্র্যাশের সবকিছু স্থায়ীভাবে মুছে ফেলা হবে। বিদ্যমান ব্যাকআপগুলো রাখা হবে।"
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "এটি {names} স্থায়ীভাবে মুছে ফেলে। নাম ধরে এই স্কিলগুলো ব্যবহারকারী এজেন্টরা এগুলো পুনরায় তৈরি না হওয়া পর্যন্ত ব্যর্থ হবে।"
@@ -18167,6 +18200,9 @@ msgstr "আপনার ফোল্ডারটি এই কম্পিউট
 
 msgid "Your folder was moved to the {trash}."
 msgstr "আপনার ফোল্ডারটি {trash}-এ সরানো হয়েছে।"
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "ফোল্ডারটি {trash}-এ সরানো হয়েছে। ব্রেইনটি মুছে ফেলার কাজ শেষ করতে আবার চেষ্টা করুন।"
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "আপনার GitHub অ্যাকাউন্টে কোনো যাচাই করা প্রাথমিক ইমেল ঠিকানা নেই। GitHub সেটিংসে আপনার ইমেল যাচাই করুন, তারপর আবার চেষ্টা করুন।"

@@ -1012,6 +1012,9 @@ msgstr "已刪除 {name}"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "已刪除 {name}。OpenKnowledge 無法確認你的資料夾是否已移到{trash}。請查看資料夾的原本位置和{trash}。"
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} 已刪除。OpenKnowledge 無法驗證資料夾。請檢查其位置。"
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "已刪除 {name}。你的資料夾無法移到{trash}，因此仍在這部電腦上。"
 
@@ -3437,6 +3440,9 @@ msgstr "請確認你開啟的是邀請郵件中的完整連結。如果仍無法
 msgid "Check the latest message before saving your changes again."
 msgstr "再次儲存變更前，請先查看最新訊息。"
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "刪除此大腦前，請先查看移轉到雲端的進度。"
+
 msgid "Check the name and address, then tap Add."
 msgstr "確認名稱和位址，然後點一下「新增」。"
 
@@ -4750,6 +4756,9 @@ msgstr "無法將某個檔案移至 {path}，因為該處已有另一個檔案"
 msgid "Couldn't move skill: {0}"
 msgstr "無法移動技能：{0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "無法將資料夾移到{trash}。大腦未刪除。請檢查資料夾或選擇保留資料夾，然後再試一次。"
+
 msgid "Couldn’t move to the Trash"
 msgstr "無法移到垃圾桶"
 
@@ -5108,6 +5117,9 @@ msgstr "無法驗證資料夾同步和 AI 工具"
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "無法確認 {displayName}（{bin}）是否可用，因此這是一個一般 shell。你仍然可以自行執行 {bin}。"
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "無法驗證此大腦的資料夾。未移動或刪除任何內容。"
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "無法寫入 OpenKnowledge 擴充功能。此執行緒沒有 OpenKnowledge 工具。"
@@ -6688,6 +6700,9 @@ msgstr "完成設定"
 msgid "Finish signing in using your browser."
 msgstr "請在瀏覽器中完成登入。"
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "請先完成此資料夾中的 Git 操作，再刪除大腦。"
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "正在完成開啟。幾秒後即可編輯。"
 
@@ -8081,6 +8096,9 @@ msgstr "保留訂閱"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "描述請控制在 {maximum} 個字元以內。"
+
+msgid "Keep the folder on this device"
+msgstr "在這部裝置上保留資料夾"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "名稱請控制在 {maximum} 個字元以內。"
@@ -13505,6 +13523,9 @@ msgstr "此資料夾中已有同名項目。"
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "還有其他情況需要變更，才能刪除你的帳戶。請使用你登入所用的電子郵件地址寄送電子郵件至 {cancelEmail}。"
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "此資料夾的位置已有其他項目。未移動或刪除任何內容。請選擇保留資料夾，然後再試一次。"
+
 msgid "Something else named {name} is already in {root}."
 msgstr "{root} 中已有另一個名為{name}的項目。"
 
@@ -14279,6 +14300,9 @@ msgstr "{offered} 試用已結束。"
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "{sourceName} 外掛從其快取提供這些技能 — OpenKnowledge 絕不會編輯或更新它們。"
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "{trash}無法使用。未刪除任何內容。請選擇保留資料夾，然後再試一次。"
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "{workspace} 的 <0>{plan}</0> 訂閱今天結束，不會續訂。任何退款均依照 <1>Self-Serve Terms</1> 第 7 條處理。"
 
@@ -14592,6 +14616,9 @@ msgstr "檔案已儲存。請先確認大腦，再決定是否重新上傳。"
 msgid "The folder"
 msgstr "資料夾"
 
+msgid "The folder and its files stay where they are."
+msgstr "資料夾和其中的檔案都會留在原處。"
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "<0>{folder}</0> 的資料夾不是這個大腦之前連結的資料夾。使用它會改為將這個大腦連結到該資料夾。"
 
@@ -14669,6 +14696,9 @@ msgstr "資料夾已還原為雲端的狀態。被移除或取代的檔案在同
 
 msgid "The folder was replaced."
 msgstr "資料夾已被取代。"
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "找不到資料夾。如果資料夾位於尚未連線的磁碟機，請先連接該磁碟機。"
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "公式 <0>c = √(a² + b²)</0> 會以行內形式顯示。"
@@ -15870,6 +15900,9 @@ msgstr "此電腦"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "這會永久刪除 {folder} 以及其他 AI 工具資料夾中的相同副本。"
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "這會永久刪除此大腦的歷史記錄、留言和垃圾桶中的內容。現有的備份會保留。"
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "這將永久刪除 {names}。按名稱調用這些技能的代理將失敗，直到重新建立它們。"
@@ -18167,6 +18200,9 @@ msgstr "你的資料夾已保留在這部電腦上。"
 
 msgid "Your folder was moved to the {trash}."
 msgstr "你的資料夾已移到{trash}。"
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "資料夾已移到{trash}。請再試一次以完成刪除大腦的操作。"
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "你的 GitHub 帳戶沒有已驗證的主要電子郵件地址。請在 GitHub 設定中驗證你的電子郵件，然後再試一次。"

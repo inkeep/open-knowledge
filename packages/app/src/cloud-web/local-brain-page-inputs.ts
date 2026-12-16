@@ -1,4 +1,5 @@
 import type { ImportProgress } from '@inkeep/openknowledge-core/shell-bridge';
+import type { ReactNode } from 'react';
 
 export type FirstImportProgress = Readonly<ImportProgress>;
 
@@ -13,6 +14,7 @@ export type FindFolderAnswer = 'opening' | 'refused' | 'dismissed';
 export interface FolderMissingInputs {
   readonly brainName: string;
   readonly folder: string;
+  readonly deleteAction?: ReactNode;
   readonly findFolder?: () => Promise<FindFolderAnswer>;
   readonly tryAgain: () => void;
   readonly retryPending?: boolean;

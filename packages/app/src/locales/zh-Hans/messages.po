@@ -1012,6 +1012,9 @@ msgstr "已删除 {name}"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "已删除 {name}。OpenKnowledge 无法确认你的文件夹是否已移到{trash}。请检查文件夹的原位置和{trash}。"
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} 已删除。OpenKnowledge 无法验证该文件夹。请检查其位置。"
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "已删除 {name}。你的文件夹无法移到{trash}，因此仍在这台电脑上。"
 
@@ -3437,6 +3440,9 @@ msgstr "请确认你打开的是邀请邮件中的完整链接。如果仍无法
 msgid "Check the latest message before saving your changes again."
 msgstr "再次保存更改前，请先查看最新消息。"
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "删除此大脑前，请检查迁移到云端的状态。"
+
 msgid "Check the name and address, then tap Add."
 msgstr "核对名称和地址，然后点按“添加”。"
 
@@ -4750,6 +4756,9 @@ msgstr "无法将某个文件移动到 {path}，因为那里已有另一个文�
 msgid "Couldn't move skill: {0}"
 msgstr "无法移动技能：{0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "无法将文件夹移到{trash}。大脑未删除。请检查文件夹或选择保留它，然后重试。"
+
 msgid "Couldn’t move to the Trash"
 msgstr "无法移到废纸篓"
 
@@ -5108,6 +5117,9 @@ msgstr "无法验证文件夹同步和 AI 工具"
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "无法确认 {displayName}（{bin}）是否可用，因此这是一个普通 shell。你仍然可以自行运行 {bin}。"
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "无法验证此大脑的文件夹。未移动或删除任何内容。"
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "无法写入 OpenKnowledge 扩展。此线程没有 OpenKnowledge 工具。"
@@ -6688,6 +6700,9 @@ msgstr "完成设置"
 msgid "Finish signing in using your browser."
 msgstr "请在浏览器中完成登录。"
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "请先完成此文件夹中的 Git 操作，再删除大脑。"
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "正在完成打开。几秒钟后即可编辑。"
 
@@ -8081,6 +8096,9 @@ msgstr "保留订阅"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "描述请控制在 {maximum} 个字符以内。"
+
+msgid "Keep the folder on this device"
+msgstr "在此设备上保留文件夹"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "名称请控制在 {maximum} 个字符以内。"
@@ -13505,6 +13523,9 @@ msgstr "此文件夹中已有同名项目。"
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "还有其他情况需要变更，才能删除你的账户。请使用你登录所用的电子邮件地址发送电子邮件至 {cancelEmail}。"
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "此文件夹的位置已有其他项目。未移动或删除任何内容。请选择保留文件夹，然后重试。"
+
 msgid "Something else named {name} is already in {root}."
 msgstr "{root} 中已有另一个名为{name}的项目。"
 
@@ -14279,6 +14300,9 @@ msgstr "{offered} 试用已结束。"
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "{sourceName} 插件从其缓存提供这些技能 — OpenKnowledge 绝不会编辑或更新它们。"
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "{trash}不可用。未删除任何内容。请选择保留文件夹，然后重试。"
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "{workspace} 的 <0>{plan}</0> 订阅今天结束，不会续订。任何退款均按照 <1>Self-Serve Terms</1> 第 7 条处理。"
 
@@ -14592,6 +14616,9 @@ msgstr "文件已保存。重新上传前，请检查大脑。"
 msgid "The folder"
 msgstr "文件夹"
 
+msgid "The folder and its files stay where they are."
+msgstr "文件夹及其文件将保留在原位置。"
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "<0>{folder}</0> 处的文件夹不是此大脑之前链接的文件夹。使用它会改为将此大脑链接到该文件夹。"
 
@@ -14669,6 +14696,9 @@ msgstr "文件夹已恢复为云端的状态。被移除或替换的文件在同
 
 msgid "The folder was replaced."
 msgstr "文件夹已被替换。"
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "找不到文件夹。如果文件夹位于未连接的驱动器上，请先连接该驱动器。"
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "公式 <0>c = √(a² + b²)</0> 以行内形式渲染。"
@@ -15870,6 +15900,9 @@ msgstr "此电脑"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "这会永久删除 {folder} 以及其他 AI 工具文件夹中的相同副本。"
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "这将永久删除此大脑的历史记录、评论和回收站中的内容。现有备份将保留。"
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "这将永久删除 {names}。按名称调用这些技能的智能体将失败，直到重新创建它们。"
@@ -18167,6 +18200,9 @@ msgstr "你的文件夹已保留在这台电脑上。"
 
 msgid "Your folder was moved to the {trash}."
 msgstr "你的文件夹已移到{trash}。"
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "文件夹已移到{trash}。请重试以完成大脑的删除。"
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "你的 GitHub 账户没有经过验证的主电子邮件地址。请在 GitHub 设置中验证你的电子邮件，然后重试。"

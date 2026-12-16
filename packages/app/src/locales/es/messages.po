@@ -1012,6 +1012,9 @@ msgstr "{name} eliminado"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "{name} eliminado. OpenKnowledge no pudo confirmar si tu carpeta se movió a la {trash}. Comprueba su ubicación y la {trash}."
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} se eliminó. OpenKnowledge no pudo verificar la carpeta. Comprueba su ubicación."
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "{name} eliminado. Tu carpeta no se pudo mover a la {trash}, así que sigue en este equipo."
 
@@ -3437,6 +3440,9 @@ msgstr "Comprueba que abriste el enlace completo del correo de invitación. Si s
 msgid "Check the latest message before saving your changes again."
 msgstr "Revisa el mensaje más reciente antes de volver a guardar los cambios."
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "Comprueba el traslado a la nube antes de eliminar este cerebro."
+
 msgid "Check the name and address, then tap Add."
 msgstr "Revisa el nombre y la dirección y toca Añadir."
 
@@ -4750,6 +4756,9 @@ msgstr "No se pudo mover un archivo a {path} porque ya hay otro archivo ahí"
 msgid "Couldn't move skill: {0}"
 msgstr "No se pudo mover la habilidad: {0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "No se pudo mover la carpeta a la {trash}. El cerebro no se eliminó. Revisa la carpeta o elige conservarla y vuelve a intentarlo."
+
 msgid "Couldn’t move to the Trash"
 msgstr "No se pudo mover a la Papelera"
 
@@ -5108,6 +5117,9 @@ msgstr "No se pudieron verificar la sincronización de carpeta y las herramienta
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "No se pudo verificar que {displayName} ({bin}) esté disponible, así que este es un shell normal. Aún puedes ejecutar {bin} tú mismo."
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "No se pudo verificar la carpeta de este cerebro. No se movió ni eliminó nada."
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "No se pudo escribir la extensión de OpenKnowledge. Este hilo no tiene herramientas de OpenKnowledge."
@@ -6688,6 +6700,9 @@ msgstr "Finalizar configuración"
 msgid "Finish signing in using your browser."
 msgstr "Termina de iniciar sesión en tu navegador."
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "Finaliza la operación de Git en esta carpeta antes de eliminar el cerebro."
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "Terminando de abrir. Podrás editar en unos segundos."
 
@@ -8081,6 +8096,9 @@ msgstr "Conservar la suscripción"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "La descripción debe tener {maximum} caracteres o menos."
+
+msgid "Keep the folder on this device"
+msgstr "Conservar la carpeta en este dispositivo"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "El nombre debe tener {maximum} caracteres o menos."
@@ -13505,6 +13523,9 @@ msgstr "Ya hay otro elemento con ese nombre en esta carpeta."
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Algo más tiene que cambiar antes de que se pueda eliminar tu cuenta. Escribe a {cancelEmail} desde la dirección de correo con la que inicias sesión."
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "Hay otro elemento en la ubicación de esta carpeta. No se movió ni eliminó nada. Elige conservar la carpeta y vuelve a intentarlo."
+
 msgid "Something else named {name} is already in {root}."
 msgstr "Ya hay otro elemento llamado {name} en {root}."
 
@@ -14279,6 +14300,9 @@ msgstr "La prueba de {offered} ha terminado."
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "El complemento {sourceName} sirve estas habilidades desde su caché — OpenKnowledge nunca las edita ni las actualiza."
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "La {trash} no está disponible. No se eliminó nada. Elige conservar la carpeta y vuelve a intentarlo."
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "La suscripción <0>{plan}</0> de {workspace} termina hoy y no se renovará. Cualquier reembolso sigue el §7 de los <1>Self-Serve Terms</1>."
 
@@ -14592,6 +14616,9 @@ msgstr "El archivo se guardó. Antes de volver a subirlo, revisa el cerebro."
 msgid "The folder"
 msgstr "La carpeta"
 
+msgid "The folder and its files stay where they are."
+msgstr "La carpeta y sus archivos se quedan donde están."
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "La carpeta de <0>{folder}</0> no es la que tenía enlazada este cerebro. Si la usas, este cerebro se enlaza con ella."
 
@@ -14669,6 +14696,9 @@ msgstr "La carpeta volvió al estado que tiene en la nube. Los archivos que se q
 
 msgid "The folder was replaced."
 msgstr "Se reemplazó la carpeta."
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "No se encontró la carpeta. Si está en una unidad desconectada, conéctala primero."
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "La fórmula <0>c = √(a² + b²)</0> se renderiza en línea."
@@ -15870,6 +15900,9 @@ msgstr "Este equipo"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "Esto elimina de forma permanente {folder} y cualquier copia idéntica en otras carpetas de herramientas de IA."
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "Se eliminarán permanentemente el historial, los comentarios y el contenido de la papelera de este cerebro. Se conservarán las copias de seguridad existentes."
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "Esto elimina permanentemente {names}. Los agentes que invoquen estas habilidades por nombre fallarán hasta que se vuelvan a crear."
@@ -18167,6 +18200,9 @@ msgstr "Tu carpeta se conservó en este equipo."
 
 msgid "Your folder was moved to the {trash}."
 msgstr "Tu carpeta se movió a la {trash}."
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "La carpeta se movió a la {trash}. Vuelve a intentarlo para terminar de eliminar el cerebro."
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "Tu cuenta de GitHub no tiene una dirección de correo electrónico principal verificada. Verifica tu correo en la configuración de GitHub y vuelve a intentarlo."
