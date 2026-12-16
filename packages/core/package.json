@@ -505,6 +505,12 @@
       "types": "./dist/cloud-brain-url.d.mts",
       "default": "./dist/cloud-brain-url.mjs"
     },
+    "./cloud-page-route": {
+      "@inkeep/source": "./src/cloud-page-route.ts",
+      "development": "./src/cloud-page-route.ts",
+      "types": "./dist/cloud-page-route.d.mts",
+      "default": "./dist/cloud-page-route.mjs"
+    },
     "./cloud-desktop-link": {
       "@inkeep/source": "./src/cloud-desktop-link.ts",
       "development": "./src/cloud-desktop-link.ts",

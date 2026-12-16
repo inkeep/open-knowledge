@@ -1,3 +1,4 @@
+import { cloudPageRoute } from '@inkeep/openknowledge-core/cloud-page-route';
 import { parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
 import {
   addIntegration,
@@ -5,7 +6,6 @@ import {
   getActiveSpan,
   setMeasurement,
 } from '@sentry/react';
-import { cloudPageRoute } from '@/lib/cloud-page-route';
 import { onFirstContent } from '@/lib/perf/startup-marks';
 
 function hiddenBeforeTracing(): boolean {
