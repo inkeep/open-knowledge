@@ -1,16 +1,24 @@
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { openKnowledgeAgentsDir } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import type { Page } from '@playwright/test';
+import { localApiContract } from '@inkeep/openknowledge-core/local-api';
+import type { DeviceBrainId } from '@inkeep/openknowledge-core/names';
+import { listPublicApiProcedures } from '@inkeep/openknowledge-core/public-api';
+import { AcpCatalogSuccessSchema } from '@inkeep/openknowledge-core/schemas/api';
+import type { Page, Request } from '@playwright/test';
 import { CLOUD_VARIANT_BUILD, smokeUserHomeDir } from './_helpers/app-product.ts';
 import { stopBackgroundHostsBeforeRemoving } from './_helpers/background-host-cleanup';
 import {
+  localBrainAddress,
   localBrainShownAt,
   openFolderInWindow,
   waitForLocalBrainRoute,
 } from './_helpers/brain-window';
 import {
+  ATTACHMENT_AGENT_ID,
+  ATTACHMENT_AGENT_NAME,
   attachmentReceipts,
   firstPromptAndItsSession,
   keepAttachmentAgentAfterReturn,
@@ -83,9 +91,13 @@ function seed() {
 
 type Seeded = ReturnType<typeof seed>;
 
-async function launchWithBrain(captureStderrFor: SmokeFixtures['captureStderrFor']) {
+async function launchWithBrain(
+  captureStderrFor: SmokeFixtures['captureStderrFor'],
+  prepare?: (seeded: Seeded) => void,
+) {
   const seeded = seed();
   unregisteredSeeds.add(seeded);
+  prepare?.(seeded);
   const app = await launchDesktopInHome(
     seeded.home,
     desktopLaunchOptions({
@@ -146,6 +158,7 @@ async function sendWhileTheAgentIsGone(
   page: Page,
   seeded: Seeded,
   brainId: string,
+  observeWithdrawal?: () => Promise<void>,
 ): Promise<WithdrawnAgents> {
   const withdrawn = withdrawAgents(page, seeded.agentsFile);
   await page.getByTestId('home-composer').getByRole('textbox').press('Enter');
@@ -153,8 +166,129 @@ async function sendWhileTheAgentIsGone(
   await expect(page.getByTestId('create-prompt-card').getByRole('alert')).toBeVisible({
     timeout: 60_000,
   });
-  await putAgentsBack(page, withdrawn);
+  if (observeWithdrawal === undefined) {
+    await putAgentsBack(page, withdrawn);
+    return withdrawn;
+  }
+
+  await observeWithdrawal();
+  await expect
+    .poll(() => withdrawn.listReadsOpen(), {
+      timeout: 40_000,
+      message: 'an agent list read made while the agents file was empty never finished',
+    })
+    .toBe(0);
+  await registerAttachmentAgent(page);
+  withdrawn.restore();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (id) => (localStorage.getItem('ok-acp-registered-agents-v1') ?? '').includes(id),
+          ATTACHMENT_AGENT_ID,
+        ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   return withdrawn;
+}
+
+function observeCatalogConsumption(page: Page, brainId: DeviceBrainId, catalogPath: string) {
+  const target = { address: localBrainAddress(brainId), path: catalogPath };
+  return page.evaluateHandle(({ address, path }) => {
+    const originalFetch = window.fetch;
+    let current: { signal: AbortSignal; url: string; consumed: boolean } | undefined;
+    window.fetch = async (input, init) => {
+      if (
+        typeof input !== 'string' ||
+        init?.method !== 'GET' ||
+        !init.signal ||
+        !location.href.startsWith(address)
+      ) {
+        return originalFetch(input, init);
+      }
+      const url = new URL(input, location.href);
+      if (
+        url.protocol !== 'http:' ||
+        url.hostname !== '127.0.0.1' ||
+        input !== url.origin + path ||
+        (current && !current.signal.aborted)
+      ) {
+        return originalFetch(input, init);
+      }
+      const read = { signal: init.signal, url: input, consumed: false };
+      current = read;
+      const response = await originalFetch(input, init);
+      const text = response.text;
+      response.text = async () => {
+        response.text = text;
+        const body = await text.call(response);
+        read.consumed = response.ok && response.url === read.url;
+        return body;
+      };
+      return response;
+    };
+    return {
+      consumed: () => (current?.consumed && !current.signal.aborted ? current.url : undefined),
+      restore: () => {
+        window.fetch = originalFetch;
+      },
+    };
+  }, target);
+}
+
+async function readBrainAgentCatalog(
+  page: Page,
+  brainId: DeviceBrainId,
+  phase: 'withdrawn' | 'restored',
+) {
+  const [{ route }] = listPublicApiProcedures({ get: localApiContract.agents.catalog.get });
+  const catalogRequests = new WeakSet<Request>();
+  const recordCatalogRequest = (request: Request) => {
+    const url = new URL(request.url());
+    if (
+      request.method() === 'GET' &&
+      url.protocol === 'http:' &&
+      url.hostname === '127.0.0.1' &&
+      request.url() === url.origin + route.path &&
+      request.frame() === page.mainFrame() &&
+      localBrainShownAt(request.frame().url()) === brainId
+    ) {
+      catalogRequests.add(request);
+    }
+  };
+  const reader =
+    phase === 'restored' ? await observeCatalogConsumption(page, brainId, route.path) : undefined;
+  const catalogWait = new AbortController();
+  page.on('request', recordCatalogRequest);
+  const [consumedUrl, request] = await Promise.all([
+    reader &&
+      page
+        .waitForFunction((probe) => probe.consumed(), reader, { signal: catalogWait.signal })
+        .then((result) => result.jsonValue().finally(() => result.dispose())),
+    page.waitForEvent('requestfinished', {
+      predicate: (request) => catalogRequests.has(request),
+      signal: catalogWait.signal,
+    }),
+    page.evaluate((id) => {
+      const landing = window.okDesktop?.landing;
+      if (landing === undefined) throw new Error('This page has no desktop landing bridge');
+      return landing.land({ kind: 'brain', brain: { host: 'device', brainId: id } });
+    }, brainId),
+  ]).finally(async () => {
+    page.off('request', recordCatalogRequest);
+    catalogWait.abort();
+    if (reader) {
+      await reader.evaluate((probe) => probe.restore());
+      await reader.dispose();
+    }
+  });
+  if (reader) expect(consumedUrl).toBe(request.url());
+  const response = await request.response();
+  if (response === null || !response.ok()) {
+    throw new Error('The local brain did not receive a successful agent catalog');
+  }
+  return AcpCatalogSuccessSchema.parse(await response.json());
 }
 
 const onHome = (pathname: string) => pathname === '/this-device/';
@@ -349,11 +483,64 @@ test.describe('Attachments picked on Home', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor);
+    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor, (fixture) => {
+      const registryDir = openKnowledgeAgentsDir(smokeUserHomeDir(fixture.home));
+      mkdirSync(registryDir, { recursive: true });
+      writeFileSync(join(registryDir, 'acp-registry-cache.json'), '{"agents":[]}', { flag: 'wx' });
+    });
     const ask = await chooseTheBrainOnHome(page);
     await attachOnHome(page, [seeded.notes]);
     await ask.fill('Summarize the notes');
-    const withdrawn = await sendWhileTheAgentIsGone(page, seeded, brainId);
+    const attachmentAgent = expect.objectContaining({ source: 'custom', id: ATTACHMENT_AGENT_ID });
+    const attachmentLauncher = page
+      .getByTestId('create-with-agent')
+      .filter({ hasText: ATTACHMENT_AGENT_NAME });
+    const withdrawn = await sendWhileTheAgentIsGone(page, seeded, brainId, async () => {
+      const catalog = await readBrainAgentCatalog(page, brainId, 'withdrawn');
+      expect(catalog.agents).not.toContainEqual(attachmentAgent);
+      await expect(attachmentLauncher).toBeHidden();
+    });
+    const restoredCatalog = await readBrainAgentCatalog(page, brainId, 'restored');
+    expect(restoredCatalog.agents).toContainEqual(attachmentAgent);
+    await expect(attachmentLauncher).toBeVisible();
+    const brainAddress = localBrainAddress(brainId);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            ({ brainAddress, agentId }) => {
+              if (!location.href.startsWith(brainAddress)) return false;
+              const registration: unknown = JSON.parse(
+                localStorage.getItem('ok-acp-registered-agents-v1') ?? 'null',
+              );
+              if (
+                typeof registration !== 'object' ||
+                registration === null ||
+                !('agents' in registration)
+              ) {
+                return false;
+              }
+              const { agents } = registration;
+              return (
+                Array.isArray(agents) &&
+                agents.some(
+                  (agent: unknown) =>
+                    typeof agent === 'object' &&
+                    agent !== null &&
+                    'source' in agent &&
+                    agent.source === 'custom' &&
+                    'id' in agent &&
+                    agent.id === agentId &&
+                    'supported' in agent &&
+                    agent.supported === true,
+                )
+              );
+            },
+            { brainAddress, agentId: ATTACHMENT_AGENT_ID },
+          ),
+        { message: 'the brain renderer applies the restored catalog to Attachment Echo' },
+      )
+      .toBe(true);
 
     let composer = await backToHome(page, withdrawn);
     await expect(composer.getByRole('button', { name: removeFile(seeded.notes) })).toBeVisible({
