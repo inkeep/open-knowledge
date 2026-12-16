@@ -1565,6 +1565,30 @@ describe('R16 and R18 local rename pairing (rows 20a to 20d)', () => {
       },
     ]);
   });
+  test('a vanished file found under a new name, while the cloud moved it to a path already holding its bytes, settles there and uploads the new name as its own file', () => {
+    const result = planAssetTick(
+      tick({
+        manifest: [rec(A, 'c.png', SHA_A)],
+        settlements: [settlement],
+        disk: disk(
+          absent('a.png', 100),
+          present('b.png', H1, known(SHA_A)),
+          present('c.png', H3, known(SHA_A)),
+        ),
+      }),
+    );
+
+    expect(result.steps.map((step) => [step.phase, step.action.kind])).toEqual([
+      ['rename', 'settle'],
+      ['upload', 'mint'],
+    ]);
+    expect(result.steps[0]?.action).toMatchObject({ row: { relPath: 'c.png' }, cause: 'moved' });
+    expect(result.steps[1]?.action).toMatchObject({
+      relPath: 'b.png',
+      sha256: SHA_A,
+      supersedes: null,
+    });
+  });
 });
 
 describe('R12 to R14 mint and refusal (rows 21 to 24)', () => {
@@ -2173,6 +2197,31 @@ describe('R11 ordering, budgets and deferral', () => {
 
     expect(result.wantDigest).toEqual([rel('cand.png'), rel('z.png')]);
     expect(result.deferred).toBe(1);
+  });
+  test('a settled file missing on disk takes the download budget before a record new to this folder, whatever their ids', () => {
+    const restored = rec(N, 'n.png', SHA_C);
+    const fresh = rec(A, 'a.png', SHA_A);
+    const result = planAssetTick(
+      tick({
+        manifest: [fresh, restored],
+        settlements: [settled(N, 'n.png', SHA_C, null)],
+        disk: disk(absent('a.png', 0), absent('n.png', 100)),
+        budget: { downloads: { count: 1, bytes: 1000 }, uploads: WIDE, digests: WIDE },
+      }),
+    );
+
+    expect(result.steps.map((step) => step.action)).toEqual([
+      { kind: 'materialize', record: restored, occupant: null, cause: 'new' },
+    ]);
+    expect(result.deferred).toBe(1);
+  });
+
+  test('a cloud listing of 250,000 files new to this folder plans without overflowing the stack', () => {
+    const manifest = Array.from({ length: 250_000 }, (_, index) =>
+      rec(`asset-${index}` as AssetId, `bulk/${index}.png`, SHA_A),
+    );
+
+    expect(planTick(tick({ manifest }))).toEqual(plan([]));
   });
 });
 
