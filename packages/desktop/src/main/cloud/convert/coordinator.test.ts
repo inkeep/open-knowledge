@@ -191,7 +191,6 @@ function json(body: unknown, status = 200): Response {
 function rateLimitResponse(retryAfterSeconds: number): Response {
   return Response.json(
     {
-      defined: true,
       code: 'TOO_MANY_REQUESTS',
       message: 'Too Many Requests',
       data: { type: 'urn:openknowledge:error:rate-limited' },
@@ -261,7 +260,6 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       if (status !== 200)
         return json(
           {
-            defined: false,
             code: 'SERVICE_UNAVAILABLE',
             message: 'Unavailable',
             data: { requestId: 'req-outage' },
@@ -282,7 +280,6 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
     if (path === '/v1/workspaces' && options.accountDeactivated === true)
       return json(
         {
-          defined: false,
           code: 'FORBIDDEN',
           message: 'This account was deleted.',
           data: { reason: 'account-deactivated' },
@@ -292,7 +289,6 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
     if (path === '/v1/workspaces' && (options.workspacesStatus ?? 200) >= 500)
       return json(
         {
-          defined: false,
           code: 'SERVICE_UNAVAILABLE',
           message: 'The control plane is unavailable',
           data: { requestId: 'req-outage' },
@@ -335,13 +331,9 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         nextCursor: null,
       });
     if (path === '/v1/workspaces/ws-1/brains' && method === 'POST') {
-      if (options.createRefusal !== undefined)
-        return json({ defined: true, ...options.createRefusal }, 409);
+      if (options.createRefusal !== undefined) return json({ ...options.createRefusal }, 409);
       if (options.createStatus === 409)
-        return json(
-          { defined: false, code: 'CONFLICT', message: 'alias taken', data: { requestId: 'r' } },
-          409,
-        );
+        return json({ code: 'CONFLICT', message: 'alias taken', data: { requestId: 'r' } }, 409);
       expect(body.contentSource).toBe('local_import');
       brainName = body.name;
       brainDescription = body.description ?? '';
@@ -351,7 +343,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       if (refuseReplay) {
         replayRefused = true;
         if (options.createReplayStatus === 401)
-          return json({ defined: false, code: 'UNAUTHORIZED', message: 'Sign in again.' }, 401);
+          return json({ code: 'UNAUTHORIZED', message: 'Sign in again.' }, 401);
         if (options.createReplayStatus === 429) return rateLimitResponse(60);
         return json({ message: 'Cloud is busy' }, options.createReplayStatus);
       }
@@ -380,7 +372,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       return json({ alias: `${name.toLowerCase().replaceAll(' ', '-')}-2` });
     }
     if (path === `/v1/brains/${BRAIN_ID}` && options.brainGone === true)
-      return json({ defined: true, code: 'NOT_FOUND', message: 'Project not found' }, 404);
+      return json({ code: 'NOT_FOUND', message: 'Project not found' }, 404);
     if (path === `/v1/brains/${BRAIN_ID}` && method === 'GET') {
       await options.brainReadDelay?.();
       const retryAfter = options.brainRetryAfterSeconds?.[brainReads++];
@@ -418,11 +410,10 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         options.deleteRefusedWhilePending === true &&
         (options.creationPendingWhile?.(createKeys.length) ?? false);
       if (refusedWhilePending)
-        return json({ defined: true, code: 'CONFLICT', message: 'Brain is setting up' }, 409);
+        return json({ code: 'CONFLICT', message: 'Brain is setting up' }, 409);
       if (options.deleteStatus !== undefined && options.deleteStatus >= 400)
         return json(
           {
-            defined: true,
             code: 'CONFLICT',
             message: 'Brain access is blocked',
           },
@@ -2920,14 +2911,13 @@ describe('cloud convert coordinator', () => {
     [
       'an ended sign-in asks to sign in again',
       401,
-      { defined: false, code: 'UNAUTHORIZED', message: 'Sign in again' },
+      { code: 'UNAUTHORIZED', message: 'Sign in again' },
       { ok: false, reason: 'sign-in-required' },
     ],
     [
       'a deleted account asks to sign in again so the preview can say so',
       403,
       {
-        defined: false,
         code: 'FORBIDDEN',
         message: 'deleted',
         data: { reason: 'account-deactivated' },
@@ -2937,14 +2927,13 @@ describe('cloud convert coordinator', () => {
     [
       'a workspace that refuses new brains says so',
       403,
-      { defined: false, code: 'FORBIDDEN', message: 'Forbidden' },
+      { code: 'FORBIDDEN', message: 'Forbidden' },
       { ok: false, reason: 'forbidden' },
     ],
     [
       'a workspace that no longer lists you says it is no longer available',
       404,
       {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Workspace not found',
         data: { resource: 'workspace' },
@@ -2954,7 +2943,7 @@ describe('cloud convert coordinator', () => {
     [
       'an outage is a failure and is logged',
       503,
-      { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'down', data: { requestId: 'r' } },
+      { code: 'SERVICE_UNAVAILABLE', message: 'down', data: { requestId: 'r' } },
       { ok: false, reason: 'failed' },
     ],
   ])('a refused URL preview: %s', async (_case, status, body, expected) => {
@@ -3129,7 +3118,7 @@ describe('cloud convert coordinator', () => {
       .spyOn(rig.deps, 'fetch')
       .mockImplementation((url, init) =>
         init.method === 'PATCH' && new URL(url).pathname === `/v1/brains/${BRAIN_ID}`
-          ? Promise.resolve(json({ defined: true, code: 'FORBIDDEN', message: 'Forbidden' }, 403))
+          ? Promise.resolve(json({ code: 'FORBIDDEN', message: 'Forbidden' }, 403))
           : fetch(url, init),
       );
     onTestFinished(() => refusal.mockRestore());
@@ -3208,10 +3197,7 @@ describe('cloud convert coordinator', () => {
       ) {
         conflicts++;
         return Promise.resolve(
-          json(
-            { defined: true, code: 'CONCURRENT_OPERATION', message: 'Authorization changed' },
-            409,
-          ),
+          json({ code: 'CONCURRENT_OPERATION', message: 'Authorization changed' }, 409),
         );
       }
       return fetch(url, init);
@@ -3243,7 +3229,6 @@ describe('cloud convert coordinator', () => {
         ? Promise.resolve(
             json(
               {
-                defined: true,
                 code: 'WORKSPACE_READ_ONLY',
                 message:
                   'This workspace is read-only until a workspace owner subscribes in Billing.',
@@ -3278,9 +3263,7 @@ describe('cloud convert coordinator', () => {
       .spyOn(rig.deps, 'fetch')
       .mockImplementation((url, init) =>
         init.method === 'GET' && new URL(url).pathname === `/v1/brains/${BRAIN_ID}`
-          ? Promise.resolve(
-              json({ defined: true, code: 'NOT_FOUND', message: 'Project not found' }, 404),
-            )
+          ? Promise.resolve(json({ code: 'NOT_FOUND', message: 'Project not found' }, 404))
           : fetch(url, init),
       );
     onTestFinished(() => unreadable.mockRestore());
@@ -3328,7 +3311,6 @@ describe('cloud convert coordinator', () => {
         ? Promise.resolve(
             json(
               {
-                defined: false,
                 code: 'CONFLICT',
                 message: 'alias taken',
                 data: { requestId: 'r' },
@@ -3744,7 +3726,6 @@ describe('cloud convert coordinator', () => {
         ? Promise.resolve(
             json(
               {
-                defined: true,
                 code: 'WORKSPACE_READ_ONLY',
                 message: 'This workspace is read-only.',
                 data: { reasons: ['workspace_read_only'] },

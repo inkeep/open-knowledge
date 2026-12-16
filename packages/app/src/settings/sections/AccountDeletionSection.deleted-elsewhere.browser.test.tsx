@@ -57,7 +57,6 @@ test('a deletion answered for an account deleted in another tab shows the delete
         return Promise.resolve(
           Response.json(
             {
-              defined: false,
               code: 'FORBIDDEN',
               message: 'This account was deleted.',
               data: { reason: CLOUD_AUTH_ERROR.accountDeactivated },

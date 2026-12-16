@@ -1302,7 +1302,6 @@ test('a link read after a failed check answers with the failed-open refusal, on 
   expect(response.status).toBe(503);
   expect(response.headers.get('retry-after')).toBeNull();
   expect(await response.json()).toEqual({
-    defined: true,
     code: 'SERVICE_UNAVAILABLE',
     message: linkWorded,
     data: { type: API_UNAVAILABLE },

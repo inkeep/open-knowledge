@@ -422,7 +422,7 @@ describe('MCP cross-scope move', () => {
 
       expect(response.status).toBe(503);
       expect(existsSync(join(agentsRoot, 'skills'))).toBe(false);
-      expect(result).toMatchObject({ defined: true, code: 'SERVICE_UNAVAILABLE' });
+      expect(result).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
       expect(JSON.stringify(result)).not.toContain('was started at');
       expect(JSON.stringify(result)).not.toContain('was created at');
     } finally {

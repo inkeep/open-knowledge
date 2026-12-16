@@ -34997,7 +34997,21 @@
               "errorCode": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "examples": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ]
                   },
                   {
                     "type": "null"
@@ -35388,7 +35402,21 @@
               "errorCode": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "examples": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ]
                   },
                   {
                     "type": "null"
@@ -36231,7 +36259,21 @@
             "errorCode": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "examples": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ]
                 },
                 {
                   "type": "null"
@@ -36622,7 +36664,21 @@
             "errorCode": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "examples": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ]
                 },
                 {
                   "type": "null"
@@ -74611,7 +74667,7 @@
     "cli open": "28e4cecf3ba9e0f6",
     "cli properties": "6ad81b1012c9622f",
     "cli ps": "38c06e0d2b9a4b74",
-    "cli publish": "57419c552cb5c6c8",
+    "cli publish": "8dfac10ca3894857",
     "cli publish get": "54cffb15d65add23",
     "cli publish get_page": "2099ac78a94e7850",
     "cli publish get_snapshot": "e35e98f098d4672a",
@@ -74692,28 +74748,28 @@
     "cli workspaces list_plans": "8071e12f974923ea",
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
-    "mcp account": "8f25fc7344e9840a",
-    "mcp brains": "4722708094abc297",
-    "mcp bug_report": "7d476673be7d4397",
-    "mcp comments": "82a2f573a425903d",
-    "mcp exec": "eca6b045b397b9b6",
-    "mcp invitations": "61272548df55eac8",
-    "mcp links": "877fac8d32173a65",
-    "mcp members": "4c7bc1ad4f64bd5c",
-    "mcp properties": "3dca1366b888e006",
-    "mcp publish": "04d0301e67f2b786",
-    "mcp read_asset": "ee8099e7c4d97f14",
-    "mcp search": "a676814a5652073f",
-    "mcp settings": "a500d376b942a650",
-    "mcp share": "e56d8201bf504dc9",
-    "mcp shared_with_me": "8b0ff7e68a524e72",
-    "mcp single-brain brains": "865e5ac2b2eff540",
-    "mcp skill_registry": "490e9629e0890730",
-    "mcp skills": "69875d982d020c42",
-    "mcp trash": "b2cba9603b16ff54",
-    "mcp upload": "b0be8b693d8551d9",
-    "mcp versions": "15dca2c6ecf7b13c",
-    "mcp workspaces": "5fbacbd7cf15146d"
+    "mcp account": "ed22ee67e5adf534",
+    "mcp brains": "640511a2e44e437b",
+    "mcp bug_report": "60b521c1ef7a461e",
+    "mcp comments": "be37f1823c1bd7ae",
+    "mcp exec": "d4a33beacf59f94a",
+    "mcp invitations": "8f70c56c29f03139",
+    "mcp links": "dac75c0d27692885",
+    "mcp members": "27fca8e5953135fb",
+    "mcp properties": "434c884e94d98dd9",
+    "mcp publish": "86ca2005401af4a0",
+    "mcp read_asset": "3a4496c5a04851aa",
+    "mcp search": "fd875d24faf45119",
+    "mcp settings": "cf24bc1cff3836aa",
+    "mcp share": "72108c688aa690f9",
+    "mcp shared_with_me": "cb63019a1ab397fe",
+    "mcp single-brain brains": "adc8b774f0105bec",
+    "mcp skill_registry": "a84c17b8177adcb1",
+    "mcp skills": "f1182399dddc0687",
+    "mcp trash": "77195c1d7b2193de",
+    "mcp upload": "27f4670963635b94",
+    "mcp versions": "0f5516740dac32ca",
+    "mcp workspaces": "2741b819cad90bed"
   },
   "cliSchemas": {
     "cli account": {
@@ -74966,35 +75022,35 @@
     },
     "cli publish": {
       "input": "ca990748fbbaa517",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish get_page": {
       "input": "b9c5db4f5f6d6469",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish get_snapshot": {
       "input": "e219c39087a0dade",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish list_pages": {
       "input": "fcd26465e0f28548",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish publish_page": {
       "input": "e3ba0cef2abfd5f0",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli publish unpublish_page": {
       "input": "9ffd9b8b05bba793",
-      "output": "a427a5b93bdc198a"
+      "output": "4a9ab76248d9d399"
     },
     "cli read_asset": {
       "input": "661307d9f9d5fbbf",

@@ -14393,12 +14393,6 @@ msgstr "Ветки изменились. Повторите попытку, чт
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "Браузер не стал воспроизводить видео, чтобы подготовить его. Если включён режим энергосбережения, выключите его и повторите попытку."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "Сборка завершена, но страница не стала доступна вовремя. Повторите попытку."
-
-msgid "The build was interrupted. Try again."
-msgstr "Сборка прервана. Повторите попытку."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "Не удалось сохранить изменение на этом устройстве. Ничего не изменилось, повторите попытку."
 
@@ -14762,9 +14756,6 @@ msgstr "Сервер OpenKnowledge слишком долго не отвечал
 
 msgid "The original text is no longer available."
 msgstr "Исходный текст больше недоступен."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "Страница изменилась во время сборки. Повторите попытку."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "Страница не совпадает с этой версией. Восстановите её снова, если она всё ещё нужна."
@@ -15858,9 +15849,6 @@ msgstr "У этой страницы также есть настройка до
 
 msgid "This page cannot be published as written."
 msgstr "Эту страницу нельзя опубликовать в текущем виде."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "Не удалось отобразить эту страницу в текущем виде. Отредактируйте её и опубликуйте ещё раз."
 
 msgid "This page doesn't link to anything yet."
 msgstr "На этой странице пока нет ссылок."

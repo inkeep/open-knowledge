@@ -328,7 +328,7 @@ export function namespaceListingResponse(
     const { body, headers, status } = publicApiErrorEnvelope(
       'NOT_FOUND',
       'Folder not found',
-      { defined: true },
+      undefined,
       { resource: 'folder' },
     );
     return new Response(body, { headers, status });
@@ -638,7 +638,7 @@ export function fixtureLookupAnswer(
   const { body, headers, status } = publicApiErrorEnvelope(
     'NOT_FOUND',
     `No ${kind} is at ${path}`,
-    { defined: true },
+    undefined,
     { resource: kind },
   );
   return new Response(body, { headers, status });

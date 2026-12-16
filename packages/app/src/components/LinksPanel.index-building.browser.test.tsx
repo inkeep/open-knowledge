@@ -16,7 +16,6 @@ const { queryClient } = await import('@/lib/data/query-client');
 function indexBuilding(retryAfterSeconds: number): Response {
   return Response.json(
     {
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Link index is building',
       data: { reason: 'index_building', retryAfterSeconds },

@@ -153,7 +153,7 @@ describe('the folder host /v1 brain data on its real listener', () => {
       trigger: (headers) => server.fetch('/v1/brains/local/comments', { headers }),
       secrets: SECRETS,
     },
-    opaqueOriginPost: { path: '/v1/brains/local/comments', listed: true, code: 'INVALID_ORIGIN' },
+    opaqueOriginPost: { path: '/v1/brains/local/comments', code: 'INVALID_ORIGIN' },
     foreignProject: {
       served: localV1ServedContract(
         new Set([
@@ -210,11 +210,9 @@ describe('the folder host /v1 brain data on its real listener', () => {
       status: 500,
       requestId: 'conformance-fault-1',
       body: {
-        defined: true,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
         data: {
-          instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
           type: 'urn:openknowledge:error:internal',
         },
       },
@@ -242,7 +240,6 @@ describe('the folder host /v1 brain data on its real listener', () => {
       cacheControl: 'no-store',
       requestId: expect.stringMatching(UUID),
       body: {
-        defined: true,
         code: 'HOST_NOT_ALLOWED',
         message: `Host header not allowed. ${HOST_NOT_ADMITTED_REMEDIATION}`,
       },
@@ -272,7 +269,6 @@ describe('the folder host /v1 brain data on its real listener', () => {
       cacheControl: 'no-store',
       requestId: expect.stringMatching(UUID),
       body: {
-        defined: true,
         code: 'INVALID_ORIGIN',
         message: `Origin not allowed. ${PAGE_NOT_ADMITTED_REMEDIATION}`,
       },

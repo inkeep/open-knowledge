@@ -96,7 +96,6 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (rig.forbidden && /\/(reimport|revert)$/.test(url.pathname))
     return Response.json(
       {
-        defined: true,
         code: 'FORBIDDEN',
         message: 'This action needs edit access.',
         data: { reason: 'permission', permission: 'can_edit', retryable: false },
@@ -113,7 +112,7 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (/\/skills\/[^/]+\/reimport$/.test(url.pathname)) {
     if (rig.updateFails)
       return Response.json(
-        { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Source unreachable.' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Source unreachable.' },
         { status: 503 },
       );
     const updated = rig.upstreamChanged;

@@ -353,6 +353,7 @@ export {
   problemTypeName,
   publicApiCallMayHaveApplied,
   publicApiCallNotSent,
+  publicApiChangeMayHaveApplied,
   publicApiContentControlAdmission,
   publicApiErrorKindForStatus,
   publicApiErrorReference,
@@ -531,7 +532,6 @@ export {
   type LocalGuardCause,
   listedGuardRefusal,
   listsGuardRefusal,
-  listsLocalGuardRefusal,
   type MarkedGuardCause,
   RELAYED_GUARD_CAUSE,
 } from './public-api/guard-refusals.ts';
@@ -616,6 +616,7 @@ export {
   refusalData,
   refusalDataSchema,
 } from './public-api/refusal-reasons.ts';
+export { isValidRequestId, REQUEST_ID_HEADER } from './public-api/request-id.ts';
 export {
   CLOSED_RESPONSE_ENUM,
   closedResponseEnum,

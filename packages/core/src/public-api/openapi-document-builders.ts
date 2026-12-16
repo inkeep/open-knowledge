@@ -107,6 +107,37 @@ type ErrorEnvelope = {
   properties?: Record<string, Record<string, unknown>>;
 };
 
+export function withoutDefinedFlags(...roots: readonly Json[]): void {
+  const pending: Json[] = [...roots];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (Array.isArray(node)) {
+      pending.push(...node);
+      continue;
+    }
+    if (!isJsonObject(node)) continue;
+    const { properties } = node;
+    if (isJsonObject(properties) && 'defined' in properties && 'code' in properties) {
+      delete properties.defined;
+      if (Array.isArray(node.required))
+        node.required = node.required.filter((key: Json) => key !== 'defined');
+    }
+    pending.push(...Object.values(node));
+  }
+}
+
+export function isErrorEnvelopeComponent(
+  schema: Json,
+): schema is Record<string, Json> & { readonly properties: Record<string, Json> } {
+  if (!isJsonObject(schema) || !isJsonObject(schema.properties)) return false;
+  const keys = Object.keys(schema.properties);
+  return (
+    keys.includes('code') &&
+    keys.includes('message') &&
+    keys.every((key) => key === 'code' || key === 'message' || key === 'data')
+  );
+}
+
 const RETRY_MEANINGS: ReadonlyMap<Retryability, string> = new Map<Retryability, string>([
   [true, 'Retry the same request after the delay in `Retry-After`.'],
   [false, 'Retrying the same request does not help.'],
@@ -139,11 +170,6 @@ export function describeErrorComponents(
       properties.message.description = ERROR_MESSAGE_DESCRIPTION;
     if (properties.defined.const === false) {
       schema.description = `An unlisted error, such as a code a later release added. Handle it by its HTTP status, \`code\` and \`data\`, and retry only after \`Retry-After\`. See ${errorsSection}.`;
-      properties.defined = {
-        type: 'boolean',
-        description:
-          '`true` for a code a later release added to this operation. `false` for an error the operation does not list.',
-      };
       properties.code.description = `Error code. See ${errorsSection}.`;
       if (properties.data !== undefined) properties.data.description = UNSHAPED_DATA_DESCRIPTION;
       continue;
@@ -170,7 +196,6 @@ export function describeErrorComponents(
               : `If present, \`data\` contains \`${dataName}\`${typeOnly}.`,
           ]),
     ].join(' ');
-    properties.defined.description = 'Always `true` for an error listed by this operation.';
     properties.code.description = `\`${code}\` corresponds to HTTP \`${status}\`.`;
     if (properties.data !== undefined)
       properties.data.description =
@@ -372,6 +397,35 @@ function listGuardRefusal(
       ([a], [b]) => statusOrder(a) - statusOrder(b) || 0,
     ),
   );
+}
+
+const REQUEST_ID_RESPONSE_HEADER = {
+  description: 'The ID the server logged this failure under. Quote it when reporting the failure.',
+  schema: { type: 'string' },
+};
+
+export function declareRequestIdOnInternalErrors(paths: Record<string, Json>): void {
+  for (const item of Object.values(paths))
+    for (const value of Object.values(item as Record<string, Json>)) {
+      if (typeof value !== 'object' || value === null || !('operationId' in value)) continue;
+      const response = (value as GuardableOperation).responses?.['500'];
+      if (response === undefined) continue;
+      response.headers = { ...response.headers, 'x-request-id': REQUEST_ID_RESPONSE_HEADER };
+    }
+}
+
+export function errorChoicesAsAnyOf(paths: Record<string, Json>): void {
+  for (const item of Object.values(paths))
+    for (const value of Object.values(item as Record<string, Json>)) {
+      if (typeof value !== 'object' || value === null || !('operationId' in value)) continue;
+      for (const response of Object.values((value as GuardableOperation).responses ?? {})) {
+        const schema = response.content?.['application/json']?.schema;
+        const branches = schema?.oneOf;
+        if (schema === undefined || branches?.at(-1)?.$ref !== UNDEFINED_ERROR_REF) continue;
+        delete schema.oneOf;
+        schema.anyOf = branches;
+      }
+    }
 }
 
 function giveMeaning(meanings: Map<string, string>, name: string, meaning: string): void {
@@ -943,9 +997,9 @@ export function refusalCausesDeclaredTwice(
 
 function errorDataComponents(schemas: Readonly<Record<string, Json>>): string[] {
   return Object.values(schemas).flatMap((schema) => {
-    if (!isJsonObject(schema) || !isJsonObject(schema.properties)) return [];
-    const { defined, data } = schema.properties;
-    if (defined === undefined || !isJsonObject(data)) return [];
+    if (!isErrorEnvelopeComponent(schema)) return [];
+    const { data } = schema.properties;
+    if (!isJsonObject(data)) return [];
     return dataBranchNames(data).filter(
       (name): name is string => name !== undefined && name !== PROBLEM_TYPE_ONLY,
     );

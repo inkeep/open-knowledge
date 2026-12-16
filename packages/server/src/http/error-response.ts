@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import {
   type ProblemDetails,
@@ -13,10 +12,9 @@ import type {
   ContentScopeAdmissionError,
   ServerMutationShuttingDownError,
 } from '../server-content-policy.ts';
-import { setActiveSpanAttributes } from '../telemetry-api.ts';
 import { apiErrorCounter, recordApiProblem } from './api-problem.ts';
 import { recordAnswerAfterClose } from './client-disconnect.ts';
-import { getRequestId } from './request-id.ts';
+import { REQUEST_ID_HEADER, stampedRequestId } from './request-id.ts';
 
 export {
   _resetApiErrorCounterForTest,
@@ -49,12 +47,11 @@ export type HttpErrorStatus =
   | 507;
 
 type ErrorExtensions = Record<string, unknown> & {
-  [K in 'type' | 'title' | 'status' | 'instance' | 'detail']?: never;
+  [K in 'type' | 'title' | 'status' | 'detail']?: never;
 };
 
 interface ErrorResponseOptions {
   handler?: string;
-  instance?: string;
   detail?: string;
   extensions?: ErrorExtensions;
   extraHeaders?: Record<string, string>;
@@ -101,8 +98,7 @@ export function errorResponse(
     title = 'Path is outside this server’s content scope.';
     options = { ...options, detail: options.cause.message };
   }
-  const instance = options.instance ?? `urn:uuid:${randomUUID()}`;
-  setActiveSpanAttributes({ 'ok.error.instance': instance });
+  const requestId = stampedRequestId(res.req);
   if (recordAnswerAfterClose(res, status)) {
     if (status >= 500) {
       recordApiProblem(
@@ -110,7 +106,6 @@ export function errorResponse(
           type,
           title: stripPathspecMagic(title),
           status,
-          instance,
           detail: options.detail === undefined ? undefined : stripPathspecMagic(options.detail),
         },
         {
@@ -118,7 +113,7 @@ export function errorResponse(
           ...(options.extensions ? { extensions: options.extensions } : {}),
           handler: options.handler,
           logLevel: options.logLevel,
-          requestId: getRequestId(res.req),
+          requestId,
         },
       );
     }
@@ -128,8 +123,7 @@ export function errorResponse(
     log().error(
       {
         event: 'api.error.double-write',
-        instance,
-        requestId: getRequestId(res.req),
+        requestId,
         type,
         status,
         handler: options.handler,
@@ -147,7 +141,6 @@ export function errorResponse(
     type,
     title: stripPathspecMagic(title),
     status,
-    instance,
     detail: options.detail === undefined ? undefined : stripPathspecMagic(options.detail),
   };
   const validated = ProblemDetailsSchema.safeParse(body);
@@ -155,7 +148,7 @@ export function errorResponse(
     log().error(
       {
         event: 'api.error.malformed-envelope',
-        requestId: getRequestId(res.req),
+        requestId,
         issues: validated.error.issues,
         body,
         handler: options.handler,
@@ -171,13 +164,13 @@ export function errorResponse(
     res.writeHead(fallbackStatus, {
       'Content-Type': 'application/problem+json',
       'X-Content-Type-Options': 'nosniff',
+      [REQUEST_ID_HEADER]: requestId,
     });
     res.end(
       JSON.stringify({
         type: 'urn:openknowledge:error:internal' satisfies ProblemType,
         title: 'Internal server error.',
         status: fallbackStatus,
-        instance,
       }),
     );
     return;
@@ -192,7 +185,7 @@ export function errorResponse(
     ...(options.extensions ? { extensions: options.extensions } : {}),
     handler: options.handler,
     logLevel: options.logLevel,
-    requestId: getRequestId(res.req),
+    requestId,
   });
 
   let serialized: string;
@@ -202,11 +195,10 @@ export function errorResponse(
     log().error(
       {
         event: 'api.error.unserializable-body',
-        requestId: getRequestId(res.req),
+        requestId,
         bodyKeys: Object.keys(wireBody),
         handler: options.handler,
         originalStatus: status,
-        instance,
         err: stringifyErr,
       },
       'errorResponse wireBody is not JSON-serializable — emitting hardcoded fallback',
@@ -218,13 +210,13 @@ export function errorResponse(
     res.writeHead(500, {
       'Content-Type': 'application/problem+json',
       'X-Content-Type-Options': 'nosniff',
+      [REQUEST_ID_HEADER]: requestId,
     });
     res.end(
       JSON.stringify({
         type: 'urn:openknowledge:error:internal' satisfies ProblemType,
         title: 'Internal server error.',
         status: 500,
-        instance,
       }),
     );
     return;
@@ -233,6 +225,7 @@ export function errorResponse(
     ...options.extraHeaders,
     'Content-Type': 'application/problem+json',
     'X-Content-Type-Options': 'nosniff',
+    [REQUEST_ID_HEADER]: requestId,
   });
   res.end(serialized);
 }

@@ -136,7 +136,6 @@ describe('dispatchHandoff — cursor', () => {
 describe('dispatchHandoff — failure mapping', () => {
   test('404 NOT_FOUND → not-installed (target app or CLI missing on this machine)', async () => {
     refused(404, {
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Cursor is not installed.',
       data: { target: 'cursor' },
@@ -149,7 +148,7 @@ describe('dispatchHandoff — failure mapping', () => {
   });
 
   test('a server without the handoff route → dispatch-error, not not-installed', async () => {
-    refused(404, { defined: false, code: 'NOT_FOUND', message: 'Route not found' });
+    refused(404, { code: 'NOT_FOUND', message: 'Route not found' });
     const payload: HandoffPayload = { ...BASE_PAYLOAD, target: 'cursor' };
     const result = await dispatchHandoff(payload);
     expect(result.ok).toBe(false);
@@ -160,7 +159,6 @@ describe('dispatchHandoff — failure mapping', () => {
 
   test('503 (app could not start in time) → dispatch-error', async () => {
     refused(503, {
-      defined: false,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Codex did not start in time.',
     });
@@ -173,7 +171,7 @@ describe('dispatchHandoff — failure mapping', () => {
   });
 
   test('5xx → dispatch-error', async () => {
-    refused(500, { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'boom' });
+    refused(500, { code: 'INTERNAL_SERVER_ERROR', message: 'boom' });
     const payload: HandoffPayload = { ...BASE_PAYLOAD, target: 'claude-code' };
     const result = await dispatchHandoff(payload);
     expect(result.ok).toBe(false);

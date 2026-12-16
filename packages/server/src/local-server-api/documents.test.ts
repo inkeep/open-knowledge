@@ -389,7 +389,6 @@ describe('write semantics', () => {
       expect([res.status, res.body]).toEqual([
         403,
         {
-          defined: true,
           code: 'FORBIDDEN',
           message: SINGLE_FILE_PREVIEW_REFUSAL,
           data: { type: 'urn:openknowledge:error:forbidden' },
@@ -412,7 +411,6 @@ describe('write semantics', () => {
       expect([res.status, res.body]).toEqual([
         503,
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: STORE_BACKED_REFUSAL,
           data: { type: 'urn:openknowledge:error:api-unavailable' },

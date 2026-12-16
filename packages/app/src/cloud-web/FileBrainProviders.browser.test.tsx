@@ -183,7 +183,6 @@ function refusedFileRequest(status = 404) {
     fetch: async () =>
       Response.json(
         {
-          defined: true,
           code: status === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
           message: 'File not found',
           ...(status === 404 ? { data: { resource: 'brain' } } : {}),
@@ -801,7 +800,7 @@ test('a definitive file denial wins over a simultaneous account-service outage',
     validation: 'full',
     fetch: async () =>
       Response.json(
-        { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
         { status: 503 },
       ),
   });

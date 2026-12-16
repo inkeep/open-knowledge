@@ -50,7 +50,6 @@ describe('a write to a document whose path cannot be resolved', () => {
     const body: unknown = JSON.parse(raw);
     expect(response.headers.get('content-type')).toBe('application/json');
     expect(body).toMatchObject({
-      defined: true,
       code: 'BAD_REQUEST',
       message: expect.stringContaining(`'${docName}.md' is a link`),
     });

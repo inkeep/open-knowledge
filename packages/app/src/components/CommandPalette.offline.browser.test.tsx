@@ -526,7 +526,6 @@ describe('Cloud palette offline messages', () => {
       const apiFailure = () =>
         Response.json(
           {
-            defined: false,
             code: 'INTERNAL_SERVER_ERROR',
             message: 'Internal server error',
           },

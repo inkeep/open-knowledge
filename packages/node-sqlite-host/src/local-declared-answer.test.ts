@@ -3,7 +3,7 @@ import { type ServedAnswer, undeclaredParts } from './local-declared-answer.test
 
 const OPERATION = 'brains_folderSync_capabilities_get';
 
-const MISDIRECTED = { defined: true, code: 'BRAIN_MISMATCH', message: 'Brain mismatch.' };
+const MISDIRECTED = { code: 'BRAIN_MISMATCH', message: 'Brain mismatch.' };
 
 function answered(
   status: number,
@@ -30,16 +30,9 @@ test.each<[string, ServedAnswer, string[]]>([
     [`${OPERATION} 421 does not list CONFLICT`],
   ],
   [
-    'a listed code answered with defined: false',
-    answered(421, { ...MISDIRECTED, defined: false }),
-    [`${OPERATION} 421 answered defined false`],
-  ],
-  [
     'a body no listed branch admits',
-    answered(421, { defined: true, code: 'BRAIN_MISMATCH' }),
-    [
-      `${OPERATION} 421 lists BRAIN_MISMATCH, but no branch admits {"defined":true,"code":"BRAIN_MISMATCH"}`,
-    ],
+    answered(421, { code: 'BRAIN_MISMATCH' }),
+    [`${OPERATION} 421 lists BRAIN_MISMATCH, but no branch admits {"code":"BRAIN_MISMATCH"}`],
   ],
   [
     'a header its status does not declare',

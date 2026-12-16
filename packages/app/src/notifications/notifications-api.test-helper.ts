@@ -314,7 +314,6 @@ function badRequest(
 ): Response {
   return json(
     {
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Input validation failed',
       data: {
@@ -519,10 +518,7 @@ export function installNotificationsApi(
       if (fake.failMarkRead) return unavailable();
       const code = 'NOT_FOUND';
       const notFound = (message: string) =>
-        json(
-          { defined: true, code, message, data: { type: publicApiErrorType(code, undefined) } },
-          404,
-        );
+        json({ code, message, data: { type: publicApiErrorType(code, undefined) } }, 404);
       if (
         body.kind === 'notifications' &&
         body.notificationIds.some((id) => !fake.items.some((candidate) => candidate.id === id))

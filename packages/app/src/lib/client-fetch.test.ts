@@ -808,7 +808,7 @@ describe('public API requests', () => {
 
   function workerRefusal(status: number, code: string, headers: Record<string, string>): Response {
     return Response.json(
-      { defined: false, code, message: code },
+      { code, message: code },
       { status, headers: { 'cache-control': 'no-store', ...headers } },
     );
   }
@@ -820,7 +820,6 @@ describe('public API requests', () => {
   function workerPrincipalMismatch(): Response {
     return Response.json(
       {
-        defined: false,
         code: 'CONFLICT',
         message: 'This request was made for a different account.',
         data: { reason: 'principal_mismatch' },
@@ -918,7 +917,7 @@ describe('public API requests', () => {
     expect(isAppUpdateRequired()).toBe(false);
 
     fetchStub.mockResolvedValueOnce(
-      new Response('{"defined":false,"code":"CONFLICT","message":"outdated"}', {
+      new Response('{"code":"CONFLICT","message":"outdated"}', {
         status: 409,
         headers: { 'openknowledge-min-app-version': '0.85.0' },
       }),
@@ -1063,20 +1062,14 @@ describe('public API requests', () => {
     ],
     ['no body', () => new Response(null, { status: 401 }), 'gateway', 'malformed-response'],
     [
-      'an envelope with a field the API never sends',
+      'an envelope that also carries fields the client does not read',
       () =>
         Response.json(
           { defined: false, code: 'UNAUTHORIZED', message: 'UNAUTHORIZED', status: 401 },
           { status: 401 },
         ),
-      'gateway',
-      'malformed-response',
-    ],
-    [
-      'an envelope without its defined flag',
-      () => Response.json({ code: 'UNAUTHORIZED', message: 'UNAUTHORIZED' }, { status: 401 }),
-      'gateway',
-      'malformed-response',
+      'api',
+      'unauthorized',
     ],
     [
       'the API envelope with another code',
@@ -1087,13 +1080,10 @@ describe('public API requests', () => {
     [
       'the API envelope served as problem+json',
       () =>
-        new Response(
-          JSON.stringify({ defined: false, code: 'UNAUTHORIZED', message: 'UNAUTHORIZED' }),
-          {
-            status: 401,
-            headers: { 'content-type': 'application/problem+json' },
-          },
-        ),
+        new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'UNAUTHORIZED' }), {
+          status: 401,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
       'gateway',
       'malformed-response',
     ],
@@ -1198,7 +1188,7 @@ describe('public API requests', () => {
     const accountCall = 'http://localhost:5173/v1/me/settings';
 
     fetchStub.mockResolvedValueOnce(
-      Response.json({ defined: true, code: 'CONFLICT', message: 'Conflict' }, { status: 409 }),
+      Response.json({ code: 'CONFLICT', message: 'Conflict' }, { status: 409 }),
     );
     await publicApiFetch('account')(accountCall, {});
     expect(onPageAccountChanged).not.toHaveBeenCalled();

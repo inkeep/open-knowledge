@@ -50,7 +50,6 @@ describe('uploadProblemMessage', () => {
       type,
       title,
       status,
-      instance: 'urn:uuid:0f9d6a1e-2c3b-4d5e-8f70-112233445566',
     });
     if (!parsed.success) throw new Error(`fixture is not a valid problem body: ${parsed.error}`);
     return parsed.data;

@@ -80,7 +80,7 @@ function expectForbiddenEnvelope(refused: RawResponse, message: unknown, code: s
     contentType: 'application/json',
     cacheControl: 'no-store',
     requestId: expect.stringMatching(UUID),
-    body: { defined: true, code, message },
+    body: { code, message },
   });
 }
 
@@ -576,7 +576,7 @@ describe('local /v1 boundary over the folder host', () => {
     }).toEqual({
       status: 403,
       cors: {},
-      body: { defined: true, code: 'INVALID_ORIGIN', message: OPAQUE_ORIGIN_REFUSAL },
+      body: { code: 'INVALID_ORIGIN', message: OPAQUE_ORIGIN_REFUSAL },
     });
     expect(read.body).not.toContain(SEEDED_BODY);
   });

@@ -1,6 +1,5 @@
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
-import { listsLocalGuardRefusal } from '@inkeep/openknowledge-core/public-api/guard-refusals';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { OPAQUE_ORIGIN_REFUSAL_DETAIL } from '../../server/src/ingress-policy.ts';
 import { type RawResponse, rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
@@ -9,12 +8,10 @@ import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-he
 const FILLED_ID = '00000000-0000-4000-8000-000000000001';
 const OPAQUE_ORIGINS = ['null', 'file://'] as const;
 const OPAQUE_ORIGIN_REFUSAL = {
-  defined: true,
   code: 'INVALID_ORIGIN',
   message: `Origin not allowed. ${OPAQUE_ORIGIN_REFUSAL_DETAIL}`,
 };
 const UNKNOWN_ROUTE = expect.objectContaining({
-  defined: false,
   code: 'NOT_FOUND',
   message: 'Route not found',
 });
@@ -30,7 +27,6 @@ const POST_WRITES = listPublicApiProcedures(publicApiContract)
     );
     return {
       procedure: path.join('.'),
-      listsOriginRefusal: listsLocalGuardRefusal('origin-not-allowed', 'POST', url),
       url,
     };
   });
@@ -101,7 +97,7 @@ describe('opaque-origin writes to /v1 on the folder host', () => {
 
   test.each(POST_WRITES)(
     'a bodyless POST to $procedure from an opaque origin is refused before it runs, or finds no route, with no CORS headers',
-    async ({ procedure, listsOriginRefusal, url }) => {
+    async ({ procedure, url }) => {
       const routed = await rawRequest(rig.port, url, {
         method: 'POST',
         headers: { 'content-length': '0' },
@@ -119,7 +115,7 @@ describe('opaque-origin writes to /v1 on the folder host', () => {
       const refused = {
         status: 403,
         cors: {},
-        body: { ...OPAQUE_ORIGIN_REFUSAL, defined: listsOriginRefusal },
+        body: OPAQUE_ORIGIN_REFUSAL,
       };
       const unrouted = { status: 404, cors: {}, body: UNKNOWN_ROUTE };
       for (const answer of answers)
@@ -224,7 +220,6 @@ describe('opaque-origin writes to /v1 on the folder host', () => {
           cors: {},
           varies: true,
           body: {
-            defined: false,
             code: 'INVALID_ORIGIN',
             message: expect.stringMatching(/^Origin not allowed\. /),
           },

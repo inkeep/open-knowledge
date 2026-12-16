@@ -39,12 +39,10 @@ interface SideBySideServer {
 }
 
 function refused(title: string): Response {
-  const envelope = publicApiErrorEnvelope(
-    'CONFLICT',
-    title,
-    { defined: true },
-    { type: 'urn:openknowledge:error:already-exists', committed: false },
-  );
+  const envelope = publicApiErrorEnvelope('CONFLICT', title, undefined, {
+    type: 'urn:openknowledge:error:already-exists',
+    committed: false,
+  });
   return new Response(envelope.body, envelope);
 }
 

@@ -15,6 +15,7 @@ import {
 import {
   classifyPublicApiError,
   publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiResponseIssueFields,
 } from './errors.ts';
 import type { CloudBrainSchema } from './schemas.ts';
@@ -389,7 +390,7 @@ describe('public API client validation', () => {
     'withholds error data the contract does not declare with validation $validation',
     async ({ validation }) => {
       const server = await serve(
-        json(409, { defined: true, code: 'CONFLICT', message: 'Taken', data: { path: '/srv' } }),
+        json(409, { code: 'CONFLICT', message: 'Taken', data: { path: '/srv' } }),
       );
       const api = createPublicApiClient({
         connection: { connectionType: 'cli' },
@@ -683,14 +684,13 @@ describe('forward-compatible response validation', () => {
   });
 
   it.each([
-    { sent: true, data: { etag: themeEtag }, defined: true },
-    { sent: false, data: { etag: themeEtag }, defined: true },
-    { sent: true, data: { etag: 2 }, defined: false },
+    { data: { etag: themeEtag }, defined: true },
+    { data: { etag: 2 }, defined: false },
   ])(
-    'reconciles a precondition failure sent as defined: $sent with $data to defined: $defined',
-    async ({ sent, data, defined }) => {
+    'reads a precondition failure with $data as defined: $defined from the contract',
+    async ({ data, defined }) => {
       const server = await serve(
-        json(412, { defined: sent, code: 'PRECONDITION_FAILED', message: 'Stale', data }),
+        json(412, { code: 'PRECONDITION_FAILED', message: 'Stale', data }),
       );
       const api = createPublicApiClient({
         connection: { connectionType: 'cli' },
@@ -708,6 +708,63 @@ describe('forward-compatible response validation', () => {
       expect(error).toMatchObject({ code: 'PRECONDITION_FAILED', defined, data });
     },
   );
+
+  it('reads an error body that also carries `defined` and another key it does not read as the typed error', async () => {
+    const server = await serve(
+      json(412, {
+        defined: true,
+        code: 'PRECONDITION_FAILED',
+        message: 'Stale',
+        data: { etag: themeEtag },
+        instance: 'urn:uuid:00000000-0000-4000-8000-000000000000',
+      }),
+    );
+    const api = createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      validation: 'full',
+      origin: server.origin,
+    });
+
+    const error = await rejection(
+      api.me.settings.themes.delete({
+        params: { themeId: 'saved-ocean' },
+        query: { ifMatch: themeEtag },
+      }),
+    );
+
+    expect(classifyPublicApiError(error)).toMatchObject({
+      source: 'api',
+      code: 'PRECONDITION_FAILED',
+      status: 412,
+      defined: true,
+      data: { etag: themeEtag },
+    });
+  });
+
+  it('reads an error body whose code this build does not know with the status it was answered with', async () => {
+    const server = await serve(json(503, { code: 'UNAVAILABLE', message: 'Try again later.' }));
+    const api = createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      validation: 'full',
+      origin: server.origin,
+    });
+
+    const error = await rejection(
+      api.me.settings.themes.delete({
+        params: { themeId: 'saved-ocean' },
+        query: { ifMatch: themeEtag },
+      }),
+    );
+
+    expect(classifyPublicApiError(error)).toMatchObject({
+      source: 'api',
+      kind: 'unavailable',
+      code: 'SERVICE_UNAVAILABLE',
+      status: 503,
+    });
+    expect(publicApiCallMayHaveApplied(classifyPublicApiError(error))).toBe(false);
+    expect(publicApiChangeMayHaveApplied(classifyPublicApiError(error))).toBe(true);
+  });
 });
 
 const BRAIN_ONE = '0195ca00-0000-7000-8000-0000000000a1';
@@ -833,7 +890,6 @@ describe('discovery response validation', () => {
       fetch: async () =>
         Response.json(
           {
-            defined: false,
             code: 'FORBIDDEN',
             message: 'No access',
             data: { requestId: 'request-one' },
@@ -896,7 +952,6 @@ describe('public API client deadline', () => {
 
   it('receives the 504 for a bug report after the control plane deadline', async () => {
     const reply = json(504, {
-      defined: true,
       code: 'GATEWAY_TIMEOUT',
       message: 'Gateway Timeout',
       data: { reason: 'write_outcome_unknown', type: 'urn:openknowledge:error:api-timeout' },

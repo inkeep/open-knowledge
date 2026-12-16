@@ -294,10 +294,7 @@ test('a file grant admits a nonmember whose brain read is refused, from one look
 test('a signed-out account goes through the account login with its page path', async () => {
   switchBrainScope({ brainPath: '/team/project' });
   answer = () =>
-    Response.json(
-      { defined: false, code: 'UNAUTHORIZED', message: 'Sign in required' },
-      { status: 401 },
-    );
+    Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, { status: 401 });
   await expect(entry()).rejects.toMatchObject({
     options: {
       href: `${location.origin}/login?next=%2Fteam%2Fproject%2F%7E%2Fnotes%2Fshared%2520file.md`,
@@ -316,10 +313,7 @@ test.each(['account', 'project', 'file'])(
       if (isBrainRead(url)) {
         if (phase === 'project') return new Response('Gateway refusal', { status: 401 });
         if (phase === 'file')
-          return Response.json(
-            { defined: false, code: 'NOT_FOUND', message: 'Not found' },
-            { status: 404 },
-          );
+          return Response.json({ code: 'NOT_FOUND', message: 'Not found' }, { status: 404 });
       }
       if (phase === 'file' && url.pathname === DOCUMENT_LOOKUP)
         return new Response('Gateway refusal', { status: 401 });
@@ -577,10 +571,7 @@ test('a brain opened before on this device is not drawn for a signed-out session
   brainOpenedBefore();
   switchBrainScope({ brainPath: '/team/project' });
   answer = () =>
-    Response.json(
-      { defined: false, code: 'UNAUTHORIZED', message: 'Sign in required' },
-      { status: 401 },
-    );
+    Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, { status: 401 });
   await expect(entry()).rejects.toMatchObject({ options: { reloadDocument: true } });
 });
 

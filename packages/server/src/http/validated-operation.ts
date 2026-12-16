@@ -7,6 +7,7 @@ import {
   type ValidatedApiRequest,
   validateApiRequest,
 } from './fetch-request.ts';
+import { fetchRequestId } from './fetch-request-id.ts';
 import {
   type ApiFailure,
   apiFailure,
@@ -20,6 +21,7 @@ export interface ApiProblemEvent<Operation extends string = string> {
   operation: Operation;
   problem: ProblemDetails;
   request: Request;
+  requestId: string;
 }
 
 export type ApiAuthorizationResult<Context> =
@@ -117,12 +119,14 @@ export function createValidatedOperation<
               : (options.errorHeaders ??
                 (typeof options.headers === 'function' ? undefined : options.headers)),
           detail: result.problem.detail,
-          onProblem: (problem) =>
+          requestId: fetchRequestId(request),
+          onProblem: (problem, requestId) =>
             reportApiProblem(options.onProblem, {
               cause: result.cause,
               operation: options.operation,
               problem,
               request,
+              requestId,
             }),
         });
     return request.method === 'HEAD'

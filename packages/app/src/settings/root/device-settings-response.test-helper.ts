@@ -7,7 +7,7 @@ export function unreadableDeviceSettingsResponse(message: string): Response {
   const { body, headers, status } = publicApiErrorEnvelope(
     'CONFLICT',
     message,
-    { defined: true },
+    undefined,
     refusalData({ reason: 'settings_unreadable' }),
   );
   return new Response(body, { headers, status });

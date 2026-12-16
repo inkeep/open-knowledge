@@ -65,7 +65,6 @@ describe('document reads over the composed listener — served natively', () => 
     });
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document not found',
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

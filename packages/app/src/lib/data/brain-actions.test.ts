@@ -334,7 +334,6 @@ function conflictAnswer(data?: object): Answer {
   return async () =>
     Response.json(
       {
-        defined: true,
         code: 'CONFLICT',
         message: 'Refused by the test server.',
         ...(data === undefined ? {} : { data }),
@@ -460,10 +459,7 @@ test.each([roleChange, removal, audience])(
   '$action: a stale access decision requires another review without replaying the write',
   async ({ run }) => {
     const stale = vi.fn(async () =>
-      Response.json(
-        { defined: true, code: 'PRECONDITION_FAILED', message: 'Access changed.' },
-        { status: 412 },
-      ),
+      Response.json({ code: 'PRECONDITION_FAILED', message: 'Access changed.' }, { status: 412 }),
     );
     expect(await run(stale)).toEqual({ kind: 'outdated' });
     expect(stale).toHaveBeenCalledTimes(1);
@@ -479,7 +475,7 @@ test('deletion targets the confirmed workspace once even if the brain has since 
     fetch: async (...args: Parameters<typeof fetch>) => {
       requests.push(new Request(...args));
       return Response.json(
-        { defined: true, code: 'PRECONDITION_FAILED', message: 'Brain moved.' },
+        { code: 'PRECONDITION_FAILED', message: 'Brain moved.' },
         { status: 412 },
       );
     },
@@ -583,10 +579,7 @@ test('a role visible after a lost leave response may be a new grant, so the outc
 });
 
 const notFoundAnswer: Answer = async () =>
-  Response.json(
-    { defined: true, code: 'NOT_FOUND', message: 'Not found by the test server.' },
-    { status: 404 },
-  );
+  Response.json({ code: 'NOT_FOUND', message: 'Not found by the test server.' }, { status: 404 });
 
 test('a readable direct roster without the caller confirms a lost leave response', async () => {
   const send = vi

@@ -54,12 +54,10 @@ function listingItem(item: ListedItem) {
 }
 
 function refusal(title: string): Response {
-  const envelope = publicApiErrorEnvelope(
-    'CONFLICT',
-    title,
-    { defined: true },
-    { type: 'urn:openknowledge:error:already-exists', committed: false },
-  );
+  const envelope = publicApiErrorEnvelope('CONFLICT', title, undefined, {
+    type: 'urn:openknowledge:error:already-exists',
+    committed: false,
+  });
   return new Response(envelope.body, envelope);
 }
 
@@ -383,12 +381,10 @@ test('a new folder the server made before its answer failed closes its name fiel
   const server = await openCreateWindow(() => refusal('a folder create must not create a page'), {
     answerFolderCreate: ({ path }, listed) => {
       listed.push({ kind: 'folder', path });
-      const envelope = publicApiErrorEnvelope(
-        'SERVICE_UNAVAILABLE',
-        'Storage failed',
-        { defined: true },
-        { reason: 'storage_error', committed: true },
-      );
+      const envelope = publicApiErrorEnvelope('SERVICE_UNAVAILABLE', 'Storage failed', undefined, {
+        reason: 'storage_error',
+        committed: true,
+      });
       return new Response(envelope.body, envelope);
     },
   });

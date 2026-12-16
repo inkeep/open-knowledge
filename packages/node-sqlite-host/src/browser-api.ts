@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import type { LocalIdentity } from '@inkeep/openknowledge-core/config-api';
-import { GUARD_REFUSALS, listsLocalGuardRefusal } from '@inkeep/openknowledge-core/public-api';
+import { GUARD_REFUSALS } from '@inkeep/openknowledge-core/public-api';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
   APP_SHELL_ORIGIN,
@@ -56,7 +55,6 @@ export function publicApiOriginRefusal(
       type,
       title: ORIGIN_NOT_ALLOWED,
       status: 403,
-      instance: `urn:uuid:${randomUUID()}`,
       ...(detail === undefined ? {} : { detail }),
     },
     { handler, requestId },
@@ -64,14 +62,7 @@ export function publicApiOriginRefusal(
   const envelope = publicApiErrorEnvelope(
     refusal.code,
     detail === undefined ? ORIGIN_NOT_ALLOWED : `${ORIGIN_NOT_ALLOWED} ${detail}`,
-    {
-      headers: { [REQUEST_ID_HEADER]: requestId },
-      defined: listsLocalGuardRefusal(
-        'origin-not-allowed',
-        request.method,
-        new URL(request.url).pathname,
-      ),
-    },
+    { headers: { [REQUEST_ID_HEADER]: requestId } },
   );
   return new Response(envelope.body, { status: envelope.status, headers: envelope.headers });
 }
@@ -168,6 +159,8 @@ export function createBrowserApi(options: {
         ...(resolved === undefined ? {} : { localIdentity: identityOf(resolved) }),
       };
     },
+    onProblem: ({ cause, operation, problem, requestId }) =>
+      recordApiProblem(problem, { cause, handler: operation, requestId }),
   });
   const publicApi = options.runtime.withHostFamilies({
     ...(commentsPublicApi === undefined ? {} : { comments: commentsPublicApi }),

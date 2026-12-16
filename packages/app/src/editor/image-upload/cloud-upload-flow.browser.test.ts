@@ -324,7 +324,6 @@ function secretRefusalAt(stage: 'part' | 'complete'): Response {
     });
   return Response.json(
     {
-      defined: true,
       code: 'ASSET_NAME_REFUSED',
       message: SECRET_REFUSAL.title,
       data: { nameReason: SECRET_REFUSAL.nameReason },

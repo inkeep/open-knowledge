@@ -121,7 +121,7 @@ test('Download leads after a save refusal recommends it and the stored copy can 
       return Response.json({ document: { path: 'plan (recovered).md' } }, { status: 201 });
     refused = true;
     return Response.json(
-      { defined: true, code: 'PAYLOAD_TOO_LARGE', message: 'Request exceeds the limit' },
+      { code: 'PAYLOAD_TOO_LARGE', message: 'Request exceeds the limit' },
       { status: 413 },
     );
   });
@@ -151,8 +151,7 @@ test('a copy being saved can be kept without reporting a failed discard', async 
     received.resolve();
     return request.promise;
   });
-  const refusal = () =>
-    Response.json({ defined: true, code: 'FORBIDDEN', message: 'Refused' }, { status: 403 });
+  const refusal = () => Response.json({ code: 'FORBIDDEN', message: 'Refused' }, { status: 403 });
   onTestFinished(() => {
     request.resolve(refusal());
     atlas.leave();

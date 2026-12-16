@@ -35,10 +35,10 @@ function moveRefusal(
   data: Record<string, unknown>,
 ): Response {
   const { code, status } = REFUSALS[kind];
-  return new Response(
-    JSON.stringify({ defined: true, code, message, data: { droppedLocations: [], ...data } }),
-    { status, headers: { 'Content-Type': 'application/json' } },
-  );
+  return new Response(JSON.stringify({ code, message, data: { droppedLocations: [], ...data } }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 function countSkillsChanged(): { count: () => number; stop: () => void } {

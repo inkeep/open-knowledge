@@ -2,6 +2,20 @@ export function isPublicApiAnswerObject(answer: unknown): answer is Record<strin
   return typeof answer === 'object' && answer !== null && !Array.isArray(answer);
 }
 
+export interface PublicApiErrorBody {
+  readonly code: string;
+  readonly message: string;
+  readonly data?: unknown;
+}
+
+export function isPublicApiErrorBody(answer: unknown): answer is PublicApiErrorBody {
+  return (
+    isPublicApiAnswerObject(answer) &&
+    typeof answer.code === 'string' &&
+    typeof answer.message === 'string'
+  );
+}
+
 function fillingAt(value: unknown, segments: readonly string[]): unknown {
   const [segment, ...rest] = segments;
   if (segment === undefined) return value;

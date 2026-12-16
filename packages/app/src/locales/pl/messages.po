@@ -14391,12 +14391,6 @@ msgstr "Gałęzie się zmieniły. Spróbuj ponownie, aby wybrać gałęzie."
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "Przeglądarka nie odtworzyła filmu, by go przygotować. Jeśli tryb niskiego zużycia energii jest włączony, wyłącz go i spróbuj ponownie."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "Kompilacja się zakończyła, ale strona nie została opublikowana na czas. Spróbuj ponownie."
-
-msgid "The build was interrupted. Try again."
-msgstr "Kompilacja została przerwana. Spróbuj ponownie."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "Nie udało się zapisać zmiany na tym urządzeniu. Nic się nie zmieniło; spróbuj ponownie."
 
@@ -14760,9 +14754,6 @@ msgstr "Serwer OpenKnowledge zbyt długo nie odpowiedział. Poproś agenta o pon
 
 msgid "The original text is no longer available."
 msgstr "Pierwotny tekst nie jest już dostępny."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "Strona zmieniła się podczas budowania. Spróbuj ponownie."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "Strona nie odpowiada tej wersji. Przywróć ją ponownie, jeśli nadal jej potrzebujesz."
@@ -15856,9 +15847,6 @@ msgstr "Ta strona ma też ustawienie dostępu obszaru roboczego, którego ta wer
 
 msgid "This page cannot be published as written."
 msgstr "Tej strony nie można opublikować w obecnej formie."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "Nie udało się wyrenderować tej strony w obecnej postaci. Edytuj stronę, a potem opublikuj ją ponownie."
 
 msgid "This page doesn't link to anything yet."
 msgstr "Ta strona jeszcze nie linkuje do niczego."

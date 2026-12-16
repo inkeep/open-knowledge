@@ -211,10 +211,7 @@ beforeEach(() => {
             companyDomain: null,
             deactivatedAt: null,
           })
-        : Response.json(
-            { defined: false, code: 'UNAUTHORIZED', message: 'Sign in required' },
-            { status: 401 },
-          );
+        : Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, { status: 401 });
     if (url.pathname === `/v1/brains/${brainId}`)
       return brainAnswer instanceof Response
         ? brainAnswer.clone()

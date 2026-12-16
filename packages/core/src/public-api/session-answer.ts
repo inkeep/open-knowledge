@@ -1,4 +1,4 @@
-import { isORPCErrorJson } from '@orpc/client';
+import { isPublicApiErrorBody } from './answer.ts';
 
 export async function publicApiAnswerEndsSession(response: Response): Promise<boolean> {
   if (response.status !== 401 || response.redirected) return false;
@@ -10,5 +10,5 @@ export async function publicApiAnswerEndsSession(response: Response): Promise<bo
   } catch {
     return false;
   }
-  return isORPCErrorJson(body) && body.code === 'UNAUTHORIZED';
+  return isPublicApiErrorBody(body) && body.code === 'UNAUTHORIZED';
 }

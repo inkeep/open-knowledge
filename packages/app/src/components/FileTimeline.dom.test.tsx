@@ -68,10 +68,7 @@ function serveVersions(answer: (call: ListCall) => Response | VersionPage | Prom
 }
 
 function routeNotFound(): Response {
-  return Response.json(
-    { defined: false, code: 'NOT_FOUND', message: 'Route not found' },
-    { status: 404 },
-  );
+  return Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 });
 }
 
 function renderTimeline() {

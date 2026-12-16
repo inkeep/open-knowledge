@@ -1,6 +1,7 @@
 import { type ProblemDetails, ProblemDetailsSchema } from '@inkeep/openknowledge-core/config-api';
 import type { z } from 'zod';
 import { closedResponseSchema } from '../public-api/closed-response-schema.ts';
+import { isValidRequestId, REQUEST_ID_HEADER } from './fetch-request-id.ts';
 
 export const API_PROBLEMS = {
   InvalidRequest: {
@@ -79,8 +80,8 @@ export type ValidatedJsonResponse =
 export interface ProblemResponseOptions extends Omit<ResponseInit, 'headers' | 'status'> {
   detail?: string;
   headers?: HeadersInit;
-  instance?: string;
-  onProblem?: (problem: ProblemDetails) => void;
+  requestId?: string;
+  onProblem?: (problem: ProblemDetails, requestId: string) => void;
 }
 
 function responseHeaders(contentType: string, headers?: HeadersInit): Headers {
@@ -123,18 +124,13 @@ export function problemResponse(
   title: string,
   options: ProblemResponseOptions = {},
 ): Response {
-  const {
-    detail,
-    headers,
-    instance = `urn:uuid:${crypto.randomUUID()}`,
-    onProblem,
-    ...init
-  } = options;
-  const body = ProblemDetailsSchema.parse({ type, title, status, instance, detail });
-  onProblem?.(body);
-  return new Response(JSON.stringify(body), {
-    ...init,
-    status,
-    headers: responseHeaders('application/problem+json', headers),
-  });
+  const { detail, headers, onProblem, requestId, ...init } = options;
+  const answered = responseHeaders('application/problem+json', headers);
+  const carried = answered.get(REQUEST_ID_HEADER);
+  const id =
+    carried !== null && isValidRequestId(carried) ? carried : (requestId ?? crypto.randomUUID());
+  answered.set(REQUEST_ID_HEADER, id);
+  const body = ProblemDetailsSchema.parse({ type, title, status, detail });
+  onProblem?.(body, id);
+  return new Response(JSON.stringify(body), { ...init, status, headers: answered });
 }

@@ -117,7 +117,7 @@ describe('refreshDocumentsFromDisk', () => {
     const fetchMock = serve()
       .mockResolvedValueOnce(
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
           { status: 500 },
         ),
       )

@@ -39,7 +39,7 @@ function publicApiEnvelope(
 function stillOpeningEnvelope(): Response {
   return publicApiEnvelope(
     ERROR_STATUSES.BRAIN_BUSY,
-    { defined: true, code: 'BRAIN_BUSY', message: BrainOpenRefusal.opening().message },
+    { code: 'BRAIN_BUSY', message: BrainOpenRefusal.opening().message },
     BRAIN_OPENING_RETRY_AFTER_SECONDS,
   );
 }
@@ -108,7 +108,6 @@ export function brainShuttingDownResponse(
       publicApiEnvelope(
         503,
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: shuttingDown.message,
           data: { type: 'urn:openknowledge:error:api-unavailable' },

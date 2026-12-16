@@ -1,7 +1,6 @@
 import * as z from 'zod';
 import { ERROR_NAMES, type ErrorName, PROBLEM_TYPE_PREFIX } from '../../public-api/errors/names.ts';
 import { ResourceIdSchemas } from '../../resource-ids.ts';
-import { URN_UUID_RE } from './_shared.ts';
 
 export const RuntimeProfileWireSchema = z.enum(['store-backed']);
 export type RuntimeProfileWire = z.infer<typeof RuntimeProfileWireSchema>;
@@ -93,9 +92,8 @@ export function assertNeverProblemType(value: never): never {
  * UPSTREAM(RFC 9457): this schema is the repo's single statement of the
  * problem+json contract every API error body conforms to — `type` a
  * `urn:openknowledge:error:<kebab>` URN, `title` required and non-empty (stricter than
- * the spec, which allows omission), `status` equal to the HTTP status,
- * `instance` a `urn:uuid:` per emit (§3.1.5 wants a URI reference, which is
- * why the regex is narrower than a bare UUID) and mirrored into the log line,
+ * the spec, which allows omission), `status` equal to the HTTP status, no
+ * `instance` (the `x-request-id` header is the one reference to a failure),
  * `detail` optional free text, and `.loose()` so §3.2 extension members
  * survive. Producers and consumers derive from here.
  */
@@ -104,7 +102,6 @@ export const ProblemDetailsSchema = z
     type: z.templateLiteral([PROBLEM_TYPE_PREFIX, z.string()]),
     title: z.string().min(1),
     status: z.number().int().min(400).max(599),
-    instance: z.string().regex(URN_UUID_RE, 'instance must be urn:uuid:<uuid>').optional(),
     detail: z.string().optional(),
   })
   .loose();
@@ -116,9 +113,6 @@ export const DescribedProblemDetailsSchema = ProblemDetailsSchema.extend({
   }),
   status: ProblemDetailsSchema.shape.status.meta({
     description: 'HTTP status code of the response.',
-  }),
-  instance: ProblemDetailsSchema.shape.instance.meta({
-    description: 'Unique `urn:uuid:` identifier of this error response.',
   }),
   detail: ProblemDetailsSchema.shape.detail.meta({
     description: 'Further explanation of the error, when available.',

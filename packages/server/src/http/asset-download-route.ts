@@ -67,12 +67,9 @@ function downloadDisposition(params: URLSearchParams): AssetContentDisposition |
 }
 
 function refuseForeignBrain(res: ServerResponse): void {
-  const refusal = publicApiErrorEnvelope(
-    'NOT_FOUND',
-    BRAIN_NOT_FOUND_MESSAGE,
-    { defined: true },
-    { resource: 'brain' },
-  );
+  const refusal = publicApiErrorEnvelope('NOT_FOUND', BRAIN_NOT_FOUND_MESSAGE, undefined, {
+    resource: 'brain',
+  });
   res.writeHead(refusal.status, refusal.headers);
   res.end(refusal.body);
 }

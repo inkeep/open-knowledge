@@ -241,7 +241,6 @@ beforeEach(async () => {
       if (listFailure !== null)
         return Response.json(
           {
-            defined: false,
             code: listFailure === 401 ? 'UNAUTHORIZED' : 'SERVICE_UNAVAILABLE',
             message: 'Unavailable',
           },

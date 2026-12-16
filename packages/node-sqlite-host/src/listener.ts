@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, IncomingMessage, type Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
@@ -10,7 +9,6 @@ import {
   BRAIN_MISMATCH_PROBLEM_TYPE,
   BRAIN_MISMATCH_STATUS,
   GUARD_REFUSALS,
-  listsLocalGuardRefusal,
 } from '@inkeep/openknowledge-core/public-api';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
@@ -41,10 +39,12 @@ import {
   respondForbidden,
   ServerShuttingDownError,
   type SurfaceAdmissionCaller,
+  stampedRequestId,
   tripsForwardedHeaderTripwire,
 } from '@inkeep/openknowledge-server';
 import { BRAIN_MCP_PATH } from '@inkeep/openknowledge-server/brain-mcp';
 import {
+  fetchRequestId,
   isPublicApiPath,
   REQUEST_ID_HEADER,
 } from '@inkeep/openknowledge-server/public-api-boundary';
@@ -168,9 +168,11 @@ export function opaqueMcpOriginRefusal(
   if (admission.admitted) return undefined;
   return problemResponse(403, 'urn:openknowledge:error:invalid-origin', 'Origin not allowed.', {
     detail: admission.detail,
-    onProblem: (problem) =>
+    requestId: fetchRequestId(request),
+    onProblem: (problem, requestId) =>
       recordApiProblem(problem, {
         handler: path === BRAIN_MCP_PATH ? 'brain-mcp' : 'mcp',
+        requestId,
       }),
   });
 }
@@ -460,13 +462,16 @@ export function attachNodeBrain(
     }
     const path = request.url?.split('?')[0] ?? '';
     if (!isPublicApiPath(path)) {
+      const requestId = stampedRequestId(request);
+      headers.set(REQUEST_ID_HEADER, requestId);
       answerBeforeReadingBody(
         request,
         response,
         problemResponse(BRAIN_MISMATCH_STATUS, BRAIN_MISMATCH_PROBLEM_TYPE, BRAIN_MISMATCH_TITLE, {
           detail: BRAIN_MISMATCH_DETAIL,
           headers,
-          onProblem: (problem) => recordApiProblem(problem, { handler: 'brain-identity' }),
+          onProblem: (problem) =>
+            recordApiProblem(problem, { handler: 'brain-identity', requestId }),
         }),
       );
       return true;
@@ -484,7 +489,6 @@ export function attachNodeBrain(
         type,
         title: BRAIN_MISMATCH_TITLE,
         status: BRAIN_MISMATCH_STATUS,
-        instance: `urn:uuid:${randomUUID()}`,
         detail: BRAIN_MISMATCH_DETAIL,
       },
       { handler: 'brain-identity', requestId },
@@ -492,7 +496,7 @@ export function attachNodeBrain(
     const envelope = publicApiErrorEnvelope(
       refusal.code,
       `${BRAIN_MISMATCH_TITLE} ${BRAIN_MISMATCH_DETAIL}`,
-      { headers, defined: listsLocalGuardRefusal('brain-mismatch', request.method ?? 'GET', path) },
+      { headers },
     );
     answerBeforeReadingBody(
       request,
@@ -570,8 +574,6 @@ export function attachNodeBrain(
       if (stopping && assetHandler === undefined) {
         if (isPublicApiPath(path)) {
           const answer = serverStoppingAnswer(
-            request.method ?? 'GET',
-            path,
             identifyRefusedPublicApi(
               request,
               response,
@@ -633,7 +635,9 @@ export function attachNodeBrain(
             problemResponse(403, 'urn:openknowledge:error:invalid-origin', 'Origin not allowed.', {
               detail: admission.detail,
               headers: { connection: 'close' },
-              onProblem: (problem) => recordApiProblem(problem, { handler: assetHandler }),
+              requestId: stampedRequestId(request),
+              onProblem: (problem, requestId) =>
+                recordApiProblem(problem, { handler: assetHandler, requestId }),
             }),
           );
         return;

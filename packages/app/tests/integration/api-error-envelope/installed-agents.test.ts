@@ -37,7 +37,6 @@ describe('installed-agents /v1 envelope', () => {
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

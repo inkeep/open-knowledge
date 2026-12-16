@@ -120,7 +120,7 @@ describe('account sessions', () => {
         laterPageRequests.push(address.search);
         if (times())
           return Response.json(
-            { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
+            { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
             { status: 503 },
           );
       }

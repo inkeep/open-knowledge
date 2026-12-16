@@ -14391,12 +14391,6 @@ msgstr "The branches changed. Try again to choose branches."
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "The build finished, but the page did not go live in time. Try again."
-
-msgid "The build was interrupted. Try again."
-msgstr "The build was interrupted. Try again."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "The change couldn't be saved on this device. Nothing changed; try again."
 
@@ -14760,9 +14754,6 @@ msgstr "The OpenKnowledge server took too long to answer. Ask the agent to try a
 
 msgid "The original text is no longer available."
 msgstr "The original text is no longer available."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "The page changed while it was being built. Try again."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "The page doesn't match that version. Restore it again if you still need it."
@@ -15856,9 +15847,6 @@ msgstr "This page also has a Workspace access setting that this version of OpenK
 
 msgid "This page cannot be published as written."
 msgstr "This page cannot be published as written."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "This page could not be rendered as written. Edit the page, then publish it again."
 
 msgid "This page doesn't link to anything yet."
 msgstr "This page doesn't link to anything yet."

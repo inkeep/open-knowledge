@@ -584,7 +584,6 @@ async function answerBrains(
       publicApiErrorEnvelope(
         'INTERNAL_SERVER_ERROR',
         'This computer’s brains could not be listed.',
-        { defined: true },
       ),
     );
     return;
@@ -611,9 +610,7 @@ async function answerBrain(
     failed(failureCode(error));
     answerEnvelope(
       response,
-      publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'This computer’s brains could not be read.', {
-        defined: true,
-      }),
+      publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'This computer’s brains could not be read.'),
     );
     return;
   }
@@ -621,12 +618,9 @@ async function answerBrain(
   if (brain === undefined) {
     answerEnvelope(
       response,
-      publicApiErrorEnvelope(
-        'NOT_FOUND',
-        'No brain with this ID is on this computer.',
-        { defined: true },
-        { resource: 'brain' },
-      ),
+      publicApiErrorEnvelope('NOT_FOUND', 'No brain with this ID is on this computer.', undefined, {
+        resource: 'brain',
+      }),
     );
     return;
   }
@@ -651,23 +645,13 @@ const DELETE_CONFLICT_CODES = {
 function deleteRefusalEnvelope(refusal: BrainDeleteRefusal): PublicApiErrorEnvelope {
   switch (refusal.reason) {
     case 'not-on-this-computer':
-      return publicApiErrorEnvelope(
-        'NOT_FOUND',
-        refusal.message,
-        { defined: true },
-        { resource: 'brain' },
-      );
+      return publicApiErrorEnvelope('NOT_FOUND', refusal.message, undefined, { resource: 'brain' });
     case 'not-deleted':
-      return publicApiErrorEnvelope(
-        'BRAIN_NOT_DELETED',
-        refusal.message,
-        { defined: true },
-        { folderMovedToTrash: refusal.folder?.outcome === 'moved_to_trash' },
-      );
-    default:
-      return publicApiErrorEnvelope(DELETE_CONFLICT_CODES[refusal.reason], refusal.message, {
-        defined: true,
+      return publicApiErrorEnvelope('BRAIN_NOT_DELETED', refusal.message, undefined, {
+        folderMovedToTrash: refusal.folder?.outcome === 'moved_to_trash',
       });
+    default:
+      return publicApiErrorEnvelope(DELETE_CONFLICT_CODES[refusal.reason], refusal.message);
   }
 }
 
@@ -678,7 +662,6 @@ function answerUnknownDelete(response: EndpointResponse): void {
     publicApiErrorEnvelope(
       'WRITE_OUTCOME_UNKNOWN',
       'Deletion may still be in progress. Check this computer’s brain list before retrying. If you requested a move, also check the folder and the Trash.',
-      { defined: true },
     ),
   );
 }
@@ -775,15 +758,12 @@ function answerInvalidChange(
   response: EndpointResponse,
   issues: readonly { readonly path: readonly (string | number)[]; readonly message: string }[],
 ): void {
-  const refusal = publicApiErrorEnvelope('BAD_REQUEST', 'Input validation failed', {
-    defined: true,
-  });
+  const refusal = publicApiErrorEnvelope('BAD_REQUEST', 'Input validation failed');
   answer(
     response,
     refusal.status,
     { ...refusal.headers, ...ANSWER_GRANT },
     JSON.stringify({
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Input validation failed',
       data: { issues: issues.map(({ path, message }) => ({ path: [...path], message })) },
@@ -828,10 +808,7 @@ async function answerMySettingsRead(
 }
 
 function answerSettingsUnreadable(response: EndpointResponse, message: string): void {
-  answerEnvelope(
-    response,
-    publicApiErrorEnvelope('SETTINGS_UNREADABLE', message, { defined: true }),
-  );
+  answerEnvelope(response, publicApiErrorEnvelope('SETTINGS_UNREADABLE', message));
 }
 
 function answerMySettingsChanged(
@@ -871,7 +848,6 @@ async function readSettingsChange(
       publicApiErrorEnvelope(
         'BAD_REQUEST',
         'The request body is larger than any change to settings.',
-        { defined: true },
       ),
     );
     return { ok: false };
@@ -882,7 +858,7 @@ async function readSettingsChange(
   } catch {
     answerEnvelope(
       response,
-      publicApiErrorEnvelope('BAD_REQUEST', 'The request body is not JSON.', { defined: true }),
+      publicApiErrorEnvelope('BAD_REQUEST', 'The request body is not JSON.'),
     );
     return { ok: false };
   }
@@ -1043,17 +1019,12 @@ async function answerStartAtLogin(
     return;
   }
   if (changed.kind === 'unconfirmed') {
-    answerEnvelope(
-      response,
-      publicApiErrorEnvelope('WRITE_OUTCOME_UNKNOWN', changed.message, { defined: true }),
-    );
+    answerEnvelope(response, publicApiErrorEnvelope('WRITE_OUTCOME_UNKNOWN', changed.message));
     return;
   }
   answerEnvelope(
     response,
-    publicApiErrorEnvelope(START_AT_LOGIN_REFUSALS[changed.reason], changed.message, {
-      defined: true,
-    }),
+    publicApiErrorEnvelope(START_AT_LOGIN_REFUSALS[changed.reason], changed.message),
   );
 }
 
@@ -1085,11 +1056,11 @@ function answerThemeRefusal(response: EndpointResponse, refusal: SavedThemeRefus
     case 'PRECONDITION_FAILED':
       answerEnvelope(
         response,
-        publicApiErrorEnvelope(refusal.code, refusal.message, { defined: true }, refusal.data),
+        publicApiErrorEnvelope(refusal.code, refusal.message, undefined, refusal.data),
       );
       return;
     case 'SERVICE_UNAVAILABLE': {
-      const envelope = publicApiErrorEnvelope(refusal.code, refusal.message, { defined: true });
+      const envelope = publicApiErrorEnvelope(refusal.code, refusal.message);
       if (refusal.retryAfter) {
         answerEnvelope(response, envelope);
         return;
@@ -1102,10 +1073,7 @@ function answerThemeRefusal(response: EndpointResponse, refusal: SavedThemeRefus
     case 'SETTINGS_UNREADABLE':
     case 'NAME_TAKEN':
     case 'NOT_FOUND':
-      answerEnvelope(
-        response,
-        publicApiErrorEnvelope(refusal.code, refusal.message, { defined: true }),
-      );
+      answerEnvelope(response, publicApiErrorEnvelope(refusal.code, refusal.message));
       return;
     default:
       refusal satisfies never;
@@ -1178,7 +1146,6 @@ function answerMyThemeRead(
         publicApiErrorEnvelope(
           read.row.retryable ? 'SERVICE_UNAVAILABLE' : 'SETTINGS_UNREADABLE',
           'Stored theme cannot be read',
-          { defined: true },
         ),
       );
       return;
@@ -1250,9 +1217,7 @@ async function answerMyThemeWrite(
     if (body === 'too-large') {
       answerEnvelope(
         response,
-        publicApiErrorEnvelope('BAD_REQUEST', 'The request is larger than any custom theme.', {
-          defined: true,
-        }),
+        publicApiErrorEnvelope('BAD_REQUEST', 'The request is larger than any custom theme.'),
       );
       return;
     }
@@ -1262,7 +1227,7 @@ async function answerMyThemeWrite(
     } catch {
       answerEnvelope(
         response,
-        publicApiErrorEnvelope('BAD_REQUEST', 'The request body is not JSON.', { defined: true }),
+        publicApiErrorEnvelope('BAD_REQUEST', 'The request body is not JSON.'),
       );
       return;
     }
@@ -1400,7 +1365,6 @@ export async function startLocalEndpoint(options: {
           publicApiErrorEnvelope(
             'BAD_REQUEST',
             'Omit the request body. Pass moveFolderToTrash in the query.',
-            { defined: true },
           ),
         );
       });
@@ -1422,10 +1386,7 @@ export async function startLocalEndpoint(options: {
       return;
     }
     if (route.kind === 'invalid-brain-key') {
-      answerEnvelope(
-        response,
-        publicApiErrorEnvelope('BAD_REQUEST', 'The brain key is invalid.', { defined: true }),
-      );
+      answerEnvelope(response, publicApiErrorEnvelope('BAD_REQUEST', 'The brain key is invalid.'));
       return;
     }
     if (route.kind === 'device-settings') {

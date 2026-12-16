@@ -435,10 +435,7 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
                   ? { path: '/Users/pat/.claude/skills/handy/SKILL.md', id: null }
                   : { path: editableDoc, id: 'doc_01m84fxabffy585zndgfaen1a8' },
               )
-            : Response.json(
-                { defined: true, code: 'EXCLUDED_FROM_BRAIN', message: editRefusal },
-                { status: 400 },
-              );
+            : Response.json({ code: 'EXCLUDED_FROM_BRAIN', message: editRefusal }, { status: 400 });
         if (url.includes('/v1/local/skills/detected'))
           return Response.json({ items: [], nextCursor: null });
         if (url.startsWith('registry:'))

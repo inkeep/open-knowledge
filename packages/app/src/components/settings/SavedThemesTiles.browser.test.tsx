@@ -151,10 +151,7 @@ test('the theme deletion offers Undo for twelve seconds of active reading time',
 test('a refused deletion keeps the saved theme visible and reports the failure', async () => {
   const h = await desktopGallery();
   h.endpoint.answerLocal('me.settings.themes.delete', () =>
-    Response.json(
-      { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
-      { status: 503 },
-    ),
+    Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' }, { status: 503 }),
   );
   await expandGallery();
   await userEvent.click(await screen.findByRole('button', { name: 'Delete Ocean' }));
@@ -179,7 +176,7 @@ test.each([
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Ocean' }));
     await screen.findByRole('button', { name: 'Undo' });
     h.endpoint.answerLocal('me.settings.themes.create', () =>
-      Response.json({ defined: false, code, message: 'Refused' }, { status }),
+      Response.json({ code, message: 'Refused' }, { status }),
     );
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('dialog', { name: message, exact: true })).toBeVisible();
@@ -206,7 +203,7 @@ test.each([
   async ({ status, code, message }) => {
     const h = await desktopGallery();
     h.endpoint.answerLocal('me.settings.themes.create', () =>
-      Response.json({ defined: false, code, message: 'Refused' }, { status }),
+      Response.json({ code, message: 'Refused' }, { status }),
     );
     await expandGallery();
     await userEvent.click(screen.getByRole('button', { name: 'Create new theme' }));
@@ -289,10 +286,7 @@ test('retrying a failed list shows the saved themes and clears the error', async
   h.endpoint.answerLocal('me.settings.themes.list', () =>
     retryClicked
       ? h.endpoint.personalThemes.list()
-      : Response.json(
-          { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
-          { status: 503 },
-        ),
+      : Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' }, { status: 503 }),
   );
   await expandGallery();
   const alert = await screen.findByRole('alert');

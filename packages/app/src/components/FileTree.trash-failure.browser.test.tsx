@@ -39,12 +39,9 @@ async function openDesktopBrain(answerDelete: () => Response): Promise<DesktopTr
       if (url.pathname.endsWith('/documents/lookup') && (init?.method ?? 'GET') === 'GET') {
         const path = url.searchParams.get('path') ?? '';
         if (listing.includes(path)) return Response.json(documentItem(path));
-        const envelope = publicApiErrorEnvelope(
-          'NOT_FOUND',
-          'Document not found',
-          { defined: true },
-          { resource: 'document' },
-        );
+        const envelope = publicApiErrorEnvelope('NOT_FOUND', 'Document not found', undefined, {
+          resource: 'document',
+        });
         return new Response(envelope.body, envelope);
       }
       const sent = sentFileDelete(url, init);
@@ -143,12 +140,11 @@ const FILE_ERROR =
 
 test('a desktop delete the trash refuses on a file error shows the server reason, deletes nothing and offers no permanent delete', async () => {
   const server = await openDesktopBrain(() => {
-    const envelope = publicApiErrorEnvelope(
-      'SERVICE_UNAVAILABLE',
-      FILE_ERROR,
-      { defined: true },
-      { reason: 'storage_error', type: 'urn:openknowledge:error:trash-failed', committed: false },
-    );
+    const envelope = publicApiErrorEnvelope('SERVICE_UNAVAILABLE', FILE_ERROR, undefined, {
+      reason: 'storage_error',
+      type: 'urn:openknowledge:error:trash-failed',
+      committed: false,
+    });
     return new Response(envelope.body, envelope);
   });
 

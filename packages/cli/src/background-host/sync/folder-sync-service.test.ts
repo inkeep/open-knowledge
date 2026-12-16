@@ -1253,13 +1253,11 @@ const GAMMA: CloudWorkspace = {
   canCreateBrains: true,
 };
 const WORKSPACE_GONE = {
-  defined: true,
   code: 'NOT_FOUND',
   message: 'Not found',
   data: { resource: 'workspace' },
 };
 const BRAIN_GONE = {
-  defined: true,
   code: 'NOT_FOUND',
   message: 'Not found',
   data: { resource: 'brain' },

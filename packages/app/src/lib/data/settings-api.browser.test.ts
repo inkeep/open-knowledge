@@ -323,7 +323,7 @@ describe('the settings API fake', () => {
 
       const refused = await failureOf(accountApi().workspaces.brains.get({ workspaceId, brainId }));
 
-      expect(refused).toMatchObject({ defined: true, code: 'NOT_FOUND' });
+      expect(refused).toMatchObject({ code: 'NOT_FOUND' });
     },
   );
 

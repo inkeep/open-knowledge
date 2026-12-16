@@ -1060,7 +1060,7 @@ describe('cloud sync failure recovery against the real server', () => {
             input.includes(`/documents/content?${new URLSearchParams({ path: doc })}`)
           ) {
             reads += 1;
-            return Response.json({ defined: false, code: 'NOT_FOUND', message }, { status: 404 });
+            return Response.json({ code: 'NOT_FOUND', message }, { status: 404 });
           }
           const res = await globalThis.fetch(input, init);
           if (!isBrainListing(input)) return res;

@@ -15,8 +15,7 @@ function refusedWith(
     createAuthenticatedTransport(
       URL_OF_BRAIN,
       async () => ({ authorization: 'Bearer test' }),
-      async () =>
-        Response.json({ defined: true, code, message: 'refused', data }, { status, headers }),
+      async () => Response.json({ code, message: 'refused', data }, { status, headers }),
     ),
   );
 }
@@ -88,10 +87,7 @@ describe('a folder sync request the cloud answers with a 404', () => {
         URL_OF_BRAIN,
         async () => ({ authorization: 'Bearer test' }),
         async () =>
-          Response.json(
-            { defined: true, code: 'NOT_FOUND', message: 'not found', data },
-            { status: 404 },
-          ),
+          Response.json({ code: 'NOT_FOUND', message: 'not found', data }, { status: 404 }),
       ),
     );
     try {

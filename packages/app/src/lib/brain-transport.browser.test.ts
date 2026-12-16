@@ -23,10 +23,7 @@ test('bootstrap, public APIs, settings, uploads, assets and the socket use the s
       path: new URL(String(url), location.origin).pathname,
       principal: new Headers(init?.headers).get('openknowledge-expected-principal-id'),
     });
-    return Response.json(
-      { defined: false, code: 'FORBIDDEN', message: 'Test refusal' },
-      { status: 403 },
-    );
+    return Response.json({ code: 'FORBIDDEN', message: 'Test refusal' }, { status: 403 });
   });
   installClientFetchWrapper();
   switchBrainScope({ brainPath: '/team/readable-name' });

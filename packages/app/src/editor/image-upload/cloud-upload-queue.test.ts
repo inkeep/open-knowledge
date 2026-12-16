@@ -333,9 +333,7 @@ function phaseTrail(queue: CloudUploadQueue): string[] {
 
 describe('an upload the cloud refuses because the workspace is out of storage', () => {
   function outOfStorage(message: string) {
-    const { status, headers, body } = publicApiErrorEnvelope('STORAGE_LIMIT_REACHED', message, {
-      defined: true,
-    });
+    const { status, headers, body } = publicApiErrorEnvelope('STORAGE_LIMIT_REACHED', message);
     return new Response(body, { status, headers });
   }
 
@@ -401,7 +399,6 @@ describe('createCloudUploadQueue', () => {
       create: () =>
         Response.json(
           {
-            defined: true,
             code: 'CONFLICT',
             message: 'Update OpenKnowledge to restore Cloud actions.',
             data: { reason: 'client-outdated', minAppVersion: '1.2.0', appVersion: '1.1.0' },
@@ -1401,7 +1398,6 @@ describe('createCloudUploadQueue', () => {
               await answer.promise;
               const response = Response.json(
                 {
-                  defined: true,
                   code,
                   message: 'Import stopped.',
                   data,
@@ -1556,7 +1552,6 @@ describe('createCloudUploadQueue', () => {
         create: () =>
           Response.json(
             {
-              defined: true,
               code: 'NOT_FOUND',
               message: 'Project not found',
               data: { resource: 'brain' },

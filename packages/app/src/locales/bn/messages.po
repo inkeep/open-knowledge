@@ -14391,12 +14391,6 @@ msgstr "ব্রাঞ্চগুলো পরিবর্তিত হয়�
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "ব্রাউজার ভিডিওটি প্রস্তুত করতে চালাতে দেয়নি। লো পাওয়ার মোড চালু থাকলে বন্ধ করে আবার চেষ্টা করুন।"
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "বিল্ড শেষ হয়েছে, কিন্তু পৃষ্ঠাটি সময়মতো লাইভ হয়নি। আবার চেষ্টা করুন।"
-
-msgid "The build was interrupted. Try again."
-msgstr "বিল্ড বাধাগ্রস্ত হয়েছে। আবার চেষ্টা করুন।"
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "পরিবর্তনটি এই ডিভাইসে সংরক্ষণ করা যায়নি। কিছুই বদলায়নি; আবার চেষ্টা করুন।"
 
@@ -14760,9 +14754,6 @@ msgstr "OpenKnowledge সার্ভার সাড়া দিতে অন�
 
 msgid "The original text is no longer available."
 msgstr "মূল লেখাটি আর পাওয়া যাচ্ছে না।"
-
-msgid "The page changed while it was being built. Try again."
-msgstr "পৃষ্ঠাটি তৈরি হওয়ার সময় বদলে গেছে। আবার চেষ্টা করুন।"
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "পৃষ্ঠাটি সেই সংস্করণের সাথে মেলে না। এখনও দরকার হলে আবার ফিরিয়ে আনুন।"
@@ -15856,9 +15847,6 @@ msgstr "এই পেজটির একটি ওয়ার্কস্পে
 
 msgid "This page cannot be published as written."
 msgstr "এই পৃষ্ঠাটি যেভাবে লেখা আছে সেভাবে প্রকাশ করা যাবে না।"
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "এই পৃষ্ঠাটি যেভাবে লেখা আছে সেভাবে রেন্ডার করা যায়নি। পৃষ্ঠাটি সম্পাদনা করুন, তারপর আবার প্রকাশ করুন।"
 
 msgid "This page doesn't link to anything yet."
 msgstr "এই পাতাটি এখনও কোনো কিছুর সঙ্গে লিংক করে না।"

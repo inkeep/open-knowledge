@@ -306,12 +306,9 @@ test.each([
       'https://cloud.test/projects/11111111-1111-4111-8111-111111111111',
       {
         fetch: async () =>
-          Response.json(
-            status === 403
-              ? { defined: true, code: 'FORBIDDEN', message: 'refused', data: {} }
-              : {},
-            { status },
-          ),
+          Response.json(status === 403 ? { code: 'FORBIDDEN', message: 'refused', data: {} } : {}, {
+            status,
+          }),
       },
     );
     const session = {

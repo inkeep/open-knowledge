@@ -196,7 +196,7 @@ describe('document versions on the public API', () => {
     expect(history.requests.map(({ offset }) => offset)).toEqual([0, 2, 4]);
     await expect(
       api.brains.documents.versions.list({ brainId: 'local', documentId: ALPHA_ID, cursor: '!' }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST', defined: true });
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   test.each([1, 2])(
@@ -388,7 +388,6 @@ describe('document versions on the public API', () => {
     );
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Version not found',
       data: { resource: 'version', type: 'urn:openknowledge:error:version-not-found' },
@@ -490,7 +489,6 @@ describe('document versions on the public API', () => {
         expect(response.status, `${host} ${path}`).toBe(503);
         expect(response.headers.get('retry-after'), `${host} ${path}`).toBe(retryAfter);
         expect(await response.json(), `${host} ${path}`).toMatchObject({
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
         });
       }
@@ -613,7 +611,6 @@ describe('document headings on the public API', () => {
     );
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document not found',
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

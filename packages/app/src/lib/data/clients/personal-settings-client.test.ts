@@ -344,10 +344,7 @@ test.each(['web', 'desktop'] as const)(
     const pages = (request: Request) =>
       new URL(request.url).searchParams.get('cursor') === null
         ? { items: [first], unusable: [], nextCursor: 'second-page' }
-        : Response.json(
-            { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
-            { status: 503 },
-          );
+        : Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' }, { status: 503 });
     if (host === 'web') endpoint.answerCloud('me.settings.themes.list', pages);
     else endpoint.answerLocal('me.settings.themes.list', pages);
 
@@ -366,10 +363,7 @@ test.each(['web', 'desktop'] as const)(
   async (host) => {
     const { client, endpoint } = clientOn(host);
     const refused = () =>
-      Response.json(
-        { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
-        { status: 503 },
-      );
+      Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' }, { status: 503 });
     if (host === 'web') endpoint.answerCloud('me.settings.themes.list', refused);
     else endpoint.answerLocal('me.settings.themes.list', refused);
 
@@ -460,7 +454,6 @@ test.each(['web', 'desktop'] as const)(
         endpoint.answerCloud(operation, () =>
           Response.json(
             {
-              defined: false,
               code: 'CONFLICT',
               message: 'Different account',
               data: { reason: 'principal_mismatch' },

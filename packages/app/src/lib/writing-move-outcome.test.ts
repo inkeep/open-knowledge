@@ -21,10 +21,7 @@ async function importAnswered(status: number): Promise<unknown> {
     validation: 'except-outputs',
     origin: 'https://project.example',
     fetch: async () =>
-      Response.json(
-        { defined: false, code: CODE_BY_STATUS.get(status), message: 'Refused.' },
-        { status },
-      ),
+      Response.json({ code: CODE_BY_STATUS.get(status), message: 'Refused.' }, { status }),
   });
   return client.brains.files.import({ brainId: 'b1', path: 'untitled.md', base64: 'YQ==' }).then(
     () => expect.unreachable('the import resolved'),
@@ -41,8 +38,7 @@ async function importRefused(
     connection: { connectionType: 'cli' },
     validation: 'except-outputs',
     origin: 'https://project.example',
-    fetch: async () =>
-      Response.json({ defined: true, code, message: 'Refused.', data }, { status }),
+    fetch: async () => Response.json({ code, message: 'Refused.', data }, { status }),
   });
   return client.brains.files.import({ brainId: 'b1', path: 'untitled.md', base64: 'YQ==' }).then(
     () => expect.unreachable('the import resolved'),

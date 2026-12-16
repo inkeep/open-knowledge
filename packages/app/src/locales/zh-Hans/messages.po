@@ -14391,12 +14391,6 @@ msgstr "分支已发生变化。请重试以选择分支。"
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "浏览器未允许播放视频以进行准备。如果开启了低电量模式，请关闭后重试。"
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "构建已完成，但页面未能及时上线。请重试。"
-
-msgid "The build was interrupted. Try again."
-msgstr "构建被中断。请重试。"
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "无法在此设备上保存此更改。没有任何内容被更改；请重试。"
 
@@ -14760,9 +14754,6 @@ msgstr "OpenKnowledge 服务器响应超时。请让代理重试。"
 
 msgid "The original text is no longer available."
 msgstr "原始文本已不可用。"
-
-msgid "The page changed while it was being built. Try again."
-msgstr "页面在构建时发生了更改。请重试。"
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "页面与该版本不一致。如仍需要，请再次恢复。"
@@ -15856,9 +15847,6 @@ msgstr "此页面还有一项此版本的 OpenKnowledge 无法识别的工作区
 
 msgid "This page cannot be published as written."
 msgstr "此页面按当前内容无法发布。"
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "无法按当前内容渲染此页面。请编辑页面，然后重新发布。"
 
 msgid "This page doesn't link to anything yet."
 msgstr "这个页面还没有链接到任何地方。"

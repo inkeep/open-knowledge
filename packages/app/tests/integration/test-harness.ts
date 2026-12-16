@@ -1640,7 +1640,6 @@ export interface DocumentVersionPage {
 }
 
 export interface PublicApiErrorBody {
-  defined: boolean;
   code: string;
   message: string;
   data?: unknown;

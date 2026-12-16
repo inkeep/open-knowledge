@@ -260,10 +260,7 @@ function cloudApi(routes: Record<string, unknown>, seen: string[] = []): typeof 
       : '';
     const answer = routes[`${route}${url.search}`];
     if (answer === undefined)
-      return Response.json(
-        { defined: false, code: 'NOT_FOUND', message: 'Skill not found.' },
-        { status: 404 },
-      );
+      return Response.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, { status: 404 });
     if (answer instanceof Uint8Array) return new Response(answer.slice());
     const refusal = RefusalAnswerSchema.safeParse(answer);
     return refusal.success
@@ -548,10 +545,7 @@ test('a Cloud project skill read the API refuses for a reason that may pass fail
       signedIn,
       (async (input: string | URL | Request, init?: RequestInit) =>
         String(input).includes('/skills/limited')
-          ? Response.json(
-              { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Slow down.' },
-              { status: 429 },
-            )
+          ? Response.json({ code: 'TOO_MANY_REQUESTS', message: 'Slow down.' }, { status: 429 })
           : api(input, init)) as typeof fetch,
     ),
   ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
@@ -906,7 +900,7 @@ test('a Cloud skill read that fails stops its other requests before the project 
         if (path.includes('/skills/limited')) {
           await started;
           return Response.json(
-            { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Slow down.' },
+            { code: 'TOO_MANY_REQUESTS', message: 'Slow down.' },
             { status: 429 },
           );
         }

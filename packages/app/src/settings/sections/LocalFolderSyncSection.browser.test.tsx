@@ -51,7 +51,6 @@ function refused({
   return {
     status: 409,
     body: {
-      defined: true,
       code: SWITCH_REFUSAL_CODES[reason],
       message: 'Folder sync did not switch to the checked-out branch; nothing changed.',
       data,

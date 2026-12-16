@@ -113,10 +113,12 @@ const SENT_IDS = [
   { label: 'an invalid request id', headers: { 'x-request-id': INVALID_ID } },
 ] as const;
 
-function responseInstance(response: RawResponse): string {
-  const { data } = JSON.parse(response.body) as { data: { instance: string } };
-  expect(data.instance).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
-  return data.instance;
+function expectMaskedBody(response: RawResponse): void {
+  expect(JSON.parse(response.body)).toEqual({
+    code: 'INTERNAL_SERVER_ERROR',
+    message: 'Internal Server Error',
+    data: { type: 'urn:openknowledge:error:internal' },
+  });
 }
 
 function responseId(response: RawResponse): string {
@@ -150,13 +152,13 @@ describe('a failing /v1 route on the Node listener logs the id its response carr
       headers,
     });
     expect(response.status).toBe(500);
+    expectMaskedBody(response);
     expect(handlerRecords).toStrictEqual([
       {
         procedure: 'brains.documents.content.lookup',
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
         requestId: responseId(response),
-        instance: responseInstance(response),
         cause: { name: 'Error', stack: expect.any(String) },
       },
     ]);
@@ -166,13 +168,13 @@ describe('a failing /v1 route on the Node listener logs the id its response carr
   test.each(SENT_IDS)('a route the host app serves sent $label', async ({ headers }) => {
     const response = await rawRequest(port(), '/v1/me/settings', { headers });
     expect(response.status).toBe(500);
+    expectMaskedBody(response);
     expect(handlerRecords).toStrictEqual([
       {
         procedure: 'me.settings.get',
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
         requestId: responseId(response),
-        instance: responseInstance(response),
         cause: { name: 'Error', stack: expect.any(String) },
       },
     ]);
@@ -194,6 +196,7 @@ describe('a throwing brain dispatch logs the bounded record with the response id
     if (rig === undefined) throw new Error('listener did not start');
     const response = await rawRequest(rig.port, '/v1/brains/p/files', { headers });
     expect(response.status).toBe(500);
+    expectMaskedBody(response);
     expect(hostRecords).toStrictEqual([
       {
         fields: {
@@ -201,7 +204,6 @@ describe('a throwing brain dispatch logs the bounded record with the response id
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
           requestId: responseId(response),
-          instance: responseInstance(response),
           cause: { name: 'Error', stack: expect.any(String) },
         },
         message: 'project public API request failed',

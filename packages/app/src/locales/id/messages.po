@@ -14391,12 +14391,6 @@ msgstr "Cabang telah berubah. Coba lagi untuk memilih cabang."
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "Browser tidak memutar video untuk menyiapkannya. Jika Mode Daya Rendah aktif, matikan lalu coba lagi."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "Build selesai, tetapi halaman tidak tayang tepat waktu. Coba lagi."
-
-msgid "The build was interrupted. Try again."
-msgstr "Build terputus. Coba lagi."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "Perubahan tidak dapat disimpan di perangkat ini. Tidak ada yang berubah; coba lagi."
 
@@ -14760,9 +14754,6 @@ msgstr "Server OpenKnowledge terlalu lama merespons. Minta agen mencoba lagi."
 
 msgid "The original text is no longer available."
 msgstr "Teks asli sudah tidak tersedia."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "Halaman berubah saat sedang dibangun. Coba lagi."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "Halaman tidak cocok dengan versi tersebut. Pulihkan lagi jika Anda masih memerlukannya."
@@ -15856,9 +15847,6 @@ msgstr "Halaman ini juga memiliki pengaturan akses ruang kerja yang tidak dikena
 
 msgid "This page cannot be published as written."
 msgstr "Halaman ini tidak dapat diterbitkan sebagaimana tertulis."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "Halaman ini tidak dapat dirender sebagaimana ditulis. Edit halaman, lalu terbitkan lagi."
 
 msgid "This page doesn't link to anything yet."
 msgstr "Halaman ini belum menaut ke apa pun."

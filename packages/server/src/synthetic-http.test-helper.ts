@@ -31,6 +31,7 @@ export interface CapturedRes {
 export function makeCaptureRes(): { res: ServerResponse; captured: CapturedRes } {
   const captured: CapturedRes = { status: 0, headers: {}, body: '' };
   const res = {
+    req: { headers: {} },
     headersSent: false,
     writableEnded: false,
     destroyed: false,

@@ -411,18 +411,13 @@ describe('loadDocContent: failures keep the preview without an excerpt', () => {
     [
       'a missing document',
       () =>
-        Promise.resolve(
-          jsonResponse({ defined: true, code: 'NOT_FOUND', message: 'Document not found' }, 404),
-        ),
+        Promise.resolve(jsonResponse({ code: 'NOT_FOUND', message: 'Document not found' }, 404)),
       'not-found',
       404,
     ],
     [
       'an auth failure',
-      () =>
-        Promise.resolve(
-          jsonResponse({ defined: true, code: 'UNAUTHORIZED', message: 'Sign in' }, 401),
-        ),
+      () => Promise.resolve(jsonResponse({ code: 'UNAUTHORIZED', message: 'Sign in' }, 401)),
       'unauthorized',
       401,
     ],

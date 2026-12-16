@@ -83,7 +83,6 @@ describe('forward-compatible output schemas', () => {
         fetch: async () =>
           Response.json(
             {
-              defined: true,
               code: 'CONFLICT',
               message: 'Busy',
               data: { reason: 'migrating' },
@@ -125,7 +124,6 @@ describe('forward-compatible output schemas', () => {
           fetch: async () =>
             Response.json(
               {
-                defined: true,
                 code: 'CONFLICT',
                 message: 'Update OpenKnowledge',
                 data,
@@ -308,10 +306,7 @@ describe('forward-compatible output schemas', () => {
           validation,
           origin: 'https://api.example',
           fetch: async () =>
-            Response.json(
-              { defined: true, code: 'CONFLICT', message: 'Refused.', data },
-              { status: 409 },
-            ),
+            Response.json({ code: 'CONFLICT', message: 'Refused.', data }, { status: 409 }),
         },
       );
       const error = await client.leave().then(

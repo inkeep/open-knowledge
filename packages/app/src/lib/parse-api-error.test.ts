@@ -33,7 +33,6 @@ describe('parseApiError', () => {
         type: 'urn:openknowledge:error:invalid-request',
         title: 'Output path must be within home directory.',
         status: 400,
-        instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
       }),
     ).toBe('Output path must be within home directory.');
   });

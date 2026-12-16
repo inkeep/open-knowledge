@@ -177,7 +177,7 @@ async function answer(response: Promise<Response>) {
     headers: Object.fromEntries(
       Object.entries(headers).filter(([name]) => !PER_REQUEST_HEADERS.has(name)),
     ),
-    body: (await answered.text()).replace(/"urn:uuid:[0-9a-f-]+"/, '"urn:uuid:"'),
+    body: await answered.text(),
   };
 }
 

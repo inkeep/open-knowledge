@@ -215,7 +215,6 @@ test.each([
         requests.push(String(input));
         return Response.json(
           {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'File not found',
             data: { resource: 'brain' },
@@ -284,7 +283,6 @@ test.each([
       fetch: async () =>
         Response.json(
           {
-            defined: true,
             code,
             message: 'File unavailable',
             ...(status === 404 ? { data: { resource: 'brain' } } : {}),

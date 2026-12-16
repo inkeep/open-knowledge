@@ -63,12 +63,7 @@ test('a local server that runs no agents means a host without in-app agents, not
 });
 
 test('a server without the catalog procedure fails the read rather than reading as no agents', async () => {
-  answer(() =>
-    Response.json(
-      { defined: false, code: 'NOT_FOUND', message: 'Route not found' },
-      { status: 404 },
-    ),
-  );
+  answer(() => Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 }));
 
   await expect(loadResource(agentCatalog, {})).rejects.toMatchObject({
     status: 404,

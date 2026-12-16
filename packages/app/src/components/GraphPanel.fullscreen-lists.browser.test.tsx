@@ -175,7 +175,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     await screen.findByRole('button', { name: /Team guide/ });
     graphResponse = Promise.resolve(
       Response.json(
-        { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
+        { code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
         { status: 500 },
       ),
     );
@@ -340,7 +340,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     try {
       graphResponse = Promise.resolve(
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
           { status: 500 },
         ),
       );
@@ -354,7 +354,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
       expect(screen.getByRole('alert')).toBe(firstAlert);
       pending.resolve(
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
           { status: 500 },
         ),
       );
@@ -399,7 +399,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
       expect(screen.getByRole('alert')).toBe(firstAlert);
       background.resolve(
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
           { status: 500 },
         ),
       );
@@ -440,7 +440,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
       pending.resolve(Response.json(EMPTY_GRAPH));
       replacement.resolve(
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Graph unavailable' },
           { status: 500 },
         ),
       );

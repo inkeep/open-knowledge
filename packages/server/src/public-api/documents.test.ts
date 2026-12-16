@@ -374,7 +374,7 @@ describe('brain documents public API', () => {
 
     await expect(
       api.brains.documents.content.lookup({ brainId: 'local', path: '__system__' }),
-    ).rejects.toMatchObject({ code: 'RESERVED_DOC_NAME', defined: true });
+    ).rejects.toMatchObject({ code: 'RESERVED_DOC_NAME' });
   });
 
   test.each([
@@ -423,7 +423,6 @@ describe('brain documents public API', () => {
     expect(project.status).toBe(404);
     expect(project.headers.get('cache-control')).toBe('no-store');
     expect(await project.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Project not found',
       data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -442,7 +441,6 @@ describe('brain documents public API', () => {
         }),
       );
       expect(await elsewhere.json(), route).toEqual({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -456,7 +454,6 @@ describe('brain documents public API', () => {
       );
       expect(document.status, route).toBe(404);
       expect(await document.json(), route).toEqual({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
@@ -469,7 +466,6 @@ describe('brain documents public API', () => {
     );
     expect(route.status).toBe(404);
     expect(await route.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -526,11 +522,9 @@ describe('brain documents public API', () => {
     expect(response.status).toBe(500);
     const answered = JSON.parse(body);
     expect(answered).toEqual({
-      defined: true,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
       data: {
-        instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
         type: 'urn:openknowledge:error:internal',
       },
     });
@@ -543,7 +537,7 @@ describe('brain documents public API', () => {
           procedure: 'brains.documents.content.lookup',
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
-          instance: answered.data.instance,
+          requestId: response.headers.get('x-request-id'),
           cause: { name: 'Error', stack: expect.any(String) },
         },
       },
@@ -560,7 +554,7 @@ describe('brain documents public API', () => {
       }),
     );
     expect(response.status).toBe(500);
-    const { data } = await response.json();
+    expect(response.headers.get('x-request-id')).toBe('req_01.abc-DEF');
     expect(logged).toStrictEqual([
       {
         level: 'error',
@@ -569,7 +563,6 @@ describe('brain documents public API', () => {
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
           requestId: 'req_01.abc-DEF',
-          instance: data.instance,
           cause: { name: 'Error', stack: expect.any(String) },
         },
       },
@@ -580,7 +573,7 @@ describe('brain documents public API', () => {
     ['contains spaces', 'req id with spaces'],
     ['is too long', 'a'.repeat(129)],
     ['carries a sentinel', `x-${SENTINEL}`],
-  ])('omits a request id that %s', async (_label, requestId) => {
+  ])('logs the request ID it answered in place of one that %s', async (_label, requestId) => {
     const { handler } = fixture(async () => {
       throw new Error(SENTINEL);
     });
@@ -590,7 +583,8 @@ describe('brain documents public API', () => {
       }),
     );
     expect(response.status).toBe(500);
-    const { data } = await response.json();
+    const answered = response.headers.get('x-request-id');
+    expect(answered).toMatch(/^[0-9a-f-]{36}$/);
     expect(logged).toStrictEqual([
       {
         level: 'error',
@@ -598,7 +592,7 @@ describe('brain documents public API', () => {
           procedure: 'brains.documents.content.lookup',
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
-          instance: data.instance,
+          requestId: answered,
           cause: { name: 'Error', stack: expect.any(String) },
         },
       },
@@ -1593,7 +1587,7 @@ describe('document edits through the public API', () => {
     );
     expect(response.status).toBe(409);
     const wire = await response.json();
-    expect(wire).toMatchObject({ defined: true, code: 'DOC_IN_CONFLICT' });
+    expect(wire).toMatchObject({ code: 'DOC_IN_CONFLICT' });
     expect(wire.data).toEqual({ file: 'alpha.md' });
     expect(wire.message).toMatch(/The file on disk is not valid UTF-8 text/);
   });
@@ -1603,7 +1597,7 @@ describe('document edits through the public API', () => {
     expect(response.status).toBe(409);
     expect(response.headers.get('retry-after')).toBe('3');
     const wire = await response.json();
-    expect(wire).toMatchObject({ defined: true, code: 'CONCURRENT_OVERWRITE_REFUSED' });
+    expect(wire).toMatchObject({ code: 'CONCURRENT_OVERWRITE_REFUSED' });
     expect(wire.data).toEqual({ file: 'alpha.md' });
     expect(wire.message).toContain(
       'Another writer changed this document recently. Wait a few seconds and retry. An append or prepend is not refused.',
@@ -1657,7 +1651,7 @@ describe('document edits through the public API', () => {
       );
       expect(response.status).toBe(403);
       const wire = await response.json();
-      expect(wire).toMatchObject({ defined: true, code: expected.code });
+      expect(wire).toMatchObject({ code: expected.code });
       expect(wire.data).toEqual(expected.data);
       try {
         await rig.api.brains.documents.content.write({
@@ -3202,7 +3196,6 @@ describe('document edits through the public API', () => {
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      defined: true,
       code: 'AGENT_HEADER_INVALID',
       message: `${SESSION_NAME_HEADER} is invalid. Send a ${SESSION_ID_HEADER} of 1 to 64 ASCII letters, digits, _ or -, a nonempty ${SESSION_NAME_HEADER}, or both; or leave both out to credit the change to the signed-in person.`,
       data: { field: SESSION_NAME_HEADER },
@@ -3373,7 +3366,6 @@ describe('document edits through the public API', () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      defined: true,
       code: 'AGENT_HEADER_INVALID',
       data: { field: SESSION_ID_HEADER },
     });
@@ -3881,7 +3873,6 @@ describe('document edits through the public API', () => {
     const refusal = await patchWith(handler, {}, { replace: 'éé', idempotencyKey: KEY });
     expect(refusal.status).toBe(413);
     expect(await refusal.json()).toMatchObject({
-      defined: true,
       code: 'PAYLOAD_TOO_LARGE',
       data: {
         type: 'urn:openknowledge:error:payload-too-large',
@@ -3893,7 +3884,7 @@ describe('document edits through the public API', () => {
     expect((await patchWith(handler, {}, { replace: 'b', idempotencyKey: KEY })).status).toBe(200);
   });
 
-  test('a bad request an edit answers arrives defined with its data', async () => {
+  test('a bad request an edit answers arrives with its data', async () => {
     const badRequest = async (
       body: Record<string, unknown>,
       stub: () => Promise<BrainEdit> = async () => EDITED,
@@ -3918,14 +3909,14 @@ describe('document edits through the public API', () => {
     };
     const invalid = await badRequest({ idempotencyKey: 'nope' });
     expect(invalid.status).toBe(400);
-    expect(invalid.body.defined).toBe(true);
+    expect(invalid.body).not.toHaveProperty('defined');
     expect(invalid.body.data).toMatchObject({ issues: expect.any(Array) });
     const tooLarge = await badRequest({}, async () => {
       throw operationProblem(413, 'payload-too-large', 'The document is too large.');
     });
     expect(tooLarge.status).toBe(413);
     expect(tooLarge.body.code).toBe('PAYLOAD_TOO_LARGE');
-    expect(tooLarge.body.defined).toBe(true);
+    expect(tooLarge.body).not.toHaveProperty('defined');
     expect(tooLarge.body.data).toEqual({
       committed: false,
       type: 'urn:openknowledge:error:payload-too-large',
@@ -3934,7 +3925,7 @@ describe('document edits through the public API', () => {
       throw operationProblem(400, 'store-refused', 'The store refused the change.');
     });
     expect(storeRefused.status).toBe(409);
-    expect(storeRefused.body.defined).toBe(true);
+    expect(storeRefused.body).not.toHaveProperty('defined');
     expect(storeRefused.body.code).toBe('STORE_REFUSED');
     expect(storeRefused.body.data).toBeUndefined();
   });
@@ -4010,7 +4001,6 @@ describe('document edits through the public API', () => {
       expect(repeat.response.status).toBe(503);
       expect(repeat.response.headers.get('retry-after')).toBeNull();
       expect(await repeat.response.json()).toEqual({
-        defined: true,
         code: 'STORAGE_ERROR',
         message:
           'The change was applied, but the server no longer remembers its answer because the remembered answers filled the budget. Do not send this change again, even if the document no longer shows it.',
@@ -4444,7 +4434,6 @@ describe('document-scoped request authority', () => {
     const brainNotFound = {
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -4453,7 +4442,6 @@ describe('document-scoped request authority', () => {
     const documentNotFound = {
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
@@ -4874,7 +4862,7 @@ describe('orphan hints on a document write', () => {
       undefined,
       createDocumentEditIdempotency({ ledger }),
     );
-    const unknown = { code: 'WRITE_OUTCOME_UNKNOWN', defined: true };
+    const unknown = { code: 'WRITE_OUTCOME_UNKNOWN' };
     await expect(api.brains.documents.content.write(keyedAppend)).rejects.toMatchObject(unknown);
     await expect(api.brains.documents.content.write(keyedAppend)).rejects.toMatchObject(unknown);
   });

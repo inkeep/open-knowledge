@@ -35,10 +35,7 @@ test('a changed list of shares restarts at page one and discards grants from the
       const cursor = new URL(new Request(...args).url).searchParams.get('cursor');
       cursors.push(cursor);
       if (cursor !== null)
-        return Response.json(
-          { defined: true, code: 'CONFLICT', message: 'Shares changed.' },
-          { status: 409 },
-        );
+        return Response.json({ code: 'CONFLICT', message: 'Shares changed.' }, { status: 409 });
       return cursors.length === 1
         ? Response.json({ items: [row], nextCursor: 'next' })
         : Response.json({ items: [current], nextCursor: null });

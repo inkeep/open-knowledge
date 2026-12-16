@@ -251,6 +251,12 @@
       "types": "./dist/public-api-answer.d.mts",
       "default": "./dist/public-api-answer.mjs"
     },
+    "./public-api/request-id": {
+      "@inkeep/source": "./src/public-api/request-id.ts",
+      "development": "./src/public-api/request-id.ts",
+      "types": "./dist/public-api-request-id.d.mts",
+      "default": "./dist/public-api-request-id.mjs"
+    },
     "./public-api/search-refused": {
       "@inkeep/source": "./src/public-api/search-refused.ts",
       "development": "./src/public-api/search-refused.ts",

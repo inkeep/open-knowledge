@@ -203,7 +203,6 @@ describe('the upload-request dialog', () => {
       imports.push(await new Request(input, init).json());
       return Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Storage error.',
           data: { reason: 'storage_error', committed },

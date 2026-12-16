@@ -80,7 +80,7 @@ async function asPublished(procedure: ContractProcedure, body: unknown): Promise
 
 function unavailable(): Response {
   return Response.json(
-    { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Try again later.' },
+    { code: 'SERVICE_UNAVAILABLE', message: 'Try again later.' },
     { status: 503 },
   );
 }
@@ -90,7 +90,6 @@ function badRequest(
 ): Response {
   return Response.json(
     {
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Input validation failed',
       data: {

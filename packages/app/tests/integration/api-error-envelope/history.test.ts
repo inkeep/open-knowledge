@@ -47,7 +47,6 @@ describe('listDocumentVersions envelope', () => {
       const res = await fetchDocumentVersionsById(server.port, documentId, { limit: 10 });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

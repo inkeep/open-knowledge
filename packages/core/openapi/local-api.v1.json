@@ -118,10 +118,6 @@
         "title": "UndefinedError",
         "type": "object",
         "properties": {
-          "defined": {
-            "type": "boolean",
-            "description": "`true` for a code a later release added to this operation. `false` for an error the operation does not list."
-          },
           "code": {
             "type": "string",
             "description": "Error code. See **Errors and limits** in this reference and **Local server** in `/v1/openapi.json`."
@@ -134,7 +130,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "An unlisted error, such as a code a later release added. Handle it by its HTTP status, `code` and `data`, and retry only after `Retry-After`. See **Errors and limits** in this reference and **Local server** in `/v1/openapi.json`.",
         "additionalProperties": false
       },
@@ -193,10 +189,6 @@
         "title": "BadRequestInvalidRequestDetails",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BAD_REQUEST",
             "description": "`BAD_REQUEST` corresponds to HTTP `400`."
@@ -210,7 +202,7 @@
             "description": "Error details for `BAD_REQUEST`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request is invalid. If present, `data` contains `InvalidRequestDetails`.",
         "additionalProperties": false
       },
@@ -218,10 +210,6 @@
         "title": "Unauthorized",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "UNAUTHORIZED",
             "description": "`UNAUTHORIZED` corresponds to HTTP `401`."
@@ -234,7 +222,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Credentials are missing or invalid.",
         "additionalProperties": false
       },
@@ -242,10 +230,6 @@
         "title": "Forbidden",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FORBIDDEN",
             "description": "`FORBIDDEN` corresponds to HTTP `403`."
@@ -258,7 +242,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "You don’t have permission to perform this operation.",
         "additionalProperties": false
       },
@@ -266,10 +250,6 @@
         "title": "ServiceUnavailable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "SERVICE_UNAVAILABLE",
             "description": "`SERVICE_UNAVAILABLE` corresponds to HTTP `503`."
@@ -282,7 +262,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The service is temporarily unavailable.",
         "additionalProperties": false
       },
@@ -290,10 +270,6 @@
         "title": "NotFound",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -306,7 +282,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it.",
         "additionalProperties": false
       },
@@ -742,10 +718,6 @@
         "title": "FolderSyncBlockedByGit",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BLOCKED_BY_GIT",
             "description": "`FOLDER_SYNC_BLOCKED_BY_GIT` corresponds to HTTP `409`."
@@ -773,7 +745,7 @@
             "description": "Error details for `FOLDER_SYNC_BLOCKED_BY_GIT`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Git prevents branch selection, for example during a merge or with a detached HEAD. No changes were applied. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -781,10 +753,6 @@
         "title": "FolderSyncNotCheckedOut",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_NOT_CHECKED_OUT",
             "description": "`FOLDER_SYNC_NOT_CHECKED_OUT` corresponds to HTTP `409`."
@@ -821,7 +789,7 @@
             "description": "Error details for `FOLDER_SYNC_NOT_CHECKED_OUT`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "A repository switched branches. No changes were applied. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -917,10 +885,6 @@
         "title": "NotFoundHandoffTargetNotInstalled",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -941,7 +905,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "The resource does not exist or you don’t have access to it. `data` contains `HandoffTargetNotInstalled` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -997,10 +961,6 @@
         "title": "ExcludedFromBrain",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "EXCLUDED_FROM_BRAIN",
             "description": "`EXCLUDED_FROM_BRAIN` corresponds to HTTP `400`."
@@ -1013,7 +973,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The skill is inside the brain, but the brain's ignore rules leave its `SKILL.md` out, so it can only be previewed. Remove it from `.gitignore` to edit it. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -1271,10 +1231,6 @@
         "title": "BadRequestSkillMoveInvalidRequest",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BAD_REQUEST",
             "description": "`BAD_REQUEST` corresponds to HTTP `400`."
@@ -1288,7 +1244,7 @@
             "description": "Error details for `BAD_REQUEST`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request is invalid. If present, `data` contains `SkillMoveInvalidRequest`.",
         "additionalProperties": false
       },
@@ -1296,10 +1252,6 @@
         "title": "ReservedDocName",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "RESERVED_DOC_NAME",
             "description": "`RESERVED_DOC_NAME` corresponds to HTTP `400`."
@@ -1395,7 +1347,7 @@
             "description": "Error details for `RESERVED_DOC_NAME`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The name is reserved for the brain, built-in skills or credential files and folders such as `.env` and `.ssh`. Choose another name. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -1403,10 +1355,6 @@
         "title": "StorageError",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "STORAGE_ERROR",
             "description": "`STORAGE_ERROR` corresponds to HTTP `503`."
@@ -1502,7 +1450,7 @@
             "description": "Error details for `STORAGE_ERROR`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A save or a later step failed. If `committed` is true, some or all changes took effect, so do not repeat the request. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -1556,10 +1504,6 @@
         "title": "NotFoundSkillMoveNotFound",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -1573,7 +1517,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `SkillMoveNotFound`.",
         "additionalProperties": false
       },
@@ -1581,10 +1525,6 @@
         "title": "DocAlreadyExists",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DOC_ALREADY_EXISTS",
             "description": "`DOC_ALREADY_EXISTS` corresponds to HTTP `409`."
@@ -1696,7 +1636,7 @@
             "description": "Error details for `DOC_ALREADY_EXISTS`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Something already exists at the target path. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -1704,10 +1644,6 @@
         "title": "ConcurrentOverwriteRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CONCURRENT_OVERWRITE_REFUSED",
             "description": "`CONCURRENT_OVERWRITE_REFUSED` corresponds to HTTP `409`."
@@ -1807,7 +1743,7 @@
             "description": "Error details for `CONCURRENT_OVERWRITE_REFUSED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The content changed since it was read. Read it again, then retry. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -2009,10 +1945,6 @@
         "title": "InternalServerError",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "INTERNAL_SERVER_ERROR",
             "description": "`INTERNAL_SERVER_ERROR` corresponds to HTTP `500`."
@@ -2025,8 +1957,8 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
-        "description": "The operation failed unexpectedly. Check `data` for any changes that took effect.",
+        "required": ["code", "message"],
+        "description": "The server encountered an unexpected error. Include `x-request-id` when reporting it.",
         "additionalProperties": false
       },
       "DocumentResource": {
@@ -2051,10 +1983,6 @@
         "title": "NotFoundDocumentResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -2075,7 +2003,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `DocumentResource` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -2159,10 +2087,6 @@
         "title": "ConcurrentOperation",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CONCURRENT_OPERATION",
             "description": "`CONCURRENT_OPERATION` corresponds to HTTP `409`."
@@ -2191,7 +2115,7 @@
             "description": "Error details for `CONCURRENT_OPERATION`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Another change to the same resource is still running. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2199,10 +2123,6 @@
         "title": "CloudMoveIncomplete",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CLOUD_MOVE_INCOMPLETE",
             "description": "`CLOUD_MOVE_INCOMPLETE` corresponds to HTTP `409`."
@@ -2215,7 +2135,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The move to Cloud did not finish. Reconnect the original folder and reopen OpenKnowledge to recover the move. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2223,10 +2143,6 @@
         "title": "CloudMoveStatusUnknown",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CLOUD_MOVE_STATUS_UNKNOWN",
             "description": "`CLOUD_MOVE_STATUS_UNKNOWN` corresponds to HTTP `409`."
@@ -2239,7 +2155,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "OpenKnowledge could not verify whether this brain moved to Cloud. Check the move before deleting the brain. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2247,10 +2163,6 @@
         "title": "FolderNotConfirmed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_NOT_CONFIRMED",
             "description": "`FOLDER_NOT_CONFIRMED` corresponds to HTTP `409`."
@@ -2263,7 +2175,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "OpenKnowledge could not verify the brain’s folder. Check the folder before deleting the brain. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2271,10 +2183,6 @@
         "title": "BrainNotStopped",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_NOT_STOPPED",
             "description": "`BRAIN_NOT_STOPPED` corresponds to HTTP `409`."
@@ -2287,7 +2195,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain’s server did not stop. Retry when the operation keeping it open ends. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2295,10 +2203,6 @@
         "title": "TrashRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "TRASH_REFUSED",
             "description": "`TRASH_REFUSED` corresponds to HTTP `409`."
@@ -2311,7 +2215,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2319,10 +2223,6 @@
         "title": "TrashUnavailable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "TRASH_UNAVAILABLE",
             "description": "`TRASH_UNAVAILABLE` corresponds to HTTP `409`."
@@ -2335,7 +2235,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "This computer has no usable Trash. Delete without moving the folder, then remove it yourself. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2343,10 +2243,6 @@
         "title": "BrainNotDeleted",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_NOT_DELETED",
             "description": "`BRAIN_NOT_DELETED` corresponds to HTTP `500`."
@@ -2367,7 +2263,7 @@
             "description": "Error details for `BRAIN_NOT_DELETED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "The local store could not be removed. Retry deletion with the brain ID. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2375,10 +2271,6 @@
         "title": "WriteOutcomeUnknown",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "WRITE_OUTCOME_UNKNOWN",
             "description": "`WRITE_OUTCOME_UNKNOWN` corresponds to HTTP `504`."
@@ -2391,7 +2283,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The change did not finish in time and may or may not have taken effect. Check the current state before you repeat it. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2445,10 +2337,6 @@
         "title": "InsufficientRole",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "INSUFFICIENT_ROLE",
             "description": "`INSUFFICIENT_ROLE` corresponds to HTTP `403`."
@@ -2497,7 +2385,7 @@
             "description": "Error details for `INSUFFICIENT_ROLE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Your role does not allow this action. Ask someone who manages access to change your role. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2505,10 +2393,6 @@
         "title": "DocumentShareOnly",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DOCUMENT_SHARE_ONLY",
             "description": "`DOCUMENT_SHARE_ONLY` corresponds to HTTP `403`."
@@ -2557,7 +2441,7 @@
             "description": "Error details for `DOCUMENT_SHARE_ONLY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A document share gives view access only. A brain Owner can give a workspace member a role that allows editing, commenting and sharing. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2565,10 +2449,6 @@
         "title": "BrainActionSuperseded",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_ACTION_SUPERSEDED",
             "description": "`BRAIN_ACTION_SUPERSEDED` corresponds to HTTP `403`."
@@ -2608,7 +2488,7 @@
             "description": "Error details for `BRAIN_ACTION_SUPERSEDED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Brain access changed while the request ran. Ask a brain Owner to confirm your access before retrying. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2616,10 +2496,6 @@
         "title": "BrainActionStale",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_ACTION_STALE",
             "description": "`BRAIN_ACTION_STALE` corresponds to HTTP `503`."
@@ -2659,7 +2535,7 @@
             "description": "Error details for `BRAIN_ACTION_STALE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Current brain access could not be confirmed. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2667,10 +2543,6 @@
         "title": "MembershipPending",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "MEMBERSHIP_PENDING",
             "description": "`MEMBERSHIP_PENDING` corresponds to HTTP `503`."
@@ -2695,7 +2567,7 @@
             "description": "Error details for `MEMBERSHIP_PENDING`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A permission change the request depends on is still being applied. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2703,10 +2575,6 @@
         "title": "WorkspaceReadOnly",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "WORKSPACE_READ_ONLY",
             "description": "`WORKSPACE_READ_ONLY` corresponds to HTTP `409`."
@@ -2755,7 +2623,7 @@
             "description": "Error details for `WORKSPACE_READ_ONLY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The workspace is read-only because its plan or trial ended. A workspace Owner can subscribe in **Billing** to restore write access. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2763,10 +2631,6 @@
         "title": "BrainSettingUp",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_SETTING_UP",
             "description": "`BRAIN_SETTING_UP` corresponds to HTTP `409`."
@@ -2802,7 +2666,7 @@
             "description": "Error details for `BRAIN_SETTING_UP`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain is still being set up. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2810,10 +2674,6 @@
         "title": "BrainReopening",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_REOPENING",
             "description": "`BRAIN_REOPENING` corresponds to HTTP `409`."
@@ -2862,7 +2722,7 @@
             "description": "Error details for `BRAIN_REOPENING`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain is reopening. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -2870,10 +2730,6 @@
         "title": "BrainCreationFailed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_CREATION_FAILED",
             "description": "`BRAIN_CREATION_FAILED` corresponds to HTTP `409`."
@@ -2922,7 +2778,7 @@
             "description": "Error details for `BRAIN_CREATION_FAILED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain could not finish setting up, so it cannot be changed. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -2965,10 +2821,6 @@
         "title": "StorageLimitReached",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "STORAGE_LIMIT_REACHED",
             "description": "`STORAGE_LIMIT_REACHED` corresponds to HTTP `507`."
@@ -3077,7 +2929,7 @@
             "description": "Error details for `STORAGE_LIMIT_REACHED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The workspace reached the storage its plan allows. Delete content or ask a workspace Owner to upgrade the plan. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -3103,10 +2955,6 @@
         "title": "NotFoundFolderSyncBrainResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -3127,7 +2975,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `FolderSyncBrainResource` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -3167,10 +3015,6 @@
         "title": "FolderSyncUnavailable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_UNAVAILABLE",
             "description": "`FOLDER_SYNC_UNAVAILABLE` corresponds to HTTP `503`."
@@ -3199,7 +3043,7 @@
             "description": "Error details for `FOLDER_SYNC_UNAVAILABLE`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Folder sync could not finish the request now, and the change may already have taken effect. Check `cause`, then read the status or retry the same request after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -3207,10 +3051,6 @@
         "title": "FolderSyncBindingRevoked",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BINDING_REVOKED",
             "description": "`FOLDER_SYNC_BINDING_REVOKED` corresponds to HTTP `409`."
@@ -3223,7 +3063,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "This binding was replaced. Use the replacement or register the folder again. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -3993,10 +3833,6 @@
         "title": "FolderSyncStaleIncarnation",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_STALE_INCARNATION",
             "description": "`FOLDER_SYNC_STALE_INCARNATION` corresponds to HTTP `409`."
@@ -4017,7 +3853,7 @@
             "description": "Error details for `FOLDER_SYNC_STALE_INCARNATION`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Your binding version is out of date. Use the current `incarnationId`. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -4025,10 +3861,6 @@
         "title": "FolderSyncReplacementConflict",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_REPLACEMENT_CONFLICT",
             "description": "`FOLDER_SYNC_REPLACEMENT_CONFLICT` corresponds to HTTP `409`."
@@ -4041,7 +3873,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A different replacement exists or the new binding is in use. Check the binding. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -4067,10 +3899,6 @@
         "title": "NotFoundFolderSyncBindingResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -4091,7 +3919,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `FolderSyncBindingResource` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -4795,10 +4623,6 @@
         "title": "NotImplemented",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_IMPLEMENTED",
             "description": "`NOT_IMPLEMENTED` corresponds to HTTP `501`."
@@ -4821,7 +4645,7 @@
             "description": "Error details for `NOT_IMPLEMENTED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "This server or brain does not support the operation. Retrying does not help. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -5988,10 +5812,6 @@
         "title": "FolderSyncManifestInvalid",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_MANIFEST_INVALID",
             "description": "`FOLDER_SYNC_MANIFEST_INVALID` corresponds to HTTP `400`."
@@ -6050,7 +5870,7 @@
             "description": "Error details for `FOLDER_SYNC_MANIFEST_INVALID`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "The batch manifest breaks the folder sync rules. Correct the errors in `problems` and rebuild the manifest. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6058,10 +5878,6 @@
         "title": "FolderSyncBatchActive",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BATCH_ACTIVE",
             "description": "`FOLDER_SYNC_BATCH_ACTIVE` corresponds to HTTP `409`."
@@ -6082,7 +5898,7 @@
             "description": "Error details for `FOLDER_SYNC_BATCH_ACTIVE`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Another batch of this binding is still open. Finish or seal the batch identified by `activeBatchId` first. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6090,10 +5906,6 @@
         "title": "IdempotencyKeyReused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "IDEMPOTENCY_KEY_REUSED",
             "description": "`IDEMPOTENCY_KEY_REUSED` corresponds to HTTP `409`."
@@ -6106,7 +5918,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6114,10 +5926,6 @@
         "title": "StorageFull",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "STORAGE_FULL",
             "description": "`STORAGE_FULL` corresponds to HTTP `507`."
@@ -6217,7 +6025,7 @@
             "description": "Error details for `STORAGE_FULL`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain is out of storage. Delete content to free space before retrying. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6225,10 +6033,6 @@
         "title": "FolderSyncPageOutOfOrder",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_PAGE_OUT_OF_ORDER",
             "description": "`FOLDER_SYNC_PAGE_OUT_OF_ORDER` corresponds to HTTP `409`."
@@ -6241,7 +6045,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A page is missing or the page exceeds the declared operation count. Check the count and send pages in order. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6249,10 +6053,6 @@
         "title": "FolderSyncPageConflict",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_PAGE_CONFLICT",
             "description": "`FOLDER_SYNC_PAGE_CONFLICT` corresponds to HTTP `409`."
@@ -6265,7 +6065,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The server already stored a different set of operations at this page index. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6273,10 +6073,6 @@
         "title": "FolderSyncBatchClosed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BATCH_CLOSED",
             "description": "`FOLDER_SYNC_BATCH_CLOSED` corresponds to HTTP `409`."
@@ -6289,7 +6085,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The batch was sealed before finalization. Register the changes in a new batch. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6297,10 +6093,6 @@
         "title": "FolderSyncManifestTooLarge",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_MANIFEST_TOO_LARGE",
             "description": "`FOLDER_SYNC_MANIFEST_TOO_LARGE` corresponds to HTTP `409`."
@@ -6313,7 +6105,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The page would exceed the 16 MiB limit, so the server did not store it. See `brains_folderSync_batches_pages_add` for size calculation. Seal the batch and use smaller batches. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6339,10 +6131,6 @@
         "title": "NotFoundFolderSyncBatchResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -6363,7 +6151,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `FolderSyncBatchResource` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -6371,10 +6159,6 @@
         "title": "FolderSyncManifestMismatch",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_MANIFEST_MISMATCH",
             "description": "`FOLDER_SYNC_MANIFEST_MISMATCH` corresponds to HTTP `409`."
@@ -6387,7 +6171,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The manifest hash differs from the batch’s hash. Check the batch. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6395,10 +6179,6 @@
         "title": "FolderSyncManifestIncomplete",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_MANIFEST_INCOMPLETE",
             "description": "`FOLDER_SYNC_MANIFEST_INCOMPLETE` corresponds to HTTP `409`."
@@ -6411,7 +6191,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The manifest is incomplete. Send the missing pages, then finalize again. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -6419,10 +6199,6 @@
         "title": "FolderSyncBatchNotTerminal",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BATCH_NOT_TERMINAL",
             "description": "`FOLDER_SYNC_BATCH_NOT_TERMINAL` corresponds to HTTP `409`."
@@ -6435,7 +6211,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "An operation of the batch is still pending. Finish the batch or seal it, then retry. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -6443,10 +6219,6 @@
         "title": "FolderSyncBatchStaging",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BATCH_STAGING",
             "description": "`FOLDER_SYNC_BATCH_STAGING` corresponds to HTTP `409`."
@@ -6459,7 +6231,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The server is still receiving pages. Finalize the batch before running or acknowledging it. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6467,10 +6239,6 @@
         "title": "FolderSyncSummaryMismatch",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_SUMMARY_MISMATCH",
             "description": "`FOLDER_SYNC_SUMMARY_MISMATCH` corresponds to HTTP `409`."
@@ -6483,7 +6251,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The digest differs from the batch summary. Read the batch and send its `summaryDigest`. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6727,10 +6495,6 @@
         "title": "ContentMismatch",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CONTENT_MISMATCH",
             "description": "`CONTENT_MISMATCH` corresponds to HTTP `400`."
@@ -6743,7 +6507,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The content differs from its registered or declared digest or length, or the operation takes no content. Send only the registered content. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6751,10 +6515,6 @@
         "title": "UpgradeRequired",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "UPGRADE_REQUIRED",
             "description": "`UPGRADE_REQUIRED` corresponds to HTTP `409`."
@@ -6792,7 +6552,7 @@
             "description": "Error details for `UPGRADE_REQUIRED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Update this folder sync client before it makes this change: it sent no folder sync protocol or binding identity this server accepts. Nothing was applied. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6800,10 +6560,6 @@
         "title": "FolderSyncBindingNotCurrent",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_BINDING_NOT_CURRENT",
             "description": "`FOLDER_SYNC_BINDING_NOT_CURRENT` corresponds to HTTP `409`."
@@ -6830,7 +6586,7 @@
             "description": "Error details for `FOLDER_SYNC_BINDING_NOT_CURRENT`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "The named folder sync binding is not your current binding for this brain: it was replaced, revoked or never registered. Nothing was applied. Register the folder again or use its replacement. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6838,10 +6594,6 @@
         "title": "FolderSyncOperationRequired",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_OPERATION_REQUIRED",
             "description": "`FOLDER_SYNC_OPERATION_REQUIRED` corresponds to HTTP `409`."
@@ -6868,7 +6620,7 @@
             "description": "Error details for `FOLDER_SYNC_OPERATION_REQUIRED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "A current folder sync client makes this change only through a folder sync operation. Nothing was applied. Register it as an operation of a batch instead. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6876,10 +6628,6 @@
         "title": "FolderSyncDetailsCompacted",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_DETAILS_COMPACTED",
             "description": "`FOLDER_SYNC_DETAILS_COMPACTED` corresponds to HTTP `409`."
@@ -6892,7 +6640,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The batch was acknowledged. Its operation details are gone and it cannot run again. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6900,10 +6648,6 @@
         "title": "FolderSyncOperationMismatch",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_OPERATION_MISMATCH",
             "description": "`FOLDER_SYNC_OPERATION_MISMATCH` corresponds to HTTP `409`."
@@ -6916,7 +6660,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The operation hash differs from the registered hash. Resend the original operation. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -6924,10 +6668,6 @@
         "title": "FolderSyncDependencyPending",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_DEPENDENCY_PENDING",
             "description": "`FOLDER_SYNC_DEPENDENCY_PENDING` corresponds to HTTP `409`."
@@ -6940,7 +6680,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "An operation in `dependsOn` is not applied yet. Without `Retry-After`, one is `refused`: seal the batch and review the remaining changes for a new batch. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -6948,10 +6688,6 @@
         "title": "AssetNotReady",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "ASSET_NOT_READY",
             "description": "`ASSET_NOT_READY` corresponds to HTTP `409`."
@@ -6972,7 +6708,7 @@
             "description": "Error details for `ASSET_NOT_READY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The upload has not finished. While parts can still arrive, send the remaining parts and retry after `Retry-After`; an upload that ended must be uploaded again. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -6980,10 +6716,6 @@
         "title": "FolderSyncIdentityRequired",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FOLDER_SYNC_IDENTITY_REQUIRED",
             "description": "`FOLDER_SYNC_IDENTITY_REQUIRED` corresponds to HTTP `409`."
@@ -7005,7 +6737,7 @@
             "description": "Error details for `FOLDER_SYNC_IDENTITY_REQUIRED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Only the OpenKnowledge folder sync client with the current binding can make this change. Nothing was applied. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -7031,10 +6763,6 @@
         "title": "NotFoundFolderSyncOperationResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -7055,7 +6783,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `FolderSyncOperationResource` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -7104,10 +6832,6 @@
         "title": "SlideSourceRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "SLIDE_SOURCE_REFUSED",
             "description": "`SLIDE_SOURCE_REFUSED` corresponds to HTTP `400`."
@@ -7162,7 +6886,7 @@
             "description": "Error details for `SLIDE_SOURCE_REFUSED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "The slide preview cannot show this deck. `diagnostic` says why. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -7170,10 +6894,6 @@
         "title": "GatewayTimeout",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "GATEWAY_TIMEOUT",
             "description": "`GATEWAY_TIMEOUT` corresponds to HTTP `504`."
@@ -7186,7 +6906,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request timed out. Check whether the change took effect before retrying a write.",
         "additionalProperties": false
       },
@@ -7748,10 +7468,6 @@
         "title": "BadRequestInputValidationIssues",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BAD_REQUEST",
             "description": "`BAD_REQUEST` corresponds to HTTP `400`."
@@ -7772,7 +7488,7 @@
             "description": "Error details for `BAD_REQUEST`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request is invalid. If present, `data` contains `InputValidationIssues` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -7780,10 +7496,6 @@
         "title": "SettingsUnreadable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "SETTINGS_UNREADABLE",
             "description": "`SETTINGS_UNREADABLE` corresponds to HTTP `409`."
@@ -7796,7 +7508,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -7834,10 +7546,6 @@
         "title": "StartAtLoginIconOff",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "START_AT_LOGIN_ICON_OFF",
             "description": "`START_AT_LOGIN_ICON_OFF` corresponds to HTTP `409`."
@@ -7850,7 +7558,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The icon is off, so it cannot start on its own at login. Turn on the icon before choosing to start only the icon at login. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -7858,10 +7566,6 @@
         "title": "StartAtLoginSystemRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "START_AT_LOGIN_SYSTEM_REFUSED",
             "description": "`START_AT_LOGIN_SYSTEM_REFUSED` corresponds to HTTP `409`."
@@ -7874,7 +7578,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The operating system did not apply the login change: it refused, its helper could not run, or the helper did not answer and a later read found no change. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -8037,10 +7741,6 @@
         "title": "BadRequest",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BAD_REQUEST",
             "description": "`BAD_REQUEST` corresponds to HTTP `400`."
@@ -8053,7 +7753,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request is invalid.",
         "additionalProperties": false
       },
@@ -8309,10 +8009,6 @@
         "title": "FrontmatterMalformed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "FRONTMATTER_MALFORMED",
             "description": "`FRONTMATTER_MALFORMED` corresponds to HTTP `400`."
@@ -8408,7 +8104,7 @@
             "description": "Error details for `FRONTMATTER_MALFORMED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The frontmatter could not be read or the change to it was invalid. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -8416,10 +8112,6 @@
         "title": "UrlNotAllowed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "URL_NOT_ALLOWED",
             "description": "`URL_NOT_ALLOWED` corresponds to HTTP `400`."
@@ -8515,7 +8207,7 @@
             "description": "Error details for `URL_NOT_ALLOWED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain cannot fetch this URL. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -8523,10 +8215,6 @@
         "title": "OutsideBrain",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "OUTSIDE_BRAIN",
             "description": "`OUTSIDE_BRAIN` corresponds to HTTP `403`."
@@ -8539,7 +8227,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The path is outside this server’s scope, for example in a nested brain. No changes were applied. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -8547,10 +8235,6 @@
         "title": "LinksNotReady",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "LINKS_NOT_READY",
             "description": "`LINKS_NOT_READY` corresponds to HTTP `503`."
@@ -8646,7 +8330,7 @@
             "description": "Error details for `LINKS_NOT_READY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The link index is still updating, so nothing moved. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -8654,10 +8338,6 @@
         "title": "TooManyAgentSessions",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "TOO_MANY_AGENT_SESSIONS",
             "description": "`TOO_MANY_AGENT_SESSIONS` corresponds to HTTP `503`."
@@ -8753,7 +8433,7 @@
             "description": "Error details for `TOO_MANY_AGENT_SESSIONS`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The server is at its agent session limit, so nothing was written. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -8761,10 +8441,6 @@
         "title": "RegistryUnreachable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "REGISTRY_UNREACHABLE",
             "description": "`REGISTRY_UNREACHABLE` corresponds to HTTP `503`."
@@ -8860,7 +8536,7 @@
             "description": "Error details for `REGISTRY_UNREACHABLE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -8885,10 +8561,6 @@
         "title": "NotFoundMissingResource",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FOUND",
             "description": "`NOT_FOUND` corresponds to HTTP `404`."
@@ -8902,7 +8574,7 @@
             "description": "Error details for `NOT_FOUND`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `MissingResource`.",
         "additionalProperties": false
       },
@@ -8910,10 +8582,6 @@
         "title": "RenameTooManyDocuments",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "RENAME_TOO_MANY_DOCUMENTS",
             "description": "`RENAME_TOO_MANY_DOCUMENTS` corresponds to HTTP `409`."
@@ -9009,7 +8677,7 @@
             "description": "Error details for `RENAME_TOO_MANY_DOCUMENTS`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9017,10 +8685,6 @@
         "title": "StoreRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "STORE_REFUSED",
             "description": "`STORE_REFUSED` corresponds to HTTP `409`."
@@ -9120,7 +8784,7 @@
             "description": "Error details for `STORE_REFUSED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The server could not save the change. The message says why. Fix the cause before retrying. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9128,10 +8792,6 @@
         "title": "NameCollision",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NAME_COLLISION",
             "description": "`NAME_COLLISION` corresponds to HTTP `409`."
@@ -9231,7 +8891,7 @@
             "description": "Error details for `NAME_COLLISION`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The name differs from an existing path only in case or Unicode form, or a text document already uses the requested Markdown document name. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9239,10 +8899,6 @@
         "title": "NotAFolder",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_A_FOLDER",
             "description": "`NOT_A_FOLDER` corresponds to HTTP `409`."
@@ -9338,7 +8994,7 @@
             "description": "Error details for `NOT_A_FOLDER`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9346,10 +9002,6 @@
         "title": "ParentDeleted",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "PARENT_DELETED",
             "description": "`PARENT_DELETED` corresponds to HTTP `409`."
@@ -9445,7 +9097,7 @@
             "description": "Error details for `PARENT_DELETED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9453,10 +9105,6 @@
         "title": "TrashEntryStale",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "TRASH_ENTRY_STALE",
             "description": "`TRASH_ENTRY_STALE` corresponds to HTTP `409`."
@@ -9552,7 +9200,7 @@
             "description": "Error details for `TRASH_ENTRY_STALE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9560,10 +9208,6 @@
         "title": "DocInConflict",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DOC_IN_CONFLICT",
             "description": "`DOC_IN_CONFLICT` corresponds to HTTP `409`."
@@ -9663,7 +9307,7 @@
             "description": "Error details for `DOC_IN_CONFLICT`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The file isn’t valid UTF-8, belongs to a different document or has a local conflict that blocks the change. Check `committed` to see if the change took effect. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9671,10 +9315,6 @@
         "title": "DocHasNoHistory",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DOC_HAS_NO_HISTORY",
             "description": "`DOC_HAS_NO_HISTORY` corresponds to HTTP `409`."
@@ -9770,7 +9410,7 @@
             "description": "Error details for `DOC_HAS_NO_HISTORY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "This path has no document history. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -9778,10 +9418,6 @@
         "title": "GitOperationInProgress",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "GIT_OPERATION_IN_PROGRESS",
             "description": "`GIT_OPERATION_IN_PROGRESS` corresponds to HTTP `409`."
@@ -9877,7 +9513,7 @@
             "description": "Error details for `GIT_OPERATION_IN_PROGRESS`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -9885,10 +9521,6 @@
         "title": "AssetUploading",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "ASSET_UPLOADING",
             "description": "`ASSET_UPLOADING` corresponds to HTTP `409`."
@@ -9901,7 +9533,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
@@ -9909,10 +9541,6 @@
         "title": "StaleExternalWrite",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "STALE_EXTERNAL_WRITE",
             "description": "`STALE_EXTERNAL_WRITE` corresponds to HTTP `409`."
@@ -10012,7 +9640,7 @@
             "description": "Error details for `STALE_EXTERNAL_WRITE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Another app restored an older file. The edit is in the live document only. Resolve the conflict, reread the document and apply any missing changes. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -10020,10 +9648,6 @@
         "title": "DocRemoved",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DOC_REMOVED",
             "description": "`DOC_REMOVED` corresponds to HTTP `409`."
@@ -10123,7 +9747,7 @@
             "description": "Error details for `DOC_REMOVED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The edit is in the live document, but the file moved, changed names or was deleted. The message says where the content is. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -10131,10 +9755,6 @@
         "title": "ConfigNotWritable",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "CONFIG_NOT_WRITABLE",
             "description": "`CONFIG_NOT_WRITABLE` corresponds to HTTP `409`."
@@ -10234,7 +9854,7 @@
             "description": "Error details for `CONFIG_NOT_WRITABLE`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "OpenKnowledge cannot update this configuration file, such as one holding executable code. Edit it by hand. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -10242,10 +9862,6 @@
         "title": "BrainBusy",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_BUSY",
             "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
@@ -10272,7 +9888,7 @@
             "description": "Error details for `BRAIN_BUSY`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
@@ -10466,10 +10082,6 @@
         "title": "NotForked",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NOT_FORKED",
             "description": "`NOT_FORKED` corresponds to HTTP `409`."
@@ -10482,7 +10094,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -10528,10 +10140,6 @@
         "title": "PreconditionFailedLocalDeviceSkillFileCurrentEtag",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "PRECONDITION_FAILED",
             "description": "`PRECONDITION_FAILED` corresponds to HTTP `412`."
@@ -10552,7 +10160,7 @@
             "description": "Error details for `PRECONDITION_FAILED`."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "A condition in the request no longer matches the resource. Review the current state before trying again. If present, `data` contains `LocalDeviceSkillFileCurrentEtag` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -10599,10 +10207,6 @@
         "title": "DeviceSkillMoveRefused",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "DEVICE_SKILL_MOVE_REFUSED",
             "description": "`DEVICE_SKILL_MOVE_REFUSED` corresponds to HTTP `409`."
@@ -10634,7 +10238,7 @@
             "description": "Error details for `DEVICE_SKILL_MOVE_REFUSED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places before moving it again. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11392,10 +10996,6 @@
         "title": "NameTaken",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "NAME_TAKEN",
             "description": "`NAME_TAKEN` corresponds to HTTP `409`."
@@ -11408,7 +11008,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Another item already has that name. Choose a different name. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11434,10 +11034,6 @@
         "title": "PreconditionFailedSettingsThemeCurrentEtag",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "PRECONDITION_FAILED",
             "description": "`PRECONDITION_FAILED` corresponds to HTTP `412`."
@@ -11458,7 +11054,7 @@
             "description": "Error details for `PRECONDITION_FAILED`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "A condition in the request no longer matches the resource. Review the current state before trying again. `data` contains `SettingsThemeCurrentEtag` or `RefusalProblemTypeOnly`.",
         "additionalProperties": false
       },
@@ -11466,10 +11062,6 @@
         "title": "AgentHeaderInvalid",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "AGENT_HEADER_INVALID",
             "description": "`AGENT_HEADER_INVALID` corresponds to HTTP `400`."
@@ -11490,7 +11082,7 @@
             "description": "Error details for `AGENT_HEADER_INVALID`."
           }
         },
-        "required": ["defined", "code", "message", "data"],
+        "required": ["code", "message", "data"],
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11498,10 +11090,6 @@
         "title": "PayloadTooLarge",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "PAYLOAD_TOO_LARGE",
             "description": "`PAYLOAD_TOO_LARGE` corresponds to HTTP `413`."
@@ -11514,60 +11102,14 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request body or content exceeds a size limit.",
-        "additionalProperties": false
-      },
-      "FailureReference": {
-        "type": "object",
-        "properties": {
-          "instance": {
-            "description": "Unique identifier for this failure in `urn:uuid:` format.",
-            "type": "string",
-            "pattern": "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
-            "type": "string",
-            "format": "starts_with",
-            "pattern": "^urn:openknowledge:error:.*"
-          }
-        },
-        "description": "Include the `x-request-id` response header when reporting this error."
-      },
-      "InternalServerErrorFailureReference": {
-        "title": "InternalServerErrorFailureReference",
-        "type": "object",
-        "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
-          "code": {
-            "const": "INTERNAL_SERVER_ERROR",
-            "description": "`INTERNAL_SERVER_ERROR` corresponds to HTTP `500`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "$ref": "#/components/schemas/FailureReference",
-            "description": "Error details for `INTERNAL_SERVER_ERROR`."
-          }
-        },
-        "required": ["defined", "code", "message", "data"],
-        "description": "The server encountered an unexpected error. Include `x-request-id` when reporting it. `data` contains `FailureReference`.",
         "additionalProperties": false
       },
       "BrainMismatch": {
         "title": "BrainMismatch",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "BRAIN_MISMATCH",
             "description": "`BRAIN_MISMATCH` corresponds to HTTP `421`."
@@ -11580,7 +11122,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request named a different brain than this server serves, so the server skipped it. Send it to the server for that brain. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11588,10 +11130,6 @@
         "title": "LoopbackRequired",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "LOOPBACK_REQUIRED",
             "description": "`LOOPBACK_REQUIRED` corresponds to HTTP `403`."
@@ -11604,7 +11142,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "This local server only answers requests from this computer. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11612,10 +11150,6 @@
         "title": "HostNotAllowed",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "HOST_NOT_ALLOWED",
             "description": "`HOST_NOT_ALLOWED` corresponds to HTTP `403`."
@@ -11628,7 +11162,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request named a host this local server does not answer for. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11636,10 +11170,6 @@
         "title": "InvalidOrigin",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "INVALID_ORIGIN",
             "description": "`INVALID_ORIGIN` corresponds to HTTP `403`."
@@ -11652,7 +11182,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "The request came from a web origin this local server does not allow. Retrying the same request does not help.",
         "additionalProperties": false
       },
@@ -11660,10 +11190,6 @@
         "title": "UnsupportedMediaType",
         "type": "object",
         "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
           "code": {
             "const": "UNSUPPORTED_MEDIA_TYPE",
             "description": "`UNSUPPORTED_MEDIA_TYPE` corresponds to HTTP `415`."
@@ -11676,7 +11202,7 @@
             "description": "Additional details specific to this error."
           }
         },
-        "required": ["defined", "code", "message"],
+        "required": ["code", "message"],
         "description": "Send JSON with `Content-Type` set to `application/json` or a `+json` media type.",
         "additionalProperties": false
       },
@@ -12180,7 +11706,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BadRequestInputValidationIssues"
                 },
@@ -12191,11 +11717,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["BAD_REQUEST"]
                           }
@@ -12215,7 +11738,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                 },
@@ -12226,11 +11749,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["BAD_REQUEST"]
                           }
@@ -12250,7 +11770,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                 },
@@ -12264,11 +11784,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["BAD_REQUEST", "AGENT_HEADER_INVALID"]
                           }
@@ -12288,7 +11805,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                 },
@@ -12305,11 +11822,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "BAD_REQUEST",
@@ -12333,7 +11847,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                 },
@@ -12353,11 +11867,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "BAD_REQUEST",
@@ -12382,7 +11893,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BrainBusy"
                 },
@@ -12393,11 +11904,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["BRAIN_BUSY"]
                           }
@@ -12422,7 +11930,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/BrainMismatch"
                 },
@@ -12433,11 +11941,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["BRAIN_MISMATCH"]
                           }
@@ -12457,7 +11962,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/Forbidden"
                 },
@@ -12486,11 +11991,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "FORBIDDEN",
@@ -12518,7 +12020,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/Forbidden"
                 },
@@ -12538,11 +12040,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "FORBIDDEN",
@@ -12567,7 +12066,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/GatewayTimeout"
                 },
@@ -12578,11 +12077,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["GATEWAY_TIMEOUT"]
                           }
@@ -12602,7 +12098,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/GatewayTimeout"
                 },
@@ -12613,11 +12109,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["GATEWAY_TIMEOUT"]
                           }
@@ -12646,7 +12139,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/InternalServerError"
                 },
@@ -12657,11 +12150,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["INTERNAL_SERVER_ERROR"]
                           }
@@ -12674,39 +12164,12 @@
               ]
             }
           }
-        }
-      },
-      "InternalServerErrorFailureReference": {
-        "description": "500",
-        "content": {
-          "application/json": {
+        },
+        "headers": {
+          "x-request-id": {
+            "description": "The ID the server logged this failure under. Quote it when reporting the failure.",
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/InternalServerErrorFailureReference"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/UndefinedError"
-                    },
-                    {
-                      "not": {
-                        "required": ["defined", "code"],
-                        "properties": {
-                          "defined": {
-                            "const": true
-                          },
-                          "code": {
-                            "enum": ["INTERNAL_SERVER_ERROR"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
+              "type": "string"
             }
           }
         }
@@ -12716,7 +12179,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFound"
                 },
@@ -12727,11 +12190,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12751,7 +12211,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFoundDocumentResource"
                 },
@@ -12762,11 +12222,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12786,7 +12243,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFoundFolderSyncBatchResource"
                 },
@@ -12797,11 +12254,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12821,7 +12275,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFoundFolderSyncBindingResource"
                 },
@@ -12832,11 +12286,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12856,7 +12307,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFoundFolderSyncBrainResource"
                 },
@@ -12867,11 +12318,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12891,7 +12339,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotFoundMissingResource"
                 },
@@ -12902,11 +12350,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_FOUND"]
                           }
@@ -12926,7 +12371,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/NotImplemented"
                 },
@@ -12937,11 +12382,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["NOT_IMPLEMENTED"]
                           }
@@ -12961,7 +12403,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/PayloadTooLarge"
                 },
@@ -12972,11 +12414,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["PAYLOAD_TOO_LARGE"]
                           }
@@ -12996,7 +12435,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/PreconditionFailedSettingsThemeCurrentEtag"
                 },
@@ -13007,11 +12446,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["PRECONDITION_FAILED"]
                           }
@@ -13031,7 +12467,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/RenameTooManyDocuments"
                 },
@@ -13087,11 +12523,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "RENAME_TOO_MANY_DOCUMENTS",
@@ -13133,7 +12566,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/RenameTooManyDocuments"
                 },
@@ -13192,11 +12625,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "RENAME_TOO_MANY_DOCUMENTS",
@@ -13239,7 +12669,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/ServiceUnavailable"
                 },
@@ -13250,11 +12680,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["SERVICE_UNAVAILABLE"]
                           }
@@ -13274,7 +12701,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/ServiceUnavailable"
                 },
@@ -13294,11 +12721,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "SERVICE_UNAVAILABLE",
@@ -13328,7 +12752,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/ServiceUnavailable"
                 },
@@ -13339,11 +12763,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["SERVICE_UNAVAILABLE"]
                           }
@@ -13372,7 +12793,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/SettingsUnreadable"
                 },
@@ -13383,11 +12804,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["SETTINGS_UNREADABLE"]
                           }
@@ -13530,7 +12948,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/StorageFull"
                 },
@@ -13541,11 +12959,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["STORAGE_FULL"]
                           }
@@ -13565,7 +12980,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/StorageLimitReached"
                 },
@@ -13576,11 +12991,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["STORAGE_LIMIT_REACHED"]
                           }
@@ -13600,7 +13012,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/StorageLimitReached"
                 },
@@ -13614,11 +13026,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["STORAGE_LIMIT_REACHED", "STORAGE_FULL"]
                           }
@@ -13638,7 +13047,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/Unauthorized"
                 },
@@ -13649,11 +13058,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["UNAUTHORIZED"]
                           }
@@ -13682,7 +13088,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/UnsupportedMediaType"
                 },
@@ -13693,11 +13099,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["UNSUPPORTED_MEDIA_TYPE"]
                           }
@@ -13717,7 +13120,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/WorkspaceReadOnly"
                 },
@@ -13737,11 +13140,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "WORKSPACE_READ_ONLY",
@@ -13771,7 +13171,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/WorkspaceReadOnly"
                 },
@@ -13803,11 +13203,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": [
                               "WORKSPACE_READ_ONLY",
@@ -13841,7 +13238,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/WriteOutcomeUnknown"
                 },
@@ -13852,11 +13249,8 @@
                     },
                     {
                       "not": {
-                        "required": ["defined", "code"],
+                        "required": ["code"],
                         "properties": {
-                          "defined": {
-                            "const": true
-                          },
                           "code": {
                             "enum": ["WRITE_OUTCOME_UNKNOWN"]
                           }
@@ -15037,7 +14431,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/FolderSyncBlockedByGit"
                     },
@@ -15051,11 +14445,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "FOLDER_SYNC_BLOCKED_BY_GIT",
@@ -15955,7 +15346,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/NotFoundHandoffTargetNotInstalled"
                     },
@@ -15966,11 +15357,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["NOT_FOUND"]
                               }
@@ -16233,7 +15621,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                     },
@@ -16247,11 +15635,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BAD_REQUEST", "EXCLUDED_FROM_BRAIN"]
                               }
@@ -16373,7 +15758,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BadRequestSkillMoveInvalidRequest"
                     },
@@ -16387,11 +15772,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BAD_REQUEST", "RESERVED_DOC_NAME"]
                               }
@@ -16414,7 +15796,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/NotFoundSkillMoveNotFound"
                     },
@@ -16425,11 +15807,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["NOT_FOUND"]
                               }
@@ -16449,7 +15828,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/DocAlreadyExists"
                     },
@@ -16463,11 +15842,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["DOC_ALREADY_EXISTS", "CONCURRENT_OVERWRITE_REFUSED"]
                               }
@@ -16492,7 +15868,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/ServiceUnavailable"
                     },
@@ -16506,11 +15882,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["SERVICE_UNAVAILABLE", "STORAGE_ERROR"]
                               }
@@ -16889,7 +16262,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/ConcurrentOperation"
                     },
@@ -16918,11 +16291,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "CONCURRENT_OPERATION",
@@ -16958,7 +16328,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BrainNotDeleted"
                     },
@@ -16969,11 +16339,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BRAIN_NOT_DELETED"]
                               }
@@ -16990,6 +16357,12 @@
             "headers": {
               "Retry-After": {
                 "$ref": "#/components/headers/RetryAfter"
+              },
+              "x-request-id": {
+                "description": "The ID the server logged this failure under. Quote it when reporting the failure.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -17087,14 +16460,14 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "description": "503",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/ServiceUnavailable"
                     },
@@ -17111,11 +16484,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "SERVICE_UNAVAILABLE",
@@ -17233,7 +16603,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -17256,11 +16626,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -17299,7 +16666,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -17415,7 +16782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -17441,11 +16808,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -17485,7 +16849,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -17595,7 +16959,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -17621,11 +16985,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -17665,7 +17026,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
             "$ref": "#/components/responses/NotImplemented"
@@ -17818,7 +17179,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
             "$ref": "#/components/responses/NotImplemented"
@@ -17990,7 +17351,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -18154,7 +17515,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -18192,11 +17553,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -18240,7 +17598,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
             "$ref": "#/components/responses/NotImplemented"
@@ -18370,7 +17728,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -18405,11 +17763,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -18452,7 +17807,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
             "$ref": "#/components/responses/NotImplemented"
@@ -18577,7 +17932,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -18672,7 +18027,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -18698,11 +18053,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -18742,7 +18094,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -18859,7 +18211,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -18894,11 +18246,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -18941,7 +18290,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable"
@@ -19084,7 +18433,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                     },
@@ -19101,11 +18450,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BAD_REQUEST", "CONTENT_MISMATCH", "AGENT_HEADER_INVALID"]
                               }
@@ -19128,7 +18474,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/NotFoundFolderSyncOperationResource"
                     },
@@ -19139,11 +18485,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["NOT_FOUND"]
                               }
@@ -19163,7 +18506,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
@@ -19216,11 +18559,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
@@ -19269,7 +18609,7 @@
             "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
-            "$ref": "#/components/responses/InternalServerErrorFailureReference"
+            "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
             "$ref": "#/components/responses/NotImplemented"
@@ -19452,7 +18792,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BadRequestInvalidRequestDetails"
                     },
@@ -19466,11 +18806,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BAD_REQUEST", "SLIDE_SOURCE_REFUSED"]
                               }
@@ -19870,7 +19207,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/StartAtLoginIconOff"
                     },
@@ -19884,11 +19221,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["START_AT_LOGIN_ICON_OFF", "START_AT_LOGIN_SYSTEM_REFUSED"]
                               }
@@ -19975,7 +19309,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/BadRequest"
                     },
@@ -19986,11 +19320,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["BAD_REQUEST"]
                               }
@@ -21730,7 +21061,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/PreconditionFailedLocalDeviceSkillFileCurrentEtag"
                     },
@@ -21741,11 +21072,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["PRECONDITION_FAILED"]
                               }
@@ -22061,7 +21389,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/DocAlreadyExists"
                     },
@@ -22075,11 +21403,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["DOC_ALREADY_EXISTS", "DEVICE_SKILL_MOVE_REFUSED"]
                               }
@@ -22539,7 +21864,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/NameTaken"
                     },
@@ -22553,11 +21878,8 @@
                         },
                         {
                           "not": {
-                            "required": ["defined", "code"],
+                            "required": ["code"],
                             "properties": {
-                              "defined": {
-                                "const": true
-                              },
                               "code": {
                                 "enum": ["NAME_TAKEN", "SETTINGS_UNREADABLE"]
                               }

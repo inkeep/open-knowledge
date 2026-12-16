@@ -260,7 +260,7 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
       expect(answer.status).toBe(400);
       expect(answer.headers['access-control-allow-origin']).toBe('ok-app://localhost');
       expect(answer.headers[LOCAL_ENDPOINT_STATE_HEADER]).toBeUndefined();
-      expect(answer.json).toMatchObject({ code: 'BAD_REQUEST', defined: true });
+      expect(answer.json).toMatchObject({ code: 'BAD_REQUEST' });
       expect(readFileSync(settingsPath, 'utf8')).toBe(before);
     },
   );
@@ -736,13 +736,12 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       {
         status: 409,
         retryAfter: null,
-        json: { defined: true, code: 'NAME_TAKEN' },
+        json: { code: 'NAME_TAKEN' },
       },
       ...[412, 412].map((status) => ({
         status,
         retryAfter: null,
         json: {
-          defined: true,
           code: 'PRECONDITION_FAILED',
           data: {
             etag: harbour.etag,
@@ -754,7 +753,6 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
         status: 404,
         retryAfter: null,
         json: {
-          defined: true,
           code: 'NOT_FOUND',
           data: { type: 'urn:openknowledge:error:not-found' },
         },
@@ -762,7 +760,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       {
         status: 409,
         retryAfter: null,
-        json: { defined: true, code: 'SETTINGS_UNREADABLE' },
+        json: { code: 'SETTINGS_UNREADABLE' },
       },
     ]);
   });
@@ -780,8 +778,8 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
     const refusals = [];
     for (const themeId of ['saved-broken', 'saved-nowhere', 'not-a-theme-id']) {
       const { status, state, json } = await themes.get(themeId);
-      const { defined, code, data } = json as { defined: boolean; code: string; data?: unknown };
-      refusals.push({ status, state, defined, code, data });
+      const { code, data } = json as { code: string; data?: unknown };
+      refusals.push({ status, state, code, data });
     }
 
     expect(listed.items.map(({ id }) => id).sort()).toEqual(['saved-harbour', 'saved-lighthouse']);
@@ -793,21 +791,18 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       {
         status: 409,
         state: undefined,
-        defined: true,
         code: 'SETTINGS_UNREADABLE',
         data: undefined,
       },
       {
         status: 404,
         state: undefined,
-        defined: true,
         code: 'NOT_FOUND',
         data: { type: 'urn:openknowledge:error:not-found' },
       },
       {
         status: 400,
         state: undefined,
-        defined: true,
         code: 'BAD_REQUEST',
         data: expect.objectContaining({
           issues: [expect.objectContaining({ path: ['themeId'] })],
@@ -892,7 +887,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
     expect(listed).toMatchObject({
       status: 503,
       state: undefined,
-      json: { defined: true, code: 'SERVICE_UNAVAILABLE' },
+      json: { code: 'SERVICE_UNAVAILABLE' },
     });
   });
 
@@ -907,7 +902,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
     expect(read).toMatchObject({
       status: 503,
       state: undefined,
-      json: { defined: true, code: 'SERVICE_UNAVAILABLE' },
+      json: { code: 'SERVICE_UNAVAILABLE' },
     });
   });
 
@@ -926,7 +921,6 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       expect(answer.headers['retry-after']).toBeUndefined();
       const { message: _message, ...refusal } = JSON.parse(answer.body);
       expect(refusal).toEqual({
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         data: { type: 'urn:openknowledge:error:api-unavailable' },
       });

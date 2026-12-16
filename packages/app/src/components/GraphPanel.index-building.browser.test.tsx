@@ -31,7 +31,6 @@ const SKILL_DOC = '.claude/skills/team-guide/SKILL';
 function indexBuilding(retryAfterSeconds: number): Response {
   return Response.json(
     {
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Link index is building',
       data: { reason: 'index_building', retryAfterSeconds },
@@ -153,7 +152,7 @@ describe('the expanded graph orphans view while the link index is building', () 
       graphAnswers = [
         () =>
           Response.json(
-            { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Unexpected graph failure' },
+            { code: 'INTERNAL_SERVER_ERROR', message: 'Unexpected graph failure' },
             { status: 500 },
           ),
       ];

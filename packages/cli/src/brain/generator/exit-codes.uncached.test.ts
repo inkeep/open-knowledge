@@ -87,7 +87,7 @@ async function printedOperationCodes(): Promise<Set<string>> {
     ({ status, ...body }) =>
       (async () =>
         Response.json(
-          { defined: true, message: body.code, ...body },
+          { message: body.code, ...body },
           { status, headers: { 'content-type': 'application/json' } },
         )) as unknown as typeof fetch,
   );

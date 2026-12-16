@@ -144,7 +144,6 @@ test('a Viewer denied by the brain answers the permission refusal on every /v1 w
   const viewerDecision = { ...viewer, getAuthorization: accessDecision('viewer') };
   const principal = await signedInPrincipal();
   const refusal = (reasons: readonly string[]) => ({
-    defined: true,
     code: 'INSUFFICIENT_ROLE',
     message: 'This action needs edit access. Ask a brain Owner or Editor to grant it.',
     data: { permission: 'can_edit', reasons },

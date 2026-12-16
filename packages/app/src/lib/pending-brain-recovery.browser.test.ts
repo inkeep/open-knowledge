@@ -759,7 +759,6 @@ describe('moving the writing into a Brain that is already ready', () => {
         if (reason === 'unsent') return publicApiCallNotSent(new Error('Desktop unavailable'));
         return Response.json(
           {
-            defined: true,
             code: 'STORAGE_ERROR',
             message: 'Unavailable',
             data: { committed: false },

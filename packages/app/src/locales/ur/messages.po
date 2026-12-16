@@ -14391,12 +14391,6 @@ msgstr "برانچیں تبدیل ہو گئی ہیں۔ برانچیں منتخب
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "براؤزر نے ویڈیو تیار کرنے کے لیے اسے نہیں چلایا۔ اگر لو پاور موڈ آن ہے تو اسے بند کر کے دوبارہ کوشش کریں۔"
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "بلڈ مکمل ہو گیا، لیکن صفحہ وقت پر لائیو نہیں ہوا۔ دوبارہ کوشش کریں۔"
-
-msgid "The build was interrupted. Try again."
-msgstr "بلڈ میں خلل پڑا۔ دوبارہ کوشش کریں۔"
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "تبدیلی اس ڈیوائس پر محفوظ نہیں ہو سکی۔ کچھ نہیں بدلا؛ دوبارہ کوشش کریں۔"
 
@@ -14760,9 +14754,6 @@ msgstr "OpenKnowledge سرور نے جواب دینے میں بہت وقت لی�
 
 msgid "The original text is no longer available."
 msgstr "اصل متن اب دستیاب نہیں ہے۔"
-
-msgid "The page changed while it was being built. Try again."
-msgstr "صفحہ بنتے وقت بدل گیا۔ دوبارہ کوشش کریں۔"
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "صفحہ اس ورژن سے مطابقت نہیں رکھتا۔ اگر ابھی بھی ضرورت ہو تو اسے دوبارہ بحال کریں۔"
@@ -15856,9 +15847,6 @@ msgstr "اس صفحے کی ایک ورک اسپیس کی رسائی کی ترت�
 
 msgid "This page cannot be published as written."
 msgstr "یہ صفحہ جیسا لکھا گیا ہے ویسا شائع نہیں کیا جا سکتا۔"
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "یہ صفحہ جیسا لکھا گیا ہے ویسا رینڈر نہیں ہو سکا۔ صفحہ میں ترمیم کریں، پھر اسے دوبارہ شائع کریں۔"
 
 msgid "This page doesn't link to anything yet."
 msgstr "یہ صفحہ ابھی کسی چیز سے لنک نہیں کرتا۔"

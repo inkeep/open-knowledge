@@ -48,7 +48,7 @@ export function personalSettingsStandIn(initial: StoredValues = {}) {
       const error = publicApiErrorEnvelope(
         outcome.kind === 'unreadable' ? 'CONFLICT' : 'BAD_REQUEST',
         'Settings change refused',
-        { defined: true },
+        undefined,
         outcome.kind === 'unreadable' ? { reason: 'settings_unreadable' } : undefined,
       );
       return new Response(error.body, { status: error.status, headers: error.headers });

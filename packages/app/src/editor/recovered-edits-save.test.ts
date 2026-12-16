@@ -134,11 +134,9 @@ test.each([
     const pool = makePool();
     const open = vi.spyOn(pool, 'open');
     const edit = await backup();
-    send.mockResolvedValue(
-      Response.json({ defined: true, code, message, data: { reason } }, { status }),
-    );
+    send.mockResolvedValue(Response.json({ code, message, data: { reason } }, { status }));
     const error = await saveRecoveredEditAsDocument(scope, edit).catch((cause: unknown) => cause);
-    expect(classifyPublicApiError(error)).toMatchObject({ defined: true, data: { reason } });
+    expect(classifyPublicApiError(error)).toMatchObject({ data: { reason } });
     expect((error as Error).message).toBe(message);
     expect(send).toHaveBeenCalledOnce();
     expect(submittedBody()).toMatchObject({ content: edit.markdown });
@@ -154,7 +152,6 @@ test('reopening the brain reuses the numbered request and follows the renamed do
     .mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'DOC_ALREADY_EXISTS',
           message: 'File already exists',
         },
@@ -298,7 +295,6 @@ test('a committed refusal checks the saved document immediately', async () => {
     .mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'STORAGE_ERROR',
           message: 'No advice',
           data: { committed: true },
@@ -318,7 +314,6 @@ test('a refusal before a name collision still lets the next save choose a number
   send.mockResolvedValueOnce(
     Response.json(
       {
-        defined: true,
         code: 'TOO_MANY_AGENT_SESSIONS',
         message: 'Busy',
         data: { committed: false },
@@ -332,7 +327,6 @@ test('a refusal before a name collision still lets the next save choose a number
     .mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'DOC_ALREADY_EXISTS',
           message: 'File already exists',
         },
@@ -364,7 +358,6 @@ test.each(['replayed', 'expired'])(
     send.mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'NOT_FOUND',
           message: 'Missing',
           data: { resource: 'document' },
@@ -389,7 +382,6 @@ test('an already occupied recovery path after a lost reply does not advance the 
     .mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'DOC_ALREADY_EXISTS',
           message: 'File already exists',
         },
@@ -417,7 +409,6 @@ test('a name collision retries the atomic content create with the next name', as
     .mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'DOC_ALREADY_EXISTS',
           message: 'File already exists',
         },
@@ -464,7 +455,6 @@ test.each([
     send.mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'DOC_ALREADY_EXISTS',
           message: 'File already exists',
         },

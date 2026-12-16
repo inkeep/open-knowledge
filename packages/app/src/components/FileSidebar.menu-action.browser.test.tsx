@@ -243,7 +243,6 @@ test('a refused View command reports the value still in effect and names the set
   patch.resolve(
     Response.json(
       {
-        defined: true,
         code: 'SETTINGS_UNREADABLE',
         message: 'Settings file cannot be read.',
       },

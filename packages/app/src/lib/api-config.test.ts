@@ -921,12 +921,9 @@ describe('authoritative desktop Cloud bootstrap without main custody', () => {
   it('refuses an authoritative endpoint account mismatch before reading a Cloud principal', async () => {
     const endpoint = showDesktopCloudBrain();
     endpoint.answerCloud('brains.server.get', () => {
-      const refused = publicApiErrorEnvelope(
-        'CONFLICT',
-        'The account changed.',
-        { defined: true },
-        { reason: 'principal_mismatch' },
-      );
+      const refused = publicApiErrorEnvelope('CONFLICT', 'The account changed.', undefined, {
+        reason: 'principal_mismatch',
+      });
       return new Response(refused.body, { status: refused.status, headers: refused.headers });
     });
     expect(await fetchApiConfig()).toEqual({ status: 'error', code: 409 });

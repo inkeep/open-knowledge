@@ -45,7 +45,7 @@ function forbidden(message: string, code: string) {
   return {
     status: 403,
     contentType: 'application/json',
-    body: { defined: true, code, message },
+    body: { code, message },
   };
 }
 
@@ -135,6 +135,26 @@ describe('Brain API on the folder host', () => {
       expect(JSON.parse(res.body).items.map((item: { path: string }) => item.path)).toContain(
         'hello.md',
       );
+    }
+  });
+
+  test('a refused /api/config method is logged under the request ID it answers with', async () => {
+    const warn = vi.spyOn(PinoLogger.prototype, 'warn');
+    try {
+      const requestId = 'config-method-refused';
+      const res = await rawRequest(server.port, '/api/config', {
+        method: 'POST',
+        headers: { Host: `127.0.0.1:${server.port}`, 'x-request-id': requestId },
+      });
+      expect(res.status).toBe(405);
+      expect(res.headers['x-request-id']).toBe(requestId);
+      await vi.waitFor(() =>
+        expect(recorded(warn, 'api.error', requestId)).toEqual([
+          expect.objectContaining({ status: 405, handler: 'config' }),
+        ]),
+      );
+    } finally {
+      warn.mockRestore();
     }
   });
 });

@@ -24,10 +24,7 @@ async function busyAnswer(): Promise<unknown> {
     validation: 'full',
     origin: 'https://cloud.example',
     fetch: async () =>
-      Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Busy' },
-        { status: 503 },
-      ),
+      Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Busy' }, { status: 503 }),
   });
   return api.brains.search({ brainId: 'brain', query: 'plan' }).catch((error: unknown) => error);
 }
@@ -135,7 +132,7 @@ async function refusedAnswer(status: number, code: string, data: unknown): Promi
     connection: { connectionType: 'cli' },
     validation: 'full',
     origin: 'https://cloud.example',
-    fetch: async () => Response.json({ defined: true, code, message: 'Refused', data }, { status }),
+    fetch: async () => Response.json({ code, message: 'Refused', data }, { status }),
   });
   return api.brains.search({ brainId: 'brain', query: 'plan' }).catch((error: unknown) => error);
 }

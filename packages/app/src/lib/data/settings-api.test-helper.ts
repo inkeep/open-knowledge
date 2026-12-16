@@ -1063,7 +1063,7 @@ function billingUnreadable(): Answer {
   return {
     kind: 'response',
     response: Response.json(
-      { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+      { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
       { status: 500 },
     ),
   };
@@ -1206,7 +1206,6 @@ async function contractResponse(operation: ContractOperation, answer: Answer): P
     await validated(dataSchema, answer.data, `${operation} ${code} data`);
   return Response.json(
     {
-      defined: true,
       code,
       message: answer.message,
       ...(answer.data === undefined ? {} : { data: answer.data }),
@@ -1218,7 +1217,6 @@ async function contractResponse(operation: ContractOperation, answer: Answer): P
 function accountDeactivatedResponse(): Response {
   return Response.json(
     {
-      defined: false,
       code: 'FORBIDDEN',
       message:
         'This account was deleted. Reactivate it from a browser signed in after the deletion, or sign out.',
@@ -1236,7 +1234,7 @@ function accountDeactivatedResponse(): Response {
 
 function signedOutResponse(): Response {
   return Response.json(
-    { defined: false, code: 'UNAUTHORIZED', message: 'A control-plane credential is required' },
+    { code: 'UNAUTHORIZED', message: 'A control-plane credential is required' },
     {
       status: PUBLIC_API_ERROR_STATUS_MAP.UNAUTHORIZED,
       headers: { 'cache-control': 'no-store' },
@@ -1277,7 +1275,6 @@ function namesPrincipalMismatch(data: unknown): boolean {
 function principalMismatchResponse(): Response {
   return Response.json(
     {
-      defined: false,
       code: 'CONFLICT',
       message: 'This request was made for a different account.',
       data: { reason: 'principal_mismatch' },
@@ -4066,7 +4063,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       if (failure.status === 500)
         return Response.json(
           {
-            defined: false,
             code: 'INTERNAL_SERVER_ERROR',
             message: failure.message ?? 'Internal server error',
           },

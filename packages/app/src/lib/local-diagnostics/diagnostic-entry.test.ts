@@ -27,7 +27,6 @@ async function outage(message: string): Promise<Error> {
     fetch: async () =>
       Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message,
           data: { type: 'urn:openknowledge:error:api-unavailable' },

@@ -201,7 +201,6 @@ describe('LinksPanel Assets section', () => {
       ok: false,
       status: 503,
       body: {
-        defined: false,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Local file index is not ready',
       },
@@ -214,7 +213,7 @@ describe('LinksPanel Assets section', () => {
     backlinksResult = {
       ok: false,
       status: 503,
-      body: { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Backlink index is not ready' },
+      body: { code: 'SERVICE_UNAVAILABLE', message: 'Backlink index is not ready' },
     };
     render(<LinksPanel docName="notes.md" />);
     await screen.findByText('Backlink index is not ready');
@@ -230,7 +229,6 @@ describe('LinksPanel Assets section', () => {
       ok: false,
       status: 503,
       body: {
-        defined: false,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Local file index is not ready',
       },

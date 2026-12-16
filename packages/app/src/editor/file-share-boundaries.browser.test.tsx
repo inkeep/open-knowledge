@@ -88,14 +88,11 @@ vi.mock('@/cloud-web/shell-data', async () => {
           });
         if (server.unavailable)
           return Response.json(
-            { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
+            { code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
             { status: 503 },
           );
         if (path !== 'f-shared.md')
-          return Response.json(
-            { defined: true, code: 'NOT_FOUND', message: 'Brain not found' },
-            { status: 404 },
-          );
+          return Response.json({ code: 'NOT_FOUND', message: 'Brain not found' }, { status: 404 });
         return Response.json({
           items: [...server.pageLinks.keys()]
             .filter((linked) => server.staleListing || server.sharedFiles.has(linked))
@@ -128,20 +125,17 @@ vi.mock('@/cloud-web/shell-data', async () => {
           });
         if (server.unavailable || server.unavailablePaths.has(path))
           return Response.json(
-            { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
+            { code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
             { status: 503 },
           );
         if (!server.sharedFiles.has(path))
           return Response.json(
-            { defined: true, code: 'NOT_FOUND', message: 'Document not found' },
+            { code: 'NOT_FOUND', message: 'Document not found' },
             { status: 404 },
           );
         return Response.json(documentItem(path));
       }
-      return Response.json(
-        { defined: true, code: 'NOT_FOUND', message: 'Not found' },
-        { status: 404 },
-      );
+      return Response.json({ code: 'NOT_FOUND', message: 'Not found' }, { status: 404 });
     },
   });
   return {

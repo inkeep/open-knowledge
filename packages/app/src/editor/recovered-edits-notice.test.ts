@@ -487,7 +487,7 @@ test.each([
       validation: 'except-outputs',
       fetch: async () =>
         Response.json(
-          { defined: true, code, message, ...(reason === null ? {} : { data: { reason } }) },
+          { code, message, ...(reason === null ? {} : { data: { reason } }) },
           { status },
         ),
     });

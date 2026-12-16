@@ -44,6 +44,7 @@ import {
 } from './openapi-document.ts';
 import {
   documentOperations,
+  isErrorEnvelopeComponent,
   openRefusalReasons,
   refusalCausesDeclaredTwice,
   shareRepeatedComponents,
@@ -100,25 +101,21 @@ const SNAPSHOT = fileURLToPath(new URL('../../openapi/public-api.v1.json', impor
 const CURRENT_OPERATION_IDS = new Set(OPERATION_IDS.values());
 const PROSE_NAME = /`([a-z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)*)`/g;
 const PROSE_TERMS = new Set([
-  'activation_expired',
   'agentId',
   'agentName',
   'appMajor',
-  'asset_copy_failed',
-  'batch_limit',
   'billing_not_configured',
   'brain_creation_failed',
   'brain_reopening',
+  'build_failed',
   'company_domain_required',
-  'document_closed',
-  'document_missing',
   'document_share_only',
-  'expiry_unreconciled',
+  'document_unavailable',
+  'file_unavailable',
   'first_charge',
   'get_space',
   'guest_lookups',
   'insufficient_role',
-  'job_unreadable',
   'list_my_shared',
   'manifest_mismatch',
   'member_removed',
@@ -129,8 +126,6 @@ const PROSE_TERMS = new Set([
   'past_due',
   'publish_unavailable',
   'read_only',
-  'render_failed',
-  'snapshot_stale',
   'uploadLimits',
   'write_outcome_unknown',
   ...KNOWN_REFUSAL_REASONS,
@@ -267,7 +262,7 @@ describe('public API OpenAPI snapshot', () => {
       content: {
         'application/json': {
           schema: {
-            oneOf: [
+            anyOf: [
               { $ref: '#/components/schemas/Forbidden' },
               { $ref: '#/components/schemas/AccountDeactivated' },
               {
@@ -275,9 +270,8 @@ describe('public API OpenAPI snapshot', () => {
                   { $ref: '#/components/schemas/UndefinedError' },
                   {
                     not: {
-                      required: ['defined', 'code'],
+                      required: ['code'],
                       properties: {
-                        defined: { const: true },
                         code: { enum: ['FORBIDDEN', 'ACCOUNT_DEACTIVATED'] },
                       },
                     },
@@ -371,17 +365,12 @@ describe('public API OpenAPI snapshot', () => {
     const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
     let errorComponents = 0;
     for (const [name, schema] of Object.entries(schemas)) {
-      const { defined, code, data } =
-        (
-          schema as {
-            properties?: {
-              defined?: { const?: unknown };
-              code?: { const?: unknown };
-              data?: { $ref?: string; anyOf?: { $ref?: string }[] };
-            };
-          }
-        ).properties ?? {};
-      if (defined?.const !== true || typeof code?.const !== 'string') continue;
+      if (!isErrorEnvelopeComponent(schema)) continue;
+      const { code, data } = schema.properties as {
+        code?: { const?: unknown };
+        data?: { $ref?: string; anyOf?: { $ref?: string }[] };
+      };
+      if (typeof code?.const !== 'string') continue;
       errorComponents += 1;
       const base = code.const
         .toLowerCase()
@@ -458,15 +447,9 @@ describe('public API OpenAPI snapshot', () => {
 
   it('titles every error component with its own component name', async () => {
     const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
-    const errors = Object.entries(schemas).flatMap(([name, schema]) => {
-      const { title, properties } = schema as {
-        title?: unknown;
-        properties?: { defined?: unknown; code?: unknown };
-      };
-      return properties?.defined === undefined || properties.code === undefined
-        ? []
-        : [{ name, title }];
-    });
+    const errors = Object.entries(schemas).flatMap(([name, schema]) =>
+      isErrorEnvelopeComponent(schema) ? [{ name, title: schema.title }] : [],
+    );
     expect(errors.length).toBeGreaterThan(1);
     expect(errors.filter(({ name, title }) => title !== name)).toEqual([]);
   });
@@ -1044,7 +1027,6 @@ describe('public API OpenAPI snapshot', () => {
         expect(input, operationId).toBeDefined();
         const parsed = await inputSchema?.['~standard'].validate(input);
         expect(value, operationId).toEqual({
-          defined: true,
           code: 'BAD_REQUEST',
           message: 'Input validation failed',
           data: { issues: JSON.parse(JSON.stringify(parsed?.issues?.map(toPublicSchemaIssue))) },
@@ -1118,7 +1100,6 @@ describe('public API OpenAPI snapshot', () => {
         JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', `"${base}#/components/`)),
       );
       const refusal = {
-        defined: true,
         code: 'AGENT_HEADER_INVALID',
         message: 'Unlisted connection type',
         data: { field: 'openknowledge-connection-type' },
@@ -1146,7 +1127,6 @@ describe('public API OpenAPI snapshot', () => {
         },
       );
     const refusal = {
-      defined: true,
       code: 'AGENT_HEADER_INVALID',
       message: 'Unlisted connection type',
       data: { field: 'openknowledge-connection-type' },
@@ -1177,7 +1157,6 @@ describe('public API OpenAPI snapshot', () => {
     addFormats.default(ajv);
     ajv.addSchema({ $id: base, components: document.components });
     const refusal = {
-      defined: true,
       code: 'CONFLICT',
       message: 'Update OpenKnowledge to restore Cloud actions.',
       data: {
@@ -1499,7 +1478,7 @@ describe('public API OpenAPI snapshot', () => {
       content: {
         'application/json': {
           schema: {
-            oneOf: [
+            anyOf: [
               { $ref: '#/components/schemas/BadRequestInvalidRequestDetails' },
               { $ref: '#/components/schemas/AgentHeaderInvalid' },
               {
@@ -1507,9 +1486,8 @@ describe('public API OpenAPI snapshot', () => {
                   { $ref: '#/components/schemas/UndefinedError' },
                   {
                     not: {
-                      required: ['defined', 'code'],
+                      required: ['code'],
                       properties: {
-                        defined: { const: true },
                         code: { enum: ['BAD_REQUEST', 'AGENT_HEADER_INVALID'] },
                       },
                     },

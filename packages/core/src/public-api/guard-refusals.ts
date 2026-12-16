@@ -5,10 +5,8 @@ import {
   CLOUD_REQUEST_HEADER,
   CLOUD_RESPONSE_HEADER,
 } from '../cloud-request-headers.ts';
-import { URN_UUID_RE } from '../schemas/api/_shared.ts';
 import { ASSET_DOWNLOAD_ROUTES } from './asset-download-routes.ts';
-import { brainPublicApiSuffix, LOCAL_API_PATH_PREFIX } from './brain-api-mount.ts';
-import { BRAIN_PUBLIC_API_ROUTES, brainPublicApiRoute } from './brain-routes.ts';
+import { BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
 import type { PublicApiMeta } from './define.ts';
 import type { PUBLIC_API_ERROR_CODES } from './error-codes.ts';
 import type { CauseCode } from './errors/causes/index.ts';
@@ -240,17 +238,6 @@ export const GUARD_REFUSALS = {
   internal: {
     code: 'INTERNAL_SERVER_ERROR',
     hosts: CLOUD_AND_LOCAL,
-    data: z
-      .object({
-        instance: z.string().regex(URN_UUID_RE).optional().meta({
-          description: 'Unique identifier for this failure in `urn:uuid:` format.',
-        }),
-      })
-      .extend(problemTypeField)
-      .meta({
-        id: 'FailureReference',
-        description: 'Include the `x-request-id` response header when reporting this error.',
-      }),
     problem: 'internal',
     headers: {},
     appliesTo: isBrainOperation,
@@ -482,29 +469,6 @@ export function guardRefusalsOf(host: GuardHost): GuardRefusal[] {
 }
 
 const WORKER_GUARDS = guardRefusalsOf('cloud');
-
-export function listsLocalGuardRefusal(
-  cause: LocalGuardCause,
-  method: string,
-  pathname: string,
-): boolean {
-  const refusal: GuardRefusal = GUARD_REFUSALS[cause];
-  const route = brainPublicApiRoute(method, pathname);
-  if (route === undefined)
-    return (
-      refusal.beforeRouting === true &&
-      (pathname.startsWith(LOCAL_API_PATH_PREFIX) || brainPublicApiSuffix(pathname) !== undefined)
-    );
-  return listsGuardRefusal(
-    {
-      operationId: route.operationId,
-      method: route.method,
-      path: `/v1/brains/{brainId}/${route.suffix}`,
-      effect: route.effect,
-    },
-    refusal,
-  );
-}
 
 export type MarkedGuardCause = {
   [Cause in CloudGuardCause]: (typeof GUARD_REFUSALS)[Cause] extends { readonly marked: true }

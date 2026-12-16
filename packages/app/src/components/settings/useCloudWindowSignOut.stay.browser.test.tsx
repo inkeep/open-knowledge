@@ -56,7 +56,7 @@ for (const report of ['before', 'after'] as const) {
       if (url.pathname === '/auth/sign-out') return Response.json({ success: true });
       if (url.pathname === '/v1/me')
         return Response.json(
-          { defined: false, code: 'UNAUTHORIZED', message: 'Sign in required' },
+          { code: 'UNAUTHORIZED', message: 'Sign in required' },
           { status: 401 },
         );
       throw new Error(`Unexpected fixture request: ${url.pathname}`);

@@ -356,7 +356,6 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
       status: 409,
       contentType: 'application/json',
       body: JSON.stringify({
-        defined: true,
         code: 'CONFLICT',
         message: `A global skill named "${skill}" already exists.`,
         data: {

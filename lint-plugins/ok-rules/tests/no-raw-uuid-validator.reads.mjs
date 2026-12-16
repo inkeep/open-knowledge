@@ -5,7 +5,6 @@ export const EXEMPT_SITES = {
   'packages/core/src/acp/thread-protocol.ts': 1,
   'packages/core/src/cloud-auth/native-account-auth.ts': 1,
   'packages/core/src/principal-id.ts': 1,
-  'packages/core/src/schemas/api/_shared.ts': 1,
   'packages/core/src/slides-preview.ts': 1,
   'packages/daemon/src/folder-sync-binding.ts': 1,
   'packages/daemon/src/publication.ts': 1,

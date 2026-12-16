@@ -103,7 +103,6 @@ export const GUIDES = {
         [
           '```json',
           '{',
-          '  "defined": true,',
           '  "code": "PLAN_LIMIT",',
           '  "message": "This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.",',
           '  "data": { "limit": "brainCount", "maximum": 3, "reasons": ["plan_limit"] }',
@@ -118,7 +117,6 @@ export const GUIDES = {
           '- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.',
           '- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.',
           '- `message` describes the error in English for developers. Use `code` to choose a message for users.',
-          '- `defined` is `true` if the operation lists this error. A code a later release adds to an operation arrives with `defined` set to `true` even where an earlier copy of this document does not list it.',
           '- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.',
         ].join('\n'),
         'Use the `x-request-id` response header to find a request in your logs or report a `500 INTERNAL_SERVER_ERROR`. The server generates an ID unless you supply one. Use 1 to 128 letters, digits, `.`, `_` or `-`.',

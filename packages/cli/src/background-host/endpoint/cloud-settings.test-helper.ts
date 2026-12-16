@@ -97,13 +97,10 @@ export function accountSettingsInTheCloud(
           reply.send(200, answered(outcome.answer));
           return;
         case 'invalid': {
-          const refused = publicApiErrorEnvelope('BAD_REQUEST', 'Input validation failed', {
-            defined: true,
-          });
+          const refused = publicApiErrorEnvelope('BAD_REQUEST', 'Input validation failed');
           reply.send(
             refused.status,
             JSON.stringify({
-              defined: true,
               code: 'BAD_REQUEST',
               message: 'Input validation failed',
               data: { issues: outcome.issues },
@@ -113,13 +110,7 @@ export function accountSettingsInTheCloud(
           return;
         }
         case 'unreadable': {
-          const refused = publicApiErrorEnvelope(
-            'SETTINGS_UNREADABLE',
-            outcome.unreadable.message,
-            {
-              defined: true,
-            },
-          );
+          const refused = publicApiErrorEnvelope('SETTINGS_UNREADABLE', outcome.unreadable.message);
           reply.send(refused.status, refused.body, refused.headers);
         }
       }

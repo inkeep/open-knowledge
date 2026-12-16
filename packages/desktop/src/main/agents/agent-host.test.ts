@@ -335,7 +335,7 @@ describe('the agent catalog read in the main process', () => {
       fork: () => fake.child,
       fetchFrom: async () =>
         Response.json(
-          { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
+          { code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
           { status: 503 },
         ),
       log: recordingLog().log,

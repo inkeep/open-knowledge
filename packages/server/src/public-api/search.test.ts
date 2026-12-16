@@ -83,7 +83,6 @@ describe('brain search public API', () => {
     expect(remainingMs).toBeLessThanOrEqual(READ_DEADLINE_MS);
     await expect(api.brains.search({ brainId: 'other', query: 'note' })).rejects.toMatchObject({
       code: 'NOT_FOUND',
-      defined: true,
     });
   });
 
@@ -121,7 +120,6 @@ describe('brain search public API', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('retry-after')).toBeNull();
     expect(await response.json()).toEqual({
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Project search unavailable',
       data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -136,13 +134,11 @@ describe('brain search public API', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('2');
     expect(await response.json()).toEqual({
-      defined: true,
       code: 'DERIVED_INDEX_BUILDING',
       message: 'Project search index is building',
       data: { retryAfterSeconds: 2 },
     });
     await expect(api.brains.search({ brainId: 'local', query: 'note' })).rejects.toMatchObject({
-      defined: true,
       code: 'DERIVED_INDEX_BUILDING',
       data: { retryAfterSeconds: 2 },
     });
@@ -152,7 +148,6 @@ describe('brain search public API', () => {
     [
       'work_cap',
       {
-        defined: true,
         code: 'SEARCH_TOO_BROAD',
         message:
           'Search query matches too much of the brain to check. Search for whole words, or use fewer word fragments or fewer excluded terms.',
@@ -162,7 +157,6 @@ describe('brain search public API', () => {
     [
       'terms',
       {
-        defined: true,
         code: 'SEARCH_TOO_BROAD',
         message:
           'Search query is too long or too complex to check. Use fewer or more specific words.',
@@ -172,7 +166,6 @@ describe('brain search public API', () => {
     [
       undefined,
       {
-        defined: true,
         code: 'SEARCH_TOO_BROAD',
         message:
           'Search query is too costly to check. Search for whole words, or use fewer words, word fragments or excluded terms.',
@@ -193,8 +186,8 @@ describe('brain search public API', () => {
     );
     expect(refused).toBeInstanceOf(ORPCError);
     if (!(refused instanceof ORPCError)) return;
+    expect(refused.defined).toBe(true);
     expect({
-      defined: refused.defined,
       code: refused.code,
       message: refused.message,
       ...(refused.data === undefined ? {} : { data: refused.data }),
@@ -220,11 +213,9 @@ describe('brain search public API', () => {
     expect(response.status).toBe(500);
     const answered = JSON.parse(body);
     expect(answered).toEqual({
-      defined: true,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
       data: {
-        instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
         type: 'urn:openknowledge:error:internal',
       },
     });
@@ -238,7 +229,7 @@ describe('brain search public API', () => {
           procedure: 'brains.search',
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
-          instance: answered.data.instance,
+          requestId: response.headers.get('x-request-id'),
           cause: { name: 'TypeError', stack: expect.any(String) },
         },
       },
@@ -264,7 +255,6 @@ describe('brain search public API', () => {
     expect(completed).toBe(false);
     expect(response.status).toBe(499);
     expect(await response.json()).toEqual({
-      defined: false,
       code: 'CLIENT_CLOSED_REQUEST',
       message: 'Client Closed Request',
       data: { type: 'urn:openknowledge:error:api-cancelled' },
@@ -276,6 +266,7 @@ describe('brain search public API', () => {
           procedure: 'brains.search',
           code: 'CLIENT_CLOSED_REQUEST',
           status: 499,
+          requestId: expect.any(String),
           cause: { name: 'AbortError' },
         },
       },

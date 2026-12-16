@@ -611,10 +611,7 @@ describe('writing a brain made again could not take', () => {
       (url, init) =>
         init.method === 'POST' && url.pathname === `/v1/brains/${AGAIN.brainId}/files/import`
           ? Promise.resolve(
-              Response.json(
-                { defined: false, code: 'PAYLOAD_TOO_LARGE', message: 'Too large.' },
-                { status: 413 },
-              ),
+              Response.json({ code: 'PAYLOAD_TOO_LARGE', message: 'Too large.' }, { status: 413 }),
             )
           : undefined,
     );

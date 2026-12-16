@@ -64,7 +64,6 @@ describe('folder host brain ID', () => {
       () => api.brains.comments.list({ brainId: other }),
     ]) {
       await expect(operation()).rejects.toMatchObject({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
       });

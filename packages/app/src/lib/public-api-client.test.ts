@@ -343,17 +343,13 @@ describe('a control plane that refuses the account as deleted', () => {
         deleted
           ? Response.json(
               {
-                defined: false,
                 code: 'FORBIDDEN',
                 message: 'Forbidden',
                 data: { reason: 'account-deactivated' },
               },
               { status: 403, headers: { 'openknowledge-auth-error': 'account-deactivated' } },
             )
-          : Response.json(
-              { defined: false, code: 'FORBIDDEN', message: 'Forbidden' },
-              { status: 403 },
-            ),
+          : Response.json({ code: 'FORBIDDEN', message: 'Forbidden' }, { status: 403 }),
       ),
     );
     const first = vi.fn();
@@ -638,10 +634,7 @@ describe('public API requests through the installed client fetch wrapper', () =>
   }
 
   function unauthorized(): Response {
-    return Response.json(
-      { defined: false, code: 'UNAUTHORIZED', message: 'Sign in' },
-      { status: 401 },
-    );
+    return Response.json({ code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 });
   }
 
   afterEach(() => {

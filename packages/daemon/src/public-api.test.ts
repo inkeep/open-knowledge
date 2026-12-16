@@ -88,7 +88,7 @@ function orpcError(code: string, message: string, data?: unknown): unknown {
 }
 
 function legacyNotFound(message: string): unknown {
-  return { defined: true, code: 'NOT_FOUND', message };
+  return { code: 'NOT_FOUND', message };
 }
 
 async function closedPortUrl(): Promise<string> {

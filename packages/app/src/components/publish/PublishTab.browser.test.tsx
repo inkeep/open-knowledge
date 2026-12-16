@@ -865,14 +865,14 @@ describe('the Publish tab of a live page', () => {
     reads.page = REPUBLISHING_PAGE;
     snapshots.wait.mockResolvedValueOnce({
       ok: true,
-      value: { ...LIVE_SNAPSHOT, status: 'failed', url: null, errorCode: 'render_failed' },
+      value: { ...LIVE_SNAPSHOT, status: 'failed', url: null, errorCode: 'publish_unavailable' },
     });
     renderShare();
 
     await vi.waitFor(() => expect(receipts('error').length).toBeGreaterThan(0));
     const failedTab = await openPublishTab();
     expect((await within(failedTab).findByRole('alert')).textContent).toContain(
-      'could not be rendered',
+      'Publishing is not set up',
     );
     expect(screen.queryByTestId('publish-changes')).toBeNull();
 
@@ -1832,23 +1832,5 @@ describe('a build whose wait gave up', () => {
         ...evidence,
       },
     );
-  });
-
-  test('shows a build whose expiry left the site unreconciled as unconfirmed, not failed', async () => {
-    reads.page = REPUBLISHING_PAGE;
-    snapshots.wait.mockResolvedValueOnce({
-      ok: true,
-      value: { ...LIVE_SNAPSHOT, status: 'failed', url: null, errorCode: 'expiry_unreconciled' },
-    });
-    renderProbe();
-
-    await vi.waitFor(() =>
-      expect(receipts('warning')).toContainEqual({
-        title: UNCONFIRMED,
-        tone: 'warning',
-        description: 'Roadmap',
-      }),
-    );
-    expect(receipts('error')).toEqual([]);
   });
 });

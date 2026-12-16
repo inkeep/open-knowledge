@@ -30,6 +30,7 @@ function makeRes(): {
   let lastHeaders: Record<string, string> = {};
   const set: Record<string, string> = {};
   const res = {
+    req: { headers: {} },
     headers: set,
     setHeader(name: string, value: string) {
       set[name.toLowerCase()] = value;

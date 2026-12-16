@@ -5,7 +5,6 @@
       "type": "urn:openknowledge:error:internal",
       "title": "Skill renamed to \"new-name\" in only some of its folders; .claude/skills/old-name kept the old name.",
       "status": 500,
-      "instance": "urn:uuid:6176219c-ceae-4797-b9bd-108686eb7fec",
       "detail": "The new skill folder already exists.",
       "committed": true,
       "renamed": [
@@ -20,7 +19,6 @@
   "publicKept": {
     "status": 503,
     "body": {
-      "defined": true,
       "code": "SERVICE_UNAVAILABLE",
       "message": "Skill renamed to \"new-name\" in only some of its folders; .claude/skills/old-name kept the old name. The new skill folder already exists.",
       "data": {
@@ -40,7 +38,6 @@
   "placement": {
     "status": 503,
     "body": {
-      "defined": true,
       "code": "SERVICE_UNAVAILABLE",
       "message": "A later step failed after the change committed.",
       "data": {
@@ -67,7 +64,6 @@
       "type": "urn:openknowledge:error:internal",
       "title": "Internal server error.",
       "status": 500,
-      "instance": "urn:uuid:e014fa39-c044-4bd3-888d-8a10462b9fc2",
       "renamed": [
         {
           "fromPath": ".agents/skills/old-name",
@@ -86,7 +82,6 @@
   "reserved": {
     "status": 400,
     "body": {
-      "defined": true,
       "code": "BAD_REQUEST",
       "message": "open-knowledge-notes is reserved for OpenKnowledge's own skills.",
       "data": {
@@ -98,7 +93,6 @@
   "gone": {
     "status": 404,
     "body": {
-      "defined": true,
       "code": "NOT_FOUND",
       "message": "Skill not found.",
       "data": {
@@ -109,7 +103,6 @@
   "forbidden": {
     "status": 403,
     "body": {
-      "defined": true,
       "code": "FORBIDDEN",
       "message": "Project access denied",
       "data": {
@@ -124,7 +117,6 @@
       "type": "urn:openknowledge:error:internal",
       "title": "Skill renamed to \"new-name\", but updating its SKILL.md failed \u2014 its name frontmatter may not match the new directory.",
       "status": 500,
-      "instance": "urn:uuid:c86a9f5e-15a0-4a73-8ee4-a32da77464fd",
       "detail": "READ_ERROR"
     }
   },
@@ -133,8 +125,7 @@
     "body": {
       "type": "urn:openknowledge:error:invalid-request",
       "title": "Invalid skill name.",
-      "status": 400,
-      "instance": "urn:uuid:35d7aca2-6450-4fa7-b6f1-df5d7423d30c"
+      "status": 400
     }
   },
   "machineFrontmatter": {
@@ -143,7 +134,6 @@
       "type": "urn:openknowledge:error:invalid-request",
       "title": "The frontmatter of \"old-name\" does not parse, so the skill was not renamed. Fix its SKILL.md, then rename it again.",
       "status": 400,
-      "instance": "urn:uuid:2ffbd02a-058a-4746-8250-39724dc84e4c",
       "detail": "parse_failed (frontmatter region unparseable: fm region unparseable)"
     }
   },
@@ -152,8 +142,7 @@
     "body": {
       "type": "urn:openknowledge:error:doc-already-exists",
       "title": "A skill file already exists at that path.",
-      "status": 409,
-      "instance": "urn:uuid:6558090b-59df-49e5-9a45-f2abceda26c3"
+      "status": 409
     }
   },
   "conflict": {
@@ -161,8 +150,7 @@
     "body": {
       "type": "urn:openknowledge:error:concurrent-operation",
       "title": "This file changed since the edit started, so nothing was written. Read its current text and save again.",
-      "status": 409,
-      "instance": "urn:uuid:a2cf50f9-4c75-4fa6-83cc-604fa38b0e95"
+      "status": 409
     }
   },
   "missingSkill": {
@@ -170,8 +158,7 @@
     "body": {
       "type": "urn:openknowledge:error:not-found",
       "title": "Skill not found.",
-      "status": 404,
-      "instance": "urn:uuid:876aaf35-7f89-4c71-8f8f-8499dbc3d4b3"
+      "status": 404
     }
   },
   "invalidFile": {
@@ -179,8 +166,7 @@
     "body": {
       "type": "urn:openknowledge:error:invalid-request",
       "title": "Skill file needs a name before its \".md\" suffix: references/.md",
-      "status": 400,
-      "instance": "urn:uuid:a89ea0a6-0816-46f7-913f-f1c019563c15"
+      "status": 400
     }
   },
   "projectWarnings": {
@@ -234,7 +220,6 @@
       "type": "urn:openknowledge:error:internal",
       "title": "Skill renamed to \"new-name\", but updating its SKILL.md failed — its name frontmatter may not match the new directory.",
       "status": 500,
-      "instance": "urn:uuid:ed7eeef6-3706-4a18-a7e7-5746d09f7226",
       "detail": "READ_ERROR"
     }
   }

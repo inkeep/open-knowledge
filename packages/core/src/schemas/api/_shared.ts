@@ -59,7 +59,3 @@ export const agentIdentityFields = {
 };
 
 export const summaryField = z.string().optional();
-
-export const URN_UUID_RE =
-  // oxlint-disable-next-line ok/no-raw-uuid-validator -- a problem instance is urn:uuid: plus a request ID, which stays a UUID
-  /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

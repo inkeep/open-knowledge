@@ -1552,10 +1552,7 @@ describe('federated MCP brain list failures', () => {
       'an API deadline',
       () =>
         clientFailure(async () =>
-          Response.json(
-            { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
-            { status: 504 },
-          ),
+          Response.json({ code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' }, { status: 504 }),
         ),
       {
         code: 'api-timeout',
@@ -1791,7 +1788,7 @@ describe('federated MCP API tools', () => {
       'a request the API reports the client closed',
       () =>
         Response.json(
-          { defined: false, code: 'CLIENT_CLOSED_REQUEST', message: 'Client closed request' },
+          { code: 'CLIENT_CLOSED_REQUEST', message: 'Client closed request' },
           { status: 499 },
         ),
       'api-cancelled',
@@ -1820,10 +1817,7 @@ describe('federated MCP API tools', () => {
 
   describe('504 from the Worker', () => {
     const workerDeadline = () =>
-      Response.json(
-        { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
-        { status: 504 },
-      );
+      Response.json({ code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' }, { status: 504 });
 
     test('relays an API 504 on a read as a timeout to retry', async () => {
       const result = await relayed(workerDeadline);
@@ -1855,8 +1849,7 @@ describe('federated MCP API tools', () => {
   ])(
     'relays an API %s by kind whatever its code',
     async (_name, status, apiCode, code, retryableChange) => {
-      const answer = () =>
-        Response.json({ defined: false, code: apiCode, message: 'Upstream detail' }, { status });
+      const answer = () => Response.json({ code: apiCode, message: 'Upstream detail' }, { status });
       const read = await relayed(answer);
       expect(read.error).toMatchObject({ code, retryable: true });
       expect(JSON.stringify(read)).not.toContain('Upstream detail');
@@ -1871,7 +1864,7 @@ describe('federated MCP API tools', () => {
     ['A_CODE_THIS_BUILD_DOES_NOT_KNOW', 500],
   ])('relays an unexpected API error %s on a read as retryable internal', async (code, status) => {
     const result = await relayed(() =>
-      Response.json({ defined: false, code, message: 'Internal server error' }, { status }),
+      Response.json({ code, message: 'Internal server error' }, { status }),
     );
     expect(result.error).toEqual({
       code: 'internal',
@@ -1881,11 +1874,22 @@ describe('federated MCP API tools', () => {
     });
   });
 
+  test('relays a 503 with a code this build does not know as read-first on a change', async () => {
+    const answer = () =>
+      Response.json(
+        { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Upstream detail' },
+        { status: 503 },
+      );
+    const change = await relayed(answer, 'write');
+    expect(change.error).toMatchObject({ retryable: false });
+    expect(change.error.message).toContain(READ_FIRST);
+  });
+
   test('relays an unexpected API error on a change as not retryable, reading the state first', async () => {
     const result = await relayed(
       () =>
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
           { status: 500 },
         ),
       'write',
@@ -1900,10 +1904,7 @@ describe('federated MCP API tools', () => {
 
   test('keeps an API refusal on a read not retryable', async () => {
     const result = await relayed(() =>
-      Response.json(
-        { defined: false, code: 'NOT_FOUND', message: 'No such brain.' },
-        { status: 404 },
-      ),
+      Response.json({ code: 'NOT_FOUND', message: 'No such brain.' }, { status: 404 }),
     );
     expect(result.error).toEqual({
       code: 'not-found',
@@ -1922,7 +1923,7 @@ describe('federated MCP API tools', () => {
       const result = await relayed(
         () =>
           Response.json(
-            { defined: false, code: 'UNAUTHORIZED', message: 'The token has expired.' },
+            { code: 'UNAUTHORIZED', message: 'The token has expired.' },
             { status: 401 },
           ),
         effect,
@@ -2332,7 +2333,6 @@ describe('federated MCP API tools', () => {
       () =>
         Response.json(
           {
-            defined: true,
             code: 'MEMBERS_INELIGIBLE',
             message: 'Not members',
             data: { userIds: ['user_2'] },
@@ -2356,7 +2356,7 @@ describe('federated MCP API tools', () => {
     const undeclared = await relayed(
       () =>
         Response.json(
-          { defined: true, code: 'GONE', message: 'Gone', data: { path: '/srv/secret' } },
+          { code: 'GONE', message: 'Gone', data: { path: '/srv/secret' } },
           { status: 410 },
         ),
       'read',
@@ -2380,7 +2380,7 @@ describe('federated MCP API tools', () => {
     const result = await relayed(
       () =>
         Response.json(
-          { defined: true, code, message: 'Refused.' },
+          { code, message: 'Refused.' },
           {
             status: 409,
             ...(retryAfter === undefined ? {} : { headers: { 'retry-after': retryAfter } }),
@@ -2423,10 +2423,7 @@ describe('federated MCP API tools', () => {
     'relays %s as the API refusal it is, with its message and data, never as an outage to retry',
     async (_name, message, data, name) => {
       const answer = () =>
-        Response.json(
-          { defined: true, code: 'SERVICE_UNAVAILABLE', message, data },
-          { status: 503 },
-        );
+        Response.json({ code: 'SERVICE_UNAVAILABLE', message, data }, { status: 503 });
       expect(await relayed(answer, 'write')).toEqual({
         error: { code: name, status: 503, message, retryable: false, data },
       });
@@ -2442,8 +2439,7 @@ describe('federated MCP API tools', () => {
       origin: 'https://cloud.example',
       validation: 'except-outputs',
       timeoutMs: 20,
-      fetch: async () =>
-        Response.json({ defined: true, code: 'WRITE_OUTCOME_UNKNOWN', message }, { status: 504 }),
+      fetch: async () => Response.json({ code: 'WRITE_OUTCOME_UNKNOWN', message }, { status: 504 }),
     });
     projects.callApi = (call) =>
       api.brains.documents.access.add(
@@ -2472,7 +2468,7 @@ describe('federated MCP API tools', () => {
     const result = await relayed(
       () =>
         Response.json(
-          { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Storage failed.', data },
+          { code: 'SERVICE_UNAVAILABLE', message: 'Storage failed.', data },
           { status: 503 },
         ),
       'write',

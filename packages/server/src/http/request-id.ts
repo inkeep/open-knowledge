@@ -32,3 +32,11 @@ export function withForwardedRequestId<Answer>(
     return fetch(request, env);
   };
 }
+
+export function stampedRequestId(req: IncomingMessage): string {
+  const known = getRequestId(req);
+  if (known !== undefined) return known;
+  const id = resolveRequestId(req);
+  rememberRequestId(req, id);
+  return id;
+}

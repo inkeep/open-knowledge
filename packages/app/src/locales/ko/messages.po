@@ -14391,12 +14391,6 @@ msgstr "브랜치가 변경되었습니다. 브랜치를 선택하려면 다시 
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "브라우저가 동영상을 준비하기 위한 재생을 허용하지 않았습니다. 저전력 모드가 켜져 있다면 끄고 다시 시도하세요."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "빌드는 끝났지만 페이지가 제때 게시되지 않았습니다. 다시 시도하세요."
-
-msgid "The build was interrupted. Try again."
-msgstr "빌드가 중단되었습니다. 다시 시도하세요."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "이 기기에 변경 사항을 저장할 수 없습니다. 아무것도 바뀌지 않았으니 다시 시도하세요."
 
@@ -14760,9 +14754,6 @@ msgstr "OpenKnowledge 서버의 응답이 너무 오래 걸렸습니다. 에이�
 
 msgid "The original text is no longer available."
 msgstr "원본 텍스트를 더 이상 사용할 수 없습니다."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "빌드 중에 페이지가 변경되었습니다. 다시 시도하세요."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "페이지가 해당 버전과 일치하지 않습니다. 아직 필요하면 다시 복원하세요."
@@ -15856,9 +15847,6 @@ msgstr "이 페이지에는 이 버전의 OpenKnowledge가 인식하지 못하�
 
 msgid "This page cannot be published as written."
 msgstr "이 페이지는 작성된 그대로 게시할 수 없습니다."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "이 페이지는 작성된 그대로 렌더링할 수 없습니다. 페이지를 수정한 뒤 다시 게시하세요."
 
 msgid "This page doesn't link to anything yet."
 msgstr "이 페이지는 아직 아무것도 연결하지 않습니다."

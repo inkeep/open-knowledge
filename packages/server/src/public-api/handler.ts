@@ -5,12 +5,10 @@ import {
   causeError,
   causeOf,
   ERROR_STATUSES,
-  type GuardedOperation,
   getPublicApiMeta,
   isBrainWriteProcedure,
   isCauseCode,
   isContentControlAdmissionIssue,
-  listedGuardRefusal,
   PUBLIC_API_COMMON_ERROR_STATUSES,
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
@@ -68,6 +66,7 @@ import {
   PUBLIC_API_ERROR_STATUS,
   type PublicApiErrorCode,
   publicApiCodeForStatus,
+  REQUEST_ID_HEADER,
   WRITE_TIMEOUT_MS,
 } from './boundary.ts';
 import { authorizationRefusal } from './brain-ownership.ts';
@@ -114,7 +113,7 @@ export interface PublicApiFailure<T extends Context> {
   readonly status: number;
   readonly cause: unknown;
   readonly context: T;
-  readonly instance?: string;
+  readonly requestId?: string;
 }
 
 export interface PublicApiHandlerOptions<T extends Context> {
@@ -132,10 +131,6 @@ export interface PublicApiResponseInit {
 }
 
 export type PublicApiErrorData = Readonly<Record<string, string | boolean | readonly string[]>>;
-
-export interface PublicApiErrorEnvelopeInit extends PublicApiResponseInit {
-  readonly defined?: boolean;
-}
 
 export interface PublicApiErrorEnvelope {
   readonly status: number;
@@ -377,8 +372,9 @@ export function publicApiFailureRecord(
     procedure: failure.procedure,
     code: failure.code,
     status: failure.status,
-    ...withRequestId(failure.context),
-    ...(failure.instance === undefined ? {} : { instance: failure.instance }),
+    ...(failure.requestId === undefined
+      ? withRequestId(failure.context)
+      : { requestId: failure.requestId }),
     ...(failure.cause === undefined
       ? {}
       : {
@@ -460,6 +456,7 @@ interface ReadDeadline {
 
 interface CallState {
   readonly deadline: ReadDeadline | undefined;
+  readonly requestId: string | undefined;
   reported: boolean;
   createStatus?: 200 | 201;
   fault: { readonly error: unknown } | undefined;
@@ -479,18 +476,11 @@ type RetryGuidedCode = 'SERVICE_UNAVAILABLE' | 'TOO_MANY_REQUESTS' | RetryAfterC
 
 const RETRY_AFTER = Symbol('retry-after');
 const RETRY_GUIDANCE = new WeakMap<AbortSignal, string | null>();
+const REQUEST_IDS = new WeakMap<AbortSignal, string>();
+
+const ANSWERING_OPERATION_IDS = new WeakMap<AbortSignal, string>();
+
 const CAUSE_RETRY = new WeakMap<AbortSignal, Retryability>();
-
-const ANSWERING_OPERATIONS = new WeakMap<AbortSignal, GuardedOperation>();
-const FAILURE_INSTANCES = new WeakMap<object, string>();
-
-function failureInstance(error: ORPCError<string, unknown>): string | undefined {
-  const cause: unknown = error.cause;
-  return (
-    FAILURE_INSTANCES.get(error) ??
-    (typeof cause === 'object' && cause !== null ? FAILURE_INSTANCES.get(cause) : undefined)
-  );
-}
 
 const RECORDED_FAULTS = new WeakSet<object>();
 const AS_THROWN = Symbol('as-thrown');
@@ -664,33 +654,19 @@ function refusesContentControl(error: ORPCError<string, unknown>): boolean {
 }
 
 function answeredBody(error: ORPCError<string, unknown>) {
-  const body = error.toJSON();
+  const { defined: _defined, ...body } = error.toJSON();
   if (!refusesContentControl(error) || !isPlainObject(body.data)) return withProblemType(body);
   return withProblemType({ ...body, data: { ...body.data, contentControlAdmission: true } });
 }
 
-function envelopeBody(
-  code: AnsweredCode,
-  message: string,
-  defined = false,
-  data?: PublicApiErrorData,
-) {
-  return withProblemType({ defined, code, message, data });
+function envelopeBody(code: AnsweredCode, message: string, data?: PublicApiErrorData) {
+  return withProblemType({ code, message, data });
 }
 
-export function newPublicApiFailureInstance(): string {
-  return `urn:uuid:${crypto.randomUUID()}`;
-}
-
-function maskedBody(code: string, instance: string | undefined) {
+function maskedBody(code: string) {
   const registered: AnsweredCode =
     isPublicApiErrorCode(code) || isCauseCode(code) ? code : 'INTERNAL_SERVER_ERROR';
-  return envelopeBody(
-    registered,
-    canonicalMessage(registered),
-    false,
-    registered === 'INTERNAL_SERVER_ERROR' && instance !== undefined ? { instance } : undefined,
-  );
+  return envelopeBody(registered, canonicalMessage(registered));
 }
 
 interface AnsweredRetry {
@@ -726,7 +702,7 @@ function applyPolicyHeaders(
 export function publicApiErrorEnvelope(
   code: AnsweredCode,
   message: string,
-  init?: PublicApiErrorEnvelopeInit,
+  init?: PublicApiResponseInit,
   data?: PublicApiErrorData,
 ): PublicApiErrorEnvelope {
   const status = statusOf(code);
@@ -738,7 +714,7 @@ export function publicApiErrorEnvelope(
   return {
     status,
     headers: Object.fromEntries(headers),
-    body: JSON.stringify(envelopeBody(code, message, init?.defined === true, data)),
+    body: JSON.stringify(envelopeBody(code, message, data)),
   };
 }
 
@@ -748,49 +724,10 @@ function envelopeResponse(envelope: PublicApiErrorEnvelope): Response {
 
 export function publicApiRefusalResponse(
   code: AnsweredCode,
-  init?: PublicApiErrorEnvelopeInit,
+  init?: PublicApiResponseInit,
   data?: PublicApiErrorData,
 ): Response {
   return envelopeResponse(publicApiErrorEnvelope(code, canonicalMessage(code), init, data));
-}
-
-function answeringOperation(procedure: AnyProcedure): GuardedOperation | undefined {
-  const route = getOpenAPIMeta(procedure);
-  if (route?.operationId === undefined || route.path === undefined || route.method === undefined)
-    return undefined;
-  return {
-    operationId: route.operationId,
-    method: route.method,
-    path: route.path,
-    effect: getPublicApiMeta(procedure)?.effect,
-  };
-}
-
-async function withListedGuardAnswer(
-  response: Response,
-  operation: GuardedOperation | undefined,
-): Promise<Response> {
-  if (
-    operation === undefined ||
-    response.status < 400 ||
-    !isJsonContentType(response.headers.get('content-type') ?? undefined)
-  )
-    return response;
-  const body: unknown = JSON.parse(await response.clone().text());
-  if (
-    !isPlainObject(body) ||
-    body.defined !== false ||
-    typeof body.code !== 'string' ||
-    listedGuardRefusal(operation, body.code, body.data) === undefined
-  )
-    return response;
-  const headers = new Headers(response.headers);
-  headers.delete('content-length');
-  return new Response(JSON.stringify({ ...body, defined: true }), {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
 }
 
 function bodyTooLargeMessage(maxBodyBytes: number): string {
@@ -1115,18 +1052,10 @@ export function createPublicApiPolicyHandler<T extends Context>(
       logSinkFailure(failure, sinkError);
     }
   };
-  const reportCall = (
-    call: CallState | undefined,
-    failure: PublicApiFailure<T>,
-    answered: unknown,
-  ): void => {
+  const reportCall = (call: CallState | undefined, failure: PublicApiFailure<T>): void => {
     if (call?.reported) return;
     if (call !== undefined) call.reported = true;
-    const instance =
-      failure.code === 'INTERNAL_SERVER_ERROR' ? newPublicApiFailureInstance() : undefined;
-    if (instance !== undefined && typeof answered === 'object' && answered !== null)
-      FAILURE_INSTANCES.set(answered, instance);
-    report(instance === undefined ? failure : { ...failure, instance });
+    report(call?.requestId === undefined ? failure : { ...failure, requestId: call.requestId });
   };
 
   const buildHandler = (maxBodySize: number) => {
@@ -1149,9 +1078,9 @@ export function createPublicApiPolicyHandler<T extends Context>(
             meta: getPublicApiMeta(interceptor.procedure),
           };
           options.onDispatch?.(info);
-          const operation = answeringOperation(interceptor.procedure);
-          if (interceptor.request.signal !== undefined && operation !== undefined)
-            ANSWERING_OPERATIONS.set(interceptor.request.signal, operation);
+          const operationId = getOpenAPIMeta(interceptor.procedure)?.operationId;
+          if (interceptor.request.signal !== undefined && operationId !== undefined)
+            ANSWERING_OPERATION_IDS.set(interceptor.request.signal, operationId);
           const { resHeaders } = interceptor.context as ResponseHeadersPluginContext;
           for (const [name, value] of publicApiDeprecationHeaders(interceptor.procedure))
             resHeaders?.set(name, value);
@@ -1172,7 +1101,12 @@ export function createPublicApiPolicyHandler<T extends Context>(
                   budget,
                 ),
               };
-          const call: CallState = { deadline, reported: false, fault: undefined };
+          const call: CallState = {
+            deadline,
+            requestId: REQUEST_IDS.get(inbound),
+            reported: false,
+            fault: undefined,
+          };
           CALLS.set(signal, call);
           let decodeFailed = false;
           try {
@@ -1214,17 +1148,13 @@ export function createPublicApiPolicyHandler<T extends Context>(
               signal.reason instanceof ServerShuttingDownError
                 ? shutdownRefusal(interceptor.procedure, signal.reason)
                 : maskedError(signal.reason, signal, call);
-            reportCall(
-              call,
-              {
-                procedure,
-                code: visible.code,
-                status: statusOf(visible.code),
-                cause: signal.reason,
-                context: interceptor.context,
-              },
-              visible,
-            );
+            reportCall(call, {
+              procedure,
+              code: visible.code,
+              status: statusOf(visible.code),
+              cause: signal.reason,
+              context: interceptor.context,
+            });
             throw visible;
           } catch (error) {
             const retryAfter = retryAfterOf(error);
@@ -1238,17 +1168,13 @@ export function createPublicApiPolicyHandler<T extends Context>(
                   ? undefined
                   : 'INTERNAL_SERVER_ERROR';
             if (code !== undefined && recordsFailure(error, statusOf(code))) {
-              reportCall(
-                call,
-                {
-                  procedure,
-                  code,
-                  status: statusOf(code),
-                  cause: error,
-                  context: interceptor.context,
-                },
-                error,
-              );
+              reportCall(call, {
+                procedure,
+                code,
+                status: statusOf(code),
+                cause: error,
+                context: interceptor.context,
+              });
             }
             throw error;
           } finally {
@@ -1279,17 +1205,13 @@ export function createPublicApiPolicyHandler<T extends Context>(
               capacityFor(client.context, options.capacity),
             );
             if (visible !== error || recordsFailure(visible, status)) {
-              reportCall(
-                call,
-                {
-                  procedure: client.path.join('.'),
-                  code: visible.code,
-                  status,
-                  cause: error,
-                  context: client.context,
-                },
-                answered,
-              );
+              reportCall(call, {
+                procedure: client.path.join('.'),
+                code: visible.code,
+                status,
+                cause: error,
+                context: client.context,
+              });
             }
             throw answered;
           }
@@ -1323,7 +1245,7 @@ export function createPublicApiPolicyHandler<T extends Context>(
         return isPublicApiFailureStatus(statusOf(error.code)) &&
           !error.defined &&
           !LOST_WRITE_ANSWERS.has(error)
-          ? maskedBody(error.code, failureInstance(error))
+          ? maskedBody(error.code)
           : answeredBody(error);
       },
     };
@@ -1351,38 +1273,46 @@ export function createPublicApiPolicyHandler<T extends Context>(
     procedures,
     routeLabel: publicApiRouteLabel(router),
     async handle(inbound, context, init) {
+      const answeredId = new Headers(init?.headers).get(REQUEST_ID_HEADER);
+      const requestId =
+        (answeredId !== null && isValidRequestId(answeredId) ? answeredId : undefined) ??
+        failureRequestId(context) ??
+        inboundRequestId(inbound) ??
+        crypto.randomUUID();
       try {
         const request = decodedAsJson(inbound);
+        REQUEST_IDS.set(request.signal, requestId);
         const selected =
           request.method === 'POST' ? importHandlerFor(new URL(request.url).pathname) : handler;
         const result = await selected.handle(request, { context });
         if (!result.matched) return undefined;
+        const { headers, status } = result.response;
         applyPolicyHeaders(
-          result.response.headers,
-          {
-            status: result.response.status,
-            causeRetry: CAUSE_RETRY.get(request.signal),
-          },
+          headers,
+          { status, causeRetry: CAUSE_RETRY.get(request.signal) },
           init,
           RETRY_GUIDANCE.get(request.signal),
         );
-        const operation = ANSWERING_OPERATIONS.get(request.signal);
+        if (isPublicApiFailureStatus(status) && !headers.has(REQUEST_ID_HEADER))
+          headers.set(REQUEST_ID_HEADER, requestId);
         return await withEarlierCloudAppAnswer(
-          await withListedGuardAnswer(result.response, operation),
-          operation?.operationId,
+          result.response,
+          ANSWERING_OPERATION_IDS.get(request.signal),
           request.headers,
         );
       } catch (cause) {
-        const instance = newPublicApiFailureInstance();
         report({
           procedure: undefined,
           code: 'INTERNAL_SERVER_ERROR',
           status: statusOf('INTERNAL_SERVER_ERROR'),
           cause,
           context,
-          instance,
+          requestId,
         });
-        return publicApiRefusalResponse('INTERNAL_SERVER_ERROR', init, { instance });
+        const answered = publicApiRefusalResponse('INTERNAL_SERVER_ERROR', init);
+        if (!answered.headers.has(REQUEST_ID_HEADER))
+          answered.headers.set(REQUEST_ID_HEADER, requestId);
+        return answered;
       }
     },
   };

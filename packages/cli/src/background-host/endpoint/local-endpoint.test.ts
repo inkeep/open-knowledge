@@ -180,7 +180,7 @@ describe('deleting a local brain', () => {
       body: JSON.stringify({ moveFolderToTrash: true }),
     });
     expect(answer.status).toBe(400);
-    expect(JSON.parse(answer.body)).toMatchObject({ code: 'BAD_REQUEST', defined: true });
+    expect(JSON.parse(answer.body)).toMatchObject({ code: 'BAD_REQUEST' });
     expect(remove).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,6 @@ describe('deleting a local brain', () => {
     expect(answer.status).toBe(409);
     expect(JSON.parse(answer.body)).toEqual({
       code: 'TRASH_REFUSED',
-      defined: true,
       message: 'Access denied.',
     });
     expect(answer.headers['retry-after']).toBeUndefined();
@@ -226,7 +225,6 @@ describe('deleting a local brain', () => {
     expect(failed.status).toBe(500);
     expect(JSON.parse(failed.body)).toEqual({
       code: 'BRAIN_NOT_DELETED',
-      defined: true,
       message: 'The local store could not be removed.',
       data: { folderMovedToTrash: true },
     });
@@ -235,7 +233,6 @@ describe('deleting a local brain', () => {
     expect(unknown.status).toBe(504);
     expect(JSON.parse(unknown.body)).toMatchObject({
       code: 'WRITE_OUTCOME_UNKNOWN',
-      defined: true,
       message: expect.stringMatching(/brain list.*folder.*Trash/),
     });
     expect(unknown.headers['retry-after']).toBeUndefined();

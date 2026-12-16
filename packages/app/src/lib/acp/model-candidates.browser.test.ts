@@ -99,7 +99,7 @@ test('a model list the agent host refuses is logged with the agent and the statu
     vi.fn(async (url: URL | string) => {
       sent.push(String(url));
       return Response.json(
-        { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway timeout' },
+        { code: 'GATEWAY_TIMEOUT', message: 'Gateway timeout' },
         { status: 504 },
       );
     }),

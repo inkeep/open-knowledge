@@ -97,7 +97,7 @@ const REFUSED_TOKEN = {
   'www-authenticate': BRAIN_INVALID_TOKEN_CHALLENGE,
 };
 
-const UNAUTHORIZED_BODY = '{"code":"UNAUTHORIZED","message":"Unauthorized","defined":false}';
+const UNAUTHORIZED_BODY = '{"code":"UNAUTHORIZED","message":"Unauthorized"}';
 
 let hostHome: HostHome;
 let cloud: CloudStandIn;

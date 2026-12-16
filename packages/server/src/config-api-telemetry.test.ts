@@ -82,11 +82,12 @@ test('direct Hono config failures retain API spans, duration metrics, and proble
   const { baseUrl } = await listenOnLoopback(server);
   try {
     const response = await fetch(`${baseUrl}/api/config`);
-    const problem = (await response.json()) as { instance: string };
+    const problem: unknown = await response.json();
     await tracerProvider.forceFlush();
     await metricReader.forceFlush();
 
     expect(response.status).toBe(500);
+    expect(problem).not.toHaveProperty('instance');
     expect(spanExporter.getFinishedSpans()).toEqual([
       expect.objectContaining({
         name: 'HTTP GET /api/config',
@@ -105,7 +106,10 @@ test('direct Hono config failures retain API spans, duration metrics, and proble
       expect.arrayContaining(['http.server.request.duration', 'ok.api.error.count']),
     );
     expect(logEntries).toContainEqual(
-      expect.objectContaining({ event: 'api.error', instance: problem.instance }),
+      expect.objectContaining({
+        event: 'api.error',
+        requestId: response.headers.get('x-request-id'),
+      }),
     );
   } finally {
     await new Promise<void>((resolve, reject) => {

@@ -1,6 +1,7 @@
 import { BRAIN_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { Hono } from 'hono';
 import { configGetOperation, configHeadOperation } from './config-api-contract.ts';
+import { fetchRequestId } from './http/fetch-request-id.ts';
 import { API_PROBLEMS, problemResponse } from './http/fetch-response.ts';
 import {
   type ApiProblemEvent,
@@ -44,11 +45,13 @@ export function createConfigApi(providers: ConfigApiProviders): Hono {
   app.all(configGetOperation.path, (c) =>
     problemResponse(methodNotAllowed.status, methodNotAllowed.type, methodNotAllowed.title, {
       headers: { ...CONFIG_HEADERS, Allow: 'GET, HEAD' },
-      onProblem: (problem) =>
+      requestId: fetchRequestId(c.req.raw),
+      onProblem: (problem, requestId) =>
         reportApiProblem(providers.onProblem, {
           operation: 'config',
           problem,
           request: c.req.raw,
+          requestId,
         }),
     }),
   );

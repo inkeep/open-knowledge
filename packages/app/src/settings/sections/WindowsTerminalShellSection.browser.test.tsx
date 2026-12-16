@@ -68,9 +68,7 @@ function savedOnThisComputer(
     changes.push(change);
     const result = await device.change(change);
     if (result.kind === 'stored' || result.kind === 'unchanged') return device.read({ canChange });
-    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change', {
-      defined: true,
-    });
+    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
 }

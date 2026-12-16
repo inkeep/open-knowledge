@@ -446,7 +446,6 @@ describe('folder sync upload refusals', () => {
     for (const refusal of STAGING_REFUSALS)
       expect(
         await attempt(400, {
-          defined: true,
           code: 'BAD_REQUEST',
           message: 'refused',
           data: { field: 'target', folderSyncStagingRefusal: refusal },
@@ -454,7 +453,6 @@ describe('folder sync upload refusals', () => {
       ).toEqual({ kind: 'staging-refused', refusal });
     expect(
       await attempt(400, {
-        defined: true,
         code: 'BAD_REQUEST',
         message: 'refused',
         data: { field: 'size' },
@@ -465,7 +463,6 @@ describe('folder sync upload refusals', () => {
   test('a reused upload key is a terminal conflict rather than a transient failure', async () => {
     expect(
       await attempt(409, {
-        defined: true,
         code: 'IDEMPOTENCY_KEY_REUSED',
         message: 'key reused',
       }),
@@ -475,7 +472,6 @@ describe('folder sync upload refusals', () => {
   test('an identity refusal or an outdated client on upload create is told apart from other conflicts', async () => {
     expect(
       await attempt(409, {
-        defined: true,
         code: 'FOLDER_SYNC_BINDING_NOT_CURRENT',
         message: 'rebind',
         data: { folderSyncRefusal: 'binding_revoked', committed: false },
@@ -483,15 +479,14 @@ describe('folder sync upload refusals', () => {
     ).toEqual({ kind: 'identity-refused', cause: 'binding-revoked' });
     expect(
       await attempt(409, {
-        defined: true,
         code: 'CONFLICT',
         message: 'outdated',
         data: { reason: 'client-outdated', minAppVersion: '9.0.0', appVersion: '1.0.0' },
       }),
     ).toEqual({ kind: 'client-outdated' });
-    expect(
-      await attempt(409, { defined: true, code: 'CONFLICT', message: 'x', data: { reason: 'x' } }),
-    ).toEqual({ kind: 'transient' });
+    expect(await attempt(409, { code: 'CONFLICT', message: 'x', data: { reason: 'x' } })).toEqual({
+      kind: 'transient',
+    });
   });
 
   test('each staging refusal reacts exactly once: an unsupported brain holds an update, a binding the cloud no longer accepts registers again, and the rest only stop the batch', () => {

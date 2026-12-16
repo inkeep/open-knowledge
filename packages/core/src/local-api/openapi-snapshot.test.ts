@@ -209,7 +209,7 @@ describe('local API OpenAPI snapshot', () => {
         content: {
           'application/json': {
             schema: {
-              oneOf: expect.arrayContaining([{ $ref: `#/components/schemas/${failure}` }]),
+              anyOf: expect.arrayContaining([{ $ref: `#/components/schemas/${failure}` }]),
             },
           },
         },

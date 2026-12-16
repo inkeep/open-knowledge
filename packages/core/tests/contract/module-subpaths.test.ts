@@ -132,6 +132,7 @@ import * as publicApiFileEntrySubpath from '@inkeep/openknowledge-core/public-ap
 import * as publicApiFileTransferRoutesSubpath from '@inkeep/openknowledge-core/public-api/file-transfer-routes';
 import * as publicApiGuardRefusalsSubpath from '@inkeep/openknowledge-core/public-api/guard-refusals';
 import * as publicApiImportRecordsSubpath from '@inkeep/openknowledge-core/public-api/import-records';
+import * as publicApiRequestIdSubpath from '@inkeep/openknowledge-core/public-api/request-id';
 import * as publicApiSchemasSubpath from '@inkeep/openknowledge-core/public-api/schemas';
 import * as publicApiSearchRefusedSubpath from '@inkeep/openknowledge-core/public-api/search-refused';
 import * as publicApiSessionHeadersSubpath from '@inkeep/openknowledge-core/public-api/session-headers';
@@ -293,6 +294,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './public-api/action-refusal': publicApiActionRefusalSubpath,
   './public-api/authz-permissions': publicApiAuthzPermissionsSubpath,
   './public-api/answer': publicApiAnswerSubpath,
+  './public-api/request-id': publicApiRequestIdSubpath,
   './public-api/session-headers': publicApiSessionHeadersSubpath,
   './public-api/brain-action-denied': publicApiBrainActionDeniedSubpath,
   './public-api/brain-authorization-refusal': publicApiBrainAuthorizationRefusalSubpath,
@@ -497,6 +499,7 @@ describe('per-module core subpaths', () => {
         './public-api/action-refusal',
         './public-api/authz-permissions',
         './public-api/answer',
+        './public-api/request-id',
         './public-api/session-headers',
         './public-api/brain-action-denied',
         './public-api/brain-authorization-refusal',

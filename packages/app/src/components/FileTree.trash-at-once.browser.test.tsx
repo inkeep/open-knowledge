@@ -43,12 +43,11 @@ function trashed({ path }: { readonly path: string }): Response {
 }
 
 function refusedByTrash(): Response {
-  const envelope = publicApiErrorEnvelope(
-    'SERVICE_UNAVAILABLE',
-    FILE_ERROR,
-    { defined: true },
-    { reason: 'storage_error', type: 'urn:openknowledge:error:trash-failed', committed: false },
-  );
+  const envelope = publicApiErrorEnvelope('SERVICE_UNAVAILABLE', FILE_ERROR, undefined, {
+    reason: 'storage_error',
+    type: 'urn:openknowledge:error:trash-failed',
+    committed: false,
+  });
   return new Response(envelope.body, envelope);
 }
 

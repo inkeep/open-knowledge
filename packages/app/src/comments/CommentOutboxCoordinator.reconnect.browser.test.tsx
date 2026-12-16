@@ -241,10 +241,7 @@ beforeEach(async () => {
       server.listings.push(server.threads.map((listed) => listed.id));
       return Response.json({ items: server.threads, nextCursor: null });
     }
-    return Response.json(
-      { defined: false, code: 'NOT_FOUND', message: 'Not Found' },
-      { status: 404 },
-    );
+    return Response.json({ code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 });
   });
   await refreshCommentThreads({ workspaceId: crypto.randomUUID(), docId: 'reset' });
   fixture.scope = {

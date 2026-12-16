@@ -8,7 +8,6 @@ import type { PublicApiHandlerOutputs } from './client.ts';
 import { publicApiContract as api } from './contract.ts';
 
 interface ErrorBody {
-  readonly defined: boolean;
   readonly code: string;
   readonly message: string;
   readonly data?: unknown;
@@ -107,7 +106,6 @@ const replyMessage = {
 const commentConflict: ExampleError = {
   summary: 'The idempotency key was already used for a different comment',
   value: {
-    defined: true,
     code: 'IDEMPOTENCY_KEY_REUSED',
     message: 'The idempotency key was already used for a different comment',
   },
@@ -263,7 +261,6 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
       '409': {
         summary: 'The workspace reached its brain limit',
         value: {
-          defined: true,
           code: 'PLAN_LIMIT',
           message:
             'This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.',
@@ -307,7 +304,6 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
         summary: 'An empty search query',
         input: { brainId: BRAIN_ID, query: '' },
         value: {
-          defined: true,
           code: 'BAD_REQUEST',
           message: 'Input validation failed',
           data: {
@@ -345,7 +341,6 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
           idempotencyKey: 'retry-1',
         },
         value: {
-          defined: true,
           code: 'BAD_REQUEST',
           message: 'Input validation failed',
           data: {
@@ -379,7 +374,6 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
       '412': {
         summary: 'The folder changed. Restart from the first page.',
         value: {
-          defined: true,
           code: 'LISTING_CHANGED',
           message: 'The listing changed since its first page; list it again from the first page.',
         },

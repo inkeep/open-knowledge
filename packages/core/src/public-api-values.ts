@@ -36,6 +36,16 @@ export const SITE_SNAPSHOT_STATUSES = [
   'cancelled',
 ] as const;
 
+export const SITE_BUILD_ERROR_CODES = [
+  'document_unavailable',
+  'file_unavailable',
+  'page_refused',
+  'publish_unavailable',
+  'build_failed',
+] as const;
+
+export type SiteBuildErrorCode = (typeof SITE_BUILD_ERROR_CODES)[number];
+
 export const PUBLISH_DIAGRAM_MAX_CHARS = 2_097_152;
 
 export const PUBLISH_DIAGRAMS_MAX = 64;

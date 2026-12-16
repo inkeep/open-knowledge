@@ -23,7 +23,6 @@ afterAll(async () => {
 });
 
 const VERSION_NOT_FOUND = {
-  defined: true,
   code: 'NOT_FOUND',
   message: 'Version not found',
   data: { resource: 'version', type: 'urn:openknowledge:error:version-not-found' },
@@ -110,7 +109,6 @@ describe('getDocumentVersion envelope', () => {
     const res = await fetchDocumentVersionById(server.port, crypto.randomUUID(), fakeSha);
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document not found',
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

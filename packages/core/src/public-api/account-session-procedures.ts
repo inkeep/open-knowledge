@@ -31,7 +31,7 @@ const BrowserSessionSchema = z
     current: CurrentSchema,
     createdAt: timestampSchema('When the browser signed in.'),
     lastActiveAt: timestampSchema(
-      'Last session refresh. For active browsers, this updates at most once a day on average.',
+      'About when the browser last used your account. It can be up to a day behind.',
     ),
     expiresAt: timestampSchema('When the session ends unless it is refreshed.'),
     userAgent: z
@@ -51,7 +51,7 @@ const AppSessionSchema = z
     current: CurrentSchema,
     createdAt: timestampSchema('When the app connected.'),
     lastActiveAt: timestampSchema(
-      'When the app last refreshed its access, or when it connected if it has never refreshed. The app can stay active for another 30 minutes.',
+      'About when the app last used your account, or when it connected. It can be up to 30 minutes behind.',
     ),
     expiresAt: timestampSchema('When the connection ends unless the app refreshes its access.'),
     clientId: z.string().meta({ description: 'The app’s OAuth client ID.' }),

@@ -238,7 +238,7 @@ describe('brain link and tag public API', () => {
       const { handler } = fixture(links);
       const response = await handler(request());
       expect(response.status).toBe(404);
-      expect(await response.json()).toMatchObject({ defined: true, code: 'NOT_FOUND' });
+      expect(await response.json()).toMatchObject({ code: 'NOT_FOUND' });
       expect(links.backlinks).not.toHaveBeenCalled();
       expect(links.forwardLinks).not.toHaveBeenCalled();
       expect(links.deadLinks).not.toHaveBeenCalled();
@@ -296,7 +296,6 @@ describe('brain link and tag public API', () => {
     );
     expect(suggestions.status).toBe(404);
     expect(await suggestions.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -460,7 +459,7 @@ describe('brain link and tag public API', () => {
     const { api } = fixture(links);
     await expect(
       api.brains.links.backlinks.list({ brainId: 'other', path: 'beta.md' }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', defined: true });
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(links.backlinks).not.toHaveBeenCalled();
   });
 
@@ -500,7 +499,6 @@ describe('brain link and tag public API', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('2');
     expect(await response.json()).toEqual({
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Link index is shutting down.',
       data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -528,7 +526,6 @@ describe('brain link and tag public API', () => {
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBe(String(seconds));
       expect(await response.json()).toEqual({
-        defined: true,
         code: 'DERIVED_INDEX_BUILDING',
         message: 'Link index is building',
         data: { retryAfterSeconds: seconds },
@@ -609,7 +606,6 @@ describe('brain link and tag public API', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBeNull();
     expect(await response.json()).toEqual({
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Link index is not configured.',
       data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -656,7 +652,6 @@ describe('brain link and tag public API', () => {
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBe(retryAfter);
       expect(await response.json()).toEqual({
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message,
         data: { type: 'urn:openknowledge:error:api-unavailable' },

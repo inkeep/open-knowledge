@@ -35,6 +35,7 @@ function makeRes(): { res: ServerResponse; captured: CapturedResponse } {
     body: '',
   };
   const res = {
+    req: { headers: {} },
     setHeader(name: string, value: string) {
       captured.headers[name] = value;
     },

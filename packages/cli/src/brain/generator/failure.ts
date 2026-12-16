@@ -7,6 +7,7 @@ import {
   type PublicApiErrorKind,
   type PublicApiMeta,
   publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiErrorReference,
 } from '@inkeep/openknowledge-core/public-api';
 import { storageQuotaFigures, UploadErrorDataSchema } from '@inkeep/openknowledge-core/uploads';
@@ -164,14 +165,22 @@ export function operationFailure(error: unknown, command: CommandFacts): Operati
   if (classification.kind === 'network' && wasNotSent(error)) {
     return failed(NOT_SENT, EXIT.service, true);
   }
-  const warning = appliedWarning(publicApiCallMayHaveApplied(classification), command);
+  const mayHaveApplied =
+    command.effect === 'read'
+      ? publicApiCallMayHaveApplied(classification)
+      : publicApiChangeMayHaveApplied(classification);
+  const warning = appliedWarning(mayHaveApplied, command);
   const reason = serviceReason(classification);
-  const exit =
+  const answeredExit =
     (classification.defined ? exitForRefusal(classification.data) : undefined) ??
     ((command.effect === 'read' && RETRYABLE_READ_KINDS.has(classification.kind)) ||
     (classification.kind === 'conflict' && relayedApiRetryable(error, command.effect === 'read'))
       ? EXIT.retry
       : PUBLIC_API_EXIT_CODES[classification.kind]);
+  const exit =
+    command.effect !== 'read' && mayHaveApplied && answeredExit === EXIT.retry
+      ? EXIT.failed
+      : answeredExit;
   const guidance = reason === undefined ? guidanceFor(classification, exit) : undefined;
   if (guidance !== undefined)
     return failed(withWarning(`${guidance.what} ${guidance.next}`, warning), exit);

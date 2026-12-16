@@ -258,7 +258,7 @@ describe('moveScope', () => {
     );
 
     expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({ defined: true, code: 'BAD_REQUEST' });
+    expect(res.body).toMatchObject({ code: 'BAD_REQUEST' });
     expect(res.body).not.toHaveProperty('data.reason');
     expect(moved).toBe(false);
   });
@@ -288,7 +288,6 @@ describe('moveScope', () => {
 
     expect(res.status).toBe(503);
     expect(res.body).toMatchObject({
-      defined: true,
       code: 'STORAGE_ERROR',
       message:
         'Failed to move skill (source removal failed). Inspect both locations before retrying.',
@@ -346,7 +345,6 @@ describe('moveScope', () => {
           (error: unknown) => classifyPublicApiError(error),
         );
       expect(failure).toMatchObject({
-        defined: true,
         cause: 'DOC_ALREADY_EXISTS',
         status: 409,
         data: { moveState: 'nothing_written', droppedLocations: [], retentionLedger: 'unreadable' },

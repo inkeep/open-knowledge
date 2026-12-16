@@ -58,7 +58,7 @@ function replyWith(...replies: (() => Response | Promise<Response>)[]): void {
 }
 
 function refusal(status: number, code: string, headers?: HeadersInit): () => Response {
-  return () => Response.json({ defined: false, code, message: 'Refused' }, { status, headers });
+  return () => Response.json({ code, message: 'Refused' }, { status, headers });
 }
 
 async function failureOf(load: Promise<unknown>): Promise<ResourceError> {

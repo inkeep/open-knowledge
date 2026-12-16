@@ -18,8 +18,10 @@ import { operationTagGroup } from './naming-convention.ts';
 import {
   addDocumentExamples,
   declareCauseRetryAfter,
+  declareRequestIdOnInternalErrors,
   describeErrorComponents,
   documentOperations,
+  errorChoicesAsAnyOf,
   errorComponentNames,
   liftSchemaDefs,
   listedCauseCodes,
@@ -28,6 +30,7 @@ import {
   publishGuardRefusals,
   stripRedundantFormatPatterns,
   withholdFromReference,
+  withoutDefinedFlags,
 } from './openapi-document-builders.ts';
 import { PUBLIC_API_OPERATION_EXAMPLES } from './openapi-examples.ts';
 import { GUIDES, PUBLIC_API_OVERVIEW } from './openapi-guides.ts';
@@ -209,6 +212,8 @@ export async function assemblePublicApiDocument(
   ]);
   shareDownloadRefusalSchema(paths, schemas);
   declareCauseRetryAfter(paths, schemas);
+  errorChoicesAsAnyOf(paths);
+  declareRequestIdOnInternalErrors(paths);
   for (const operation of documentOperations({ paths })) {
     const signedOut = (operation.security as unknown[] | undefined)?.length === 0;
     const effect = (operation['x-openknowledge'] as { effect?: string } | undefined)?.effect;
@@ -240,6 +245,7 @@ export async function assemblePublicApiDocument(
   openResponseObjects(paths, schemas);
   acceptUnknownKinds(paths, schemas);
   closeErrorEnvelopes(schemas);
+  withoutDefinedFlags(paths, schemas);
   return {
     ...document,
     paths,

@@ -121,7 +121,6 @@ describe('useRenameSkill busy-mark bracketing', () => {
     recorded({
       status: 400,
       body: {
-        defined: true,
         code: 'BAD_REQUEST',
         message,
         data: { reason: 'invalid_request', type: 'urn:openknowledge:error:invalid-request' },

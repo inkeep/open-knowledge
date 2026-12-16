@@ -57,7 +57,7 @@ const DOCUMENT_ID = 'doc_01jcx3r7m8e9fq2v5w6yz0abcd';
 const CREDENTIAL = 'Bearer conformance-credential';
 const AUTHORIZED = { authorization: CREDENTIAL };
 const VALID_REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
-const URN_UUID = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const QUERY_JSON = '{"query":"alpha"}';
 const DEADLINE_MS = 50;
 const DELETED_THEME = {
@@ -545,26 +545,20 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     );
     expect(read).toMatchObject({
       status: 500,
-      body: { defined: true, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      body: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
       headers: {
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
         'x-request-id': 'ok-raw-error',
       },
     });
-    expect(read.body).toMatchObject({
-      data: { instance: expect.stringMatching(URN_UUID), type: 'urn:openknowledge:error:internal' },
-    });
-    expect(Object.keys((read.body as { data: object }).data).sort()).toEqual(['instance', 'type']);
+    expect(Object.keys((read.body as { data: object }).data)).toEqual(['type']);
     expect(exposedSecrets(read)).toEqual([]);
     const reported = failuresFor('ok-raw-error');
     expect(reported).toMatchObject([
       { procedure: 'brains.documents.content.lookup', code: 'INTERNAL_SERVER_ERROR', status: 500 },
     ]);
-    const instance = (read.body as { data: { instance: string } }).data.instance;
-    expect(reported[0]?.instance).toBe(instance);
     expect(publicApiFailureRecord(reported[0] as PublicApiFailure<TestContext>)).toMatchObject({
-      instance,
       requestId: 'ok-raw-error',
     });
     expect(reported.map((failure) => failure.cause)).toEqual([
@@ -582,22 +576,14 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     );
     expect([internal.body, gateway.body]).toEqual([
       {
-        defined: true,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
-        data: {
-          instance: expect.stringMatching(URN_UUID),
-          type: 'urn:openknowledge:error:internal',
-        },
+        data: { type: 'urn:openknowledge:error:internal' },
       },
       {
-        defined: true,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
-        data: {
-          instance: expect.stringMatching(URN_UUID),
-          type: 'urn:openknowledge:error:internal',
-        },
+        data: { type: 'urn:openknowledge:error:internal' },
       },
     ]);
     expect([internal.status, gateway.status]).toEqual([500, 500]);
@@ -637,7 +623,6 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
       {
         status: 503,
         body: {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Document storage is not served here',
           data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -647,7 +632,6 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
       {
         status: 503,
         body: {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Search index is warming up',
           data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -667,7 +651,7 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     );
     expect(read).toMatchObject({
       status: 503,
-      body: { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Search index is warming up' },
+      body: { code: 'SERVICE_UNAVAILABLE', message: 'Search index is warming up' },
       headers: { 'cache-control': 'no-store', 'retry-after': '2' },
     });
     expect(failuresFor('ok-defined-5xx')).toMatchObject([
@@ -682,7 +666,6 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     expect(read).toMatchObject({
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document' },
@@ -698,15 +681,15 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     );
     expect(read).toMatchObject({
       status: 500,
-      body: { defined: true, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      body: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
     });
-    expect(read.body).toMatchObject({ data: { instance: expect.stringMatching(URN_UUID) } });
+    expect(read.body).not.toHaveProperty('data.instance');
     expect(exposedSecrets(read)).toEqual([]);
     const reported = failuresFor('ok-encode-failure');
     expect(reported).toMatchObject([
       { procedure: 'brains.files.import', code: 'INTERNAL_SERVER_ERROR', status: 500 },
     ]);
-    expect(reported[0]?.instance).toBe((read.body as { data: { instance: string } }).data.instance);
+    expect(reported[0]?.requestId).toBe(read.headers['x-request-id']);
   });
 
   test('a write that declares 200 and 201 answers the one its handler chose', async () => {
@@ -820,7 +803,6 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
       expect({ status: over.status, body: over.body }).toEqual({
         status: 413,
         body: {
-          defined: true,
           code: 'PAYLOAD_TOO_LARGE',
           message: TOO_LARGE_MESSAGE,
           data: { type: 'urn:openknowledge:error:payload-too-large' },
@@ -836,7 +818,7 @@ describe('createPublicApiPolicyHandler over a real listener', () => {
     );
     expect(read).toMatchObject({
       status: 504,
-      body: { defined: true, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
+      body: { code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
       headers: { 'cache-control': 'no-store', 'x-request-id': 'ok-deadline' },
     });
     expect(await waiting.observed.promise).toBe(true);
@@ -914,7 +896,6 @@ describe('createPublicApiPolicyHandler in process', () => {
       {
         status: 503,
         body: {
-          defined: false,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Service Unavailable',
           data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -924,7 +905,6 @@ describe('createPublicApiPolicyHandler in process', () => {
       {
         status: 504,
         body: {
-          defined: false,
           code: 'GATEWAY_TIMEOUT',
           message: 'Gateway Timeout',
           data: { type: 'urn:openknowledge:error:api-timeout' },
@@ -989,7 +969,6 @@ describe('createPublicApiPolicyHandler in process', () => {
       {
         status: 409,
         body: {
-          defined: true,
           code: 'PLAN_LIMIT',
           message: 'The workspace is at its plan limit.',
           data: { limit: 'brainCount', maximum: 3, reasons: ['plan_limit'] },
@@ -999,7 +978,6 @@ describe('createPublicApiPolicyHandler in process', () => {
       {
         status: 409,
         body: {
-          defined: true,
           code: 'CONCURRENT_OPERATION',
           message: 'Another change is running.',
         },
@@ -1007,7 +985,7 @@ describe('createPublicApiPolicyHandler in process', () => {
       },
       {
         status: 503,
-        body: { defined: false, code: 'MEMBERSHIP_PENDING', message: 'Membership Pending' },
+        body: { code: 'MEMBERSHIP_PENDING', message: 'Membership Pending' },
         retryAfter: '2',
       },
     ]);
@@ -1044,14 +1022,13 @@ describe('createPublicApiPolicyHandler in process', () => {
     const read = await readResponse(response);
     expect(read.status).toBe(507);
     expect(read.body).toMatchObject({
-      defined: true,
       code: 'STORAGE_FULL',
       data: { capacity: { state: 'full' } },
     });
     expect(read.body).not.toHaveProperty('data.retryable');
   });
 
-  test('answers each masked 500 with the reference it logged, whatever the procedure threw', async () => {
+  test('answers each masked 500 with the request ID it logged, whatever the procedure threw', async () => {
     const reported: PublicApiFailure<Context>[] = [];
     const shared = new Error(SECRET_DETAIL);
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
@@ -1084,17 +1061,18 @@ describe('createPublicApiPolicyHandler in process', () => {
     const concurrent = Promise.all([send('/v1/throws/shared'), send('/v1/throws/shared')]);
     release();
     const reads = [primitive, ...(await concurrent)];
-    const answered = reads.map(
-      (read) => (read.body as { data?: { instance?: string } }).data?.instance,
-    );
+    const answered = reads.map((read) => read.headers['x-request-id']);
     expect(reads.map((read) => read.status)).toEqual([500, 500, 500]);
     expect(answered).toEqual([
-      expect.stringMatching(URN_UUID),
-      expect.stringMatching(URN_UUID),
-      expect.stringMatching(URN_UUID),
+      expect.stringMatching(UUID),
+      expect.stringMatching(UUID),
+      expect.stringMatching(UUID),
     ]);
     expect(new Set(answered).size).toBe(3);
-    expect(reported.map((failure) => failure.instance).sort()).toEqual([...answered].sort());
+    expect(reported.map((failure) => failure.requestId).sort()).toEqual([...answered].sort());
+    expect(reads.map((read) => read.body)).not.toContainEqual(
+      expect.objectContaining({ data: expect.objectContaining({ instance: expect.anything() }) }),
+    );
     expect(reads.flatMap(exposedSecrets)).toEqual([]);
   });
 
@@ -1164,10 +1142,9 @@ describe('createPublicApiPolicyHandler in process', () => {
     expect(read).toMatchObject({
       status: 500,
       body: {
-        defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
-        data: { instance: expect.stringMatching(URN_UUID) },
+        data: { type: 'urn:openknowledge:error:internal' },
       },
     });
     expect(exposedSecrets(read)).toEqual([]);
@@ -1210,7 +1187,7 @@ describe('createPublicApiPolicyHandler in process', () => {
     const read = await readResponse(response);
     expect(read).toMatchObject({
       status: fault.status,
-      body: { defined: false, code: fault.code, message: fault.message },
+      body: { code: fault.code, message: fault.message },
     });
     expect(exposedSecrets(read)).toEqual([]);
   });
@@ -1275,7 +1252,6 @@ describe('createPublicApiPolicyHandler in process', () => {
       bodyUsed: false,
     });
     expect(await response?.json()).toEqual({
-      defined: true,
       code: 'UNSUPPORTED_MEDIA_TYPE',
       message: UNSUPPORTED_MEDIA_MESSAGE,
       data: { type: 'urn:openknowledge:error:unsupported-media-type' },
@@ -1373,7 +1349,6 @@ describe('createPublicApiPolicyHandler in process', () => {
     expect({ status: response?.status, body: await response?.json() }).toEqual({
       status: 415,
       body: {
-        defined: true,
         code: 'UNSUPPORTED_MEDIA_TYPE',
         message: UNSUPPORTED_MEDIA_MESSAGE,
         data: { type: 'urn:openknowledge:error:unsupported-media-type' },
@@ -1395,7 +1370,6 @@ describe('createPublicApiPolicyHandler in process', () => {
     expect({ status: response?.status, body: await response?.json() }).toEqual({
       status: 413,
       body: {
-        defined: true,
         code: 'PAYLOAD_TOO_LARGE',
         message: 'The request body exceeds the 1 KiB limit',
         data: { type: 'urn:openknowledge:error:payload-too-large' },
@@ -1476,7 +1450,6 @@ describe('createPublicApiPolicyHandler in process', () => {
     expect({ status: response?.status, body: await response?.json() }).toEqual({
       status: 413,
       body: {
-        defined: true,
         code: 'PAYLOAD_TOO_LARGE',
         message: 'The request body exceeds the 1 KiB limit',
         data: { type: 'urn:openknowledge:error:payload-too-large' },
@@ -1506,15 +1479,14 @@ describe('createPublicApiPolicyHandler in process', () => {
     const read = await readResponse(response as Response);
     expect(read).toMatchObject({
       status: 500,
-      body: { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      body: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
       headers: { 'cache-control': 'no-store', 'x-request-id': 'rejected' },
     });
     expect(exposedSecrets(read)).toEqual([]);
     expect(reported).toMatchObject([
       { procedure: undefined, code: 'INTERNAL_SERVER_ERROR', status: 500, context },
     ]);
-    expect(reported[0]?.instance).toMatch(URN_UUID);
-    expect(read.body).toMatchObject({ data: { instance: reported[0]?.instance } });
+    expect(reported[0]?.requestId).toBe('rejected');
   });
 
   test('a failing onFailure never changes the response', async () => {
@@ -1545,7 +1517,6 @@ describe('createPublicApiPolicyHandler in process', () => {
     const declared = {
       status: 503,
       body: {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Search index is warming up',
         data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -1560,7 +1531,7 @@ describe('public API envelopes for host-level refusals', () => {
     const response = publicApiRouteNotFound({ headers: { 'x-request-id': 'nf' } });
     expect(await readResponse(response)).toMatchObject({
       status: 404,
-      body: { defined: false, code: 'NOT_FOUND', message: 'Route not found' },
+      body: { code: 'NOT_FOUND', message: 'Route not found' },
       headers: {
         'cache-control': 'no-store',
         'content-type': 'application/json',
@@ -1581,7 +1552,7 @@ describe('public API envelopes for host-level refusals', () => {
     );
     expect(unauthorized).toMatchObject({
       status: 401,
-      body: { defined: false, code: 'UNAUTHORIZED', message: 'Unauthorized' },
+      body: { code: 'UNAUTHORIZED', message: 'Unauthorized' },
       headers: {
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
@@ -1590,7 +1561,7 @@ describe('public API envelopes for host-level refusals', () => {
     });
     expect(busy).toMatchObject({
       status: 429,
-      body: { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
+      body: { code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
       headers: {
         'cache-control': 'private, max-age=0',
         'x-content-type-options': 'nosniff',
@@ -1603,8 +1574,8 @@ describe('public API envelopes for host-level refusals', () => {
     const headers = { 'x-request-id': 'declared' };
     const data = { resource: 'brain' };
     const bodies = [
-      publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers, defined: true }, data),
-      publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers, defined: true }),
+      publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers }, data),
+      publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers }),
       publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers }, data),
       publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { headers }),
     ].map((envelope) => {
@@ -1617,25 +1588,21 @@ describe('public API envelopes for host-level refusals', () => {
     });
     expect(bodies).toStrictEqual([
       {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
       },
       {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { type: 'urn:openknowledge:error:not-found' },
       },
       {
-        defined: false,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
       },
       {
-        defined: false,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { type: 'urn:openknowledge:error:not-found' },
@@ -1864,7 +1831,6 @@ describe('procedure deadlines', () => {
   const GATEWAY_TIMEOUT = {
     status: 504,
     body: {
-      defined: true,
       code: 'GATEWAY_TIMEOUT',
       message: 'Gateway Timeout',
       data: { type: 'urn:openknowledge:error:api-timeout' },
@@ -1873,10 +1839,9 @@ describe('procedure deadlines', () => {
   const INTERNAL_SERVER_ERROR = {
     status: 500,
     body: {
-      defined: false,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
-      data: { instance: expect.stringMatching(URN_UUID), type: 'urn:openknowledge:error:internal' },
+      data: { type: 'urn:openknowledge:error:internal' },
     },
   };
   const WRITE_OVERRUN = 'Public API write passed its budget';
@@ -2013,7 +1978,6 @@ describe('procedure deadlines', () => {
     expect({ status: refused?.status, body: await refused?.json() }).toEqual({
       status: 503,
       body: {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'The server is shutting down.',
         data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -2099,7 +2063,6 @@ describe('procedure deadlines', () => {
     expect(await readEnvelope(pending)).toEqual({
       status: 499,
       body: {
-        defined: false,
         code: 'CLIENT_CLOSED_REQUEST',
         message: 'Client Closed Request',
         data: { type: 'urn:openknowledge:error:api-cancelled' },
@@ -2141,7 +2104,6 @@ describe('procedure deadlines', () => {
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
           requestId: 'write-after-close',
-          instance: expect.stringMatching(URN_UUID),
           cause: { name: 'Error', code: 'ENOSPC', stack: expect.any(String) },
         },
       },
@@ -2196,7 +2158,7 @@ describe('conformance registration', () => {
       expectChallenge: true,
     },
     fault: { trigger: () => send('/'), secrets: SECRETS },
-    opaqueOriginPost: { path: `/v1/brains/${BRAIN}/documents/${DOCUMENT_ID}`, listed: false },
+    opaqueOriginPost: { path: `/v1/brains/${BRAIN}/documents/${DOCUMENT_ID}` },
     foreignProject: { served: {}, projectId: 'another-project' },
   };
 
@@ -2316,7 +2278,6 @@ describe('conformance vectors against faulty hosts', () => {
       opaqueOriginPost: {
         path: `/v1/brains/${BRAIN}/documents/${DOCUMENT_ID}`,
         headers: AUTHORIZED,
-        listed: false,
       },
     };
     await expect(
@@ -2468,13 +2429,11 @@ describe('string format input validation', () => {
       const response = await handler.handle(request, { request });
       expect(response?.status, invalid).toBe(400);
       const body = (await response?.json()) as {
-        defined: boolean;
         code: string;
         message: string;
         data: { issues: Record<string, unknown>[]; type: string };
       };
       expect(body, invalid).toEqual({
-        defined: true,
         code: 'BAD_REQUEST',
         message: 'Input validation failed',
         data: {
@@ -2523,7 +2482,6 @@ describe('string format input validation', () => {
     const headerRes = await handler.handle(headerReq, { request: headerReq });
     expect(headerRes?.status).toBe(400);
     expect(await headerRes?.json()).toEqual({
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Invalid agent name header',
       data: {
@@ -2543,7 +2501,6 @@ describe('string format input validation', () => {
     const plainRes = await handler.handle(plainReq, { request: plainReq });
     expect(plainRes?.status).toBe(400);
     expect(await plainRes?.json()).toEqual({
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Invalid cursor',
       data: {
@@ -2553,7 +2510,7 @@ describe('string format input validation', () => {
   });
 });
 
-describe('the defined flag of an answer a brain operation lists', () => {
+describe('an answer a brain operation lists', () => {
   const listedContract = {
     brains: {
       folderSync: {
@@ -2665,23 +2622,19 @@ describe('the defined flag of an answer a brain operation lists', () => {
       status: 413,
       code: 'PAYLOAD_TOO_LARGE',
     },
-  ])('$name answers $status with defined true', async ({ path, init, status, code }) => {
+  ])('$name answers $status with its code and no secret', async ({ path, init, status, code }) => {
     const { status: answeredStatus, body } = await answered(path, init);
     expect(answeredStatus).toBe(status);
-    expect(body).toMatchObject({ defined: true, code });
+    expect(body).toMatchObject({ code });
     expect(JSON.stringify(body)).not.toContain(SECRETS[0]);
   });
 
-  test('the masked failure keeps its reference and no detail of the fault', async () => {
+  test('the masked failure keeps no detail of the fault', async () => {
     const { body } = await answered(`/v1/brains/${BRAIN}/folder-sync/capabilities`);
     expect(body).toEqual({
-      defined: true,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
-      data: {
-        instance: expect.stringMatching(URN_UUID),
-        type: 'urn:openknowledge:error:internal',
-      },
+      data: { type: 'urn:openknowledge:error:internal' },
     });
   });
 });

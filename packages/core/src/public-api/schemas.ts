@@ -210,7 +210,7 @@ export const ClientErrorSchema = z
     }),
     reference: z.string().optional().meta({
       description:
-        'The ID the server logged an unexpected failure under, sent with `internal` when the API gave one, such as `urn:uuid:...`. Give it to the user to quote when reporting the failure.',
+        'The request ID the server logged an unexpected failure under, sent with `internal` when the API gave one. Give it to the user to quote when reporting the failure.',
     }),
     data: z.record(z.string(), z.unknown()).optional().meta({
       description:
@@ -219,7 +219,7 @@ export const ClientErrorSchema = z
   })
   .meta({
     description:
-      'The `error` an MCP tool result and a CLI command print. A /v1 HTTP call answers errors as `{ defined, code, status, message, data }`; MCP tools and CLI commands relay that as this object, with a kebab-case `code` and `data` inside `error`.',
+      'The `error` an MCP tool result and a CLI command print. A /v1 HTTP call answers errors as `{ code, message, data }` with the HTTP status; MCP tools and CLI commands relay that as this object, with a kebab-case `code` and `data` inside `error`.',
   });
 
 export const WORKSPACE_DIRECTORY_IMAGE_MAX_LENGTH = 2048;
@@ -1641,7 +1641,7 @@ const LAST_OPENED_AT_DESCRIPTION = 'When you last opened the brain.';
 const BrainCreatedAtSchema = timestampSchema('When the brain was created.');
 
 const BrainUpdatedAtSchema = timestampSchema(
-  'Last change to brain settings, access or status, including setup, transfers, reactivation, membership and file sharing; not content edits or inherited workspace access.',
+  'Last change to the brain’s name, alias, description, audience, members or their roles, including a move that changes any of them. Content edits, file sharing and `status` changes leave it as it was.',
 );
 
 export const OpenedBrainSchema = z

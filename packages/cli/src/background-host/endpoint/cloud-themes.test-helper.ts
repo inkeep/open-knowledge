@@ -93,7 +93,7 @@ function refuse(
   message: string,
   data?: PublicApiErrorData,
 ): void {
-  const refused = publicApiErrorEnvelope(code, message, { defined: true }, data);
+  const refused = publicApiErrorEnvelope(code, message, undefined, data);
   reply.send(refused.status, refused.body, refused.headers);
 }
 

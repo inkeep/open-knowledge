@@ -297,7 +297,6 @@ describe('GET /v1/local/agents/installed (integration: real HTTP through the loc
     expect(res.status).toBe(404);
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

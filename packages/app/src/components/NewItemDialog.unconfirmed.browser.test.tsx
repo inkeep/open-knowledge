@@ -38,10 +38,7 @@ const HOSTS: readonly Host[] = [
     name: 'a Cloud create the server could not confirm',
     isCreate: (input) => brainApiRoute(input) === 'documents',
     answer: () =>
-      Response.json(
-        { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
-        { status: 504 },
-      ),
+      Response.json({ code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' }, { status: 504 }),
     sends: 4,
   },
   {

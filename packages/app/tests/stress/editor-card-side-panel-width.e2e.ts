@@ -37,7 +37,7 @@ const refusedOnHost = (status: number, code: string, message: string) =>
     ? {
         status,
         contentType: 'application/json',
-        json: { defined: true, code, message, data: {} },
+        json: { code, message, data: {} },
       }
     : { status, contentType: 'application/problem+json', json: { title: message, status } };
 const AGENTS_HEADER_BUTTON = 'header-pane-button-agents';
