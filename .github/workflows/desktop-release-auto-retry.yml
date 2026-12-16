@@ -23,11 +23,14 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      started: ${{ steps.rerun.outputs.started }}
     env:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ github.event.workflow_run.id }}
     steps:
       - name: Re-run the failed release jobs once
+        id: rerun
         run: |
           set -euo pipefail
           handoff="$(timeout 60 gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?name=release-auto-retry" --jq '.total_count')"
@@ -37,6 +40,7 @@ jobs:
           fi
           echo "Re-running the failed jobs of run ${RUN_ID}."
           timeout 60 gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun-failed-jobs"
+          echo "started=true" >> "$GITHUB_OUTPUT"
 
       - name: Alert when the automatic re-run could not start
         if: failure() || cancelled()
@@ -57,3 +61,43 @@ jobs:
             --data "$(jq -nc --arg t "$TEXT" '{text: $t}')" "$webhook"; then
             echo "::warning::The auto-retry alert failed to POST; delivery is unconfirmed; inspect the source run and Release."
           fi
+
+  # The re-run's signing jobs wait for the release-signing approval again, and
+  # desktop-release.yml's own signing-approval-ping job, when it succeeded in
+  # the first attempt, does not run again. This one watches the re-run
+  # instead, at least long enough for the re-run's jobs to appear.
+  signing-approval-ping:
+    needs: rerun
+    if: needs.rerun.outputs.started == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-26.04
+    cache-mode: none
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .node-version
+            .github/scripts/signing-approval-ping.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Ping the reviewers while the re-run's signing waits for approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_RELEASES_WEBHOOK_URL: ${{ secrets.SLACK_RELEASES_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RELEASE_SIGNING_SLACK_MENTIONS: ${{ vars.RELEASE_SIGNING_SLACK_MENTIONS }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          MIN_WATCH_SECONDS: "180"
+        run: node .github/scripts/signing-approval-ping.mjs
