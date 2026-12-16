@@ -53,6 +53,7 @@ import {
   isDocumentName,
 } from '@inkeep/openknowledge-core/route-admit';
 import type { SkillLockEntry } from '@inkeep/openknowledge-core/skills-catalog';
+import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import type { z } from 'zod';
 import { normalizeSummary } from '../agent-write-summary.ts';
 import type { ExecCallOutcome, ExecCallRequest } from '../bash/exec-call.ts';
@@ -2971,7 +2972,7 @@ function updateBaselineWarning(
       ? 'so it still cannot be reverted'
       : 'so a revert still restores the version recorded before this update';
   const step = lock.recorded
-    ? `delete "${name}" and import it again from ${entry.source}`
+    ? `delete "${name}" and import it again from ${sourceWithoutCredentials(entry.source)}`
     : UPDATE_AGAIN;
   const next = refusal.recordedOnRetry
     ? `To record it, ${step}.`
@@ -3041,6 +3042,7 @@ async function refreshFromUpstream(
   },
 ): Promise<SkillReimportSuccess> {
   const { name, installed, entry, upstream } = update;
+  const source = sourceWithoutCredentials(entry.source);
   const local = await store.provenance.storedSkill(installed.path);
   const { upToDate, removedUpstream } = planReimportDiff({
     upstreamHash: upstream.contentHash,
@@ -3048,13 +3050,13 @@ async function refreshFromUpstream(
     entry,
     local: local ?? null,
   });
-  if (upToDate) return { name, updated: false, source: entry.source };
+  if (upToDate) return { name, updated: false, source };
   if (update.dryRun === true) {
     const gitTracked = await store.provenance.gitTracked(installed.path);
     return {
       name,
       updated: true,
-      source: entry.source,
+      source,
       localBody: stripFrontmatter(local?.skillMd ?? '').body,
       upstreamBody: upstream.body,
       ...(gitTracked === undefined ? {} : { gitTracked }),
@@ -3065,7 +3067,7 @@ async function refreshFromUpstream(
     installed,
     skill: composed.skill,
     removed: removedUpstream,
-    summary: update.summary ?? `skill-reimport: ${entry.source} -> ${installed.path}`,
+    summary: update.summary ?? `skill-reimport: ${source} -> ${installed.path}`,
   });
   const baseline = await takeBaseline(store, {
     name,
@@ -3090,7 +3092,7 @@ async function refreshFromUpstream(
   return {
     name,
     updated: true,
-    source: entry.source,
+    source,
     ...replyWarnings([
       ...codedStudioWarnings(composed.warnings, composed.warningCodes, 'skill_body_too_long'),
       ...(baseline !== undefined && 'refused' in baseline

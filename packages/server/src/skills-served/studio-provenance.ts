@@ -3,6 +3,7 @@ import {
   resolvePluginUpdateSource,
   type SkillLockEntry,
 } from '@inkeep/openknowledge-core/skills-catalog';
+import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import type { BrainActionAuthority } from '../brain-action-authority.ts';
 import type {
   SkillImportRecord,
@@ -123,13 +124,23 @@ export function studioSkillProvenanceHost(provenance: SkillProvenance): StudioSk
     forList: (catalog) => {
       const pass = provenance.listPass();
       return {
-        fields: (skill) =>
-          pass.fields({
+        fields: async (skill) => {
+          const fields = await pass.fields({
             scope: 'project',
             name: skill.name,
             absDir: resolve(provenance.contentDir, skill.path),
             contentHash: () => servedSkillContentHash(catalog, skill.path),
-          }),
+          });
+          return fields.origin === undefined
+            ? fields
+            : {
+                ...fields,
+                origin: {
+                  ...fields.origin,
+                  source: sourceWithoutCredentials(fields.origin.source),
+                },
+              };
+        },
         flush: () => pass.flush(),
       };
     },
