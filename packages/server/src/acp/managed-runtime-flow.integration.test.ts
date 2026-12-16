@@ -45,6 +45,7 @@ import {
   writeRecordingNpm,
 } from './package-acquisition.test-helper.ts';
 import { AcpRegistry } from './registry.ts';
+import { pinRuntimeFixture } from './runtime-pins.test-helper.ts';
 import { AcpThreadManager } from './thread-manager.ts';
 
 const log = getLogger('managed-runtime-flow-test');
@@ -99,19 +100,11 @@ function fakeNodeTarball(
 }
 
 function fakeNodeFetch(bytes: Buffer, sha: string, agent: unknown = NPX_AGENT): typeof fetch {
+  pinRuntimeFixture('node', sha);
   return (async (url: string | URL | Request) => {
     const u = String(url);
     if (u.includes('agentclientprotocol')) {
       return new Response(JSON.stringify({ agents: [agent] }), { status: 200 });
-    }
-    if (u.endsWith('SHASUMS256.txt')) {
-      const names = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'].map(
-        (n) => `${sha}  node-${MANAGED_NODE_VERSION}-${n}.tar.gz`,
-      );
-      names.push(
-        ...['win-arm64', 'win-x64'].map((n) => `${sha}  node-${MANAGED_NODE_VERSION}-${n}.zip`),
-      );
-      return new Response(`${names.join('\n')}\n`, { status: 200 });
     }
     return new Response(new Uint8Array(bytes), {
       status: 200,
@@ -528,7 +521,7 @@ describe('managed-runtime consent + download flow', () => {
     const req = findConsentRequest(events);
     expect(req?.runtime).toBe('node');
     expect(req?.provides).toBe('npx');
-    expect(req?.version).toBe('v24.24.0');
+    expect(req?.version).toBe(MANAGED_NODE_VERSION);
     expect(req?.agentName).toBe('NPX Agent');
     expect(req?.reason).toBe('missing');
 
@@ -644,7 +637,7 @@ describe('managed-runtime consent + download flow', () => {
     const { bytes, sha } = fakeNodeTarball(tmp());
     const served = fakeNodeFetch(bytes, sha);
     const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) =>
-      String(url).includes('agentclientprotocol') || String(url).endsWith('SHASUMS256.txt')
+      String(url).includes('agentclientprotocol')
         ? served(url, init)
         : archive(init)) as typeof fetch;
     const manager = makeManager({
