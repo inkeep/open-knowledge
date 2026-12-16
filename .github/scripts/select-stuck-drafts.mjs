@@ -6,6 +6,9 @@ import { compareVersions, highestVersion } from './write-back-gate.mjs';
 export const STUCK_DRAFT_MAX_AGE_SECONDS = 10800;
 
 const PIPELINE_TAG_RE = /^v\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
+const RELEASE_RUN_TITLE_RE = /^Desktop release (v\S+)$/;
+export const UNFINISHED_RUN_STATUSES = ['in_progress', 'queued', 'waiting', 'pending', 'requested'];
+export const RECENTLY_FINISHED_RUN_SECONDS = 3600;
 const BETA_SUFFIX = /-beta\.\d+$/;
 
 export function isPipelineTag(tagName) {
@@ -14,6 +17,38 @@ export function isPipelineTag(tagName) {
 
 export function cycleOf(tagName) {
   return String(tagName).replace(/^v/, '').replace(BETA_SUFFIX, '');
+}
+
+export function releaseRunTag(title) {
+  return RELEASE_RUN_TITLE_RE.exec(String(title ?? '').trim())?.[1] ?? null;
+}
+
+function runState(run, nowMs) {
+  if (UNFINISHED_RUN_STATUSES.includes(run.status)) return run.status;
+  const finishedAgo = (nowMs - Date.parse(run.updatedAt)) / 1000;
+  return finishedAgo < RECENTLY_FINISHED_RUN_SECONDS
+    ? 'finished within the last hour, before any automatic re-run of its failed jobs'
+    : null;
+}
+
+function releaseRunHold(releaseRuns, nowMs) {
+  if (!Array.isArray(releaseRuns)) {
+    return { reason: 'the recent desktop-release.yml runs could not be listed', byTag: new Map() };
+  }
+  const byTag = new Map();
+  for (const run of releaseRuns) {
+    const state = runState(run, nowMs);
+    if (state === null) continue;
+    const tag = releaseRunTag(run.title);
+    if (tag === null) {
+      return {
+        reason: `desktop-release.yml run ${run.id} is ${state} and its title names no release tag`,
+        byTag,
+      };
+    }
+    byTag.set(tag, { id: run.id, state });
+  }
+  return { reason: null, byTag };
 }
 
 const inMajor = (tagName, major) => major === undefined || releaseTagMajor(tagName) === major;
@@ -49,12 +84,13 @@ export function objectAgeSeconds(release, nowMs) {
   return Number.isFinite(ageSeconds) ? ageSeconds : null;
 }
 
-export function selectStuckDrafts({ releases, nowMs, maxAgeSeconds }) {
+export function selectStuckDrafts({ releases, nowMs, maxAgeSeconds, releaseRuns }) {
   const maxStable = highestPublishedStable(releases);
   if (maxStable === null) {
     return { maxStable: null, maxBeta: null, sweep: [], keep: [] };
   }
   const maxBeta = highestPublishedBeta(releases);
+  const hold = releaseRunHold(releaseRuns, nowMs);
   const sweep = [];
   const keep = [];
   for (const release of releases ?? []) {
@@ -64,6 +100,19 @@ export function selectStuckDrafts({ releases, nowMs, maxAgeSeconds }) {
       continue;
     }
     const cycle = cycleOf(release.tagName);
+    if (hold.reason !== null) {
+      keep.push({ tagName: release.tagName, cycle, reason: hold.reason });
+      continue;
+    }
+    const run = hold.byTag.get(String(release.tagName).trim());
+    if (run !== undefined) {
+      keep.push({
+        tagName: release.tagName,
+        cycle,
+        reason: `its desktop-release.yml run ${run.id} is ${run.state}`,
+      });
+      continue;
+    }
     const ageSeconds = objectAgeSeconds(release, nowMs);
     if (ageSeconds === null) {
       keep.push({ tagName: release.tagName, cycle, reason: 'no usable timestamp' });
@@ -105,8 +154,10 @@ function main() {
     return;
   }
   const releases = JSON.parse(input);
+  const runsFile = process.env.RELEASE_RUNS_FILE;
+  const releaseRuns = runsFile ? JSON.parse(readFileSync(runsFile, 'utf8')) : null;
   const maxAgeSeconds = Number(process.env.MAX_AGE_SECONDS ?? STUCK_DRAFT_MAX_AGE_SECONDS);
-  const result = selectStuckDrafts({ releases, nowMs: Date.now(), maxAgeSeconds });
+  const result = selectStuckDrafts({ releases, nowMs: Date.now(), maxAgeSeconds, releaseRuns });
   if (result.maxStable === null) {
     console.error(
       'No published stable release yet; keeping all drafts (their bodies feed the first stable changelog).',

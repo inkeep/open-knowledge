@@ -17,6 +17,18 @@ name: Draft release janitor
 # STUCK_DRAFT_MAX_AGE_SECONDS is 10800 (180 min), clearing 115 with margin for
 # cold caches and build-macos's one retry. An earlier 5400 was derived from
 # build-macos's 75-minute timeout alone and did not cover the path.
+#
+# No timer covers a release run that waits for the release-signing approval,
+# which can sit for days. So the sweep lists every desktop-release.yml run of
+# the last 61 days in one query: a re-run keeps its run's creation date, can
+# start up to 30 days after it, and can then wait 30 more for approval,
+# and spares a draft whose run has not completed (in_progress, queued, waiting,
+# pending or requested) or completed within the last hour, before the
+# automatic re-run of its failed jobs can start. It reads the tag from the run
+# title that desktop-release.yml's run-name writes, and spares every draft when
+# it cannot list the runs, or when such a run's title names no tag (a run of an
+# older workflow revision, or of v0's copy). Once a run has been complete for
+# an hour, the next sweep judges its draft by age and supersession again.
 
 on:
   schedule:
@@ -33,6 +45,8 @@ on:
 permissions:
   # contents: write is required to delete Release objects via the API.
   contents: write
+  # actions: read lists the recent desktop-release.yml runs.
+  actions: read
 
 concurrency:
   group: desktop-release-draft-janitor
@@ -62,6 +76,18 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+
+          runs_listing=$(mktemp)
+          runs_since=$(date -u -d '61 days ago' +%Y-%m-%d)
+          if gh api --method GET --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/desktop-release.yml/runs?created=%3E%3D${runs_since}&per_page=100" \
+            --jq '.workflow_runs[] | {id, status, title: .display_title, updatedAt: .updated_at}' > "${runs_listing}"; then
+            runs_file=$(mktemp)
+            jq -sc '.' "${runs_listing}" > "${runs_file}"
+            export RELEASE_RUNS_FILE="${runs_file}"
+          else
+            echo "::warning::Could not list the recent desktop-release.yml runs, so this sweep spares every draft."
+          fi
 
           releases_file=$(mktemp)
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \

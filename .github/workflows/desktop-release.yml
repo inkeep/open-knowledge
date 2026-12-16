@@ -1,4 +1,5 @@
 name: Desktop release
+run-name: Desktop release ${{ github.event.client_payload.release_tag || inputs.release_tag }}
 
 # Builds + signs + publishes EVERY desktop installer for an OpenKnowledge
 # release — macOS DMG/ZIP, Windows NSIS x64/arm64, Linux deb/rpm x64/arm64 —
