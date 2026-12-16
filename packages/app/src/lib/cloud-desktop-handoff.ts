@@ -4,7 +4,9 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type BrowserNavigator, isMobileBrowser } from './mobile-browser';
 
 export function isCloudDesktopBrowser(navigator: BrowserNavigator): boolean {
-  return !isMobileBrowser(navigator) && /Macintosh|Mac OS X|Linux/i.test(navigator.userAgent);
+  return (
+    !isMobileBrowser(navigator) && /Macintosh|Mac OS X|Linux|Windows NT/i.test(navigator.userAgent)
+  );
 }
 
 export function cloudDesktopHandoffUrl(
