@@ -14,12 +14,22 @@ import type { HomeBlob } from './use-home-blob';
 
 const TOP_LEFT = { left: 0, top: 0 } as const;
 
-export function HomeBlobStage({ blob, children }: { blob: HomeBlob; children: ReactNode }) {
+export function HomeBlobStage({
+  blob,
+  children,
+  onRageStreak,
+  viewTransitionName,
+}: {
+  blob: HomeBlob;
+  children: ReactNode;
+  onRageStreak: (() => void) | undefined;
+  viewTransitionName?: string;
+}) {
   const reduced = useReducedMotion();
   const out = blob.mode === 'out';
   const hovered = useRef<Element | null>(null);
   const { line, say } = useBlobSpeech();
-  const onRage = useRageStreak(blob.run);
+  const onRage = useRageStreak(onRageStreak);
   const doubleTap = useDoubleTap(blob.goHome);
   const { stage, shell, figure, bubble, rig } = useBlobMotion({
     blob,
@@ -73,7 +83,7 @@ export function HomeBlobStage({ blob, children }: { blob: HomeBlob; children: Re
             style={reduced ? undefined : TOP_LEFT}
             {...(reduced ? {} : drag)}
           >
-            <div ref={figure} className="origin-bottom">
+            <div ref={figure} className="origin-bottom" style={{ viewTransitionName }}>
               <OkBlob
                 size={HOME_BLOB_SIZE}
                 onTap={() => {

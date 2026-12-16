@@ -319,7 +319,7 @@ function HomeContent({
                 ) : view.kind === 'loading' ? (
                   <JumpBackInPlaceholders />
                 ) : view.kind === 'listed' ? (
-                  <HomeBlobStage blob={blob}>
+                  <HomeBlobStage blob={blob} onRageStreak={blob.run}>
                     <BrainCardList>
                       {view.brains.slice(0, JUMP_BACK_IN_CARDS).map((brain) => (
                         <RecentBrainCard

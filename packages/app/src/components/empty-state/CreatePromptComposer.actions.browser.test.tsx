@@ -6,11 +6,9 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { RAGE_STREAK_TO_REVEAL } from '@/components/blob-run/ok-blob-runner-logic';
 import type { CreateScenario } from '@/components/empty-state/use-create-suggestions';
 import { TerminalLaunchProvider } from '@/components/handoff/TerminalLaunchContext';
 import { HOME_BLOB_SIZE } from '@/components/home/blob/home-blob-size';
-import { OkBlob } from '@/components/OkBlob';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
@@ -164,62 +162,42 @@ describe('the blob at the composer of a new tab', () => {
     return svg;
   }
 
-  function animationCount(svg: Element) {
-    return svg.getAnimations({ subtree: true }).length;
-  }
-
-  async function openNewTab(onRageStreak?: () => void) {
+  async function openNewTab() {
     registerCodex();
-    renderInApp(<CreateView onRageStreak={onRageStreak} />);
+    renderInApp(<CreateView />);
     const card = await screen.findByTestId('create-prompt-card');
     await screen.findByTestId('create-with-agent');
     return { card, blob: blobSvg() };
   }
 
-  function holdResetTimer() {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-  }
-
-  test('starts Blob Run when the part above the composer is clicked over and over', async () => {
-    const onRageStreak = vi.fn();
-    const { card, blob } = await openNewTab(onRageStreak);
+  test('releases the blob when the part above the composer is clicked', async () => {
+    const { card, blob } = await openNewTab();
     const above = card.getBoundingClientRect().top - blob.getBoundingClientRect().top;
     expect(above).toBeGreaterThan(HOME_BLOB_SIZE / 2);
     expect(above).toBeLessThan(HOME_BLOB_SIZE);
 
-    holdResetTimer();
-    let clock = 10_000;
-    const now = vi.spyOn(performance, 'now');
-    onTestFinished(() => now.mockRestore());
-    for (let i = 0; i < RAGE_STREAK_TO_REVEAL * 2 && onRageStreak.mock.calls.length === 0; i++) {
-      clock += 100;
-      now.mockReturnValue(clock);
-      await userEvent.click(page.elementLocator(blob), {
-        position: { x: HOME_BLOB_SIZE / 2, y: above / 2 },
-      });
-    }
-    expect(onRageStreak).toHaveBeenCalledTimes(1);
+    await userEvent.click(page.elementLocator(blob), {
+      position: { x: HOME_BLOB_SIZE / 2, y: above / 2 },
+    });
+    await expect.element(page.getByTestId('home-blob-out')).toBeVisible();
+    expect(blob.isConnected).toBe(false);
   });
 
-  test('watches the pointer but has no idle animation, and bounces when clicked', async () => {
-    const usual = render(<OkBlob />);
-    expect(animationCount(blobSvg())).toBeGreaterThan(0);
-    usual.unmount();
-
+  test('animates while idle and watches the pointer above the composer', async () => {
     const { card, blob } = await openNewTab();
+    expect(
+      blob
+        .getAnimations({ subtree: true })
+        .some(
+          (animation) =>
+            animation.playState === 'running' &&
+            animation.effect?.getTiming().iterations === Infinity,
+        ),
+    ).toBe(true);
+
     const pose = blob.closest<HTMLElement>('.ok-blob-3d-wrapper');
     await userEvent.hover(page.elementLocator(card));
     await expect.poll(() => pose?.style.transform).toContain('rotate');
-    expect(animationCount(blob)).toBe(0);
-
-    holdResetTimer();
-    await userEvent.click(page.elementLocator(blob), {
-      position: { x: HOME_BLOB_SIZE / 2, y: 10 },
-    });
-    expect(animationCount(blob)).toBeGreaterThan(0);
   });
 
   test('stays away when no agent is turned on, since there is no composer to peek over', async () => {

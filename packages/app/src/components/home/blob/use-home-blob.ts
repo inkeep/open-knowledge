@@ -27,10 +27,11 @@ export interface HomeBlob {
   readonly arrivedHome: () => void;
   readonly run: () => void;
   readonly stopRunning: () => void;
+  readonly reset: () => void;
   readonly composerFocused: (focused: boolean) => void;
 }
 
-export function useHomeBlob(): HomeBlob {
+export function useHomeBlob(idleBehavior: 'return' | 'stay-out' = 'return'): HomeBlob {
   const [mode, setMode] = useState<HomeBlobMode>('hidden');
   const [watching, setWatching] = useState(false);
   const [held, setHeld] = useState(false);
@@ -48,6 +49,7 @@ export function useHomeBlob(): HomeBlob {
   };
   const armIdle = () => {
     stopIdle();
+    if (idleBehavior === 'stay-out') return;
     idleTimer.current = setTimeout(() => setHoming(true), IDLE_HIDE_MS);
   };
 
@@ -127,6 +129,17 @@ export function useHomeBlob(): HomeBlob {
       setReleasedFrom(null);
       setMode('out');
       armIdle();
+    },
+    reset: () => {
+      stopIdle();
+      dropGrab();
+      if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+      setHeld(false);
+      setWatching(false);
+      setReleasedFrom(null);
+      setHoming(false);
+      setMode('hidden');
     },
     composerFocused: (focused) => {
       setWatching(focused);

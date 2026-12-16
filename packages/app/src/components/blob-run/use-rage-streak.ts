@@ -1,10 +1,11 @@
 import { useRef } from 'react';
 import { nextRageStreak, RAGE_STREAK_TO_REVEAL } from '@/components/blob-run/ok-blob-runner-logic';
 
-export function useRageStreak(onReveal: () => void): () => void {
+export function useRageStreak(onReveal: (() => void) | undefined): () => void {
   const streakRef = useRef(0);
   const lastRageAtRef = useRef<number | null>(null);
   return () => {
+    if (onReveal === undefined) return;
     const now =
       typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()

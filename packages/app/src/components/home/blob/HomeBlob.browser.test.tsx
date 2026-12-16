@@ -1,4 +1,5 @@
 import type { OkDesktopBridge } from '@inkeep/openknowledge-core/desktop-bridge';
+import { DocumentListEntrySchema } from '@inkeep/openknowledge-core/schemas/api';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,10 +8,14 @@ import { Fragment, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { RAGE_STREAK_TO_REVEAL } from '@/components/blob-run/ok-blob-runner-logic';
+import { CreateView } from '@/components/empty-state/CreateView';
+import { RecentFiles } from '@/components/empty-state/RecentFiles';
+import { ExternalHandoffGateProvider } from '@/components/handoff/ExternalHandoffGate';
 import { HomeComposer } from '@/components/home/composer/HomeComposer';
 import { SettingsPageOpenerContext } from '@/components/settings/settings-page-opener';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
+import { registerAgent, reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
+import { MASCOT_VIEW_TRANSITION_NAME } from '@/lib/view-transition';
 import { DOUBLE_TAP_MS } from './gestures/use-double-tap';
 import { HomeBlobStage } from './HomeBlobStage';
 import { useHomeBlob } from './use-home-blob';
@@ -31,7 +36,7 @@ function Home({ cards, pane = false }: { cards: readonly string[]; pane?: boolea
         <HomeComposer brains={BRAINS} onOpen={() => {}} blob={blob} />
       </div>
       <div className="mt-24">
-        <HomeBlobStage blob={blob}>
+        <HomeBlobStage blob={blob} onRageStreak={blob.run}>
           <p>Jump back in cards</p>
           <ul className="flex gap-8">
             {cards.map((name) => (
@@ -54,7 +59,11 @@ function ScrollingPane({ children }: { children: ReactNode }) {
   );
 }
 
-function renderHome(cards: readonly string[] = ['Alpha', 'Beta'], pane = false) {
+function renderHome(
+  cards: readonly string[] = ['Alpha', 'Beta'],
+  pane = false,
+  content?: ReactNode,
+) {
   window.okDesktop = {
     platform: 'darwin',
     windowKind: 'main',
@@ -75,7 +84,11 @@ function renderHome(cards: readonly string[] = ['Alpha', 'Beta'], pane = false) 
       <QueryClientProvider client={query}>
         <SettingsPageOpenerContext value={async () => {}}>
           <TooltipProvider>
-            <Home cards={cards} pane={pane} />
+            {content === undefined ? (
+              <Home cards={cards} pane={pane} />
+            ) : (
+              <ExternalHandoffGateProvider>{content}</ExternalHandoffGateProvider>
+            )}
           </TooltipProvider>
         </SettingsPageOpenerContext>
       </QueryClientProvider>
@@ -387,6 +400,12 @@ describe('the blob on Home', () => {
     if (peek === null) throw new Error('the peeking blob has no body');
     await expect.poll(() => peek.hasAttribute('data-watching')).toBe(true);
     expect(getComputedStyle(peek).transitionDuration).toBe('0s');
+
+    const chooseAgent = page.getByRole('button', { name: 'Choose agent' });
+    act(() => chooseAgent.element().focus());
+    expect(chooseAgent.element()).toHaveFocus();
+    expect(peek).toBeInTheDocument();
+    expect(peek.hasAttribute('data-watching')).toBe(false);
   });
 
   test('left alone for 20 seconds he goes back behind the Ask box', async () => {
@@ -728,5 +747,197 @@ describe('the blob on Home', () => {
     }
     await landed();
     expect(shell.getBoundingClientRect().left).toBeGreaterThanOrEqual(pane.left - 1);
+  });
+});
+
+describe.each(['existing-repo', 'new-project'] as const)('the blob in %s', (scenario) => {
+  async function removeLastAgent() {
+    localStorage.removeItem('ok-acp-registered-agents-v1');
+    act(() => reloadRegisteredAgentsFromStorage());
+    await expect.element(page.getByTestId('create-no-agents')).toBeVisible();
+    expect(page.getByTestId('create-prompt-card').query()).toBeNull();
+  }
+
+  test('reserves no space for absent recents', async () => {
+    const recentFiles =
+      scenario === 'existing-repo' ? (
+        <RecentFiles entries={[DocumentListEntrySchema.parse({ kind: 'folder', path: 'docs' })]} />
+      ) : undefined;
+    renderHome([], false, <CreateView scenario={scenario} recentFiles={recentFiles} />);
+    const view = page.getByTestId('create-view').element();
+    const action = page.getByRole('button', { name: /or create a new file/ });
+    await expect.element(action).toBeVisible();
+    const clearance =
+      view.getBoundingClientRect().bottom - action.element().getBoundingClientRect().bottom;
+    expect(clearance).toBeCloseTo(Number.parseFloat(getComputedStyle(view).paddingBottom), 1);
+  });
+
+  test.each(['release', 'another tap'])('stays out past idle after %s', async (interaction) => {
+    await reduceMotion();
+    renderHome([], false, <CreateView scenario={scenario} />);
+    const advance = oneClock();
+    await letOut();
+    if (interaction === 'another tap') await tapAfter([4_000], advance);
+
+    advance(21_000);
+    expect(page.getByTestId('home-blob-out').query()).not.toBeNull();
+
+    await tapAfter([0, 100], advance);
+    advance(DOUBLE_TAP_MS);
+    expect(page.getByTestId('home-blob-peek').query()).not.toBeNull();
+  });
+
+  test('removes the released mascot but keeps recent files when the last agent disappears', async () => {
+    renderHome([], false, <CreateView scenario={scenario} recentFiles={<p>Recent notes</p>} />);
+    await letOut();
+    await removeLastAgent();
+    await expect.element(page.getByText('Recent notes')).toBeVisible();
+    expect(page.getByTestId('home-blob-out').query()).toBeNull();
+  });
+
+  test('forgets input focus when the last agent disappears', async () => {
+    renderHome([], false, <CreateView scenario={scenario} />);
+    const watching = () =>
+      page.getByTestId('home-blob-peek').element().firstElementChild?.hasAttribute('data-watching');
+    await userEvent.click(page.getByRole('textbox', { name: 'Ask an agent' }));
+    expect(watching()).toBe(true);
+    await removeLastAgent();
+    act(() => registerAgent({ source: 'registry', id: 'codex-acp', name: 'Codex' }));
+    await expect.element(page.getByTestId('home-blob-peek')).toBeVisible();
+    expect(watching()).toBe(false);
+  });
+
+  test('shares the runner transition only with the roaming editor mascot', async () => {
+    renderHome(
+      [],
+      false,
+      <>
+        <Home cards={[]} />
+        <CreateView />
+        <div data-testid="revealing-editor">
+          <CreateView scenario={scenario} onRageStreak={vi.fn()} />
+        </div>
+      </>,
+    );
+    const owners = () =>
+      Array.from(document.querySelectorAll('*')).filter(
+        (element) => getComputedStyle(element).viewTransitionName === MASCOT_VIEW_TRANSITION_NAME,
+      );
+    expect(owners()).toHaveLength(0);
+    for (const peek of page.getByTestId('home-blob-peek').elements()) {
+      const svg = peek.querySelector('svg');
+      if (svg === null) throw new Error('the peeking blob drew no svg');
+      await userEvent.click(svg, { force: true });
+    }
+    expect(page.getByTestId('home-blob-out').elements()).toHaveLength(3);
+    const editor = page.getByTestId('revealing-editor').getByTestId('home-blob-out').element();
+    expect(owners().map((owner) => editor.contains(owner))).toEqual([true]);
+  });
+
+  test('keeps Blob Run closed without an editor reveal callback', async () => {
+    await reduceMotion();
+    renderHome([], false, <CreateView scenario={scenario} />);
+    await letOut();
+    await rageClick(RAGE_STREAK_TO_REVEAL + 2, oneClock());
+    expect(page.getByTestId('home-blob-run').query()).toBeNull();
+  });
+
+  test.each(['normal', 'reduced'])(
+    'opens Blob Run by rapidly clicking the released mascot with %s motion',
+    async (motion) => {
+      if (motion === 'reduced') await reduceMotion();
+      const open = vi.fn();
+      renderHome([], false, <CreateView scenario={scenario} onRageStreak={open} />);
+      await letOut();
+      expect(open).not.toHaveBeenCalled();
+      await rageClick(RAGE_STREAK_TO_REVEAL + 2, oneClock());
+      expect(open).toHaveBeenCalledOnce();
+    },
+  );
+
+  test('pulls out of the composer, follows the pointer, and falls when released', async () => {
+    await page.viewport(1280, 900);
+    onTestFinished(() => page.viewport(414, 896));
+    const recentFiles =
+      scenario === 'existing-repo' ? (
+        <RecentFiles
+          entries={[
+            DocumentListEntrySchema.parse({
+              docName: 'Field notes',
+              path: 'Field notes.md',
+              modified: '2026-01-01T00:00:00Z',
+            }),
+          ]}
+        />
+      ) : null;
+    renderHome([], false, <CreateView scenario={scenario} recentFiles={recentFiles} />);
+    const peek = page.getByTestId('home-blob-peek').element();
+    let pointerId = -1;
+    peek.addEventListener('pointerdown', (event) => {
+      if (event instanceof PointerEvent) pointerId = event.pointerId;
+    });
+    const start = peek.getBoundingClientRect();
+    const x = start.left + start.width / 2;
+    let y = start.top + 1;
+    while (y < start.bottom && !peek.contains(document.elementFromPoint(x, y))) y++;
+    let down = false;
+    onTestFinished(async () => {
+      if (down) await mouse('mouseReleased', x - 160, y);
+    });
+    await mouse('mouseMoved', x, y, false);
+    await mouse('mousePressed', x, y);
+    down = true;
+    await expect.element(page.getByTestId('home-blob-out')).toBeVisible();
+    const shell = page.getByTestId('home-blob-out').element();
+    await expect.poll(() => shell.hasPointerCapture(pointerId)).toBe(true);
+    const stage = shell.parentElement;
+    if (stage === null) throw new Error('missing blob stage');
+    const target =
+      scenario === 'existing-repo'
+        ? page.getByRole('link', { name: /Field notes/ }).element()
+        : stage;
+    const landing = target.getBoundingClientRect();
+    const follow = async (left: number, top: number) => {
+      await mouse('mouseMoved', left, top);
+      await expect
+        .poll(() => {
+          const rect = shell.getBoundingClientRect();
+          return Math.hypot(rect.left + rect.width / 2 - left, rect.top + rect.height / 2 - top);
+        })
+        .toBeLessThan(2);
+      expect(shell.hasPointerCapture(pointerId)).toBe(true);
+    };
+    await follow(x - 260, 50);
+    const dropX = Math.round(x - 160);
+    const dropY = Math.round(landing.top - 80);
+    await follow(dropX, dropY);
+    const holdUntil = performance.now() + 150;
+    while (performance.now() < holdUntil) await frames(1);
+    expect(shell.hasPointerCapture(pointerId)).toBe(true);
+    const held = shell.getBoundingClientRect();
+    await mouse('mouseReleased', dropX, dropY);
+    down = false;
+    expect(shell.hasPointerCapture(pointerId)).toBe(false);
+    await expect.poll(() => shell.getBoundingClientRect().top).toBeGreaterThan(held.top + 40);
+    await expect.poll(() => shell.getBoundingClientRect().bottom).toBeCloseTo(landing.top, 1);
+    const resting = shell.getBoundingClientRect();
+    expect(resting.left + resting.width / 2).toBeGreaterThan(landing.left);
+    expect(resting.left + resting.width / 2).toBeLessThan(landing.right);
+  });
+
+  test('respects reduced motion and can still be let out with a click', async () => {
+    await reduceMotion();
+    renderHome([], false, <CreateView scenario={scenario} />);
+    const peek = page.getByTestId('home-blob-peek').element().firstElementChild;
+    if (peek === null) throw new Error('the peeking blob has no body');
+    expect(getComputedStyle(peek).cursor).not.toBe('grab');
+    await letOut();
+    expect(page.getByTestId('home-blob-out').element().style.transform).toBe('');
+    await userEvent.click(page.getByRole('textbox', { name: 'Ask an agent' }));
+    await expect.element(page.getByTestId('home-blob-peek')).toBeVisible();
+    expect(page.getByTestId('home-blob-out').query()).toBeNull();
+    expect(
+      page.getByTestId('home-blob-peek').element().firstElementChild?.getAttribute('data-watching'),
+    ).toBe('true');
   });
 });

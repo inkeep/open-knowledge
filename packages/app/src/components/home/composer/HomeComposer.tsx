@@ -53,10 +53,6 @@ function filesNeverReceived(recovered: ArrivalAsk, ask: ComposerHandOffAsk): str
   return namesLeft([...droppedByReload, ...neverStaged], attachedAgain);
 }
 
-function isAskBox(target: EventTarget): boolean {
-  return target instanceof HTMLElement && target.isContentEditable;
-}
-
 export function HomeComposer(props: HomeComposerProps) {
   if (!desktopRunsAgents()) return null;
   return (
@@ -117,20 +113,12 @@ function HomeComposerCard({ brains, onOpen, blob, seedText, finishMigration }: H
   };
 
   return (
-    <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- focus listeners only, so Home's blob reacts to the Ask box; the box itself stays the keyboard target.
-      className="relative w-full max-w-2xl self-center"
-      data-testid="home-composer"
-      onFocus={(event) => {
-        if (isAskBox(event.target)) blob?.composerFocused(true);
-      }}
-      onBlur={(event) => {
-        if (isAskBox(event.target)) blob?.composerFocused(false);
-      }}
-    >
+    <div className="relative w-full max-w-2xl self-center" data-testid="home-composer">
       {blob === undefined ? null : <HomeBlobPeek blob={blob} />}
       <CreatePromptComposer
         key={finishMigration ? 'migration' : 'home'}
         scenario="home"
+        onInputFocusChange={blob?.composerFocused}
         className="relative z-10"
         seedText={
           finishMigration ? migrationPrompt : untaken === null ? seedText : recovered?.prompt

@@ -1,9 +1,7 @@
 import type { DocumentListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
-import { ComposerBlob } from '@/components/empty-state/ComposerBlob';
-import { CreatePromptComposer } from '@/components/empty-state/CreatePromptComposer';
-import { CreateFileLink, CreateView, NewFileLink } from '@/components/empty-state/CreateView';
+import { CreateFileLink, CreateView } from '@/components/empty-state/CreateView';
 import { EmbeddedView } from '@/components/empty-state/EmbeddedView';
 import { NewTabLayout } from '@/components/empty-state/NewTabLayout';
 import { RecentFiles } from '@/components/empty-state/RecentFiles';
@@ -98,7 +96,7 @@ export function EmptyEditorState({
         ) : isEmbedded ? (
           <EmbeddedView scenario={isOnboarding ? 'new-project' : 'existing-repo'} />
         ) : isOnboarding ? (
-          <OnboardingView onRageStreak={onRageStreak} />
+          <CreateView scenario="new-project" onRageStreak={onRageStreak} />
         ) : (
           <CreateView
             onRageStreak={onRageStreak}
@@ -116,16 +114,4 @@ export function countEntries(
   return filterVisibleEntries(entries).filter(
     (entry) => entry.kind === 'document' || entry.kind === 'folder',
   ).length;
-}
-
-function OnboardingView({ onRageStreak }: { onRageStreak?: () => void }) {
-  return (
-    <NewTabLayout>
-      <CreatePromptComposer
-        scenario="new-project"
-        peek={<ComposerBlob onRageStreak={onRageStreak} />}
-        actions={<NewFileLink />}
-      />
-    </NewTabLayout>
-  );
 }
