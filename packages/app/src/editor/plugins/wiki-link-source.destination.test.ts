@@ -130,4 +130,32 @@ describe('source destination preserves Markdown target identity', () => {
       href,
     });
   });
+
+  test('distinguishes a filename with a space before the extension from its plain sibling', () => {
+    const spacedLookup = buildSourceWikiLinkLookup([
+      { docName: 'planning.md', title: 'Plain plan' },
+      { docName: 'planning .md', title: 'Spaced plan' },
+    ]);
+    const spacedIndex = indexOf({
+      'planning.md': 'planning.md',
+      'planning .md': 'planning .md',
+    });
+
+    expect(resolveSourceWikiLinkDestination('planning', null, spacedLookup, spacedIndex)).toEqual({
+      kind: 'hash',
+      href: '#/planning.md',
+    });
+    expect(
+      resolveSourceWikiLinkDestination('planning .md', null, spacedLookup, spacedIndex),
+    ).toEqual({
+      kind: 'hash',
+      href: '#/planning%20.md',
+    });
+    expect(
+      resolveSourceWikiLinkDestination('planning .mdx', 'review', spacedLookup, spacedIndex),
+    ).toEqual({
+      kind: 'hash',
+      href: '#/planning%20.md#review',
+    });
+  });
 });

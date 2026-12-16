@@ -559,6 +559,15 @@ describe('canonically equivalent spellings', () => {
     expect(resolveWikiLinkTargetDocName('People/Rene', lookup)).toBe('People/Rene');
   });
 
+  test('keeps spaces before a Markdown suffix distinct from outer padding and plain siblings', () => {
+    const lookup = indexOver(['planning.md', 'planning .md']);
+    for (const input of [lookup.pages, lookup]) {
+      expect(resolveWikiLinkTargetDocName(' planning ', input)).toBe('planning.md');
+      expect(resolveWikiLinkTargetDocName(' planning .md ', input)).toBe('planning .md');
+      expect(resolveWikiLinkTargetDocName('planning .mdx', input)).toBe('planning .md');
+    }
+  });
+
   test('an NFD target lands on the NFC page and folder notes resolve through identity too', () => {
     expect(resolveWikiLinkTargetDocName(RENE_NFD, indexOver([RENE_NFC]))).toBe(RENE_NFC);
     expect(resolveWikiLinkTargetDocName(RENE_NFC, indexOver([`${RENE_NFD}/index`]))).toBe(

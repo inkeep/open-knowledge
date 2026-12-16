@@ -9,6 +9,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import {
   buildPagesByBasenameIndex,
   buildPagesBySlugIndex,
@@ -141,8 +142,8 @@ export function buildKnownWikilinkTargetSet(pages: PageItem[]): Set<string> {
 }
 
 export function buildSourceWikiLinkLookup(pages: PageItem[]): WikiLinkLookupIndex {
-  const docNames = new Set<string>();
-  const assetPaths = new Set<string>();
+  const docNames = createTargetNamespace('document');
+  const assetPaths = createTargetNamespace('file');
   for (const page of pages) {
     if (page.kind === 'asset') assetPaths.add(page.docName.replace(/^\//, ''));
     else if (page.kind !== 'folder') docNames.add(page.docName);

@@ -780,6 +780,82 @@ test('external body links follow rendered prose across inline and block componen
   ]);
 });
 
+test('an existing 11.6 index rebuilds spaced wiki link dependencies without an edit', async () => {
+  await createPage(storedDocumentPath('notes.md'), '[[!!! .md]]');
+  await settle();
+
+  await db.transaction((tx) => {
+    tx.query("UPDATE lg_state SET value = '11.6' WHERE key = 'built_version'");
+    tx.query("DELETE FROM lg_dep WHERE key = 'p:!!! '");
+  });
+
+  await settle();
+  const spaced = await createPage(storedDocumentPath('!!! .md'), 'Spaced');
+  await settle();
+  const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
+  expect((await reads.forwardLinks('notes.md')).items).toMatchObject([
+    { id: spaced, path: '!!! .md' },
+  ]);
+});
+
+test('a spaced wiki link follows a newly available literal page even without a slug', async () => {
+  await createPage(storedDocumentPath('!!!.md'), 'Plain');
+  await createPage(storedDocumentPath('notes.md'), '[[!!! .md]]');
+  await settle();
+  const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
+  expect((await reads.forwardLinks('notes.md')).items).toMatchObject([
+    { kind: 'missing_document', target: '!!! .md' },
+  ]);
+
+  const spaced = await createPage(storedDocumentPath('!!! .md'), 'Spaced');
+  await settle();
+  expect((await reads.forwardLinks('notes.md')).items).toMatchObject([
+    { id: spaced, path: '!!! .md' },
+  ]);
+  expect((await reads.backlinks('!!! .md')).items.map((entry) => entry.path)).toEqual(['notes.md']);
+});
+
+test('a wiki link to a spaced folder follows its newly created same-name note', async () => {
+  await createPage(storedDocumentPath('notes.md'), '[[docs/guide .md]]');
+  await settle();
+  const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
+  expect((await reads.forwardLinks('notes.md')).items).toMatchObject([
+    { kind: 'missing_document', target: 'docs/guide .md' },
+  ]);
+
+  const folderNote = await createPage(storedDocumentPath('docs/guide .md/guide .md'), 'Guide');
+  await settle();
+  expect((await reads.forwardLinks('notes.md')).items).toMatchObject([
+    { id: folderNote, path: 'docs/guide .md/guide .md' },
+  ]);
+  expect(
+    (await reads.backlinks('docs/guide .md/guide .md')).items.map((entry) => entry.path),
+  ).toEqual(['notes.md']);
+});
+
+test('an explicit spaced wiki link moves to the spaced sibling while the bare link stays on the plain page', async () => {
+  const plain = await createPage(storedDocumentPath('planning.md'), 'Plain');
+  await createPage(storedDocumentPath('links.md'), '[[planning .md]]\n\n[[planning]]');
+  await settle();
+  const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
+  expect((await reads.forwardLinks('links.md')).items).toMatchObject([
+    { id: plain, path: 'planning.md' },
+  ]);
+
+  const spaced = await createPage(storedDocumentPath('planning .md'), 'Spaced');
+  await settle();
+  expect((await reads.forwardLinks('links.md')).items).toMatchObject([
+    { id: spaced, path: 'planning .md' },
+    { id: plain, path: 'planning.md' },
+  ]);
+  expect((await reads.backlinks('planning .md')).items.map((entry) => entry.path)).toEqual([
+    'links.md',
+  ]);
+  expect((await reads.backlinks('planning.md')).items.map((entry) => entry.path)).toEqual([
+    'links.md',
+  ]);
+});
+
 test('external body links retain the last label for a repeated reference on one page', async () => {
   await createPage(
     storedDocumentPath('notes.md'),

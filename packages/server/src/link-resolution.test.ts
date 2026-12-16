@@ -170,6 +170,7 @@ test('resolveRawLinks returns one edge per target, the externals and every depen
     'p:ref-api-api',
     'p:ref-api-index',
     'p:ref-api-md',
+    'p:ref-api-md-api',
     'p:ref-api-md-api-md',
     'p:ref-api-md-index',
     'x:guides/license',
