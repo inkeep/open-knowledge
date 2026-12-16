@@ -148,8 +148,6 @@ export {
 
 export const CLOUD_API_DEPRECATION_DAYS = { beta: 14, stable: 90 } as const;
 
-export const CLOUD_API_RETIREMENT_ROUTE = `To retire an operation, declare it with procedure({ ..., deprecated: true, deprecatedAt: "YYYY-MM-DD", sunset: "YYYY-MM-DD" }), naming any replacing operation as replacement; to retire a field or query parameter, give it .meta(deprecatedUntil("YYYY-MM-DD")). Set the sunset at least ${CLOUD_API_DEPRECATION_DAYS.beta} days ahead for a beta operation or ${CLOUD_API_DEPRECATION_DAYS.stable} days for a stable one, ship an OpenKnowledge Cloud release built from that change, and remove it once that release is the newest and the sunset date has passed. A required response field cannot be retired: keep returning it.`;
-
 export const DESKTOP_CLIENT_ID = 'ok-desktop';
 export const CLI_CLIENT_ID = 'ok-cli';
 export const BROWSER_SESSION_CLIENT_ID = 'ok-cloud-web';

@@ -1,19 +1,31 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
-import { posix, relative } from 'node:path';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix, relative } from 'node:path';
 import { argv } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import {
   appVersionMajor,
-  CLOUD_API_RETIREMENT_ROUTE,
+  CLOUD_API_DEPRECATION_DAYS,
   cloudAppFloor,
   compareAppVersions,
 } from '@inkeep/openknowledge-core/cloud-constants';
 import { CLOSED_RESPONSE_UNION, OPEN_UNION_KEY } from '@inkeep/openknowledge-core/public-api';
 import { z } from 'zod';
-import { readReleasedAppMajor } from '../../../.github/scripts/resolve-cloud-app-version.mjs';
+import {
+  PUBLIC_RELEASE_REMOTE,
+  releasedAppMajor,
+} from '../../../.github/scripts/resolve-cloud-app-version.mjs';
 import {
   AppMajorReadError,
   appMajorsAt,
@@ -872,9 +884,20 @@ export function publicApiBreaks(
 export type ReleaseRead =
   | { readonly kind: 'none' }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'found'; readonly tag: string; readonly document: string };
+  | {
+      readonly kind: 'found';
+      readonly tag: string;
+      readonly document: string;
+      readonly baseline?: 'stable';
+    };
 
-const RETIRE_ADVICE = `${CLOUD_API_RETIREMENT_ROUTE} CI does not check whether that release still calls it, so move its callers off it first.`;
+function releaseNamed(release: { readonly tag: string; readonly baseline?: 'stable' }): string {
+  return release.baseline === 'stable'
+    ? `${release.tag}, the newest stable OpenKnowledge release`
+    : `${release.tag}, the latest released OpenKnowledge Cloud app`;
+}
+
+const RETIRE_ADVICE = `To retire an operation, declare it with procedure({ ..., deprecated: true, deprecatedAt: "YYYY-MM-DD", sunset: "YYYY-MM-DD" }), naming any replacing operation as replacement; to retire a field or query parameter, give it .meta(deprecatedUntil("YYYY-MM-DD")). Set the sunset at least ${CLOUD_API_DEPRECATION_DAYS.beta} days ahead for a beta operation or ${CLOUD_API_DEPRECATION_DAYS.stable} days for a stable one, ship a stable OpenKnowledge release built from that change, and remove it once the sunset date has passed: the check compares with the newest stable release, so it allows the removal only once that release marks it deprecated. A required response field cannot be retired: keep returning it. CI does not check whether that release still calls it, so move its callers off it first.`;
 
 export type BreakMode = 'refuse' | 'report';
 
@@ -887,7 +910,8 @@ export type NewestStable =
   | { readonly kind: 'failed'; readonly message: string };
 
 export function readNewestStable(
-  read: () => { readonly major: number; readonly tag: string } = () => readReleasedAppMajor(),
+  read: () => { readonly major: number; readonly tag: string } = () =>
+    releasedAppMajor(listPublicReleaseTags()),
 ): NewestStable {
   try {
     const { major, tag } = read();
@@ -926,10 +950,10 @@ function acknowledgedOnBase(base: PublicApiBase, tag: string): Set<string> {
   ]);
 }
 
-function refusedFromV1(stable: NewestStable): string {
+function refusedFromV1(stable: NewestStable, against: string): string {
   return stable.kind === 'failed'
     ? `Refused: the newest public stable tag could not be read, so this check cannot tell whether a v1.x stable tag exists. ${stable.message}`
-    : `Refused: the newest public stable tag is ${stable.tag}, so a change that lands on main may not break the latest Cloud release.`;
+    : `Refused: the newest public stable tag is ${stable.tag}, so a change that lands on main may not break ${against}.`;
 }
 
 const greenfieldApprovalSchema = z
@@ -1077,7 +1101,7 @@ export function inactiveGreenfieldApprovalMessage(
     (release.kind === 'found' && release.tag === approval.releaseTag)
   )
     return undefined;
-  return `Greenfield approval for ${approval.releaseTag} is inactive: ${release.kind === 'found' ? `the latest Cloud release is ${release.tag}` : 'no Cloud release is tagged'}. Ordinary compatibility checks apply. Remove the superseded record when those checks pass; otherwise obtain a new explicit decision.`;
+  return `Greenfield approval for ${approval.releaseTag} is inactive: ${release.kind === 'found' ? `the /v1 baseline release is ${release.tag}` : 'no Cloud release is tagged'}. Ordinary compatibility checks apply. Remove the superseded record when those checks pass; otherwise obtain a new explicit decision.`;
 }
 
 export function needsLatestCloudRelease(
@@ -1138,7 +1162,7 @@ export function checkPublicApi(
     inherited === undefined ? message : `${message}\n${inherited}`;
   if (breaks.length > 0) {
     const since = base === undefined ? '' : ` since ${base.ref}`;
-    const listing = `These Cloud API (/v1) changes${since} break ${release.tag}, the latest released OpenKnowledge Cloud app:\n${bullet(breaks)}`;
+    const listing = `These Cloud API (/v1) changes${since} break ${releaseNamed(release)}:\n${bullet(breaks)}`;
     const advice = `Keep the old operation or field working and add the new one alongside it. ${RETIRE_ADVICE} If a change is safe and this check cannot tell (a widened pattern), add its line, without the bullet, to the "${release.tag}" list in ${ACCEPTED_BREAKS_PATH}.`;
     const refusal = `${listing}\n${advice}`;
     if (newestStable === undefined) return { status: 'breaking', message: withInherited(refusal) };
@@ -1148,7 +1172,10 @@ export function checkPublicApi(
         status: 'reported',
         message: withInherited(`${listing}\n${reportedBeforeV1(stable.tag, base?.ref)}`),
       };
-    return { status: 'breaking', message: withInherited(`${refusal}\n${refusedFromV1(stable)}`) };
+    return {
+      status: 'breaking',
+      message: withInherited(`${refusal}\n${refusedFromV1(stable, release.tag)}`),
+    };
   }
   if (inherited !== undefined) return { status: 'reported', message: inherited };
   if (intentional.length > 0)
@@ -1159,7 +1186,7 @@ export function checkPublicApi(
   const waived = found.length === 0 ? '' : ` ${found.length} accepted in ${ACCEPTED_BREAKS_PATH}.`;
   return {
     status: 'current',
-    message: `The Cloud API is compatible with ${release.tag}, the latest released OpenKnowledge Cloud app.${waived}`,
+    message: `The Cloud API is compatible with ${releaseNamed(release)}.${waived}`,
   };
 }
 
@@ -1508,8 +1535,7 @@ export function newestCloudReleaseTag(listing: string): {
   return { tag: newest === null ? null : `v${newest}`, unrecognized };
 }
 
-const OFFLINE_RELEASE_INPUTS =
-  'For an offline proof, prepare the actual latest released Cloud tag locally and name it with OK_CLOUD_RELEASE_BASELINE_TAG. The tag must contain the committed Cloud API and tool snapshots. OK_CLOUD_RELEASE_REMOTE selects an available release remote. Supply these release inputs only to this contract-check command. Do not invent a baseline or change the destination branch to make the check pass.';
+const OFFLINE_RELEASE_INPUTS = `For an offline proof, prepare the actual latest released Cloud tag locally and name it with OK_CLOUD_RELEASE_BASELINE_TAG. The tag must contain the committed Cloud API and tool snapshots. OK_CLOUD_RELEASE_REMOTE selects an available release remote. Supply these release inputs only to this contract-check command. Do not invent a baseline or change the destination branch to make the check pass. From the first v1.x stable tag the /v1 baseline is the newest stable tag on ${PUBLIC_RELEASE_REMOTE}, which these inputs do not choose; an offline proof sets git's url.<local mirror>.insteadOf to that address in the global git config or through GIT_CONFIG_COUNT, since the stable release is read in a temporary repository, which does not read this checkout's config.`;
 
 type ConfiguredCloudReleaseTag =
   | { readonly kind: 'configured'; readonly tag: string }
@@ -1592,6 +1618,78 @@ export function readLatestCloudRelease(
       message: `Could not read ${PUBLIC_API_SNAPSHOT_PATH} at ${tag}, the latest OpenKnowledge Cloud release: ${snapshot.stderr}`,
     };
   return { kind: 'found', tag, document: snapshot.stdout };
+}
+
+export function readStableRelease(tag: string, run: Git = runGit): ReleaseRead {
+  const repository = mkdtempSync(join(tmpdir(), 'ok-stable-release-'));
+  const inRepository: Git = (args) =>
+    run([`--git-dir=${repository}`, '-c', 'maintenance.auto=false', ...args]);
+  try {
+    const created = inRepository(['init', '--quiet']);
+    if (!created.ok)
+      return {
+        kind: 'failed',
+        message: `Could not create a repository to read ${tag}, the newest stable OpenKnowledge release, into: ${created.stderr}`,
+      };
+    const fetched = withRetries(inRepository, [
+      'fetch',
+      '--quiet',
+      '--no-tags',
+      '--depth=1',
+      '--filter=blob:none',
+      PUBLIC_RELEASE_REMOTE,
+      `+refs/tags/${tag}:refs/tags/${tag}`,
+    ]);
+    if (!fetched.ok)
+      return {
+        kind: 'failed',
+        message: `Could not fetch ${tag}, the newest stable OpenKnowledge release, from ${PUBLIC_RELEASE_REMOTE}: ${fetched.stderr}`,
+      };
+    const snapshot = withRetries(inRepository, [
+      'show',
+      `refs/tags/${tag}:${PUBLIC_API_SNAPSHOT_PATH}`,
+    ]);
+    if (!snapshot.ok)
+      return {
+        kind: 'failed',
+        message: `Could not read ${PUBLIC_API_SNAPSHOT_PATH} at ${tag}, the newest stable OpenKnowledge release: ${snapshot.stderr}`,
+      };
+    return { kind: 'found', tag, document: snapshot.stdout, baseline: 'stable' };
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+  }
+}
+
+function listPublicReleaseTags(): string {
+  const listing = withRetries(runGit, [
+    'ls-remote',
+    '--tags',
+    '--refs',
+    PUBLIC_RELEASE_REMOTE,
+    'refs/tags/v*',
+  ]);
+  if (!listing.ok) throw new Error(`Could not list public stable release tags: ${listing.stderr}`);
+  return listing.stdout;
+}
+
+const OFFLINE_STABLE_INPUT = `For an offline proof, set git's url.<local mirror>.insteadOf to ${PUBLIC_RELEASE_REMOTE} in the global git config or through GIT_CONFIG_COUNT, with that mirror holding the actual public stable tags; the stable release is read in a temporary repository, which does not read this checkout's config. Do not invent a baseline or change the destination branch to make the check pass.`;
+
+export function readPublicApiBaseline(
+  newestStable: () => NewestStable,
+  readCloudRelease: () => ReleaseRead,
+  readStable: (tag: string) => ReleaseRead = readStableRelease,
+): ReleaseRead {
+  const stable = newestStable();
+  if (stable.kind === 'failed')
+    return {
+      kind: 'failed',
+      message: `The newest public stable tag could not be read, so whether /v1 is compared with it or with the newest Cloud release is unknown. ${stable.message}\n${OFFLINE_STABLE_INPUT}`,
+    };
+  if (stable.major < 1) return readCloudRelease();
+  const release = readStable(stable.tag);
+  return release.kind === 'failed'
+    ? { ...release, message: `${release.message}\n${OFFLINE_STABLE_INPUT}` }
+    : release;
 }
 
 function fetchReleaseTag(remote: string, tag: string, run: Git): GitResult {
@@ -2500,12 +2598,16 @@ function main(): 0 | 1 {
   const remote = process.env.OK_CLOUD_RELEASE_REMOTE || 'origin';
   const approvalPath = fileURLToPath(new URL('../cloud-greenfield-approval.json', import.meta.url));
   const approvalExists = existsSync(approvalPath);
+  let stableRead: NewestStable | undefined;
+  const newestStable = () => (stableRead ??= readNewestStable());
   const release = needsLatestCloudRelease(checking, approvalExists, policy.mode)
-    ? readLatestCloudRelease(
-        remote,
-        runGit,
-        process.env.OK_CLOUD_RELEASE_BASELINE_TAG,
-        OFFLINE_RELEASE_INPUTS,
+    ? readPublicApiBaseline(newestStable, () =>
+        readLatestCloudRelease(
+          remote,
+          runGit,
+          process.env.OK_CLOUD_RELEASE_BASELINE_TAG,
+          OFFLINE_RELEASE_INPUTS,
+        ),
       )
     : undefined;
   const currentApi =
@@ -2518,7 +2620,7 @@ function main(): 0 | 1 {
     process.stdout.write(`Breaks against ${release.tag} are checked because ${policy.because}.\n`);
   else if (release === undefined && checking)
     process.stdout.write(
-      `Breaks against the latest Cloud release are not checked because ${policy.because}.\n`,
+      `Breaks against the /v1 baseline release are not checked because ${policy.because}.\n`,
     );
   let approval: GreenfieldApproval | undefined;
   if (
@@ -2565,7 +2667,7 @@ function main(): 0 | 1 {
           currentApi,
           accepted,
           approval?.apiBreaks,
-          readNewestStable,
+          newestStable,
           release.kind === 'found' ? publicApiBaseFor(ref) : undefined,
         );
   if (approval)
