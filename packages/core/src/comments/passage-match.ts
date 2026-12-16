@@ -91,6 +91,62 @@ function renderedCharRefRunAt(
   return end === i ? null : { length: end - i, rendered };
 }
 
+interface ComparedCharRefRun {
+  readonly length: number;
+  readonly compared: Iterable<string>;
+}
+
+interface CharRefRunIndex {
+  readonly runEnd: Int32Array;
+  readonly nextCompared: Int32Array;
+  readonly tokenLength: Int32Array;
+  readonly tokenChar: string[];
+}
+
+function indexCharRefRuns(text: string): CharRefRunIndex {
+  const runEnd = new Int32Array(text.length + 1);
+  const nextCompared = new Int32Array(text.length + 1);
+  const tokenLength = new Int32Array(text.length + 1);
+  const tokenChar: string[] = [];
+  runEnd[text.length] = text.length;
+  nextCompared[text.length] = text.length;
+  for (let i = text.length - 1; i >= 0; i -= 1) {
+    runEnd[i] = i;
+    nextCompared[i] = i;
+    if (text[i] !== '&') continue;
+    NUMERIC_CHAR_REF_TOKEN.lastIndex = i;
+    const token = NUMERIC_CHAR_REF_TOKEN.exec(text)?.[0];
+    if (token === undefined) continue;
+    const char = decodeInlineWhitespaceNumericCharRef(token);
+    if (char === null) continue;
+    const next = i + token.length;
+    tokenLength[i] = token.length;
+    tokenChar[i] = char;
+    runEnd[i] = runEnd[next] as number;
+    nextCompared[i] = isSpace(char) ? (nextCompared[next] as number) : i;
+  }
+  return { runEnd, nextCompared, tokenLength, tokenChar };
+}
+
+function* indexedComparedChars(index: CharRefRunIndex, from: number): Generator<string> {
+  const end = index.runEnd[from] as number;
+  let at = index.nextCompared[from] as number;
+  while (at < end) {
+    yield index.tokenChar[at] as string;
+    at = index.nextCompared[at + (index.tokenLength[at] as number)] as number;
+  }
+}
+
+function comparedCharRefRunAt(text: string, i: number): ComparedCharRefRun | null {
+  const decoded = renderedCharRefRunAt(text, i);
+  if (decoded === null) return null;
+  let compared = '';
+  for (const ch of decoded.rendered) {
+    if (!isSpace(ch)) compared += ch;
+  }
+  return { length: decoded.length, compared };
+}
+
 function isSpace(ch: string): boolean {
   return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '\v';
 }
@@ -148,6 +204,16 @@ function syntaxRunAt(text: string, i: number): number {
   return BLOCK_MARKER.exec(text.slice(i, i + BLOCK_MARKER_WINDOW))?.[0].length ?? 0;
 }
 
+function quoteWhitespaceSkips(needle: string, stopAt: string): Int32Array {
+  const skips = new Int32Array(needle.length + 1);
+  skips[needle.length] = needle.length;
+  for (let i = needle.length - 1; i >= 0; i -= 1) {
+    const ch = needle[i] as string;
+    skips[i] = isSpace(ch) && ch !== stopAt ? (skips[i + 1] as number) : i;
+  }
+  return skips;
+}
+
 export function findAllPassages(
   haystack: string,
   needle: string,
@@ -156,6 +222,34 @@ export function findAllPassages(
   const out: PassageMatch[] = [];
   if (needle.length === 0) return out;
   const syntaxInHaystack = syntaxIn === 'haystack';
+  const whitespaceSkips = new Map<string, Int32Array>();
+  const skipQuoteWhitespace = (from: number, haystackChar: string): number => {
+    const stopAt = isSpace(haystackChar) ? haystackChar : '';
+    let skips = whitespaceSkips.get(stopAt);
+    if (skips === undefined) {
+      skips = quoteWhitespaceSkips(needle, stopAt);
+      whitespaceSkips.set(stopAt, skips);
+    }
+    return skips[from] as number;
+  };
+  let needleSyntaxRuns: Int32Array | undefined;
+  const needleSyntaxRunAt = (i: number): number => {
+    needleSyntaxRuns ??= new Int32Array(needle.length).fill(-1);
+    let run = needleSyntaxRuns[i] as number;
+    if (run < 0) {
+      run = syntaxRunAt(needle, i);
+      needleSyntaxRuns[i] = run;
+    }
+    return run;
+  };
+  let needleCharRefIndex: CharRefRunIndex | undefined;
+  const needleCharRefRunAt = (i: number): ComparedCharRefRun | null => {
+    if (needle[i] !== '&') return null;
+    needleCharRefIndex ??= indexCharRefRuns(needle);
+    const length = (needleCharRefIndex.runEnd[i] as number) - i;
+    if (length === 0) return null;
+    return { length, compared: indexedComparedChars(needleCharRefIndex, i) };
+  };
 
   for (let start = 0; start < haystack.length; start += 1) {
     const first = haystack[start];
@@ -181,28 +275,27 @@ export function findAllPassages(
         continue;
       }
       if (isSpace(nc)) {
-        ni += 1;
+        ni = skipQuoteWhitespace(ni, hc);
         continue;
       }
       if (isSpace(hc)) {
         hi += 1;
         continue;
       }
-      const run = syntaxInHaystack ? syntaxRunAt(haystack, hi) : syntaxRunAt(needle, ni);
+      const run = syntaxInHaystack ? syntaxRunAt(haystack, hi) : needleSyntaxRunAt(ni);
       if (run > 0) {
         if (syntaxInHaystack) hi += run;
         else ni += run;
         continue;
       }
       const decoded = syntaxInHaystack
-        ? renderedCharRefRunAt(haystack, hi)
-        : renderedCharRefRunAt(needle, ni);
+        ? comparedCharRefRunAt(haystack, hi)
+        : needleCharRefRunAt(ni);
       if (decoded !== null) {
         const other = syntaxInHaystack ? needle : haystack;
         let oi = syntaxInHaystack ? ni : hi;
         let supplied = true;
-        for (const ch of decoded.rendered) {
-          if (isSpace(ch)) continue;
+        for (const ch of decoded.compared) {
           while (oi < other.length && isSpace(other[oi] as string)) oi += 1;
           if (other[oi] !== ch) {
             supplied = false;
