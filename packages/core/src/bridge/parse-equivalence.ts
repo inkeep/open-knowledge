@@ -20,7 +20,7 @@ function leadingFeffRun(text: string): string {
 }
 
 function stripDocBoundary(body: string): string {
-  return body.replace(/^\n+/, '').replace(/\n+$/, '');
+  return body.replace(/^\n+/, '').replace(/(?<!\n)\n+$/, '');
 }
 
 const LINE_TERMINATOR_RE = /([\n\r\u2028\u2029])/;

@@ -712,7 +712,7 @@ export const BRIDGE_TOLERANCE_CLASSES = [
 export type BridgeToleranceClass = (typeof BRIDGE_TOLERANCE_CLASSES)[number];
 
 function interiorBlankRunLengths(s: string): number[] {
-  const interior = s.replace(/^\n+/, '').replace(/\n+$/, '');
+  const interior = s.replace(/^\n+/, '').replace(/(?<!\n)\n+$/, '');
   return [...interior.matchAll(/\n{2,}/g)].map((m) => m[0].length);
 }
 
