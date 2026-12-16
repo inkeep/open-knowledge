@@ -51,6 +51,7 @@ import { nonRenderingContextDemotePlugin } from './non-rendering-context-demote.
 import { maskNonRenderingContexts } from './non-rendering-contexts.ts';
 import { protectParserSource } from './parser-reservations.ts';
 import { positionAwareBlankLineJoin } from './position-aware-join.ts';
+import { withSharedPositionLookups } from './promoter-position.ts';
 import { remarkMdxAgnostic } from './remark-mdx-agnostic.ts';
 import { findRespelledMarkup } from './respelled-markup.ts';
 import { assembleMemoizedRoot, type SerializeBlockMemo } from './serialize-block-memo.ts';
@@ -263,7 +264,11 @@ function parseTransformedMdast(
   const file = new VFile(tokens);
   const tree = processor.parse(file);
   file.value = source;
-  return { source, hadBom, transformed: processor.runSync(tree, file) as MdastRoot };
+  return {
+    source,
+    hadBom,
+    transformed: withSharedPositionLookups(() => processor.runSync(tree, file)) as MdastRoot,
+  };
 }
 
 export function readRespelledMarkup(
