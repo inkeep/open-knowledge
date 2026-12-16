@@ -1,4 +1,3 @@
-import { parseCloudDesktopLink } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,6 +12,21 @@ import { OUTLINE_NAV_EVENT } from './OutlinePanel';
 
 const BRAIN_ID = '11111111-2222-3333-4444-555555555555';
 const originalDesktop = window.okDesktop;
+
+function openLinkParts(href: string | null) {
+  const url = new URL(href ?? '');
+  return { scheme: url.protocol, host: url.hostname, ...Object.fromEntries(url.searchParams) };
+}
+
+function stableAppLink(anchor: string) {
+  return {
+    scheme: 'openknowledge:',
+    host: 'open',
+    brain: `https://app.openknowledge.com/brains/${BRAIN_ID}`,
+    path: LAUNCH_TRACKER_PATH,
+    anchor,
+  };
+}
 
 function browser(userAgent: string, platform: string, maxTouchPoints = 0): void {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
@@ -65,10 +79,7 @@ describe('explicit one-way Cloud browser handoff', () => {
     const before = window.location.href;
     link.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(link);
-    expect(parseCloudDesktopLink(link.getAttribute('href') ?? '')).toEqual({
-      projectUrl: `https://app.openknowledge.com/brains/${BRAIN_ID}`,
-      destination: { path: LAUNCH_TRACKER_PATH, anchor: 'linux-heading' },
-    });
+    expect(openLinkParts(link.getAttribute('href'))).toEqual(stableAppLink('linux-heading'));
     expect(window.location.href).toBe(before);
   });
   test('keeps the native href current after the existing outline navigation event', () => {
@@ -81,13 +92,8 @@ describe('explicit one-way Cloud browser handoff', () => {
       window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT));
     });
     expect(
-      parseCloudDesktopLink(
-        screen.getByRole('link', { name: 'Open in Desktop' }).getAttribute('href') ?? '',
-      )?.destination,
-    ).toEqual({
-      path: LAUNCH_TRACKER_PATH,
-      anchor: 'current-outline-heading',
-    });
+      openLinkParts(screen.getByRole('link', { name: 'Open in Desktop' }).getAttribute('href')),
+    ).toEqual(stableAppLink('current-outline-heading'));
   });
   test.each(['pointerDown', 'auxClick', 'contextMenu', 'keyDown'] as const)(
     'refreshes native %s targets after a heading pushState without a rerender',
@@ -107,10 +113,7 @@ describe('explicit one-way Cloud browser handoff', () => {
       } else {
         fireEvent[activation](link, { button: 1, key: 'ContextMenu' });
       }
-      expect(parseCloudDesktopLink(link.getAttribute('href') ?? '')?.destination).toEqual({
-        path: LAUNCH_TRACKER_PATH,
-        anchor: 'new-section',
-      });
+      expect(openLinkParts(link.getAttribute('href'))).toEqual(stableAppLink('new-section'));
     },
   );
   test('keeps the Browser usable and refreshes the heading at the explicit click', () => {
@@ -119,18 +122,12 @@ describe('explicit one-way Cloud browser handoff', () => {
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'initial');
     renderButton(<OpenInDesktopButton doc={doc} />);
     const link = screen.getByRole('link', { name: 'Open in Desktop' });
-    expect(parseCloudDesktopLink(link.getAttribute('href') ?? '')?.destination).toEqual({
-      path: LAUNCH_TRACKER_PATH,
-      anchor: 'initial',
-    });
+    expect(openLinkParts(link.getAttribute('href'))).toEqual(stableAppLink('initial'));
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'launch-gates');
     const before = window.location.href;
     link.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(link);
-    expect(parseCloudDesktopLink(link.getAttribute('href') ?? '')).toEqual({
-      projectUrl: `https://app.openknowledge.com/brains/${BRAIN_ID}`,
-      destination: { path: LAUNCH_TRACKER_PATH, anchor: 'launch-gates' },
-    });
+    expect(openLinkParts(link.getAttribute('href'))).toEqual(stableAppLink('launch-gates'));
     expect(window.location.href).toBe(before);
     expect(screen.getByRole('link', { name: 'Open in Desktop' })).toBe(link);
   });

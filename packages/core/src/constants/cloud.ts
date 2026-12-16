@@ -160,7 +160,12 @@ export const CLOUD_MCP_PATH = '/mcp';
 export const CLOUD_BRAIN_MCP_PATH = `${CLOUD_MCP_PATH}/brains`;
 export const NATIVE_SIGN_IN_RESOURCE_PATH = '/v1/mcp';
 
-export { BETA_RELEASES_PAGE_URL, CLOUD_APP_DOWNLOAD_URL, PUBLIC_RELEASES_URL };
+export {
+  APP_DOWNLOAD_PAGE_URL,
+  BETA_RELEASES_PAGE_URL,
+  CLOUD_APP_DOWNLOAD_URL,
+  PUBLIC_RELEASES_URL,
+};
 
 export interface CloudRelease {
   readonly buildSha: string | null;

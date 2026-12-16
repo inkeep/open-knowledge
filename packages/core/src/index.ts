@@ -291,17 +291,15 @@ export {
 export {
   APPLE_APP_LINKS_PATH,
   appleAppLinks,
-  buildCloudDesktopLink,
+  buildOpenInDesktopLink,
   type CloudAgentSessionDestination,
   type CloudBrainAddress,
   type CloudBrainDestination,
-  type CloudDesktopLink,
   type CloudDocumentDestination,
   type CloudPageLink,
   type CloudThreadDestination,
   type CloudWindowDestination,
   cloudBrainAddressOf,
-  parseCloudDesktopLink,
   parseCloudPageLink,
 } from './cloud-desktop-link.ts';
 export {

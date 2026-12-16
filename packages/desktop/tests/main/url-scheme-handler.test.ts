@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { buildCloudDesktopLink } from '@inkeep/openknowledge-core';
+import { buildOpenInDesktopLink, DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { documentLinkHash } from '@inkeep/openknowledge-core/doc-route';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { Mock } from 'vitest';
@@ -126,58 +126,68 @@ async function flushPromises() {
 }
 
 describe('registerProtocolHandler — setAsDefaultProtocolClient', () => {
-  test('queues a cold-start Cloud brain link until the start drains it, and routes a warm one at once', () => {
-    const env = makeEnv();
-    const control = registerProtocolHandler({
-      app: env.app,
-      routeLink: env.routeLink,
-      protocolScheme: 'openknowledge-cloud',
-      getInitialArgv: () => [],
-      setTimeout: (cb, ms) => env.timers.push({ cb, ms }),
-    });
-    const brainUrl = `${CLOUD_SERVER}/projects/${brainId(1)}`;
-    env.app.fireOpenUrl(
-      buildCloudDesktopLink(brainUrl, {
-        path: storedDocumentPath('projects/atlas/launch-tracker.md'),
-        anchor: 'launch-gates',
-      }) ?? '',
-    );
-    expect(env.routed).toEqual([]);
-    control.drainQueuedUrls();
-    env.app.fireSecondInstance([
-      'openknowledge-cloud',
-      buildCloudDesktopLink(brainUrl, { path: storedDocumentPath('second.mdx') }) ?? '',
-    ]);
-    expect(env.routed).toEqual([
-      {
-        kind: 'cloud-brain',
-        brain: cloudBrain(1),
-        destination: {
-          kind: 'doc',
-          path: 'projects/atlas/launch-tracker.md',
-          anchor: 'launch-gates',
+  test.each(['stable', 'beta', 'cloud'] as const)(
+    '%s queues a cold-start Cloud brain link until the start drains it, and routes a warm one at once',
+    (product) => {
+      const env = makeEnv();
+      const control = registerProtocolHandler({
+        app: env.app,
+        routeLink: env.routeLink,
+        protocolScheme: DESKTOP_PRODUCTS[product].protocolScheme,
+        cloudProjects: DESKTOP_PRODUCTS[product].backgroundHost,
+        getInitialArgv: () => [],
+        setTimeout: (cb, ms) => env.timers.push({ cb, ms }),
+      });
+      const brainUrl = `${CLOUD_SERVER}/projects/${brainId(1)}`;
+      env.app.fireOpenUrl(
+        buildOpenInDesktopLink(
+          brainUrl,
+          {
+            path: storedDocumentPath('projects/atlas/launch-tracker.md'),
+            anchor: 'launch-gates',
+          },
+          product,
+        ) ?? '',
+      );
+      expect(env.routed).toEqual([]);
+      control.drainQueuedUrls();
+      env.app.fireSecondInstance([
+        DESKTOP_PRODUCTS[product].protocolScheme,
+        buildOpenInDesktopLink(brainUrl, { path: storedDocumentPath('second.mdx') }, product) ?? '',
+      ]);
+      expect(env.routed).toEqual([
+        {
+          kind: 'cloud-brain',
+          brain: cloudBrain(1),
+          destination: {
+            kind: 'doc',
+            path: 'projects/atlas/launch-tracker.md',
+            anchor: 'launch-gates',
+          },
         },
-      },
-      {
-        kind: 'cloud-brain',
-        brain: cloudBrain(1),
-        destination: { kind: 'doc', path: 'second.mdx' },
-      },
-    ]);
-  });
+        {
+          kind: 'cloud-brain',
+          brain: cloudBrain(1),
+          destination: { kind: 'doc', path: 'second.mdx' },
+        },
+      ]);
+    },
+  );
 
-  test('the stable channel does not accept a Cloud brain handoff', () => {
+  test('Stable rejects an open link for another build', () => {
     const env = makeEnv();
     const control = registerProtocolHandler({
       app: env.app,
       routeLink: env.routeLink,
       protocolScheme: 'openknowledge',
+      cloudProjects: true,
       setTimeout: (cb, ms) => env.timers.push({ cb, ms }),
     });
     control.routeUrl(
-      buildCloudDesktopLink(
+      buildOpenInDesktopLink(
         'https://app.openknowledge.com/projects/11111111-2222-3333-4444-555555555555',
         { path: storedDocumentPath('first.md') },
+        'cloud',
       ) ?? '',
     );
     control.drainQueuedUrls();

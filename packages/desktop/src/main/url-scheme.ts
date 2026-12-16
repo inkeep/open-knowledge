@@ -14,14 +14,18 @@ import { extname, isAbsolute, resolve } from 'node:path';
 import {
   AGENT_SIGN_IN_HOST,
   APP_REVEAL_HOST,
-  CLOUD_DESKTOP,
   type CloudBrainUrlParts,
   parseCloudBrainUrl,
-  parseCloudDesktopLink,
   parseCloudPageLink,
   SUPPORTED_DOC_EXTENSIONS,
 } from '@inkeep/openknowledge-core';
+import { acceptedCloudBrainBaseUrls } from '@inkeep/openknowledge-core/cloud-brain-url';
+import {
+  isValidCloudDocumentPath,
+  MAX_CLOUD_LINK_LENGTH,
+} from '@inkeep/openknowledge-core/cloud-desktop-link';
 import { FOLDER_SYNC_STATUS_LINK } from '@inkeep/openknowledge-core/desktop-bridge';
+import { isValidDocRouteAnchor } from '@inkeep/openknowledge-core/doc-route';
 import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import {
   type BrainIdentity,
@@ -37,9 +41,10 @@ import {
   type MenuSettingsSection,
 } from '@inkeep/openknowledge-core/server';
 import type { BrainDestination } from '@inkeep/openknowledge-core/shell-bridge';
+import { hasControlCharacter } from '@inkeep/openknowledge-core/util/doc-name';
 
 type OpenKnowledgeUrlTarget =
-  | { readonly kind: 'doc'; readonly path: DocumentPath }
+  | { readonly kind: 'doc'; readonly path: DocumentPath; readonly anchor?: string }
   | { readonly kind: 'folder'; readonly folder: string };
 
 interface ParsedOpenKnowledgeUrl {
@@ -61,8 +66,33 @@ function isSafeBrainRelativePath(value: string): boolean {
 
 const LINK_THREAD_ID = /^[0-9A-Za-z-]{1,128}$/;
 
-function cloudBrainUrl(brain: string): string | null {
-  return parseCloudBrainUrl(brain)?.projectUrl ?? null;
+function validCloudDocumentLink(
+  input: string,
+  url: URL,
+  address: string,
+  brain: CloudBrainUrlParts,
+  path: DocumentPath,
+): boolean {
+  if (input.length > MAX_CLOUD_LINK_LENGTH || hasControlCharacter(input)) return false;
+  try {
+    decodeURIComponent(url.search);
+  } catch {
+    return false;
+  }
+  const params = url.searchParams;
+  return (
+    url.port === '' &&
+    url.username === '' &&
+    url.password === '' &&
+    (url.pathname === '' || url.pathname === '/') &&
+    url.hash === '' &&
+    [...params.keys()].every(
+      (key) =>
+        ['brain', 'project', 'path', 'anchor'].includes(key) && params.getAll(key).length === 1,
+    ) &&
+    acceptedCloudBrainBaseUrls(brain.origin, brain.projectId).includes(address) &&
+    isValidCloudDocumentPath(path)
+  );
 }
 
 export function admitCloudDeepLink(
@@ -108,18 +138,23 @@ export function parseOpenKnowledgeUrl(
   if (rawPath == null && rawFolder == null && options.cloudProjects !== true) return null;
   if (named.includes('\x00')) return null;
 
-  const opened = openTarget(rawPath, rawFolder);
+  const opened = openTarget(rawPath, rawFolder, parsed.searchParams.get('anchor'));
   if (opened === null) return null;
 
-  const cloudBrain = options.cloudProjects === true ? cloudBrainUrl(named) : null;
+  const cloudBrain = options.cloudProjects === true ? parseCloudBrainUrl(named) : null;
   if (cloudBrain === null) {
     if (!isAbsolute(named)) return null;
     if (named.split(/[/\\]/).includes('..')) return null;
+  } else if (
+    opened.target?.kind === 'doc' &&
+    !validCloudDocumentLink(input, parsed, named, cloudBrain, opened.target.path)
+  ) {
+    return null;
   }
 
   return {
     host: 'open',
-    project: cloudBrain ?? resolve(named),
+    project: cloudBrain?.projectUrl ?? resolve(named),
     target: opened.target,
     ...(threadId === null ? {} : { threadId }),
     ...(folderSync ? { folderSync: true as const } : {}),
@@ -129,11 +164,13 @@ export function parseOpenKnowledgeUrl(
 function openTarget(
   rawPath: string | null,
   rawFolder: string | null,
+  anchor: string | null,
 ): { readonly target: OpenKnowledgeUrlTarget | null } | null {
+  if (anchor !== null && (rawPath === null || !isValidDocRouteAnchor(anchor))) return null;
   if (rawPath !== null) {
     const path = DocumentPathSchema.safeParse(rawPath);
     return path.success && isSafeBrainRelativePath(path.data)
-      ? { target: { kind: 'doc', path: path.data } }
+      ? { target: { kind: 'doc', path: path.data, ...(anchor === null ? {} : { anchor }) } }
       : null;
   }
   if (rawFolder === null) return { target: null };
@@ -282,19 +319,6 @@ export function parseAppLink(
   protocolScheme: string = 'openknowledge',
   options: { readonly cloudProjects?: boolean } = {},
 ): AppLink | null {
-  if (protocolScheme === CLOUD_DESKTOP.protocolScheme) {
-    const cloud = parseCloudDesktopLink(input);
-    if (cloud !== null) {
-      const brain = cloudBrainOfUrl(cloud.projectUrl);
-      if (brain === null) return null;
-      const { path, anchor } = cloud.destination;
-      return {
-        kind: 'cloud-brain',
-        brain,
-        destination: anchor === undefined ? { kind: 'doc', path } : { kind: 'doc', path, anchor },
-      };
-    }
-  }
   if (options.cloudProjects === true) {
     const page = parseCloudPageLink(input);
     if (page !== null) return { kind: 'cloud-page', server: page.server, path: page.path };

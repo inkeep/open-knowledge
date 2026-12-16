@@ -1,4 +1,3 @@
-import { parseCloudDesktopLink } from '@inkeep/openknowledge-core/cloud-desktop-link';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   CLOUD_WEB_SHELL_META_CONTENT,
@@ -60,11 +59,11 @@ test('links a same-stem owner by its listed file path, not its name plus an exte
     `${window.location.pathname}${hashFromDocPath(storedDocumentPath('foo.mdx'), 'intro')}`,
   );
   renderFor('foo.mdx');
-  expect(
-    parseCloudDesktopLink(
-      screen.getByRole('link', { name: 'Open in Desktop' }).getAttribute('href') ?? '',
-    )?.destination,
-  ).toEqual({ path: 'foo.mdx', anchor: 'intro' });
+  const href = new URL(
+    screen.getByRole('link', { name: 'Open in Desktop' }).getAttribute('href') ?? '',
+  );
+  expect(href.searchParams.get('path')).toBe('foo.mdx');
+  expect(href.searchParams.get('anchor')).toBe('intro');
 });
 
 test('offers no link for a page the brain does not list at a file path', () => {
