@@ -1,26 +1,45 @@
 import { Trans } from '@lingui/react/macro';
 import { ArrowRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ComposerBlob } from '@/components/empty-state/ComposerBlob';
 import { CreatePromptComposer } from '@/components/empty-state/CreatePromptComposer';
 import { NewTabLayout } from '@/components/empty-state/NewTabLayout';
+import { HomeBlobPeek } from '@/components/home/blob/HomeBlobPeek';
+import { HomeBlobStage } from '@/components/home/blob/HomeBlobStage';
+import { useHomeBlob } from '@/components/home/blob/use-home-blob';
 import { Button } from '@/components/ui/base-button';
 import { emitCreateTopLevelFile } from '@/lib/create-file-events';
+import { MASCOT_VIEW_TRANSITION_NAME } from '@/lib/view-transition';
 
 interface CreateViewProps {
   readonly onRageStreak?: () => void;
   readonly recentFiles?: ReactNode;
+  readonly scenario?: 'existing-repo' | 'new-project';
 }
 
-export function CreateView({ onRageStreak, recentFiles }: CreateViewProps) {
+export function CreateView({
+  onRageStreak,
+  recentFiles,
+  scenario = 'existing-repo',
+}: CreateViewProps) {
+  const blob = useHomeBlob('stay-out');
   return (
     <NewTabLayout data-testid="create-view">
       <CreatePromptComposer
-        scenario="existing-repo"
-        peek={<ComposerBlob onRageStreak={onRageStreak} />}
+        scenario={scenario}
+        onInputFocusChange={blob.composerFocused}
+        onNoticeOnly={blob.reset}
+        peek={<HomeBlobPeek blob={blob} />}
         actions={<NewFileLink />}
       />
-      {recentFiles}
+      <div className="has-[[data-slot=recent-files]:empty]:-mb-8">
+        <HomeBlobStage
+          blob={blob}
+          onRageStreak={onRageStreak}
+          viewTransitionName={onRageStreak ? MASCOT_VIEW_TRANSITION_NAME : undefined}
+        >
+          <div data-slot="recent-files">{recentFiles}</div>
+        </HomeBlobStage>
+      </div>
     </NewTabLayout>
   );
 }

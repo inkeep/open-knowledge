@@ -2,8 +2,10 @@ import {
   type DocumentListEntry,
   DocumentListEntrySchema,
 } from '@inkeep/openknowledge-core/schemas/api';
-import { cleanup, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { act, cleanup, fireEvent, renderHook, screen, within } from '@testing-library/react';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { HomeBlobStage } from '@/components/home/blob/HomeBlobStage';
+import { useHomeBlob } from '@/components/home/blob/use-home-blob';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { RecentFiles } from './RecentFiles';
 
@@ -56,6 +58,46 @@ test('lists the five most recently edited files, newest first, by name and edit 
 test('each row links to its file', () => {
   renderWithI18n(<RecentFiles entries={[file('meetings/Weekly sync.md', DAY)]} />);
   expect(screen.getByRole('link').getAttribute('href')).toBe('#/meetings/Weekly%20sync.md');
+});
+
+test('the mascot says the same escaped file name as the recent link', () => {
+  vi.useFakeTimers({
+    toFake: [
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'performance',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  onTestFinished(() => random.mockRestore());
+  const { result } = renderHook(useHomeBlob);
+  act(() => result.current.release());
+  const rawName = 'a\u200bb\u202ec';
+  const entry = file(`notes/${rawName}.md`, DAY);
+  renderWithI18n(
+    <HomeBlobStage blob={result.current} onRageStreak={undefined}>
+      <RecentFiles entries={[entry]} />
+    </HomeBlobStage>,
+  );
+
+  const link = screen.getByRole('link');
+  fireEvent.pointerOver(link);
+  const displayName = 'a\\u200bb\\u202ec';
+  expect(within(link).getByText(displayName)).toBeVisible();
+  expect(link).toHaveAttribute('href', '#/notes/a%E2%80%8Bb%E2%80%AEc.md');
+  const bubble = screen.getByTestId('home-blob-says');
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  for (const animation of bubble.getAnimations()) animation.finish();
+  expect(bubble).toBeVisible();
+  expect(bubble.textContent).toContain(displayName);
+  expect(bubble.textContent).not.toContain(rawName);
 });
 
 test.each([

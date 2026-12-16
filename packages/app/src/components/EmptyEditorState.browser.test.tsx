@@ -144,18 +144,18 @@ describe('EmptyEditorState file creation with session panels', () => {
   });
 
   test.each([
-    { project: 'with files', docNames: ['welcome'], showsCreateView: true },
-    { project: 'with no files', docNames: [], showsCreateView: false },
+    { project: 'with files', docNames: ['welcome'] },
+    { project: 'with no files', docNames: [] },
   ])(
     'only the Agents panel open on a brain $project shows the closed-panel view with its composer',
-    async ({ docNames, showsCreateView }) => {
+    async ({ docNames }) => {
       fetchDocumentListShared.mockResolvedValue(documentListResult(docNames));
       const onCreate = vi.fn();
       const unsubscribe = subscribeToCreateTopLevelFile(onCreate);
       try {
         render(<EmptyEditorState agentsOpen />);
         expect(await screen.findByTestId('create-prompt-composer')).toBeTruthy();
-        expect(screen.queryByTestId('create-view') !== null).toBe(showsCreateView);
+        expect(screen.getByTestId('create-view')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: /or create a new file/ }));
         expect(onCreate).toHaveBeenLastCalledWith({});
       } finally {
@@ -231,7 +231,7 @@ describe('EmptyEditorState by what the host serves', () => {
     render(<EmptyEditorState />);
     expect(await screen.findByTestId('create-prompt-composer')).toBeTruthy();
     expect(screen.getByTestId('empty-editor-state')).toBeTruthy();
-    expect(screen.queryByTestId('create-view')).toBeNull();
+    expect(screen.getByTestId('create-view')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New file' })).toBeNull();
   });
 

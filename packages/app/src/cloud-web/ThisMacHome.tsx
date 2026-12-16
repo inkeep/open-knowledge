@@ -267,7 +267,7 @@ function ThisMacHomeWithBrains({
         ) : brains === null ? (
           <JumpBackInPlaceholders />
         ) : (
-          <HomeBlobStage blob={blob}>
+          <HomeBlobStage blob={blob} onRageStreak={blob.run}>
             <BrainCardList>
               {brains.slice(0, JUMP_BACK_IN_CARDS).map(({ brain, lastOpenedAt }) => (
                 <ThisMacBrainCard

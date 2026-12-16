@@ -7,7 +7,14 @@ import {
 } from '@inkeep/openknowledge-core/handoff';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { JSONContent } from '@tiptap/core';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { localBrainPath } from '@/cloud-web/this-computer-paths';
 import { PendingImageStrip } from '@/components/acp/PendingImageStrip';
 import { Composer } from '@/components/Composer';
@@ -103,6 +110,8 @@ interface CreatePromptComposerProps {
   readonly actions?: ReactNode;
   readonly target?: ReactNode;
   readonly peek?: ReactNode;
+  readonly onInputFocusChange?: (focused: boolean) => void;
+  readonly onNoticeOnly?: () => void;
   readonly handOff?: (ask: ComposerHandOffAsk) => ComposerHandOffOutcome;
   readonly seedText?: string;
   readonly seedDoc?: JSONContent;
@@ -123,12 +132,18 @@ interface AskedArrival {
   readonly files: readonly File[];
 }
 
+function isAskBox(target: EventTarget): boolean {
+  return target instanceof HTMLElement && target.isContentEditable;
+}
+
 export function CreatePromptComposer({
   scenario,
   className,
   actions,
   target,
   peek,
+  onInputFocusChange,
+  onNoticeOnly,
   handOff,
   seedText,
   seedDoc,
@@ -722,6 +737,12 @@ export function CreatePromptComposer({
     if (transientDraft) input.focus();
   }, [seedText, seedDoc, noAgentsInstalled, transientDraft]);
 
+  const noticeOnly = noAgentsInstalled && pendingRecipient === null && heldArrival === null;
+  const notifyNoticeOnly = useEffectEvent(() => onNoticeOnly?.());
+  useLayoutEffect(() => {
+    if (noticeOnly) notifyNoticeOnly();
+  }, [noticeOnly]);
+
   function applySuggestion(prompt: string) {
     inputRef.current?.setText(prompt);
     inputRef.current?.focus();
@@ -729,7 +750,7 @@ export function CreatePromptComposer({
 
   const noAgentsTestIds = { notice: 'create-no-agents', configure: 'create-configure-agents' };
   const onRetryDiscovery = discoveryFailed ? retryDiscovery : undefined;
-  if (noAgentsInstalled && pendingRecipient === null && heldArrival === null) {
+  if (noticeOnly) {
     if (actions === undefined && target === undefined)
       return (
         <NoAgentsNotice
@@ -788,9 +809,13 @@ export function CreatePromptComposer({
           >
             <div
               className="contents"
-              onFocusCapture={() => {
+              onFocusCapture={(event) => {
+                if (isAskBox(event.target)) onInputFocusChange?.(true);
                 if (startsEarly && selection.kind === 'thread')
                   prepareChatLaunch(selection.agent, threadClient);
+              }}
+              onBlurCapture={(event) => {
+                if (isAskBox(event.target)) onInputFocusChange?.(false);
               }}
             >
               <Composer.Input
