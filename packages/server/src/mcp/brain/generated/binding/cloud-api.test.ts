@@ -498,7 +498,7 @@ describe('federated API tools', () => {
       user: { userId, name: 'Member', email: 'member@example.test', image: null },
       role: 'editor',
       etag: '"role-4"',
-      inheritedFrom: 'brain',
+      accessFrom: 'brain',
       createdAt: null,
       updatedAt: null,
       ...brainMemberCapabilities({
@@ -1591,7 +1591,7 @@ test('a relayed share removal preserves the removed entry', async () => {
       user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
       direct: { role: 'viewer', etag: '"3"' },
-      inheritedFrom: 'document',
+      accessFrom: 'document',
     },
   };
   const hosted = answering(() => {
@@ -1635,7 +1635,7 @@ test('file access uses the same typed API operations and grant version as HTTP',
       user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
       direct: { role: 'viewer', etag: '"3"' },
-      inheritedFrom: 'document',
+      accessFrom: 'document',
     },
   }));
   const client = await connect(hosted.projects);

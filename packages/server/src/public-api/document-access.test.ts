@@ -125,7 +125,7 @@ it('answers one person with the row the list gives them, and not found for anyon
     userId: 'owner',
   });
   expect(entry).toEqual(page.items[0]);
-  expect(entry.inheritedFrom).toBe('brain');
+  expect(entry.accessFrom).toBe('brain');
   expect(f.get).toHaveBeenCalledWith({ documentId, userId: 'owner' });
   const response = await f.serve(
     new Request(
@@ -235,7 +235,7 @@ it('serves typed list and both grant mutation shapes through the same document I
     user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
     role: 'viewer',
     direct: { role: 'viewer', etag: '"guest-share"' },
-    inheritedFrom: 'document',
+    accessFrom: 'document',
   };
   expect(added).toEqual({ items: [publicGuest] });
   expect(f.change).toHaveBeenLastCalledWith({

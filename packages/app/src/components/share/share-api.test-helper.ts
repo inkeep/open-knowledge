@@ -32,7 +32,7 @@ interface FakePerson {
 
 interface FakeAccessEntry extends FakePerson {
   readonly role: 'owner' | 'editor' | 'viewer';
-  readonly inheritedFrom: 'workspace' | 'brain' | 'document' | (string & {});
+  readonly accessFrom: 'workspace' | 'brain' | 'document' | (string & {});
   readonly direct?: boolean;
   readonly directRole?: string;
 }
@@ -203,9 +203,9 @@ export function fakeShareApi({
     kind: entry.kind,
     user: { userId: entry.userId, name: entry.name, image: null, email: entry.email },
     role: entry.role,
-    inheritedFrom: entry.inheritedFrom,
+    accessFrom: entry.accessFrom,
     direct:
-      (entry.direct ?? entry.inheritedFrom === 'document')
+      (entry.direct ?? entry.accessFrom === 'document')
         ? { role: entry.directRole ?? 'viewer', etag: grantEtag(entry.userId) }
         : null,
   });
@@ -344,7 +344,7 @@ export function fakeShareApi({
             (person) => person.userId === grant.userId,
           );
           if (known === undefined) continue;
-          state.access.push({ ...known, role: 'viewer', inheritedFrom: 'document' });
+          state.access.push({ ...known, role: 'viewer', accessFrom: 'document' });
         }
         return json({
           items: state.access

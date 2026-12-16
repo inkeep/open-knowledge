@@ -8,7 +8,7 @@ import {
 } from './share-people';
 import type { DocumentAccess, DocumentAccessPerson, PendingFileInvitation } from './share-reads';
 
-type PersonOverrides = Partial<Pick<DocumentAccessPerson, 'role' | 'inheritedFrom' | 'direct'>> & {
+type PersonOverrides = Partial<Pick<DocumentAccessPerson, 'role' | 'accessFrom' | 'direct'>> & {
   readonly kind?: DocumentAccessPerson['kind'];
   readonly email?: string | null;
 };
@@ -17,7 +17,7 @@ function person(userId: string, overrides: PersonOverrides = {}): DocumentAccess
   const { kind = 'member', email, ...rest } = overrides;
   const fields = {
     role: 'viewer',
-    inheritedFrom: 'document',
+    accessFrom: 'document',
     direct: { role: 'viewer', etag: '"grant_1"' },
     ...rest,
   } as const;
@@ -73,7 +73,7 @@ describe('shareAudienceOf', () => {
   });
 
   test('a Private brain doc with only brain people stays with the brain', () => {
-    const owner = person('sarah', { inheritedFrom: 'brain', role: 'owner', direct: null });
+    const owner = person('sarah', { accessFrom: 'brain', role: 'owner', direct: null });
     expect(shareAudienceOf(access('restricted', [owner]), [])).toBe('project');
   });
 });
@@ -82,11 +82,11 @@ describe('shareRows', () => {
   test('orders owners, then brain people, then added people, then pending invites, and hides the workspace audience', () => {
     const rows = shareRows(
       access('team', [
-        person('zed', { inheritedFrom: 'document', kind: 'guest', email: null }),
-        person('maya', { inheritedFrom: 'brain', role: 'editor', direct: null }),
-        person('tom', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
-        person('sarah', { inheritedFrom: 'brain', role: 'owner', direct: null }),
-        person('ana', { inheritedFrom: 'document' }),
+        person('zed', { accessFrom: 'document', kind: 'guest', email: null }),
+        person('maya', { accessFrom: 'brain', role: 'editor', direct: null }),
+        person('tom', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('sarah', { accessFrom: 'brain', role: 'owner', direct: null }),
+        person('ana', { accessFrom: 'document' }),
       ]),
       [invitation('lee@northwind.com')],
     );
@@ -109,12 +109,12 @@ describe('shareRows', () => {
   test('in a brain open to everyone, keeps brain people and direct shares the workspace reaches, and marks access the workspace raises', () => {
     const rows = shareRows(
       access('team', [
-        person('sarah', { inheritedFrom: 'brain', role: 'owner', direct: null }),
-        person('maya', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
-        person('dana', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
-        person('cy', { inheritedFrom: 'workspace', role: 'editor' }),
-        person('tom', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
-        person('zed', { inheritedFrom: 'document', kind: 'guest', email: null }),
+        person('sarah', { accessFrom: 'brain', role: 'owner', direct: null }),
+        person('maya', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('dana', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('cy', { accessFrom: 'workspace', role: 'editor' }),
+        person('tom', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('zed', { accessFrom: 'document', kind: 'guest', email: null }),
       ]),
       [],
       new Map([
@@ -139,8 +139,8 @@ describe('shareRows', () => {
   test('lists a project person whose brain role this version does not know after the viewers, with that role', () => {
     const rows = shareRows(
       access('team', [
-        person('abe', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
-        person('dana', { inheritedFrom: 'workspace', role: 'editor', direct: null }),
+        person('abe', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('dana', { accessFrom: 'workspace', role: 'editor', direct: null }),
       ]),
       [],
       new Map([
@@ -172,9 +172,9 @@ describe('shareRows', () => {
   test('lists a person whose access source or role this version does not know with the people from the brain, after the known roles', () => {
     const rows = shareRows(
       access('restricted', [
-        person('kai', { inheritedFrom: 'service', role: 'commenter', direct: null }),
-        person('maya', { inheritedFrom: 'brain', role: 'viewer', direct: null }),
-        person('ines', { inheritedFrom: 'service', role: 'editor', direct: null }),
+        person('kai', { accessFrom: 'service', role: 'commenter', direct: null }),
+        person('maya', { accessFrom: 'brain', role: 'viewer', direct: null }),
+        person('ines', { accessFrom: 'service', role: 'editor', direct: null }),
       ]),
       [],
       null,
@@ -211,12 +211,12 @@ describe('shareRows', () => {
   test('keeps a direct share removable when its access source is unknown, and claims no grant role this version does not know', () => {
     const rows = shareRows(
       access('restricted', [
-        person('kai', { inheritedFrom: 'service', kind: 'guest', role: 'viewer' }),
+        person('kai', { accessFrom: 'service', kind: 'guest', role: 'viewer' }),
         person('noa', {
-          inheritedFrom: 'document',
+          accessFrom: 'document',
           direct: { role: 'commenter', etag: '"grant_1"' },
         }),
-        person('rio', { inheritedFrom: 'service', role: 'editor' }),
+        person('rio', { accessFrom: 'service', role: 'editor' }),
       ]),
       [{ ...invitation('lee@northwind.com'), role: 'commenter' }, invitation('ana@acme.co')],
     );
@@ -267,8 +267,8 @@ describe('shareRows', () => {
   test('marks nothing when everyone in the workspace cannot edit, as in a read-only workspace', () => {
     const rows = shareRows(
       access('team', [
-        person('dana', { inheritedFrom: 'workspace', role: 'viewer', direct: null }),
-        person('cy', { inheritedFrom: 'workspace', role: 'viewer' }),
+        person('dana', { accessFrom: 'workspace', role: 'viewer', direct: null }),
+        person('cy', { accessFrom: 'workspace', role: 'viewer' }),
       ]),
       [],
       new Map([['dana', 'viewer']]),
@@ -296,7 +296,7 @@ describe('shareSuggestions', () => {
     const suggestions = shareSuggestions({
       ...base,
       query: 'ma',
-      access: access('restricted', [person('maya', { inheritedFrom: 'brain', role: 'editor' })]),
+      access: access('restricted', [person('maya', { accessFrom: 'brain', role: 'editor' })]),
     });
     expect(suggestions).toEqual([
       expect.objectContaining({ kind: 'account', userId: 'maya', access: 'has' }),
@@ -343,7 +343,7 @@ describe('shareSuggestions', () => {
       ...base,
       query: 'jamie@acme.co',
       access: access('restricted', [
-        person('jamie', { kind: 'guest', email: 'jamie@acme.co', inheritedFrom: 'document' }),
+        person('jamie', { kind: 'guest', email: 'jamie@acme.co', accessFrom: 'document' }),
       ]),
     });
     expect(suggestions).toEqual([expect.objectContaining({ kind: 'email', access: 'has' })]);
@@ -372,14 +372,14 @@ describe('shareSuggestions', () => {
       shareSuggestions({
         ...base,
         query: 'lee@north',
-        access: access('restricted', [person('sarah', { inheritedFrom: 'brain', role: 'owner' })]),
+        access: access('restricted', [person('sarah', { accessFrom: 'brain', role: 'owner' })]),
       }),
     ).toEqual([]);
     expect(
       shareSuggestions({
         ...base,
         query: 'sarah',
-        access: access('restricted', [person('sarah', { inheritedFrom: 'brain', role: 'owner' })]),
+        access: access('restricted', [person('sarah', { accessFrom: 'brain', role: 'owner' })]),
       }),
     ).toEqual([]);
   });
@@ -405,7 +405,7 @@ describe('chooseTypedRecipients', () => {
   } as const;
   const sarah = { ...dana, userId: 'sarah', name: 'Sarah Lin', email: 'sarah@example.test' };
   const base = {
-    access: access('restricted', [person('maya', { inheritedFrom: 'brain', role: 'editor' })]),
+    access: access('restricted', [person('maya', { accessFrom: 'brain', role: 'editor' })]),
     invitations: [invitation('pat@northwind.com')],
     members: [dana, sarah],
     chosen: [],

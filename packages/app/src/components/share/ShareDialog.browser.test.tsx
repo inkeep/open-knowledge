@@ -385,7 +385,7 @@ function ownerWithMembers() {
     audience: 'restricted',
     workspaceRole: 'admin',
     members: [SARAH, DANA],
-    access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
   });
 }
 
@@ -539,8 +539,8 @@ describe('who gets Share and who gets Copy link', () => {
         role: 'editor',
         audience: 'team',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...MAYA, role: 'editor', inheritedFrom: 'workspace' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...MAYA, role: 'editor', accessFrom: 'workspace' },
         ],
       }),
     );
@@ -561,10 +561,10 @@ describe('who gets Share and who gets Copy link', () => {
         role: 'owner',
         audience: 'restricted',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...MAYA, role: 'editor', inheritedFrom: 'brain' },
-          { ...DANA, role: 'viewer', inheritedFrom: 'brain' },
-          { ...JAMIE, role: 'viewer', inheritedFrom: 'document' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...MAYA, role: 'editor', accessFrom: 'brain' },
+          { ...DANA, role: 'viewer', accessFrom: 'brain' },
+          { ...JAMIE, role: 'viewer', accessFrom: 'document' },
         ],
       }),
     );
@@ -588,10 +588,10 @@ describe('who gets Share and who gets Copy link', () => {
         role: 'owner',
         audience: 'team',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...MAYA, role: 'editor', inheritedFrom: 'workspace' },
-          { ...DANA, role: 'editor', inheritedFrom: 'workspace' },
-          { ...JAMIE, kind: 'member', role: 'editor', inheritedFrom: 'workspace', direct: true },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...MAYA, role: 'editor', accessFrom: 'workspace' },
+          { ...DANA, role: 'editor', accessFrom: 'workspace' },
+          { ...JAMIE, kind: 'member', role: 'editor', accessFrom: 'workspace', direct: true },
         ],
         brainMembers: [
           { userId: SARAH.userId, name: SARAH.name, email: SARAH.email ?? '', role: 'owner' },
@@ -626,9 +626,9 @@ describe('who gets Share and who gets Copy link', () => {
       role: 'owner',
       audience: 'team',
       access: [
-        { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-        { ...MAYA, role: 'editor', inheritedFrom: 'workspace' },
-        { ...JAMIE, kind: 'member', role: 'editor', inheritedFrom: 'workspace', direct: true },
+        { ...SARAH, role: 'owner', accessFrom: 'brain' },
+        { ...MAYA, role: 'editor', accessFrom: 'workspace' },
+        { ...JAMIE, kind: 'member', role: 'editor', accessFrom: 'workspace', direct: true },
       ],
       brainMembers: [
         { userId: SARAH.userId, name: SARAH.name, email: SARAH.email ?? '', role: 'owner' },
@@ -714,13 +714,13 @@ describe('who gets Share and who gets Copy link', () => {
         role: 'owner',
         audience: 'restricted',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
           ...many.map((person) => ({
             ...person,
             role: 'editor' as const,
-            inheritedFrom: 'brain' as const,
+            accessFrom: 'brain' as const,
           })),
-          { ...JAMIE, role: 'viewer', inheritedFrom: 'document' },
+          { ...JAMIE, role: 'viewer', accessFrom: 'document' },
         ],
       }),
     );
@@ -751,7 +751,7 @@ describe('when access changes while Share is open', () => {
     const fake = fakeShareApi({
       role: 'editor',
       audience: 'restricted',
-      access: [{ ...SARAH, role: 'editor', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'editor', accessFrom: 'brain' }],
     });
     await renderShare(fake);
     await openDialog();
@@ -769,7 +769,7 @@ describe('when access changes while Share is open', () => {
     const fake = fakeShareApi({
       role: 'owner',
       audience: 'restricted',
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
     });
     api = fake;
     vi.stubGlobal('fetch', vi.fn(fake.fetch));
@@ -798,13 +798,13 @@ describe('when access changes while Share is open', () => {
       email: `${name.toLowerCase()}@acme.co`,
       kind: 'guest' as const,
       role: 'viewer' as const,
-      inheritedFrom: 'document' as const,
+      accessFrom: 'document' as const,
     }));
     await renderShare(
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }, ...guests],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }, ...guests],
       }),
     );
     const dialog = await openDialog();
@@ -825,12 +825,12 @@ describe('when access changes while Share is open', () => {
     const fake = fakeShareApi({
       role: 'owner',
       audience: 'restricted',
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
     });
     await renderShare(fake);
     const dialog = await openDialog();
     await within(dialog).findByText('Sarah');
-    fake.access.push({ ...MAYA, role: 'viewer', inheritedFrom: 'document' });
+    fake.access.push({ ...MAYA, role: 'viewer', accessFrom: 'document' });
     fake.invitations.push({ invitationId: 'inv_lee', email: 'lee@northwind.com' });
     act(() => invalidateChannelResources(['project-authorization']));
     expect(await within(dialog).findByText('Maya Chen')).toBeVisible();
@@ -846,11 +846,11 @@ describe('what Share says about who can open the page', () => {
   const others = {
     'only you': { access: [], invitations: [] },
     'a brain member': {
-      access: [{ ...MAYA, role: 'editor' as const, inheritedFrom: 'brain' as const }],
+      access: [{ ...MAYA, role: 'editor' as const, accessFrom: 'brain' as const }],
       invitations: [],
     },
     'someone added': {
-      access: [{ ...JAMIE, role: 'viewer' as const, inheritedFrom: 'document' as const }],
+      access: [{ ...JAMIE, role: 'viewer' as const, accessFrom: 'document' as const }],
       invitations: [],
     },
     'someone invited': {
@@ -989,7 +989,7 @@ describe('what Share says about who can open the page', () => {
           generalAccess,
           workspaceKind,
           workspaceRole: workspaceKind === 'personal' ? 'owner' : 'member',
-          access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }, ...others[who].access],
+          access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }, ...others[who].access],
           invitations: [...others[who].invitations],
         }),
       );
@@ -1081,7 +1081,7 @@ describe('copying the document link', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1102,7 +1102,7 @@ describe('copying the document link', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1125,7 +1125,7 @@ describe('the Share button shows the widest audience', () => {
       name: 'a Team project is everyone at the workspace',
       audience: 'team' as const,
       generalAccess: 'restricted' as const,
-      access: [{ ...JAMIE, role: 'viewer' as const, inheritedFrom: 'document' as const }],
+      access: [{ ...JAMIE, role: 'viewer' as const, accessFrom: 'document' as const }],
       invitations: [],
       expected: 'workspace',
     },
@@ -1133,7 +1133,7 @@ describe('the Share button shows the widest audience', () => {
       name: 'a Private project doc with a pending invite is shared with people',
       audience: 'restricted' as const,
       generalAccess: 'restricted' as const,
-      access: [{ ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const }],
+      access: [{ ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const }],
       invitations: [{ invitationId: 'inv_1', email: 'lee@northwind.com' }],
       expected: 'people',
     },
@@ -1141,7 +1141,7 @@ describe('the Share button shows the widest audience', () => {
       name: 'a Private project doc open to the workspace is everyone in the workspace',
       audience: 'restricted' as const,
       generalAccess: 'workspace' as const,
-      access: [{ ...JAMIE, role: 'viewer' as const, inheritedFrom: 'document' as const }],
+      access: [{ ...JAMIE, role: 'viewer' as const, accessFrom: 'document' as const }],
       invitations: [],
       expected: 'workspace',
     },
@@ -1149,7 +1149,7 @@ describe('the Share button shows the widest audience', () => {
       name: 'a Private project doc with only project people is locked to the project',
       audience: 'restricted' as const,
       generalAccess: 'restricted' as const,
-      access: [{ ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const }],
+      access: [{ ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const }],
       invitations: [],
       expected: 'project',
     },
@@ -1167,7 +1167,7 @@ describe('the Share button shows the widest audience', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitations: [
           { invitationId: 'inv_other', email: 'lee@northwind.com', documentId: OTHER_DOCUMENT_ID },
         ],
@@ -1185,7 +1185,7 @@ describe('the Share button shows the widest audience', () => {
     const fake = fakeShareApi({
       role: 'owner',
       audience: 'restricted',
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       invitations: [{ invitationId: 'inv_1', email: 'lee@northwind.com' }],
     });
     fake.failNextRead('access', publicApiError(500, 'INTERNAL_SERVER_ERROR', 'Boom'));
@@ -1235,7 +1235,7 @@ describe('sharing from the dialog', () => {
         audience: 'restricted',
         workspaceRole: 'admin',
         members: [SARAH, DANA, MAYA],
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1267,7 +1267,7 @@ describe('sharing from the dialog', () => {
         audience: 'restricted',
         workspaceRole: 'admin',
         members: [SARAH, DANA],
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1292,7 +1292,7 @@ describe('sharing from the dialog', () => {
         audience: 'restricted',
         workspaceRole: 'member',
         members: [SARAH, DANA],
-        access: [{ ...SARAH, role: 'editor', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'editor', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1325,7 +1325,7 @@ describe('sharing from the dialog', () => {
         audience: 'restricted',
         workspaceRole: 'admin',
         members: [SARAH, DANA],
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1344,7 +1344,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1377,7 +1377,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1427,7 +1427,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -1448,7 +1448,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitationEmailDelivery: 'failed',
       }),
     );
@@ -1523,7 +1523,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitationEmailDelivery: () => {
           sends += 1;
           return sends > 1 ? 'sent' : 'failed';
@@ -1561,7 +1561,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitationEmailDelivery: (email) => (email === 'lee@northwind.com' ? 'failed' : 'sent'),
       }),
     );
@@ -1607,7 +1607,7 @@ describe('sharing from the dialog', () => {
       audience: 'restricted',
       workspaceRole: 'admin',
       members,
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
     });
     await renderShare(fake);
     const dialog = await openDialog();
@@ -1684,7 +1684,7 @@ describe('sharing from the dialog', () => {
     const fake = fakeShareApi({
       role: 'owner',
       audience: 'restricted',
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
     });
     await renderShare(fake);
     const dialog = await openDialog();
@@ -1888,7 +1888,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitations: [{ invitationId: 'inv_lee', email: 'lee@northwind.com' }],
       }),
     );
@@ -1932,7 +1932,7 @@ describe('sharing from the dialog', () => {
       const fake = fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       });
       await renderShare(fake);
       const dialog = await openDialog();
@@ -2182,7 +2182,7 @@ describe('sharing from the dialog', () => {
         fakeShareApi({
           role: 'owner',
           audience: 'restricted',
-          access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+          access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
           invitationEmailDelivery,
         }),
         'POST /v1/workspaces/ws_inkeep/invitations',
@@ -2229,7 +2229,7 @@ describe('sharing from the dialog', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         invitations: [{ invitationId: 'inv_lee', email: 'lee@northwind.com' }],
       }),
       'DELETE /v1/workspaces/ws_inkeep/invitations/inv_lee',
@@ -2264,14 +2264,14 @@ describe('a long list of people with access', () => {
     installShellClients();
   });
 
-  const owner = { ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const };
+  const owner = { ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const };
   const guests = ['Ana', 'Ben', 'Cy', 'Di', 'Ed'].map((name) => ({
     userId: `usr_${name.toLowerCase()}`,
     name,
     email: `${name.toLowerCase()}@acme.co`,
     kind: 'guest' as const,
     role: 'viewer' as const,
-    inheritedFrom: 'document' as const,
+    accessFrom: 'document' as const,
   }));
 
   test('a list that changes while its pages are read is read again from the start', async () => {
@@ -2411,14 +2411,14 @@ describe('managing people who were added', () => {
     installShellClients();
   });
 
-  const owner = { ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const };
-  const guest = { ...JAMIE, role: 'viewer' as const, inheritedFrom: 'document' as const };
+  const owner = { ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const };
+  const guest = { ...JAMIE, role: 'viewer' as const, accessFrom: 'document' as const };
 
   function withSixPeople() {
     const added = [MAYA, DANA, JAMIE].map((person) => ({
       ...person,
       role: 'viewer' as const,
-      inheritedFrom: 'document' as const,
+      accessFrom: 'document' as const,
     }));
     return fakeShareApi({
       role: 'owner',
@@ -2478,8 +2478,8 @@ describe('managing people who were added', () => {
         audience: 'restricted',
         access: [
           owner,
-          { ...DANA, role: 'editor', inheritedFrom: 'service', direct: true },
-          { ...JAMIE, role: 'viewer', inheritedFrom: 'service', direct: true },
+          { ...DANA, role: 'editor', accessFrom: 'service', direct: true },
+          { ...JAMIE, role: 'viewer', accessFrom: 'service', direct: true },
         ],
       }),
     );
@@ -2716,7 +2716,7 @@ describe('general access on a file in a Private brain', () => {
     installShellClients();
   });
 
-  const owner = { ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const };
+  const owner = { ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const };
   const GENERAL_PATH = `PATCH ${ACCESS_PATH}`;
 
   function generalWrites(): string[] {
@@ -2821,7 +2821,7 @@ describe('general access on a file in a Private brain', () => {
   });
 
   test('a general access this version does not recognize is shown as unknown, and nothing claims who can open the file', async () => {
-    const dana = { ...DANA, role: 'viewer' as const, inheritedFrom: 'document' as const };
+    const dana = { ...DANA, role: 'viewer' as const, accessFrom: 'document' as const };
     await renderShare(
       fakeShareApi({
         role: 'owner',
@@ -3109,7 +3109,7 @@ describe('personal workspace sharing', () => {
         workspaceKind: 'personal',
         workspaceRole: 'owner',
         generalAccess: 'workspace',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       });
       const held = Promise.withResolvers<void>();
       onTestFinished(() => held.resolve());
@@ -3142,7 +3142,7 @@ describe('personal workspace sharing', () => {
         audience: 'restricted',
         workspaceKind: 'personal',
         workspaceRole: 'owner',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3160,14 +3160,14 @@ describe('personal workspace sharing', () => {
     {
       name: 'a person shared directly',
       access: [
-        { ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const },
-        { ...JAMIE, role: 'viewer' as const, inheritedFrom: 'document' as const },
+        { ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const },
+        { ...JAMIE, role: 'viewer' as const, accessFrom: 'document' as const },
       ],
       invitations: [],
     },
     {
       name: 'a pending invitation',
-      access: [{ ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const }],
+      access: [{ ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const }],
       invitations: [{ invitationId: 'inv_1', email: 'lee@northwind.com' }],
     },
   ])('says only people invited can open the link with $name', async ({ access, invitations }) => {
@@ -3191,7 +3191,7 @@ describe('personal workspace sharing', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3206,7 +3206,7 @@ describe('personal workspace sharing', () => {
         fakeShareApi({
           role: 'owner',
           audience,
-          access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+          access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         }),
       );
       const dialog = await openDialog();
@@ -3229,7 +3229,7 @@ describe('who can open the link before you are known', () => {
         audience: 'restricted',
         workspaceKind: 'personal',
         workspaceRole: 'owner',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3249,7 +3249,7 @@ describe('who can open the link, in a team workspace', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'team',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3268,8 +3268,8 @@ describe('who can open the link, in a team workspace', () => {
         audience: 'team',
         generalAccess: 'anyone_with_link',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...MAYA, role: 'editor', inheritedFrom: 'brain' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...MAYA, role: 'editor', accessFrom: 'brain' },
         ],
       }),
     );
@@ -3302,7 +3302,7 @@ describe('who can open the link, in a team workspace', () => {
         role: 'owner',
         audience: 'restricted',
         generalAccess: 'workspace',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3315,8 +3315,8 @@ describe('who can open the link, in a team workspace', () => {
         role: 'owner',
         audience: 'restricted',
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...MAYA, role: 'editor', inheritedFrom: 'brain' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...MAYA, role: 'editor', accessFrom: 'brain' },
         ],
       }),
     );
@@ -3331,7 +3331,7 @@ describe('who can open the link, in a team workspace', () => {
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3375,7 +3375,7 @@ describe('a general access this version does not recognize, after a language cha
           role: 'owner',
           audience,
           generalAccess: 'anyone_with_link',
-          access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+          access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
         }),
       );
       const dialog = await openDialog();
@@ -3394,8 +3394,8 @@ describe('managing brain roles from Share', () => {
   });
 
   const brainPeople = [
-    { ...SARAH, role: 'owner' as const, inheritedFrom: 'brain' as const },
-    { ...MAYA, role: 'editor' as const, inheritedFrom: 'brain' as const },
+    { ...SARAH, role: 'owner' as const, accessFrom: 'brain' as const },
+    { ...MAYA, role: 'editor' as const, accessFrom: 'brain' as const },
   ];
 
   test('Manage closes Share and opens People and access in the brain settings', async () => {
@@ -3509,7 +3509,7 @@ describe('workspace kind availability', () => {
     const fake = fakeShareApi({
       role: 'owner',
       audience: 'team',
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
     });
     const held = Promise.withResolvers<void>();
     onTestFinished(() => held.resolve());
@@ -3537,7 +3537,7 @@ describe('workspace kind availability', () => {
       const fake = fakeShareApi({
         role: 'owner',
         audience: 'team',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       });
       await renderShare({
         ...fake,
@@ -3568,7 +3568,7 @@ describe('sharing email-only people', () => {
         audience: 'restricted',
         workspaceRole: 'admin',
         members: [SARAH, { ...DANA, name: email }],
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+        access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
       }),
     );
     const dialog = await openDialog();
@@ -3586,8 +3586,8 @@ describe('sharing email-only people', () => {
         workspaceRole: 'admin',
         members: [SARAH, { ...DANA, name: email }],
         access: [
-          { ...SARAH, role: 'owner', inheritedFrom: 'brain' },
-          { ...DANA, name: email, role: 'viewer', inheritedFrom: 'document' },
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          { ...DANA, name: email, role: 'viewer', accessFrom: 'document' },
         ],
       }),
     );

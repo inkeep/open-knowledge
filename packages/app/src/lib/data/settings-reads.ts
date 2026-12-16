@@ -511,7 +511,7 @@ export async function readPagesRestartingOnConflict<TItem>(pages: () => AsyncIte
 
 function readMemberPages(
   clients: AccountClients,
-  input: { readonly brainId: string; readonly inheritedFrom?: 'brain' | 'workspace' },
+  input: { readonly brainId: string; readonly accessFrom?: 'brain' | 'workspace' },
   signal: AbortSignal | undefined,
 ) {
   return readPagesRestartingOnConflict(() =>
@@ -524,7 +524,7 @@ export async function readBrainMembers(
   brainId: string,
   signal?: AbortSignal,
 ) {
-  const { items } = await readMemberPages(clients, { brainId, inheritedFrom: 'brain' }, signal);
+  const { items } = await readMemberPages(clients, { brainId, accessFrom: 'brain' }, signal);
   return {
     items: items.map((member) => {
       if (member.etag === null) throw new Error('Direct brain role has no etag.');
@@ -538,7 +538,7 @@ export function readWorkspaceBrainAccess(
   brainId: string,
   signal?: AbortSignal,
 ) {
-  return readMemberPages(clients, { brainId, inheritedFrom: 'workspace' }, signal);
+  return readMemberPages(clients, { brainId, accessFrom: 'workspace' }, signal);
 }
 
 export function readEveryoneWithBrainAccess(

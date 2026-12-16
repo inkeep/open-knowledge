@@ -123,7 +123,7 @@ export function shareRows(
     });
   };
   for (const person of access.people) {
-    switch (person.inheritedFrom) {
+    switch (person.accessFrom) {
       case 'brain':
         pushInherited(person, person.user.name, person.role);
         break;
@@ -164,7 +164,7 @@ export function shareAudienceOf(
 ): ShareAudience | null {
   if (access.generalAccess === 'unrecognized') return null;
   if (access.audience === 'team' || access.generalAccess === 'workspace') return 'workspace';
-  const added = access.people.some((person) => person.inheritedFrom === 'document');
+  const added = access.people.some((person) => person.accessFrom === 'document');
   return added || invitations.length > 0 ? 'people' : 'project';
 }
 

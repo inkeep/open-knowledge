@@ -102,7 +102,7 @@ function installCommentDirectory(place: CloudPlace) {
         );
       if (
         url.pathname === `${brain}/members` &&
-        (!url.search || url.search === '?inheritedFrom=workspace')
+        (!url.search || url.search === '?accessFrom=workspace')
       )
         return Promise.resolve(
           Response.json({

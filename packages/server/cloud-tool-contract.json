@@ -24463,6 +24463,13 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "accessFrom": {
+                    "enum": [
+                      "brain",
+                      "workspace"
+                    ],
+                    "type": "string"
+                  },
                   "cursor": {
                     "maxLength": 200,
                     "minLength": 1,
@@ -24470,13 +24477,6 @@
                   },
                   "includeTotalCount": {
                     "type": "boolean"
-                  },
-                  "inheritedFrom": {
-                    "enum": [
-                      "brain",
-                      "workspace"
-                    ],
-                    "type": "string"
                   },
                   "kind": {
                     "const": "list",
@@ -25001,6 +25001,17 @@
               "items": {
                 "items": {
                   "properties": {
+                    "accessFrom": {
+                      "examples": [
+                        "brain",
+                        "workspace"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "brain",
+                        "workspace"
+                      ]
+                    },
                     "capabilities": {
                       "additionalProperties": true,
                       "properties": {
@@ -25089,17 +25100,6 @@
                         }
                       ]
                     },
-                    "inheritedFrom": {
-                      "examples": [
-                        "brain",
-                        "workspace"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "brain",
-                        "workspace"
-                      ]
-                    },
                     "role": {
                       "examples": [
                         "owner",
@@ -25164,7 +25164,7 @@
                     "user",
                     "role",
                     "etag",
-                    "inheritedFrom",
+                    "accessFrom",
                     "createdAt",
                     "updatedAt",
                     "capabilities"
@@ -25197,6 +25197,17 @@
           },
           {
             "properties": {
+              "accessFrom": {
+                "examples": [
+                  "brain",
+                  "workspace"
+                ],
+                "type": "string",
+                "x-extensible-enum": [
+                  "brain",
+                  "workspace"
+                ]
+              },
               "capabilities": {
                 "additionalProperties": true,
                 "properties": {
@@ -25285,17 +25296,6 @@
                   }
                 ]
               },
-              "inheritedFrom": {
-                "examples": [
-                  "brain",
-                  "workspace"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "brain",
-                  "workspace"
-                ]
-              },
               "role": {
                 "examples": [
                   "owner",
@@ -25360,7 +25360,7 @@
               "user",
               "role",
               "etag",
-              "inheritedFrom",
+              "accessFrom",
               "createdAt",
               "updatedAt",
               "capabilities"
@@ -25372,6 +25372,17 @@
               "members": {
                 "items": {
                   "properties": {
+                    "accessFrom": {
+                      "examples": [
+                        "brain",
+                        "workspace"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "brain",
+                        "workspace"
+                      ]
+                    },
                     "capabilities": {
                       "additionalProperties": true,
                       "properties": {
@@ -25460,17 +25471,6 @@
                         }
                       ]
                     },
-                    "inheritedFrom": {
-                      "examples": [
-                        "brain",
-                        "workspace"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "brain",
-                        "workspace"
-                      ]
-                    },
                     "role": {
                       "examples": [
                         "owner",
@@ -25535,7 +25535,7 @@
                     "user",
                     "role",
                     "etag",
-                    "inheritedFrom",
+                    "accessFrom",
                     "createdAt",
                     "updatedAt",
                     "capabilities"
@@ -25552,6 +25552,17 @@
           },
           {
             "properties": {
+              "accessFrom": {
+                "examples": [
+                  "brain",
+                  "workspace"
+                ],
+                "type": "string",
+                "x-extensible-enum": [
+                  "brain",
+                  "workspace"
+                ]
+              },
               "capabilities": {
                 "additionalProperties": true,
                 "properties": {
@@ -25640,17 +25651,6 @@
                   }
                 ]
               },
-              "inheritedFrom": {
-                "examples": [
-                  "brain",
-                  "workspace"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "brain",
-                  "workspace"
-                ]
-              },
               "role": {
                 "examples": [
                   "owner",
@@ -25715,7 +25715,7 @@
               "user",
               "role",
               "etag",
-              "inheritedFrom",
+              "accessFrom",
               "createdAt",
               "updatedAt",
               "capabilities"
@@ -25724,6 +25724,17 @@
           },
           {
             "properties": {
+              "accessFrom": {
+                "examples": [
+                  "brain",
+                  "workspace"
+                ],
+                "type": "string",
+                "x-extensible-enum": [
+                  "brain",
+                  "workspace"
+                ]
+              },
               "capabilities": {
                 "additionalProperties": true,
                 "properties": {
@@ -25812,17 +25823,6 @@
                   }
                 ]
               },
-              "inheritedFrom": {
-                "examples": [
-                  "brain",
-                  "workspace"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "brain",
-                  "workspace"
-                ]
-              },
               "role": {
                 "examples": [
                   "owner",
@@ -25887,7 +25887,7 @@
               "user",
               "role",
               "etag",
-              "inheritedFrom",
+              "accessFrom",
               "createdAt",
               "updatedAt",
               "capabilities"
@@ -26358,6 +26358,17 @@
             "items": {
               "items": {
                 "properties": {
+                  "accessFrom": {
+                    "examples": [
+                      "brain",
+                      "workspace"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "brain",
+                      "workspace"
+                    ]
+                  },
                   "capabilities": {
                     "additionalProperties": true,
                     "properties": {
@@ -26446,17 +26457,6 @@
                       }
                     ]
                   },
-                  "inheritedFrom": {
-                    "examples": [
-                      "brain",
-                      "workspace"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "brain",
-                      "workspace"
-                    ]
-                  },
                   "role": {
                     "examples": [
                       "owner",
@@ -26521,7 +26521,7 @@
                   "user",
                   "role",
                   "etag",
-                  "inheritedFrom",
+                  "accessFrom",
                   "createdAt",
                   "updatedAt",
                   "capabilities"
@@ -26554,6 +26554,17 @@
         },
         "get": {
           "properties": {
+            "accessFrom": {
+              "examples": [
+                "brain",
+                "workspace"
+              ],
+              "type": "string",
+              "x-extensible-enum": [
+                "brain",
+                "workspace"
+              ]
+            },
             "capabilities": {
               "additionalProperties": true,
               "properties": {
@@ -26642,17 +26653,6 @@
                 }
               ]
             },
-            "inheritedFrom": {
-              "examples": [
-                "brain",
-                "workspace"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "brain",
-                "workspace"
-              ]
-            },
             "role": {
               "examples": [
                 "owner",
@@ -26717,7 +26717,7 @@
             "user",
             "role",
             "etag",
-            "inheritedFrom",
+            "accessFrom",
             "createdAt",
             "updatedAt",
             "capabilities"
@@ -26729,6 +26729,17 @@
             "members": {
               "items": {
                 "properties": {
+                  "accessFrom": {
+                    "examples": [
+                      "brain",
+                      "workspace"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "brain",
+                      "workspace"
+                    ]
+                  },
                   "capabilities": {
                     "additionalProperties": true,
                     "properties": {
@@ -26817,17 +26828,6 @@
                       }
                     ]
                   },
-                  "inheritedFrom": {
-                    "examples": [
-                      "brain",
-                      "workspace"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "brain",
-                      "workspace"
-                    ]
-                  },
                   "role": {
                     "examples": [
                       "owner",
@@ -26892,7 +26892,7 @@
                   "user",
                   "role",
                   "etag",
-                  "inheritedFrom",
+                  "accessFrom",
                   "createdAt",
                   "updatedAt",
                   "capabilities"
@@ -26909,6 +26909,17 @@
         },
         "update": {
           "properties": {
+            "accessFrom": {
+              "examples": [
+                "brain",
+                "workspace"
+              ],
+              "type": "string",
+              "x-extensible-enum": [
+                "brain",
+                "workspace"
+              ]
+            },
             "capabilities": {
               "additionalProperties": true,
               "properties": {
@@ -26997,17 +27008,6 @@
                 }
               ]
             },
-            "inheritedFrom": {
-              "examples": [
-                "brain",
-                "workspace"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "brain",
-                "workspace"
-              ]
-            },
             "role": {
               "examples": [
                 "owner",
@@ -27072,7 +27072,7 @@
             "user",
             "role",
             "etag",
-            "inheritedFrom",
+            "accessFrom",
             "createdAt",
             "updatedAt",
             "capabilities"
@@ -27081,6 +27081,17 @@
         },
         "remove": {
           "properties": {
+            "accessFrom": {
+              "examples": [
+                "brain",
+                "workspace"
+              ],
+              "type": "string",
+              "x-extensible-enum": [
+                "brain",
+                "workspace"
+              ]
+            },
             "capabilities": {
               "additionalProperties": true,
               "properties": {
@@ -27169,17 +27180,6 @@
                 }
               ]
             },
-            "inheritedFrom": {
-              "examples": [
-                "brain",
-                "workspace"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "brain",
-                "workspace"
-              ]
-            },
             "role": {
               "examples": [
                 "owner",
@@ -27244,7 +27244,7 @@
             "user",
             "role",
             "etag",
-            "inheritedFrom",
+            "accessFrom",
             "createdAt",
             "updatedAt",
             "capabilities"
@@ -32187,6 +32187,19 @@
                   "oneOf": [
                     {
                       "properties": {
+                        "accessFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
                         "direct": {
                           "anyOf": [
                             {
@@ -32214,19 +32227,6 @@
                             {
                               "type": "null"
                             }
-                          ]
-                        },
-                        "inheritedFrom": {
-                          "examples": [
-                            "workspace",
-                            "brain",
-                            "document"
-                          ],
-                          "type": "string",
-                          "x-extensible-enum": [
-                            "workspace",
-                            "brain",
-                            "document"
                           ]
                         },
                         "kind": {
@@ -32286,12 +32286,25 @@
                         "user",
                         "role",
                         "direct",
-                        "inheritedFrom"
+                        "accessFrom"
                       ],
                       "type": "object"
                     },
                     {
                       "properties": {
+                        "accessFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
                         "direct": {
                           "anyOf": [
                             {
@@ -32319,19 +32332,6 @@
                             {
                               "type": "null"
                             }
-                          ]
-                        },
-                        "inheritedFrom": {
-                          "examples": [
-                            "workspace",
-                            "brain",
-                            "document"
-                          ],
-                          "type": "string",
-                          "x-extensible-enum": [
-                            "workspace",
-                            "brain",
-                            "document"
                           ]
                         },
                         "kind": {
@@ -32402,7 +32402,7 @@
                         "user",
                         "role",
                         "direct",
-                        "inheritedFrom"
+                        "accessFrom"
                       ],
                       "type": "object"
                     }
@@ -32441,6 +32441,19 @@
             "oneOf": [
               {
                 "properties": {
+                  "accessFrom": {
+                    "examples": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ]
+                  },
                   "direct": {
                     "anyOf": [
                       {
@@ -32468,19 +32481,6 @@
                       {
                         "type": "null"
                       }
-                    ]
-                  },
-                  "inheritedFrom": {
-                    "examples": [
-                      "workspace",
-                      "brain",
-                      "document"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "workspace",
-                      "brain",
-                      "document"
                     ]
                   },
                   "kind": {
@@ -32540,12 +32540,25 @@
                   "user",
                   "role",
                   "direct",
-                  "inheritedFrom"
+                  "accessFrom"
                 ],
                 "type": "object"
               },
               {
                 "properties": {
+                  "accessFrom": {
+                    "examples": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "workspace",
+                      "brain",
+                      "document"
+                    ]
+                  },
                   "direct": {
                     "anyOf": [
                       {
@@ -32573,19 +32586,6 @@
                       {
                         "type": "null"
                       }
-                    ]
-                  },
-                  "inheritedFrom": {
-                    "examples": [
-                      "workspace",
-                      "brain",
-                      "document"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "workspace",
-                      "brain",
-                      "document"
                     ]
                   },
                   "kind": {
@@ -32656,7 +32656,7 @@
                   "user",
                   "role",
                   "direct",
-                  "inheritedFrom"
+                  "accessFrom"
                 ],
                 "type": "object"
               }
@@ -32670,6 +32670,19 @@
                   "oneOf": [
                     {
                       "properties": {
+                        "accessFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
                         "direct": {
                           "anyOf": [
                             {
@@ -32697,19 +32710,6 @@
                             {
                               "type": "null"
                             }
-                          ]
-                        },
-                        "inheritedFrom": {
-                          "examples": [
-                            "workspace",
-                            "brain",
-                            "document"
-                          ],
-                          "type": "string",
-                          "x-extensible-enum": [
-                            "workspace",
-                            "brain",
-                            "document"
                           ]
                         },
                         "kind": {
@@ -32769,12 +32769,25 @@
                         "user",
                         "role",
                         "direct",
-                        "inheritedFrom"
+                        "accessFrom"
                       ],
                       "type": "object"
                     },
                     {
                       "properties": {
+                        "accessFrom": {
+                          "examples": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "workspace",
+                            "brain",
+                            "document"
+                          ]
+                        },
                         "direct": {
                           "anyOf": [
                             {
@@ -32802,19 +32815,6 @@
                             {
                               "type": "null"
                             }
-                          ]
-                        },
-                        "inheritedFrom": {
-                          "examples": [
-                            "workspace",
-                            "brain",
-                            "document"
-                          ],
-                          "type": "string",
-                          "x-extensible-enum": [
-                            "workspace",
-                            "brain",
-                            "document"
                           ]
                         },
                         "kind": {
@@ -32885,7 +32885,7 @@
                         "user",
                         "role",
                         "direct",
-                        "inheritedFrom"
+                        "accessFrom"
                       ],
                       "type": "object"
                     }
@@ -33240,6 +33240,19 @@
                 "oneOf": [
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -33267,19 +33280,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -33339,12 +33339,25 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   },
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -33372,19 +33385,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -33455,7 +33455,7 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   }
@@ -33892,6 +33892,19 @@
                 "oneOf": [
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -33919,19 +33932,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -33991,12 +33991,25 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   },
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -34024,19 +34037,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -34107,7 +34107,7 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   }
@@ -34146,6 +34146,19 @@
           "oneOf": [
             {
               "properties": {
+                "accessFrom": {
+                  "examples": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ]
+                },
                 "direct": {
                   "anyOf": [
                     {
@@ -34173,19 +34186,6 @@
                     {
                       "type": "null"
                     }
-                  ]
-                },
-                "inheritedFrom": {
-                  "examples": [
-                    "workspace",
-                    "brain",
-                    "document"
-                  ],
-                  "type": "string",
-                  "x-extensible-enum": [
-                    "workspace",
-                    "brain",
-                    "document"
                   ]
                 },
                 "kind": {
@@ -34245,12 +34245,25 @@
                 "user",
                 "role",
                 "direct",
-                "inheritedFrom"
+                "accessFrom"
               ],
               "type": "object"
             },
             {
               "properties": {
+                "accessFrom": {
+                  "examples": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "workspace",
+                    "brain",
+                    "document"
+                  ]
+                },
                 "direct": {
                   "anyOf": [
                     {
@@ -34278,19 +34291,6 @@
                     {
                       "type": "null"
                     }
-                  ]
-                },
-                "inheritedFrom": {
-                  "examples": [
-                    "workspace",
-                    "brain",
-                    "document"
-                  ],
-                  "type": "string",
-                  "x-extensible-enum": [
-                    "workspace",
-                    "brain",
-                    "document"
                   ]
                 },
                 "kind": {
@@ -34361,7 +34361,7 @@
                 "user",
                 "role",
                 "direct",
-                "inheritedFrom"
+                "accessFrom"
               ],
               "type": "object"
             }
@@ -34375,6 +34375,19 @@
                 "oneOf": [
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -34402,19 +34415,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -34474,12 +34474,25 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   },
                   {
                     "properties": {
+                      "accessFrom": {
+                        "examples": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "workspace",
+                          "brain",
+                          "document"
+                        ]
+                      },
                       "direct": {
                         "anyOf": [
                           {
@@ -34507,19 +34520,6 @@
                           {
                             "type": "null"
                           }
-                        ]
-                      },
-                      "inheritedFrom": {
-                        "examples": [
-                          "workspace",
-                          "brain",
-                          "document"
-                        ],
-                        "type": "string",
-                        "x-extensible-enum": [
-                          "workspace",
-                          "brain",
-                          "document"
                         ]
                       },
                       "kind": {
@@ -34590,7 +34590,7 @@
                       "user",
                       "role",
                       "direct",
-                      "inheritedFrom"
+                      "accessFrom"
                     ],
                     "type": "object"
                   }
@@ -34945,6 +34945,19 @@
               "oneOf": [
                 {
                   "properties": {
+                    "accessFrom": {
+                      "examples": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ]
+                    },
                     "direct": {
                       "anyOf": [
                         {
@@ -34972,19 +34985,6 @@
                         {
                           "type": "null"
                         }
-                      ]
-                    },
-                    "inheritedFrom": {
-                      "examples": [
-                        "workspace",
-                        "brain",
-                        "document"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "workspace",
-                        "brain",
-                        "document"
                       ]
                     },
                     "kind": {
@@ -35044,12 +35044,25 @@
                     "user",
                     "role",
                     "direct",
-                    "inheritedFrom"
+                    "accessFrom"
                   ],
                   "type": "object"
                 },
                 {
                   "properties": {
+                    "accessFrom": {
+                      "examples": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "workspace",
+                        "brain",
+                        "document"
+                      ]
+                    },
                     "direct": {
                       "anyOf": [
                         {
@@ -35077,19 +35090,6 @@
                         {
                           "type": "null"
                         }
-                      ]
-                    },
-                    "inheritedFrom": {
-                      "examples": [
-                        "workspace",
-                        "brain",
-                        "document"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "workspace",
-                        "brain",
-                        "document"
                       ]
                     },
                     "kind": {
@@ -35160,7 +35160,7 @@
                     "user",
                     "role",
                     "direct",
-                    "inheritedFrom"
+                    "accessFrom"
                   ],
                   "type": "object"
                 }

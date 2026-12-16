@@ -1887,7 +1887,7 @@ export const BRAIN_MEMBER_ACCESS_SOURCES = ['brain', 'workspace'] as const;
 export type BrainMemberAccessSource = (typeof BRAIN_MEMBER_ACCESS_SOURCES)[number];
 
 const brainMemberAccessSourceMeanings =
-  '`brain` means a direct role. `workspace` means Editor access inherited through active workspace membership in a Team brain.';
+  '`brain` means a direct role. `workspace` means Editor access through active workspace membership in a Team brain.';
 
 export const BrainMemberAccessSourceSchema = z.enum(BRAIN_MEMBER_ACCESS_SOURCES).meta({
   description: `${brainMemberAccessSourceMeanings}`,
@@ -1908,8 +1908,8 @@ export const BrainMemberSchema = z
       description:
         'Identifies this assignment of the direct role. Send it as `ifMatch` to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role.',
     }),
-    inheritedFrom: responseEnum(BRAIN_MEMBER_ACCESS_SOURCES, {
-      description: `${brainMemberAccessSourceMeanings} When both apply, only the direct role appears by default. Use \`inheritedFrom=workspace\` to see inherited access.`,
+    accessFrom: responseEnum(BRAIN_MEMBER_ACCESS_SOURCES, {
+      description: `Where the person’s access comes from. ${brainMemberAccessSourceMeanings} When both apply, only the direct role appears by default. Use \`accessFrom=workspace\` to see workspace access.`,
     }),
     createdAt: z.iso.datetime().nullable().meta({
       description:
@@ -1926,8 +1926,8 @@ export const BrainMemberSchema = z
   })
   .refine(
     (member) =>
-      (member.inheritedFrom !== 'brain' || member.etag !== null) &&
-      (member.inheritedFrom !== 'workspace' || member.etag === null),
+      (member.accessFrom !== 'brain' || member.etag !== null) &&
+      (member.accessFrom !== 'workspace' || member.etag === null),
     { path: ['etag'], message: 'Only a direct role has an etag.' },
   )
   .meta({
