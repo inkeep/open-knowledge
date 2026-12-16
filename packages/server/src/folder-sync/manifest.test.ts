@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   earlierSpelledFolderSyncOperation,
+  FOLDER_SYNC_LIMITS,
   FOLDER_SYNC_OPERATION_KINDS,
   FolderSyncGuardResourceSchema,
   type FolderSyncOperation,
@@ -466,7 +467,7 @@ describe('prepareFolderSyncManifest at the staged operation limit', () => {
       plainCreate(`c${index}`, `c${index}.md`, index + 1 < LIMIT ? [`c${index + 1}`] : []),
     );
     const found = rules(operations);
-    expect(found).toHaveLength(LIMIT - 1);
+    expect(found).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
     expect(new Set(found)).toEqual(new Set(['forward_dependency']));
   });
 
@@ -527,6 +528,57 @@ describe('prepareFolderSyncManifest at the staged operation limit', () => {
         },
       ).ok,
     ).toBe(true);
+  });
+});
+
+describe('prepareFolderSyncManifest problem limit', () => {
+  const PER_OPERATION = FOLDER_SYNC_LIMITS.dependenciesPerOperation;
+
+  function unknownDependencies(count: number): FolderSyncOperation[] {
+    return Array.from({ length: Math.ceil(count / PER_OPERATION) }, (_, index) =>
+      create(`op${index}`, `op${index}.md`, {
+        dependsOn: Array.from(
+          { length: Math.min(PER_OPERATION, count - index * PER_OPERATION) },
+          (_, slot) => `missing-${index}-${slot}`,
+        ),
+      }),
+    );
+  }
+
+  function problemsOf(operations: FolderSyncOperation[]) {
+    const prepared = prepareFolderSyncManifest(operations);
+    expect(prepared.ok).toBe(false);
+    return prepared.ok ? [] : prepared.problems;
+  }
+
+  test('lists every problem when there are as many as the limit', () => {
+    const found = problemsOf(unknownDependencies(FOLDER_SYNC_LIMITS.manifestProblems));
+    expect(found).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
+    expect(new Set(found.map(({ rule }) => rule))).toEqual(new Set(['unknown_dependency']));
+  });
+
+  test('lists only the first problems found past the limit', () => {
+    const atLimit = problemsOf(unknownDependencies(FOLDER_SYNC_LIMITS.manifestProblems));
+    expect(problemsOf(unknownDependencies(FOLDER_SYNC_LIMITS.manifestProblems + 1))).toEqual(
+      atLimit,
+    );
+  });
+
+  test('lists at most the limit of operations that share an operation ID', () => {
+    const found = problemsOf(
+      Array.from({ length: FOLDER_SYNC_LIMITS.manifestProblems + 2 }, (_, index) =>
+        create('same', `same-${index}.md`),
+      ),
+    );
+    expect(found).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
+    expect(new Set(found.map(({ rule }) => rule))).toEqual(new Set(['duplicate_operation']));
+  });
+
+  test('answers within the limit for a manifest at the batch and dependency limits', () => {
+    const found = problemsOf(
+      unknownDependencies(FOLDER_SYNC_LIMITS.operationsPerBatch * PER_OPERATION),
+    );
+    expect(found).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
   });
 });
 

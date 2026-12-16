@@ -17462,6 +17462,7 @@
             "type": "object",
             "properties": {
               "problems": {
+                "maxItems": 100,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -17501,7 +17502,7 @@
                   "required": ["rule", "detail"],
                   "description": "One manifest validation error."
                 },
-                "description": "Every manifest validation error found."
+                "description": "Manifest validation errors found. Past the maximum, only the first ones found are listed."
               }
             },
             "required": ["problems"],

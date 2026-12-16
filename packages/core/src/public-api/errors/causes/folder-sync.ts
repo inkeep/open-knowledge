@@ -129,7 +129,11 @@ export const FOLDER_SYNC_CAUSES = {
             })
             .meta({ description: 'One manifest validation error.' }),
         )
-        .meta({ description: 'Every manifest validation error found.' }),
+        .max(FOLDER_SYNC_LIMITS.manifestProblems)
+        .meta({
+          description:
+            'Manifest validation errors found. Past the maximum, only the first ones found are listed.',
+        }),
     },
     legacyReason: 'invalid_manifest',
   }),
