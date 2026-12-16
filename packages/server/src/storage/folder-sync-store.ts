@@ -407,10 +407,16 @@ export interface FolderSyncPathObservation {
   readonly contested?: true;
 }
 
+export interface FolderSyncAncestorObservation {
+  readonly path: string;
+  readonly occupant: FolderSyncPathOccupant;
+}
+
 export interface FolderSyncCatalog {
   document(transaction: unknown, docId: string): FolderSyncDocumentObservation | undefined;
   asset(transaction: unknown, assetId: string): FolderSyncAssetObservation | undefined;
   path(transaction: unknown, path: string): FolderSyncPathObservation;
+  ancestors(transaction: unknown, path: string): readonly FolderSyncAncestorObservation[];
   folderHolds(transaction: unknown, folderId: string): boolean;
 }
 

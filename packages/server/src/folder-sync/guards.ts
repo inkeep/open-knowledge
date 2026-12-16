@@ -230,21 +230,13 @@ function renamedInPlace(operation: FolderSyncOperation): ItemResource | undefine
     : undefined;
 }
 
-function ancestorsOf(path: string): string[] {
-  const ancestors: string[] = [];
-  for (let parent = parentPathOf(path); parent !== undefined; parent = parentPathOf(parent))
-    ancestors.unshift(parent);
-  return ancestors;
-}
-
 function checkFolders(
   context: FolderSyncGuardContext,
   transaction: unknown,
   target: string,
   createsFolders: readonly string[],
 ): FolderSyncGuardFailure | undefined {
-  for (const folder of ancestorsOf(target)) {
-    const { occupant } = context.catalog.path(transaction, folder);
+  for (const { path: folder, occupant } of context.catalog.ancestors(transaction, target)) {
     if (occupant !== null && occupant.kind !== 'folder') return 'destination_conflict';
     if (createsFolders.includes(folder) === (occupant !== null)) return 'parent_changed';
   }
