@@ -574,7 +574,11 @@ describe('Invite people to a brain', () => {
 
   test('while the invitations cannot be read, a typed email is not offered as new, and Try again reads them', async () => {
     const h = mountPeople();
-    const stop = h.fake.failEvery('workspaces.invitations.list', { status: 500 });
+    const stop = h.fake.failEvery(
+      'workspaces.invitations.list',
+      { status: 500 },
+      (request) => request.params.brainId === undefined,
+    );
     const dialog = await openInvite(h);
     await typeEmail(h, dialog, 'dana@northwind.test');
     await screen.findByText(
@@ -718,7 +722,7 @@ describe('Invited, on People and access', () => {
 
     await vi.waitFor(() => expect(screen.queryByRole('table', { name: 'Invited' })).toBeNull());
     expect(
-      h.fake.requests.filter((request) => request.operation === 'invitations.revoke'),
+      h.fake.requests.filter((request) => request.operation === 'workspaces.invitations.delete'),
     ).toHaveLength(1);
     expect(
       await screen.findByRole('dialog', {
@@ -742,7 +746,10 @@ describe('Invited, on People and access', () => {
     const confirm = await screen.findByRole('alertdialog', {
       name: 'Cancel dana@northwind.test’s invitation?',
     });
-    const reread = h.fake.hold('brains.invitations.list', { phase: 'request' });
+    const reread = h.fake.hold('workspaces.invitations.list', {
+      phase: 'request',
+      only: (request) => request.params.brainId !== undefined,
+    });
     onTestFinished(() => reread.release());
 
     await h.user.click(within(confirm).getByRole('button', { name: 'Cancel invitation' }));
@@ -782,7 +789,11 @@ describe('Invited, on People and access', () => {
 
   test('canceling before the invitation’s other brains can be read says they may go too', async () => {
     const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING] }, [PLAYBOOK]);
-    h.fake.failEvery('workspaces.invitations.list', { status: 500 });
+    h.fake.failEvery(
+      'workspaces.invitations.list',
+      { status: 500 },
+      (request) => request.params.brainId === undefined,
+    );
     await h.user.click(
       await screen.findByRole('button', { name: 'More actions for dana@northwind.test' }),
     );
@@ -802,7 +813,11 @@ describe('Invited, on People and access', () => {
 
   test('when the invitations cannot be read, Invited says so and reads them again', async () => {
     const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING] }, [PLAYBOOK]);
-    const stop = h.fake.failEvery('brains.invitations.list', { status: 500 });
+    const stop = h.fake.failEvery(
+      'workspaces.invitations.list',
+      { status: 500 },
+      (request) => request.params.brainId !== undefined,
+    );
     const failure = (await screen.findByText("Couldn't load the invitations.")).closest(
       '[role="alert"]',
     );
@@ -847,7 +862,7 @@ describe('Invited, on People and access', () => {
     ).toBeVisible();
     await h.user.click(within(confirm).getByRole('button', { name: 'Cancel invitation' }));
     await vi.waitFor(() => expect(screen.queryByRole('table', { name: 'Invited' })).toBeNull());
-    expect(sent(h.fake, 'invitations.revoke')).toHaveLength(1);
+    expect(sent(h.fake, 'workspaces.invitations.delete')).toHaveLength(1);
   });
 
   test('an invitation sent from the dialog appears under Invited', async () => {

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { publicApiContract } from './contract.ts';
 import { getPublicApiMeta } from './define.ts';
+import { causeOf } from './errors/causes/index.ts';
 import { listPublicApiProcedures } from './procedures.ts';
 import {
   FileInvitationManagementSchema,
@@ -233,6 +234,36 @@ it('serves unified invitation routes and validates their list and credential inp
   }
 });
 
+it('takes only an invitation ID for each signed-in recipient action', () => {
+  const { get, accept, decline } = publicApiContract.me.invitations;
+  for (const operation of [get, accept, decline]) {
+    const input = operation['~orpc'].inputSchemas[0];
+    expect(input.parse({ invitationId })).toEqual({ invitationId });
+    expect(input.safeParse({ invitationId, token: 'x'.repeat(32) }).success).toBe(false);
+  }
+  for (const operation of [get, decline]) {
+    expect(getPublicApiMeta(operation)?.permission.requires).toEqual({
+      kind: 'invitation-recipient',
+      email: 'verified-match',
+    });
+  }
+  expect(getPublicApiMeta(accept)?.permission.requires).toMatchObject({
+    kind: 'invitation-acceptance',
+    recipient: 'verified-email-match',
+    document: { token: 'none' },
+  });
+});
+
+it('distinguishes an unsupported document decline from an ended invitation', () => {
+  const code = 'DOCUMENT_INVITATION_DECLINE_UNSUPPORTED';
+  expect(causeOf(code)).toMatchObject({ status: 409, retryable: false, data: undefined });
+  expect(publicApiContract.me.invitations.decline['~orpc'].errorMap).toMatchObject({
+    [code]: {},
+    INVITATION_UNUSABLE: {},
+  });
+  expect(publicApiContract.invitations.decline['~orpc'].errorMap).not.toHaveProperty(code);
+});
+
 it('declares kind-aware invitation authority rather than workspace discovery alone', () => {
   const documentInvitation = {
     workspace: { object: 'workspace', relation: 'can_discover' },
@@ -303,7 +334,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
   });
 });
 
-it('declares the workspace invitation list permission by sender', () => {
+it('declares the workspace invitation list permission by sender, admitting a brain sharer by brainId', () => {
   const permission = getPublicApiMeta(publicApiContract.workspaces.invitations.list)?.permission;
   expect(permission?.requires).toEqual({
     kind: 'action-by-input',
@@ -318,6 +349,12 @@ it('declares the workspace invitation list permission by sender', () => {
     whenAbsent: {
       kind: 'workspace-relation',
       requirement: { object: 'workspace', relation: 'can_manage_members' },
+    },
+    brainSharer: {
+      admitted: true,
+      input: 'brainId',
+      brain: { object: 'brain', relation: 'can_share' },
+      because: expect.any(String),
     },
   });
 });

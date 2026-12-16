@@ -256,7 +256,7 @@ function RowDetail({ row }: { row: JoinRow }) {
     );
   }
   const inviter = renderEntityName(row.invitation.invitedBy.name);
-  return row.invitation.workspaceRole === 'admin' ? (
+  return row.invitation.role === 'admin' ? (
     <Trans>Invited by {inviter} · as an admin</Trans>
   ) : (
     <Trans>Invited by {inviter}</Trans>

@@ -269,6 +269,13 @@ export const CONTROL_PLANE_CAUSES = {
       'The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation.',
     legacyReason: 'invitation_unusable',
   }),
+  DOCUMENT_INVITATION_DECLINE_UNSUPPORTED: defineCause('DOCUMENT_INVITATION_DECLINE_UNSUPPORTED', {
+    status: 409,
+    retryable: false,
+    summary:
+      'Document invitations cannot be declined. Leave the invitation unanswered or ask the sender to cancel it.',
+    legacyReason: null,
+  }),
   INVITATION_ANSWERED: defineCause('INVITATION_ANSWERED', {
     status: 409,
     retryable: false,

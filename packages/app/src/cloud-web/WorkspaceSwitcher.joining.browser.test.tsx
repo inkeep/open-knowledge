@@ -153,7 +153,7 @@ test('a confirmed Join keeps the joining entry until the workspace list is read 
 test('a refused Join takes the joining entry away, names why, and keeps the invitation offered', async () => {
   const { fake } = await openAcmeWithAnInvitation();
   const accept = holdAccept(fake);
-  fake.failNext('invitations.accept', {
+  fake.failNext('me.invitations.accept', {
     status: 409,
     data: { reason: 'seat_payment_failed', retryable: false },
   });
@@ -183,7 +183,7 @@ test('a refused Join takes the joining entry away, names why, and keeps the invi
 test('a Join whose answer never arrives stays joining until the workspace list is read again, which decides it', async () => {
   const { fake } = await openAcmeWithAnInvitation();
   const accept = holdAccept(fake);
-  fake.failNext('invitations.accept', { answer: 'none', applied: true });
+  fake.failNext('me.invitations.accept', { answer: 'none', applied: true });
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const switcher = await openSwitcherOverTheInbox();
@@ -213,7 +213,7 @@ test('a Join sent while offline shows no joining entry', async () => {
   onTestFinished(() => connection.mockRestore());
   onlineManager.setOnline(false);
   const accept = holdAccept(fake, 'request');
-  fake.failNext('invitations.accept', { answer: 'none', applied: false });
+  fake.failNext('me.invitations.accept', { answer: 'none', applied: false });
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const switcher = await openSwitcherOverTheInbox();
@@ -269,7 +269,7 @@ test('the Join or create entry leaves out an invitation whose Join is out, and o
   expect(joinOrCreateText(before)).toContain('Join or create workspace');
   await userEvent.keyboard('{Escape}');
   const accept = holdAccept(fake);
-  fake.failNext('invitations.accept', {
+  fake.failNext('me.invitations.accept', {
     status: 409,
     data: { reason: 'seat_payment_failed', retryable: false },
   });
@@ -310,7 +310,7 @@ test('a confirmed Join never counts the invitation again in the Join or create e
 test('a Join whose answer never arrives keeps its invitation out of the Join or create count until the workspace list decides it', async () => {
   const { fake } = await openAcmeWithAnInvitation();
   const accept = holdAccept(fake);
-  fake.failNext('invitations.accept', { answer: 'none', applied: false });
+  fake.failNext('me.invitations.accept', { answer: 'none', applied: false });
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const switcher = await openSwitcherOverTheInbox();

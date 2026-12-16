@@ -23,6 +23,10 @@ const INVITATION_TO_NORTHWIND = {
     image: null,
     email: 'inviter@example.test',
   },
+  email: 'sam@example.com',
+  role: 'member' as const,
+  status: 'pending',
+  acceptedByYou: false,
   workspaceRole: 'member' as const,
   brains: [],
   member: false,
@@ -67,7 +71,7 @@ test('Join refused because the workspace is read-only keeps the invitation in th
     invitationsForYou: [INVITATION_TO_NORTHWIND],
   });
   await screen.findByTestId('notification-bell');
-  fake.failNext('invitations.accept', {
+  fake.failNext('me.invitations.accept', {
     status: 409,
     code: 'WORKSPACE_READ_ONLY',
     data: { reasons: ['workspace_read_only'] },
@@ -93,7 +97,7 @@ test('Join waits on the access page until the joined workspace is listed, then m
   await shownAt('/acme');
   await userEvent.click(await screen.findByTestId('notification-bell'));
   const popover = await screen.findByTestId('inbox-popover');
-  const accept = fake.hold('invitations.accept');
+  const accept = fake.hold('me.invitations.accept');
   await userEvent.click(await within(popover).findByRole('button', { name: 'Join Northwind' }));
   await accept.reached;
   await waitFor(() =>
@@ -160,7 +164,7 @@ test('Join keeps joining until the brain list is read again, so the joined brain
   await waitFor(() => expect(sidebarBrainNames()).toEqual(['Docs']));
   await userEvent.click(await screen.findByTestId('notification-bell'));
   const popover = await screen.findByTestId('inbox-popover');
-  const accept = fake.hold('invitations.accept', { phase: 'answer' });
+  const accept = fake.hold('me.invitations.accept', { phase: 'answer' });
   onTestFinished(() => accept.release());
   await userEvent.click(await within(popover).findByRole('button', { name: 'Join Acme' }));
   await accept.reached;
@@ -191,7 +195,7 @@ test('Join keeps the invitation and its Joining state on screen when the inbox i
   await shownAt('/acme');
   await userEvent.click(await screen.findByTestId('notification-bell'));
   const popover = await screen.findByTestId('inbox-popover');
-  const accept = fake.hold('invitations.accept', { phase: 'answer' });
+  const accept = fake.hold('me.invitations.accept', { phase: 'answer' });
   onTestFinished(() => accept.release());
   await userEvent.click(await within(popover).findByRole('button', { name: 'Join Acme' }));
   await accept.reached;
@@ -281,7 +285,7 @@ test('Decline takes the invitation out of the inbox once declined, before the in
   await reread.reached;
 
   const operations = fake.requests.map((request) => request.operation);
-  expect(operations.lastIndexOf('invitations.decline')).toBeLessThan(
+  expect(operations.lastIndexOf('me.invitations.decline')).toBeLessThan(
     operations.lastIndexOf('me.invitations.list'),
   );
   await screen.findByRole('dialog', {
@@ -301,7 +305,7 @@ test('Decline that fails keeps the invitation in the inbox and names the failure
     invitationsForYou: [INVITATION_TO_NORTHWIND],
   });
   await shownAt('/acme');
-  fake.failNext('invitations.decline', { status: 500 });
+  fake.failNext('me.invitations.decline', { status: 500 });
   await userEvent.click(await screen.findByTestId('notification-bell'));
   const popover = await screen.findByTestId('inbox-popover');
 

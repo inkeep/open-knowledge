@@ -11,6 +11,8 @@ import {
 } from './inbox-answer-state';
 
 const NORTHWIND: InvitationForYou = {
+  kind: 'workspace',
+  workspaceAlias: 'northwind',
   id: 'inv-1',
   workspaceId: 'ws_northwind',
   workspaceName: 'Northwind',
@@ -20,6 +22,10 @@ const NORTHWIND: InvitationForYou = {
     image: null,
     email: 'inviter@example.test',
   },
+  email: 'sam@example.com',
+  role: 'member',
+  status: 'pending',
+  acceptedByYou: false,
   workspaceRole: 'member',
   brains: [],
   member: false,

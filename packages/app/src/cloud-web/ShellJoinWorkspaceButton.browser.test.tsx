@@ -76,6 +76,10 @@ const INVITATION_TO_REVIEW_CREW = {
     image: null,
     email: 'inviter@example.test',
   },
+  email: 'sam@example.com',
+  role: 'member' as const,
+  status: 'pending',
+  acceptedByYou: false,
   workspaceRole: 'member' as const,
   brains: [],
   member: false,
@@ -436,7 +440,7 @@ test('a viewer guest whose invitation join answer is lost but which went through
   await shownAt('/review-crew/handbook/');
   await screen.findByText('Brain content');
   fake.setBrainRole(HANDBOOK.brainId, 'editor');
-  fake.failNext('invitations.accept', { answer: 'none', applied: true });
+  fake.failNext('me.invitations.accept', { answer: 'none', applied: true });
 
   await userEvent.click(await joinButton());
 

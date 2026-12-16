@@ -2196,7 +2196,7 @@ describe('sharing from the dialog', () => {
         access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
         invitations: [{ invitationId: 'inv_lee', email: 'lee@northwind.com' }],
       }),
-      'DELETE /v1/invitations/inv_lee',
+      'DELETE /v1/workspaces/ws_inkeep/invitations/inv_lee',
     );
     await renderShare(fault.server);
     const dialog = await openDialog();
@@ -2914,7 +2914,7 @@ describe('general access on a file in a Private brain', () => {
         if (
           fault.statuses[0] === 200 &&
           request.method === 'GET' &&
-          pathname.endsWith(`/v1/brains/${BRAIN_ID}/invitations`)
+          pathname.endsWith('/v1/workspaces/ws_inkeep/invitations')
         ) {
           invitationRefreshing.resolve();
           await invitationRead.promise;

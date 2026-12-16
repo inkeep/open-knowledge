@@ -21,6 +21,10 @@ export const INVITATION_TO_NORTHWIND = {
     image: null,
     email: 'inviter@example.test',
   },
+  email: 'sam@example.com',
+  role: 'member' as const,
+  status: 'pending',
+  acceptedByYou: false,
   workspaceRole: 'member' as const,
   brains: [],
   member: false,
@@ -86,7 +90,7 @@ export async function joinNorthwindFromTheInbox() {
 }
 
 export function holdAccept(fake: SettingsApiFake, phase: 'request' | 'answer' = 'answer') {
-  const accept = fake.hold('invitations.accept', { phase });
+  const accept = fake.hold('me.invitations.accept', { phase });
   heldAccepts.push(accept);
   return accept;
 }

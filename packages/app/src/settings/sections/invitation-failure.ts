@@ -5,7 +5,7 @@ import { absoluteTime } from '@/lib/time-display';
 
 export type InvitationAction = Extract<
   WorkspaceAction,
-  'workspaces.invitations.create' | 'invitations.resend'
+  'workspaces.invitations.create' | 'workspaces.invitations.resend'
 >;
 
 export function useInvitationFailure() {
@@ -32,7 +32,7 @@ export function useInvitationFailure() {
     switch (action) {
       case 'workspaces.invitations.create':
         return t`Not sent: you cannot invite people to this workspace.`;
-      case 'invitations.resend':
+      case 'workspaces.invitations.resend':
         return t`You can't manage invites in this workspace.`;
     }
   };
@@ -40,7 +40,7 @@ export function useInvitationFailure() {
     switch (action) {
       case 'workspaces.invitations.create':
         return t`Couldn't send the invitation to ${email}. Try again.`;
-      case 'invitations.resend':
+      case 'workspaces.invitations.resend':
         return t`Couldn't resend the invitation to ${email}. Try again.`;
     }
   };
@@ -48,7 +48,7 @@ export function useInvitationFailure() {
     switch (action) {
       case 'workspaces.invitations.create':
         return t`Not sent: you can't share one of the selected brains.`;
-      case 'invitations.resend':
+      case 'workspaces.invitations.resend':
         return t`Not resent: you can't share one of the brains this invitation offers.`;
     }
   };
@@ -56,7 +56,7 @@ export function useInvitationFailure() {
     switch (action) {
       case 'workspaces.invitations.create':
         return t`It isn't clear whether the invite to ${email} was sent. Send it again: if it went through, it shows as already invited.`;
-      case 'invitations.resend':
+      case 'workspaces.invitations.resend':
         return t`It isn't clear whether the invite to ${email} was resent. Its row shows when it was last resent.`;
     }
   };
@@ -64,7 +64,7 @@ export function useInvitationFailure() {
     switch (action) {
       case 'workspaces.invitations.create':
         return tryAgain(action, email);
-      case 'invitations.resend':
+      case 'workspaces.invitations.resend':
         return t`Couldn't resend the invitation to ${email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again.`;
     }
   };

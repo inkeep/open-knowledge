@@ -180,9 +180,13 @@ describe('federated API tools', () => {
     expect(kinds('share')).toEqual(['add', 'get', 'list', 'lookup_document', 'remove', 'update']);
     expect(kinds('invitations')).toEqual([
       'accept',
+      'accept_my',
       'create',
       'decline',
+      'decline_my',
+      'delete',
       'get',
+      'get_my',
       'list',
       'list_brain',
       'list_my',
@@ -581,6 +585,41 @@ describe('federated API tools', () => {
     expect(listingMine.branch.safeParse({ kind: 'list_my' }).success).toBe(true);
     expect(listingMine.apiInput({})).toEqual({ kind: 'all' });
   });
+
+  test.each([
+    { label: 'the hosted Cloud MCP', options: { cloudHosted: true } as const },
+    { label: 'a local connection', options: {} },
+  ])(
+    'on $label, route invitation IDs by recipient or sender without tokens',
+    async ({ options }) => {
+      const accepted = {
+        id: 'inv_1',
+        kind: 'document',
+        status: 'accepted',
+        url: 'https://example.com/docs/plan',
+      };
+      const hosted = answering(({ path }) => (path.at(-1) === 'accept' ? accepted : {}));
+      const client = await connect(hosted.projects, 'modern', options);
+      const mine = { invitationId: 'inv_1' };
+      const sent = { workspaceId: 'acme', invitationId: 'inv_2' };
+      for (const op of [
+        { kind: 'get_my', ...mine },
+        { kind: 'accept_my', ...mine },
+        { kind: 'decline_my', ...mine },
+        { kind: 'delete', ...sent },
+      ]) {
+        const result = await client.callTool({ name: 'invitations', arguments: { op } });
+        expect(result.isError).toBeFalsy();
+        if (op.kind === 'accept_my') expect(result.structuredContent).toEqual(accepted);
+      }
+      expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
+        { path: ['me', 'invitations', 'get'], input: mine },
+        { path: ['me', 'invitations', 'accept'], input: mine },
+        { path: ['me', 'invitations', 'decline'], input: mine },
+        { path: ['workspaces', 'invitations', 'delete'], input: sent },
+      ]);
+    },
+  );
 
   test('invite with optional brain selections, sending them empty when omitted', async () => {
     const hosted = answering(() => ({

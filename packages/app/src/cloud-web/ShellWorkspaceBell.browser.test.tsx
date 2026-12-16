@@ -435,6 +435,10 @@ function invitationForYou(workspaceId: string, workspaceName: string, fields = {
       image: null,
       email: 'inviter@example.test',
     },
+    email: 'sam@example.com',
+    role: 'member' as const,
+    status: 'pending',
+    acceptedByYou: false,
     workspaceRole: 'member' as const,
     brains: [],
     member: false,
@@ -454,7 +458,7 @@ describe('invitations for you in the web shell inbox', () => {
   test('lists your pending invitations at the top; Decline takes its invitation away and Join opens the joined workspace', async () => {
     const router = renderBellAt('/acme', [], {
       invitationsForYou: [
-        invitationForYou('ws_northwind', 'Northwind', { workspaceRole: 'admin' }),
+        invitationForYou('ws_northwind', 'Northwind', { workspaceRole: 'admin', role: 'admin' }),
         invitationForYou(ACME.workspaceId, ACME.name, { member: true }),
       ],
     });
@@ -532,7 +536,7 @@ describe('invitations for you in the web shell inbox', () => {
     const join = await within(popover).findByRole('button', { name: 'Join Northwind' });
     const status = within(popover).getByTestId('inbox-join-status');
     expect(status.textContent).toBe('');
-    const held = installed?.hold('invitations.accept');
+    const held = installed?.hold('me.invitations.accept');
     if (held === undefined) throw new Error('the settings API fake is not installed');
     try {
       await userEvent.click(join);
@@ -558,7 +562,7 @@ describe('invitations for you in the web shell inbox', () => {
       name: 'Decline the invitation to Northwind',
     });
     const status = within(popover).getByTestId('inbox-join-status');
-    const held = installed?.hold('invitations.decline');
+    const held = installed?.hold('me.invitations.decline');
     if (held === undefined) throw new Error('the settings API fake is not installed');
     try {
       await userEvent.click(decline);

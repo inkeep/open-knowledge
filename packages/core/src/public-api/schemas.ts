@@ -1220,82 +1220,154 @@ const InvitationWorkspaceAliasSchema = z.string().meta({
     'Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`).',
 });
 
-const ReceivedInvitationSchema = z
-  .object({
+const DocumentInvitationUrlSchema = z.url().meta({
+  description:
+    'Browser link to the shared document; use it as returned, and allow a moment for access to apply. Retries return the original link, which a later rename or move makes outdated; `me_sharedDocuments_list` lists the current `url`.',
+  examples: ['https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md'],
+});
+
+const invitationAcceptedByYou = z.boolean().meta({
+  description:
+    'Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections.',
+});
+
+export const WorkspaceInvitationForYouSchema = z
+  .strictObject({
     kind: z.literal('workspace').meta({ description: invitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     workspaceAlias: InvitationWorkspaceAliasSchema,
     workspaceName: InvitationWorkspaceNameSchema,
-    invitedBy: UserSchema.meta({
-      description: 'The person who most recently sent, resent or changed the invitation.',
-    }),
-    workspaceRole: InvitationWorkspaceRoleSchema,
+    email: emailSchema('Invited email address, lowercased.'),
+    role: InvitationWorkspaceRoleSchema,
+    status: InvitationStatusSchema,
+    invitedBy: InvitedBySchema,
+    createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
+    expiresAt: InvitationExpirySchema,
     brains: z
       .array(
         InvitationBrainSchema.extend({
           name: z.string().nullable().meta({
-            description: 'Brain name, or `null` when unavailable. Acceptance skips deleted brains.',
+            description:
+              'Brain name while the invitation can still be accepted. `null` once it is accepted, declined, canceled or expired, or when the brain is no longer available.',
           }),
         }),
       )
-      .meta({ description: INVITATION_BRAINS_DESCRIPTION }),
+      .meta({ id: 'InvitationForYouBrains', description: INVITATION_BRAINS_DESCRIPTION }),
     member: z.boolean().meta({
       description:
         'Whether you are an active member of the inviting workspace now. A pending administrator invitation stays pending after you join as a member, so accepting it still makes you an administrator.',
     }),
-    createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
-    expiresAt: InvitationExpirySchema,
+    acceptedByYou: invitationAcceptedByYou,
   })
   .meta({
-    id: 'ReceivedInvitation',
-    description:
-      'A pending workspace invitation addressed to your verified email. Accept it with `invitations_accept` or decline it with `invitations_decline`, passing `id` as `invitationId`.',
+    id: 'WorkspaceInvitationForYou',
+    description: 'A workspace invitation addressed to your verified email, as you see it.',
   });
 
-const ReceivedFileInvitationSchema = z
-  .object({
+const DocumentInvitationForYouSchema = z
+  .strictObject({
     kind: z.literal('document').meta({ description: invitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     workspaceAlias: InvitationWorkspaceAliasSchema,
-    brainId: BrainIdSchema.meta({ description: 'ID of the brain holding the shared document.' }),
-    brainAlias: z.string().meta({
-      description:
-        'Current brain alias, the second segment in `/<workspaceAlias>/<brainAlias>/...`.',
-    }),
     workspaceName: InvitationWorkspaceNameSchema,
-    invitedBy: UserSchema.meta({
-      description: 'The person who most recently sent, resent or changed the invitation.',
-    }),
-    documentTitle: z.string().meta({
+    brainId: BrainIdSchema.meta({ description: 'ID of the brain holding the shared document.' }),
+    brainAlias: z.string().nullable().meta({
       description:
-        'Current name of the shared document, without its folder. Documents in different folders can share it.',
+        'Current brain alias while the invitation is pending. Returns `null` once it ends.',
     }),
-    path: DocumentPathSchema.meta({
-      description:
-        'Current path of the shared document in its brain, including its folder and extension. For example, `guides/setup.md`.',
-    }),
+    documentId: SharedFileIdSchema,
+    email: emailSchema('Invited email address, lowercased.'),
+    role: responseEnum(['viewer'], { description: 'Document role granted on acceptance.' }),
+    status: InvitationStatusSchema,
+    invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
     expiresAt: InvitationExpirySchema,
+    documentTitle: z.string().nullable().meta({
+      description:
+        'Document name without its folder. Only available while the invitation is pending. Returns `null` once it ends or when the document or brain is unavailable.',
+    }),
+    path: DocumentPathSchema.nullable().meta({
+      description:
+        'Document path in the brain, including the folder and extension, such as `guides/setup.md`. Returns `null` once the invitation ends or when the document or brain is unavailable.',
+    }),
+    acceptedByYou: invitationAcceptedByYou.meta({
+      description: 'Whether your account accepted this invitation.',
+    }),
   })
   .meta({
-    id: 'ReceivedDocumentInvitation',
-    description:
-      'A pending document invitation sent to your verified email address. Pass `id` as `invitationId` to `invitations_accept`. You can omit the email token.',
+    id: 'DocumentInvitationForYou',
+    description: 'A document invitation addressed to your verified email, as you see it.',
   });
 
-export const ReceivedInvitationPageSchema = z.object({
-  items: z
-    .array(
-      responseUnion(
-        z.discriminatedUnion('kind', [ReceivedInvitationSchema, ReceivedFileInvitationSchema]),
-      ),
-    )
-    .meta({ description: 'Pending invitations on this page, newest first.' }),
-  nextCursor: NextCursorSchema,
-  totalCount: ListTotalCountSchema,
+export const InvitationForYouSchema = responseUnion(
+  z.discriminatedUnion('kind', [WorkspaceInvitationForYouSchema, DocumentInvitationForYouSchema]),
+  {
+    id: 'InvitationForYou',
+    description:
+      'An invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.',
+  },
+);
+
+export const AcceptedInvitationForYouSchema = responseUnion(
+  z.discriminatedUnion('kind', [
+    WorkspaceInvitationForYouSchema,
+    DocumentInvitationForYouSchema.extend({ url: DocumentInvitationUrlSchema }).meta({
+      id: 'AcceptedDocumentInvitationForYou',
+      description: 'The accepted document invitation, with the link to open the document.',
+    }),
+  ]),
+  {
+    id: 'AcceptedInvitationForYou',
+    description:
+      'The accepted invitation as you see it. A workspace invitation names the workspace you joined in `workspaceId`; a document invitation carries the link to open the document in `url`. Access can take a moment to apply.',
+  },
+);
+
+const PendingWorkspaceInvitationSchema = WorkspaceInvitationForYouSchema.extend({
+  workspaceRole: InvitationWorkspaceRoleSchema,
+}).meta({
+  id: 'ReceivedInvitation',
+  description: 'A pending workspace invitation. `workspaceRole` carries the same value as `role`.',
 });
+
+const PendingDocumentInvitationSchema = DocumentInvitationForYouSchema.extend({
+  brainAlias: z.string().meta({
+    description: 'Current brain alias, the second segment in `/<workspaceAlias>/<brainAlias>/...`.',
+  }),
+  documentTitle: z.string().meta({
+    description:
+      'Current name of the shared document, without its folder. Documents in different folders can share it.',
+  }),
+  path: DocumentPathSchema.meta({
+    description:
+      'Current path of the shared document in its brain, including its folder and extension. For example, `guides/setup.md`.',
+  }),
+}).meta({
+  id: 'ReceivedDocumentInvitation',
+  description: 'A pending document invitation addressed to your verified email.',
+});
+
+export const InvitationForYouPageSchema = z
+  .object({
+    items: z
+      .array(
+        responseUnion(
+          z.discriminatedUnion('kind', [
+            PendingWorkspaceInvitationSchema,
+            PendingDocumentInvitationSchema,
+          ]),
+        ),
+      )
+      .meta({ description: 'Pending invitations on this page, newest first.' }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
+  })
+  .meta({
+    id: 'InvitationForYouPage',
+    description: 'Pending workspace and document invitations addressed to your verified email.',
+  });
 
 export const InvitationDetailSchema = responseUnion(
   z.discriminatedUnion('kind', [FileInvitationManagementSchema, WorkspaceInvitationDetailSchema]),
@@ -1409,12 +1481,6 @@ export const WorkspaceInvitationAcceptanceSchema = z
     description:
       'The workspace you joined. Access can take a moment to apply. Retrying returns the original result without granting access again.',
   });
-
-const DocumentInvitationUrlSchema = z.url().meta({
-  description:
-    'Browser link to the shared document; use it as returned, and allow a moment for access to apply. Retries return the original link, which a later rename or move makes outdated; `me_sharedDocuments_list` lists the current `url`.',
-  examples: ['https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md'],
-});
 
 export const InvitationAcceptanceSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [

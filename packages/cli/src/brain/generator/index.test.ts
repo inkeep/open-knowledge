@@ -934,6 +934,46 @@ async function helpText(argv: string[]): Promise<string> {
   return h.out.join('').replace(/\s+/g, ' ');
 }
 
+test.each([
+  { kind: 'get_my', status: 'pending' },
+  { kind: 'accept_my', status: 'accepted' },
+  { kind: 'decline_my', status: 'declined' },
+  { kind: 'delete', status: 'canceled' },
+])(
+  'invitations $kind dispatches without a token and prints the invitation as JSON',
+  async ({ kind, status }) => {
+    const help = await helpText(['invitations', kind]);
+    expect(help).toContain('--op.invitationId');
+    expect(help).not.toContain('--op.token');
+    expect(help.includes('--op.workspaceId')).toBe(kind === 'delete');
+
+    const h = harness();
+    const answer = {
+      id: 'inv_1',
+      status,
+      ...(kind === 'accept_my'
+        ? { kind: 'document', url: 'https://example.com/docs/plan' }
+        : { kind: 'workspace' }),
+    };
+    h.dispatch.mockResolvedValueOnce({ content: [], structuredContent: answer });
+    const workspace = kind === 'delete' ? ['--op.workspaceId', 'acme'] : [];
+    expect(
+      await h.run(['invitations', kind, '--op.invitationId', 'inv_1', ...workspace, '--json']),
+    ).toBe(0);
+    expect(h.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'invitations',
+        arguments: {
+          op: { kind, invitationId: 'inv_1', ...(kind === 'delete' && { workspaceId: 'acme' }) },
+        },
+        readOnly: kind === 'get_my',
+      }),
+      expect.anything(),
+    );
+    expect(JSON.parse(h.out.join(''))).toEqual(answer);
+  },
+);
+
 test('invitations create help offers only the workspace invitations it can send', async () => {
   const help = await helpText(['invitations', 'create']);
   const description = /\[options\] (.*?) Options:/.exec(help)?.[1] ?? '';

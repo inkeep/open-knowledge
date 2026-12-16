@@ -78,6 +78,14 @@ type WorkspaceRequirementByInput = {
   readonly input: string;
   readonly byValue: Readonly<Record<string, WorkspaceRequirementChoice>>;
   readonly whenAbsent?: WorkspaceRequirementChoice;
+  readonly brainSharer?: BrainSharerAdmission;
+};
+
+type BrainSharerAdmission = {
+  readonly admitted: true;
+  readonly input: 'brainId';
+  readonly brain: { readonly object: 'brain'; readonly relation: 'can_share' };
+  readonly because: string;
 };
 
 export function requirementForInput(
@@ -264,7 +272,7 @@ export type PublicApiPermissionRequirement =
         };
       };
       readonly document: {
-        readonly token: 'optional';
+        readonly token: 'optional' | 'none';
         readonly inviterWhenPending: {
           readonly object: 'document';
           readonly relation: 'can_share';
@@ -503,9 +511,20 @@ export function workspaceRequirementByInput<
   input: Field,
   cases: RequirementsByInputValue<z.output<Schema>, Field>,
   text: string,
+  options: { readonly brainSharerAdmittedBecause?: string } = {},
 ) {
   const byValue: Readonly<Record<string, WorkspaceChoicePermission>> = cases.byValue;
   const whenAbsent: WorkspaceChoicePermission | undefined = cases.whenAbsent;
+  const because = options.brainSharerAdmittedBecause;
+  const brainSharer: BrainSharerAdmission | undefined =
+    because === undefined
+      ? undefined
+      : {
+          admitted: true,
+          input: 'brainId',
+          brain: { object: 'brain', relation: 'can_share' },
+          because,
+        };
   return {
     requires: {
       kind: 'action-by-input',
@@ -515,8 +534,13 @@ export function workspaceRequirementByInput<
         Object.entries(byValue).map(([value, choice]) => [value, choice.requires]),
       ),
       ...(whenAbsent === undefined ? {} : { whenAbsent: whenAbsent.requires }),
+      ...(brainSharer === undefined ? {} : { brainSharer }),
     },
-    text: `${requirementCases(input, byValue, whenAbsent, inputDefault(schema, input))}\n\n${text}`,
+    text: `${requirementCases(input, byValue, whenAbsent, inputDefault(schema, input))}${
+      because === undefined
+        ? ''
+        : `\n\nWith \`brainId\`, holding \`can_share\` on that brain also admits you: ${because}`
+    }\n\n${text}`,
   } as const satisfies PublicApiPermission;
 }
 

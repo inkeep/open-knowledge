@@ -58,8 +58,8 @@ const SETTINGS_WRITE_DECISIONS = {
 const WORKSPACE_ACTION_DECISIONS = {
   'workspaces.delete': { decision: 'delete' },
   'workspaces.invitations.create': { decision: 'inviteMembers' },
-  'invitations.resend': { decision: 'manageMembers' },
-  'invitations.revoke': { decision: 'manageMembers' },
+  'workspaces.invitations.resend': { decision: 'manageMembers' },
+  'workspaces.invitations.delete': { decision: 'manageMembers' },
   'workspaces.members.remove': { decision: 'manageMembers' },
   'workspaces.companyDomains.approve': { decision: 'manageCompanyDomains' },
   'workspaces.companyDomains.remove': { decision: 'manageCompanyDomains' },

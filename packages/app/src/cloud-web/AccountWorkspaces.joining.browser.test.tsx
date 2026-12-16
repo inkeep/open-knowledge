@@ -99,7 +99,7 @@ test('Your workspaces in account settings shows a workspace being joined as a ro
 test('a refused Join takes the joining row away from Your workspaces', async () => {
   const shell = await openAcmeWithAnInvitation();
   const accept = holdAccept(shell.fake);
-  shell.fake.failNext('invitations.accept', {
+  shell.fake.failNext('me.invitations.accept', {
     status: 409,
     data: { reason: 'seat_payment_failed', retryable: false },
   });
@@ -117,7 +117,7 @@ test('a refused Join takes the joining row away from Your workspaces', async () 
 test('a Join whose answer never arrives keeps its row in Your workspaces until the workspace list is read again', async () => {
   const shell = await openAcmeWithAnInvitation();
   const accept = holdAccept(shell.fake);
-  shell.fake.failNext('invitations.accept', { answer: 'none', applied: true });
+  shell.fake.failNext('me.invitations.accept', { answer: 'none', applied: true });
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const list = await showYourWorkspaces(shell);
@@ -141,7 +141,7 @@ test('a Join sent while offline adds no row to Your workspaces', async () => {
   onTestFinished(() => connection.mockRestore());
   onlineManager.setOnline(false);
   const accept = holdAccept(shell.fake, 'request');
-  shell.fake.failNext('invitations.accept', { answer: 'none', applied: false });
+  shell.fake.failNext('me.invitations.accept', { answer: 'none', applied: false });
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const list = await showYourWorkspaces(shell);

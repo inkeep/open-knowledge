@@ -44,6 +44,11 @@ const ACME = { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' };
 const FILE_INVITATION = {
   kind: 'document' as const,
   id: 'finv-roadmap',
+  documentId: '3f6b8d21-9c4e-4a7b-b2d5-1e8f0c6a9d34',
+  email: SETTINGS_API_ACCOUNT.email,
+  role: 'viewer' as const,
+  status: 'pending',
+  acceptedByYou: false,
   workspaceId: 'ws_northwind',
   workspaceAlias: 'northwind',
   brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
@@ -90,7 +95,7 @@ function unavailableHeading() {
 }
 
 function acceptsOf(fake: ReturnType<typeof openRefusedPage>['fake']) {
-  return fake.requests.filter((request) => request.operation === 'invitations.accept');
+  return fake.requests.filter((request) => request.operation === 'me.invitations.accept');
 }
 
 test('a refused page accepts only the invitation to the page the link names, once, and opens it without showing the unavailable page', async () => {
@@ -220,7 +225,7 @@ test('an automatic open that a later navigation outran ends the opening screen, 
     fileInvitationsForYou: [FILE_INVITATION],
     fileInvitationBrainPath: '/northwind/handbook',
   });
-  const accept = fake.hold('invitations.accept');
+  const accept = fake.hold('me.invitations.accept');
   await accept.reached;
   await openShellPage(router, {
     name: 'Home',
@@ -253,7 +258,7 @@ test('a refused page shows the opening screen, not the unavailable page, while i
   expect(unavailableHeading()).toBeNull();
   expect(screen.getByText('Loading')).toBeTruthy();
 
-  const accept = fake.hold('invitations.accept');
+  const accept = fake.hold('me.invitations.accept');
   read.release();
   await accept.reached;
   expect(screen.getByTestId('file-invitation-loading')).toBeTruthy();
@@ -265,7 +270,7 @@ test('a refused page shows the opening screen, not the unavailable page, while i
 
 test('a file invitation that can no longer be used shows the invitation error card, not the unavailable page', async () => {
   const { fake, router } = openRefusedPage({ fileInvitationsForYou: [FILE_INVITATION] });
-  fake.failNext('invitations.accept', { status: 404 });
+  fake.failNext('me.invitations.accept', { status: 404 });
 
   await screen.findByRole('heading', { level: 1, name: 'This invitation is no longer valid' });
   expect(screen.getByText('Ask Ada Park for a new invitation.')).toBeTruthy();
@@ -279,7 +284,7 @@ test('a file invitation that fails to accept for another reason says why and Try
     fileInvitationsForYou: [FILE_INVITATION],
     fileInvitationBrainPath: '/northwind/handbook',
   });
-  fake.failNext('invitations.accept', { status: 503 });
+  fake.failNext('me.invitations.accept', { status: 503 });
 
   await screen.findByText('OpenKnowledge is temporarily unavailable. Try again in a few minutes.');
   expect(
@@ -298,9 +303,9 @@ test('Try again keeps keyboard focus on its button and sends one accept while th
     fileInvitationsForYou: [FILE_INVITATION],
     fileInvitationBrainPath: '/northwind/handbook',
   });
-  fake.failNext('invitations.accept', { status: 503 });
+  fake.failNext('me.invitations.accept', { status: 503 });
   const tryAgain = await screen.findByRole('button', { name: 'Try again' });
-  const retry = fake.hold('invitations.accept');
+  const retry = fake.hold('me.invitations.accept');
 
   await userEvent.click(tryAgain);
   await retry.reached;
@@ -320,7 +325,7 @@ test('Try again keeps keyboard focus on its button and sends one accept while th
 
 test('a file invitation held back because the workspace is read-only says it is still pending, not just try again', async () => {
   const { fake } = openRefusedPage({ fileInvitationsForYou: [FILE_INVITATION] });
-  fake.failNext('invitations.accept', {
+  fake.failNext('me.invitations.accept', {
     status: 409,
     code: 'WORKSPACE_READ_ONLY',
     data: { reasons: ['workspace_read_only'] },
@@ -355,7 +360,7 @@ async function joinRefusedWith(
     invitationsForYou: [INVITATION_TO_NORTHWIND],
   });
   await screen.findByRole('heading', { level: 1, name: 'Join Northwind' });
-  fake.failNext('invitations.accept', failure);
+  fake.failNext('me.invitations.accept', failure);
   await userEvent.click(screen.getByRole('button', { name: 'Join Northwind' }));
 }
 
@@ -387,9 +392,9 @@ test('a Join that fails without being refused stays retryable instead of sending
 
 test("a retry that ends on a different card moves focus to that card's heading", async () => {
   const { fake } = openRefusedPage({ fileInvitationsForYou: [FILE_INVITATION] });
-  fake.failNext('invitations.accept', { status: 503 });
+  fake.failNext('me.invitations.accept', { status: 503 });
   const tryAgain = await screen.findByRole('button', { name: 'Try again' });
-  fake.failNext('invitations.accept', { status: 404 });
+  fake.failNext('me.invitations.accept', { status: 404 });
 
   await userEvent.click(tryAgain);
 
@@ -515,7 +520,7 @@ test('a Join the server refuses settles the card: the refusal shows and Join and
   renderWithI18n(<BaseToaster />);
   await toasterShows();
   await screen.findByRole('heading', { level: 1, name: 'Join Northwind' });
-  fake.failNext('invitations.accept', { status: 404 });
+  fake.failNext('me.invitations.accept', { status: 404 });
 
   const readsBefore = workspaceListReads(fake);
   await userEvent.click(screen.getByRole('button', { name: 'Join Northwind' }));
@@ -572,7 +577,7 @@ test('a Join refused because the invitation was answered in another tab keeps th
   const seen = watchForUnavailablePage();
   const readsBefore = workspaceListReads(fake);
   fake.invitationsForYou = [];
-  fake.failNext('invitations.accept', {
+  fake.failNext('me.invitations.accept', {
     status: 409,
     data: { reason: 'invitation_unusable', retryable: false },
   });
@@ -599,7 +604,7 @@ test('a Decline refused because the invitation was answered in another tab keeps
   const seen = watchForUnavailablePage();
   const readsBefore = workspaceListReads(fake);
   fake.invitationsForYou = [];
-  fake.failNext('invitations.decline', {
+  fake.failNext('me.invitations.decline', {
     status: 409,
     data: { reason: 'invitation_unusable', retryable: false },
   });
@@ -632,7 +637,7 @@ test('a card kept after a refusal gives way to a later read that lists a reissue
   });
   await screen.findByRole('heading', { level: 1, name: 'Join Northwind' });
   fake.invitationsForYou = [];
-  fake.failNext('invitations.accept', UNUSABLE_409);
+  fake.failNext('me.invitations.accept', UNUSABLE_409);
   const readsBefore = workspaceListReads(fake);
   await userEvent.click(screen.getByRole('button', { name: 'Join Northwind' }));
   await settleAfterAnswer(fake, readsBefore);
@@ -658,7 +663,7 @@ test('going Back to a refused arrival shows the invitation that is pending now, 
   });
   await screen.findByRole('heading', { level: 1, name: 'Join Northwind' });
   fake.invitationsForYou = [];
-  fake.failNext('invitations.accept', UNUSABLE_409);
+  fake.failNext('me.invitations.accept', UNUSABLE_409);
   const readsBefore = workspaceListReads(fake);
   await userEvent.click(screen.getByRole('button', { name: 'Join Northwind' }));
   await settleAfterAnswer(fake, readsBefore);
@@ -690,7 +695,7 @@ test('a name saved before a refused Join still refreshes the shell account read'
     invitationsForYou: [INVITATION_TO_NORTHWIND],
   });
   await screen.findByRole('textbox', { name: 'Your name' });
-  fake.failNext('invitations.accept', UNUSABLE_409);
+  fake.failNext('me.invitations.accept', UNUSABLE_409);
   const readsBefore = fake.requests.filter((request) => request.operation === 'me.get').length;
 
   await userEvent.click(screen.getByRole('button', { name: 'Join Northwind' }));
@@ -739,7 +744,7 @@ test('a Decline the server refuses closes the confirmation and leaves the card u
   renderWithI18n(<BaseToaster />);
   await toasterShows();
   await screen.findByRole('heading', { level: 1, name: 'Join Northwind' });
-  fake.failNext('invitations.decline', { status: 404 });
+  fake.failNext('me.invitations.decline', { status: 404 });
 
   const readsBefore = workspaceListReads(fake);
   await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
@@ -800,7 +805,7 @@ test('a person with no workspace yet is asked for a name and the newsletter, and
   const operations = fake.requests.map((request) => request.operation);
   const update = fake.requests.find((request) => request.operation === 'me.update');
   expect(update?.body).toEqual({ name: 'Grace Hopper' });
-  expect(operations.indexOf('me.update')).toBeLessThan(operations.indexOf('invitations.accept'));
+  expect(operations.indexOf('me.update')).toBeLessThan(operations.indexOf('me.invitations.accept'));
   expect(fake.invitationsForYou).toEqual([]);
 });
 

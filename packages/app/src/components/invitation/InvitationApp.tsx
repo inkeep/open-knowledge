@@ -694,7 +694,7 @@ export function PendingInvitation({
       description={
         <InvitationDetails
           inviterName={detail.invitedBy.name}
-          workspaceRole={detail.workspaceRole}
+          workspaceRole={detail.role}
           expiresAt={detail.expiresAt}
         />
       }

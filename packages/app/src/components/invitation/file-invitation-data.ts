@@ -75,16 +75,58 @@ function unavailable(stage: string, error: unknown): FileInvitationView {
 async function deactivatedAccount(
   api: PublicApiClient,
   signal: AbortSignal,
+  stage: string,
   refusal: unknown,
 ): Promise<FileInvitationView> {
   try {
     const account = await api.me.get(undefined, { signal });
     return account.deactivatedAt === null
-      ? unavailable('accept', refusal)
+      ? unavailable(stage, refusal)
       : { kind: 'deactivated', account };
   } catch (error) {
     signal.throwIfAborted();
     return unavailable('account', error);
+  }
+}
+
+async function otherAccountView(
+  api: PublicApiClient,
+  preview: FileInvitationPreview,
+  signal: AbortSignal,
+): Promise<FileInvitationView> {
+  try {
+    const account = await api.me.get(undefined, { signal });
+    if (account.deactivatedAt !== null) return { kind: 'deactivated', account };
+    return { kind: 'wrong-account', preview, accountEmail: account.email };
+  } catch (error) {
+    signal.throwIfAborted();
+    if ((await failureKind(error)) === 'unauthorized') return { kind: 'signed-out', preview };
+    return unavailable('account', error);
+  }
+}
+
+async function acceptedView(
+  api: PublicApiClient,
+  link: FileInvitationLink,
+  preview: FileInvitationPreview,
+  signal: AbortSignal,
+): Promise<FileInvitationView> {
+  try {
+    const accepted = await api.me.invitations.accept(
+      { invitationId: link.invitationId },
+      { signal },
+    );
+    if (accepted.kind !== 'document') return { kind: 'not-found' };
+    return { kind: 'open', href: siteAddress(accepted.url) };
+  } catch (error) {
+    signal.throwIfAborted();
+    const kind = await failureKind(error);
+    if (kind === 'account-deactivated') return deactivatedAccount(api, signal, 'accept', error);
+    if (kind === 'workspace-read-only') return { kind };
+    if (kind === 'conflict' || kind === 'not-found' || kind === 'forbidden')
+      return { kind: 'ended', preview };
+    if (kind === 'unauthorized') return { kind: 'signed-out', preview };
+    return unavailable('accept', error);
   }
 }
 
@@ -110,30 +152,20 @@ export async function loadFileInvitation(
   }
   if (preview.status !== 'pending' && preview.status !== 'accepted')
     return { kind: 'ended', preview };
-  if (preview.viewer === 'signed-out') return { kind: 'signed-out', preview };
-  if (preview.viewer !== 'recipient') {
-    try {
-      const account = await api.me.get(undefined, { signal });
-      if (account.deactivatedAt !== null) return { kind: 'deactivated', account };
-      return { kind: 'wrong-account', preview, accountEmail: account.email };
-    } catch (error) {
-      signal.throwIfAborted();
-      if ((await failureKind(error)) === 'unauthorized') return { kind: 'signed-out', preview };
-      return unavailable('account', error);
-    }
-  }
   try {
-    const accepted = await api.invitations.accept(link, { signal });
-    if (accepted.kind !== 'document') return { kind: 'not-found' };
-    return { kind: 'open', href: siteAddress(accepted.url) };
+    const invitation = await api.me.invitations.get(
+      { invitationId: link.invitationId },
+      { signal },
+    );
+    if (invitation.kind === 'unknown') return { kind: 'unsupported' };
+    if (invitation.kind !== 'document') return { kind: 'not-found' };
   } catch (error) {
     signal.throwIfAborted();
     const kind = await failureKind(error);
-    if (kind === 'account-deactivated') return deactivatedAccount(api, signal, error);
-    if (kind === 'workspace-read-only') return { kind };
-    if (kind === 'conflict' || kind === 'not-found' || kind === 'forbidden')
-      return { kind: 'ended', preview };
     if (kind === 'unauthorized') return { kind: 'signed-out', preview };
-    return unavailable('accept', error);
+    if (kind === 'not-found') return otherAccountView(api, preview, signal);
+    if (kind === 'account-deactivated') return deactivatedAccount(api, signal, 'invitation', error);
+    return unavailable('invitation', error);
   }
+  return acceptedView(api, link, preview, signal);
 }

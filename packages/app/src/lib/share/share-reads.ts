@@ -25,12 +25,12 @@ import { retryAfterOf, v1Failure } from '@/lib/data/sources';
 import { pageAccountId } from '@/lib/page-account';
 import { connectPublicApi } from '@/lib/public-api-client';
 import { warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
-import { defineResource, type ResourceFetchContext, seconds } from '../data/resource';
+import { defineResource, loadResource, type ResourceFetchContext, seconds } from '../data/resource';
 import { ResourceError } from '../data/resource-error';
 
 type DocumentAccessRead = PublicApiOutputs['brains']['documents']['access']['list'];
 export type DocumentAccessPerson = DocumentAccessRead['items'][number];
-type ListedInvitation = PublicApiOutputs['brains']['invitations']['list']['items'][number];
+type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 export type PendingFileInvitation = Extract<ListedInvitation, { readonly kind: 'document' }>;
 export type ShareBrainRead = Omit<CloudBrain, 'capabilities'> & {
   readonly capabilities: BrainCapabilityList | null;
@@ -186,11 +186,15 @@ export const documentInvitations = defineResource({
   scope: 'project',
   fresh: seconds(30),
   channels: ['project-authorization'],
-  fetch: (context, documentId: string): Promise<readonly PendingFileInvitation[]> => {
+  fetch: async (context, documentId: string): Promise<readonly PendingFileInvitation[]> => {
     const brainId = currentBrainId();
-    return accountRead(context, 'brains.invitations.list', async (api, signal) => {
+    const brain = await loadResource(shareBrain, {});
+    if (brain === undefined)
+      throw new ResourceError('No Cloud brain is open', { status: null, source: 'client' });
+    return accountRead(context, 'workspaces.invitations.list', async (api, signal) => {
       const { items } = await readAllPages(
-        paginate((input) => api.brains.invitations.list(input, { signal }), {
+        paginate((input) => api.workspaces.invitations.list(input, { signal }), {
+          workspaceId: brain.workspaceId,
           brainId,
           kind: 'document' as const,
           status: 'pending' as const,

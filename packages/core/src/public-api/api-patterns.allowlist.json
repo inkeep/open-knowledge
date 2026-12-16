@@ -379,6 +379,10 @@
     "rules": ["list-has-get", "list-created-at"],
     "reason": "Its rows are the documents that carry the tag, read from the link index, not records of the list's own: each names its document by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
   },
+  "public enum[\"UnknownAcceptedInvitationForYou\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The enum under `not` excludes the known kinds of `AcceptedInvitationForYou` from its fallback branch. None of those values can appear in this branch."
+  },
   "public enum[\"UnknownCommentThreadTarget\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownCommentThreadTarget` names the kinds `CommentThreadTarget` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
@@ -386,6 +390,10 @@
   "public enum[\"UnknownFileReference\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownFileReference` names the kinds `FileReference` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownInvitationForYou\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The enum under `not` excludes the known kinds of `InvitationForYou` from its fallback branch. None of those values can appear in this branch."
   },
   "public enum[\"UnknownInvitationResend\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
@@ -755,6 +763,10 @@
     "rules": ["kind-is-discriminator"],
     "reason": "FolderSyncSnapshotRenameInput item holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncSnapshotRename`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
   },
+  "public kind[\"UnknownAcceptedInvitationForYou\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownAcceptedInvitationForYou` preserves a future invitation kind. Its discriminator accepts any string outside the known kinds."
+  },
   "public kind[\"UnknownCommentThreadTarget\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownCommentThreadTarget` is the branch the open union `CommentThreadTarget` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
@@ -762,6 +774,10 @@
   "public kind[\"UnknownFileReference\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownFileReference` is the branch the open union `FileReference` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownInvitationForYou\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownInvitationForYou` preserves a future invitation kind. Its discriminator accepts any string outside the known kinds."
   },
   "public kind[\"UnknownInvitationResend\"]": {
     "rules": ["kind-is-discriminator"],
@@ -791,9 +807,13 @@
     "rules": ["kind-is-discriminator"],
     "reason": "The invitations_resend request holds an optional `kind` workspace | document that filters which invitation is resent; it selects no shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
   },
+  "public me_invitations_get": {
+    "rules": ["get-has-list"],
+    "reason": "The get returns invitations in any state. Its pending list keeps the legacy workspaceRole and guarantees a populated document title and path."
+  },
   "public me_invitations_list": {
     "rules": ["list-has-get"],
-    "reason": "Lists your invitations as a `oneOf` of `ReceivedInvitation` and `ReceivedDocumentInvitation`, while `invitations_get` answers a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitationDetail`, which the single-get rule cannot match to any record. Listed when this rule was added."
+    "reason": "The list narrows InvitationForYou to pending invitations and keeps workspaceRole for existing clients. The get also returns ended invitations."
   },
   "public me_joinableWorkspaces_list": {
     "rules": ["list-has-get", "list-created-at"],
@@ -831,9 +851,9 @@
     "rules": ["record-has-id"],
     "reason": "Each brain selection on `InvitationBrains` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this schema was added."
   },
-  "public record[\"brainId\"][\"ReceivedInvitation\"][\"properties/brains/items\"]": {
+  "public record[\"brainId\"][\"InvitationForYouBrains\"][\"items\"]": {
     "rules": ["record-has-id"],
-    "reason": "Each brain selection on `ReceivedInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
+    "reason": "Each selection points to a brain by `brainId`. The selection has no identity of its own."
   },
   "public record[\"brainId\"][\"WorkspaceInvitationDetail\"][\"properties/brains/items\"]": {
     "rules": ["record-has-id"],
@@ -903,6 +923,10 @@
     "rules": ["shared-components"],
     "reason": "`SessionAppTrust` is published as its own component for the session list's `first_party` and `verified` values, and was so before this rule was added."
   },
+  "public union[\"AcceptedInvitationForYou\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`AcceptedInvitationForYou` keeps a disjoint branch for later kinds. `UnknownAcceptedInvitationForYou` excludes workspace and document instead of matching a single literal."
+  },
   "public union[\"CommentThreadTarget\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`CommentThreadTarget` is an open union: besides one branch per listed kind it has `UnknownCommentThreadTarget`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
@@ -910,6 +934,10 @@
   "public union[\"FileReference\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`FileReference` is an open union: besides one branch per listed kind it has `UnknownFileReference`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"InvitationForYou\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`InvitationForYou` keeps a disjoint branch for later kinds. `UnknownInvitationForYou` excludes workspace and document instead of matching a single literal."
   },
   "public union[\"InvitationResend\"]": {
     "rules": ["union-kind-discriminator"],

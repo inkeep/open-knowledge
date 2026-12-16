@@ -35,7 +35,7 @@ import { shellAccountApi, shellQueries } from './shell-data';
 function InvitationSentence({ invitation }: { readonly invitation: InvitationForYou }) {
   const inviter = invitation.invitedBy.name;
   const workspace = invitation.workspaceName;
-  return invitation.workspaceRole === 'admin' ? (
+  return invitation.role === 'admin' ? (
     <Trans>
       {renderEntityName(inviter)} invited you to the {renderEntityName(workspace)} workspace as an
       admin
