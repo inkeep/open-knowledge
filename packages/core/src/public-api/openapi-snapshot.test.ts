@@ -26,6 +26,7 @@ import {
   PUBLIC_API_SECURITY_SCHEME,
   renderOperationDescription,
 } from './define.ts';
+import { PUBLIC_API_ERROR_CODES } from './error-codes.ts';
 import { ERROR_STATUSES, isCauseCode } from './errors/causes/index.ts';
 import { fileTransferOpenApi, fileTransferTag } from './file-transfer-openapi.ts';
 import { FILE_TRANSFER_OPERATIONS as FILE_TRANSFER_ROUTES } from './file-transfer-routes.ts';
@@ -237,6 +238,68 @@ describe('public API OpenAPI snapshot', () => {
     expect(inlineSharedComponents(shared)).toEqual(document);
   });
 
+  it('gives every published component a readable name, without a hash', () => {
+    const { components } = JSON.parse(readFileSync(SNAPSHOT, 'utf8')) as {
+      components: Record<string, Record<string, unknown>>;
+    };
+    const names = Object.values(components).flatMap((kind) => Object.keys(kind));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => /_[0-9a-f]{6}$/.test(name))).toEqual([]);
+  });
+
+  it('names a shared response by its model, then its headers, then its status, then its content, whatever order operations come in', () => {
+    const refusal = (description: string) => ({
+      description,
+      content: {
+        'application/json': {
+          schema: {
+            oneOf: [
+              { $ref: '#/components/schemas/Forbidden' },
+              { $ref: '#/components/schemas/ErrorBody' },
+            ],
+          },
+        },
+      },
+    });
+    const challenged = {
+      ...refusal('Refused until the caller signs in again.'),
+      headers: { 'WWW-Authenticate': { schema: { type: 'string' } } },
+    };
+    const operation = (operationId: string, responses: Record<string, unknown>) => ({
+      get: { operationId, responses },
+    });
+    const document = {
+      paths: {
+        '/a': operation('a', { 403: refusal('Refused by the brain.'), 404: refusal('Missing.') }),
+        '/b': operation('b', { 403: refusal('Refused by the brain.'), 404: refusal('Missing.') }),
+        '/c': operation('c', { 403: refusal('Refused by the workspace.') }),
+        '/d': operation('d', { 403: refusal('Refused by the workspace.'), 401: challenged }),
+        '/e': operation('e', { 401: challenged }),
+      },
+      components: { schemas: {} },
+    };
+    const namesOf = (paths: typeof document.paths) => {
+      const shared = shareRepeatedComponents({ ...structuredClone(document), paths }) as {
+        components: { responses: Record<string, { description: string }> };
+      };
+      return Object.fromEntries(
+        Object.entries(shared.components.responses).map(([name, { description }]) => [
+          name,
+          description,
+        ]),
+      );
+    };
+    const expected = {
+      Forbidden: 'Refused by the brain.',
+      Forbidden2: 'Refused by the workspace.',
+      ForbiddenStatus404: 'Missing.',
+      ForbiddenWithWWWAuthenticate: 'Refused until the caller signs in again.',
+    };
+    expect(namesOf(structuredClone(document.paths))).toEqual(expected);
+    const { '/a': a, '/b': b, '/c': c, '/d': d, '/e': e } = structuredClone(document.paths);
+    expect(namesOf({ '/e': e, '/c': c, '/d': d, '/a': a, '/b': b })).toEqual(expected);
+  });
+
   it('checks the published errors of every served procedure, file transfer and file download', async () => {
     const answers = guardedOperationAnswers(await assemblePublicApiDocument('served'));
     expect(Object.keys(answers).toSorted()).toEqual(
@@ -263,11 +326,25 @@ describe('public API OpenAPI snapshot', () => {
         'application/json': {
           schema: {
             anyOf: [
-              { $ref: '#/components/schemas/Forbidden' },
-              { $ref: '#/components/schemas/AccountDeactivated' },
               {
                 allOf: [
-                  { $ref: '#/components/schemas/UndefinedError' },
+                  { $ref: '#/components/schemas/ErrorBody' },
+                  {
+                    properties: {
+                      code: {
+                        enum: ['FORBIDDEN', 'ACCOUNT_DEACTIVATED'],
+                        'x-enumDescriptions': {
+                          FORBIDDEN: expect.any(String),
+                          ACCOUNT_DEACTIVATED: expect.any(String),
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+              {
+                allOf: [
+                  { $ref: '#/components/schemas/ErrorBody' },
                   {
                     not: {
                       required: ['code'],
@@ -361,8 +438,9 @@ describe('public API OpenAPI snapshot', () => {
     ).toEqual([]);
   });
 
-  it('names every error component after its code and the data component it references', async () => {
+  it('names an HTTP error code’s one component after the code, and a cause’s after its code and the data component it references', async () => {
     const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const httpCodes: ReadonlySet<string> = new Set(PUBLIC_API_ERROR_CODES);
     let errorComponents = 0;
     for (const [name, schema] of Object.entries(schemas)) {
       if (!isErrorEnvelopeComponent(schema)) continue;
@@ -377,10 +455,12 @@ describe('public API OpenAPI snapshot', () => {
         .split('_')
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
         .join('');
-      const referenced = (data?.$ref === undefined ? (data?.anyOf ?? []) : [data])
-        .map(({ $ref }) => $ref?.split('/').pop())
-        .filter((component) => component !== 'RefusalProblemTypeOnly');
-      expect(name).toBe(`${base}${referenced.length === 1 ? referenced[0] : ''}`);
+      const referenced = (data?.$ref === undefined ? (data?.anyOf ?? []) : [data]).map(({ $ref }) =>
+        $ref?.split('/').pop(),
+      );
+      expect(name).toBe(
+        httpCodes.has(code.const) || referenced.length !== 1 ? base : `${base}${referenced[0]}`,
+      );
     }
     expect(errorComponents).toBeGreaterThan(0);
   });
@@ -399,11 +479,25 @@ describe('public API OpenAPI snapshot', () => {
     expect(refused).toEqual([]);
   });
 
-  it('publishes generic error data as one component when it already accepts a type-only payload', async () => {
+  it('publishes one envelope per HTTP error code, whose data is one component that every operation narrows', async () => {
     const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
-    const data = (schemas.BadRequestInvalidRequestDetails as JsonSchema).properties?.data;
-    expect(data).toMatchObject({ $ref: '#/components/schemas/InvalidRequestDetails' });
-    expect(data).not.toHaveProperty('anyOf');
+    const models = {
+      BadRequest: 'InvalidRequestDetails',
+      NotFound: 'MissingResource',
+      PreconditionFailed: 'CurrentEtag',
+      PayloadTooLarge: 'SizeLimit',
+      TooManyRequests: 'UploadRateLimited',
+      Conflict: 'ClientOutdatedRefusal',
+    };
+    for (const [envelope, model] of Object.entries(models)) {
+      const data = (schemas[envelope] as JsonSchema | undefined)?.properties?.data;
+      expect(data, envelope).toMatchObject({ $ref: `#/components/schemas/${model}` });
+      expect(data, envelope).not.toHaveProperty('anyOf');
+    }
+    expect(schemas).not.toHaveProperty('RefusalProblemTypeOnly');
+    expect((schemas.MissingResource as JsonSchema).properties?.resource).toMatchObject({
+      enum: expect.arrayContaining(['brain', 'document', 'folder', 'workspace', 'operation']),
+    });
   });
 
   it('publishes each refusal cause once, and each operation refusal as a union of causes', async () => {
@@ -1172,9 +1266,7 @@ describe('public API OpenAPI snapshot', () => {
         responses?: Record<string, { content?: Record<string, { schema?: unknown }> }>;
       };
       const schema = responses?.['409']?.content?.['application/json']?.schema;
-      return JSON.stringify(schema ?? null).includes(
-        '"#/components/schemas/ConflictClientOutdatedRefusal"',
-      )
+      return JSON.stringify(schema ?? null).includes('"#/components/schemas/Conflict"')
         ? [{ operationId, schema }]
         : [];
     });
@@ -1479,11 +1571,26 @@ describe('public API OpenAPI snapshot', () => {
         'application/json': {
           schema: {
             anyOf: [
-              { $ref: '#/components/schemas/BadRequestInvalidRequestDetails' },
+              {
+                allOf: [
+                  { $ref: '#/components/schemas/BadRequest' },
+                  {
+                    type: 'object',
+                    properties: {
+                      data: {
+                        type: 'object',
+                        properties: {
+                          issues: { $ref: '#/components/schemas/InputValidationIssueList' },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
               { $ref: '#/components/schemas/AgentHeaderInvalid' },
               {
                 allOf: [
-                  { $ref: '#/components/schemas/UndefinedError' },
+                  { $ref: '#/components/schemas/ErrorBody' },
                   {
                     not: {
                       required: ['code'],

@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import { type OpenAPIDocument, OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { assetDownloadOpenApi } from './asset-download-openapi.ts';
@@ -32,14 +31,18 @@ import {
   withholdFromReference,
   withoutDefinedFlags,
 } from './openapi-document-builders.ts';
+import { listCodesWithoutData } from './openapi-error-lists.ts';
 import { PUBLIC_API_OPERATION_EXAMPLES } from './openapi-examples.ts';
 import { GUIDES, PUBLIC_API_OVERVIEW } from './openapi-guides.ts';
+import { composeHttpKindErrors } from './openapi-http-kind-errors.ts';
 import {
   acceptUnknownKinds,
   acceptUnlistedErrors,
   acceptUnlistedProblems,
   acceptUnlistedStatuses,
   closeErrorEnvelopes,
+  composeOutputTwins,
+  literalsIn,
   openResponseObjects,
 } from './openapi-response-evolution.ts';
 import { listPublicApiProcedures } from './procedures.ts';
@@ -98,33 +101,6 @@ export function canonicalizeOperationNames<T>(value: T): T {
 }
 
 export type PublicApiDocument = OpenAPIDocument<'3.2.0'>;
-
-const DOWNLOAD_REFUSAL = 'AssetDownloadRefusal';
-
-const DOWNLOAD_REFUSAL_DESCRIPTION =
-  'Why a download was refused before it ran: an access check, or on a local server the request’s origin, host or peer.';
-
-interface DownloadOperation {
-  readonly operationId?: string;
-  readonly responses?: Record<string, { content?: Record<string, { schema?: unknown }> }>;
-}
-
-function shareDownloadRefusalSchema(
-  paths: Record<string, unknown>,
-  schemas: Record<string, unknown>,
-): void {
-  for (const item of Object.values(paths) as Record<string, DownloadOperation>[])
-    for (const { operationId, responses } of Object.values(item)) {
-      if (operationId === undefined || !isAssetDownloadOperation({ operationId })) continue;
-      const media = responses?.['403']?.content?.['application/json'];
-      if (media?.schema === undefined) continue;
-      const shared = { ...(media.schema as object), description: DOWNLOAD_REFUSAL_DESCRIPTION };
-      if (schemas[DOWNLOAD_REFUSAL] === undefined) schemas[DOWNLOAD_REFUSAL] = shared;
-      else if (!isDeepStrictEqual(schemas[DOWNLOAD_REFUSAL], shared))
-        throw new Error('Asset downloads answer 403 with different error choices');
-      media.schema = { $ref: `#/components/schemas/${DOWNLOAD_REFUSAL}` };
-    }
-}
 
 export async function buildPublicApiDocument(): Promise<PublicApiDocument> {
   return canonicalizeOperationNames(await assemblePublicApiDocument());
@@ -210,7 +186,6 @@ export async function assemblePublicApiDocument(
       .filter(({ beforeRouting }) => beforeRouting === true)
       .map((guard) => ({ ...guard, appliesTo: isAssetDownloadOperation })),
   ]);
-  shareDownloadRefusalSchema(paths, schemas);
   declareCauseRetryAfter(paths, schemas);
   errorChoicesAsAnyOf(paths);
   declareRequestIdOnInternalErrors(paths);
@@ -244,7 +219,10 @@ export async function assemblePublicApiDocument(
   acceptUnlistedStatuses(paths);
   openResponseObjects(paths, schemas);
   acceptUnknownKinds(paths, schemas);
+  composeOutputTwins(paths, schemas);
   closeErrorEnvelopes(schemas);
+  listCodesWithoutData(paths, schemas);
+  composeHttpKindErrors(paths, schemas, guardMeanings);
   withoutDefinedFlags(paths, schemas);
   return {
     ...document,
@@ -271,14 +249,10 @@ export function guardedOperationAnswers(
 ): Record<string, Record<string, string[]>> {
   const schemas = (document.components?.schemas ?? {}) as Record<
     string,
-    Readonly<Record<string, unknown>> & {
-      readonly properties?: { readonly code?: { readonly const?: unknown } };
-    }
+    Readonly<Record<string, unknown>>
   >;
   const componentOf = ({ $ref }: { readonly $ref?: unknown }) =>
     typeof $ref === 'string' ? schemas[$ref.split('/').pop() ?? ''] : undefined;
-  const codeOf = (branch: { readonly $ref?: string }) =>
-    componentOf(branch)?.properties?.code?.const;
   return Object.fromEntries(
     documentOperations(document)
       .map((operation) => [
@@ -290,9 +264,9 @@ export function guardedOperationAnswers(
               const problems = response['x-openknowledge-problem-types'];
               const listed = response.content?.['application/json']?.schema;
               const schema = listed === undefined ? undefined : (componentOf(listed) ?? listed);
-              const branches = (schema?.oneOf ?? schema?.anyOf ?? []) as { $ref?: string }[];
+              const branches = (schema?.oneOf ?? schema?.anyOf ?? []) as unknown[];
               const answers = [
-                ...branches.map(codeOf).filter((code) => typeof code === 'string'),
+                ...branches.flatMap((branch) => literalsIn(branch, 'code', schemas) ?? []),
                 ...(problems?.handler ?? []),
                 ...(problems?.guard ?? []),
               ];

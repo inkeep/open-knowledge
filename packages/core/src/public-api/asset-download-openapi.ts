@@ -19,11 +19,12 @@ import {
 } from './brain-routes.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
 import type { ErrorName } from './errors/names.ts';
-import { withErrorList } from './errors/problem-type-field.ts';
 import { BrainApiIdSchema } from './families/shared.ts';
 import type { ProblemTypeListing } from './file-transfer-openapi.ts';
 import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
+import { ERROR_BODY_REF, PROBLEM_MODEL } from './openapi-unlisted.ts';
 import { renderPermissionDescription } from './permission.ts';
+import { narrowedProblem, problemModelSchema } from './problem-model.ts';
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { operationTag } from './tools/operation-tool.ts';
 
@@ -116,22 +117,22 @@ const byteReadHeaders: OpenAPIV3_1.ParameterObject[] = [
   },
 ];
 
-const UNDEFINED_ERROR = { $ref: '#/components/schemas/UndefinedError' };
+const ERROR_BODY = { $ref: ERROR_BODY_REF };
 
 const refusedBeforeTheOperation = () =>
   ({
-    'application/json': { schema: { oneOf: [UNDEFINED_ERROR] } },
+    'application/json': { schema: { oneOf: [ERROR_BODY] } },
   }) satisfies OpenAPIV3_1.ResponseObject['content'];
 
 type DownloadResponse = OpenAPIV3_1.ResponseObject & {
   readonly 'x-openknowledge-problem-types'?: ProblemTypeListing<ErrorName>;
 };
 
-function handlerProblems(schema: string, ...handler: ErrorName[]) {
+function handlerProblems(schema: OpenAPIV3_1.SchemaObject, ...handler: ErrorName[]) {
   return {
     content: {
       ...refusedBeforeTheOperation(),
-      'application/problem+json': { schema: { $ref: `#/components/schemas/${schema}` } },
+      'application/problem+json': { schema },
     },
     'x-openknowledge-problem-types': { handler, guard: [] },
   } satisfies Partial<DownloadResponse>;
@@ -161,7 +162,7 @@ const forbiddenBeforeTheOperation = (): DownloadResponse => ({
 
 const forbiddenOrOutOfScope = (): DownloadResponse => ({
   description: `${REFUSED_FORBIDDEN} A local path outside the open folder or inside a nested brain returns \`path-escape\` as \`application/problem+json\`. ${REFUSALS_BY_HOST}`,
-  ...handlerProblems('AssetOutOfScopeProblem', 'path-escape'),
+  ...handlerProblems(ASSET_OUT_OF_SCOPE_PROBLEM, 'path-escape'),
 });
 
 const replies = (
@@ -207,7 +208,7 @@ const replies = (
   },
   400: {
     description: `For cloud downloads, \`openknowledge-asset-delivery\` accepts only \`bytes\`. Other values return \`invalid-request\`. For local downloads, an unlisted \`openknowledge-connection-type\` returns \`invalid-request\`. Earlier request checks use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    ...handlerProblems('AssetDownloadProblem', 'invalid-request'),
+    ...handlerProblems(ASSET_DOWNLOAD_PROBLEM, 'invalid-request'),
   },
   401: {
     description: `Missing or invalid credentials for a cloud download. Browser navigation redirects to sign-in instead. ${REFUSALS_BY_HOST}`,
@@ -219,17 +220,17 @@ const replies = (
     content: {
       'application/json': {
         schema: {
-          oneOf: [{ $ref: '#/components/schemas/NotFoundMissingResource' }, UNDEFINED_ERROR],
+          oneOf: [{ $ref: '#/components/schemas/NotFoundMissingResource' }, ERROR_BODY],
         },
       },
-      'application/problem+json': { schema: { $ref: '#/components/schemas/AssetNotFoundProblem' } },
+      'application/problem+json': { schema: ASSET_NOT_FOUND_PROBLEM },
     },
     'x-openknowledge-problem-types': { handler: ['asset-not-found'], guard: [] },
   },
   409: {
     description: `The cloud upload is still in progress or ended early. Check \`state\` in the \`asset-not-ready\` response. Earlier request checks use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
     headers: RETRY_AFTER_HEADERS,
-    ...handlerProblems('AssetNotReadyProblem', 'asset-not-ready'),
+    ...handlerProblems(ASSET_NOT_READY_PROBLEM, 'asset-not-ready'),
   },
   416: {
     description:
@@ -243,13 +244,13 @@ const replies = (
   },
   500: {
     description: `The local server could not read the file (\`urn:openknowledge:error:internal\`). Other failures use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    ...handlerProblems('AssetDownloadProblem', 'internal'),
+    ...handlerProblems(ASSET_DOWNLOAD_PROBLEM, 'internal'),
   },
   503: {
     description: `The cloud could not read the file (\`storage-error\`) or issue a signed link (\`api-unavailable\`). A local server shutting down returns \`concurrent-operation\`. Other failures use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
     headers: RETRY_AFTER_HEADERS,
     ...handlerProblems(
-      'AssetDownloadProblem',
+      ASSET_DOWNLOAD_PROBLEM,
       'concurrent-operation',
       'api-unavailable',
       'storage-error',
@@ -273,50 +274,48 @@ function problemStatus(status: 403 | 404 | 409) {
     .meta({ type: 'integer', description: DescribedProblemDetailsSchema.shape.status.description });
 }
 
-const AssetNotFoundProblemSchema = DescribedProblemDetailsSchema.extend({
-  type: z.literal('urn:openknowledge:error:asset-not-found').meta({
-    description: withErrorList('Error type.'),
+const ASSET_NOT_FOUND_PROBLEM = narrowedProblem(
+  DescribedProblemDetailsSchema.extend({
+    type: z.literal('urn:openknowledge:error:asset-not-found'),
+    status: problemStatus(404),
   }),
-  status: problemStatus(404),
-}).meta({
-  description: 'The file or version does not exist.',
-});
+  { description: 'The file or version does not exist.' },
+);
 
-const AssetOutOfScopeProblemSchema = DescribedProblemDetailsSchema.extend({
-  type: z.literal('urn:openknowledge:error:path-escape').meta({
-    description: withErrorList('Error type.'),
+const ASSET_OUT_OF_SCOPE_PROBLEM = narrowedProblem(
+  DescribedProblemDetailsSchema.extend({
+    type: z.literal('urn:openknowledge:error:path-escape'),
+    status: problemStatus(403),
   }),
-  status: problemStatus(403),
-}).meta({
-  description:
-    'The requested path is outside the local server’s scope, for example inside a nested brain.',
-});
+  {
+    description:
+      'The requested path is outside the local server’s scope, for example inside a nested brain.',
+  },
+);
 
-const AssetDownloadProblemSchema = DescribedProblemDetailsSchema.extend({
-  type: z
-    .enum([
+const ASSET_DOWNLOAD_PROBLEM = narrowedProblem(
+  DescribedProblemDetailsSchema.extend({
+    type: z.enum([
       'urn:openknowledge:error:invalid-request',
       'urn:openknowledge:error:storage-error',
       'urn:openknowledge:error:internal',
       'urn:openknowledge:error:concurrent-operation',
       'urn:openknowledge:error:api-unavailable',
-    ])
-    .meta({ description: withErrorList('Error type.') }),
-}).meta({
-  description: 'Download failed. Check `type` for the cause.',
-});
+    ]),
+  }),
+  { description: 'Download failed. Check `type` for the cause.' },
+);
 
-const AssetNotReadyProblemSchema = DescribedProblemDetailsSchema.extend({
-  type: z.literal('urn:openknowledge:error:asset-not-ready').meta({
-    description: withErrorList('Error type.'),
+const ASSET_NOT_READY_PROBLEM = narrowedProblem(
+  DescribedProblemDetailsSchema.extend({
+    type: z.literal('urn:openknowledge:error:asset-not-ready'),
+    status: problemStatus(409),
+    state: UploadStateSchema.extract(['uploading', 'incomplete']).meta({
+      description: '`uploading` while the upload is in progress. `incomplete` if it stopped early.',
+    }),
   }),
-  status: problemStatus(409),
-  state: UploadStateSchema.extract(['uploading', 'incomplete']).meta({
-    description: '`uploading` while the upload is in progress. `incomplete` if it stopped early.',
-  }),
-}).meta({
-  description: 'The file is unavailable because its upload has not finished.',
-});
+  { description: 'The file is unavailable because its upload has not finished.' },
+);
 
 const operationBase = {
   'x-stability-level': 'beta',
@@ -425,11 +424,6 @@ export const assetDownloadOpenApi: {
     },
   },
   components: {
-    schemas: {
-      AssetNotFoundProblem: inputSchema(AssetNotFoundProblemSchema),
-      AssetOutOfScopeProblem: inputSchema(AssetOutOfScopeProblemSchema),
-      AssetNotReadyProblem: inputSchema(AssetNotReadyProblemSchema),
-      AssetDownloadProblem: inputSchema(AssetDownloadProblemSchema),
-    },
+    schemas: { [PROBLEM_MODEL]: problemModelSchema() },
   },
 };

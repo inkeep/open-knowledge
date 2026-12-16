@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 
 const CODE_CATCH_ALL = {
   allOf: [
-    { $ref: '#/components/schemas/UndefinedError' },
+    { $ref: '#/components/schemas/ErrorBody' },
     {
       not: {
         required: ['defined', 'code'],
@@ -20,7 +20,7 @@ const CODE_CATCH_ALL = {
 
 const TYPE_CATCH_ALL = {
   allOf: [
-    { $ref: '#/components/schemas/UnlistedProblem' },
+    { $ref: '#/components/schemas/Problem' },
     { not: { required: ['type'], properties: { type: { enum: ['urn:x:too-large'] } } } },
   ],
 };
@@ -76,7 +76,7 @@ function publishedFixture(): Json {
                 },
               },
             },
-            '4XX': unlistedStatus('UndefinedError'),
+            '4XX': unlistedStatus('ErrorBody'),
             '5XX': { $ref: '#/components/responses/Unlisted' },
           },
         },
@@ -117,21 +117,21 @@ function publishedFixture(): Json {
         Brain: { type: 'object', properties: { id: ref('BrainId') } },
         BrainId: { type: 'string' },
         Account: { type: 'object', properties: { name: { type: 'string' } } },
-        UndefinedError: {
-          title: 'UndefinedError',
+        ErrorBody: {
+          title: 'ErrorBody',
           type: 'object',
           properties: { defined: { type: 'boolean' }, code: { type: 'string' } },
           required: ['defined', 'code'],
           description: 'An unlisted error.',
           additionalProperties: false,
         },
-        UnlistedProblem: { type: 'object', properties: { type: { type: 'string' } } },
+        Problem: { type: 'object', properties: { type: { type: 'string' } } },
         NotFound: { type: 'object', properties: { code: { const: 'NOT_FOUND' } } },
         Gone: { type: 'object', properties: { code: { const: 'GONE' } } },
         TooLarge: { type: 'object', properties: { type: { const: 'urn:x:too-large' } } },
         Unused: { type: 'string' },
       },
-      responses: { Unlisted: unlistedStatus('UnlistedProblem') },
+      responses: { Unlisted: unlistedStatus('Problem') },
     },
   };
 }
@@ -173,9 +173,53 @@ describe('the API reference view of a published document', () => {
       'oneOf',
     );
     expect(branches).toEqual([
-      { allOf: [ref('Brain'), { properties: { code: { enum: ['X'] } } }] },
+      { allOf: [ref('Brain'), { properties: { code: { enum: ['X'] } } }], title: 'Brain' },
       { allOf: [{ ...ref('Gone'), description: 'Not a bare ref' }, CODE_CATCH_ALL.allOf[1]] },
     ]);
+  });
+
+  test('titles each error branch that narrows a model with that model, and leaves other branches as they are', () => {
+    const published = publishedFixture();
+    const narrowed = (model: string) => ({
+      allOf: [ref(model), { properties: { code: { enum: ['CONFLICT'] } } }],
+    });
+    const meResponses = at(published, 'paths', '/v1/me', 'get', 'responses') as Json;
+    meResponses['409'] = json({
+      oneOf: [
+        narrowed('ErrorBody'),
+        { ...narrowed('NotFound'), title: 'Kept' },
+        ref('Gone'),
+        CODE_CATCH_ALL,
+      ],
+    });
+    meResponses['422'] = json({ oneOf: [narrowed('NotFound'), CODE_CATCH_ALL] });
+    const query = at(published, 'paths', '/v1/brains/{brainId}', 'query') as Json;
+    query.responses = { '200': json({ oneOf: [narrowed('Brain'), ref('Account')] }) };
+    const view = viewOf(published);
+    expect(errorSchema(view, '/v1/me', '409')).toEqual({
+      oneOf: [
+        { ...narrowed('ErrorBody'), title: 'ErrorBody' },
+        { ...narrowed('NotFound'), title: 'Kept' },
+        ref('Gone'),
+      ],
+    });
+    expect(errorSchema(view, '/v1/me', '422')).toEqual({
+      ...narrowed('NotFound'),
+      title: 'NotFound',
+    });
+    expect(
+      at(
+        view,
+        'paths',
+        '/v1/brains/{brainId}',
+        'query',
+        'responses',
+        '200',
+        'content',
+        'application/json',
+        'schema',
+      ),
+    ).toEqual({ oneOf: [narrowed('Brain'), ref('Account')] });
   });
 
   test('drops the unlisted 4XX and 5XX answers, inline or shared, and keeps a listed range', () => {
@@ -192,30 +236,22 @@ describe('the API reference view of a published document', () => {
     expect(at(view, 'components', 'responses')).toEqual({});
   });
 
-  test('publishes UnlistedError with the fields of UndefinedError, and drops UndefinedError once nothing uses it', () => {
+  test('keeps ErrorBody and Problem as the models the guide links, and adds no UnlistedError', () => {
     const view = viewOf(publishedFixture());
     const schemas = at(view, 'components', 'schemas') as Json;
-    const {
-      title: _title,
-      description: _description,
-      ...fields
-    } = at(publishedFixture(), 'components', 'schemas', 'UndefinedError') as Json;
-    expect(schemas.UnlistedError).toEqual({
-      ...fields,
-      title: 'UnlistedError',
-      description:
-        'An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema.',
+    expect(schemas.ErrorBody).toEqual({
+      ...(at(publishedFixture(), 'components', 'schemas', 'ErrorBody') as Json),
       'x-tags': ['Error models'],
     });
-    expect(schemas).not.toHaveProperty('UndefinedError');
-    expect(schemas).toHaveProperty('UnlistedProblem');
+    expect(schemas).toHaveProperty('Problem');
+    expect(schemas).not.toHaveProperty('UnlistedError');
   });
 
-  test('keeps UndefinedError while a listed answer still names it', () => {
+  test('keeps ErrorBody while a listed answer still names it', () => {
     const published = publishedFixture();
     const responses = at(published, 'paths', '/v1/me', 'get', 'responses') as Json;
-    responses['422'] = json(ref('UndefinedError'));
-    expect(at(viewOf(published), 'components', 'schemas')).toHaveProperty('UndefinedError');
+    responses['422'] = json(ref('ErrorBody'));
+    expect(at(viewOf(published), 'components', 'schemas')).toHaveProperty('ErrorBody');
   });
 
   test('groups each model by the area of the operations that ask for it or answer with it', () => {
@@ -227,7 +263,7 @@ describe('the API reference view of a published document', () => {
     expect(tagOf('BrainId')).toEqual(['Brain models']);
     expect(tagOf('Shared')).toEqual(['Brain models']);
     expect(tagOf('NotFound')).toEqual(['Error models']);
-    expect(tagOf('UnlistedProblem')).toEqual(['Error models']);
+    expect(tagOf('Problem')).toEqual(['Error models']);
     expect(tagOf('Unused')).toEqual(['Shared models']);
     expect(at(view, 'x-tagGroups')).toEqual([
       ...(at(publishedFixture(), 'x-tagGroups') as unknown[]),
@@ -251,8 +287,8 @@ describe('the API reference view of a published document', () => {
     const description = String(guide?.description);
     expect(description.startsWith('Errors guide.\n\n### Unlisted errors\n\n')).toBe(true);
     expect([...description.matchAll(/\]\((#[^)]+)\)/g)].map(([, anchor]) => anchor)).toEqual([
-      '#tag/error-models/models/UnlistedError',
-      '#tag/error-models/models/UnlistedProblem',
+      '#tag/error-models/models/ErrorBody',
+      '#tag/error-models/models/Problem',
     ]);
     expect(at(view, 'info', 'description')).toBe(`Overview.\n\n${MACHINE_DOCUMENT_NOTE}`);
   });
@@ -300,6 +336,29 @@ function withoutDescribedCatchAlls(node: unknown): unknown {
   return out;
 }
 
+function narrowedModelOf(branch: Json): string | undefined {
+  const [model] = Array.isArray(branch.allOf) ? (branch.allOf as unknown[]) : [];
+  if (typeof model !== 'object' || model === null || Object.keys(model).length !== 1)
+    return undefined;
+  const { $ref } = model as Json;
+  return typeof $ref === 'string' && $ref.startsWith('#/components/schemas/')
+    ? $ref.slice('#/components/schemas/'.length)
+    : undefined;
+}
+
+function withoutModelTitles(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutModelTitles);
+  if (typeof node !== 'object' || node === null) return node;
+  const { title, ...rest } = node as Json;
+  const out = Object.fromEntries(
+    Object.entries(rest).map(([key, value]) => [
+      key,
+      key === 'example' || key === 'examples' ? value : withoutModelTitles(value),
+    ]),
+  );
+  return title === undefined || title === narrowedModelOf(node as Json) ? out : { ...out, title };
+}
+
 function everyNode(node: unknown, visit: (node: Json) => void): void {
   if (Array.isArray(node)) for (const item of node) everyNode(item, visit);
   else if (typeof node === 'object' && node !== null) {
@@ -343,12 +402,8 @@ describe('the API reference view of the published /v1 document', () => {
       expect(at(expectedResponses, name, 'description'), name).toBe(UNLISTED_STATUS_TEXT);
       delete expectedResponses[name];
     }
-    const expectedSchemas = at(expected, 'components', 'schemas') as Json;
-    if (!Object.hasOwn(schemas, 'UndefinedError')) delete expectedSchemas.UndefinedError;
-
-    const shown = structuredClone(view);
+    const shown = withoutModelTitles(structuredClone(view)) as Json;
     const shownSchemas = at(shown, 'components', 'schemas') as Record<string, Json>;
-    delete shownSchemas.UnlistedError;
     for (const schema of Object.values(shownSchemas)) delete schema['x-tags'];
     const modelGroup = (shown['x-tagGroups'] as { tags: string[] }[]).pop();
     shown.tags = (shown.tags as Json[]).filter(
@@ -368,19 +423,52 @@ describe('the API reference view of the published /v1 document', () => {
     expect(shown).toEqual(expected);
   });
 
-  test('drops UndefinedError only when nothing in the view names it', () => {
-    let named = false;
-    everyNode(view, (node) => {
-      if (node.$ref === '#/components/schemas/UndefinedError') named = true;
-    });
-    expect(Object.hasOwn(schemas, 'UndefinedError')).toBe(named);
-    expect(schemas.UnlistedError?.title).toBe('UnlistedError');
+  test('keeps ErrorBody and Problem and adds no UnlistedError', () => {
+    expect(schemas).toHaveProperty('ErrorBody');
+    expect(schemas).toHaveProperty('Problem');
+    expect(schemas).not.toHaveProperty('UnlistedError');
+  });
+
+  test('names each error branch that narrows a model after that model, in shared responses too', () => {
+    const untitled: string[] = [];
+    let titled = 0;
+    let titledInShared = 0;
+    const sharedPrefix = '#/components/responses/';
+    for (const item of Object.values(view.paths as Record<string, Json>))
+      for (const operation of Object.values(item)) {
+        const responses = (operation as Json).responses;
+        if (typeof responses !== 'object' || responses === null) continue;
+        for (const [status, written] of Object.entries(responses as Json)) {
+          if (!/^[45]/.test(status)) continue;
+          const ref = (written as Json).$ref;
+          const shared = typeof ref === 'string' && ref.startsWith(sharedPrefix);
+          const response = shared
+            ? (at(view, 'components', 'responses', ref.slice(sharedPrefix.length)) as Json)
+            : (written as Json);
+          everyNode(at(response, 'content'), (node) => {
+            for (const keyword of ['oneOf', 'anyOf'])
+              for (const branch of Array.isArray(node[keyword]) ? (node[keyword] as Json[]) : []) {
+                const model = narrowedModelOf(branch);
+                if (model === undefined) continue;
+                if (branch.title !== model) {
+                  untitled.push(`${String((operation as Json).operationId)} ${status} ${model}`);
+                  continue;
+                }
+                titled += 1;
+                if (shared) titledInShared += 1;
+              }
+          });
+        }
+      }
+    expect(titled).toBeGreaterThan(0);
+    expect(titledInShared).toBeGreaterThan(0);
+    expect(untitled).toEqual([]);
   });
 
   test('links the errors guide to the unlisted models, under the tag that shows each one', () => {
     const guide = (view.tags as Json[]).find(({ name }) => name === 'Errors and limits');
     const links = [...String(guide?.description).matchAll(/\(#tag\/([a-z-]+)\/models\/(\w+)\)/g)];
-    expect(links.map(([, , model]) => model)).toEqual(['UnlistedError', 'UnlistedProblem']);
+    expect(links.map(([, , model]) => model)).toEqual(['ErrorBody', 'Problem']);
     for (const [, slug, model = ''] of links)
       expect(String(schemas[model]?.['x-tags']).toLowerCase().replaceAll(' ', '-'), model).toBe(
         slug,
@@ -392,7 +480,7 @@ describe('the API reference view of the published /v1 document', () => {
     expect(group?.name).toBe('Models');
     for (const [model, schema] of Object.entries(schemas))
       expect(group?.tags, model).toContain((schema['x-tags'] as string[])[0]);
-    expect(schemas.UnlistedError?.['x-tags']).toEqual(['Error models']);
-    expect(schemas.UnlistedProblem?.['x-tags']).toEqual(['Error models']);
+    expect(schemas.ErrorBody?.['x-tags']).toEqual(['Error models']);
+    expect(schemas.Problem?.['x-tags']).toEqual(['Error models']);
   });
 });

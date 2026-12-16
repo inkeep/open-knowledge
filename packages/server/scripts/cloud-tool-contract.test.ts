@@ -3344,6 +3344,37 @@ describe('an output union marked open', () => {
     expect(publicApiBreaks(base, head)).toEqual([]);
   });
 
+  test('compares fields added to every branch of a closed union through allOf as the union whose branches carry them', () => {
+    const warnings = { type: 'array', items: { type: 'string' } };
+    const closed = (branches: object[]) => ({
+      oneOf: branches,
+      'x-openknowledge-closed-union': true,
+    });
+    const base = scopedResponse(
+      closed([variant('a', { warnings }), variant('b', { warnings })]),
+      {},
+    );
+    const composed = (branches: object[]) =>
+      apiEdited((document) => {
+        document.components.schemas.Result = closed(branches);
+        document.components.schemas.WithWarnings = {
+          type: 'object',
+          properties: { warnings },
+          description: 'The warnings a reply can carry.',
+        };
+        document.paths['/v1/workspaces'].get.responses['200'].content['application/json'].schema = {
+          allOf: [
+            { $ref: '#/components/schemas/Result' },
+            { $ref: '#/components/schemas/WithWarnings' },
+          ],
+        };
+      });
+    expect(publicApiBreaks(base, composed([variant('a'), variant('b')]))).toEqual([]);
+    expect(publicApiBreaks(base, composed([variant('a')]))).toContainEqual(
+      expect.stringMatching(/GET .*"b".*removed/),
+    );
+  });
+
   test('accepts dropping a required list already enforced by the referenced reply', () => {
     const required = ['subject'];
     const target = { type: 'object', properties: { subject }, required };

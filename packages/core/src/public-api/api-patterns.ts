@@ -22,7 +22,7 @@ import {
   SORT_BY,
   SORT_ORDERS,
   SORT_PARAMETERS,
-  SORT_REFUSAL_COMPONENTS,
+  SORT_REFUSAL_CODES,
   SortByFieldsSchema,
 } from './list-sort.ts';
 import { PERMISSIONS_HEADING } from './permission.ts';
@@ -279,6 +279,7 @@ const HEADER_NAME_EXCEPTIONS: ReadonlySet<string> = new Set([
 const VENDOR_EXTENSION = /^x-openknowledge(?:-[a-z0-9]+)*$/;
 const OUTSIDE_TOOL_EXTENSIONS: ReadonlySet<string> = new Set([
   'x-displayName',
+  'x-enumDescriptions',
   'x-extensible-enum',
   'x-stability-level',
   'x-sunset',
@@ -684,19 +685,27 @@ function hasTotalCountContract(context: OperationContext): boolean {
   return declared === 'neither' && context.countExceptions.has(context.location);
 }
 
-function reachableComponents(node: unknown, schemas: Schemas, seen: Set<string>): Set<string> {
-  if (Array.isArray(node)) {
-    for (const entry of node) reachableComponents(entry, schemas, seen);
-    return seen;
-  }
-  if (!isSchema(node)) return seen;
-  const name = componentName(node);
-  if (name !== undefined && !seen.has(name)) {
-    seen.add(name);
-    reachableComponents(schemas[name], schemas, seen);
-  }
-  for (const value of Object.values(node)) reachableComponents(value, schemas, seen);
-  return seen;
+function listedCodes(node: unknown, schemas: Schemas, seen: Set<string>): Set<string> {
+  const codes = new Set<string>();
+  const visit = (entry: unknown) => {
+    if (Array.isArray(entry)) {
+      for (const item of entry) visit(item);
+      return;
+    }
+    if (!isSchema(entry)) return;
+    const name = componentName(entry);
+    if (name !== undefined && !seen.has(name)) {
+      seen.add(name);
+      visit(schemas[name]);
+    }
+    const code = isSchema(entry.properties) ? entry.properties.code : undefined;
+    if (isSchema(code))
+      for (const value of [code.const, ...(Array.isArray(code.enum) ? code.enum : [])])
+        if (typeof value === 'string') codes.add(value);
+    for (const [key, value] of Object.entries(entry)) if (key !== 'not') visit(value);
+  };
+  visit(node);
+  return codes;
 }
 
 function enumValues(schema: Schema): readonly string[] | undefined {
@@ -747,7 +756,7 @@ function sortsAsDeclared(context: OperationContext): boolean {
   const order = DefaultOrderSchema.safeParse(extension.defaultOrder);
   if (directions === undefined || !order.success || order.data.kind !== 'fields') return false;
   const [first] = order.data.keys;
-  const refusals = reachableComponents(responsesOf(operation)['400'], schemas, new Set());
+  const refusals = listedCodes(responsesOf(operation)['400'], schemas, new Set());
   return (
     hasExactly(typesOf(direction), 'string') &&
     hasExactly(new Set(directions), ...SORT_ORDERS) &&
@@ -756,7 +765,7 @@ function sortsAsDeclared(context: OperationContext): boolean {
     (sortBy === undefined
       ? extension.sortBy === undefined
       : sortByHolds(context, sortBy, first.field, extension.sortBy)) &&
-    SORT_REFUSAL_COMPONENTS.every((component) => refusals.has(component))
+    SORT_REFUSAL_CODES.every((code) => refusals.has(code))
   );
 }
 
@@ -1265,7 +1274,7 @@ const RULES = [
     name: 'list-sort',
     subject: 'orderedCollection',
     expects:
-      'that takes sorting takes the optional string enum query `sortOrder`, exactly `asc` and `desc`, and may add the optional string enum query `sortBy`, both from `list-sort.ts`, the shared definition. Their standard `default`s name the direction and field of the first key of its `defaultOrder` declaration, whose keys all run in that one direction, and the `sortBy` default is one of its values. Each `sortBy` value is declared in `x-openknowledge.sortBy` with the fields of the records it lists that back it, which must be present under `items` or another array of its reply, such as `usage.documentStorage.used`. It declares the `UnsupportedSort` and `CursorMismatch` refusals in its `400` reply. No list takes a query parameter spelled `sort`, `order` or `direction` instead; `brains_files_list`, which also takes `group` and `nameOrder` and orders by a natural file-name default, is the named exception the allowlist records',
+      'that takes sorting takes the optional string enum query `sortOrder`, exactly `asc` and `desc`, and may add the optional string enum query `sortBy`, both from `list-sort.ts`, the shared definition. Their standard `default`s name the direction and field of the first key of its `defaultOrder` declaration, whose keys all run in that one direction, and the `sortBy` default is one of its values. Each `sortBy` value is declared in `x-openknowledge.sortBy` with the fields of the records it lists that back it, which must be present under `items` or another array of its reply, such as `usage.documentStorage.used`. It lists the `UNSUPPORTED_SORT` and `CURSOR_MISMATCH` codes in its `400` reply. No list takes a query parameter spelled `sort`, `order` or `direction` instead; `brains_files_list`, which also takes `group` and `nameOrder` and orders by a natural file-name default, is the named exception the allowlist records',
     holds: sortsAsDeclared,
   },
   {

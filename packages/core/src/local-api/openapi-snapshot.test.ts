@@ -17,6 +17,7 @@ import {
   refusalCausesDeclaredTwice,
   shareRepeatedComponents,
 } from '../public-api/openapi-document-builders.ts';
+import { literalsIn } from '../public-api/openapi-response-evolution.ts';
 import { listPublicApiProcedures } from '../public-api/procedures.ts';
 import { KNOWN_REFUSAL_REASONS } from '../public-api/refusal-reasons.ts';
 import { LOCAL_BRAIN_API_PERMISSION } from './admission.ts';
@@ -71,6 +72,15 @@ describe('local API OpenAPI snapshot', () => {
       expect.arrayContaining(['parameters', 'responses']),
     );
     expect(inlineSharedComponents(shared)).toEqual(document);
+  });
+
+  it('gives every published component a readable name, without a hash', () => {
+    const { components } = JSON.parse(readFileSync(SNAPSHOT, 'utf8')) as {
+      components: Record<string, Record<string, unknown>>;
+    };
+    const names = Object.values(components).flatMap((kind) => Object.keys(kind));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => /_[0-9a-f]{6}$/.test(name))).toEqual([]);
   });
 
   it('publishes each refusal cause once, and each operation refusal as a union of causes', async () => {
@@ -186,8 +196,8 @@ describe('local API OpenAPI snapshot', () => {
         const schema =
           operation.responses[String(ERROR_STATUSES[refusal.code])]?.content?.['application/json']
             ?.schema;
-        const listed = (schema?.oneOf ?? schema?.anyOf ?? []).map(
-          ({ $ref }) => schemas[$ref?.split('/').pop() ?? '']?.properties?.code?.const,
+        const listed = (schema?.oneOf ?? schema?.anyOf ?? []).flatMap(
+          (branch) => literalsIn(branch, 'code', schemas) ?? [],
         );
         expect(listed, `${operation.operationId} ${refusal.code}`).toContain(refusal.code);
       }
@@ -195,25 +205,25 @@ describe('local API OpenAPI snapshot', () => {
   });
 
   it('lists the 500 error for each brain operation and the empty shutdown response', async () => {
-    const operations = documentOperations(await buildLocalApiDocument());
+    const document = await buildLocalApiDocument();
+    const schemas = document.components?.schemas ?? {};
+    const operations = documentOperations(document);
     for (const [id, failure] of [
-      ['local_brains_list', 'InternalServerError'],
-      ['local_brains_get', 'InternalServerError'],
-      ['local_brains_delete', 'BrainNotDeleted'],
+      ['local_brains_list', 'INTERNAL_SERVER_ERROR'],
+      ['local_brains_get', 'INTERNAL_SERVER_ERROR'],
+      ['local_brains_delete', 'BRAIN_NOT_DELETED'],
     ] as const) {
       const operation = operations.find(({ operationId }) => operationId === id);
       const unavailable = operation?.responses?.['503'];
       expect(unavailable, id).toHaveProperty('description');
       expect(unavailable, id).not.toHaveProperty('content');
-      expect(operation?.responses?.['500'], id).toMatchObject({
-        content: {
-          'application/json': {
-            schema: {
-              anyOf: expect.arrayContaining([{ $ref: `#/components/schemas/${failure}` }]),
-            },
-          },
-        },
-      });
+      const failed = operation?.responses?.['500'];
+      const schema = failed?.content?.['application/json']?.schema;
+      const branches = schema !== undefined && Array.isArray(schema.anyOf) ? schema.anyOf : [];
+      expect(
+        branches.flatMap((branch) => literalsIn(branch, 'code', schemas) ?? []),
+        id,
+      ).toContain(failure);
     }
   });
 

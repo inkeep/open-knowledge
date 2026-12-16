@@ -175,10 +175,6 @@
     "rules": ["reply-field-required"],
     "reason": "The local document's `FolderSyncDetailedBatch` is the public document's, from the same Folder sync contract, and publishes `summaryDigest` at `properties/summaryDigest` as optional with no `include…` parameter or `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`."
   },
-  "local field[\"summaryDigest\"][\"FolderSyncDetailedBatchOutput\"][\"properties/summaryDigest\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The local document's `FolderSyncDetailedBatchOutput` is the public document's, from the same Folder sync contract, and publishes `summaryDigest` at `properties/summaryDigest` as optional with no `include…` parameter or `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`."
-  },
   "local field[\"terminal.windowsShell\"][\"LocalDeviceSettings\"][\"properties/settings/properties/terminal.windowsShell\"]": {
     "rules": ["reply-field-required"],
     "reason": "The local document's `LocalDeviceSettings` publishes `terminal.windowsShell` at `properties/settings/properties/terminal.windowsShell` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
@@ -443,10 +439,6 @@
     "rules": ["reply-field-required"],
     "reason": "`Document.capabilities` is what the caller can do with the document. Cloud sends it on every document read reply. Upload replies that nest a `Document` (an upload `result` of kind `document` and a create answer of kind `existing_document`) leave it out because they do not resolve capabilities, and a local server has no roles or sharing, so it leaves it out."
   },
-  "public field[\"capabilities\"][\"DocumentOutput\"][\"properties/capabilities\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "`DocumentOutput` is `Document` as `brains_documents_duplicate` answers it, with its optional `warnings`. Cloud sends `capabilities` on that reply; a local server has no roles or sharing, so it leaves it out, as on `Document`."
-  },
   "public field[\"capabilities\"][\"ImportedDocument\"][\"properties/capabilities\"]": {
     "rules": ["reply-field-required"],
     "reason": "ImportedDocument extends Document with import warnings. As on Document, Cloud sends the caller's capabilities and local servers omit them because they have no roles or sharing."
@@ -458,10 +450,6 @@
   "public field[\"content.attachmentFolderPath\"][\"BrainSettings\"][\"properties/settings/properties/content.attachmentFolderPath\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `BrainSettings` publishes `content.attachmentFolderPath` at `properties/settings/properties/content.attachmentFolderPath` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
-  "public field[\"content.attachmentFolderPath\"][\"BrainSettingsOutput\"][\"properties/settings/properties/content.attachmentFolderPath\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `BrainSettingsOutput` publishes `content.attachmentFolderPath` at `properties/settings/properties/content.attachmentFolderPath` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
   "public field[\"contextWindow\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/contextWindow\"]": {
     "rules": ["reply-field-required"],
@@ -511,6 +499,10 @@
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
   "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
@@ -522,10 +514,6 @@
   "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_folders_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
-  },
-  "public field[\"expiresAt\"][\"AssetOutput\"][\"properties/expiresAt\"][\"brains_assets_duplicate\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
   "public field[\"fallbackTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
     "rules": ["reply-field-required"],
@@ -571,6 +559,10 @@
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
   "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
@@ -582,10 +574,6 @@
   "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_folders_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
-  },
-  "public field[\"link\"][\"AssetOutput\"][\"properties/link\"][\"brains_assets_duplicate\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
   "public field[\"localTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
     "rules": ["reply-field-required"],
@@ -679,10 +667,6 @@
     "rules": ["reply-field-required"],
     "reason": "The public document's `FolderSyncDetailedBatch` publishes `summaryDigest` at `properties/summaryDigest` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
-  "public field[\"summaryDigest\"][\"FolderSyncDetailedBatchOutput\"][\"properties/summaryDigest\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `FolderSyncDetailedBatchOutput` publishes `summaryDigest` at `properties/summaryDigest` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
   "public field[\"unreadable\"][\"AccountSettings\"][\"properties/unreadable\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `AccountSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
@@ -690,10 +674,6 @@
   "public field[\"unreadable\"][\"BrainSettings\"][\"properties/unreadable\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `BrainSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
-  "public field[\"unreadable\"][\"BrainSettingsOutput\"][\"properties/unreadable\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `BrainSettingsOutput` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
   "public field[\"usage\"][\"CloudBrain\"][\"properties/usage\"][\"brains_create\"]": {
     "rules": ["reply-field-required"],
@@ -726,10 +706,6 @@
   "public field[\"validation.links\"][\"BrainSettings\"][\"properties/settings/properties/validation.links\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `BrainSettings` publishes `validation.links` at `properties/settings/properties/validation.links` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
-  "public field[\"validation.links\"][\"BrainSettingsOutput\"][\"properties/settings/properties/validation.links\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `BrainSettingsOutput` publishes `validation.links` at `properties/settings/properties/validation.links` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
   "public invitations_get": {
     "rules": ["get-has-list"],
@@ -886,10 +862,6 @@
   "public repeated[\"schema\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties\"]": {
     "rules": ["shared-components"],
     "reason": "`AccountSettings` repeats its new-chat setting value schema elsewhere in the public document. The `/v1/me/settings` snapshot test validates this new-chat setting schema on its own, without the document's components, so a `$ref` here would not resolve there."
-  },
-  "public repeated[\"schema\"][\"BrainSettings\"][\"properties/settings\"]": {
-    "rules": ["shared-components"],
-    "reason": "`BrainSettings` repeats its `properties/settings` schema elsewhere in the public document. Registering it would move a location another rule's backlog lists by place."
   },
   "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
     "rules": ["shared-components"],

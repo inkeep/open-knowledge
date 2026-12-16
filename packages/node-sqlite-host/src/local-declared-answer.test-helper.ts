@@ -4,10 +4,7 @@ import {
 } from '@inkeep/openknowledge-core/local-api-openapi';
 import type { GuardRefusal } from '@inkeep/openknowledge-core/public-api/guard-refusals';
 import { z } from 'zod';
-
-interface PublishedBranch {
-  readonly $ref?: string;
-}
+import { literalsIn } from '../../core/src/public-api/openapi-response-evolution.ts';
 
 interface PublishedResponse {
   readonly headers?: Readonly<Record<string, unknown>>;
@@ -16,8 +13,8 @@ interface PublishedResponse {
       string,
       | {
           readonly schema?: {
-            readonly oneOf?: readonly PublishedBranch[];
-            readonly anyOf?: readonly PublishedBranch[];
+            readonly oneOf?: readonly unknown[];
+            readonly anyOf?: readonly unknown[];
           };
         }
       | undefined
@@ -49,8 +46,6 @@ const document = inlineSharedComponents(localApiOpenApiDocument) as PublishedDoc
 
 const COMPONENT_REF = '#/components/schemas/';
 
-const UNDEFINED_ERROR = 'UndefinedError';
-
 const definitions: Record<string, z.core.JSONSchema.JSONSchema> = JSON.parse(
   JSON.stringify(document.components.schemas).replaceAll(`"${COMPONENT_REF}`, '"#/$defs/'),
 );
@@ -71,12 +66,12 @@ export async function servedAnswerOf(response: Response): Promise<ServedAnswer> 
   };
 }
 
-function componentName({ $ref }: PublishedBranch): string {
-  return $ref?.startsWith(COMPONENT_REF) ? $ref.slice(COMPONENT_REF.length) : '';
-}
-
-function admits(name: string, body: unknown): boolean {
-  return z.fromJSONSchema({ $ref: `#/$defs/${name}`, $defs: definitions }).safeParse(body).success;
+function admits(branch: unknown, body: unknown): boolean {
+  const schema: z.core.JSONSchema.JSONSchema = JSON.parse(
+    JSON.stringify(branch).replaceAll(`"${COMPONENT_REF}`, '"#/$defs/'),
+  );
+  if (typeof schema !== 'object') throw new Error('A listed error branch is not a schema object');
+  return z.fromJSONSchema({ ...schema, $defs: definitions }).safeParse(body).success;
 }
 
 function header(answer: ServedAnswer, name: string): string | undefined {
@@ -104,15 +99,13 @@ export function undeclaredParts(
     readonly code?: unknown;
   };
   const schema = listed.content?.['application/json']?.schema;
-  const branches = (schema?.oneOf ?? schema?.anyOf ?? [])
-    .map(componentName)
-    .filter(
-      (name) =>
-        name !== UNDEFINED_ERROR &&
-        document.components.schemas[name]?.properties?.code?.const === code,
-    );
+  const branches = (schema?.oneOf ?? schema?.anyOf ?? []).filter(
+    (branch) =>
+      typeof code === 'string' &&
+      (literalsIn(branch, 'code', document.components.schemas) ?? []).includes(code),
+  );
   if (branches.length === 0) problems.push(`${where} does not list ${String(code)}`);
-  if (branches.length > 0 && !branches.some((name) => admits(name, body)))
+  if (branches.length > 0 && !branches.some((branch) => admits(branch, body)))
     problems.push(`${where} lists ${String(code)}, but no branch admits ${answer.body}`);
   if (refusal?.retryAfterSeconds !== undefined) {
     if (header(answer, 'retry-after') !== String(refusal.retryAfterSeconds))

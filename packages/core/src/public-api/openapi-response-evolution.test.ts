@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
@@ -42,8 +43,6 @@ const LATER_CAUSE = {
   data: { addedByALaterRelease: 'value' },
 };
 
-const CATCH_ALLS = ['UndefinedError', 'UnlistedError', 'UnlistedProblem', 'Unknown'];
-
 const UNLISTED_ERROR = { code: 'AN_UNLISTED_ERROR', message: 'Refused' };
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -85,13 +84,24 @@ function errorMedia(document: Document, type: string): [string, unknown][] {
 function listedBranches(schema: unknown, schemas: Record<string, unknown>): unknown[] {
   const union = resolved(schema, schemas);
   const branches = isRecord(union) ? (union.oneOf ?? union.anyOf) : undefined;
-  return (Array.isArray(branches) ? branches : []).filter(
-    (branch) => !CATCH_ALLS.some((name) => JSON.stringify(branch).includes(`/${name}`)),
-  );
+  return (Array.isArray(branches) ? branches : []).filter((branch) => !isCatchAll(branch));
 }
 
-function literalsOf(branch: unknown, property: string, schemas: Record<string, unknown>) {
+function isCatchAll(branch: unknown): boolean {
+  if (catchAllsIn(branch)[0] === branch) return true;
+  const name =
+    isRecord(branch) && typeof branch.$ref === 'string' ? (branch.$ref.split('/').pop() ?? '') : '';
+  return name === 'ErrorBody' || name.startsWith('Unknown');
+}
+
+function literalsOf(branch: unknown, property: string, schemas: Record<string, unknown>): string[] {
   const node = resolved(branch, schemas);
+  if (isRecord(node) && Array.isArray(node.allOf)) {
+    const [first = [], ...rest] = node.allOf
+      .map((member) => literalsOf(member, property, schemas))
+      .filter((literals) => literals.length > 0);
+    return first.filter((literal) => rest.every((literals) => literals.includes(literal)));
+  }
   const value = isRecord(node) && isRecord(node.properties) ? node.properties[property] : undefined;
   if (isRecord(value) && typeof value.const === 'string') return [value.const];
   return isRecord(value) && Array.isArray(value.enum) ? value.enum.map(String) : [];
@@ -213,6 +223,23 @@ describe.each(DOCUMENTS)(
       expect(differing).toEqual([]);
     });
 
+    it('leaves every error branch that narrows a shared model untitled', async () => {
+      const document = await build();
+      const schemas = document.components?.schemas ?? {};
+      let narrowing = 0;
+      const titled: string[] = [];
+      for (const type of ['application/json', 'application/problem+json'])
+        for (const [where, schema] of errorMedia(document, type))
+          for (const branch of listedBranches(schema, schemas)) {
+            const [model] = isRecord(branch) && Array.isArray(branch.allOf) ? branch.allOf : [];
+            if (!isRecord(model) || typeof model.$ref !== 'string') continue;
+            narrowing += 1;
+            if (isRecord(branch) && 'title' in branch) titled.push(where);
+          }
+      expect(narrowing).toBeGreaterThan(0);
+      expect(titled).toEqual([]);
+    });
+
     it('writes each unlisted catch-all into the union it extends, untitled, instead of publishing it as a model', async () => {
       const document = await build();
       const schemas = document.components?.schemas ?? {};
@@ -238,6 +265,89 @@ describe.each(DOCUMENTS)(
           return wraps ? [name] : [];
         }),
       ).toEqual([]);
+    });
+
+    it('publishes no model twice under a request or reply name, and composes a reply’s `warnings` with WithWarnings', async () => {
+      const document = await build();
+      const schemas = document.components?.schemas ?? {};
+      const twins = Object.keys(schemas).flatMap((name) => {
+        const base = name.replace(/(Input|Output)$/, '');
+        return base !== name && Object.hasOwn(schemas, base) ? [[name, base] as const] : [];
+      });
+      expect(
+        twins.filter(([name, base]) => isDeepStrictEqual(schemas[name], schemas[base])),
+      ).toEqual([]);
+      expect(twins.filter(([name]) => name.endsWith('Output'))).toEqual([]);
+      const composed = operationsOf(document).flatMap(({ operationId, responses }) =>
+        Object.entries(responses ?? {}).flatMap(([status, response]) => {
+          const schema = response.content?.['application/json']?.schema;
+          return JSON.stringify(schema ?? {}).includes('WithWarnings')
+            ? [[`${operationId} ${status}`, schema] as const]
+            : [];
+        }),
+      );
+      expect(composed.length).toBeGreaterThan(0);
+      for (const [where, schema] of composed)
+        expect(schema, where).toEqual({
+          allOf: [
+            { $ref: expect.stringMatching(/^#\/components\/schemas\/\w+$/) },
+            { $ref: '#/components/schemas/WithWarnings' },
+          ],
+        });
+    });
+
+    it('lists the codes an error reply carries without fields in `data` on one untitled ErrorBody branch, each with its description', async () => {
+      const document = await build();
+      const schemas = document.components?.schemas ?? {};
+      const withoutData = (schema: unknown) => {
+        const properties = isRecord(schema) && isRecord(schema.properties) ? schema.properties : {};
+        const { code, data } = properties;
+        return (
+          isRecord(code) &&
+          typeof code.const === 'string' &&
+          (data === undefined ||
+            (isRecord(data) && Object.keys(data).every((key) => key === 'description')))
+        );
+      };
+      expect(Object.keys(schemas).filter((name) => withoutData(schemas[name]))).toEqual([]);
+      expect(schemas.ErrorBody).toMatchObject({ properties: { code: { type: 'string' } } });
+      expect(schemas).not.toHaveProperty('UndefinedError');
+      let listedCodes = 0;
+      for (const [where, schema] of errorMedia(document, 'application/json')) {
+        const union = resolved(schema, schemas);
+        const branches = isRecord(union) ? (union.oneOf ?? union.anyOf) : undefined;
+        const listed = (Array.isArray(branches) ? branches : []).filter((branch) => {
+          const [model, narrowing] =
+            isRecord(branch) && Array.isArray(branch.allOf) ? branch.allOf : [];
+          return (
+            isRecord(model) &&
+            model.$ref === '#/components/schemas/ErrorBody' &&
+            isRecord(narrowing) &&
+            isRecord(narrowing.properties) &&
+            isRecord(narrowing.properties.code) &&
+            Array.isArray(narrowing.properties.code.enum)
+          );
+        });
+        expect(listed.length, where).toBeLessThanOrEqual(1);
+        for (const branch of listed) {
+          expect(branch, where).not.toHaveProperty('title');
+          const codes = literalsOf(branch, 'code', schemas);
+          const narrowing = isRecord(branch) && Array.isArray(branch.allOf) ? branch.allOf[1] : {};
+          const code =
+            isRecord(narrowing) && isRecord(narrowing.properties) ? narrowing.properties.code : {};
+          const descriptions = isRecord(code) ? code['x-enumDescriptions'] : undefined;
+          expect(codes.length, where).toBeGreaterThan(0);
+          expect(Object.keys(isRecord(descriptions) ? descriptions : {}), where).toEqual(codes);
+          expect(
+            Object.values(isRecord(descriptions) ? descriptions : {}).every(
+              (text) => typeof text === 'string' && text.length > 0,
+            ),
+            where,
+          ).toBe(true);
+          listedCodes += codes.length;
+        }
+      }
+      expect(listedCodes).toBeGreaterThan(50);
     });
 
     it('keeps the error envelope to the three fields clients read', async () => {
@@ -277,6 +387,116 @@ describe.each(DOCUMENTS)(
   },
 );
 
+describe('the public OpenAPI document’s problem details', () => {
+  it('describes every problem body with Problem, or with UploadProblem or ImportProblem composed on it', async () => {
+    const document = await buildPublicApiDocument();
+    const schemas = document.components?.schemas ?? {};
+    const referenced = new Set(
+      errorMedia(document, 'application/problem+json').flatMap(([, schema]) =>
+        [...JSON.stringify(schema).matchAll(/"#\/components\/schemas\/(\w+)"/g)].map(
+          ([, name]) => name,
+        ),
+      ),
+    );
+    expect([...referenced].toSorted()).toEqual(['ImportProblem', 'Problem', 'UploadProblem']);
+    for (const family of ['ImportProblem', 'UploadProblem'])
+      expect(schemas[family], family).toMatchObject({
+        allOf: [{ $ref: '#/components/schemas/Problem' }, { type: 'object' }],
+      });
+    expect(
+      Object.keys(schemas).filter(
+        (name) =>
+          /Problem/.test(name) && !['ImportProblem', 'Problem', 'UploadProblem'].includes(name),
+      ),
+    ).toEqual(['SettingsFileProblem']);
+  });
+
+  it('holds a type the handler lists to its family’s fields, and a type only a guard lists to Problem’s', async () => {
+    const document = await buildPublicApiDocument();
+    const compile = compiler(document);
+    const part = operationsOf(document).find(
+      ({ operationId }) => operationId === 'brains_uploads_parts_update',
+    );
+    const problemAt = (status: string) => {
+      const schema = part?.responses?.[status]?.content?.['application/problem+json']?.schema;
+      if (schema === undefined)
+        throw new Error(`brains_uploads_parts_update has no ${status} problem`);
+      return compile(schema);
+    };
+    const mismatch = {
+      type: 'urn:openknowledge:error:content-mismatch',
+      title: 'Content mismatch',
+      status: 400,
+    };
+    const tooLarge = {
+      type: 'urn:openknowledge:error:payload-too-large',
+      title: 'Too large',
+      status: 413,
+    };
+    expect(problemAt('400')({ ...mismatch, capScope: 'brain' })).toBe(true);
+    expect(problemAt('400')({ ...mismatch, capScope: 5 })).toBe(false);
+    expect(problemAt('413')({ ...tooLarge, capScope: 5 })).toBe(true);
+  });
+});
+
+describe('the public OpenAPI document’s HTTP error codes', () => {
+  it('narrow NOT_FOUND per operation to the resources it can miss, keep `data` required where it was and accept details that carry only the type', async () => {
+    const document = await buildPublicApiDocument();
+    const compile = compiler(document);
+    const notFound = (operationId: string) => {
+      const operation = operationsOf(document).find((each) => each.operationId === operationId);
+      const schema = operation?.responses?.['404']?.content?.['application/json']?.schema;
+      if (schema === undefined) throw new Error(`${operationId} has no 404 JSON reply`);
+      return compile(schema);
+    };
+    const refusal = (data?: unknown) => ({
+      code: 'NOT_FOUND',
+      message: 'Not found',
+      ...(data === undefined ? {} : { data }),
+    });
+    const type = 'urn:openknowledge:error:folder-not-found';
+    const folder = notFound('brains_folders_get');
+    expect(folder(refusal({ resource: 'folder', type }))).toBe(true);
+    expect(folder(refusal({ type }))).toBe(true);
+    expect(folder(refusal({ resource: 'workspace' }))).toBe(false);
+    expect(folder(refusal())).toBe(false);
+    const workspace = notFound('workspaces_get');
+    expect(workspace(refusal({ resource: 'workspace' }))).toBe(true);
+    expect(workspace(refusal({ resource: 'folder' }))).toBe(false);
+    expect(workspace(refusal())).toBe(true);
+  });
+});
+
+describe('the public OpenAPI document’s replies that carry warnings', () => {
+  it('holds `warnings` to its model only on a reply that carries them, not where the same record is read', async () => {
+    const document = await buildPublicApiDocument();
+    const compile = compiler(document);
+    const operations = new Map(
+      operationsOf(document).map((operation) => [operation.operationId, operation]),
+    );
+    const media = (operationId: string, status: string) => {
+      const found = operations.get(operationId)?.responses?.[status]?.content?.['application/json'];
+      if (found === undefined) throw new Error(`No ${operationId} ${status} JSON reply`);
+      return found;
+    };
+    const created = media('brains_comments_create', '201');
+    const thread = created.examples?.default?.value;
+    if (!isRecord(thread)) throw new Error('brains_comments_create has no example thread');
+    const writeReply = compile(created.schema);
+    const readReply = compile(media('brains_comments_get', '200').schema);
+    const warned = {
+      ...thread,
+      warnings: [{ code: 'capacity_near_full', detail: 'Nearly full.' }],
+    };
+    const malformed = { ...thread, warnings: 'nearly full' };
+    expect(writeReply(thread)).toBe(true);
+    expect(writeReply(warned)).toBe(true);
+    expect(writeReply(malformed)).toBe(false);
+    expect(readReply(thread)).toBe(true);
+    expect(readReply(malformed)).toBe(true);
+  });
+});
+
 describe('the public OpenAPI document after a later release', () => {
   it('accepts a field a later release adds to every published example reply and its error data', async () => {
     const document = await buildPublicApiDocument();
@@ -305,6 +525,7 @@ describe('the public OpenAPI document after a later release', () => {
     const checked = errorMedia(document, 'application/problem+json');
     const refused: string[] = [];
     const differing: string[] = [];
+    let comparedTypes = 0;
     for (const [where, schema] of checked) {
       const status = Number(where.split(' ').pop());
       const union = compile(schema);
@@ -314,6 +535,7 @@ describe('the public OpenAPI document after a later release', () => {
       const own = compile({ anyOf: listed });
       for (const type of listed.flatMap((branch) => literalsOf(branch, 'type', schemas))) {
         const answer = { type, title: 'Refused', status };
+        comparedTypes += 1;
         if (union(answer) !== own(answer)) differing.push(`${where} ${type}`);
       }
     }
@@ -330,6 +552,7 @@ describe('the public OpenAPI document after a later release', () => {
         refused.push(`${operationId} ${status}`);
     }
     expect(checked.length).toBeGreaterThan(50);
+    expect(comparedTypes).toBeGreaterThan(checked.length);
     expect(refused).toEqual([]);
     expect(differing).toEqual([]);
   });

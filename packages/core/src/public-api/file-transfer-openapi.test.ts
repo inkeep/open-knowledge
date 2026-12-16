@@ -189,6 +189,19 @@ describe('the import refusals', () => {
     }
   });
 
+  test('the register and batch requests refer to the published manifest and batch models, which stay closed like the requests', () => {
+    const { schemas } = publishedJson.components;
+    expect(schemas.FileTransferImportRegister.properties.manifest).toEqual({
+      $ref: '#/components/schemas/FileTransferImportManifest',
+      description: expect.any(String),
+    });
+    expect(schemas.FileTransferImportBatchRequest.properties.batch).toEqual({
+      $ref: '#/components/schemas/FileTransferImportBatch',
+      description: expect.any(String),
+    });
+    expect(schemas.FileTransferImportManifest.additionalProperties).toBe(false);
+  });
+
   test('the batch number is a path segment numbered from 1 and never a body field', () => {
     const batch = fileTransferOpenApi.components.schemas.FileTransferImportBatch;
     expect(Object.keys(batch?.properties ?? {})).not.toContain('seq');

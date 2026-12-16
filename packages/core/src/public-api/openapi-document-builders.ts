@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { getOpenAPIMeta, type OpenAPIGeneratorGenerateOptions } from '@orpc/openapi';
 import type { ZodToJsonSchemaConverter } from '@orpc/zod';
@@ -26,6 +25,7 @@ import {
   RETRY_AFTER_HEADERS,
 } from './guard-refusals.ts';
 import type { PublicApiOperationExample } from './openapi-examples.ts';
+import { ERROR_BODY_MODEL, ERROR_BODY_REF } from './openapi-unlisted.ts';
 import type { PublicApiProcedure } from './procedures.ts';
 import { REFERENCE_WITHHELD } from './reference-withheld.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
@@ -37,7 +37,7 @@ type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
 type ComponentName = NonNullable<OpenAPIGeneratorGenerateOptions<'3.1.1'>['componentName']>;
 
-const PROBLEM_TYPE_ONLY = 'RefusalProblemTypeOnly';
+export const PROBLEM_TYPE_ONLY = 'RefusalProblemTypeOnly';
 
 interface ErrorData {
   readonly $ref?: unknown;
@@ -68,6 +68,7 @@ export function errorComponentNames(listedCauses: ReadonlySet<string>): Componen
   return (defName, schema) => {
     if (typeof schema === 'boolean') return defName;
     const { defined, code, reason } = schema.properties ?? {};
+    if (typeof defined === 'object' && defined.const === false) return ERROR_BODY_MODEL;
     if (defined === undefined || code === undefined)
       return reason === undefined ? defName : refusalModelName(defName);
     const data = dataComponentName(schema.properties?.data as ErrorData | undefined);
@@ -147,7 +148,7 @@ const RETRY_MEANINGS: ReadonlyMap<Retryability, string> = new Map<Retryability, 
   ],
 ]);
 
-function errorMeaning(code: string): string | undefined {
+export function errorMeaning(code: string): string | undefined {
   const cause = causeOf(code);
   if (cause !== undefined) return `${cause.summary} ${RETRY_MEANINGS.get(cause.retryable)}`;
   return Object.hasOwn(ERROR_CODE_MEANINGS, code)
@@ -169,7 +170,7 @@ export function describeErrorComponents(
     if (properties.message !== undefined)
       properties.message.description = ERROR_MESSAGE_DESCRIPTION;
     if (properties.defined.const === false) {
-      schema.description = `An unlisted error, such as a code a later release added. Handle it by its HTTP status, \`code\` and \`data\`, and retry only after \`Retry-After\`. See ${errorsSection}.`;
+      schema.description = `An error in the JSON format most \`/v1\` errors use. Handle a code you do not recognize by its HTTP status, and retry only after \`Retry-After\`. See ${errorsSection}.`;
       properties.code.description = `Error code. See ${errorsSection}.`;
       if (properties.data !== undefined) properties.data.description = UNSHAPED_DATA_DESCRIPTION;
       continue;
@@ -207,8 +208,6 @@ export function describeErrorComponents(
 
 const COMPONENT_REF = '#/components/schemas/';
 
-const UNDEFINED_ERROR_REF = `${COMPONENT_REF}UndefinedError`;
-
 const GUARD_REFUSAL_MEANING = 'The server rejected the request before making any changes.';
 
 interface ErrorBranch {
@@ -231,7 +230,7 @@ interface GuardableOperation {
   responses?: Record<string, GuardableResponse>;
 }
 
-function errorCodeComponentName(code: string): string {
+export function errorCodeComponentName(code: string): string {
   return code
     .split('_')
     .map((part) => `${part.charAt(0)}${part.slice(1).toLowerCase()}`)
@@ -357,7 +356,7 @@ function listGuardRefusal(
   const responses = operation.responses ?? {};
   const response: GuardableResponse = responses[status] ?? {
     description: status,
-    content: { 'application/json': { schema: { oneOf: [{ $ref: UNDEFINED_ERROR_REF }] } } },
+    content: { 'application/json': { schema: { oneOf: [{ $ref: ERROR_BODY_REF }] } } },
   };
   const media = response.content?.['application/json'];
   const { oneOf, anyOf, ...rest } = media?.schema ?? {};
@@ -367,9 +366,9 @@ function listGuardRefusal(
     branches === undefined ||
     (oneOf !== undefined && anyOf !== undefined) ||
     Object.keys(rest).length > 0 ||
-    branches.at(-1)?.$ref !== UNDEFINED_ERROR_REF
+    branches.at(-1)?.$ref !== ERROR_BODY_REF
   )
-    throw new Error(`${where} is not a JSON choice of errors that ends in UndefinedError`);
+    throw new Error(`${where} is not a JSON choice of errors that ends in ${ERROR_BODY_MODEL}`);
   const listed = branches.slice(0, -1);
   const listsCode = listed.some(
     (branch) => componentOf(schemas, branch)?.properties?.code?.const === listing.code,
@@ -382,7 +381,7 @@ function listGuardRefusal(
       listed.some(admitsOverlappingDataOf(schemas, listing.code, listing.problem)) ||
       (listsCode && listing.component?.dataOptional === true)
         ? 'anyOf'
-        : 'oneOf']: [...listed, { $ref: ref }, { $ref: UNDEFINED_ERROR_REF }],
+        : 'oneOf']: [...listed, { $ref: ref }, { $ref: ERROR_BODY_REF }],
     };
   for (const [name, header] of Object.entries(listing.headers))
     if (
@@ -421,7 +420,7 @@ export function errorChoicesAsAnyOf(paths: Record<string, Json>): void {
       for (const response of Object.values((value as GuardableOperation).responses ?? {})) {
         const schema = response.content?.['application/json']?.schema;
         const branches = schema?.oneOf;
-        if (schema === undefined || branches?.at(-1)?.$ref !== UNDEFINED_ERROR_REF) continue;
+        if (schema === undefined || branches?.at(-1)?.$ref !== ERROR_BODY_REF) continue;
         delete schema.oneOf;
         schema.anyOf = branches;
       }
@@ -508,8 +507,8 @@ export function publishGuardRefusals(
   schemas: Record<string, Json>,
   guards: readonly GuardRefusal[],
 ): ReadonlyMap<string, string> {
-  if (!Object.hasOwn(schemas, 'UndefinedError'))
-    throw new Error('No UndefinedError component to list guard refusals beside');
+  if (!Object.hasOwn(schemas, ERROR_BODY_MODEL))
+    throw new Error(`No ${ERROR_BODY_MODEL} component to list guard refusals beside`);
   const meanings = new Map<string, string>();
   for (const guard of guards) {
     const component = guardComponent(schemas, guard, meanings);
@@ -796,17 +795,37 @@ function pascalName(name: string): string {
     .join('');
 }
 
+interface NamedBranch extends ErrorBranch {
+  readonly allOf?: readonly (ErrorBranch & {
+    readonly not?: unknown;
+    readonly properties?: { readonly code?: { readonly enum?: readonly string[] } };
+  })[];
+}
+
+function branchModelNames(branch: NamedBranch): string[] {
+  const [model, narrowing] = branch.allOf ?? [];
+  if (branch.allOf?.some((member) => member.not !== undefined)) return [];
+  if (model?.$ref === ERROR_BODY_REF)
+    return (narrowing?.properties?.code?.enum ?? []).map(errorCodeComponentName);
+  const ref = branch.$ref ?? model?.$ref;
+  return ref?.startsWith(COMPONENT_REF) && ref !== ERROR_BODY_REF
+    ? [ref.slice(COMPONENT_REF.length)]
+    : [];
+}
+
 function responseBaseName(status: string, response: Record<string, unknown>): string {
   const content = (response.content ?? {}) as Record<string, { schema?: Record<string, unknown> }>;
   const names = new Set<string>();
   for (const media of Object.values(content)) {
     const schema = media.schema ?? {};
-    const branches = (schema.oneOf ?? schema.anyOf ?? [schema]) as readonly ErrorBranch[];
-    for (const branch of branches)
-      if (branch.$ref?.startsWith(COMPONENT_REF) && branch.$ref !== UNDEFINED_ERROR_REF)
-        names.add(branch.$ref.slice(COMPONENT_REF.length));
+    const branches = (schema.oneOf ?? schema.anyOf ?? [schema]) as readonly NamedBranch[];
+    for (const name of branches.flatMap(branchModelNames)) names.add(name);
   }
   return names.size === 0 ? `Status${status}` : [...names].join('Or');
+}
+
+function statusQualifier(base: string, status: string): string {
+  return base === `Status${status}` ? '' : `Status${status}`;
 }
 
 function responseHeaderNames(response: Record<string, unknown>): string {
@@ -818,8 +837,47 @@ interface SharedSite {
   readonly container: Record<string, unknown> | unknown[];
   readonly key: string | number;
   readonly value: Record<string, unknown>;
-  readonly baseName: string;
-  readonly qualifiedName?: string;
+  readonly names: readonly [string, ...string[]];
+  readonly numbered?: string;
+}
+
+function countOf(names: readonly string[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+}
+
+function readableComponentNames(
+  candidates: readonly (Pick<SharedSite, 'names' | 'numbered'> | undefined)[],
+): string[] {
+  const chosen = new Map<number, string>();
+  let pending = candidates.flatMap((site, index) => (site === undefined ? [] : [index]));
+  const depth = Math.max(0, ...candidates.map((site) => site?.names.length ?? 0));
+  for (let level = 0; level < depth && pending.length > 0; level += 1) {
+    const at = (index: number) => {
+      const names = candidates[index]?.names ?? [''];
+      return names[Math.min(level, names.length - 1)] ?? '';
+    };
+    const counts = countOf(pending.map(at));
+    const taken = new Set(chosen.values());
+    pending = pending.filter((index) => {
+      const name = at(index);
+      if (counts.get(name) !== 1 || taken.has(name)) return true;
+      chosen.set(index, name);
+      return false;
+    });
+  }
+  const taken = new Set(chosen.values());
+  for (const index of pending) {
+    const site = candidates[index];
+    const name = site?.numbered ?? site?.names.at(-1) ?? '';
+    const stem = /\d$/.test(name) ? `${name}Variant` : name;
+    let numbered = name;
+    for (let ordinal = 2; taken.has(numbered); ordinal += 1) numbered = `${stem}${ordinal}`;
+    taken.add(numbered);
+    chosen.set(index, numbered);
+  }
+  return candidates.map((_, index) => chosen.get(index) ?? '');
 }
 
 function shareSites(
@@ -832,26 +890,15 @@ function shareSites(
     const key = canonicalJson(site.value);
     groups.set(key, [...(groups.get(key) ?? []), site]);
   }
-  const repeated = [...groups.entries()].filter(
-    ([key, group]) => group.length > 1 && isWorthSharing(key),
-  );
-  const count = (names: readonly string[]) => {
-    const counts = new Map<string, number>();
-    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-    return counts;
-  };
-  const bases = count(repeated.map(([, group]) => group[0]?.baseName ?? ''));
-  const qualified = (site: SharedSite) =>
-    bases.get(site.baseName) === 1 ? site.baseName : (site.qualifiedName ?? site.baseName);
-  const qualifiedCounts = count(repeated.map(([, group]) => (group[0] ? qualified(group[0]) : '')));
-  for (const [key, group] of repeated) {
+  const repeated = [...groups.entries()]
+    .filter(([key, group]) => group.length > 1 && isWorthSharing(key))
+    .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([, group]) => group);
+  const names = readableComponentNames(repeated.map((group) => group[0]));
+  for (const [index, group] of repeated.entries()) {
     const first = group[0];
-    if (first === undefined) continue;
-    const readable = qualified(first);
-    const name =
-      qualifiedCounts.get(readable) === 1
-        ? readable
-        : `${readable}_${createHash('sha256').update(key).digest('hex').slice(0, 6)}`;
+    const name = names[index];
+    if (first === undefined || name === undefined) continue;
     if (Object.hasOwn(shared, name)) throw new Error(`Two ${kind} components are named ${name}`);
     shared[name] = first.value;
     for (const site of group)
@@ -896,7 +943,7 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
           container: value.headers as Record<string, unknown>,
           key: name,
           value: header,
-          baseName: pascalName(name),
+          names: [pascalName(name)] as const,
         }),
       ),
     ),
@@ -906,13 +953,17 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
   const shared: Partial<Record<SharedComponentKind, Record<string, Json>>> = { headers };
   shared.responses = {};
   shareSites(
-    responses.map(({ container, status, value }) => ({
-      container,
-      key: status,
-      value,
-      baseName: responseBaseName(status, value),
-      qualifiedName: `${responseBaseName(status, value)}${responseHeaderNames(value)}`,
-    })),
+    responses.map(({ container, status, value }) => {
+      const base = responseBaseName(status, value);
+      const withHeaders = `${base}${responseHeaderNames(value)}`;
+      return {
+        container,
+        key: status,
+        value,
+        names: [base, withHeaders, `${withHeaders}${statusQualifier(base, status)}`] as const,
+        numbered: withHeaders,
+      };
+    }),
     'responses',
     shared.responses,
   );
@@ -921,12 +972,13 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
     parameterLists.flatMap((list) =>
       list.map((value, index) => {
         const parameter = value as Record<string, unknown>;
+        const base = pascalName(String(parameter.name ?? 'Parameter'));
+        const model = (parameter.schema as ErrorBranch | undefined)?.$ref?.split('/').pop();
         return {
           container: list,
           key: index,
           value: parameter,
-          baseName: pascalName(String(parameter.name ?? 'Parameter')),
-          qualifiedName: (parameter.schema as ErrorBranch | undefined)?.$ref?.split('/').pop(),
+          names: model === undefined ? ([base] as const) : ([base, model] as const),
         };
       }),
     ),

@@ -1,3 +1,5 @@
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import publishedLocalJson from '../../openapi/local-api.v1.json' with { type: 'json' };
 import publishedJson from '../../openapi/public-api.v1.json' with { type: 'json' };
@@ -14,6 +16,7 @@ import {
 import { documentOperations } from './openapi-document-builders.ts';
 import { type PublicApiPermission, requirementForInput } from './permission.ts';
 import { listPublicApiProcedures } from './procedures.ts';
+import { NotFoundResourceSchema, SCOPE_NOT_FOUND_RESOURCES } from './schemas.ts';
 
 const publishedDocument = inlineSharedComponents(publishedJson);
 const publishedLocalDocument = inlineSharedComponents(publishedLocalJson);
@@ -108,6 +111,19 @@ function publishedErrorComponents(operationId: string, status: string): string[]
 }
 
 const components: Record<string, unknown> = publishedDocument.components.schemas;
+
+const DOCUMENT_ID = 'https://openknowledge.invalid/public-api.v1.json';
+
+function publishedBodyCheck(schema: unknown): (body: unknown) => boolean {
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  addFormats.default(ajv);
+  ajv.addFormat('starts_with', /^urn:openknowledge:error:/);
+  ajv.addSchema({ $id: DOCUMENT_ID, components: publishedDocument.components });
+  const validate = ajv.compile(
+    JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', `"${DOCUMENT_ID}#/components/`)),
+  );
+  return (body) => validate(body) === true;
+}
 
 function component(ref: string): unknown {
   const seen = new Set<string>();
@@ -378,15 +394,26 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
     expect(bare).toEqual([]);
   });
 
-  it('publishes 404 with ScopeResource data on every scoped operation', () => {
+  it('publishes 404 with the scope not-found data on every scoped operation', () => {
+    const notFound = (resource: string) => ({
+      code: 'NOT_FOUND',
+      message: 'Not found',
+      data: { resource },
+    });
     const missing = scoped
       .map(({ route }) => route.operationId)
-      .filter(
-        (operationId) =>
-          !publishedErrorComponents(operationId, '404').some((ref) =>
-            JSON.stringify(component(ref)).includes('"#/components/schemas/ScopeResource"'),
-          ),
-      );
+      .filter((operationId) => {
+        const schema =
+          published.get(operationId)?.responses?.['404']?.content?.['application/json']?.schema;
+        if (schema === undefined) return true;
+        const admits = publishedBodyCheck(schema);
+        return (
+          !SCOPE_NOT_FOUND_RESOURCES.every((resource) => admits(notFound(resource))) ||
+          NotFoundResourceSchema.shape.resource.options.some((resource) =>
+            admits(notFound(resource)),
+          )
+        );
+      });
     expect(missing).toEqual([]);
   });
 
