@@ -201,7 +201,6 @@ patchedDependencies:
   pdfjs-dist@6.2.108: dddd36346ef1a550f425f370705b493e2ba196388f28ac9ac0af4ea26704449c
   prosemirror-tables@1.8.5: b822c1e1d67f1e63fb45b1c0fbefdf40bdd330819479ea402a8a9904311066a7
   prosemirror-view@1.44.1: 33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1
-  react-medium-image-zoom@5.4.3: d59ed459a6ae570e843d0829f844dde24c0697b883351b198034f47606766517
   react-resizable-panels@4.12.1: bd17d922d19720e50c1805aeb59f56599bf2b15eefbb6e93fc84f7a548793f77
   signal-exit@3.0.7: 40543eecdb89f7b4311661b1031cf07c79f1fbf3e82ab326bb3f0be186859ab2
   signal-exit@4.1.0: 008b3d7f57bb3e7b14a2d4023d1057bd3c3a2a3915cd212d6e768ea9bb60e8f2
@@ -15346,8 +15345,8 @@ packages:
       '@types/react': '>=18'
       react: 19.2.5
 
-  react-medium-image-zoom@5.4.3:
-    resolution: {integrity: sha512-cDIwdn35fRUPsGnnj/cG6Pacll+z+Mfv6EWU2wDO5ngbZjg5uLRb2ZhEnh92ufbXCJDFvXHekb8G3+oKqUcv5g==}
+  react-medium-image-zoom@5.4.9:
+    resolution: {integrity: sha512-czBdTbJI6JEbqeRIT5M8D3j7TrffBfo00U0P0lzzd19usj8PiR1yPH7PK/vQlwBE/Sv9YFdJGN6XauJPi4jRyg==}
     peerDependencies:
       react: 19.2.5
       react-dom: 19.2.5
@@ -28290,7 +28289,7 @@ snapshots:
       postcss-selector-parser: 7.1.8
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
-      react-medium-image-zoom: 5.4.3(patch_hash=d59ed459a6ae570e843d0829f844dde24c0697b883351b198034f47606766517)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      react-medium-image-zoom: 5.4.9(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       scroll-into-view-if-needed: 3.1.0
       tailwind-merge: 3.6.0
     optionalDependencies:
@@ -31835,7 +31834,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  react-medium-image-zoom@5.4.3(patch_hash=d59ed459a6ae570e843d0829f844dde24c0697b883351b198034f47606766517)(react-dom@19.2.5(react@19.2.5))(react@19.2.5):
+  react-medium-image-zoom@5.4.9(react-dom@19.2.5(react@19.2.5))(react@19.2.5):
     dependencies:
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
