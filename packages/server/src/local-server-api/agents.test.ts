@@ -492,9 +492,11 @@ describe('local_agents_applyIntegrations', () => {
     });
 
     expect(res.status).toBe(200);
-    expect(AgentIntegrationsApplySuccessSchema.parse(res.body).actions).toEqual([
-      expect.objectContaining({ satisfierId: CLAUDE_BRAIN_MCP, action: 'written' }),
+    const { actions } = AgentIntegrationsApplySuccessSchema.parse(res.body);
+    expect(actions).toMatchObject([
+      { satisfierId: CLAUDE_BRAIN_MCP, method: 'config-entry', action: 'written' },
     ]);
+    expect(actions[0]).not.toHaveProperty('kind');
     expect(executorCalls).toHaveLength(1);
     const step = executorCalls[0]?.[0];
     expect(step).not.toHaveProperty('actor');

@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { PLAN_CONFLICT_KINDS } from '../../agent-registry/intents.ts';
 import { ENV_TIERS } from '../../agent-registry/snapshot.ts';
 import {
   APPLY_ACTIONS,
   INTENT_DESIRES,
   PROBE_STRICTNESS_KEYS,
+  SATISFIER_KINDS,
 } from '../../agent-registry/vocabulary.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
 
@@ -21,7 +23,9 @@ export const AgentIntegrationsAppliedStepSchema = z
     agentId: z.string(),
     piece: z.string(),
     scope: z.string(),
-    kind: z.string(),
+    method: z.string().meta({
+      description: `How the agent connects. Current methods include ${SATISFIER_KINDS.join(', ')}.`,
+    }),
     pathId: z.string().optional(),
     desired: responseEnum(INTENT_DESIRES),
     action: responseEnum(APPLY_ACTIONS),
@@ -31,7 +35,9 @@ export const AgentIntegrationsAppliedStepSchema = z
 
 export const AgentIntegrationsPlanConflictSchema = z
   .object({
-    kind: z.string(),
+    code: z.string().meta({
+      description: `Why the plan conflicts. Current codes include ${PLAN_CONFLICT_KINDS.join(', ')}.`,
+    }),
     satisfiers: z.array(z.object({ satisfierId: z.string() })),
     agents: z.array(z.object({ agentId: z.string() })),
     pathId: z.string().optional(),

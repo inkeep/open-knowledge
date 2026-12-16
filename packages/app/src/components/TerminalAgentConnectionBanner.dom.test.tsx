@@ -69,6 +69,9 @@ const claudeMcpInstall: ApplyReport['actions'][number] = {
   action: 'written',
 };
 
+const { kind: method, ...installStep } = claudeMcpInstall;
+const wireMcpInstall = { ...installStep, method };
+
 function renderBanner(
   props: Omit<Parameters<typeof TerminalAgentConnectionBanner>[0], 'onRestart'>,
 ) {
@@ -187,7 +190,7 @@ describe('TerminalAgentConnectionBanner', () => {
         const applying = intents.length > 0;
         if (applying) installed = true;
         return Response.json({
-          actions: applying ? [claudeMcpInstall] : [],
+          actions: applying ? [wireMcpInstall] : [],
           conflicts: [],
           withheld: [],
           snapshot: wireSnapshot(terminalAgentSnapshot(installed ? ['claude', 'copilot'] : [])),
@@ -228,7 +231,7 @@ describe('TerminalAgentConnectionBanner', () => {
           return promise;
         }
         return Response.json({
-          actions: [claudeMcpInstall],
+          actions: [wireMcpInstall],
           conflicts: [],
           withheld: [],
           snapshot: wireSnapshot(terminalAgentSnapshot(['claude'])),
@@ -355,11 +358,11 @@ describe('TerminalAgentConnectionBanner', () => {
               ? []
               : [
                   {
-                    ...claudeMcpInstall,
+                    ...wireMcpInstall,
                     agentId: 'future-agent',
                     satisfierId: 'future-agent/mcp/project/config-entry',
                   },
-                  claudeMcpInstall,
+                  wireMcpInstall,
                 ],
           conflicts: [],
           withheld: [],

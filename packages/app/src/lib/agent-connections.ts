@@ -89,9 +89,10 @@ async function requestAgentConnectionIntents(
   }
 
   const report = {
-    actions: applied.actions,
-    conflicts: applied.conflicts.map(({ satisfiers, agents, ...conflict }) => ({
+    actions: applied.actions.map(({ method, ...step }) => ({ ...step, kind: method })),
+    conflicts: applied.conflicts.map(({ code, satisfiers, agents, ...conflict }) => ({
       ...conflict,
+      kind: code,
       satisfierIds: satisfiers.map(({ satisfierId }) => satisfierId),
       agentIds: agents.map(({ agentId }) => agentId),
     })),

@@ -231,14 +231,6 @@
     "rules": ["kind-is-discriminator"],
     "reason": "LocalFolderSyncPause holds `kind` lock_unreadable | mismatch | detached | ref_missing | repository_changed | git_removed | busy | unreadable | submodule, published open, in one schema; callers read it as a category with one shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
   },
-  "local kind[\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/actions/items\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "A local_agents_applyIntegrations action is free text named `kind`, not a discriminator; the field is renamed. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/conflicts/items\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "A local_agents_applyIntegrations conflict is free text named `kind`, not a discriminator; the field is renamed. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "local local_comments_mentionCandidates_list": {
     "rules": ["list-items", "list-paginated", "list-limit", "list-has-get", "list-created-at"],
     "reason": "Answers the people a comment can mention on a local brain in one reply, with no cursor or limit, computed on each read, under `candidates` and `people` rather than `items`; Cloud answers this with the brain members list. Its rows refer to people by `userId`, and no single get answers one row. Its rows, keyed by `userId`, have no `createdAt`, being computed on each read. Listed under its other rules when they were added, under `list-created-at` when it was, and under `list-items` when it was."
