@@ -56,6 +56,7 @@ export interface SealFixtureOptions {
   readonly writeAudit?: WriteAudit;
   readonly file?: string;
   readonly brainId?: string;
+  readonly recordsAssetVersions?: true;
 }
 
 export async function openSealFixture(options: SealFixtureOptions = {}): Promise<SealFixture> {
@@ -72,6 +73,7 @@ export async function openSealFixture(options: SealFixtureOptions = {}): Promise
     observer: linkCatalogObserver(() => db.now()),
     ...(options.deletedDocCleanup === undefined ? {} : { deletedDocCleanup: true }),
     ...(options.trashLifetimeMs === undefined ? {} : { trashLifetimeMs: options.trashLifetimeMs }),
+    ...(options.recordsAssetVersions === undefined ? {} : { recordsAssetVersions: true }),
   });
   const appender = new UpdateAppender({ db, fence: { assertFenceTokenSync: () => undefined } });
   const events: Record<string, unknown>[] = [];

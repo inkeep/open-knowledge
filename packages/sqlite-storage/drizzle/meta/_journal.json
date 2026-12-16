@@ -36,6 +36,13 @@
       "when": 1797404929028,
       "tag": "0004_drop_brain_asset_custody_copies",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797412131111,
+      "tag": "0005_stored_key_indexes",
+      "breakpoints": true
     }
   ]
 }

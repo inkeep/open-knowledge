@@ -4,6 +4,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "*.ts"],
+  "include": ["src", "*.ts", "scripts/measure-stored-key-lookup.ts"],
   "exclude": ["node_modules", "dist"]
 }

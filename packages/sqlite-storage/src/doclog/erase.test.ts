@@ -13,7 +13,11 @@ import {
 } from '../archive/archive.ts';
 import { docObjectPrefix } from '../archive/object-codec.ts';
 import { wipeBrainImport } from '../brain-import/apply.ts';
+import type { BrainTransaction } from '../db/contract.ts';
+import { type AssetRecordRef, assetEtagOf } from '../registry/asset-records.ts';
 import { RELEASED_STORED_OBJECT_GRACE_MS } from '../registry/registry.ts';
+import type { UploadReserveTarget } from '../registry/uploads/upload-records.ts';
+import { sqlStoredKeyReferenced } from '../registry/uploads/upload-statements.ts';
 import {
   OBJECT_DELETE_COUNTS_SQL,
   type ObjectDeleteCountsField,
@@ -26,15 +30,17 @@ import {
   runCleanupPass,
   type StoredFileDelete,
 } from './cleanup-pass.ts';
-import { STORED_KEYS_PER_PASS } from './erase-assets.ts';
+import { releaseUnusedFile, STORED_KEYS_PER_PASS } from './erase-assets.ts';
 import { writeReplayedKeyframe } from './keyframes.ts';
 import { blockLog } from './log-state.ts';
+import { storedKeyClaim } from './object-deletes.ts';
 import {
   appendEdit,
   createSealDoc,
   openSealFixture,
   type SealDoc,
   type SealFixture,
+  type SealFixtureOptions,
   sealCommitted,
 } from './seal.test-helper.ts';
 
@@ -56,7 +62,7 @@ let fileDelete:
   | 'throws';
 let fileDeleteCalls: string[];
 
-async function open(): Promise<void> {
+async function open(options: Pick<SealFixtureOptions, 'recordsAssetVersions'> = {}): Promise<void> {
   now = T0;
   puts = [];
   deleteAnswer = () => undefined;
@@ -67,6 +73,7 @@ async function open(): Promise<void> {
     now: () => now,
     deletedDocCleanup: true,
     trashLifetimeMs: CLOUD_TRASH_LIFETIME_MS,
+    ...options,
   });
   archive = {
     state: 'on',
@@ -605,9 +612,19 @@ describe('erasing attachments', () => {
   }
 
   const leafOf = (sha256: string) => `assets/sha256-${sha256}.png`;
+  const UPLOADED_KEY = 'assets/upload-shared.png';
+  const CLOUD_VERSIONS = { recordsAssetVersions: true } as const;
 
   async function storedObject(storedKey: string): Promise<number> {
     return count('SELECT COUNT(*) AS n FROM stored_objects WHERE stored_key = $1', [storedKey]);
+  }
+
+  async function eraseOneAttachment(): Promise<void> {
+    expect((await pass()).run).toMatchObject({ outcome: 'entries', assets: 1 });
+  }
+
+  function assetsHolding(storedKey: string): Promise<number> {
+    return count('SELECT COUNT(*) AS n FROM assets WHERE stored_key = $1', [storedKey]);
   }
 
   async function objectDeletes() {
@@ -689,16 +706,22 @@ describe('erasing attachments', () => {
     expect(deletedFiles).toEqual([leafOf(SHA_A)]);
   });
 
-  test('keeps a file another attachment still uses', async () => {
+  test('keeps a file another attachment still uses, which the release check still counts', async () => {
     await open();
     await attach('pics', 'map.png', SHA_A);
     await attach('pics', 'copy.png', SHA_A);
+    const before = await committedBytes();
     await deleteAttachment('pics/map.png', true);
 
+    await eraseOneAttachment();
+    expect(await objectDeletes()).toEqual([]);
     await passUntilIdle();
 
     expect(await storedObject(leafOf(SHA_A))).toBe(1);
+    expect(await committedBytes()).toBe(before);
     expect(deletedFiles).toEqual([]);
+    expect(await assetsHolding('')).toBe(1);
+    expect(await fixture.registry.storedKeyReferenced(leafOf(SHA_A))).toBe(true);
   });
 
   test('keeps a file an earlier version of a live attachment still uses', async () => {
@@ -712,11 +735,15 @@ describe('erasing attachments', () => {
          'upload', 'erase', $4)`,
       [kept.assetId, SHA_A, leafOf(SHA_A), now],
     );
+    const before = await committedBytes();
     await deleteAttachment('pics/gone.png', true);
 
+    await eraseOneAttachment();
+    expect(await objectDeletes()).toEqual([]);
     await passUntilIdle();
 
     expect(await storedObject(leafOf(SHA_A))).toBe(1);
+    expect(await committedBytes()).toBe(before);
     expect(deletedFiles).toEqual([]);
   });
 
@@ -725,12 +752,84 @@ describe('erasing attachments', () => {
     await attach('pics', 'map.png', SHA_A);
     await attach('pics', 'copy.png', SHA_A);
     await deleteAttachment('pics/copy.png');
+    const before = await committedBytes();
     await deleteAttachment('pics/map.png', true);
 
+    await eraseOneAttachment();
+    expect(await objectDeletes()).toEqual([]);
     await passUntilIdle();
 
     expect(await storedObject(leafOf(SHA_A))).toBe(1);
+    expect(await committedBytes()).toBe(before);
     expect(deletedFiles).toEqual([]);
+  });
+
+  test.for([
+    { versions: 'no versions kept', options: {} },
+    { versions: 'versions kept', options: CLOUD_VERSIONS },
+  ])(
+    'keeps an uploaded file a trashed attachment still uses, with its charge, with $versions',
+    async ({ options }) => {
+      await open(options);
+      await upload('pics', 'map.png', SHA_A, UPLOADED_KEY);
+      await upload('pics', 'copy.png', SHA_A, UPLOADED_KEY);
+      await deleteAttachment('pics/copy.png');
+      const before = await committedBytes();
+      await deleteAttachment('pics/map.png', true);
+
+      await eraseOneAttachment();
+      expect(await objectDeletes()).toEqual([]);
+      await passUntilIdle();
+
+      expect(await assetsHolding(UPLOADED_KEY)).toBe(1);
+      expect(await storedObject(UPLOADED_KEY)).toBe(1);
+      expect(await committedBytes()).toBe(before);
+      expect(deletedFiles).toEqual([]);
+    },
+  );
+
+  test('keeps an uploaded file an earlier version of a live attachment still uses, with its charge', async () => {
+    await open(CLOUD_VERSIONS);
+    const kept = await upload('pics', 'kept.png', SHA_A, UPLOADED_KEY);
+    await replaceFile(kept, SHA_B, leafOf(SHA_B));
+    await upload('pics', 'gone.png', SHA_A, UPLOADED_KEY);
+    const before = await committedBytes();
+    await deleteAttachment('pics/gone.png', true);
+
+    await eraseOneAttachment();
+    expect(await objectDeletes()).toEqual([]);
+    await passUntilIdle();
+
+    expect(await assetsHolding(UPLOADED_KEY)).toBe(0);
+    expect(await storedObject(UPLOADED_KEY)).toBe(1);
+    expect(await committedBytes()).toBe(before);
+    expect(deletedFiles).toEqual([]);
+  });
+
+  test('an uploaded file nothing else uses goes with its charge, its delete queued once', async () => {
+    await open(CLOUD_VERSIONS);
+    await upload('pics', 'map.png', SHA_A, UPLOADED_KEY);
+    const before = await committedBytes();
+    await deleteAttachment('pics/map.png', true);
+
+    await pass();
+
+    expect(await storedObject(UPLOADED_KEY)).toBe(0);
+    expect(await committedBytes()).toBe(before - 3);
+    expect(await objectDeletes()).toEqual([
+      {
+        storedKey: UPLOADED_KEY,
+        byteLength: 3,
+        createdAt: T0,
+        retryAt: T0,
+        attempts: 0,
+        lastError: null,
+      },
+    ]);
+
+    await passUntilIdle();
+
+    expect(deletedFiles).toEqual([UPLOADED_KEY]);
   });
 
   test('keeps a file an upload still sending names', async () => {
@@ -748,6 +847,216 @@ describe('erasing attachments', () => {
 
     expect(await storedObject(leafOf(SHA_A))).toBe(1);
     expect(deletedFiles).toEqual([]);
+  });
+
+  test('the release check counts an uploaded file an attachment holds, also once another attachment sharing it is erased, and the erase keeps the file and its charge', async () => {
+    await open(CLOUD_VERSIONS);
+    await upload('pics', 'map.png', SHA_A, UPLOADED_KEY);
+    await upload('pics', 'copy.png', SHA_A, UPLOADED_KEY);
+    expect(await fixture.registry.storedKeyReferenced(UPLOADED_KEY)).toBe(true);
+    const before = await committedBytes();
+    await deleteAttachment('pics/copy.png', true);
+
+    await eraseOneAttachment();
+    expect(await objectDeletes()).toEqual([]);
+    await passUntilIdle();
+
+    expect(await assetsHolding(UPLOADED_KEY)).toBe(1);
+    expect(await fixture.registry.storedKeyReferenced(UPLOADED_KEY)).toBe(true);
+    expect(await storedObject(UPLOADED_KEY)).toBe(1);
+    expect(await committedBytes()).toBe(before);
+    expect(deletedFiles).toEqual([]);
+  });
+
+  test('the release check counts a file only an earlier version of a live attachment names, with no attachment or ledger row naming it', async () => {
+    await open(CLOUD_VERSIONS);
+    const kept = await upload('pics', 'kept.png', SHA_A, UPLOADED_KEY);
+    await replaceFile(kept, SHA_B, leafOf(SHA_B));
+    await run('DELETE FROM stored_objects WHERE brain_id = $1 AND stored_key = $2', [
+      fixture.brainId,
+      UPLOADED_KEY,
+    ]);
+
+    expect(await assetsHolding(UPLOADED_KEY)).toBe(0);
+    expect(await storedObject(UPLOADED_KEY)).toBe(0);
+    expect(
+      await count('SELECT COUNT(*) AS n FROM asset_versions WHERE stored_key = $1', [UPLOADED_KEY]),
+    ).toBe(1);
+    expect(await fixture.registry.storedKeyReferenced(UPLOADED_KEY)).toBe(true);
+  });
+
+  test('the release check counts the content-derived file of an attachment stored without a key', async () => {
+    await open(CLOUD_VERSIONS);
+    await attach('pics', 'map.png', SHA_A);
+
+    expect(await assetsHolding('')).toBe(1);
+    expect(await fixture.registry.storedKeyReferenced(leafOf(SHA_A))).toBe(true);
+  });
+
+  test('the release check does not count a file no attachment, version or ledger row names', async () => {
+    await open(CLOUD_VERSIONS);
+    await attach('pics', 'map.png', SHA_A);
+    await upload('pics', 'copy.png', SHA_B, UPLOADED_KEY);
+
+    expect(await fixture.registry.storedKeyReferenced(UPLOADED_KEY)).toBe(true);
+    expect(await fixture.registry.storedKeyReferenced('assets/upload-unknown.png')).toBe(false);
+    expect(await fixture.registry.storedKeyReferenced(leafOf('c3'.repeat(32)))).toBe(false);
+  });
+
+  function plannedReleaseCheck(storedKey: string) {
+    return fixture.db.transaction((tx) => {
+      const plans: string[][] = [];
+      const planned: BrainTransaction = {
+        ...tx,
+        query<R>(sql: string, params?: readonly unknown[]) {
+          plans.push(
+            tx
+              .query<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+              .rows.map((row) => row.detail),
+          );
+          return tx.query<R>(sql, params);
+        },
+      };
+      const referenced = sqlStoredKeyReferenced(planned, fixture.brainId, storedKey);
+      expect(plans).toHaveLength(1);
+      return { referenced, plan: plans[0] ?? [] };
+    });
+  }
+
+  test.for([
+    { name: 'a missing file', storedKey: 'assets/upload-unknown.png', referenced: false },
+    { name: 'a file only an earlier version names', storedKey: UPLOADED_KEY, referenced: true },
+  ])(
+    'the release check finds $name through stored-key indexes on attachments and versions instead of reading the catalog',
+    async ({ storedKey, referenced }) => {
+      await open(CLOUD_VERSIONS);
+      const kept = await upload('pics', 'kept.png', SHA_A, UPLOADED_KEY);
+      await replaceFile(kept, SHA_B, leafOf(SHA_B));
+      await upload('pics', 'other.png', SHA_B, 'assets/upload-other.png');
+      await run('DELETE FROM stored_objects WHERE brain_id = $1 AND stored_key = $2', [
+        fixture.brainId,
+        UPLOADED_KEY,
+      ]);
+      expect(await assetsHolding(UPLOADED_KEY)).toBe(0);
+
+      const checked = await plannedReleaseCheck(storedKey);
+
+      expect(checked.referenced).toBe(referenced);
+      expect(checked.plan).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^SEARCH assets USING (COVERING )?INDEX \w+ \([^)]*stored_key=\?/),
+          expect.stringMatching(/^SEARCH v USING (COVERING )?INDEX \w+ \([^)]*stored_key=\?/),
+        ]),
+      );
+      expect(checked.plan.filter((detail) => /^(SEARCH|SCAN) a\b/.test(detail))).toEqual([
+        expect.stringMatching(/^SEARCH a USING (COVERING )?INDEX \w+ \(asset_id=\?\)$/),
+      ]);
+      expect(
+        checked.plan.filter((detail) => /^SCAN (assets|a|asset_versions|v)\b/.test(detail)),
+      ).toEqual([]);
+    },
+  );
+
+  test('the in-use lookup before a file is deleted reaches attachments, versions and uploads still sending through key and content indexes, for one file and for a full batch', async () => {
+    await open(CLOUD_VERSIONS);
+    const kept = await upload('pics', 'kept.png', SHA_A, UPLOADED_KEY);
+    await replaceFile(kept, SHA_B, leafOf(SHA_B));
+
+    const lookups = await fixture.db.transaction((tx) => {
+      const recorded: { sql: string; params: readonly unknown[] }[] = [];
+      const recording: BrainTransaction = {
+        ...tx,
+        query<R>(sql: string, params: readonly unknown[] = []) {
+          recorded.push({ sql, params });
+          return tx.query<R>(sql, params);
+        },
+      };
+      releaseUnusedFile(
+        recording,
+        fixture.brainId,
+        { storedKey: UPLOADED_KEY, byteLength: 3 },
+        now,
+      );
+      return recorded;
+    });
+    expect(lookups).toEqual([
+      { sql: expect.any(String), params: [fixture.brainId, JSON.stringify([UPLOADED_KEY])] },
+    ]);
+    const batch = Array.from({ length: STORED_KEYS_PER_PASS }, (_, index) =>
+      index % 2 === 0 ? `assets/upload-${index}.png` : leafOf(index.toString(16).padStart(64, '0')),
+    );
+    const boundedReads = [
+      /^SEARCH a USING (COVERING )?INDEX \w+ \([^)]*stored_key=\?/,
+      /^SEARCH a USING (COVERING )?INDEX \w+ \(brain_id=\? AND sha256=\?\)$/,
+      /^SEARCH v USING (COVERING )?INDEX \w+ \([^)]*stored_key=\?/,
+      /^SEARCH a USING (COVERING )?INDEX \w+ \(asset_id=\?\)$/,
+      /^SEARCH u USING (COVERING )?INDEX uploads_open_stored_key \([^)]*stored_key=\?/,
+    ];
+
+    for (const storedKeys of [[UPLOADED_KEY], batch]) {
+      const plan = (
+        await run<{ detail: string }>(`EXPLAIN QUERY PLAN ${lookups[0]?.sql}`, [
+          fixture.brainId,
+          JSON.stringify(storedKeys),
+        ])
+      ).map((row) => row.detail);
+      const reads = plan.filter((detail) =>
+        /^(SEARCH|SCAN) (assets|a|asset_versions|v|uploads|u)\b/.test(detail),
+      );
+      expect(reads).toEqual(
+        expect.arrayContaining(boundedReads.map((pattern) => expect.stringMatching(pattern))),
+      );
+      expect(
+        reads.filter((detail) => !boundedReads.some((pattern) => pattern.test(detail))),
+      ).toEqual([]);
+    }
+    expect(await storedObject(UPLOADED_KEY)).toBe(1);
+    expect(await objectDeletes()).toEqual([]);
+  });
+
+  test('the delete step finds an upload still sending a file through the open-uploads index instead of reading every upload of the brain', async () => {
+    await open(CLOUD_VERSIONS);
+    await upload('pics', 'kept.png', SHA_A, UPLOADED_KEY);
+    const sending = await reserve('pics', 'sending.png');
+    if (sending.kind !== 'created') throw new Error(`reserve failed: ${sending.kind}`);
+    await fixture.registry.setUploadMultipart(
+      sending.upload.uploadId,
+      'r2-upload',
+      leafOf(SHA_B),
+      now,
+    );
+
+    const claims = await fixture.db.transaction((tx) => {
+      const recorded: { sql: string; params: readonly unknown[] }[] = [];
+      const recording: BrainTransaction = {
+        ...tx,
+        query<R>(sql: string, params: readonly unknown[] = []) {
+          recorded.push({ sql, params });
+          return tx.query<R>(sql, params);
+        },
+      };
+      const answers = [leafOf(SHA_B), 'assets/upload-unknown.png'].map((storedKey) =>
+        storedKeyClaim(recording, fixture.brainId, storedKey),
+      );
+      return { answers, recorded };
+    });
+    expect(claims.answers).toEqual(['held', 'free']);
+    expect(claims.recorded).toEqual([
+      { sql: expect.any(String), params: [fixture.brainId, leafOf(SHA_B)] },
+      { sql: claims.recorded[0]?.sql, params: [fixture.brainId, 'assets/upload-unknown.png'] },
+    ]);
+
+    const plan = (
+      await run<{ detail: string }>(`EXPLAIN QUERY PLAN ${claims.recorded[0]?.sql}`, [
+        fixture.brainId,
+        'assets/upload-unknown.png',
+      ])
+    ).map((row) => row.detail);
+    expect(plan.filter((detail) => /^(SEARCH|SCAN) uploads\b/.test(detail))).toEqual([
+      expect.stringMatching(
+        /^SEARCH uploads USING (COVERING )?INDEX uploads_open_stored_key \([^)]*stored_key=\?/,
+      ),
+    ]);
   });
 
   test('a stored file an exec released waits out its grace, then goes unless an attachment took it meanwhile', async () => {
@@ -1276,6 +1585,13 @@ describe('erasing attachments', () => {
   });
 
   function reserve(folder: string, filename: string, mode: 'single' | 'parts' = 'single') {
+    return reserveFor(
+      { kind: 'create', assetId: randomUUID(), folder, filename, sha256Claim: undefined },
+      mode,
+    );
+  }
+
+  function reserveFor(target: UploadReserveTarget, mode: 'single' | 'parts' = 'single') {
     return fixture.registry.reserveUpload({
       assertCurrent() {},
       uploadId: randomUUID(),
@@ -1294,19 +1610,22 @@ describe('erasing attachments', () => {
       requestHash: randomUUID(),
       caps: { perMember: 64, perBrain: 512 },
       quota: { limitBytes: CLOUD_BRAIN_STORAGE_QUOTA.limitBytes },
-      target: { kind: 'create', assetId: randomUUID(), folder, filename, sha256Claim: undefined },
+      target,
     });
   }
 
-  async function upload(folder: string, filename: string, sha256: string): Promise<void> {
-    const reserved = await reserve(folder, filename);
-    if (reserved.kind !== 'created')
-      throw new Error(`reserve ${filename} failed: ${reserved.kind}`);
+  async function commit(
+    target: UploadReserveTarget,
+    sha256: string,
+    storedKey: string,
+  ): Promise<AssetRecordRef> {
+    const reserved = await reserveFor(target);
+    if (reserved.kind !== 'created') throw new Error(`reserve failed: ${reserved.kind}`);
     const committed = await fixture.registry.commitUpload({
       assertCurrent() {},
       uploadId: reserved.upload.uploadId,
       digest: { kind: 'sha256', value: sha256 },
-      storedKey: leafOf(sha256),
+      storedKey,
       byteLength: 3,
       ext: 'png',
       contentType: 'image/png',
@@ -1314,8 +1633,33 @@ describe('erasing attachments', () => {
       declaredSource: 'upload',
       result: () => '{}',
     });
-    if (committed.kind !== 'committed')
-      throw new Error(`commit ${filename} failed: ${committed.kind}`);
+    if (committed.kind !== 'committed') throw new Error(`commit failed: ${committed.kind}`);
+    return committed.record;
+  }
+
+  function upload(
+    folder: string,
+    filename: string,
+    sha256: string,
+    storedKey = leafOf(sha256),
+  ): Promise<AssetRecordRef> {
+    return commit(
+      { kind: 'create', assetId: randomUUID(), folder, filename, sha256Claim: undefined },
+      sha256,
+      storedKey,
+    );
+  }
+
+  function replaceFile(
+    record: AssetRecordRef,
+    sha256: string,
+    storedKey: string,
+  ): Promise<AssetRecordRef> {
+    return commit(
+      { kind: 'replace', assetId: record.assetId, expectedEtag: assetEtagOf(record) },
+      sha256,
+      storedKey,
+    );
   }
 
   test('a folder deleted for good with uploaded and half-sent files leaves no folder, attachment or upload row', async () => {

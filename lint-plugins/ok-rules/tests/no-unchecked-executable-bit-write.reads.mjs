@@ -7,6 +7,7 @@ export const SANCTIONED_WRITERS = [
   'packages/sqlite-storage/src/registry/registry.ts',
   'packages/sqlite-storage/src/brain-import/assets.ts',
   'packages/server/src/brain-pages/create.ts',
+  'packages/sqlite-storage/scripts/measure-stored-key-lookup.ts',
 ];
 
 export const ROUND_READS = {

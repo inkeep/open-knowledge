@@ -30,6 +30,7 @@
   "scripts": {
     "build:native": "node scripts/build-native.mjs",
     "probe:native": "node scripts/probe-native.mjs",
+    "measure:stored-key-lookup": "node --import tsx --conditions=development scripts/measure-stored-key-lookup.ts",
     "build": "tsdown",
     "typecheck": "tsrs --noEmit",
     "test": "vitest run",
