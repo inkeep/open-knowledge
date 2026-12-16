@@ -72,6 +72,7 @@ export function createBrowserApi(options: {
   brainId: string;
   slideSource: SlideSourceApi;
   brainName?: string;
+  agentThreads: boolean;
   serverSkillMoves: boolean;
   singleFile: boolean;
   search?: { service: SearchService };
@@ -153,6 +154,7 @@ export function createBrowserApi(options: {
         ...(options.search ? { searchProvider: 'sqlite-fts5' } : {}),
         ...(options.singleFile ? {} : { commentsProvider: 'sqlite-comments-v1' as const }),
         suspendHiddenCollaboration: true,
+        agentThreads: options.agentThreads,
         ...(options.serverSkillMoves ? { serverSkillMoves: true } : {}),
         projectId: options.brainId,
         ...(options.brainName ? { projectName: options.brainName } : {}),

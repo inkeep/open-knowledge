@@ -33,6 +33,9 @@ export const ConfigApiResponseSchema = ApiConfigSuccessSchema.extend({
   commentsProvider: z.literal('sqlite-comments-v1').optional(),
   suspendHiddenCollaboration: z.boolean().optional(),
   collabLiveness: z.enum(['ping']).optional(),
+  agentThreads: z.boolean().optional().meta({
+    description: 'Omission means support for agent threads is still unknown.',
+  }),
   serverSkillMoves: z.boolean().optional(),
   projectName: z.string().min(1).optional(),
   account: AccountLinksSchema.optional(),

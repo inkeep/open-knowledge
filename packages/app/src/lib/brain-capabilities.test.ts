@@ -132,7 +132,11 @@ describe('whether the server runs in-app agents', () => {
     expect(serverServesAgentThreads(HOSTS.desktopSqlite())).toBe(false);
   });
 
-  test('before the server answers, a local host runs them and a Cloud one does not', () => {
+  test('a single-file preview has no agent threads before the server answers', () => {
+    expect(serverServesAgentThreads(HOSTS.desktopLoneFile())).toBe(false);
+  });
+
+  test('before the server answers, a local folder runs them and a Cloud host does not', () => {
     expect(serverServesAgentThreads(HOSTS.browserLocal())).toBe(true);
     expect(serverServesAgentThreads(HOSTS.desktopFolder())).toBe(true);
     expect(serverServesAgentThreads(HOSTS.browserCloud())).toBe(false);
