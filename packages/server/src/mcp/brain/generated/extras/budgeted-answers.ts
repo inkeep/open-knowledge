@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import {
   RegistryDiscoverSchema,
-  RegistrySkillSchema,
+  RegistrySkillListingSchema,
 } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import { z } from 'zod';
 import { clampText, fitToByteBudget, RESPONSE_BYTE_BUDGET } from '../../shared/budget.ts';
@@ -37,7 +37,7 @@ function clampJsonText(text: string, maxJsonBytes: number): string {
 }
 
 function fitSkill(answer: Answer): Answer {
-  const { files, ...parsed } = RegistrySkillSchema.parse(answer);
+  const { files, ...parsed } = RegistrySkillListingSchema.parse(answer);
   const labels = {
     ...parsed,
     title: clampText(parsed.title, REGISTRY_DESCRIPTION_MAX_BYTES),
@@ -76,7 +76,7 @@ function fitDiscover(answer: Answer): Answer {
 
 export const BUDGETED_ANSWERS: Readonly<Partial<Record<string, BudgetedAnswer>>> = {
   'skillRegistry.get': {
-    output: RegistrySkillSchema.extend({
+    output: RegistrySkillListingSchema.extend({
       truncated: z.literal(true).optional().meta({
         description:
           'The `SKILL.md` text stops at the response byte budget, so no other file fits.',

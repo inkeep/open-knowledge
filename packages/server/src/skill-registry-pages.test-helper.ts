@@ -5,7 +5,12 @@ import { z } from 'zod';
 
 const RegistryPageSchema = z.object({
   items: z.array(
-    z.object({ name: z.string(), source: z.string(), installs: z.number().nullable() }),
+    z.object({
+      name: z.string(),
+      source: z.string(),
+      description: z.null(),
+      installs: z.number().nullable(),
+    }),
   ),
   nextCursor: z.string().nullable(),
   totalCount: z.number().optional(),

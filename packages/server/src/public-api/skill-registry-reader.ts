@@ -1,5 +1,5 @@
 import type { SkillSearchResult } from '@inkeep/openknowledge-core';
-import { parseSkillsShCatalogSource } from '@inkeep/openknowledge-core';
+import { MalformedSkillSourceError, parseSkillsShCatalogSource } from '@inkeep/openknowledge-core';
 import { z } from 'zod';
 import {
   KeyedListChangedError,
@@ -8,7 +8,7 @@ import {
 } from '../bounded-list-cursor.ts';
 import { operationProblem } from '../brain-operation-error.ts';
 import type { SkillFetchTransports } from '../skills-marketplace/acquire.ts';
-import { assertPublicHost, discoverMarketplaceSkills } from '../skills-marketplace/acquire.ts';
+import { assertPublicHost, discoverMarketplaceCatalog } from '../skills-marketplace/acquire.ts';
 import {
   marketplaceSkillDetail,
   popularMarketplaceSkills,
@@ -107,7 +107,12 @@ export function createSkillRegistryReader(
         if (listed.items.length === 0) throw registryUnreachable('skills.sh answered no listings.');
         const page = registryPage(listed.items, cursor, input.limit, errors);
         return {
-          items: page.items.map(({ name, source, installs }) => ({ name, source, installs })),
+          items: page.items.map(({ name, source, installs }) => ({
+            name,
+            source,
+            description: null,
+            installs,
+          })),
           nextCursor: page.nextCursor,
           ...(input.includeTotalCount === true ? { totalCount: listed.items.length } : {}),
         };
@@ -144,10 +149,11 @@ export function createSkillRegistryReader(
     discover: (input: { readonly source: string }, errors: OperationErrors) =>
       runOperation(errors, async () => {
         try {
-          const found = await discoverMarketplaceSkills(input.source, transports);
+          const { source, skills } = await discoverMarketplaceCatalog(input.source, transports);
           return {
-            items: found.map(({ name, description, installs }) => ({
+            items: skills.map(({ name, description, installs }) => ({
               name,
+              source,
               description,
               installs: installs ?? null,
             })),
@@ -166,11 +172,7 @@ function decodedListingSegment(segment: string) {
   try {
     return decodeURIComponent(segment);
   } catch {
-    throw operationProblem(
-      400,
-      'invalid-request',
-      'The listing URL in source has a malformed percent-encoded character.',
-    );
+    throw skillSourceProblem(new MalformedSkillSourceError());
   }
 }
 

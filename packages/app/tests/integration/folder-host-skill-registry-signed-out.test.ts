@@ -138,13 +138,18 @@ describe("a signed-out folder host window's Explore skills lists", () => {
 
     expect(popular).toMatchObject({
       items: [
-        { source: 'acme/review-kit', name: 'pr-writer', installs: 120 },
-        { source: 'acme/design', name: 'design-notes', installs: 50 },
+        { source: 'acme/review-kit', name: 'pr-writer', description: null, installs: 120 },
+        { source: 'acme/design', name: 'design-notes', description: null, installs: 50 },
       ],
     });
     expect(discovered).toEqual({
       items: [
-        { name: 'open-knowledge-write-skill', description: 'Author a skill.', installs: 1204 },
+        {
+          name: 'open-knowledge-write-skill',
+          source: OPENKNOWLEDGE_PLUGINS_REPO,
+          description: 'Author a skill.',
+          installs: 1204,
+        },
       ],
     });
     expect(hostRequests).toHaveLength(2);

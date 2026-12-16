@@ -355,29 +355,63 @@ async function pluginsListingWithInstalls(
   }));
 }
 
-export async function discoverMarketplaceSkills(
-  source: string,
-  transports: SkillFetchTransports,
-): Promise<DiscoveredSkill[]> {
+type DiscoveryCatalog =
+  | { readonly kind: 'site'; readonly hostname: string }
+  | {
+      readonly kind: 'github';
+      readonly owner: string;
+      readonly repo: string;
+      readonly subpath: string | undefined;
+    };
+
+function discoveryCatalog(source: string): DiscoveryCatalog {
   const website = parseSkillsShWebsiteSource(source);
-  if (website) {
-    const index = await readPublicWellKnownIndex(`https://${website.hostname}`, transports.website);
-    return index.skills.map(({ name, description }) => ({
-      name,
-      description: description || null,
-    }));
-  }
+  if (website) return { kind: 'site', hostname: website.hostname };
   const spec = isRegistryShorthandSource(source) ? parseSource(source) : null;
   if (spec?.kind !== 'git')
     throw new SourceNotAvailableError(
       'Only skills.sh sources and owner/repo shorthands can be browsed in this workspace; git URLs and local paths are not available.',
     );
-  const { owner, repo } = gitHubRepo(spec.url);
-  const listed = isOpenKnowledgePluginsRepo(`${owner}/${repo}`)
+  return { kind: 'github', ...gitHubRepo(spec.url), subpath: spec.subpath };
+}
+
+interface DiscoveredCatalog {
+  readonly source: string;
+  readonly skills: DiscoveredSkill[];
+}
+
+export async function discoverMarketplaceCatalog(
+  source: string,
+  transports: SkillFetchTransports,
+): Promise<DiscoveredCatalog> {
+  const catalog = discoveryCatalog(source);
+  if (catalog.kind === 'site') {
+    const index = await readPublicWellKnownIndex(`https://${catalog.hostname}`, transports.website);
+    return {
+      source: catalog.hostname,
+      skills: index.skills.map(({ name, description }) => ({
+        name,
+        description: description || null,
+      })),
+    };
+  }
+  const { owner, repo } = catalog;
+  const plugins = isOpenKnowledgePluginsRepo(`${owner}/${repo}`);
+  const listed = plugins
     ? await pluginsListingWithInstalls(owner, repo, transports.registry)
     : await skillsShListing(owner, repo, transports.registry);
-  const within = subpathSkillName(spec.subpath);
-  return within ? listed.filter((skill) => skill.name === within) : listed;
+  const within = subpathSkillName(catalog.subpath);
+  return {
+    source: plugins ? OPENKNOWLEDGE_PLUGINS_REPO : `${owner}/${repo}`,
+    skills: within ? listed.filter((skill) => skill.name === within) : listed,
+  };
+}
+
+export async function discoverMarketplaceSkills(
+  source: string,
+  transports: SkillFetchTransports,
+): Promise<DiscoveredSkill[]> {
+  return (await discoverMarketplaceCatalog(source, transports)).skills;
 }
 
 export function isBinary(bytes: Uint8Array): boolean {

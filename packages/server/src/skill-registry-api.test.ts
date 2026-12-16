@@ -253,6 +253,45 @@ describe('local v1 skill registry get and discover', () => {
     });
   });
 
+  test('discover items carry the catalog source the caller can import them from', async () => {
+    const { answer } = upstream({
+      'https://www.skills.sh/acme/tools': () =>
+        new Response('<a href="/acme/tools/writer"><span class="font-mono text-sm">7</span></a>'),
+    });
+    for (const source of ['acme/tools', 'acme/tools/skills/writer'])
+      expect(
+        await answer(`/v1/skill-registry/discover?source=${encodeURIComponent(source)}`),
+        source,
+      ).toEqual({
+        status: 200,
+        body: {
+          items: [{ name: 'writer', source: 'acme/tools', description: null, installs: 7 }],
+        },
+      });
+  });
+
+  test.each([
+    'https://www.skills.sh/site/docs.example.com/bad%',
+    'skills.sh/site/docs.example.com/bad%',
+  ])(
+    'get and discover answer a malformed percent escape in %s as one invalid request, before fetching',
+    async (source) => {
+      const { answer, fetched } = upstream();
+      const malformed = {
+        status: 400,
+        body: {
+          code: 'BAD_REQUEST',
+          message: 'The listing URL in source has a malformed percent-encoded character.',
+        },
+      };
+      for (const path of ['/v1/skill-registry/skill', '/v1/skill-registry/discover'])
+        expect(await answer(`${path}?source=${encodeURIComponent(source)}`), path).toMatchObject(
+          malformed,
+        );
+      expect(fetched).toEqual([]);
+    },
+  );
+
   test('discover answers 404 for a repository the registry has no listing for, and 400 for another refusal', async () => {
     const { answer } = upstream();
     expect(await answer('/v1/skill-registry/discover?source=acme/ghost')).toMatchObject({

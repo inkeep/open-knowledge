@@ -6,6 +6,7 @@ import {
 import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   acquireMarketplaceSkill,
+  discoverMarketplaceCatalog,
   discoverMarketplaceSkills,
   isBinary,
   SourceNotAvailableError,
@@ -464,4 +465,58 @@ describe('discoverMarketplaceSkills', () => {
     });
     expect(listed).toEqual([{ name: 'writer', description: null }]);
   });
+});
+
+describe('discoverMarketplaceCatalog', () => {
+  const site = 'skills.fixture.example';
+  const siteIndex = fakeFetch({
+    [`https://${site}/.well-known/agent-skills/index.json`]: () =>
+      Response.json({ skills: [{ name: 'writer', files: ['SKILL.md'] }] }),
+  });
+
+  test.each([
+    ['acme/kit', ['writer', 'reader']],
+    ['acme/kit/skills/writer', ['writer']],
+    ['github acme/kit.git', ['writer', 'reader']],
+  ])('%s answers the acme/kit catalog with the skills it names', async (source, names) => {
+    const found = await discoverMarketplaceCatalog(
+      source,
+      publicSkillFetchTransports(fakeFetch(skillsSh)),
+    );
+    expect(found.source).toBe('acme/kit');
+    expect(found.skills.map((skill) => skill.name)).toEqual(names);
+  });
+
+  test.each([site, `https://www.skills.sh/site/${site}/writer`])(
+    '%s answers the site hostname as its source',
+    async (source) => {
+      const found = await discoverMarketplaceCatalog(source, {
+        registry: siteIndex,
+        website: { fetch: siteIndex },
+      });
+      expect(found).toEqual({ source: site, skills: [{ name: 'writer', description: null }] });
+    },
+  );
+
+  test('the legacy plugins repo name answers the repository its marketplace was read from', async () => {
+    const registry = (async (input: RequestInfo | URL) =>
+      String(input).startsWith('https://raw.githubusercontent.com/inkeep/openknowledge-plugins/')
+        ? Response.json({ plugins: [{ name: 'a', source: './', skills: ['./skills/a'] }] })
+        : new Response('', { status: 404 })) as typeof fetch;
+    const found = await discoverMarketplaceCatalog(
+      'inkeep/open-knowledge-plugins',
+      publicSkillFetchTransports(registry),
+    );
+    expect(found.source).toBe('inkeep/openknowledge-plugins');
+    expect(found.skills.map((skill) => skill.name)).toEqual(['a']);
+  });
+
+  test.each(['https://github.com/acme/kit.git', './skills/writer'])(
+    'refuses %s as a source it cannot browse',
+    async (source) => {
+      await expect(
+        discoverMarketplaceCatalog(source, publicSkillFetchTransports(fakeFetch(skillsSh))),
+      ).rejects.toBeInstanceOf(SourceNotAvailableError);
+    },
+  );
 });

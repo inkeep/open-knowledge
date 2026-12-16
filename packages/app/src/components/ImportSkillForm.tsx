@@ -6,6 +6,7 @@ import { renderEntityName } from '@/components/entity-name';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import {
   isRegistryShorthandSource,
+  MalformedSkillSourceError,
   parseSkillsShWebsiteSource,
 } from '@inkeep/openknowledge-core/skills-catalog/acquire/source-spec';
 import type { SkillDiscover } from '@inkeep/openknowledge-core/skills-catalog/schema';
@@ -37,6 +38,15 @@ const MACHINE_ONLY_SCOPES: readonly SkillScope[] = ['global'];
 
 const SOURCE_CARD_BASE =
   'flex items-start justify-between gap-3 rounded-md border p-3 text-sm font-normal transition-colors cursor-pointer';
+
+function isBrowsableWebsiteSource(reference: string): boolean {
+  try {
+    return parseSkillsShWebsiteSource(reference) !== null;
+  } catch (error) {
+    if (error instanceof MalformedSkillSourceError) return false;
+    throw error;
+  }
+}
 
 export function ImportSkillForm({
   onOpenChange,
@@ -84,8 +94,7 @@ export function ImportSkillForm({
   useEffect(() => {
     if (
       isUpload ||
-      (parseSkillsShWebsiteSource(trimmedReference) === null &&
-        !isRegistryShorthandSource(trimmedReference))
+      !(isBrowsableWebsiteSource(trimmedReference) || isRegistryShorthandSource(trimmedReference))
     ) {
       setDiscovered(null);
       setDiscovering(false);

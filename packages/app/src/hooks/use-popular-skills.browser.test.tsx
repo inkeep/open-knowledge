@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from '@/lib/data/query-client';
 import { usePopularSkills } from './use-popular-skills';
 
-const LEADERBOARD = { items: [{ name: 'design', source: 'o/r', installs: 900 }] };
+const LEADERBOARD = {
+  items: [{ name: 'design', source: 'o/r', description: null, installs: 900 }],
+};
 
 let answer: () => Response;
 
