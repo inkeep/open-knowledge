@@ -45,7 +45,7 @@ async function refused(code: Code): Promise<never> {
   );
 }
 
-type PreviewAnswer = PublicApiOutputs['invitations']['preview'];
+type PreviewAnswer = PublicApiOutputs['invitations']['get'];
 type DetailAnswer = PublicApiOutputs['me']['invitations']['get'];
 type AccountAnswer = PublicApiOutputs['me']['get'];
 type WorkspacePreview = Extract<PreviewAnswer, { kind: 'workspace' }>;
@@ -64,7 +64,7 @@ function preview(overrides: Partial<WorkspacePreview> = {}): WorkspacePreview {
     kind: 'workspace',
     id: ID,
     email: 'ana@example.test',
-    workspaceRole: 'member',
+    role: 'member',
     status: 'pending',
     expiresAt: FUTURE,
     workspaceName: 'Acme',
@@ -146,7 +146,7 @@ function client(reads: {
     async (): Promise<T> =>
       typeof read === 'string' ? refused(read) : read;
   return {
-    invitations: { preview: answer(reads.preview) },
+    invitations: { get: answer(reads.preview) },
     me: { get: answer(reads.me), invitations: { get: answer(reads.get) } },
     workspaces: { list: answer(reads.workspaces ?? { items: [] }) },
   } as unknown as PublicApiClient;

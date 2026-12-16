@@ -325,7 +325,7 @@ export const invitationCreation: WorkspaceActionDefinition<
         workspaceId: scope.workspaceId,
         kind: 'workspace',
         email,
-        workspaceRole: role,
+        role,
         brains: [...brains],
       }),
     ),
@@ -334,7 +334,7 @@ export const invitationCreation: WorkspaceActionDefinition<
 export const invitationResend: WorkspaceActionDefinition<
   SentInvitationTarget,
   'workspaces.invitations.resend',
-  InvitationEmail
+  InvitationEmail | { readonly kind: 'unknown' }
 > = {
   action: 'workspaces.invitations.resend',
   staleReads: (scope) => invitationReads(scope),

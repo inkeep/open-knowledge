@@ -263,7 +263,7 @@ describe('Invite people to a brain', () => {
     expect(sent(h.fake, 'workspaces.invitations.create')).toEqual([
       expect.objectContaining({
         email: 'dana@northwind.test',
-        workspaceRole: 'member',
+        role: 'member',
         brains: [{ brainId: DOCS_ID, role: 'editor' }],
       }),
     ]);
@@ -597,7 +597,7 @@ const PENDING: Invitation = {
   kind: 'workspace',
   id: 'inv_dana',
   email: 'dana@northwind.test',
-  workspaceRole: 'member',
+  role: 'member',
   status: 'pending',
   createdAt: '2026-11-20T12:00:00.000Z',
   expiresAt: '2026-12-20T12:00:00.000Z',
@@ -611,7 +611,7 @@ const ONLY_DOCS: Invitation = {
   kind: 'workspace',
   id: 'inv_ivy',
   email: 'ivy@harbor.test',
-  workspaceRole: 'member',
+  role: 'member',
   status: 'pending',
   createdAt: '2026-11-19T12:00:00.000Z',
   expiresAt: '2026-12-19T12:00:00.000Z',
@@ -622,7 +622,7 @@ const ELSEWHERE: Invitation = {
   kind: 'workspace',
   id: 'inv_lee',
   email: 'lee@harbor.test',
-  workspaceRole: 'member',
+  role: 'member',
   status: 'pending',
   createdAt: '2026-11-20T12:00:00.000Z',
   expiresAt: '2026-12-20T12:00:00.000Z',

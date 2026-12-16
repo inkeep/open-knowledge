@@ -12,7 +12,7 @@ import type { InvitationHoldUp } from '@/lib/invitation-hold-up';
 import { msUntil } from '@/lib/time';
 import { workspaceArrivalPath } from '@/lib/workspace-arrival';
 
-type PublicInvitationPreview = PublicApiOutputs['invitations']['preview'];
+type PublicInvitationPreview = PublicApiOutputs['invitations']['get'];
 type InvitationForYou = PublicApiOutputs['me']['invitations']['get'];
 export type InvitationPreview = Extract<PublicInvitationPreview, { kind: 'workspace' }>;
 type InvitationDetail = Extract<InvitationForYou, { kind: 'workspace' }>;
@@ -201,7 +201,7 @@ export async function loadInvitation(
   const { signal } = options;
   const now = options.now ?? Date.now;
   const [preview, account, detail, workspaces] = await Promise.allSettled([
-    api.invitations.preview({ invitationId }, { signal }),
+    api.invitations.get({ invitationId }, { signal }),
     api.me.get(undefined, { signal }),
     api.me.invitations.get({ invitationId }, { signal }),
     api.workspaces.list({ limit: 1 }, { signal }),

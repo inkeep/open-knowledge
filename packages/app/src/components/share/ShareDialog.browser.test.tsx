@@ -406,6 +406,12 @@ async function openDialog() {
   return screen.findByTestId('share-dialog');
 }
 
+function switchToSpanish() {
+  i18n.load('es', spanishCatalog.messages as unknown as Messages);
+  onTestFinished(() => act(() => i18n.activate(FALLBACK_LOCALE)));
+  act(() => i18n.activate('es'));
+}
+
 async function tabTo(target: HTMLElement) {
   for (let step = 0; step < 30 && document.activeElement !== target; step++)
     await browserUser.keyboard('{Tab}');
@@ -1437,18 +1443,13 @@ describe('sharing from the dialog', () => {
     expect(api.invitations.map((invitation) => invitation.email)).toEqual(['lee@northwind.com']);
   });
 
-  test('an email invitation whose email did not send says so and offers its link to copy, instead of saying it was sent', async () => {
-    render(
-      <I18nProvider i18n={i18n}>
-        <BaseToaster />
-      </I18nProvider>,
-    );
+  async function inviteWithoutEmailDelivery() {
     await renderShare(
       fakeShareApi({
         role: 'owner',
         audience: 'restricted',
         access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
-        invitationEmailSent: false,
+        invitationEmailDelivery: 'failed',
       }),
     );
     const dialog = await openDialog();
@@ -1458,6 +1459,32 @@ describe('sharing from the dialog', () => {
       'lee@northwind.com{Enter}',
     );
     await userEvent.click(within(dialog).getByTestId('share-send'));
+    return dialog;
+  }
+
+  test('the invitation delivery warning follows the new language while Share is open', async () => {
+    const dialog = await inviteWithoutEmailDelivery();
+    const warning = await within(dialog).findByText(
+      "Invitation created, but the email didn't send. Copy the link to share it.",
+    );
+    expect(warning).toBeVisible();
+
+    switchToSpanish();
+
+    expect(
+      within(dialog).getByText(
+        'Invitación creada, pero el correo electrónico no se envió. Copia el enlace para compartirla.',
+      ),
+    ).toBeVisible();
+  });
+
+  test('an email invitation whose email did not send says so and offers its link to copy, instead of saying it was sent', async () => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <BaseToaster />
+      </I18nProvider>,
+    );
+    await inviteWithoutEmailDelivery();
     await waitFor(() =>
       expect(notices('warning')).toContainEqual(
         expect.objectContaining({
@@ -1475,21 +1502,7 @@ describe('sharing from the dialog', () => {
   });
 
   test('with the dialog open, the keyboard reaches a not-emailed invitation in its Invited row and copies its link', async () => {
-    await renderShare(
-      fakeShareApi({
-        role: 'owner',
-        audience: 'restricted',
-        access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
-        invitationEmailSent: false,
-      }),
-    );
-    const dialog = await openDialog();
-    await within(dialog).findByText('Sarah');
-    await userEvent.type(
-      within(dialog).getByRole('combobox', { name: 'Add people by name or email' }),
-      'lee@northwind.com{Enter}',
-    );
-    await userEvent.click(within(dialog).getByTestId('share-send'));
+    const dialog = await inviteWithoutEmailDelivery();
     const copy = await within(dialog).findByRole('button', {
       name: 'Copy link for lee@northwind.com',
     });
@@ -1511,9 +1524,9 @@ describe('sharing from the dialog', () => {
         role: 'owner',
         audience: 'restricted',
         access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
-        invitationEmailSent: () => {
+        invitationEmailDelivery: () => {
           sends += 1;
-          return sends > 1;
+          return sends > 1 ? 'sent' : 'failed';
         },
       }),
     );
@@ -1549,7 +1562,7 @@ describe('sharing from the dialog', () => {
         role: 'owner',
         audience: 'restricted',
         access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
-        invitationEmailSent: (email) => email !== 'lee@northwind.com',
+        invitationEmailDelivery: (email) => (email === 'lee@northwind.com' ? 'failed' : 'sent'),
       }),
     );
     const dialog = await openDialog();
@@ -1702,6 +1715,24 @@ describe('sharing from the dialog', () => {
     await waitFor(() => expect(titles('success')).toContain('Shared with Dana Kim'));
     expect(await within(dialog).findByText('Dana Kim')).toBeTruthy();
     expect(accessWrites()).toHaveLength(1);
+  });
+
+  test('a workspace response to a document invitation does not confirm the share or offer a link', async () => {
+    const fake = ownerWithMembers();
+    await renderShare(fake);
+    const dialog = await openDialog();
+    await within(dialog).findByText('Sarah');
+    fake.refuseNextWrite(Response.json({ kind: 'workspace' }, { status: 201 }));
+    await userEvent.type(
+      within(dialog).getByRole('combobox', { name: ADD_PEOPLE }),
+      'lee@northwind.com{Enter}',
+    );
+    await userEvent.click(within(dialog).getByTestId('share-send'));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(UNCONFIRMED_CHANGE);
+    expect(notices('success')).toEqual([]);
+    expect(
+      within(dialog).queryByRole('button', { name: 'Copy link for lee@northwind.com' }),
+    ).toBeNull();
   });
 
   test('Add people reports an unconfirmed change when the access read fails after acceptance', async () => {
@@ -2142,15 +2173,15 @@ describe('sharing from the dialog', () => {
     expect(published.mock.calls[0]?.[1]).toBe(true);
   });
 
-  test.for([true, false])(
-    'Add people preserves an invitation with emailSent=%s when the access read fails',
-    async (invitationEmailSent) => {
+  test.for(['sent', 'failed', 'off', 'queued'] as const)(
+    'Add people preserves an invitation with emailDelivery=%s when the access read fails',
+    async (invitationEmailDelivery) => {
       const fault = failAccessAfterWrite(
         fakeShareApi({
           role: 'owner',
           audience: 'restricted',
           access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
-          invitationEmailSent,
+          invitationEmailDelivery,
         }),
         'POST /v1/workspaces/ws_inkeep/invitations',
       );
@@ -2163,7 +2194,7 @@ describe('sharing from the dialog', () => {
       );
       await userEvent.click(within(dialog).getByTestId('share-send'));
       await fault.accessReads;
-      if (invitationEmailSent) {
+      if (invitationEmailDelivery === 'sent') {
         await waitFor(() =>
           expect(titles('success')).toEqual(['Invite sent to lee@northwind.com']),
         );
@@ -2171,7 +2202,10 @@ describe('sharing from the dialog', () => {
         await waitFor(() =>
           expect(notices('warning')).toContainEqual(
             expect.objectContaining({
-              title: "Invitation created, but the email didn't send. Copy the link to share it.",
+              title:
+                invitationEmailDelivery === 'queued'
+                  ? "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
+                  : "Invitation created, but the email didn't send. Copy the link to share it.",
               tone: 'warning',
               description: 'lee@northwind.com',
               actions: { main: expect.objectContaining({ label: 'Copy link' }) },
@@ -2304,7 +2338,7 @@ describe('a long list of people with access', () => {
         role: 'owner',
         audience: 'restricted',
         access: [owner, ...guests],
-        invitationEmailSent: false,
+        invitationEmailDelivery: 'failed',
       }),
     );
     const dialog = await openDialog();
@@ -3343,9 +3377,7 @@ describe('a general access this version does not recognize, after a language cha
       const dialog = await openDialog();
       expect(await within(dialog).findByText(english)).toBeVisible();
 
-      i18n.load('es', spanishCatalog.messages as unknown as Messages);
-      onTestFinished(() => act(() => i18n.activate(FALLBACK_LOCALE)));
-      act(() => i18n.activate('es'));
+      switchToSpanish();
 
       expect(within(dialog).getByText(spanish)).toBeVisible();
     },

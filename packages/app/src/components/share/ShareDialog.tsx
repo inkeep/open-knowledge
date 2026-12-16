@@ -56,7 +56,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { TextLinkButton } from '@/components/ui/text-link';
 import { shownRole } from '@/lib/data/raised-access';
-import { showNotEmailedToast } from '@/lib/invitation-email-toast';
+import type { InvitationLinkNeeded } from '@/lib/invitation-email-state';
+import { announceInvitationEmail, invitationLinkMessage } from '@/lib/invitation-email-toast';
 import { pageTitleOf } from '@/lib/listed-entry';
 import {
   clientOutdatedGuidance,
@@ -99,7 +100,7 @@ import type { ShareDocumentModel } from './use-share-document';
 
 const SHOWN_ROWS = 5;
 
-const NotEmailedLinksContext = createContext<ReadonlyMap<string, string>>(new Map());
+const NotEmailedLinksContext = createContext<ReadonlyMap<string, InvitationLinkNeeded>>(new Map());
 
 function rowKey(row: ShareRow): string {
   return row.kind === 'invited' ? `invited:${row.invitationId}` : `${row.kind}:${row.userId}`;
@@ -224,7 +225,7 @@ function ShareDialogViews({
   const [chosen, setChosen] = useState<readonly ShareSuggestion[]>([]);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [notEmailedLinks, setNotEmailedLinks] = useState<ReadonlyMap<string, string>>(
+  const [notEmailedLinks, setNotEmailedLinks] = useState<ReadonlyMap<string, InvitationLinkNeeded>>(
     () => new Map(),
   );
   const inputRef = useRef<HTMLInputElement>(null);
@@ -268,12 +269,12 @@ function ShareDialogViews({
     ];
     const notEmailed = delivery.invited.flatMap((recipient, index) => {
       const result = emailResults[index];
-      return result?.status === 'fulfilled' && result.value.delivery.kind === 'not-sent'
+      return result?.status === 'fulfilled' && result.value.delivery.kind !== 'sent'
         ? [
             {
               recipient,
               invitationId: result.value.invitationId,
-              invitationUrl: result.value.delivery.invitationUrl,
+              delivery: result.value.delivery,
             },
           ]
         : [];
@@ -283,9 +284,7 @@ function ShareDialogViews({
         (current) =>
           new Map([
             ...current,
-            ...notEmailed.map(
-              ({ invitationId, invitationUrl }) => [invitationId, invitationUrl] as const,
-            ),
+            ...notEmailed.map(({ invitationId, delivery }) => [invitationId, delivery] as const),
           ]),
       );
     const directName = new Map(
@@ -357,8 +356,8 @@ function ShareDialogViews({
         tone: 'success',
       });
     }
-    for (const { recipient, invitationUrl } of notEmailed)
-      showNotEmailedToast('created', recipient.email, invitationUrl);
+    for (const { recipient, delivery } of notEmailed)
+      announceInvitationEmail('created', recipient.email, delivery);
     if (rejections.length > 0) {
       const known = rejections.find(({ failure }) => failure.kind !== 'unanswered');
       const unconfirmed = rejections.find(({ failure }) => failure.kind === 'unanswered');
@@ -894,19 +893,25 @@ function AccessRow({
   return (
     <div className="flex flex-col">
       {person}
-      <NotEmailedInvitation email={row.email} invitationUrl={notEmailedLink} />
+      <NotEmailedInvitation email={row.email} delivery={notEmailedLink} />
     </div>
   );
 }
 
-function NotEmailedInvitation({ email, invitationUrl }: { email: string; invitationUrl: string }) {
+function NotEmailedInvitation({
+  email,
+  delivery,
+}: {
+  email: string;
+  delivery: InvitationLinkNeeded;
+}) {
   const { t } = useLingui();
   return (
     <div className="flex flex-col items-start gap-1.5 ps-10 pb-2">
       <p className="text-1sm text-muted-foreground">
-        {t`Invitation created, but the email didn't send. Copy the link to share it.`}
+        {t(invitationLinkMessage('created', delivery))}
       </p>
-      <InvitationLinkCopyButton email={email} invitationUrl={invitationUrl} />
+      <InvitationLinkCopyButton email={email} invitationUrl={delivery.invitationUrl} />
     </div>
   );
 }

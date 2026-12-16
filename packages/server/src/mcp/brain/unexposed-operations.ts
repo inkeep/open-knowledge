@@ -59,12 +59,6 @@ const LINK_INDEX: UnexposedOperation = {
   hosts: 'all-hosts',
 };
 
-const SENT_INVITATION_ITEM: UnexposedOperation = {
-  exposure: 'own-tool-shape',
-  reason:
-    'the invitations tool reserves get, update and resend for the flat routes until they retire',
-};
-
 // oxlint-disable-next-line ok/no-hand-kept-operation-list -- MCP exposure exceptions, each with its reason; no route metadata field declares this yet
 export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> = {
   brains_comments_messages_get: {
@@ -110,10 +104,7 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   workspaces_companyDomains_remove: ADMIN,
   workspaces_members_update: ADMIN,
   workspaces_members_remove: ADMIN,
-  invitations_preview: appOnly('read by the invitation page before anyone signs in'),
-  workspaces_invitations_get: SENT_INVITATION_ITEM,
-  workspaces_invitations_update: SENT_INVITATION_ITEM,
-  workspaces_invitations_resend: SENT_INVITATION_ITEM,
+  invitations_get: appOnly('read by the invitation page before anyone signs in'),
   brains_server_get: {
     ...appOnly('the app reads the facts about the server behind the brain it shows'),
     hosts: 'all-hosts',

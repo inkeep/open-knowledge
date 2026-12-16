@@ -37,7 +37,7 @@
     },
     {
       "name": "Accounts and brains",
-      "description": "**Management operations** cover your account, workspaces, members, invitations and the brains you can access.\n\n**Brain operations** work with documents, folders, comments and settings in one brain. Document edits appear immediately in open editors.\n\nBrain operations use `/v1/brains/{brainId}/`. Management operations include `/v1/brains/{brainId}` itself and subpaths starting with `/audience`, `/document-shares`, `/invitations`, `/leave`, `/members`, `/site`, `/transfer` and `/transfers`.\n\n[File transfers](#tag/file-transfer) stream uploads and imports. They have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.\n\nA **member** has a role in a workspace or brain. A **folder** contains documents, assets and other folders. Use `/files` to list `FileEntry` items, `/folders/{folderId}` to read, move, copy or delete a folder and `/folders` to create one.\n\n### Permissions\n\n- Workspace Members have `can_discover`. Owners and Admins can manage the workspace. Only Owners have `can_remove_owners` and `can_manage_billing`.\n- Everyone, including workspace Owners, needs `can_view` to read a brain or list its members. A brain role or the Team audience can grant access.\n- Only “Preview an invitation” (`invitations_preview`) allows anonymous access. Keep the invitation ID secret.\n\n### Verify the account\n\nTo prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `userId` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.\n\n### Agent attribution\n\nTo credit an agent, send both `openknowledge-session-id` and `openknowledge-session-name`. Reuse both values when retrying an edit.\n\n- **Session ID.** Use a unique ID for each connection. Avoid the reserved prefixes `sign-in-` and `caller-`. An ID alone credits the signed-in user. Without either header, each edit starts a new session.\n- **Session name.** A name alone credits the agent but does not group edits into a session. Use UTF-8 in the cloud and Latin-1 locally. Tabs and spaces are allowed. Other ASCII control characters are invalid.\n- **Undo.** Use the `sessionId` from the edit response."
+      "description": "**Management operations** cover your account, workspaces, members, invitations and the brains you can access.\n\n**Brain operations** work with documents, folders, comments and settings in one brain. Document edits appear immediately in open editors.\n\nBrain operations use `/v1/brains/{brainId}/`. Management operations include `/v1/brains/{brainId}` itself and subpaths starting with `/audience`, `/document-shares`, `/leave`, `/members`, `/site`, `/transfer` and `/transfers`.\n\n[File transfers](#tag/file-transfer) stream uploads and imports. They have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.\n\nA **member** has a role in a workspace or brain. A **folder** contains documents, assets and other folders. Use `/files` to list `FileEntry` items, `/folders/{folderId}` to read, move, copy or delete a folder and `/folders` to create one.\n\n### Permissions\n\n- Workspace Members have `can_discover`. Owners and Admins can manage the workspace. Only Owners have `can_remove_owners` and `can_manage_billing`.\n- Everyone, including workspace Owners, needs `can_view` to read a brain or list its members. A brain role or the Team audience can grant access.\n- Only “Get an invitation before signing in” (`invitations_get`) allows anonymous access. Keep the invitation ID secret.\n\n### Verify the account\n\nTo prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `userId` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.\n\n### Agent attribution\n\nTo credit an agent, send both `openknowledge-session-id` and `openknowledge-session-name`. Reuse both values when retrying an edit.\n\n- **Session ID.** Use a unique ID for each connection. Avoid the reserved prefixes `sign-in-` and `caller-`. An ID alone credits the signed-in user. Without either header, each edit starts a new session.\n- **Session name.** A name alone credits the agent but does not group edits into a session. Use UTF-8 in the cloud and Latin-1 locally. Tabs and spaces are allowed. Other ASCII control characters are invalid.\n- **Undo.** Use the `sessionId` from the edit response."
     },
     {
       "name": "Addressing brains",
@@ -94,7 +94,7 @@
     {
       "name": "invitations",
       "x-displayName": "Invitations",
-      "description": "Send, preview and manage workspace and document invitations. Recipients can accept invitations or decline a workspace invitation."
+      "description": "Send and manage workspace and document invitations. Recipients can accept invitations or decline a workspace invitation."
     },
     {
       "name": "billing",
@@ -1999,7 +1999,7 @@
             "items": {
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/ReceivedInvitation"
+                  "$ref": "#/components/schemas/WorkspaceInvitationForYou"
                 },
                 {
                   "$ref": "#/components/schemas/ReceivedDocumentInvitation"
@@ -2023,7 +2023,7 @@
         "required": ["items", "nextCursor"],
         "description": "Pending workspace and document invitations addressed to your verified email."
       },
-      "ReceivedInvitation": {
+      "WorkspaceInvitationForYou": {
         "type": "object",
         "properties": {
           "kind": {
@@ -2091,12 +2091,6 @@
           "acceptedByYou": {
             "type": "boolean",
             "description": "Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections."
-          },
-          "workspaceRole": {
-            "type": "string",
-            "description": "Workspace role granted on acceptance.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
           }
         },
         "required": [
@@ -2113,10 +2107,9 @@
           "expiresAt",
           "brains",
           "member",
-          "acceptedByYou",
-          "workspaceRole"
+          "acceptedByYou"
         ],
-        "description": "A pending workspace invitation. `workspaceRole` carries the same value as `role`."
+        "description": "A workspace invitation addressed to your verified email, as you see it."
       },
       "InvitationForYouBrains": {
         "type": "array",
@@ -2265,94 +2258,6 @@
         ],
         "description": "An invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.",
         "x-openknowledge-open-union": true
-      },
-      "WorkspaceInvitationForYou": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "workspaceAlias": {
-            "type": "string",
-            "description": "Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`)."
-          },
-          "workspaceName": {
-            "type": "string",
-            "description": "Display name of the inviting workspace."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "role": {
-            "type": "string",
-            "description": "Workspace role granted on acceptance.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "brains": {
-            "$ref": "#/components/schemas/InvitationForYouBrains"
-          },
-          "member": {
-            "type": "boolean",
-            "description": "Whether you are an active member of the inviting workspace now. A pending administrator invitation stays pending after you join as a member, so accepting it still makes you an administrator."
-          },
-          "acceptedByYou": {
-            "type": "boolean",
-            "description": "Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "workspaceAlias",
-          "workspaceName",
-          "email",
-          "role",
-          "status",
-          "invitedBy",
-          "createdAt",
-          "expiresAt",
-          "brains",
-          "member",
-          "acceptedByYou"
-        ],
-        "description": "A workspace invitation addressed to your verified email, as you see it."
       },
       "DocumentInvitationForYou": {
         "type": "object",
@@ -5242,7 +5147,7 @@
             "format": "email",
             "description": "Email address to invite. It is stored lowercased."
           },
-          "workspaceRole": {
+          "role": {
             "default": "member",
             "description": "Workspace role granted on acceptance.",
             "type": "string",
@@ -5309,6 +5214,131 @@
         "additionalProperties": false,
         "description": "An invitation to one shared document, with the document role it grants."
       },
+      "InvitationCreation": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WorkspaceInvitationCreation"
+          },
+          {
+            "$ref": "#/components/schemas/DocumentInvitationCreation"
+          }
+        ],
+        "description": "The invitation of the requested kind, its link and the email outcome. Reads of the invitation never return the link.",
+        "x-openknowledge-closed-union": true
+      },
+      "WorkspaceInvitationCreation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "workspace",
+            "description": "Whether the invitation offers workspace membership or document access."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Invitation identifier."
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Workspace ID."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Invited email address, lowercased.",
+            "examples": ["jordan@acme.com"]
+          },
+          "role": {
+            "type": "string",
+            "description": "Workspace role granted on acceptance.",
+            "x-extensible-enum": ["admin", "member"],
+            "examples": ["admin", "member"]
+          },
+          "status": {
+            "type": "string",
+            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
+          },
+          "invitedBy": {
+            "description": "The person who most recently sent, resent or changed the invitation.",
+            "$ref": "#/components/schemas/User"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation last changed, or when it was created if unchanged."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation stops being acceptable."
+          },
+          "brains": {
+            "$ref": "#/components/schemas/InvitationBrains"
+          },
+          "invitationUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Browser link the invited person opens to review and accept.",
+            "examples": ["https://example.com/invitations/opaque"]
+          },
+          "emailDelivery": {
+            "$ref": "#/components/schemas/InvitationEmailDelivery"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "workspaceId",
+          "email",
+          "role",
+          "status",
+          "invitedBy",
+          "createdAt",
+          "updatedAt",
+          "expiresAt",
+          "brains",
+          "invitationUrl",
+          "emailDelivery"
+        ],
+        "description": "A new or resent workspace invitation."
+      },
+      "InvitationBrains": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "brainId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Brain ID. Opaque; new IDs start with `brn_`."
+            },
+            "role": {
+              "type": "string",
+              "description": "Viewer or Editor brain assignment.",
+              "x-extensible-enum": ["editor", "viewer"],
+              "examples": ["editor", "viewer"]
+            }
+          },
+          "required": ["brainId", "role"]
+        },
+        "description": "Selected brains. Access starts only after acceptance."
+      },
+      "InvitationEmailDelivery": {
+        "type": "string",
+        "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
+        "x-extensible-enum": ["sent", "failed", "off"],
+        "examples": ["sent", "failed", "off"]
+      },
       "DocumentInvitationCreation": {
         "type": "object",
         "properties": {
@@ -5365,14 +5395,22 @@
             "format": "date-time",
             "description": "When the invitation stops being acceptable."
           },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation last changed, or when it was created if unchanged."
+          },
+          "invitedBy": {
+            "description": "The person who most recently sent, resent or changed the invitation.",
+            "$ref": "#/components/schemas/User"
+          },
           "invitationUrl": {
             "type": "string",
             "format": "uri",
-            "description": "Recipient-bound link containing a secret token. Do not log or publish it."
+            "description": "Recipient-bound link containing a secret token. Resending replaces the previous token. Do not log or publish it."
           },
-          "emailSent": {
-            "type": "boolean",
-            "description": "Whether the email provider accepted delivery."
+          "emailDelivery": {
+            "$ref": "#/components/schemas/InvitationEmailDelivery"
           }
         },
         "required": [
@@ -5386,48 +5424,12 @@
           "status",
           "createdAt",
           "expiresAt",
+          "updatedAt",
+          "invitedBy",
           "invitationUrl",
-          "emailSent"
+          "emailDelivery"
         ],
-        "description": "The created document invitation."
-      },
-      "WorkspaceInvitationCreation": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "invitationUrl": {
-            "type": "string",
-            "format": "uri",
-            "description": "Browser link the invited person opens to review and accept.",
-            "examples": ["https://example.com/invitations/opaque"]
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
-          }
-        },
-        "required": ["kind", "id", "invitationUrl", "expiresAt", "emailDelivery"],
-        "description": "The created workspace invitation."
-      },
-      "InvitationEmailDelivery": {
-        "type": "string",
-        "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
-        "x-extensible-enum": ["sent", "failed", "off"],
-        "examples": ["sent", "failed", "off"]
+        "description": "A new or resent document invitation."
       },
       "CompanyDomainRequired": {
         "title": "CompanyDomainRequired",
@@ -5621,12 +5623,6 @@
             "x-extensible-enum": ["admin", "member"],
             "examples": ["admin", "member"]
           },
-          "workspaceRole": {
-            "type": "string",
-            "description": "Same as role.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
           "status": {
             "type": "string",
             "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
@@ -5660,7 +5656,6 @@
           "workspaceId",
           "email",
           "role",
-          "workspaceRole",
           "status",
           "invitedBy",
           "createdAt",
@@ -5669,28 +5664,6 @@
           "brains"
         ],
         "description": "A workspace invitation, as the workspace that sent it sees it."
-      },
-      "InvitationBrains": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "brainId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "Brain ID. Opaque; new IDs start with `brn_`."
-            },
-            "role": {
-              "type": "string",
-              "description": "Viewer or Editor brain assignment.",
-              "x-extensible-enum": ["editor", "viewer"],
-              "examples": ["editor", "viewer"]
-            }
-          },
-          "required": ["brainId", "role"]
-        },
-        "description": "Selected brains. Access starts only after acceptance."
       },
       "SentDocumentInvitation": {
         "type": "object",
@@ -5877,10 +5850,10 @@
       "InvitationResend": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/WorkspaceInvitationResend"
+            "$ref": "#/components/schemas/WorkspaceInvitationCreation"
           },
           {
-            "$ref": "#/components/schemas/DocumentInvitationResend"
+            "$ref": "#/components/schemas/DocumentInvitationCreation"
           },
           {
             "$ref": "#/components/schemas/UnknownInvitationResend"
@@ -5888,190 +5861,6 @@
         ],
         "description": "The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.",
         "x-openknowledge-open-union": true
-      },
-      "WorkspaceInvitationResend": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "role": {
-            "type": "string",
-            "description": "Workspace role granted on acceptance.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
-          "workspaceRole": {
-            "type": "string",
-            "description": "Same as role.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation last changed, or when it was created if unchanged."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "brains": {
-            "$ref": "#/components/schemas/InvitationBrains"
-          },
-          "invitationUrl": {
-            "type": "string",
-            "format": "uri",
-            "description": "Browser link the invited person opens to review and accept.",
-            "examples": ["https://example.com/invitations/opaque"]
-          },
-          "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "email",
-          "role",
-          "workspaceRole",
-          "status",
-          "invitedBy",
-          "createdAt",
-          "updatedAt",
-          "expiresAt",
-          "brains",
-          "invitationUrl",
-          "emailDelivery"
-        ],
-        "description": "The resent workspace invitation."
-      },
-      "DocumentInvitationResend": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "brainId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Brain ID. Opaque; new IDs start with `brn_`."
-          },
-          "documentId": {
-            "type": "string",
-            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "role": {
-            "type": "string",
-            "description": "Document role granted on acceptance.",
-            "x-extensible-enum": ["viewer"],
-            "examples": ["viewer"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation last changed, or when it was created if unchanged."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "invitationUrl": {
-            "type": "string",
-            "format": "uri",
-            "description": "Recipient-bound link containing a new secret token that replaces the old one. Do not log or publish it."
-          },
-          "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "brainId",
-          "documentId",
-          "email",
-          "role",
-          "status",
-          "createdAt",
-          "expiresAt",
-          "updatedAt",
-          "invitedBy",
-          "invitationUrl",
-          "emailDelivery"
-        ],
-        "description": "The resent document invitation."
       },
       "CloudBrain": {
         "type": "object",
@@ -6354,176 +6143,6 @@
         "required": ["id", "name", "planId", "workspaceKind", "days", "endsAt", "createdAt"],
         "description": "A free trial of a paid plan. Exactly one of `days` and `endsAt` sets the duration. A matching `workspaceKind` automatically starts the trial when a workspace is created, unless the offer has expired."
       },
-      "DocumentInvitationManagement": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "brainId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Brain ID. Opaque; new IDs start with `brn_`."
-          },
-          "documentId": {
-            "type": "string",
-            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "role": {
-            "type": "string",
-            "description": "Document role granted on acceptance.",
-            "x-extensible-enum": ["viewer"],
-            "examples": ["viewer"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "brainId",
-          "documentId",
-          "email",
-          "role",
-          "status",
-          "createdAt",
-          "expiresAt"
-        ],
-        "description": "A document invitation managed through the unified invitation API."
-      },
-      "WorkspaceInvitationDetail": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "workspaceName": {
-            "type": "string",
-            "description": "Display name of the inviting workspace."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "workspaceRole": {
-            "type": "string",
-            "description": "Workspace role granted on acceptance.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "brains": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "brainId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200,
-                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
-                },
-                "role": {
-                  "type": "string",
-                  "description": "Viewer or Editor brain assignment.",
-                  "x-extensible-enum": ["editor", "viewer"],
-                  "examples": ["editor", "viewer"]
-                },
-                "name": {
-                  "description": "Brain name while the invitation can still be accepted. Null once it is accepted, declined, canceled or expired, or when the brain is no longer available.",
-                  "type": ["string", "null"]
-                }
-              },
-              "required": ["brainId", "role", "name"]
-            },
-            "description": "Selected brains. Access starts only after acceptance."
-          },
-          "member": {
-            "type": "boolean",
-            "description": "Whether you are an active member of the inviting workspace now."
-          },
-          "acceptedByYou": {
-            "type": "boolean",
-            "description": "Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "workspaceName",
-          "invitedBy",
-          "workspaceRole",
-          "status",
-          "createdAt",
-          "expiresAt",
-          "brains",
-          "member",
-          "acceptedByYou"
-        ],
-        "description": "A workspace invitation addressed to you."
-      },
       "DocumentInvitationPreview": {
         "type": "object",
         "properties": {
@@ -6598,7 +6217,7 @@
             "description": "Invited email address, lowercased, so a person can tell whether to sign in with it or ask for an invitation to another address.",
             "examples": ["jordan@acme.com"]
           },
-          "workspaceRole": {
+          "role": {
             "type": "string",
             "description": "Workspace role granted on acceptance.",
             "x-extensible-enum": ["admin", "member"],
@@ -6626,215 +6245,13 @@
           "kind",
           "id",
           "email",
-          "workspaceRole",
+          "role",
           "status",
           "expiresAt",
           "workspaceName",
           "inviterName"
         ],
         "description": "Workspace invitation preview with the recipient email, offered role, workspace, inviter and current status."
-      },
-      "DocumentInvitationAcceptance": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "brainId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Brain ID. Opaque; new IDs start with `brn_`."
-          },
-          "documentId": {
-            "type": "string",
-            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
-          },
-          "url": {
-            "type": "string",
-            "format": "uri",
-            "description": "Browser link to the shared document; use it as returned, and allow a moment for access to apply. Retries return the original link, which a later rename or move makes outdated; `me_sharedDocuments_list` lists the current `url`.",
-            "examples": ["https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md"]
-          }
-        },
-        "required": ["kind", "brainId", "documentId", "url"],
-        "description": "The shared document and the link to open it. Accepting the invitation again returns the same document without changing access."
-      },
-      "WorkspaceInvitationAcceptance": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          }
-        },
-        "required": ["kind", "workspaceId"],
-        "description": "The workspace you joined. Access can take a moment to apply. Retrying returns the original result without granting access again."
-      },
-      "InvitationDecline": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "status": {
-            "type": "string",
-            "const": "declined",
-            "description": "Always `declined`."
-          }
-        },
-        "required": ["id", "status"],
-        "description": "The declined invitation."
-      },
-      "WorkspaceInvitationUpdate": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "workspaceRole": {
-            "description": "New workspace role to grant on acceptance. Omit to keep the current offer.",
-            "type": "string",
-            "enum": ["admin", "member"]
-          },
-          "brains": {
-            "$ref": "#/components/schemas/InvitationUpdateBrains"
-          },
-          "brainChanges": {
-            "$ref": "#/components/schemas/InvitationUpdateBrainChanges"
-          }
-        },
-        "required": ["kind"],
-        "additionalProperties": false,
-        "description": "Replacement terms for a pending workspace invitation."
-      },
-      "DocumentInvitationUpdate": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "role": {
-            "type": "string",
-            "enum": ["viewer"],
-            "description": "Document role granted on acceptance."
-          }
-        },
-        "required": ["kind", "role"],
-        "additionalProperties": false,
-        "description": "Replacement terms for a pending document invitation."
-      },
-      "Invitation": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/DocumentInvitationManagement"
-          },
-          {
-            "$ref": "#/components/schemas/WorkspaceInvitation"
-          }
-        ],
-        "description": "An invitation to a document or to a workspace. `kind` says which, and so which fields it carries.",
-        "x-openknowledge-closed-union": true
-      },
-      "WorkspaceInvitation": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "workspace",
-            "description": "Whether the invitation offers workspace membership or document access."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "workspaceRole": {
-            "type": "string",
-            "description": "Workspace role granted on acceptance.",
-            "x-extensible-enum": ["admin", "member"],
-            "examples": ["admin", "member"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          },
-          "brains": {
-            "$ref": "#/components/schemas/InvitationBrains"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "email",
-          "workspaceRole",
-          "status",
-          "createdAt",
-          "expiresAt",
-          "brains"
-        ],
-        "description": "An invitation the workspace sent, as its administrators see it."
-      },
-      "InvitationRevocation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          }
-        },
-        "required": ["id"],
-        "description": "The canceled invitation."
-      },
-      "ListedInvitation": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/DocumentInvitationManagement"
-          },
-          {
-            "$ref": "#/components/schemas/WorkspaceInvitation"
-          },
-          {
-            "$ref": "#/components/schemas/UnknownListedInvitation"
-          }
-        ],
-        "description": "An invitation in a workspace or brain. Keep invitations of unfamiliar kinds without offering actions for them.",
-        "x-openknowledge-open-union": true
       },
       "BrainDocumentSharePage": {
         "type": "object",
@@ -20846,46 +20263,6 @@
         ],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
-      "UnknownListedInvitation": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "workspace"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          }
-        },
-        "required": ["kind", "id", "email", "status", "createdAt", "expiresAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
       "UnknownCommentThreadTarget": {
         "type": "object",
         "properties": {
@@ -21311,16 +20688,6 @@
         }
       },
       "DocumentId": {
-        "in": "query",
-        "name": "documentId",
-        "schema": {
-          "description": "Limit the list to invitations for this document. Opaque; new IDs start with `doc_`.",
-          "type": "string"
-        },
-        "allowEmptyValue": true,
-        "allowReserved": true
-      },
-      "DocumentId2": {
         "in": "path",
         "required": true,
         "name": "documentId",
@@ -21330,7 +20697,7 @@
         },
         "example": "b7e2c4a9-1f3d-4a86-8c5e-9d0f2a6b3e71"
       },
-      "DocumentId3": {
+      "DocumentId2": {
         "in": "path",
         "required": true,
         "name": "documentId",
@@ -21339,7 +20706,7 @@
           "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Look up a path with `brains_documents_lookup` to get `id` or `brains_documents_content_lookup` to get `document.id`."
         }
       },
-      "DocumentId4": {
+      "DocumentId3": {
         "in": "path",
         "required": true,
         "name": "documentId",
@@ -21710,17 +21077,6 @@
           "description": "Session ID. Pass it to `me_sessions_get` or `me_sessions_end`."
         }
       },
-      "Status": {
-        "in": "query",
-        "name": "status",
-        "schema": {
-          "description": "Limit the list to this invitation state.",
-          "type": "string",
-          "enum": ["pending", "accepted", "declined", "canceled", "expired"]
-        },
-        "allowEmptyValue": true,
-        "allowReserved": true
-      },
       "SymlinkId": {
         "in": "path",
         "required": true,
@@ -21749,18 +21105,6 @@
           "minLength": 1,
           "description": "Identifier of the comment thread, returned as `id` on the thread."
         }
-      },
-      "Token": {
-        "in": "query",
-        "name": "token",
-        "schema": {
-          "description": "Private token from the recipient’s email link. Required to view a document invitation. Optional for the verified recipient to accept it.",
-          "type": "string",
-          "minLength": 32,
-          "maxLength": 200
-        },
-        "allowEmptyValue": true,
-        "allowReserved": true
       },
       "Traceparent": {
         "in": "header",
@@ -23266,24 +22610,6 @@
           },
           "openknowledge-auth-error": {
             "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          }
-        }
-      },
-      "DocumentInvitationCreationOrWorkspaceInvitationCreation": {
-        "description": "OK",
-        "content": {
-          "application/json": {
-            "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/DocumentInvitationCreation"
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceInvitationCreation"
-                }
-              ],
-              "x-openknowledge-closed-union": true
-            }
           }
         }
       },
@@ -28770,125 +28096,6 @@
           }
         }
       },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrInvitationUnusableOrAdministratorRequiredOrWorkspaceMembershipLimitOrPrincipalMismatchOrBrainAccessBlockedOrConcurrentOperationOrSeatBillingRefusedOrMemberLimitOrMembersIneligibleOrPersonalWorkspaceOrConflict": {
-        "description": "409",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "INVITATION_UNUSABLE",
-                            "ADMINISTRATOR_REQUIRED",
-                            "WORKSPACE_MEMBERSHIP_LIMIT",
-                            "PRINCIPAL_MISMATCH"
-                          ],
-                          "x-enumDescriptions": {
-                            "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
-                            "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com, then retry. Retrying the same request does not help.",
-                            "WORKSPACE_MEMBERSHIP_LIMIT": "You reached the most workspaces an account can belong to. Leave a workspace before joining another. Workspace Admins cannot raise this limit. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainAccessBlocked"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/SeatBillingRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/MemberLimit"
-                },
-                {
-                  "$ref": "#/components/schemas/MembersIneligible"
-                },
-                {
-                  "$ref": "#/components/schemas/PersonalWorkspace"
-                },
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "WORKSPACE_READ_ONLY",
-                              "BRAIN_SETTING_UP",
-                              "BRAIN_REOPENING",
-                              "BRAIN_CREATION_FAILED",
-                              "INVITATION_UNUSABLE",
-                              "ADMINISTRATOR_REQUIRED",
-                              "BRAIN_ACCESS_BLOCKED",
-                              "CONCURRENT_OPERATION",
-                              "SEAT_BILLING_REFUSED",
-                              "WORKSPACE_MEMBERSHIP_LIMIT",
-                              "MEMBER_LIMIT",
-                              "MEMBERS_INELIGIBLE",
-                              "PERSONAL_WORKSPACE",
-                              "CONFLICT",
-                              "PRINCIPAL_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        }
-      },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrMembersIneligibleOrBrainAccessBlockedOrLastOwnerOrMemberLimitOrConcurrentOperationOrConflictOrPrincipalMismatch": {
         "description": "409",
         "content": {
@@ -28962,310 +28169,6 @@
                               "MEMBERS_INELIGIBLE",
                               "BRAIN_ACCESS_BLOCKED",
                               "LAST_OWNER",
-                              "MEMBER_LIMIT",
-                              "CONCURRENT_OPERATION",
-                              "CONFLICT",
-                              "PRINCIPAL_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        }
-      },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationAnsweredOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict": {
-        "description": "409",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/PersonalWorkspace"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "INVITATION_ANSWERED",
-                            "INVITATION_UNUSABLE",
-                            "PRINCIPAL_MISMATCH"
-                          ],
-                          "x-enumDescriptions": {
-                            "INVITATION_ANSWERED": "The recipient already accepted or declined this invitation, so it cannot be cancelled. Refresh the list to see its status. Retrying the same request does not help.",
-                            "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/MemberLimit"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "WORKSPACE_READ_ONLY",
-                              "BRAIN_SETTING_UP",
-                              "BRAIN_REOPENING",
-                              "BRAIN_CREATION_FAILED",
-                              "PERSONAL_WORKSPACE",
-                              "INVITATION_ANSWERED",
-                              "INVITATION_UNUSABLE",
-                              "MEMBER_LIMIT",
-                              "CONCURRENT_OPERATION",
-                              "CONFLICT",
-                              "PRINCIPAL_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        }
-      },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationLimitOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict": {
-        "description": "409",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/PersonalWorkspace"
-                },
-                {
-                  "$ref": "#/components/schemas/InvitationLimit"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["INVITATION_UNUSABLE", "PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/MemberLimit"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "WORKSPACE_READ_ONLY",
-                              "BRAIN_SETTING_UP",
-                              "BRAIN_REOPENING",
-                              "BRAIN_CREATION_FAILED",
-                              "PERSONAL_WORKSPACE",
-                              "INVITATION_LIMIT",
-                              "INVITATION_UNUSABLE",
-                              "MEMBER_LIMIT",
-                              "CONCURRENT_OPERATION",
-                              "CONFLICT",
-                              "PRINCIPAL_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        }
-      },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict": {
-        "description": "409",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/PersonalWorkspace"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["INVITATION_UNUSABLE", "PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/MemberLimit"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "WORKSPACE_READ_ONLY",
-                              "BRAIN_SETTING_UP",
-                              "BRAIN_REOPENING",
-                              "BRAIN_CREATION_FAILED",
-                              "PERSONAL_WORKSPACE",
-                              "INVITATION_UNUSABLE",
                               "MEMBER_LIMIT",
                               "CONCURRENT_OPERATION",
                               "CONFLICT",
@@ -32094,7 +30997,123 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrInvitationUnusableOrAdministratorRequiredOrWorkspaceMembershipLimitOrPrincipalMismatchOrBrainAccessBlockedOrConcurrentOperationOrSeatBillingRefusedOrMemberLimitOrMembersIneligibleOrPersonalWorkspaceOrConflict"
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "INVITATION_UNUSABLE",
+                                "ADMINISTRATOR_REQUIRED",
+                                "WORKSPACE_MEMBERSHIP_LIMIT",
+                                "PRINCIPAL_MISMATCH"
+                              ],
+                              "x-enumDescriptions": {
+                                "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com, then retry. Retrying the same request does not help.",
+                                "WORKSPACE_MEMBERSHIP_LIMIT": "You reached the most workspaces an account can belong to. Leave a workspace before joining another. Workspace Admins cannot raise this limit. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainAccessBlocked"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SeatBillingRefused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberLimit"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembersIneligible"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonalWorkspace"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "WORKSPACE_READ_ONLY",
+                                  "BRAIN_SETTING_UP",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_CREATION_FAILED",
+                                  "INVITATION_UNUSABLE",
+                                  "ADMINISTRATOR_REQUIRED",
+                                  "BRAIN_ACCESS_BLOCKED",
+                                  "CONCURRENT_OPERATION",
+                                  "SEAT_BILLING_REFUSED",
+                                  "WORKSPACE_MEMBERSHIP_LIMIT",
+                                  "MEMBER_LIMIT",
+                                  "MEMBERS_INELIGIBLE",
+                                  "PERSONAL_WORKSPACE",
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError2"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter7"
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -35775,7 +34794,7 @@
       "post": {
         "operationId": "workspaces_join",
         "summary": "Join through company access",
-        "description": "Joins a workspace that accepts your Google Workspace domain (see `me_joinableWorkspaces_list`), as a Member with Editor access to Team brains. It also accepts a pending invitation with its role and brains, under `invitations_accept` checks. If the workspace has a per-seat subscription, joining takes a paid seat or buys one, with no charge during its trial. Joining again does nothing; the membership limit returns `409` `WORKSPACE_MEMBERSHIP_LIMIT`.\n\n### Required permissions\n\nYour verified `companyDomain` from `me_get` must match an approved domain. Otherwise the API returns `404`. If the workspace removed you, you need an invitation to rejoin.",
+        "description": "Joins a workspace that accepts your Google Workspace domain (see `me_joinableWorkspaces_list`), as a Member with Editor access to Team brains. It also accepts a pending invitation with its role and brains, under `me_invitations_accept` checks. If the workspace has a per-seat subscription, joining takes a paid seat or buys one, with no charge during its trial. Joining again does nothing; the membership limit returns `409` `WORKSPACE_MEMBERSHIP_LIMIT`.\n\n### Required permissions\n\nYour verified `companyDomain` from `me_get` must match an approved domain. Otherwise the API returns `404`. If the workspace removed you, you need an invitation to rejoin.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -37451,7 +36470,7 @@
       "post": {
         "operationId": "workspaces_invitations_create",
         "summary": "Invite someone to a workspace or document",
-        "description": "Emails a link to join the workspace (`kind: workspace`) or open one document (`kind: document`), valid 30 days for the verified address it was sent to; `invitationUrl` can also be shared. After a lost response, check `workspaces_invitations_list` (`sender=me`, `status=pending`, same `kind`) before retrying.\n\nA `409` `RECIPIENT_IS_MEMBER` means change their access instead; `RECIPIENT_IS_GUEST` gives a `userId` for `brains_documents_access_add`; `ALREADY_INVITED` gives managers the pending `invitationId`.\n\n### Required permissions\n\n**Workspace invitations**\n\nPermissions depend on `workspaceRole`.\n\n- **`member` or `workspaceRole` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Emails a link to join the workspace (`kind: workspace`) or open one document (`kind: document`), valid 30 days for the verified address it was sent to; `invitationUrl` can also be shared. After a lost response, check `workspaces_invitations_list` (`sender=me`, `status=pending`, same `kind`) before retrying.\n\nA `409` `RECIPIENT_IS_MEMBER` means change their access instead; `RECIPIENT_IS_GUEST` gives a `userId` for `brains_documents_access_add`; `ALREADY_INVITED` gives managers the pending `invitationId`.\n\n### Required permissions\n\n**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -37478,7 +36497,14 @@
         ],
         "responses": {
           "201": {
-            "$ref": "#/components/responses/DocumentInvitationCreationOrWorkspaceInvitationCreation"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCreation"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
@@ -37747,7 +36773,7 @@
               "workspace": {
                 "kind": "action-by-input",
                 "resource": "workspace",
-                "input": "workspaceRole",
+                "input": "role",
                 "byValue": {
                   "member": {
                     "kind": "action",
@@ -37788,13 +36814,13 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nPermissions depend on `workspaceRole`.\n\n- **`member` or `workspaceRole` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`."
+            "text": "**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`."
           },
           "mcp": {
             "fixed": {
               "kind": "workspace"
             },
-            "summary": "Invite a person by email to a workspace; an address with a pending workspace invitation is refused with already_invited, so check `list` with sender `me` after a lost response, and on invitation_limit report when to retry"
+            "summary": "Invite a person by email to a workspace; an address with a pending workspace invitation is refused with ALREADY_INVITED, so check `list` with sender `me` after a lost response, and on INVITATION_LIMIT report when to retry"
           }
         }
       },
@@ -37820,7 +36846,15 @@
             "$ref": "#/components/parameters/Kind"
           },
           {
-            "$ref": "#/components/parameters/Status"
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Limit the list to this invitation state.",
+              "type": "string",
+              "enum": ["pending", "accepted", "declined", "canceled", "expired"]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "in": "query",
@@ -37835,13 +36869,20 @@
             "allowReserved": true
           },
           {
-            "$ref": "#/components/parameters/DocumentId"
+            "in": "query",
+            "name": "documentId",
+            "schema": {
+              "description": "Limit the list to invitations for this document. Opaque; new IDs start with `doc_`.",
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "in": "query",
             "name": "sender",
             "schema": {
-              "description": "Set to `me` for invitations you sent or were the last to resend or update. Any member can use this filter. Only Owners and Admins can omit it.",
+              "description": "Set to `me` for invitations you sent or were the last to resend or update. Any member can use this filter. Owners, Admins and people who can share the specified brain can omit it.",
               "type": "string",
               "enum": ["me"]
             },
@@ -37874,7 +36915,7 @@
                       "items": {
                         "$ref": "#/components/schemas/SentInvitation"
                       },
-                      "description": "Invitations on this page."
+                      "description": "Invitations on this page, newest first."
                     },
                     "nextCursor": {
                       "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
@@ -37990,9 +37031,9 @@
           },
           "mcp": {
             "fixed": {
-              "kind": "workspace"
+              "kind": "all"
             },
-            "omit": ["brainId", "documentId"]
+            "summary": "List workspace and document invitations. Filter by status, use sender me for invitations you sent, or select a brain to see invitations affecting it. Use documentId for one document."
           }
         }
       }
@@ -38246,7 +37287,102 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonalWorkspace"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["INVITATION_UNUSABLE", "PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberLimit"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "WORKSPACE_READ_ONLY",
+                                  "BRAIN_SETTING_UP",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_CREATION_FAILED",
+                                  "PERSONAL_WORKSPACE",
+                                  "INVITATION_UNUSABLE",
+                                  "MEMBER_LIMIT",
+                                  "CONCURRENT_OPERATION",
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError2"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter7"
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -38332,7 +37468,12 @@
             },
             "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nUnknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`."
           },
-          "idempotent": true
+          "idempotent": true,
+          "mcp": {
+            "fixed": {
+              "kind": "workspace"
+            }
+          }
         }
       },
       "delete": {
@@ -38390,7 +37531,108 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationAnsweredOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonalWorkspace"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "INVITATION_ANSWERED",
+                                "INVITATION_UNUSABLE",
+                                "PRINCIPAL_MISMATCH"
+                              ],
+                              "x-enumDescriptions": {
+                                "INVITATION_ANSWERED": "The recipient already accepted or declined this invitation, so it cannot be cancelled. Refresh the list to see its status. Retrying the same request does not help.",
+                                "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberLimit"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "WORKSPACE_READ_ONLY",
+                                  "BRAIN_SETTING_UP",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_CREATION_FAILED",
+                                  "PERSONAL_WORKSPACE",
+                                  "INVITATION_ANSWERED",
+                                  "INVITATION_UNUSABLE",
+                                  "MEMBER_LIMIT",
+                                  "CONCURRENT_OPERATION",
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError2"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter7"
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -38524,7 +37766,106 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationLimitOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonalWorkspace"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvitationLimit"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["INVITATION_UNUSABLE", "PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberLimit"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "WORKSPACE_READ_ONLY",
+                                  "BRAIN_SETTING_UP",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_CREATION_FAILED",
+                                  "PERSONAL_WORKSPACE",
+                                  "INVITATION_LIMIT",
+                                  "INVITATION_UNUSABLE",
+                                  "MEMBER_LIMIT",
+                                  "CONCURRENT_OPERATION",
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError2"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter7"
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -39305,383 +38646,7 @@
     "/v1/invitations/{invitationId}": {
       "get": {
         "operationId": "invitations_get",
-        "summary": "Get a received invitation",
-        "description": "Returns invitation details without accepting the invitation. For document invitations, include the token from the email link. Workspace invitations remain readable after a response or expiration.\n\n### Required permissions\n\nSign in with the invited, verified email address. For document invitations, also send the current token. Otherwise the API returns `404`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/Token"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DocumentInvitationManagement"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WorkspaceInvitationDetail"
-                    }
-                  ],
-                  "x-openknowledge-open-union": true
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "invitation-recipient",
-              "email": "verified-match",
-              "tokenWhenDocument": "required"
-            },
-            "text": "Sign in with the invited, verified email address. For document invitations, also send the current token. Otherwise the API returns `404`."
-          }
-        }
-      },
-      "patch": {
-        "operationId": "invitations_update",
-        "summary": "Update a pending invitation",
-        "description": "Updates the access offered by a pending invitation. The recipient and target stay the same. You become the inviter. Use `brains` to replace all selections or `brainChanges` to update specific ones. Document invitations offer Viewer access only.\n\nResend the invitation separately to email the recipient and renew the expiration date. If the invitation is no longer pending, the API returns `INVITATION_UNUSABLE`.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nA mismatched invitation kind returns `404`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeCloudAppVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeClientRuntime"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Invitation"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound9"
-          },
-          "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPendingOrBrainActionStale"
-          },
-          "504": {
-            "$ref": "#/components/responses/WriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/WorkspaceInvitationUpdate"
-                  },
-                  {
-                    "$ref": "#/components/schemas/DocumentInvitationUpdate"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "update",
-          "permission": {
-            "requires": {
-              "kind": "invitation-kinds",
-              "workspace": {
-                "kind": "action",
-                "resource": "workspace",
-                "action": "manageMembers",
-                "permission": {
-                  "object": "workspace",
-                  "relation": "can_manage_members"
-                },
-                "workspaceFrom": "invitation.workspaceId",
-                "eachSelectedBrain": {
-                  "object": "brain",
-                  "relation": "can_share"
-                }
-              },
-              "document": {
-                "workspace": {
-                  "object": "workspace",
-                  "relation": "can_discover"
-                },
-                "document": {
-                  "object": "document",
-                  "relation": "can_share"
-                }
-              }
-            },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nA mismatched invitation kind returns `404`."
-          },
-          "idempotent": true,
-          "mcp": {
-            "fixed": {
-              "kind": "workspace"
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "invitations_revoke",
-        "summary": "Cancel a pending invitation",
-        "description": "Invalidates the invitation link. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns `PERSONAL_WORKSPACE`.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeCloudAppVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeClientRuntime"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationRevocation"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound9"
-          },
-          "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationAnsweredOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPendingOrBrainActionStale"
-          },
-          "504": {
-            "$ref": "#/components/responses/WriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "delete",
-          "destructive": true,
-          "permission": {
-            "requires": {
-              "kind": "invitation-kinds",
-              "workspace": {
-                "kind": "action",
-                "resource": "workspace",
-                "action": "manageMembers",
-                "permission": {
-                  "object": "workspace",
-                  "relation": "can_manage_members"
-                },
-                "workspaceFrom": "invitation.workspaceId",
-                "sender": {
-                  "admitted": true,
-                  "permission": {
-                    "object": "workspace",
-                    "relation": "can_discover"
-                  },
-                  "identity": "invitation.inviterId",
-                  "because": "whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation."
-                }
-              },
-              "document": {
-                "workspace": {
-                  "object": "workspace",
-                  "relation": "can_discover"
-                },
-                "document": {
-                  "object": "document",
-                  "relation": "can_share"
-                }
-              }
-            },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`."
-          },
-          "idempotent": true,
-          "mcp": {
-            "summary": "Cancel a pending invitation to disable its link. Repeating the request succeeds. You cannot cancel workspace invitations in a Personal workspace."
-          }
-        }
-      }
-    },
-    "/v1/invitations/{invitationId}/preview": {
-      "get": {
-        "operationId": "invitations_preview",
-        "summary": "Preview an invitation",
+        "summary": "Get an invitation before signing in",
         "description": "Previews an invitation before sign-in. Send the invitation ID and, for a document invitation, the `token` from its link. A workspace preview includes the workspace name and offered role. A pending document invitation can show the current document title.\n\n### Required permissions\n\nNo authentication required. Use the ID from the email link. For document invitations, also include the token. Keep these values private. An unknown ID or invalid token returns `404`.",
         "tags": ["invitations"],
         "parameters": [
@@ -39689,7 +38654,16 @@
             "$ref": "#/components/parameters/InvitationId"
           },
           {
-            "$ref": "#/components/parameters/Token"
+            "in": "query",
+            "name": "token",
+            "schema": {
+              "description": "Private token from the recipient’s email link. Required to view a document invitation.",
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 200
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -39855,618 +38829,6 @@
           "effect": "read",
           "permission": {
             "exempt": "Use the ID from the email link. For document invitations, also include the token. Keep these values private. An unknown ID or invalid token returns `404`."
-          }
-        }
-      }
-    },
-    "/v1/invitations/{invitationId}/accept": {
-      "post": {
-        "operationId": "invitations_accept",
-        "summary": "Accept an invitation",
-        "description": "Accepts the invitation. A workspace invitation grants membership with the offered role and brain access. A document invitation grants access only to that document. Its email token is optional.\n\nAccess can take a moment to apply after you receive the receipt. Retrying returns the original receipt and does not reinstate revoked access.\n\n### Required permissions\n\nSign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeCloudAppVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeClientRuntime"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DocumentInvitationAcceptance"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WorkspaceInvitationAcceptance"
-                    }
-                  ],
-                  "x-openknowledge-closed-union": true
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrInvitationUnusableOrAdministratorRequiredOrWorkspaceMembershipLimitOrPrincipalMismatchOrBrainAccessBlockedOrConcurrentOperationOrSeatBillingRefusedOrMemberLimitOrMembersIneligibleOrPersonalWorkspaceOrConflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPendingOrBrainActionStaleOrBillingUnavailable"
-          },
-          "504": {
-            "$ref": "#/components/responses/WriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "description": "Private token from the recipient’s email link. Required to view a document invitation. Optional for the verified recipient to accept it.",
-                    "type": "string",
-                    "minLength": 32,
-                    "maxLength": 200
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "action",
-          "permission": {
-            "requires": {
-              "kind": "invitation-acceptance",
-              "recipient": "verified-email-match",
-              "workspace": {
-                "inviterWhenPending": {
-                  "object": "workspace",
-                  "relation": "can_manage_members"
-                },
-                "memberInvitationInviterWhenPending": {
-                  "object": "workspace",
-                  "relation": "can_invite_members"
-                },
-                "eachSelectedBrain": {
-                  "object": "brain",
-                  "relation": "can_share"
-                }
-              },
-              "document": {
-                "token": "optional",
-                "inviterWhenPending": {
-                  "object": "document",
-                  "relation": "can_share"
-                }
-              }
-            },
-            "text": "Sign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice."
-          },
-          "idempotent": true
-        }
-      }
-    },
-    "/v1/invitations/{invitationId}/decline": {
-      "post": {
-        "operationId": "invitations_decline",
-        "summary": "Decline a workspace invitation",
-        "description": "Declines a workspace invitation and disables its link. The sender must create a new invitation to invite you again.\n\n### Required permissions\n\nSign in with the invited, verified email address or the API returns `404`. Declining twice succeeds. Other invitations that are no longer pending return `INVITATION_UNUSABLE`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeCloudAppVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeClientRuntime"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationDecline"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "409",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
-                              "enum": ["INVITATION_UNUSABLE", "PRINCIPAL_MISMATCH"],
-                              "x-enumDescriptions": {
-                                "INVITATION_UNUSABLE": "The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
-                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "$ref": "#/components/schemas/Conflict"
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["INVITATION_UNUSABLE", "CONFLICT", "PRINCIPAL_MISMATCH"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {
-              "openknowledge-min-app-version": {
-                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "openknowledge-auth-error": {
-                "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              }
-            }
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/WriteOutcomeUnknown"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "action",
-          "permission": {
-            "requires": {
-              "kind": "invitation-recipient",
-              "email": "verified-match"
-            },
-            "text": "Sign in with the invited, verified email address or the API returns `404`. Declining twice succeeds. Other invitations that are no longer pending return `INVITATION_UNUSABLE`."
-          },
-          "idempotent": true
-        }
-      }
-    },
-    "/v1/invitations/{invitationId}/resend": {
-      "post": {
-        "operationId": "invitations_resend",
-        "summary": "Resend a pending invitation",
-        "description": "Resends a pending invitation and makes you the sender. Expired invitations qualify if no newer invitation replaced them. A workspace invitation keeps its link and expires in 30 days. A document invitation gets a new link that invalidates the old one. Returns `200` with the existing invitation.\n\nA rate limit (`INVITATION_LIMIT`) includes `retryAt`. `INVITATION_UNUSABLE` means the invitation is no longer pending.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nAn unknown invitation or mismatched `kind` returns `404`. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/InvitationId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeCloudAppVersion"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeClientRuntime"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/DocumentInvitationCreationOrWorkspaceInvitationCreation"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound9"
-          },
-          "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPersonalWorkspaceOrInvitationLimitOrInvitationUnusableOrPrincipalMismatchOrMemberLimitOrConcurrentOperationOrConflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPendingOrBrainActionStale"
-          },
-          "504": {
-            "$ref": "#/components/responses/WriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "description": "Only resend invitations of this type. A mismatch returns `404`. Omit to allow either type.",
-                    "type": "string",
-                    "enum": ["workspace", "document"]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "action",
-          "permission": {
-            "requires": {
-              "kind": "invitation-kinds",
-              "workspace": {
-                "kind": "action",
-                "resource": "workspace",
-                "action": "manageMembers",
-                "permission": {
-                  "object": "workspace",
-                  "relation": "can_manage_members"
-                },
-                "workspaceFrom": "invitation.workspaceId",
-                "eachSelectedBrain": {
-                  "object": "brain",
-                  "relation": "can_share"
-                }
-              },
-              "document": {
-                "workspace": {
-                  "object": "workspace",
-                  "relation": "can_discover"
-                },
-                "document": {
-                  "object": "document",
-                  "relation": "can_share"
-                }
-              }
-            },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nAn unknown invitation or mismatched `kind` returns `404`. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`."
-          },
-          "mcp": {
-            "summary": "Resend a pending invitation, keeping its link and renewing its expiry; on invitation_limit report retryAt, and on another conflict check the invitation list",
-            "fixed": {
-              "kind": "workspace"
-            }
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/invitations": {
-      "get": {
-        "operationId": "brains_invitations_list",
-        "summary": "List invitations for a brain",
-        "description": "Lists document invitations for this brain and workspace invitations that include it. Filter by `kind`, `status` or `documentId`. Pending invitations past their expiration date appear as expired.\n\nDefault order: `createdAt` descending, then `id` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain. If you can’t see it, the API returns `404`. If you can see it but can’t share it, the API returns `403`.",
-        "tags": ["invitations"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId3"
-          },
-          {
-            "in": "query",
-            "name": "kind",
-            "schema": {
-              "description": "Defaults to `all`. Use `workspace` or `document` to return just one kind.",
-              "type": "string",
-              "enum": ["workspace", "document", "all"]
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "$ref": "#/components/parameters/Status"
-          },
-          {
-            "$ref": "#/components/parameters/DocumentId"
-          },
-          {
-            "$ref": "#/components/parameters/Limit2"
-          },
-          {
-            "$ref": "#/components/parameters/Cursor"
-          },
-          {
-            "$ref": "#/components/parameters/IncludeTotalCount"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ListedInvitation"
-                      },
-                      "description": "Invitations on this page."
-                    },
-                    "nextCursor": {
-                      "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "totalCount": {
-                      "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": ["items", "nextCursor"]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrCursorStaleOrPrincipalMismatchOrConcurrentOperation"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/Status4XX"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/Status4XX"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "read",
-          "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "createdAt",
-                "direction": "desc"
-              },
-              {
-                "field": "id",
-                "direction": "desc"
-              }
-            ]
-          },
-          "permission": {
-            "requires": {
-              "kind": "brain-relation",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "can_share"
-              }
-            },
-            "text": "Requires `can_share` on the brain. If you can’t see it, the API returns `404`. If you can see it but can’t share it, the API returns `403`."
-          },
-          "pagination": {
-            "cursor": "cursor",
-            "items": "items",
-            "next": "nextCursor"
-          },
-          "mcp": {
-            "summary": "List the invitations affecting a brain: its document invitations and the workspace invitations that select it",
-            "omit": ["kind"]
           }
         }
       }
@@ -47017,7 +45379,7 @@
             "$ref": "#/components/parameters/BrainId3"
           },
           {
-            "$ref": "#/components/parameters/DocumentId4"
+            "$ref": "#/components/parameters/DocumentId3"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -47243,7 +45605,7 @@
             "$ref": "#/components/parameters/BrainId3"
           },
           {
-            "$ref": "#/components/parameters/DocumentId4"
+            "$ref": "#/components/parameters/DocumentId3"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -47499,7 +45861,7 @@
             "$ref": "#/components/parameters/BrainId3"
           },
           {
-            "$ref": "#/components/parameters/DocumentId4"
+            "$ref": "#/components/parameters/DocumentId3"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -47645,7 +46007,7 @@
             "$ref": "#/components/parameters/BrainId3"
           },
           {
-            "$ref": "#/components/parameters/DocumentId4"
+            "$ref": "#/components/parameters/DocumentId3"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -47843,7 +46205,7 @@
             "$ref": "#/components/parameters/BrainId3"
           },
           {
-            "$ref": "#/components/parameters/DocumentId4"
+            "$ref": "#/components/parameters/DocumentId3"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -47983,7 +46345,7 @@
             "$ref": "#/components/parameters/BrainId2"
           },
           {
-            "$ref": "#/components/parameters/DocumentId2"
+            "$ref": "#/components/parameters/DocumentId"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -48097,7 +46459,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/Permanent"
@@ -48329,7 +46691,7 @@
             "$ref": "#/components/parameters/BrainId2"
           },
           {
-            "$ref": "#/components/parameters/DocumentId2"
+            "$ref": "#/components/parameters/DocumentId"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -48547,7 +46909,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId2"
@@ -48884,7 +47246,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId2"
@@ -49391,7 +47753,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId2"
@@ -49762,7 +48124,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -50175,7 +48537,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId"
@@ -50458,7 +48820,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId"
@@ -50598,7 +48960,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId"
@@ -50743,7 +49105,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -50922,7 +49284,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/Version2"
@@ -51150,7 +49512,7 @@
             "$ref": "#/components/parameters/BrainId4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId3"
+            "$ref": "#/components/parameters/DocumentId2"
           },
           {
             "$ref": "#/components/parameters/Version2"

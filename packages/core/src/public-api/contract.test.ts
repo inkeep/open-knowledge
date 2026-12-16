@@ -65,11 +65,9 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
   brains_skills_move:
     'A repeat finds the old name gone and answers 404. Read the skills list to see whether the new name exists before retrying.',
   workspaces_invitations_create:
-    'A repeat while the first invitation is pending and unexpired answers 409 with `data.reason: already_invited` instead of the first answer, and creates nothing. After a lost response, workspaces_invitations_list with sender=me shows whether the invitation exists.',
-  invitations_resend:
-    'Each call emails the same pending invitation again and restarts its expiry, so a repeat sends another email under the same link. Resends to one address are limited to ten an hour per workspace, and a hundred an hour per caller across all workspaces, which bounds what repeats can send.',
+    'A repeat while the first invitation is pending and unexpired answers 409 with `ALREADY_INVITED` instead of the first answer, and creates nothing. After a lost response, workspaces_invitations_list with sender=me shows whether the invitation exists.',
   workspaces_invitations_resend:
-    'Each call emails the invitation again and restarts its expiry, and a document invitation gets a new link each time, so a repeat sends another email. The same hourly resend limits as invitations_resend bound what repeats can send.',
+    'Each call emails the invitation again and restarts its expiry, and a document invitation gets a new link each time, so a repeat sends another email. The hourly limits are ten resends per address in a workspace and one hundred per caller across workspaces.',
   workspaces_create:
     'Each call creates another workspace owned by the caller. A refusal creates nothing, and once the creating transaction commits the call answers 201 even when the owner grant is still being applied, so only a lost response leaves the outcome unknown. A repeat then creates another workspace. There is no per-account workspace creation limit.',
   me_settings_themes_create:
@@ -249,7 +247,6 @@ describe('public API contract', () => {
       'brains_folders_move',
       'brains_folders_revisions_get',
       'brains_get',
-      'brains_invitations_list',
       'brains_leave',
       'brains_links_backlinkCounts_get',
       'brains_links_backlinks_list',
@@ -312,13 +309,7 @@ describe('public API contract', () => {
       'brains_uploads_get',
       'brains_uploads_list',
       'brains_uploads_refresh',
-      'invitations_accept',
-      'invitations_decline',
       'invitations_get',
-      'invitations_preview',
-      'invitations_resend',
-      'invitations_revoke',
-      'invitations_update',
       'me_brains_markOpened',
       'me_bugReports_create',
       'me_deletion_reactivate',
@@ -596,7 +587,17 @@ describe('public API contract', () => {
     procedures.find((candidate) => candidate.route.operationId === operationId)?.procedure['~orpc']
       .errorMap as Record<string, { data?: z.ZodType } | undefined>;
 
-  it.each(['invitations_accept', 'workspaces_join'])(
+  it('uses named causes for invitation conflicts and hides unknown invitations on each read', () => {
+    for (const { route } of procedures) {
+      if (!route.operationId.includes('invitations_')) continue;
+      const codes = Object.keys(errorMapOf(route.operationId));
+      expect(codes, route.operationId).not.toContain('CONFLICT');
+      if (route.operationId.endsWith('_get'))
+        expect(codes, route.operationId).toContain('NOT_FOUND');
+    }
+  });
+
+  it.each(['me_invitations_accept', 'workspaces_join'])(
     'declares on %s every cause an accept or join answers with, the temporary seat refusal as a retryable cause, and no reason-carrying conflict',
     (operationId) => {
       const errors = errorMapOf(operationId);
@@ -628,7 +629,7 @@ describe('public API contract', () => {
   });
 
   it('declares read-only file invitations and unusable invitations as causes that refuse direct acceptance', () => {
-    const errors = errorMapOf('invitations_accept');
+    const errors = errorMapOf('me_invitations_accept');
     const readOnly = { permission: 'can_view', reasons: ['workspace_read_only'] };
     expect(errors.WORKSPACE_READ_ONLY?.data?.parse(readOnly)).toEqual(readOnly);
     expect(errors.WORKSPACE_READ_ONLY?.data?.safeParse({}).success).toBe(true);
@@ -672,8 +673,8 @@ describe('public API contract', () => {
     expect(errors.FORBIDDEN?.data).toBeUndefined();
   });
 
-  it('declares on invitations_decline that an invitation which no longer needs an answer is unusable, with no data', () => {
-    const errors = errorMapOf('invitations_decline');
+  it('declares on me_invitations_decline that an invitation which no longer needs an answer is unusable, with no data', () => {
+    const errors = errorMapOf('me_invitations_decline');
     expect(Object.keys(errors)).toContain('INVITATION_UNUSABLE');
     expect(errors.INVITATION_UNUSABLE?.data).toBeUndefined();
     expect(Object.keys(errors)).not.toContain('CONFLICT');

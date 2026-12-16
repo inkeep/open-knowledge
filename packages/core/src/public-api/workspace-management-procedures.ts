@@ -43,8 +43,6 @@ import {
   detailedInputHeaders,
   EmailDomainSchema,
   InvitationCreationSchema,
-  InvitationIdSchema,
-  InvitationRevocationSchema,
   NameSchema,
   ScopeNotFoundSchema,
   UnifiedInvitationCreationInputSchema,
@@ -444,33 +442,8 @@ export const INVITATION_REVOCATION_ERRORS = {
   ),
 };
 
-export const revokeInvitation = procedure(
-  {
-    method: 'DELETE',
-    path: '/v1/invitations/{invitationId}',
-    operationId: 'invitations_revoke',
-    summary: 'Cancel a pending invitation',
-    description:
-      'Invalidates the invitation link. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns `PERSONAL_WORKSPACE`.',
-  },
-  {
-    credentials: 'api-client',
-    permission: invitationRevocationPermission,
-    stability: 'beta',
-    effect: 'delete',
-    idempotent: true,
-    mcp: {
-      summary:
-        'Cancel a pending invitation to disable its link. Repeating the request succeeds. You cannot cancel workspace invitations in a Personal workspace.',
-    },
-  },
-)
-  .errors(INVITATION_REVOCATION_ERRORS)
-  .input(z.strictObject({ invitationId: InvitationIdSchema }))
-  .output(InvitationRevocationSchema);
-
 const INVITATION_CREATION_ADVICE =
-  'an address with a pending workspace invitation is refused with already_invited, so check `list` with sender `me` after a lost response, and on invitation_limit report when to retry';
+  'an address with a pending workspace invitation is refused with ALREADY_INVITED, so check `list` with sender `me` after a lost response, and on INVITATION_LIMIT report when to retry';
 
 export const createInvitation = procedure(
   {
@@ -486,7 +459,7 @@ export const createInvitation = procedure(
     permission: invitationKinds(
       workspaceRequirementByInput(
         WorkspaceInvitationCreationInputSchema,
-        'workspaceRole',
+        'role',
         {
           byValue: {
             member: workspaceAction(
@@ -499,7 +472,7 @@ export const createInvitation = procedure(
             }),
           },
         },
-        `Members can invite only people at their own approved domain. Other addresses return \`OUTSIDE_COMPANY_DOMAINS\`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see \`invitations_accept\`).`,
+        `Members can invite only people at their own approved domain. Other addresses return \`OUTSIDE_COMPANY_DOMAINS\`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see \`me_invitations_accept\`).`,
       ),
       {
         requires: fileInvitationMutation,
@@ -560,40 +533,6 @@ export const INVITATION_RESEND_ERRORS = {
     'CONCURRENT_OPERATION',
   ),
 };
-
-export const resendInvitation = procedure(
-  {
-    method: 'POST',
-    path: '/v1/invitations/{invitationId}/resend',
-    operationId: 'invitations_resend',
-    summary: 'Resend a pending invitation',
-    description: `Resends a pending invitation and makes you the sender. Expired invitations qualify if no newer invitation replaced them. A workspace invitation keeps its link and expires in ${INVITATION_LIFETIME_DAYS} days. A document invitation gets a new link that invalidates the old one. Returns \`200\` with the existing invitation.\n\nA rate limit (\`INVITATION_LIMIT\`) includes \`retryAt\`. \`INVITATION_UNUSABLE\` means the invitation is no longer pending.`,
-  },
-  {
-    credentials: 'api-client',
-    permission: invitationResendPermission(
-      'An unknown invitation or mismatched `kind` returns `404`.',
-    ),
-    stability: 'beta',
-    effect: 'action',
-    mcp: {
-      summary:
-        'Resend a pending invitation, keeping its link and renewing its expiry; on invitation_limit report retryAt, and on another conflict check the invitation list',
-      fixed: { kind: 'workspace' },
-    },
-  },
-)
-  .errors(INVITATION_RESEND_ERRORS)
-  .input(
-    z.strictObject({
-      invitationId: InvitationIdSchema,
-      kind: z.enum(['workspace', 'document']).optional().meta({
-        description:
-          'Only resend invitations of this type. A mismatch returns `404`. Omit to allow either type.',
-      }),
-    }),
-  )
-  .output(InvitationCreationSchema);
 
 const brainLifecycleSettlingText =
   'A pending access change returns `503` (`MEMBERSHIP_PENDING`). Follow `Retry-After`. `BRAIN_ACCESS_BLOCKED` requires resolving an earlier access error first. If access changes during the request, review the latest access before retrying (`412`).';

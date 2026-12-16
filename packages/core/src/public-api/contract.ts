@@ -256,11 +256,8 @@ import {
   DescriptionSchema,
   detailedInputHeaders,
   FileInvitationPreviewSchema,
-  InvitationAcceptanceSchema,
   InvitationBrainChangesSchema,
   InvitationCreationInputShape,
-  InvitationDeclineSchema,
-  InvitationDetailSchema,
   InvitationForYouPageSchema,
   InvitationForYouSchema,
   InvitationIdSchema,
@@ -270,7 +267,6 @@ import {
   InvitationPreviewSchema,
   InvitationRecipientInputSchema,
   InvitationResendSchema,
-  InvitationSchema,
   JoinableWorkspacePageSchema,
   LimitSchema,
   MeSchema,
@@ -287,7 +283,6 @@ import {
   OpenedBrainSchema,
   PublicBrainMembershipChangeSchema,
   PAGE_PAGINATION as page,
-  SentInvitationPageSchema,
   SentInvitationSchema,
   UserIdSchema,
   WorkspaceCompanyDomainPageSchema,
@@ -329,8 +324,6 @@ import {
   previewBrainTransfer,
   removeWorkspaceCompanyDomain,
   removeWorkspaceMember,
-  resendInvitation,
-  revokeInvitation,
   transferBrain,
   updateWorkspace,
   updateWorkspaceMemberRole,
@@ -972,7 +965,7 @@ const joinWorkspace = procedure(
     operationId: 'workspaces_join',
     summary: 'Join through company access',
     description:
-      'Joins a workspace that accepts your Google Workspace domain (see `me_joinableWorkspaces_list`), as a Member with Editor access to Team brains. It also accepts a pending invitation with its role and brains, under `invitations_accept` checks. If the workspace has a per-seat subscription, joining takes a paid seat or buys one, with no charge during its trial. Joining again does nothing; the membership limit returns `409` `WORKSPACE_MEMBERSHIP_LIMIT`.',
+      'Joins a workspace that accepts your Google Workspace domain (see `me_joinableWorkspaces_list`), as a Member with Editor access to Team brains. It also accepts a pending invitation with its role and brains, under `me_invitations_accept` checks. If the workspace has a per-seat subscription, joining takes a paid seat or buys one, with no charge during its trial. Joining again does nothing; the membership limit returns `409` `WORKSPACE_MEMBERSHIP_LIMIT`.',
   },
   {
     credentials: 'api-client',
@@ -2284,7 +2277,7 @@ const getWorkspaceMember = procedure(
 
 const invitationSenderFilter = z.enum(['me']).optional().meta({
   description:
-    'Set to `me` for invitations you sent or were the last to resend or update. Any member can use this filter. Only Owners and Admins can omit it.',
+    'Set to `me` for invitations you sent or were the last to resend or update. Any member can use this filter. Owners, Admins and people who can share the specified brain can omit it.',
 });
 
 const invitationListInput = workspaceScopedListInput
@@ -2346,7 +2339,11 @@ const listInvitations = procedure(
     stability: 'beta',
     effect: 'read',
     pagination: page,
-    mcp: { fixed: { kind: 'workspace' }, omit: ['brainId', 'documentId'] },
+    mcp: {
+      fixed: { kind: 'all' },
+      summary:
+        'List workspace and document invitations. Filter by status, use sender me for invitations you sent, or select a brain to see invitations affecting it. Use documentId for one document.',
+    },
   },
 )
   .errors({
@@ -2354,14 +2351,14 @@ const listInvitations = procedure(
     ...causes('CURSOR_STALE', 'CONCURRENT_OPERATION'),
   })
   .input(invitationListInput)
-  .output(SentInvitationPageSchema);
+  .output(InvitationPageSchema);
 
 const invitationUpdateTerms = {
   workspace: {
     kind: z.literal('workspace').meta({
       description: 'Whether the invitation offers workspace membership or document access.',
     }),
-    workspaceRole: InvitationCreationInputShape.workspaceRole.unwrap().optional().meta({
+    role: InvitationCreationInputShape.role.unwrap().optional().meta({
       description: 'New workspace role to grant on acceptance. Omit to keep the current offer.',
     }),
     brains: InvitationCreationInputShape.brains.unwrap().optional().meta({
@@ -2383,19 +2380,13 @@ const invitationUpdateTerms = {
 
 function refineWorkspaceInvitationUpdate(
   input: {
-    readonly workspaceRole?: unknown;
     readonly role?: unknown;
     readonly brains?: unknown;
     readonly brainChanges?: unknown;
   },
   context: z.RefinementCtx,
 ) {
-  if (
-    input.workspaceRole === undefined &&
-    input.role === undefined &&
-    input.brains === undefined &&
-    input.brainChanges === undefined
-  )
+  if (input.role === undefined && input.brains === undefined && input.brainChanges === undefined)
     context.addIssue({
       code: 'custom',
       message: 'Provide a workspace role, brains or brainChanges',
@@ -2407,20 +2398,6 @@ function refineWorkspaceInvitationUpdate(
       message: 'Send brains or brainChanges, not both',
     });
 }
-
-const InvitationUpdateInputSchema = z.discriminatedUnion('kind', [
-  z
-    .strictObject({ invitationId: InvitationIdSchema, ...invitationUpdateTerms.workspace })
-    .superRefine(refineWorkspaceInvitationUpdate)
-    .meta({
-      id: 'WorkspaceInvitationUpdate',
-      description: 'Replacement terms for a pending workspace invitation.',
-    }),
-  z.strictObject({ invitationId: InvitationIdSchema, ...invitationUpdateTerms.document }).meta({
-    id: 'DocumentInvitationUpdate',
-    description: 'Replacement terms for a pending document invitation.',
-  }),
-]);
 
 function invitationUpdatePermission(unknownInvitation: string) {
   return invitationKinds(
@@ -2443,28 +2420,6 @@ const invitationUpdateErrors = {
   SERVICE_UNAVAILABLE: {},
   ...causes('PERSONAL_WORKSPACE', 'INVITATION_UNUSABLE', 'MEMBER_LIMIT', 'CONCURRENT_OPERATION'),
 };
-
-const updateInvitation = procedure(
-  {
-    method: 'PATCH',
-    path: '/v1/invitations/{invitationId}',
-    operationId: 'invitations_update',
-    summary: 'Update a pending invitation',
-    description:
-      'Updates the access offered by a pending invitation. The recipient and target stay the same. You become the inviter. Use `brains` to replace all selections or `brainChanges` to update specific ones. Document invitations offer Viewer access only.\n\nResend the invitation separately to email the recipient and renew the expiration date. If the invitation is no longer pending, the API returns `INVITATION_UNUSABLE`.',
-  },
-  {
-    credentials: 'api-client',
-    permission: invitationUpdatePermission('A mismatched invitation kind returns `404`.'),
-    stability: 'beta',
-    effect: 'update',
-    idempotent: true,
-    mcp: { fixed: { kind: 'workspace' } },
-  },
-)
-  .errors(invitationUpdateErrors)
-  .input(InvitationUpdateInputSchema)
-  .output(InvitationSchema);
 
 const INVITATION_IN_WORKSPACE =
   'An invitation that belongs to another workspace returns `404`, as an unknown one does.';
@@ -2548,18 +2503,14 @@ const updateSentInvitation = procedure(
     stability: 'beta',
     effect: 'update',
     idempotent: true,
+    mcp: { fixed: { kind: 'workspace' } },
   },
 )
   .errors(invitationUpdateErrors)
   .input(
     z.discriminatedUnion('kind', [
       sentInvitationInput
-        .extend({
-          kind: invitationUpdateTerms.workspace.kind,
-          role: invitationUpdateTerms.workspace.workspaceRole,
-          brains: invitationUpdateTerms.workspace.brains,
-          brainChanges: invitationUpdateTerms.workspace.brainChanges,
-        })
+        .extend(invitationUpdateTerms.workspace)
         .superRefine(refineWorkspaceInvitationUpdate)
         .meta({
           id: 'SentWorkspaceInvitationUpdate',
@@ -2597,106 +2548,25 @@ const resendSentInvitation = procedure(
   .input(sentInvitationInput)
   .output(InvitationResendSchema);
 
-const listBrainInvitations = procedure(
-  {
-    method: 'GET',
-    path: '/v1/brains/{brainId}/invitations',
-    operationId: 'brains_invitations_list',
-    summary: 'List invitations for a brain',
-    description:
-      'Lists document invitations for this brain and workspace invitations that include it. Filter by `kind`, `status` or `documentId`. Pending invitations past their expiration date appear as expired.',
-  },
-  {
-    credentials: 'api-client',
-    defaultOrder: newestFirst(),
-    permission: {
-      requires: brainRelationAction('can_share'),
-      text: 'Requires `can_share` on the brain. If you can’t see it, the API returns `404`. If you can see it but can’t share it, the API returns `403`.',
-    },
-    stability: 'beta',
-    effect: 'read',
-    pagination: page,
-    mcp: {
-      summary:
-        'List the invitations affecting a brain: its document invitations and the workspace invitations that select it',
-      omit: ['kind'],
-    },
-  },
-)
-  .errors({
-    ...BRAIN_ACCESS_CAUSES,
-    NOT_FOUND: {},
-    SERVICE_UNAVAILABLE: {},
-    ...causes('CURSOR_STALE', 'CONCURRENT_OPERATION'),
-  })
-  .input(
-    z
-      .strictObject({
-        brainId: BrainPathIdSchema,
-        kind: InvitationListFilterShape.kind.meta({
-          description: 'Defaults to `all`. Use `workspace` or `document` to return just one kind.',
-        }),
-        status: InvitationListFilterShape.status,
-        documentId: InvitationListFilterShape.documentId,
-        limit: LimitSchema,
-        cursor: CursorSchema,
-        includeTotalCount: IncludeTotalCountSchema,
-      })
-      .refine((input) => input.documentId === undefined || input.kind !== 'workspace', {
-        error: 'A documentId filter cannot be combined with kind=workspace',
-        path: ['documentId'],
-      }),
-  )
-  .output(InvitationPageSchema);
-
-const getInvitation = procedure(
-  {
-    method: 'GET',
-    path: '/v1/invitations/{invitationId}',
-    operationId: 'invitations_get',
-    summary: 'Get a received invitation',
-    description:
-      'Returns invitation details without accepting the invitation. For document invitations, include the token from the email link. Workspace invitations remain readable after a response or expiration.',
-  },
-  {
-    credentials: 'api-client',
-    permission: {
-      requires: {
-        kind: 'invitation-recipient',
-        email: 'verified-match',
-        tokenWhenDocument: 'required',
+const invitationAcceptancePermission: PublicApiPermission = {
+  requires: {
+    kind: 'invitation-acceptance',
+    recipient: 'verified-email-match',
+    workspace: {
+      inviterWhenPending: { object: 'workspace', relation: 'can_manage_members' },
+      memberInvitationInviterWhenPending: {
+        object: 'workspace',
+        relation: 'can_invite_members',
       },
-      text: 'Sign in with the invited, verified email address. For document invitations, also send the current token. Otherwise the API returns `404`.',
+      eachSelectedBrain: { object: 'brain', relation: 'can_share' },
     },
-    stability: 'beta',
-    effect: 'read',
+    document: {
+      token: 'none',
+      inviterWhenPending: { object: 'document', relation: 'can_share' },
+    },
   },
-)
-  .errors({ NOT_FOUND: {}, SERVICE_UNAVAILABLE: {} })
-  .input(InvitationRecipientInputSchema)
-  .output(InvitationDetailSchema);
-
-function invitationAcceptancePermission(token: 'optional' | 'none'): PublicApiPermission {
-  return {
-    requires: {
-      kind: 'invitation-acceptance',
-      recipient: 'verified-email-match',
-      workspace: {
-        inviterWhenPending: { object: 'workspace', relation: 'can_manage_members' },
-        memberInvitationInviterWhenPending: {
-          object: 'workspace',
-          relation: 'can_invite_members',
-        },
-        eachSelectedBrain: { object: 'brain', relation: 'can_share' },
-      },
-      document: {
-        token,
-        inviterWhenPending: { object: 'document', relation: 'can_share' },
-      },
-    },
-    text: 'Sign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice.',
-  };
-}
+  text: 'Sign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice.',
+};
 
 const INVITATION_ACCEPTANCE_ERRORS = {
   NOT_FOUND: {},
@@ -2717,33 +2587,12 @@ const INVITATION_ACCEPTANCE_ERRORS = {
   ),
 };
 
-const acceptInvitation = procedure(
-  {
-    method: 'POST',
-    path: '/v1/invitations/{invitationId}/accept',
-    operationId: 'invitations_accept',
-    summary: 'Accept an invitation',
-    description:
-      'Accepts the invitation. A workspace invitation grants membership with the offered role and brain access. A document invitation grants access only to that document. Its email token is optional.\n\nAccess can take a moment to apply after you receive the receipt. Retrying returns the original receipt and does not reinstate revoked access.',
-  },
-  {
-    credentials: 'api-client',
-    permission: invitationAcceptancePermission('optional'),
-    stability: 'beta',
-    effect: 'action',
-    idempotent: true,
-  },
-)
-  .errors(INVITATION_ACCEPTANCE_ERRORS)
-  .input(InvitationRecipientInputSchema)
-  .output(InvitationAcceptanceSchema);
-
-const previewInvitation = procedure(
+const getInvitation = procedure(
   {
     method: 'GET',
-    path: '/v1/invitations/{invitationId}/preview',
-    operationId: 'invitations_preview',
-    summary: 'Preview an invitation',
+    path: '/v1/invitations/{invitationId}',
+    operationId: 'invitations_get',
+    summary: 'Get an invitation before signing in',
     description:
       'Previews an invitation before sign-in. Send the invitation ID and, for a document invitation, the `token` from its link. A workspace preview includes the workspace name and offered role. A pending document invitation can show the current document title.',
   },
@@ -2764,30 +2613,6 @@ const previewInvitation = procedure(
       z.discriminatedUnion('kind', [FileInvitationPreviewSchema, InvitationPreviewSchema]),
     ),
   );
-
-const declineInvitation = procedure(
-  {
-    method: 'POST',
-    path: '/v1/invitations/{invitationId}/decline',
-    operationId: 'invitations_decline',
-    summary: 'Decline a workspace invitation',
-    description:
-      'Declines a workspace invitation and disables its link. The sender must create a new invitation to invite you again.',
-  },
-  {
-    credentials: 'api-client',
-    permission: {
-      requires: { kind: 'invitation-recipient', email: 'verified-match' },
-      text: 'Sign in with the invited, verified email address or the API returns `404`. Declining twice succeeds. Other invitations that are no longer pending return `INVITATION_UNUSABLE`.',
-    },
-    stability: 'beta',
-    effect: 'action',
-    idempotent: true,
-  },
-)
-  .errors({ NOT_FOUND: {}, ...causes('INVITATION_UNUSABLE') })
-  .input(z.strictObject({ invitationId: InvitationIdSchema }))
-  .output(InvitationDeclineSchema);
 
 const invitationForYouInput = z.strictObject({ invitationId: InvitationIdSchema });
 
@@ -2828,7 +2653,7 @@ const acceptInvitationForYou = procedure(
   },
   {
     credentials: 'api-client',
-    permission: invitationAcceptancePermission('none'),
+    permission: invitationAcceptancePermission,
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -3126,15 +2951,7 @@ const plansContract = { list: listPlans, get: getPlan };
 
 const trialOffersContract = { list: listTrialOffers, get: getTrialOffer };
 
-const invitationsContract = {
-  get: getInvitation,
-  preview: previewInvitation,
-  accept: acceptInvitation,
-  decline: declineInvitation,
-  update: updateInvitation,
-  resend: resendInvitation,
-  revoke: revokeInvitation,
-};
+const invitationsContract = { get: getInvitation };
 
 type BrainCommentsContract = {
   list: typeof listComments;
@@ -3289,7 +3106,6 @@ const brainAssetsContract: BrainAssetsContract = {
 };
 
 type BrainsContract = {
-  invitations: { list: typeof listBrainInvitations };
   documentShares: { list: typeof listBrainDocumentShares };
   members: {
     list: typeof listBrainMembers;
@@ -3380,7 +3196,6 @@ type BrainsContract = {
 };
 
 const brainsContract: BrainsContract = {
-  invitations: { list: listBrainInvitations },
   documentShares: { list: listBrainDocumentShares },
   members: {
     list: listBrainMembers,

@@ -1,3 +1,4 @@
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import type { WorkspaceAction } from '@/lib/data/settings-access';
 import { WorkspaceActionError, type WorkspaceActionFailure } from '@/lib/data/workspace-actions';
@@ -7,6 +8,10 @@ export type InvitationAction = Extract<
   WorkspaceAction,
   'workspaces.invitations.create' | 'workspaces.invitations.resend'
 >;
+
+export function unconfirmedResendMessage(email: string) {
+  return msg`It isn't clear whether the invite to ${email} was resent. Its row shows when it was last resent.`;
+}
 
 export function useInvitationFailure() {
   const { t, i18n } = useLingui();
@@ -57,7 +62,7 @@ export function useInvitationFailure() {
       case 'workspaces.invitations.create':
         return t`It isn't clear whether the invite to ${email} was sent. Send it again: if it went through, it shows as already invited.`;
       case 'workspaces.invitations.resend':
-        return t`It isn't clear whether the invite to ${email} was resent. Its row shows when it was last resent.`;
+        return t(unconfirmedResendMessage(email));
     }
   };
   const conflict = (action: InvitationAction, email: string): string => {

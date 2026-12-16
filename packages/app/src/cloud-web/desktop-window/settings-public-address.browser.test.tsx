@@ -54,7 +54,7 @@ beforeEach(async () => {
           {
             kind: 'workspace',
             ...invitation,
-            workspaceRole: 'member',
+            role: 'member',
             status: 'pending',
             createdAt: new Date(invitedAt).toISOString(),
             expiresAt: new Date(invitedAt + INVITATION_LIFETIME_DAYS * 86_400_000).toISOString(),

@@ -179,19 +179,15 @@ describe('federated API tools', () => {
     ]);
     expect(kinds('share')).toEqual(['add', 'get', 'list', 'lookup_document', 'remove', 'update']);
     expect(kinds('invitations')).toEqual([
-      'accept',
       'accept_my',
       'create',
-      'decline',
       'decline_my',
       'delete',
       'get',
       'get_my',
       'list',
-      'list_brain',
       'list_my',
       'resend',
-      'revoke',
       'update',
     ]);
     expect(kinds('shared_with_me')).toEqual([
@@ -304,7 +300,10 @@ describe('federated API tools', () => {
     });
     const invitationWithBrain = await client.callTool({
       name: 'invitations',
-      arguments: { brain: 'acme/wine', op: { kind: 'list', workspaceId: 'acme' } },
+      arguments: {
+        brain: 'acme/wine',
+        op: { kind: 'get', workspaceId: 'acme', invitationId: 'inv_1' },
+      },
     });
     const withEarlierName = await client.callTool({
       name: 'brains',
@@ -588,16 +587,17 @@ describe('federated API tools', () => {
     expect(list).toBeDefined();
     if (list === undefined) return;
     const listing = apiOperation(list, 'list');
-    expect(listing.takesProject).toBe(false);
+    expect(listing.takesProject).toBe(true);
+    expect(listing.projectOptional).toBe(true);
     expect(listing.branch.safeParse({ kind: 'list', workspaceId: 'acme' }).success).toBe(true);
     expect(listing.apiInput({ workspaceId: 'acme' })).toEqual({
       workspaceId: 'acme',
-      kind: 'workspace',
+      kind: 'all',
     });
     expect(listing.apiInput({ workspaceId: 'acme', sender: 'me' })).toEqual({
       workspaceId: 'acme',
       sender: 'me',
-      kind: 'workspace',
+      kind: 'all',
     });
     const mine = listPublicApiProcedures(publicApiContract).find(
       (operation) => operation.route.operationId === 'me_invitations_list',
@@ -609,11 +609,13 @@ describe('federated API tools', () => {
     expect(listingMine.apiInput({})).toEqual({ kind: 'all' });
   });
 
-  test.each([
-    { label: 'the hosted Cloud MCP', options: { cloudHosted: true } as const },
-    { label: 'a local connection', options: {} },
-  ])(
-    'on $label, route invitation IDs by recipient or sender without tokens',
+  const invitationClients = [
+    { label: 'hosted', options: { cloudHosted: true } as const },
+    { label: 'local', options: {} },
+  ];
+
+  test.each(invitationClients)(
+    'on $label MCP, route invitation IDs by recipient or sender without tokens',
     async ({ options }) => {
       const accepted = {
         id: 'inv_1',
@@ -644,12 +646,29 @@ describe('federated API tools', () => {
     },
   );
 
+  const invitation = {
+    email: 'ana@example.com',
+    status: 'pending',
+    createdAt: '2026-10-25T00:00:00.000Z',
+    expiresAt: '2026-11-01T00:00:00.000Z',
+  };
+
+  const sentInvitation = {
+    ...invitation,
+    updatedAt: invitation.createdAt,
+    workspaceId: 'acme',
+    invitedBy: { userId: 'user_1', name: 'Sam', image: null, email: 'sam@example.com' },
+  };
+
   test('invite with optional brain selections, sending them empty when omitted', async () => {
     const hosted = answering(() => ({
+      ...sentInvitation,
       kind: 'workspace',
       id: 'inv_1',
+      role: 'member',
+      brains: [],
       invitationUrl: 'https://example.com/invite/inv_1',
-      expiresAt: '2026-11-01T00:00:00.000Z',
+      emailDelivery: 'sent',
     }));
     const client = await connect(hosted.projects);
 
@@ -667,36 +686,94 @@ describe('federated API tools', () => {
         kind: 'workspace',
         workspaceId: 'acme',
         email: 'ana@example.com',
-        workspaceRole: 'member',
+        role: 'member',
         brains: [],
       },
       {
         kind: 'workspace',
         workspaceId: 'acme',
         email: 'ana@example.com',
-        workspaceRole: 'member',
+        role: 'member',
         brains: [{ brainId: wine.id, role: 'editor' }],
       },
     ]);
   });
 
-  test('resend through MCP fixes the workspace kind before the API call', async () => {
-    const hosted = answering(() => ({
-      id: 'inv_1',
-      invitationUrl: 'https://example.com/invite/inv_1',
-      expiresAt: '2026-11-01T00:00:00.000Z',
-    }));
-    const client = await connect(hosted.projects);
-    await client.callTool({
-      name: 'invitations',
-      arguments: {
-        op: { kind: 'resend', invitationId: 'inv_1' },
-      },
-    });
-    expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
-      { path: ['invitations', 'resend'], input: { invitationId: 'inv_1', kind: 'workspace' } },
-    ]);
-  });
+  test.each(invitationClients)(
+    'on $label MCP, list both invitation kinds with an optional brain and document filter',
+    async ({ options }) => {
+      const hosted = answering(() => ({ items: [], nextCursor: null }));
+      const client = await connect(hosted.projects, 'modern', options);
+      const op = { kind: 'list', workspaceId: 'acme' };
+      const documentId = 'doc_01jcx3r7m8e9fq2v5w6yz0abcd';
+      await client.callTool({ name: 'invitations', arguments: { op } });
+      await client.callTool({
+        name: 'invitations',
+        arguments: { brain: 'acme/wine', op: { ...op, documentId, status: 'pending' } },
+      });
+      const path = ['workspaces', 'invitations', 'list'];
+      const input = { workspaceId: 'acme', kind: 'all', limit: 50, includeTotalCount: false };
+      expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
+        { path, input },
+        { path, input: { ...input, brainId: wine.id, documentId, status: 'pending' } },
+      ]);
+    },
+  );
+
+  test.each(invitationClients)(
+    'on $label MCP, read and resend document invitations and update workspace offers',
+    async ({ options }) => {
+      const sent = { workspaceId: 'acme', invitationId: 'inv_1' };
+      const document = {
+        ...sentInvitation,
+        id: 'inv_1',
+        kind: 'document',
+        role: 'viewer',
+        brainId: wine.id,
+        documentId: 'doc_01jcx3r7m8e9fq2v5w6yz0abcd',
+      };
+      const resent = {
+        ...document,
+        invitationUrl: 'https://example.com/invite/inv_1',
+        emailDelivery: 'sent',
+      };
+      const updated = {
+        ...sentInvitation,
+        id: 'inv_2',
+        kind: 'workspace',
+        role: 'admin',
+        brains: [],
+      };
+      const hosted = answering(({ path }) => {
+        if (path.at(-1) === 'resend') return resent;
+        if (path.at(-1) === 'update') return updated;
+        return document;
+      });
+      const client = await connect(hosted.projects, 'modern', options);
+      await client.listTools();
+      const get = await client.callTool({
+        name: 'invitations',
+        arguments: { op: { kind: 'get', ...sent } },
+      });
+      const resend = await client.callTool({
+        name: 'invitations',
+        arguments: { op: { kind: 'resend', ...sent } },
+      });
+      const change = { workspaceId: 'acme', invitationId: 'inv_2', role: 'admin' };
+      const update = await client.callTool({
+        name: 'invitations',
+        arguments: { op: { kind: 'update', ...change } },
+      });
+      expect(get.structuredContent).toEqual(document);
+      expect(resend.structuredContent).toEqual(resent);
+      expect(update.structuredContent).toEqual(updated);
+      expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
+        { path: ['workspaces', 'invitations', 'get'], input: sent },
+        { path: ['workspaces', 'invitations', 'resend'], input: sent },
+        { path: ['workspaces', 'invitations', 'update'], input: { ...change, kind: 'workspace' } },
+      ]);
+    },
+  );
 
   const editedDocument = '22222222-2222-4222-8222-222222222222';
 

@@ -5,7 +5,7 @@ import { invitationHoldUp } from '@/lib/invitation-hold-up';
 import type { PublicApiFailure } from '@/lib/public-api-failure-data';
 
 export type FileInvitationPreview = Extract<
-  PublicApiOutputs['invitations']['preview'],
+  PublicApiOutputs['invitations']['get'],
   { kind: 'document' }
 >;
 
@@ -139,7 +139,7 @@ export async function loadFileInvitation(
   if (!isWholeLink(link)) return { kind: 'not-found' };
   let preview: FileInvitationPreview;
   try {
-    const read = await api.invitations.preview(link, { signal });
+    const read = await api.invitations.get(link, { signal });
     if (read.kind === 'unknown') return { kind: 'unsupported' };
     if (read.kind !== 'document') return { kind: 'not-found' };
     preview = read;

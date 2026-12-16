@@ -35,7 +35,7 @@ test.each([
   },
   { argv: ['invitations', 'list', '--op.workspaceId', 'acme'], readOnly: true },
   {
-    argv: ['invitations', 'revoke', '--op.invitationId', 'inv_1'],
+    argv: ['invitations', 'delete', '--op.workspaceId', 'acme', '--op.invitationId', 'inv_1'],
     readOnly: false,
   },
 ])('$argv sends readOnly $readOnly, from the operation it selects', async ({ argv, readOnly }) => {

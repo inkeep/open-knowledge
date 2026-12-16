@@ -5,30 +5,42 @@ const invitationUrl = 'https://cloud.test/invitations/inv_1';
 
 describe('classifyInvitationEmail', () => {
   it.each([
-    ['a workspace email the provider accepted', { emailDelivery: 'sent' }, { kind: 'sent' }],
+    [
+      'a workspace email the provider accepted',
+      { invitationUrl, emailDelivery: 'sent' },
+      { kind: 'sent' },
+    ],
     [
       'a workspace email the provider refused or never answered',
-      { emailDelivery: 'failed' },
+      { invitationUrl, emailDelivery: 'failed' },
       { kind: 'not-sent', invitationUrl },
     ],
     [
       'a deployment that sends no invitation emails',
-      { emailDelivery: 'off' },
+      { invitationUrl, emailDelivery: 'off' },
       { kind: 'not-sent', invitationUrl },
     ],
-    ['an answer from a server that does not report the email', {}, { kind: 'unknown' }],
     [
-      'a delivery value this client does not know',
-      { emailDelivery: 'queued' },
+      'a file invitation with an unrecognized delivery status',
+      { invitationUrl, emailDelivery: 'deferred' },
       { kind: 'unconfirmed', invitationUrl },
     ],
-    ['a file invitation email that went', { emailSent: true }, { kind: 'sent' }],
+    [
+      'a delivery value this client does not know',
+      { invitationUrl, emailDelivery: 'queued' },
+      { kind: 'unconfirmed', invitationUrl },
+    ],
+    [
+      'a file invitation email that went',
+      { invitationUrl, emailDelivery: 'sent' },
+      { kind: 'sent' },
+    ],
     [
       'a file invitation email that did not go',
-      { emailSent: false },
+      { invitationUrl, emailDelivery: 'failed' },
       { kind: 'not-sent', invitationUrl },
     ],
-  ])('reads %s', (_case, answer, expected) => {
-    expect(classifyInvitationEmail({ invitationUrl, ...answer })).toEqual(expected);
+  ] as const)('reads %s', (_case, answer, expected) => {
+    expect(classifyInvitationEmail(answer)).toEqual(expected);
   });
 });

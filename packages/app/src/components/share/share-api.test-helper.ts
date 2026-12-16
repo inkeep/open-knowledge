@@ -11,6 +11,7 @@ import {
   type DirectBrainMemberSeed,
   directBrainMembers,
 } from '@/lib/data/brain-member-page.test-helper';
+import type { InvitationEmailAnswer } from '@/lib/invitation-email-state';
 import { TEAMS_PRO_PLAN } from '@/lib/plan-offers.test-helper';
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 
@@ -132,6 +133,30 @@ function answeredWorkspace(kind: 'personal' | 'team', role: 'owner' | 'admin' | 
   return { capabilities };
 }
 
+function sentInvitation(invitation: FakeInvitation) {
+  return {
+    kind: 'document' as const,
+    id: invitation.invitationId,
+    workspaceId: WORKSPACE_ID,
+    brainId: BRAIN_ID,
+    documentId: invitation.documentId ?? DOCUMENT_ID,
+    email: invitation.email,
+    role: invitation.role ?? 'viewer',
+    status: invitation.status ?? 'pending',
+    invitedBy: {
+      userId: SARAH.userId,
+      name: SARAH.name,
+      email: 'sarah@example.test',
+      image: null,
+    },
+    createdAt: '2026-10-30T00:00:00.000Z',
+    updatedAt: '2026-10-30T00:00:00.000Z',
+    expiresAt: '2026-11-13T00:00:00.000Z',
+  };
+}
+
+type InvitationEmailDelivery = InvitationEmailAnswer['emailDelivery'];
+
 export function fakeShareApi({
   role,
   audience,
@@ -145,7 +170,7 @@ export function fakeShareApi({
   accessPageSize,
   generalAccess = 'restricted',
   brainMembers = [],
-  invitationEmailSent = true,
+  invitationEmailDelivery = 'sent',
 }: {
   role: FakeRole;
   audience: 'team' | 'restricted';
@@ -159,7 +184,7 @@ export function fakeShareApi({
   callerId?: string;
   accessPageSize?: number;
   brainMembers?: readonly DirectBrainMemberSeed[];
-  invitationEmailSent?: boolean | ((email: string) => boolean);
+  invitationEmailDelivery?: InvitationEmailDelivery | ((email: string) => InvitationEmailDelivery);
 }): FakeShareApi {
   let generalAccessRevision = 1;
   const generalAccessEtag = () => `"general-${generalAccessRevision}"`;
@@ -379,25 +404,7 @@ export function fakeShareApi({
                 (status === null || status === (invitation.status ?? 'pending')) &&
                 (documentId === null || documentId === (invitation.documentId ?? DOCUMENT_ID)),
             )
-            .map((invitation) => ({
-              kind: 'document' as const,
-              id: invitation.invitationId,
-              workspaceId: WORKSPACE_ID,
-              brainId: BRAIN_ID,
-              documentId: invitation.documentId ?? DOCUMENT_ID,
-              email: invitation.email,
-              role: invitation.role ?? 'viewer',
-              status: invitation.status ?? 'pending',
-              invitedBy: {
-                userId: SARAH.userId,
-                name: SARAH.name,
-                email: 'sarah@example.test',
-                image: null,
-              },
-              updatedAt: '2026-10-30T00:00:00.000Z',
-              createdAt: '2026-10-30T00:00:00.000Z',
-              expiresAt: '2026-11-13T00:00:00.000Z',
-            })),
+            .map(sentInvitation),
           nextCursor: null,
         } satisfies PublicApiOutputs['workspaces']['invitations']['list']);
       }
@@ -405,24 +412,16 @@ export function fakeShareApi({
         const body = (await request.json()) as { email: string };
         invitationsCreated += 1;
         const invitationId = `inv_${invitationsCreated}`;
-        state.invitations.push({ invitationId, email: body.email });
+        const invitation = { invitationId, email: body.email };
+        state.invitations.push(invitation);
         return json(
           {
-            kind: 'document',
-            id: invitationId,
-            workspaceId: WORKSPACE_ID,
-            brainId: BRAIN_ID,
-            documentId: DOCUMENT_ID,
-            email: body.email,
-            role: 'viewer',
-            status: 'pending',
-            createdAt: '2026-10-30T00:00:00.000Z',
-            expiresAt: '2026-11-13T00:00:00.000Z',
+            ...sentInvitation(invitation),
             invitationUrl: 'https://example.com/invite',
-            emailSent:
-              typeof invitationEmailSent === 'function'
-                ? invitationEmailSent(body.email)
-                : invitationEmailSent,
+            emailDelivery:
+              typeof invitationEmailDelivery === 'function'
+                ? invitationEmailDelivery(body.email)
+                : invitationEmailDelivery,
           } satisfies PublicApiOutputs['workspaces']['invitations']['create'],
           201,
         );
@@ -436,23 +435,8 @@ export function fakeShareApi({
         if (index === -1) return publicApiError(404, 'NOT_FOUND', 'Invitation not found');
         const [revoked] = state.invitations.splice(index, 1);
         return json({
-          kind: 'document',
-          id: invitationId,
-          workspaceId: WORKSPACE_ID,
-          brainId: BRAIN_ID,
-          documentId: revoked.documentId ?? DOCUMENT_ID,
-          email: revoked.email,
-          role: 'viewer',
+          ...sentInvitation(revoked),
           status: 'canceled',
-          invitedBy: {
-            userId: SARAH.userId,
-            name: SARAH.name,
-            email: 'sarah@example.test',
-            image: null,
-          },
-          updatedAt: '2026-10-31T00:00:00.000Z',
-          createdAt: '2026-10-30T00:00:00.000Z',
-          expiresAt: '2026-11-13T00:00:00.000Z',
         } satisfies PublicApiOutputs['workspaces']['invitations']['delete']);
       }
       if (path === '/v1/workspaces' && method === 'GET' && readFailures.has('workspaces'))

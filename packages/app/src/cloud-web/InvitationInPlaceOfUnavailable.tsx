@@ -468,7 +468,7 @@ function WorkspaceInvitationScreen({
             kind: 'workspace',
             id: invitation.id,
             email: account.data.email,
-            workspaceRole: invitation.role,
+            role: invitation.role,
             status: 'pending',
             expiresAt: invitation.expiresAt,
             workspaceName: invitation.workspaceName,

@@ -6,9 +6,7 @@ test('a /v1 request is labelled with its top-level resource and nothing after it
   expect(cloudRoute('/v1/brains/private-brain/documents/private-doc')).toBe('/v1/brains/*');
   expect(cloudRoute('/v1/workspaces/private-workspace/brains')).toBe('/v1/workspaces/*');
   expect(cloudRoute('/v1/me/notifications?cursor=secret')).toBe('/v1/me/*');
-  expect(cloudRoute('/v1/invitations/private-invitation/preview?token=secret')).toBe(
-    '/v1/invitations/*',
-  );
+  expect(cloudRoute('/v1/invitations/private-invitation?token=secret')).toBe('/v1/invitations/*');
   expect(cloudRoute('/v1/me/invitations/private-invitation/accept')).toBe('/v1/me/*');
   expect(cloudRoute('/v1/workspaces/private/invitations/secret/resend')).toBe('/v1/workspaces/*');
 });

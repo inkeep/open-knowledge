@@ -698,7 +698,7 @@ export const InvitationCreationInputShape = {
     .email()
     .toLowerCase()
     .meta({ description: 'Email address to invite. It is stored lowercased.' }),
-  workspaceRole: RoleSchema.default('member').meta({
+  role: RoleSchema.default('member').meta({
     description: 'Workspace role granted on acceptance.',
   }),
   brains: z
@@ -895,36 +895,7 @@ export const InvitationEmailDeliverySchema = responseEnum(INVITATION_EMAIL_DELIV
 const invitationKindDescription =
   'Whether the invitation offers workspace membership or document access.';
 
-export const WorkspaceInvitationCreationSchema = z
-  .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
-    id: InvitationIdSchema,
-    invitationUrl: z.url().meta({
-      description: 'Browser link the invited person opens to review and accept.',
-      examples: ['https://example.com/invitations/opaque'],
-    }),
-    expiresAt: InvitationExpirySchema,
-    emailDelivery: InvitationEmailDeliverySchema,
-  })
-  .meta({ id: 'WorkspaceInvitationCreation', description: 'The created workspace invitation.' });
-
-export const WorkspaceInvitationSchema = z
-  .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
-    id: InvitationIdSchema,
-    email: emailSchema('Invited email address, lowercased.'),
-    workspaceRole: InvitationWorkspaceRoleSchema,
-    status: InvitationStatusSchema,
-    createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
-    expiresAt: InvitationExpirySchema,
-    brains: InvitationBrainsSchema,
-  })
-  .meta({
-    id: 'WorkspaceInvitation',
-    description: 'An invitation the workspace sent, as its administrators see it.',
-  });
-
-export const FileInvitationManagementSchema = z
+const FileInvitationManagementSchema = z
   .strictObject({
     kind: z.literal('document').meta({ description: invitationKindDescription }),
     id: InvitationIdSchema,
@@ -942,29 +913,6 @@ export const FileInvitationManagementSchema = z
     description: 'A document invitation managed through the unified invitation API.',
   });
 
-const invitationKinds = z.discriminatedUnion('kind', [
-  FileInvitationManagementSchema,
-  WorkspaceInvitationSchema,
-]);
-
-export const InvitationSchema = closedResponseUnion(invitationKinds, {
-  id: 'Invitation',
-  description:
-    'An invitation to a document or to a workspace. `kind` says which, and so which fields it carries.',
-});
-
-export const InvitationCreationSchema = closedResponseUnion(
-  z.discriminatedUnion('kind', [
-    FileInvitationManagementSchema.extend({
-      invitationUrl: z.url().meta({
-        description: 'Recipient-bound link containing a secret token. Do not log or publish it.',
-      }),
-      emailSent: z.boolean().meta({ description: 'Whether the email provider accepted delivery.' }),
-    }).meta({ id: 'DocumentInvitationCreation', description: 'The created document invitation.' }),
-    WorkspaceInvitationCreationSchema,
-  ]),
-);
-
 const InvitedBySchema = UserSchema.meta({
   description: 'The person who most recently sent, resent or changed the invitation.',
 });
@@ -973,14 +921,13 @@ const InvitationUpdatedAtSchema = z.iso.datetime().meta({
   description: 'When the invitation last changed, or when it was created if unchanged.',
 });
 
-const SentWorkspaceInvitationSchema = z
+export const SentWorkspaceInvitationSchema = z
   .strictObject({
     kind: z.literal('workspace').meta({ description: invitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: InvitationWorkspaceRoleSchema,
-    workspaceRole: InvitationWorkspaceRoleSchema.meta({ description: 'Same as role.' }),
     status: InvitationStatusSchema,
     invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
@@ -1010,29 +957,41 @@ export const SentInvitationSchema = responseUnion(
   },
 );
 
-export const InvitationResendSchema = responseUnion(
-  z.discriminatedUnion('kind', [
-    SentWorkspaceInvitationSchema.extend({
-      invitationUrl: z.url().meta({
-        description: 'Browser link the invited person opens to review and accept.',
-        examples: ['https://example.com/invitations/opaque'],
-      }),
-      emailDelivery: InvitationEmailDeliverySchema,
-    }).meta({ id: 'WorkspaceInvitationResend', description: 'The resent workspace invitation.' }),
-    SentDocumentInvitationSchema.extend({
-      invitationUrl: z.url().meta({
-        description:
-          'Recipient-bound link containing a new secret token that replaces the old one. Do not log or publish it.',
-      }),
-      emailDelivery: InvitationEmailDeliverySchema,
-    }).meta({ id: 'DocumentInvitationResend', description: 'The resent document invitation.' }),
-  ]),
-  {
-    id: 'InvitationResend',
+export const WorkspaceInvitationCreationSchema = SentWorkspaceInvitationSchema.extend({
+  invitationUrl: z.url().meta({
+    description: 'Browser link the invited person opens to review and accept.',
+    examples: ['https://example.com/invitations/opaque'],
+  }),
+  emailDelivery: InvitationEmailDeliverySchema,
+}).meta({
+  id: 'WorkspaceInvitationCreation',
+  description: 'A new or resent workspace invitation.',
+});
+
+const DocumentInvitationCreationSchema = SentDocumentInvitationSchema.extend({
+  invitationUrl: z.url().meta({
     description:
-      'The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.',
-  },
-);
+      'Recipient-bound link containing a secret token. Resending replaces the previous token. Do not log or publish it.',
+  }),
+  emailDelivery: InvitationEmailDeliverySchema,
+}).meta({ id: 'DocumentInvitationCreation', description: 'A new or resent document invitation.' });
+
+const IssuedInvitationSchema = z.discriminatedUnion('kind', [
+  WorkspaceInvitationCreationSchema,
+  DocumentInvitationCreationSchema,
+]);
+
+export const InvitationCreationSchema = closedResponseUnion(IssuedInvitationSchema, {
+  id: 'InvitationCreation',
+  description:
+    'The invitation of the requested kind, its link and the email outcome. Reads of the invitation never return the link.',
+});
+
+export const InvitationResendSchema = responseUnion(IssuedInvitationSchema, {
+  id: 'InvitationResend',
+  description:
+    'The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.',
+});
 
 export const InvitationKindSchema = z.enum(['workspace', 'document', 'all']).meta({
   description: 'Workspace membership, document-only access, or both kinds.',
@@ -1083,33 +1042,16 @@ export const InvitationRecipientInputSchema = z.strictObject({
   invitationId: InvitationIdSchema,
   token: z.string().min(32).max(200).optional().meta({
     description:
-      'Private token from the recipient’s email link. Required to view a document invitation. Optional for the verified recipient to accept it.',
+      'Private token from the recipient’s email link. Required to view a document invitation.',
   }),
-});
-
-export const WorkspaceInvitationPageSchema = z.object({
-  items: z
-    .array(WorkspaceInvitationSchema)
-    .meta({ description: 'Invitations on this page, newest first.' }),
-  nextCursor: NextCursorSchema,
 });
 
 export const InvitationPageSchema = z.object({
   items: z
-    .array(
-      responseUnion(invitationKinds, {
-        id: 'ListedInvitation',
-        description:
-          'An invitation in a workspace or brain. Keep invitations of unfamiliar kinds without offering actions for them.',
-      }),
-    )
-    .meta({ description: 'Invitations on this page.' }),
+    .array(SentInvitationSchema)
+    .meta({ description: 'Invitations on this page, newest first.' }),
   nextCursor: NextCursorSchema,
   totalCount: ListTotalCountSchema,
-});
-
-export const SentInvitationPageSchema = InvitationPageSchema.extend({
-  items: z.array(SentInvitationSchema).meta({ description: 'Invitations on this page.' }),
 });
 
 const InvitationWorkspaceNameSchema = z
@@ -1126,7 +1068,7 @@ export const InvitationPreviewSchema = z
     email: emailSchema(
       'Invited email address, lowercased, so a person can tell whether to sign in with it or ask for an invitation to another address.',
     ),
-    workspaceRole: InvitationWorkspaceRoleSchema,
+    role: InvitationWorkspaceRoleSchema,
     status: InvitationStatusSchema,
     expiresAt: InvitationExpirySchema,
     workspaceName: z
@@ -1181,42 +1123,6 @@ export const FileInvitationPreviewSchema = z
     id: 'DocumentInvitationPreview',
     description:
       'Preview of the document invitation and whether you’re the intended recipient. Excludes the workspace and brain names.',
-  });
-
-export const WorkspaceInvitationDetailSchema = z
-  .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
-    id: InvitationIdSchema,
-    workspaceId: WorkspaceIdSchema,
-    workspaceName: InvitationWorkspaceNameSchema,
-    invitedBy: UserSchema.meta({
-      description: 'The person who most recently sent, resent or changed the invitation.',
-    }),
-    workspaceRole: InvitationWorkspaceRoleSchema,
-    status: InvitationStatusSchema,
-    createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
-    expiresAt: InvitationExpirySchema,
-    brains: z
-      .array(
-        InvitationBrainSchema.extend({
-          name: z.string().nullable().meta({
-            description:
-              'Brain name while the invitation can still be accepted. Null once it is accepted, declined, canceled or expired, or when the brain is no longer available.',
-          }),
-        }),
-      )
-      .meta({ description: INVITATION_BRAINS_DESCRIPTION }),
-    member: z.boolean().meta({
-      description: 'Whether you are an active member of the inviting workspace now.',
-    }),
-    acceptedByYou: z.boolean().meta({
-      description:
-        'Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections.',
-    }),
-  })
-  .meta({
-    id: 'WorkspaceInvitationDetail',
-    description: 'A workspace invitation addressed to you.',
   });
 
 const InvitationWorkspaceAliasSchema = z.string().meta({
@@ -1329,13 +1235,6 @@ export const AcceptedInvitationForYouSchema = responseUnion(
   },
 );
 
-const PendingWorkspaceInvitationSchema = WorkspaceInvitationForYouSchema.extend({
-  workspaceRole: InvitationWorkspaceRoleSchema,
-}).meta({
-  id: 'ReceivedInvitation',
-  description: 'A pending workspace invitation. `workspaceRole` carries the same value as `role`.',
-});
-
 const PendingDocumentInvitationSchema = DocumentInvitationForYouSchema.extend({
   brainAlias: z.string().meta({
     description: 'Current brain alias, the second segment in `/<workspaceAlias>/<brainAlias>/...`.',
@@ -1359,7 +1258,7 @@ export const InvitationForYouPageSchema = z
       .array(
         responseUnion(
           z.discriminatedUnion('kind', [
-            PendingWorkspaceInvitationSchema,
+            WorkspaceInvitationForYouSchema,
             PendingDocumentInvitationSchema,
           ]),
         ),
@@ -1372,21 +1271,6 @@ export const InvitationForYouPageSchema = z
     id: 'InvitationForYouPage',
     description: 'Pending workspace and document invitations addressed to your verified email.',
   });
-
-export const InvitationDetailSchema = responseUnion(
-  z.discriminatedUnion('kind', [FileInvitationManagementSchema, WorkspaceInvitationDetailSchema]),
-);
-
-export const InvitationDeclineSchema = z
-  .object({
-    id: InvitationIdSchema,
-    status: z.literal('declined').meta({ description: 'Always `declined`.' }),
-  })
-  .meta({ id: 'InvitationDecline', description: 'The declined invitation.' });
-
-export const InvitationRevocationSchema = z
-  .object({ id: InvitationIdSchema })
-  .meta({ id: 'InvitationRevocation', description: 'The canceled invitation.' });
 
 export const BrainTransferPreviewChangedSchema = z
   .object({
@@ -1474,35 +1358,6 @@ export const BrainLifecycleSchema = z
     brainId: BrainIdSchema,
   })
   .meta({ id: 'BrainLifecycleChange', description: 'The deleted brain.' });
-
-export const WorkspaceInvitationAcceptanceSchema = z
-  .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
-    workspaceId: WorkspaceIdSchema,
-  })
-  .meta({
-    id: 'WorkspaceInvitationAcceptance',
-    description:
-      'The workspace you joined. Access can take a moment to apply. Retrying returns the original result without granting access again.',
-  });
-
-export const InvitationAcceptanceSchema = closedResponseUnion(
-  z.discriminatedUnion('kind', [
-    z
-      .strictObject({
-        kind: z.literal('document').meta({ description: invitationKindDescription }),
-        brainId: BrainIdSchema,
-        documentId: SharedFileIdSchema,
-        url: DocumentInvitationUrlSchema,
-      })
-      .meta({
-        id: 'DocumentInvitationAcceptance',
-        description:
-          'The shared document and the link to open it. Accepting the invitation again returns the same document without changing access.',
-      }),
-    WorkspaceInvitationAcceptanceSchema,
-  ]),
-);
 
 const JoinableWorkspaceSchema = z
   .object({

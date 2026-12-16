@@ -619,7 +619,7 @@ function MembersTable({
                     person={member}
                     name={name}
                     now={now}
-                    roleLabel={roleLabel(invitation.workspaceRole)}
+                    roleLabel={roleLabel(invitation.role)}
                   />
                 ) : (
                   <>
@@ -630,7 +630,7 @@ function MembersTable({
                       now={now}
                     />
                     <TableCell>
-                      <SettingsMemberRole label={roleLabel(invitation.workspaceRole)} />
+                      <SettingsMemberRole label={roleLabel(invitation.role)} />
                     </TableCell>
                   </>
                 )}

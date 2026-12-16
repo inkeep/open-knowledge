@@ -148,7 +148,7 @@ type SettingsApiMemberSeed = Omit<
     readonly ownsAlone?: readonly SoleOwnedBrain[];
   };
 type WorkspaceInvitation = Extract<
-  PublicApiOutputs['brains']['invitations']['list']['items'][number],
+  PublicApiOutputs['workspaces']['invitations']['list']['items'][number],
   { readonly kind: 'workspace' }
 >;
 type SavedTheme = PublicApiOutputs['me']['settings']['themes']['create'];
@@ -299,7 +299,10 @@ export interface SettingsApiWorkspaceSeed {
   readonly canInviteMembers?: boolean;
   readonly members?: readonly SettingsApiMemberSeed[];
   readonly membersChangeUnsettled?: boolean;
-  readonly invitations?: readonly WorkspaceInvitation[];
+  readonly invitations?: readonly Omit<
+    WorkspaceInvitation,
+    'workspaceId' | 'invitedBy' | 'updatedAt'
+  >[];
   readonly plan?: WorkspacePlanSeed;
   readonly billing?: Workspace['billing'];
   readonly access?: WorkspaceAccess;
@@ -1837,6 +1840,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     return fake.account;
   };
 
+  const invitationSender = () => {
+    const { userId, name, email, image } = signedIn();
+    return { userId, name, email, image: image ?? null };
+  };
+
   const brainRoster = (state: SettingsApiBrainState) => {
     const account = signedIn();
     const holders = state.people.flatMap(({ userId, name, email, image, role }) =>
@@ -1911,23 +1919,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       (seed) => [seed.workspaceId, new Set(seed.memberSentInvitationIds ?? [])] as const,
     ),
   );
-  const invitationSenders = new Map<string, Pick<Me, 'userId' | 'name' | 'image' | 'email'>>();
-  const rememberSender = (id: string) => {
-    const { userId, name, email, image } = signedIn();
-    invitationSenders.set(id, { userId, name, email, image });
-  };
-  const sentInvitation = (workspaceId: string, invitation: WorkspaceInvitation) => ({
-    ...invitation,
-    workspaceId,
-    role: invitation.workspaceRole,
-    updatedAt: invitation.createdAt,
-    invitedBy: invitationSenders.get(invitation.id) ?? {
-      userId: 'user_invitation_sender',
-      name: 'Morgan',
-      email: 'morgan@example.test',
-      image: null,
-    },
-  });
   type TransferPreviewAnswer = PublicApiHandlerOutputs['brains']['transfers']['preview'];
   type TransferEffect = TransferPreviewAnswer['affected'][number];
   const TRANSFER_EFFECT_ORDER: readonly TransferEffect[] = [
@@ -2056,7 +2047,20 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       (options.workspaces ?? []).map((seed) => [seed.workspaceId, [...(seed.members ?? [])]]),
     ),
     invitations: new Map(
-      (options.workspaces ?? []).map((seed) => [seed.workspaceId, [...(seed.invitations ?? [])]]),
+      (options.workspaces ?? []).map((seed) => [
+        seed.workspaceId,
+        (seed.invitations ?? []).map((invitation) => ({
+          ...invitation,
+          workspaceId: seed.workspaceId,
+          updatedAt: invitation.createdAt,
+          invitedBy: {
+            userId: 'user-inviter',
+            name: 'Ada Park',
+            email: 'inviter@example.test',
+            image: null,
+          },
+        })),
+      ]),
     ),
     invitationsForYou: [...(options.invitationsForYou ?? [])],
     fileInvitationsForYou: [...(options.fileInvitationsForYou ?? [])],
@@ -3054,7 +3058,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           (fake.invitations.get(workspace.id) ?? []).map((invitation) =>
             invitation.status === 'pending' &&
             invitation.email.toLowerCase() === person.email.toLowerCase()
-              ? { ...invitation, status: 'canceled' }
+              ? {
+                  ...invitation,
+                  status: 'canceled',
+                  updatedAt: new Date(fake.serverNow()).toISOString(),
+                }
               : invitation,
           ),
         );
@@ -3107,7 +3115,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
                 return params.status === undefined || params.status === status
                   ? [
                       {
-                        ...sentInvitation(state.brain.workspaceId, invitation),
+                        ...invitation,
                         status,
                         brains: selected,
                       },
@@ -3126,12 +3134,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             items: (fake.invitations.get(workspace.id) ?? [])
               .filter(
                 (invitation) =>
-                  invitationSenders.get(invitation.id)?.userId === sender &&
+                  invitation.invitedBy.userId === sender &&
                   (params.status !== 'pending' ||
                     (invitation.status === 'pending' &&
                       Date.parse(invitation.expiresAt) > fake.serverNow())),
               )
-              .map((invitation) => sentInvitation(workspace.id, invitation))
               .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
             nextCursor: null,
           });
@@ -3140,9 +3147,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (workspace === undefined)
           return refusal(operation, 'FORBIDDEN', 'Workspace administrator access required');
         return ok({
-          items: (fake.invitations.get(workspace.id) ?? [])
-            .map((invitation) => sentInvitation(workspace.id, invitation))
-            .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
+          items: (fake.invitations.get(workspace.id) ?? []).toSorted((left, right) =>
+            left.id < right.id ? -1 : 1,
+          ),
           nextCursor: null,
         });
       }
@@ -3158,7 +3165,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           throw new Error('the settings fake serves workspace invitations');
         const [leading, ...rest] = whyNot(
           readWorkspaceCapabilities(workspace.capabilities),
-          input.workspaceRole === 'admin' ? 'manageMembers' : 'inviteMembers',
+          input.role === 'admin' ? 'manageMembers' : 'inviteMembers',
         );
         if (leading === 'personal_workspace' || leading === 'company_domain_required')
           return leading === 'personal_workspace'
@@ -3206,25 +3213,23 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const expiresAt = new Date(
           Date.parse(createdAt) + INVITATION_LIFETIME_DAYS * 86_400_000,
         ).toISOString();
-        fake.invitations.set(workspace.id, [
-          ...invitations,
-          {
-            kind: 'workspace',
-            id: invitationId,
-            email: input.email,
-            workspaceRole: input.workspaceRole ?? 'member',
-            status: 'pending',
-            createdAt,
-            expiresAt,
-            brains: [...(input.brains ?? [])],
-          },
-        ]);
-        rememberSender(invitationId);
-        return ok({
+        const invitation: WorkspaceInvitation = {
           kind: 'workspace',
           id: invitationId,
-          invitationUrl: `https://cloud.test/invitations/${invitationId}`,
+          workspaceId: workspace.id,
+          email: input.email,
+          role: input.role ?? 'member',
+          invitedBy: invitationSender(),
+          status: 'pending',
+          createdAt,
+          updatedAt: createdAt,
           expiresAt,
+          brains: [...(input.brains ?? [])],
+        };
+        fake.invitations.set(workspace.id, [...invitations, invitation]);
+        return ok({
+          ...invitation,
+          invitationUrl: `https://cloud.test/invitations/${invitationId}`,
           emailDelivery: fake.invitationEmail,
         });
       }
@@ -3247,7 +3252,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'NOT_FOUND', 'Invitation not found');
         const cancelsOwn =
           operation === 'workspaces.invitations.delete' &&
-          invitationSenders.get(found.id)?.userId === signedIn().userId;
+          found.invitedBy.userId === signedIn().userId;
         const workspace =
           memberManagedWorkspace(workspaceId) ??
           (cancelsOwn ? workspaceByRef(workspaceId) : undefined);
@@ -3265,24 +3270,33 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           );
         if (settled) return refusal(operation, 'INVITATION_UNUSABLE', 'Invitation is not pending');
         if (operation === 'workspaces.invitations.delete') {
-          const canceled = { ...found, status: 'canceled' };
+          const canceled = {
+            ...found,
+            status: 'canceled',
+            updatedAt: new Date(fake.serverNow()).toISOString(),
+          };
           fake.invitations.set(
             workspace.id,
             invitations.map((candidate) => (candidate === found ? canceled : candidate)),
           );
-          return ok(sentInvitation(workspaceId, canceled));
+          return ok(canceled);
         }
         const expiresAt = new Date(
           fake.serverNow() + INVITATION_LIFETIME_DAYS * 86_400_000,
         ).toISOString();
-        const resent = { ...found, status: 'pending', expiresAt };
+        const resent = {
+          ...found,
+          status: 'pending',
+          updatedAt: new Date(fake.serverNow()).toISOString(),
+          expiresAt,
+          invitedBy: invitationSender(),
+        };
         fake.invitations.set(
           workspace.id,
           invitations.map((candidate) => (candidate === found ? resent : candidate)),
         );
-        rememberSender(found.id);
         return ok({
-          ...sentInvitation(workspaceId, resent),
+          ...resent,
           invitationUrl: `https://cloud.test/invitations/${found.id}`,
           emailDelivery: fake.invitationEmail,
         });
@@ -3368,7 +3382,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
               sentByMembers.has(invitation.id) &&
               invitation.status === 'pending' &&
               cancels(invitation.email)
-                ? { ...invitation, status: 'canceled' }
+                ? {
+                    ...invitation,
+                    status: 'canceled',
+                    updatedAt: new Date(fake.serverNow()).toISOString(),
+                  }
                 : invitation,
             ),
           );

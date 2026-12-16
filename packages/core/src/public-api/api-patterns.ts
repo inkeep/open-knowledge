@@ -229,7 +229,6 @@ const OWN_ID_ALIASES = {
   InvitationPreview: ['invitationId'],
   Me: ['userId'],
   UploadRequestPending: ['requestId'],
-  WorkspaceInvitationDetail: ['invitationId'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 const SCHEMA_MAPS = ['properties', 'patternProperties', 'dependentSchemas'];
 const ALIASABLE_RESOURCE_INPUT =
@@ -1326,7 +1325,7 @@ const RULES = [
     name: 'record-has-id',
     subject: 'record',
     expects:
-      "that a read answers in its `200` JSON reply, a `GET` or an operation whose `x-openknowledge` effect is `read`, at any depth, and whose own ID is a `…Id` field also requires `id`. Its own ID is the `<name>Id` field whose `<name>` is the record's name: a component's name in camel-case words up to a `With`, such as `threadId` or `commentThreadId` for `CommentThread` and `CommentThreadWithPassage`; the operation's resource made singular for a record held inline as the reply or under its `items`, such as `brainId` for the items of `local_brains_list`; the property made singular for a row of another array, such as `brainId` for the `brains` of a workspace invitation in `invitations_get`; or a field `OWN_ID_ALIASES` names, such as `userId` on `Me`. A `$ref` and its `allOf` at one place describe one record, a `$ref` to a page carries the list's name to its `items`, and any other `…Id` field points at another resource and keeps its name. A row written inline in an array other than `items`, whose fields are all `id`, `…Id` and `kind`, is a reference, as `reply-reference-objects` asks, not a record",
+      "that a read answers in its `200` JSON reply, a `GET` or an operation whose `x-openknowledge` effect is `read`, at any depth, and whose own ID is a `…Id` field also requires `id`. Its own ID is the `<name>Id` field whose `<name>` is the record's name: a component's name in camel-case words up to a `With`, such as `threadId` or `commentThreadId` for `CommentThread` and `CommentThreadWithPassage`; the operation's resource made singular for a record held inline as the reply or under its `items`, such as `brainId` for the items of `local_brains_list`; the property made singular for a row of another array, such as `brainId` for the `brains` of a workspace invitation in `workspaces_invitations_get`; or a field `OWN_ID_ALIASES` names, such as `userId` on `Me`. A `$ref` and its `allOf` at one place describe one record, a `$ref` to a page carries the list's name to its `items`, and any other `…Id` field points at another resource and keeps its name. A row written inline in an array other than `items`, whose fields are all `id`, `…Id` and `kind`, is a reference, as `reply-reference-objects` asks, not a record",
     locations: recordsWithoutOwnId,
   },
   {

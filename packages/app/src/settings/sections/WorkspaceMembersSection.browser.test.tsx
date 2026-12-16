@@ -73,7 +73,7 @@ const ACME: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_from_member',
       email: 'kai@acme.test',
-      workspaceRole: 'member',
+      role: 'member',
       status: 'pending',
       createdAt: '2026-10-21T12:00:00.000Z',
       expiresAt: '2026-11-04T12:00:00.000Z',
@@ -83,7 +83,7 @@ const ACME: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_expired_from_member',
       email: 'old@acme.test',
-      workspaceRole: 'member',
+      role: 'member',
       status: 'expired',
       createdAt: '2026-10-01T12:00:00.000Z',
       expiresAt: '2026-10-15T12:00:00.000Z',
@@ -93,7 +93,7 @@ const ACME: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_from_owner',
       email: 'lee@acme.test',
-      workspaceRole: 'admin',
+      role: 'admin',
       status: 'pending',
       createdAt: '2026-10-20T12:00:00.000Z',
       expiresAt: '2026-11-03T12:00:00.000Z',
@@ -497,7 +497,7 @@ const DIRECTORY: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_lee',
       email: 'lee@acme.test',
-      workspaceRole: 'admin',
+      role: 'admin',
       status: 'pending',
       createdAt: '2026-10-20T12:00:00.000Z',
       expiresAt: '2026-11-03T12:00:00.000Z',
@@ -507,7 +507,7 @@ const DIRECTORY: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_old',
       email: 'old@elsewhere.test',
-      workspaceRole: 'member',
+      role: 'member',
       status: 'expired',
       createdAt: '2026-09-01T12:00:00.000Z',
       expiresAt: '2026-09-15T12:00:00.000Z',
@@ -517,7 +517,7 @@ const DIRECTORY: SettingsApiWorkspaceSeed = {
       kind: 'workspace',
       id: 'inv_done',
       email: 'joined@acme.test',
-      workspaceRole: 'member',
+      role: 'member',
       status: 'accepted',
       createdAt: '2026-09-01T12:00:00.000Z',
       expiresAt: '2026-09-15T12:00:00.000Z',
@@ -733,7 +733,7 @@ describe('WorkspaceMembersSection: the members list', () => {
           kind: 'workspace',
           id: 'inv_returning',
           email: 'gone@acme.test',
-          workspaceRole: 'member',
+          role: 'member',
           status: 'expired',
           createdAt: '2026-10-02T12:00:00.000Z',
           expiresAt: '2026-11-01T12:00:00.000Z',
@@ -846,7 +846,7 @@ describe('WorkspaceMembersSection: the members list', () => {
       kind: 'workspace' as const,
       id: `inv_${email}`,
       email,
-      workspaceRole: 'member' as const,
+      role: 'member' as const,
       status: expired ? ('expired' as const) : ('pending' as const),
       createdAt,
       expiresAt,
@@ -1327,7 +1327,7 @@ describe('WorkspaceMembersSection: returning members', () => {
             kind: 'workspace',
             id: 'inv_returning',
             email: 'gone@acme.test',
-            workspaceRole: 'member',
+            role: 'member',
             status: 'pending',
             createdAt: '2026-10-20T12:00:00.000Z',
             expiresAt: '2026-11-03T12:00:00.000Z',
@@ -1466,7 +1466,7 @@ describe('WorkspaceMembersSection: returning members', () => {
           kind: 'workspace',
           id: 'inv_returning',
           email: 'GONE@acme.test',
-          workspaceRole: 'member',
+          role: 'member',
           status: 'expired',
           createdAt: '2026-10-02T12:00:00.000Z',
           expiresAt: '2026-10-16T12:00:00.000Z',
@@ -1519,7 +1519,7 @@ describe('WorkspaceMembersSection: inviting someone', () => {
     const sent = h.fake.requests.find(
       (request) => request.operation === 'workspaces.invitations.create',
     );
-    expect(sent?.body).toMatchObject({ email: 'jordan@acme.test', workspaceRole: 'member' });
+    expect(sent?.body).toMatchObject({ email: 'jordan@acme.test', role: 'member' });
     await vi.waitFor(() =>
       expect(shownRows()).toContainEqual(
         expect.stringMatching(/jordan@acme\.test.*Invited.*Member/),
@@ -1801,7 +1801,7 @@ describe('WorkspaceMembersSection: inviting with a role', () => {
       await screen.findByRole('dialog', { name: 'Invite sent to jordan@acme.test' }),
     ).toBeTruthy();
     expect(requestsFor(h.fake, 'workspaces.invitations.create').map((r) => r.body)).toEqual([
-      expect.objectContaining({ email: 'jordan@acme.test', workspaceRole: 'admin' }),
+      expect.objectContaining({ email: 'jordan@acme.test', role: 'admin' }),
     ]);
     await vi.waitFor(() =>
       expect(screen.getByRole('row', { name: /jordan@acme\.test/ }).textContent).toContain('Admin'),
@@ -1845,7 +1845,7 @@ describe('WorkspaceMembersSection: inviting with a role', () => {
     );
     expect(dialog.contains(reported)).toBe(false);
     expect(requestsFor(h.fake, 'workspaces.invitations.create').map((r) => r.body)).toEqual([
-      expect.objectContaining({ email: 'jordan@acme.test', workspaceRole: 'admin' }),
+      expect.objectContaining({ email: 'jordan@acme.test', role: 'admin' }),
     ]);
     await vi.waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Invite people to Acme' })).toBeNull(),
@@ -1874,6 +1874,20 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
       expect(memberRow('lee@acme.test').textContent).toContain('Resent just now'),
     );
     expect(memberRow('lee@acme.test').textContent).not.toContain('Invited ');
+  });
+
+  test('an unfamiliar resend reply leaves delivery unconfirmed without offering a link or retrying', async () => {
+    const h = mountMembers();
+    h.fake.replaceEveryAnswer('workspaces.invitations.resend', { kind: 'collection' });
+    await screen.findByRole('table', { name: 'Members' });
+
+    await openRowAction(h, 'lee@acme.test', 'Resend invite');
+
+    const warning = await screen.findByRole('dialog', {
+      name: "It isn't clear whether the invite to lee@acme.test was resent. Its row shows when it was last resent.",
+    });
+    expect(within(warning).queryByRole('button', { name: 'Copy link' })).toBeNull();
+    expect(requestsFor(h.fake, 'workspaces.invitations.resend')).toHaveLength(1);
   });
 
   test.each([

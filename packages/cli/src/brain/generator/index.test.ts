@@ -935,6 +935,8 @@ async function helpText(argv: string[]): Promise<string> {
 }
 
 test.each([
+  { kind: 'get', status: 'pending' },
+  { kind: 'resend', status: 'pending' },
   { kind: 'get_my', status: 'pending' },
   { kind: 'accept_my', status: 'accepted' },
   { kind: 'decline_my', status: 'declined' },
@@ -945,18 +947,23 @@ test.each([
     const help = await helpText(['invitations', kind]);
     expect(help).toContain('--op.invitationId');
     expect(help).not.toContain('--op.token');
-    expect(help.includes('--op.workspaceId')).toBe(kind === 'delete');
+    const sender = !kind.endsWith('_my');
+    expect(help.includes('--op.workspaceId')).toBe(sender);
 
     const h = harness();
     const answer = {
       id: 'inv_1',
       status,
+      ...(kind === 'resend' && {
+        emailDelivery: 'sent',
+        invitationUrl: 'https://example.com/invite/inv_1',
+      }),
       ...(kind === 'accept_my'
         ? { kind: 'document', url: 'https://example.com/docs/plan' }
         : { kind: 'workspace' }),
     };
     h.dispatch.mockResolvedValueOnce({ content: [], structuredContent: answer });
-    const workspace = kind === 'delete' ? ['--op.workspaceId', 'acme'] : [];
+    const workspace = sender ? ['--op.workspaceId', 'acme'] : [];
     expect(
       await h.run(['invitations', kind, '--op.invitationId', 'inv_1', ...workspace, '--json']),
     ).toBe(0);
@@ -964,9 +971,9 @@ test.each([
       expect.objectContaining({
         tool: 'invitations',
         arguments: {
-          op: { kind, invitationId: 'inv_1', ...(kind === 'delete' && { workspaceId: 'acme' }) },
+          op: { kind, invitationId: 'inv_1', ...(sender && { workspaceId: 'acme' }) },
         },
-        readOnly: kind === 'get_my',
+        readOnly: kind === 'get' || kind === 'get_my',
       }),
       expect.anything(),
     );
@@ -974,12 +981,105 @@ test.each([
   },
 );
 
+test('invitations exposes only workspace and recipient commands', () => {
+  const invitations = harness().command.commands.find(
+    (command) => command.name() === 'invitations',
+  );
+  expect(invitations?.commands.map((command) => command.name()).sort()).toEqual([
+    'accept_my',
+    'create',
+    'decline_my',
+    'delete',
+    'get',
+    'get_my',
+    'list',
+    'list_my',
+    'resend',
+    'update',
+  ]);
+});
+
+test('invitations create uses role on workspace offers', async () => {
+  const help = await helpText(['invitations', 'create']);
+  expect(help).toContain('--op.role');
+  expect(help).not.toContain('--op.workspaceRole');
+  const h = harness();
+  expect(
+    await h.run([
+      'invitations',
+      'create',
+      '--op.workspaceId',
+      'acme',
+      '--op.email',
+      'ana@example.com',
+      '--op.role',
+      'admin',
+    ]),
+  ).toBe(0);
+  expect(h.dispatch.mock.calls[0]?.[0]).toMatchObject({
+    tool: 'invitations',
+    arguments: { op: { kind: 'create', workspaceId: 'acme', role: 'admin' } },
+    readOnly: false,
+  });
+});
+
+test('invitations update addresses the workspace and invitation and takes role', async () => {
+  const help = await helpText(['invitations', 'update']);
+  expect(help).not.toContain('--op.workspaceRole');
+  expect(help).toContain('--op.workspaceId');
+  expect(help).toContain('--op.role');
+  const h = harness();
+  expect(
+    await h.run([
+      'invitations',
+      'update',
+      '--op.invitationId',
+      'inv_1',
+      '--op.workspaceId',
+      'ws_1',
+      '--op.role',
+      'admin',
+    ]),
+  ).toBe(0);
+  expect(h.dispatch.mock.calls[0]?.[0]?.arguments).toEqual({
+    op: { kind: 'update', workspaceId: 'ws_1', invitationId: 'inv_1', role: 'admin' },
+  });
+});
+
+test('invitations list filters workspace invitations by brain and document', async () => {
+  const help = await helpText(['invitations', 'list']);
+  expect(help).toContain('--brain');
+  expect(help).toContain('--op.documentId');
+  expect(help).not.toContain('--op.brainId');
+  const h = harness();
+  expect(
+    await h.run([
+      'invitations',
+      'list',
+      '--op.workspaceId',
+      'acme',
+      '--brain',
+      'acme/wine',
+      '--op.documentId',
+      DOCUMENT_ID,
+    ]),
+  ).toBe(0);
+  expect(h.dispatch.mock.calls[0]?.[0]).toMatchObject({
+    tool: 'invitations',
+    arguments: {
+      brain: 'acme/wine',
+      op: { kind: 'list', workspaceId: 'acme', documentId: DOCUMENT_ID },
+    },
+    readOnly: true,
+  });
+});
+
 test('invitations create help offers only the workspace invitations it can send', async () => {
   const help = await helpText(['invitations', 'create']);
   const description = /\[options\] (.*?) Options:/.exec(help)?.[1] ?? '';
   expect(description).toMatch(/^Invite a person by email to a workspace;/);
-  expect(description).toContain('refused with already_invited');
-  expect(description).toContain('on invitation_limit report when to retry');
+  expect(description).toContain('refused with ALREADY_INVITED');
+  expect(description).toContain('on INVITATION_LIMIT report when to retry');
   expect(description).not.toMatch(/\bfile\b/);
 });
 

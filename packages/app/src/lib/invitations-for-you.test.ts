@@ -17,7 +17,6 @@ function invitation(workspaceId: string, member: boolean): InvitationForYou {
     role: 'member',
     status: 'pending',
     acceptedByYou: false,
-    workspaceRole: 'member',
     brains: [],
     member,
     createdAt: '2026-12-01T00:00:00.000Z',

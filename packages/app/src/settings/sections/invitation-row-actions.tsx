@@ -33,7 +33,7 @@ import {
 import { announceInvitationEmail } from '@/lib/invitation-email-toast';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { toast } from '@/lib/toast';
-import { useInvitationFailure } from './invitation-failure';
+import { unconfirmedResendMessage, useInvitationFailure } from './invitation-failure';
 
 export interface InvitationRowChoices {
   readonly copy: boolean;
@@ -64,7 +64,13 @@ export function InvitationRowActions({
   const { email, invitationId } = invitation;
   const resend = useMutation({
     ...workspaceActionOptions(host, invitationResend, scope),
-    onSuccess: (delivery) => announceInvitationEmail('renewed', email, delivery),
+    onSuccess: (delivery) => {
+      if (delivery.kind === 'unknown') {
+        toast.show({ title: t(unconfirmedResendMessage(email)), tone: 'warning' });
+        return;
+      }
+      announceInvitationEmail('renewed', email, delivery);
+    },
     onError: (error) => {
       const message = failureMessage(error, invitationResend.action, email);
       if (message !== null) toast.show({ title: message, tone: 'error' });

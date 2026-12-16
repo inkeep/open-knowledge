@@ -258,7 +258,6 @@ export type PublicApiPermissionRequirement =
   | {
       readonly kind: 'invitation-recipient';
       readonly email: 'verified-match';
-      readonly tokenWhenDocument?: 'required';
     }
   | {
       readonly kind: 'invitation-acceptance';
@@ -272,7 +271,7 @@ export type PublicApiPermissionRequirement =
         };
       };
       readonly document: {
-        readonly token: 'optional' | 'none';
+        readonly token: 'none';
         readonly inviterWhenPending: {
           readonly object: 'document';
           readonly relation: 'can_share';

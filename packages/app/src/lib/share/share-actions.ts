@@ -203,6 +203,7 @@ export function inviteByEmail(target: ShareTarget, email: string): Promise<Creat
       email,
       role: 'viewer',
     });
+    if (invitation.kind !== 'document') throw new ShareActionError({ kind: 'unanswered' }, null);
     return { invitationId: invitation.id, delivery: classifyInvitationEmail(invitation) };
   });
 }

@@ -66,7 +66,7 @@ function preview(overrides: Record<string, unknown> = {}) {
     kind: 'workspace',
     id: ID,
     email: 'ana@example.test',
-    workspaceRole: 'member',
+    role: 'member',
     status: 'pending',
     expiresAt: FUTURE,
     workspaceName: 'Acme',
@@ -119,7 +119,7 @@ function client(): PublicApiClient {
     return api[name](input);
   };
   return {
-    invitations: { preview: record('preview') },
+    invitations: { get: record('preview') },
     me: {
       invitations: {
         get: record('get'),
