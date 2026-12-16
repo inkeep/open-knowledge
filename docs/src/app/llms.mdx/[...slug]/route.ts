@@ -1,6 +1,6 @@
 import { getLLMText } from '@/lib/get-llm-text';
 import { markdownResponse } from '@/lib/markdown-response';
-import { unrenditionedSubtree } from '@/lib/markdown-routes';
+import { pageSlugsFromMarkdownRoute, unrenditionedSubtree } from '@/lib/markdown-routes';
 import { absoluteSiteUrl, SITE_URL } from '@/lib/site';
 import { source } from '@/lib/source';
 
@@ -30,7 +30,7 @@ interface RouteProps {
 
 export async function GET(_request: Request, props: RouteProps) {
   const { slug } = await props.params;
-  const page = source.getPage(slug);
+  const page = source.getPage(pageSlugsFromMarkdownRoute(slug));
   if (!page) {
     const subtree = unrenditionedSubtree(slug);
     return markdownResponse(subtree ? noRenditionBody(subtree) : NOT_FOUND_BODY, { status: 404 });
@@ -42,5 +42,5 @@ export async function GET(_request: Request, props: RouteProps) {
 }
 
 export function generateStaticParams() {
-  return source.generateParams();
+  return [...source.generateParams(), { slug: ['index'] }];
 }

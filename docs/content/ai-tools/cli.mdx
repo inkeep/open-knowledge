@@ -1,0 +1,82 @@
+---
+title: The CLI
+icon: LuTerminal
+description: Install the OpenKnowledge terminal command, sign in, and work with a brain you can access.
+---
+
+Use the OpenKnowledge CLI to work with a brain you can access from a terminal or script. Many commands correspond to [MCP tools](/docs/ai-tools/mcp-tools).
+
+## Install
+
+The command comes with the [OpenKnowledge desktop app](/docs/get-started/desktop-app#download). Each app installs its own command, so use the name your app shows:
+
+| App | Command | Folder **Add** uses on macOS and Linux |
+| --- | --- | --- |
+| OpenKnowledge | `openknowledge` | `~/.openknowledge/bin` |
+| OpenKnowledge Beta | `openknowledge-beta` | `~/.openknowledge-beta/bin` |
+| OpenKnowledge Cloud | `openknowledge-cloud` | `~/.openknowledge-cloud/bin` |
+
+The examples use `openknowledge`. If your app installs a different command, use that name in its place.
+
+In a browser tab, the **?** in the **Skills Studio** header opens **Use this brain's skills from any agent**, which shows `openknowledge` whichever app you have. Type your app's command in its place.
+
+On Windows, the installer puts the command on your `PATH`. On Linux, the package installs it in `/usr/bin`. Open a new terminal and try `openknowledge --help`.
+
+On macOS, or if your Linux terminal can't find the command, follow these steps.
+
+1. In the desktop app, open **Settings**, then **Agent connections**.
+2. In the **Terminal command** section, which shows your app's command, click **Add**.
+3. Open a new terminal window and run your command with `--help`, such as `openknowledge --help`.
+
+**Add** puts the command in the folder from the table and adds a short block to your shell startup files (`~/.zshrc`, `~/.bashrc` and the like) that puts it on your `PATH`. When the row reads **Outdated**, click **Update**. **Remove** takes it away again.
+
+## Sign in
+
+The CLI uses the desktop app's signed-in account even when its windows are closed. If the app isn't signed in, run this command.
+
+```sh
+openknowledge login
+```
+
+This opens a browser sign-in. The CLI keeps its credentials in your operating system's keychain.
+
+| Command | What it does |
+| --- | --- |
+| `openknowledge login` | Sign the CLI in when the app isn't signed in. |
+| `openknowledge logout` | End the CLI's own sign-in. |
+| `openknowledge status` | Show whether you are signed in, and whether this app version works with OpenKnowledge. |
+
+## Main commands
+
+```sh
+openknowledge brains
+openknowledge exec --brain example-workspace/example-brain 'ls'
+openknowledge exec --brain example-workspace/example-brain 'cat notes/plan.md'
+openknowledge search --brain example-workspace/example-brain --query 'onboarding'
+openknowledge upload ./diagram.png --brain example-workspace/example-brain
+openknowledge open notes/plan.md --brain example-workspace/example-brain
+```
+
+| Command | What it does |
+| --- | --- |
+| `brains` | List the brains you can reach, with the `name` and `scope/name` to pass as `--brain`. |
+| `exec` | Run one quoted shell command against a brain's files, such as `cat`, `ls`, `grep`, `sed -i` or `mv`. |
+| `search` | Full-text search across a brain. |
+| `upload <file>` | Add a local file to a cloud brain and print its path. Eligible UTF-8 Markdown and text files up to 512 KiB become editable documents. Larger files and invalid UTF-8 are stored as read-only assets. |
+| `open [path]` | Open a brain, document or folder in the desktop app. |
+| `migrate notion <folder>` | Clean up an unzipped Notion export on this computer. It previews the changes until you add `--apply`; see [From Notion](/docs/migrate/notion). |
+| `properties`, `versions`, `comments`, `links`, `skills` | See [What the connector can do](/docs/ai-tools/mcp-tools). The CLI can also import skills from skills.sh or GitHub, which hosted MCP doesn't offer. |
+| `members`, `invitations`, `share`, `shared_with_me` | Account and sharing tools, the same as on the MCP server. |
+| `skill_registry` | Searches public skills on skills.sh and GitHub before you import one. The hosted MCP server does not offer it. |
+| `update` | Ask the running app to check for an update and install it. |
+| `uninstall` | Remove the app's command links, MCP entries in your AI tools, sign-in and app data. Beta and Cloud also delete their own local brain databases. By default, uninstall keeps the app's local brain backups and the shared skills, local brains and backups in `~/.openknowledge`. **`--purge-content` deletes this edition’s local databases and backups and the shared skills.** Backups may hold your only copy of unsynced edits. |
+
+Put options before the quoted `exec` command. Every command takes `--help`. On tool commands such as `search`, `properties`, or `skills`, each tool input is a flag of the same name (such as `--query` or `--op.path`), and `--schema` prints that command's exact input schema.
+
+## Choose a brain
+
+For most brain commands, pass a `name` or `scope/name` from `openknowledge brains` as `--brain`. You can omit it inside a synced folder or a terminal the app opened for that brain. Check the command's `--help` for other selectors.
+
+## Earlier names
+
+See [Earlier names in the migration guide](/docs/migrate/v0-to-v1#earlier-names).

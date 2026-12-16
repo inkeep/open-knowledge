@@ -254,6 +254,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/test-support/**",
+        "$TURBO_ROOT$/packages/server/assets/skills/discovery/SKILL.md",
         "$TURBO_ROOT$/packages/cli/CHANGELOG.md",
         "$TURBO_ROOT$/packages/core/src/public-api/errors/names.ts",
         "$TURBO_ROOT$/packages/core/src/public-api/warning-codes.ts"

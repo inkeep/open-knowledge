@@ -40,6 +40,13 @@ describe('docs Markdown rewrites', () => {
     expect(await rewriteOf(url)).toBe('/llms.mdx/get-started/quickstart');
   });
 
+  test.each(['/docs/index.md', '/docs/index.mdx', '/docs/index.html.md'])(
+    '%s reaches the index Markdown handler',
+    async (url) => {
+      expect(await rewriteOf(url)).toBe('/llms.mdx/index');
+    },
+  );
+
   test('a single-segment slug resolves too', async () => {
     expect(await rewriteOf('/docs/overview.html.md')).toBe('/llms.mdx/overview');
   });

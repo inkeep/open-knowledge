@@ -6,31 +6,10 @@ import type { NextConfig } from 'next';
 import { MARKDOWN_TWIN_SUFFIXES, markdownRewrites } from './src/lib/markdown-routes';
 
 const RENAMED_PAGES = [
+  ['/docs/features/share', '/docs/teams/share-a-page'],
   ['/docs/features/cloud-projects', '/docs/features/cloud-brains'],
   ['/docs/features/skills/cloud-projects', '/docs/features/skills/cloud-brains'],
   ['/docs/reference/what-open-knowledge-writes', '/docs/reference/what-openknowledge-writes'],
-] as const;
-
-const CLOUD_DOCS_BRIDGE_PAGES = [
-  'index',
-  'ai-tools/agent-guide',
-  'ai-tools/agent-memory',
-  'ai-tools/cli',
-  'ai-tools/connect-mcp',
-  'ai-tools/mcp-tools',
-  'app/comments',
-  'app/edit-pages',
-  'app/folder-sync',
-  'app/version-history',
-  'get-started/desktop-app',
-  'get-started/sign-up',
-  'help/security-and-privacy',
-  'help/troubleshooting',
-  'migrate/notion',
-  'migrate/v0-to-v1',
-  'teams/plans-and-billing',
-  'teams/share-a-page',
-  'teams/workspaces-and-members',
 ] as const;
 
 function temporaryPageRedirects(source: string, destination: string, markdownBase = destination) {
@@ -109,11 +88,10 @@ const nextConfig: NextConfig = {
             '/docs/reference/local-host-upgrade',
           ),
       ),
-      ...CLOUD_DOCS_BRIDGE_PAGES.flatMap((slug) => {
-        const root = 'https://docs.openknowledge.com/';
-        const page = root + slug;
-        return temporaryPageRedirects(`/docs/${slug}`, slug === 'index' ? root : page, page);
-      }),
+      { source: '/docs', destination: '/docs/get-started/overview', permanent: false },
+      { source: '/docs/', destination: '/docs/get-started/overview', permanent: false },
+      { source: '/docs/index', destination: '/docs/get-started/overview', permanent: false },
+      { source: '/docs/index/', destination: '/docs/get-started/overview', permanent: false },
       {
         source: '/docs/features/skills/manage-and-share',
         destination: '/docs/features/skills/symlink-skills',
@@ -211,16 +189,6 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/docs/features/git/sync/',
-        destination: '/docs/features/github',
-        permanent: false,
-      },
-      {
-        source: '/docs/features/share',
-        destination: '/docs/features/github',
-        permanent: false,
-      },
-      {
-        source: '/docs/features/share/',
         destination: '/docs/features/github',
         permanent: false,
       },

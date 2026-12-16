@@ -4,6 +4,12 @@
   "pages": [
     "---GET STARTED---",
     "...get-started",
+    "---USE THE APP---",
+    "...app",
+    "---TEAMS AND SHARING---",
+    "...teams",
+    "---CONNECT AI TOOLS---",
+    "...ai-tools",
     "---USE CASES---",
     "...workflows",
     "---INTEGRATIONS---",
@@ -17,6 +23,8 @@
     "---CONTRIBUTE---",
     "...contribute",
     "---REFERENCE---",
-    "...reference"
+    "...reference",
+    "---HELP---",
+    "...help"
   ]
 }

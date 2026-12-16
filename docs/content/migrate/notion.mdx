@@ -1,0 +1,157 @@
+---
+title: From Notion
+description: Clean up a Notion export and import it into a local or cloud brain in OpenKnowledge.
+icon: LuFileInput
+---
+Export a Notion workspace or a single page and its subpages. OpenKnowledge cleans up the export so you can import the folder as a local brain or sync it with a new cloud brain.
+
+## Before you start
+
+1. Install the [OpenKnowledge desktop app](/docs/get-started/desktop-app#download), sign in and leave the app open.
+2. Enable the [terminal command](/docs/ai-tools/cli#install) for your platform.
+
+## Export from Notion
+
+Leave **Create folders for subpages** on when you export. OpenKnowledge uses those folders to match database rows to their pages.
+
+### A whole workspace
+
+When a workspace owner exports the workspace, Notion includes all teamspaces, even private ones the owner hasn't joined. Other people's private pages stay out of the export by default. See [Notion's export guide](https://www.notion.com/help/export-your-content) for details.
+
+1. Open **Settings** in the Notion sidebar.
+2. Under **Workspace**, select **General**.
+3. Select **Export all workspace content** and choose **Markdown & CSV**.
+4. To export your own private pages, turn on **Include private pages** if Notion shows that option.
+5. Select **Export**.
+
+Notion sends the download link by email or to your Notion inbox if you've turned off email notifications. A large export can take up to 30 hours. The link expires after 7 days.
+
+### One page and its subpages
+
+1. Open the page. Select **•••** at the top right, then **Export**.
+2. Choose **Markdown & CSV**, turn on **Include subpages** and select **Export**.
+
+### Unzip the export
+
+Unzip the download into a new folder outside any existing brain. If Notion split the export, extract all parts into the same folder. Keep the original ZIP and all export ZIPs outside that folder so they won’t upload with your pages. Leave ZIPs attached to pages intact.
+
+If Windows can’t extract files with long paths, try 7-Zip.
+
+## With an agent
+
+From the OpenKnowledge desktop app home page, paste the following prompt in the composer box and replace `<export folder>` with the full path to the folder. Select your agent of choice from the dropdown and send the prompt.
+
+```text
+Migrate my Notion export at "<export folder>" using this guide.
+Ask me before making changes or uploading anything.
+https://openknowledge.com/docs/migrate/notion.md
+```
+
+If your agent finishes the migration, skip to [Check the import](#check-the-import). To run the migration commands yourself, continue below.
+
+## Clean up the export
+
+`openknowledge migrate notion` previews changes to the folder. It converts database files ending in `_all.csv` to Markdown tables, repairs links and extracts inline images. It splits oversized pages between Markdown blocks when possible.
+
+- Use `--strip-ids` to remove Notion IDs from page and folder names. OpenKnowledge keeps the ID if removing it would cause a name conflict.
+- Use `--remove-csv` to delete each `_all.csv` file after conversion. By default, OpenKnowledge keeps the CSV files alongside the tables.
+
+### Preview and apply
+
+Replace `<export folder>` with the full path to the unzipped folder. This example removes IDs where names stay unique and keeps the CSV files.
+
+```sh
+openknowledge migrate notion "<export folder>" --strip-ids
+```
+
+Check the preview for warnings. If the command fails or lists files it couldn't read, fix the problem and preview again. To write the changes, repeat the command with the same options and add `--apply`.
+
+```sh
+openknowledge migrate notion "<export folder>" --strip-ids --apply
+```
+
+Exit code `3` means the command finished with warnings. With `--apply`, it may have changed files. Check the report before importing. If `--apply` fails or stops partway through, start again with a fresh copy of the export.
+
+## Choose where to keep the brain
+
+Choose either a [cloud brain](#create-a-cloud-brain-from-the-folder) or a [local brain](#create-a-local-brain). Both use the cleaned folder directly.
+
+### Create a cloud brain from the folder
+
+OpenKnowledge syncs edits and deletions between the folder and the cloud brain. Keep the folder in place and check [which files stay on this computer](/docs/app/folder-sync#ignore-rules-and-limits).
+
+Run `openknowledge workspaces list` and replace `<workspace>` with the ID or alias of the destination workspace.
+
+```sh
+openknowledge brains create_from_folder --op.folder "<export folder>" --op.workspaceId "<workspace>"
+```
+
+Before you confirm, check [who can open the brain](/docs/teams/workspaces-and-members#who-can-open-a-brain). They’ll have access to everything you upload, including pages from private teamspaces. To limit access, cancel and choose another workspace or remove sensitive files from the export copy.
+
+If you see `upload-consent-required`, review the upload details first. Repeat the command with `--op.uploadConsent` only if you approve the upload.
+
+While the result is `syncing`, run this command to check progress. The first sync is complete when you see `synced`.
+
+```sh
+openknowledge brains sync_folder --op.folder "<export folder>"
+```
+
+If you see `blocked` or `created-not-synced`, follow the instructions in `next` for the same brain.
+
+### Create a local brain
+
+This command uses the cleaned folder in place. It doesn't upload the files.
+
+```sh
+openknowledge brains create_local --op.source existing --op.folder "<export folder>"
+```
+
+If the result is `opening`, wait a few seconds before checking the import.
+
+## Check the import
+
+Run `openknowledge brains --json` and find the brain you just created. Replace `<qualified name>` with its `qualifiedName` to list links to missing pages.
+
+```sh
+openknowledge --brain "<qualified name>" links list_dead
+```
+
+If the result includes `nextCursor`, repeat the command with `--op.cursor "<nextCursor>"` to see the next page. If indexing is still in progress, check again in a few seconds.
+
+Review the cleanup report for unmatched rows and links that still point to Notion.
+
+Keep the original ZIP file and access to the Notion workspace until you've checked the import and saved anything the export leaves out.
+
+## What exports cleanly
+
+| Notion content | In OpenKnowledge |
+| --- | --- |
+| Headings, paragraphs, bold and italic text, quotes and dividers | OpenKnowledge displays the Markdown formatting. |
+| Bulleted lists, numbered lists and to-do lists | Lists keep their nesting and checkboxes. |
+| Code blocks | OpenKnowledge highlights the syntax. |
+| Simple tables | Notion exports these as Markdown tables. |
+| Links between pages | OpenKnowledge follows relative links, including those with spaces encoded as `%20`. |
+| Images and file attachments | Images appear inline. Other files appear as attachments or links. See [Assets and embeds](/docs/app/edit-pages#add-images-and-files). |
+
+## What changes during import
+
+| Notion content | In OpenKnowledge |
+| --- | --- |
+| Databases | OpenKnowledge converts each `_all.csv` file to a Markdown table and links rows to matching pages. It fills empty cells when it finds the values in page properties. Rows without a clear match stay unlinked. |
+| Database links and inline views | Links to converted databases open the table page. OpenKnowledge replaces `Untitled` with the database title when available and removes filter and sort settings it recognizes. Check for any settings left as text. |
+| Relations, rollups and formulas | The table keeps the values Notion exported. Calculations and relations no longer update. Board, calendar, gallery and timeline layouts don't carry over. |
+| Database row properties | OpenKnowledge moves `Key: Value` lines below the title into YAML frontmatter. You can edit them in the [Properties panel](/docs/app/edit-pages#properties). |
+| Links to Notion | OpenKnowledge updates a link when its page ID matches one exported page. Other links still point to Notion. |
+| Callouts | OpenKnowledge converts `<aside>` blocks to `> [!note]` callouts. |
+| Embedded images | OpenKnowledge saves each base64 image as a file next to the page. |
+| Page and folder names | With `--strip-ids`, OpenKnowledge removes IDs where names stay unique. It moves files out of folders named only by an ID and updates links. It can't restore names that Notion shortened. |
+| Mentions | Mentions appear as plain text. |
+| Toggles and toggle headings | The content stays visible and no longer folds. |
+| Synced blocks | Each copy becomes independent. |
+| Web bookmarks and embeds | Notion exports these as links. |
+| Page icons, cover images, comments, page history and backlinks | The Markdown import doesn't preserve these. |
+
+## See also
+
+- [Folder sync](/docs/app/folder-sync)
+- [The CLI](/docs/ai-tools/cli)

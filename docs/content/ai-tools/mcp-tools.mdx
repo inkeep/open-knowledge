@@ -1,0 +1,49 @@
+---
+title: What the connector can do
+icon: LuWrench
+description: Common hosted MCP tools, what they can read and write, and what they send to OpenKnowledge.
+---
+
+## What it can reach
+
+A connected AI tool acts with the current permissions of the person who signed in.
+
+- A Viewer can read. Changing files requires Editor or Owner access.
+- The hosted server reaches cloud brains you can open. Its `exec` tool runs commands on files in the brain and has no network access. A local connection can also reach local brains.
+
+## Tools
+
+The table covers common tools in the [hosted MCP tool list](https://app.openknowledge.com/v1/mcp-tools). **Reads only** means the tool carries the MCP `readOnlyHint` annotation.
+
+| Tool | What it does | Reads only |
+| --- | --- | --- |
+| `brains` | Lists the brains you can reach, with a link that opens each ready brain in a browser when its address can be formed. Can also create or rename a brain. | No |
+| `exec` | Runs a shell command (`cat`, `ls`, `grep`, `sed`, `mv` and similar) against a brain's files to read and edit them. | No |
+| `search` | Searches documents, folders and assets in a brain. | Yes |
+| `links` | Lists backlinks, outgoing links, broken links and Markdown documents with no links. | Yes |
+| `properties` | Changes frontmatter properties such as tags in a Markdown document without rewriting the body. | No |
+| `versions` | Lists and restores earlier versions of a document or asset. | No |
+| `comments` | Lists, starts, replies to, resolves and deletes comment threads. | No |
+| `upload` | Adds a file to a brain. Eligible UTF-8 Markdown and text files up to 512 KiB become editable documents. Larger files, invalid UTF-8, images and PDFs are stored as assets. In claude.ai, the code sandbox cannot reach OpenKnowledge unless an organization owner allows `app.openknowledge.com`, so the tool gives you an upload page to add the file instead; a small file can still be sent inline. | No |
+| `read_asset` | Gets an asset's details and a short-lived download link. | Yes |
+| `skills` | Lists the skills saved in a brain and changes their properties. | No |
+| `members` | Lists who can access a brain, and adds, changes or removes their role. | No |
+| `invitations` | Invites people to a workspace by email and manages pending invitations. | No |
+| `share` | Gives an existing account Viewer access to one document, and removes it. | No |
+| `shared_with_me` | Lists and reads pages shared with you. Editing requires edit access. | No |
+
+Tools that can delete or overwrite data, such as `exec`, are marked with the MCP `destructiveHint` annotation, so your AI client can ask you before running them. `invitations` is also marked `openWorldHint`, because it sends email.
+
+For guidance on writing pages, see the [Guide for AI agents](/docs/ai-tools/agent-guide).
+
+## What is sent to OpenKnowledge
+
+When your AI tool calls a tool, it sends the tool's name and arguments to `app.openknowledge.com`. Arguments can include shell commands, the text of documents being written, and files being uploaded. The request carries your sign-in token and, when available, your AI client's name.
+
+OpenKnowledge keeps:
+
+- **The changes you asked for.** Edits are saved to the brain with version history, like edits made in the app.
+- **Contributors.** Page history shows contributors and any edit summaries.
+- **Service logs.** Logs include the tool name, outcome and an [error code](/docs/errors) when available. They omit the tool's arguments.
+
+The tool's answer goes back to your AI tool, which handles it under its own provider's terms.

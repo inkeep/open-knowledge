@@ -8,6 +8,7 @@
     "cloud-cli",
     "configuration",
     "mcp",
+    "external:[LuCodeXml][API](https://app.openknowledge.com/v1/docs)",
     "../errors",
     "../warnings",
     "components",

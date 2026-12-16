@@ -145,13 +145,13 @@ If a command refuses to stop a server, check the reason in the error, or run `op
 
 ## More commands
 
-Upgrading a v0 brain? Give your agent the [v0 to v1 migration guide](/docs/reference/local-host-upgrade#carry-over-a-folder-from-an-earlier-version) before opening the folder. The Notion importer below is for Notion exports only.
+Upgrading a v0 brain? Give your agent the [v0 to v1 migration guide](../migrate/v0-to-v1.mdx) before opening the folder. The Notion importer below is for Notion exports only.
 
 | Command | What it does |
 | --- | --- |
 | `openknowledge diagnose` | Run `diagnose health` to check your environment, `diagnose process <pid>` to inspect a process, or `diagnose bundle` to collect a support ZIP. |
 | `openknowledge preview` | Show what content the watcher will track (read-only) — the quick check after a `.gitignore` change |
-| `openknowledge migrate notion [dir]` | Preview [Notion cleanup](https://docs.openknowledge.com/migrate/notion). Add `--strip-ids` to simplify names and `--apply` to write changes. Exit `3` means review the report, even if no files changed. |
+| `openknowledge migrate notion [dir]` | Preview [Notion cleanup](../migrate/notion.mdx). Add `--strip-ids` to simplify names and `--apply` to write changes. Exit `3` means review the report, even if no files changed. |
 | `openknowledge skills installed` | List every skill installed across your agents (read-only, cross-harness) |
 | `openknowledge skills import <source>` | Import a skill as versioned content from skills.sh, a GitHub `owner/repo`, a git URL, or a local path |
 | `openknowledge bug-report` | Package a support bundle — recent app logs, the brain's server logs and lock diagnostics, the history of your recent bug reports from any brain, including their secret-scrubbed notes, and system info — as an auto-redacted zip under `~/.openknowledge/bug-reports/` (`~/.openknowledge-beta/bug-reports/` for `openknowledge-beta`), revealed in your file manager when it's done (`--no-reveal` to skip). Collects the same `standard` set as the desktop app's **Help → Report a bug…**; `openknowledge diagnose bundle` is a different export, written under `~/.openknowledge/folders/<hash>/.openknowledge/local/diagnostics/`: it adds telemetry spans and live server state, and on every run the crash reports macOS recorded for this app and the past week of the operating system's records of this app being ended from outside, but leaves out the app logs, the update-helper log and the report history |
