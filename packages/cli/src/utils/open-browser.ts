@@ -38,6 +38,12 @@ export function launchUrl(
   options: { readonly background?: boolean; readonly env?: NodeJS.ProcessEnv },
   onDone: (err: Error | null) => void,
 ): void {
+  if (process.platform !== 'darwin' && process.platform !== 'win32') {
+    void launchWithXdgOpen(url, options.env ?? process.env).then((launched) =>
+      onDone(launched ? null : new Error('xdg-open could not open the link')),
+    );
+    return;
+  }
   const cmd =
     process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
   const args =
@@ -52,4 +58,14 @@ export function launchUrl(
     withHiddenWindowsConsole({ env: withoutOwnRelease(options.env ?? process.env) }),
     onDone,
   );
+}
+
+export async function launchWithXdgOpen(url: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const { spawnDetachedScrubbedAndWait } = await import('./detached-spawn.ts');
+  const outcome = await spawnDetachedScrubbedAndWait('xdg-open', [url], {
+    env,
+    timeoutMs: 5_000,
+    observeExitWithinSpawnBudget: true,
+  });
+  return outcome.ok;
 }
