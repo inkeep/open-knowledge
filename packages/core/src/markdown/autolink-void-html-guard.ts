@@ -46,8 +46,6 @@ const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 
 const HTML_CLOSE_TAG_RE = /<\/([a-z][a-z0-9]*)\s*>/g;
 
-const LOWERCASE_HTML_TAG_RE = /<([a-z][a-z0-9]*)(\s[^>]*)?\/?>/g;
-
 const LOWERCASE_JSX_CANONICAL_TAGS = new Set(['img', 'video', 'audio']);
 
 const LOWERCASE_PAIRED_JSX_TAGS = new Set(['mark', 'u', 'ins']);
@@ -403,6 +401,39 @@ function lastLiveCloser(source: string, tag: string, destinations: AngleDestinat
   return last;
 }
 
+const LOWERCASE_TAG_NAME_RE = /[a-z][a-z0-9]*/y;
+
+function replaceLowercaseHtmlTags(
+  source: string,
+  replace: (match: string, tag: string, offset: number) => string,
+): string {
+  let result = '';
+  let copied = 0;
+  let closingAngle = source.indexOf('>');
+  const tagEnd = (nameEnd: number): number => {
+    const next = source[nameEnd];
+    if (next === '>') return nameEnd + 1;
+    if (next === '/') return source[nameEnd + 1] === '>' ? nameEnd + 2 : -1;
+    if (next === undefined || !/\s/.test(next)) return -1;
+    if (closingAngle !== -1 && closingAngle < nameEnd) closingAngle = source.indexOf('>', nameEnd);
+    return closingAngle === -1 ? -1 : closingAngle + 1;
+  };
+  let at = source.indexOf('<');
+  while (at !== -1) {
+    LOWERCASE_TAG_NAME_RE.lastIndex = at + 1;
+    const tag = LOWERCASE_TAG_NAME_RE.exec(source)?.[0];
+    const end = tag === undefined ? -1 : tagEnd(at + 1 + tag.length);
+    if (tag === undefined || end === -1) {
+      at = source.indexOf('<', at + 1);
+      continue;
+    }
+    result += source.slice(copied, at) + replace(source.slice(at, end), tag, at);
+    copied = end;
+    at = source.indexOf('<', end);
+  }
+  return result + source.slice(copied);
+}
+
 function guardAngleBrackets(
   match: string,
   offset: number,
@@ -635,25 +666,22 @@ export function protectFromMdx(source: string): string {
     return match.replace(/</g, GUARD_OPEN).replace(/>/g, GUARD_CLOSE);
   });
 
-  result = result.replace(
-    LOWERCASE_HTML_TAG_RE,
-    (match, tag: string, _attributes: string | undefined, offset: number) => {
-      if (angleDestinations.opens.has(offset)) return match;
-      if (angleDestinations.forced.has(offset)) {
-        return guardAngleBrackets(match, offset, angleDestinations);
-      }
-      if (LOWERCASE_JSX_CANONICAL_TAGS.has(tag) && match.endsWith('/>')) {
-        return match;
-      }
-      if (LOWERCASE_PAIRED_JSX_TAGS.has(tag)) {
-        return match;
-      }
-      if (tag[0] === tag[0].toLowerCase() && tag[0] !== tag[0].toUpperCase()) {
-        return guardAngleBrackets(match, offset, angleDestinations);
-      }
+  result = replaceLowercaseHtmlTags(result, (match, tag, offset) => {
+    if (angleDestinations.opens.has(offset)) return match;
+    if (angleDestinations.forced.has(offset)) {
+      return guardAngleBrackets(match, offset, angleDestinations);
+    }
+    if (LOWERCASE_JSX_CANONICAL_TAGS.has(tag) && match.endsWith('/>')) {
       return match;
-    },
-  );
+    }
+    if (LOWERCASE_PAIRED_JSX_TAGS.has(tag)) {
+      return match;
+    }
+    if (tag[0] === tag[0].toLowerCase() && tag[0] !== tag[0].toUpperCase()) {
+      return guardAngleBrackets(match, offset, angleDestinations);
+    }
+    return match;
+  });
 
   result = result.replace(/<>/g, (match, offset: number) =>
     angleDestinations.opens.has(offset)
