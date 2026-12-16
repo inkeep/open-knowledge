@@ -1,8 +1,12 @@
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { homedir as nodeHomedir } from 'node:os';
 import { join, posix, resolve, win32 } from 'node:path';
 import { currentSetUpCommand, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
-import { brainStateRoot, isFolderStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  brainStateRoot,
+  canonicalizeForCompare,
+  isFolderStateRoot,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import { knownFilesystemErrorCode } from './fs-errno.ts';
 
 export class HomeBrainRootError extends Error {
@@ -36,13 +40,7 @@ export class FilesystemRootBrainError extends Error {
 
 const MACOS_DATA_VOLUME = '/System/Volumes/Data';
 
-export function canonicalizeForCompare(p: string): string {
-  try {
-    return realpathSync.native(p);
-  } catch {
-    return p;
-  }
-}
+export { canonicalizeForCompare };
 
 export function isHomeDir(dir: string, home: string = nodeHomedir()): boolean {
   return canonicalizeForCompare(resolve(dir)) === canonicalizeForCompare(home);

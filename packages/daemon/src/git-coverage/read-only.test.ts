@@ -3,9 +3,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync } from 'no
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { discoverGitCoverage } from './discovery.ts';
+import { observeGitCoverageFromFiles } from './file-discovery.ts';
 import {
   createGitFixture,
   type GitFixture,
+  gitSupportsReftable,
   installMarkerScript,
   snapshotTree,
 } from './git-fixture.test-helper.ts';
@@ -52,6 +54,11 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
     fixture.git(repo, ['config', 'core.fsmonitor', script]);
   };
 
+  const installRemoteCanary = (repo: string) => {
+    fixture.git(repo, ['remote', 'add', 'origin', `ext::sh -c touch% ${marker('root-network')}`]);
+    fixture.git(repo, ['config', 'protocol.ext.allow', 'always']);
+  };
+
   it('changes no file and runs no hook, fsmonitor or remote helper across every discovery shape', async () => {
     const source = fixture.initRepo(fixture.path('source'));
     const root = fixture.initRepo(fixture.path('root'));
@@ -69,8 +76,7 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
     installHookCanaries(join(root, '.git', 'hooks'), 'root-hooks');
     installFsmonitorCanary(root, 'root-fsmonitor');
     installFsmonitorCanary(join(root, 'mods', 'live'), 'submodule-fsmonitor');
-    fixture.git(root, ['remote', 'add', 'origin', `ext::sh -c touch% ${marker('root-network')}`]);
-    fixture.git(root, ['config', 'protocol.ext.allow', 'always']);
+    installRemoteCanary(root);
     const childHooks = fixture.path('child-hooks');
     installHookCanaries(childHooks, 'child-hookspath');
     fixture.git(tool, ['config', 'core.hooksPath', childHooks]);
@@ -115,6 +121,34 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
     ]);
   });
 
+  it.for([true, false])(
+    'keeps reftable branch inspection passive (committed: %s)',
+    (committed, context) => {
+      if (!gitSupportsReftable(fixture)) context.skip('git predates reftable support');
+      const root = fixture.path('reftable');
+      fixture.git(fixture.base, ['init', '-q', '--ref-format=reftable', '-b', 'topic', root]);
+      if (committed) fixture.commit(root, 'first', { 'note.md': 'one' });
+      const hooks = fixture.path('hooks');
+      installHookCanaries(hooks, 'hooks');
+      installFsmonitorCanary(root, 'fsmonitor');
+      installRemoteCanary(root);
+      fixture.git(root, ['config', 'core.hooksPath', hooks]);
+      const pager = fixture.path('scripts', 'pager');
+      installMarkerScript(pager, marker('pager'));
+      fixture.git(root, ['config', 'core.pager', pager]);
+      const before = snapshotTree(root);
+      const { discovery } = observeGitCoverageFromFiles(root, []);
+      expect(discovery.associations).toMatchObject([
+        {
+          refStorage: 'reftable',
+          head: { kind: 'branch', ref: 'refs/heads/topic', resolved: committed },
+        },
+      ]);
+      expect(snapshotTree(root)).toEqual(before);
+      expect(firedMarkers()).toEqual([]);
+    },
+  );
+
   it('suppresses hooks, hooksPath and fsmonitor for a command that would run them', () => {
     const repo = fixture.initRepo(fixture.path('repo'));
     const pathed = fixture.initRepo(fixture.path('pathed'));
@@ -127,7 +161,7 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
     const commitThroughPrefix = (dir: string) =>
       execFileSync(
         git.executable,
-        [...gitInvocationPrefix(git, dir), 'commit', '-q', '--allow-empty', '-m', 'prefixed'],
+        [...gitInvocationPrefix(git, { dir }), 'commit', '-q', '--allow-empty', '-m', 'prefixed'],
         { cwd: git.cwd, env: git.env, stdio: ['ignore', 'pipe', 'pipe'] },
       );
     commitThroughPrefix(repo);
@@ -153,6 +187,7 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
       GIT_OBJECT_DIRECTORY: join(decoy, '.git', 'objects'),
       GIT_NAMESPACE: 'decoy',
       GIT_CONFIG_PARAMETERS: `'core.fsmonitor'='${script}'`,
+      GIT_ALLOW_PROTOCOL: 'file',
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'core.fsmonitor',
       GIT_CONFIG_VALUE_0: script,
@@ -164,7 +199,14 @@ describe.skipIf(process.platform === 'win32')('read-only Git coverage inspection
       Object.keys(resolution.git.env)
         .filter((key) => key.startsWith('GIT_'))
         .sort(),
-    ).toEqual(['GIT_NO_LAZY_FETCH', 'GIT_OPTIONAL_LOCKS', 'GIT_PAGER', 'GIT_TERMINAL_PROMPT']);
+    ).toEqual([
+      'GIT_ALLOW_PROTOCOL',
+      'GIT_NO_LAZY_FETCH',
+      'GIT_OPTIONAL_LOCKS',
+      'GIT_PAGER',
+      'GIT_TERMINAL_PROMPT',
+    ]);
+    expect(resolution.git.env.GIT_ALLOW_PROTOCOL).toBe('');
     const discovery = await discoverGitCoverage(target, { git: resolution });
     expect(discovery.associations).toMatchObject([
       { worktreeRoot: target, head: { kind: 'branch', ref: 'refs/heads/target-branch' } },

@@ -1,8 +1,62 @@
-import { statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { delimiter } from 'node:path';
+import { mkdtempSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { boundedErrnoCode } from '../util/cause-code.ts';
+import { type DeveloperToolShim, gitReadExecutables } from './git-executable.ts';
 import { augmentGitSpawnPath } from './git-spawn-path.ts';
+
+const PASSTHROUGH_ENV_KEYS = new Set([
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramData',
+  'ALLUSERSPROFILE',
+  'SystemRoot',
+  'WINDIR',
+  'windir',
+  'ComSpec',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'USERNAME',
+  'USERDOMAIN',
+  'PATHEXT',
+  'XDG_CONFIG_HOME',
+  'DEVELOPER_DIR',
+]);
+
+const FIXED_ENV = {
+  LANG: 'C',
+  LC_ALL: 'C',
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_OPTIONAL_LOCKS: '0',
+  GIT_NO_LAZY_FETCH: '1',
+  GIT_ALLOW_PROTOCOL: '',
+  GIT_PAGER: 'cat',
+} as const;
+
+export function scrubbedGitEnvironment(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  augmentPath = true,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  for (const key of Object.keys(env)) {
+    if (!PASSTHROUGH_ENV_KEYS.has(key)) delete env[key];
+  }
+  const inherited = baseEnv.PATH ?? baseEnv.Path ?? '';
+  env.PATH = augmentPath
+    ? augmentGitSpawnPath(inherited, {
+        platform: process.platform,
+        homeDir: homedir(),
+        isDir: isDirectory,
+        delimiter,
+      })
+    : inherited;
+  return { ...env, ...FIXED_ENV };
+}
 
 function isDirectory(path: string): boolean {
   try {
@@ -12,18 +66,42 @@ function isDirectory(path: string): boolean {
   }
 }
 
-export function scrubbedGitEnvironment(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const name of Object.keys(env)) if (name.startsWith('GIT_')) delete env[name];
-  env.PATH = augmentGitSpawnPath(process.env.PATH, {
-    platform: process.platform,
-    homeDir: homedir(),
-    isDir: isDirectory,
-    delimiter,
-  });
-  env.GIT_OPTIONAL_LOCKS = '0';
-  env.GIT_TERMINAL_PROMPT = '0';
-  return env;
+let windowsHooksPath: string | undefined;
+
+function emptyHooksPath(): string | null {
+  if (process.platform !== 'win32') return '/dev/null';
+  try {
+    windowsHooksPath ??= mkdtempSync(join(tmpdir(), 'ok-git-no-hooks-'));
+    return windowsHooksPath;
+  } catch {
+    return null;
+  }
+}
+
+export interface GitReadOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly augmentPath?: boolean;
+  readonly fallbackCandidates?: readonly string[];
+  readonly developerToolShim?: DeveloperToolShim | null;
+}
+
+export interface GitReadProcess {
+  readonly executable: string;
+  readonly hooksPath: string;
+  readonly cwd: string;
+  readonly env: Readonly<NodeJS.ProcessEnv>;
+}
+
+export function gitReadSetup(options: GitReadOptions = {}) {
+  const hooksPath = emptyHooksPath();
+  if (hooksPath === null) return null;
+  const env = scrubbedGitEnvironment(options.env, options.augmentPath);
+  return {
+    env,
+    hooksPath,
+    cwd: process.platform === 'win32' ? tmpdir() : '/',
+    executables: gitReadExecutables(env, options.fallbackCandidates, options.developerToolShim),
+  };
 }
 
 export type GitChildEnd =

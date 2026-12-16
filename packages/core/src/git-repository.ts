@@ -12,10 +12,10 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isObjectId } from './git/git-read.ts';
 import {
   BRANCH_PREFIX,
   type GitRefValue,
-  isObjectId,
   type ReftableRead,
   type ReftableReaderOptions,
   type ReftableSnapshot,
@@ -25,9 +25,27 @@ import { boundedErrnoCode } from './util/cause-code.ts';
 
 export {
   type GitChildEnd,
+  type GitReadOptions,
+  type GitReadProcess,
   gitFailureCause,
+  gitReadSetup,
   scrubbedGitEnvironment,
 } from './git/git-child-process.ts';
+export {
+  type DeveloperToolShim,
+  developerToolGitShim,
+  fallbackPaths,
+  isGitShimWithoutDeveloperTools,
+  isRunnableFile,
+} from './git/git-executable.ts';
+export {
+  type GitReadContext,
+  type GitReadLimits,
+  type GitReadRequest,
+  type GitReadResult,
+  gitInvocationPrefix,
+  runGitRead,
+} from './git/git-read.ts';
 export type { GitRefValue, ReftableReaderOptions } from './git-reftable.ts';
 
 const MAX_DISCOVERY_DEPTH = 64;

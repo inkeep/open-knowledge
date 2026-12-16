@@ -524,12 +524,12 @@ describe('the file-read builder on the reftable backend', () => {
     },
   );
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).for([
     ['malformed', 'head-malformed', (head: string) => writeFileSync(head, 'garbage\n')],
     ['unreadable', 'head-unreadable:EACCES', (head: string) => chmodSync(head, 0o000)],
-  ])(
+  ] as const)(
     'keeps a stopped cherry-pick paused when HEAD becomes %s after discovery read it',
-    (_label, marker, spoil, context) => {
+    ([, marker, spoil], context) => {
       if (!gitSupportsReftable(fx)) context.skip(`git ${trusted.version} predates reftable`);
       const folder = reftableRepository();
       fx.git(folder, ['checkout', '-q', '-b', 'side']);
