@@ -1,8 +1,7 @@
-import { chmodSync, lstatSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import type { CallAdmission, CallOutcome } from './background-host/control/holds.ts';
 import { cloudTokenSocketPath } from './cloud-state-paths.ts';
-import { CloudTokenEndpointError, prepareTokenEndpoint } from './cloud-token-endpoint.ts';
+import { serveTokenEndpoint } from './cloud-token-endpoint.ts';
 import {
   AGENT_UPLOAD_FOLDERS_TOO_LONG,
   type AgentUploadFolders,
@@ -10,7 +9,6 @@ import {
   type AppCloudToken,
   type AppTokenResult,
   type AppUpdateReport,
-  agentUploadFoldersFit,
   agentUploadFoldersReply,
   CLOUD_TOKEN_ENDING_ERROR,
   CLOUD_TOKEN_MAX_FRAME_BYTES,
@@ -27,7 +25,7 @@ import {
 
 const CLOSE_GRACE_MS = 5000;
 
-export { cloudTokenSocketPath } from './cloud-state-paths.ts';
+export { cloudTokenKeyPath, cloudTokenSocketPath } from './cloud-state-paths.ts';
 export {
   rejectCloudToken,
   requestCloudToken,
@@ -56,10 +54,10 @@ export async function serveCloudTokens(
   const timeoutMs = timeoutBudget(options.timeoutMs ?? CLOUD_TOKEN_SERVER_TIMEOUT_MS);
   const closeGraceMs = Math.min(timeoutMs, CLOSE_GRACE_MS);
   const path = cloudTokenSocketPath(home);
-  const posix = process.platform !== 'win32';
-  await prepareTokenEndpoint(home, path);
+  const endpoint = await serveTokenEndpoint(home, path);
   const server = createServer((socket) => {
     let settled = false;
+    let request: unknown;
     let held: CallAdmission | undefined;
     const letGo = (outcome: CallOutcome) => {
       const release = held;
@@ -82,15 +80,14 @@ export async function serveCloudTokens(
       clearTimeout(timer);
       cleanupFrame();
     };
-    const reply = (value: unknown) => {
+    const frameOf = (value: object) => `${JSON.stringify(endpoint.seal(value, request))}\n`;
+    const fits = (value: object) =>
+      Buffer.byteLength(frameOf(value)) <= CLOUD_TOKEN_MAX_FRAME_BYTES;
+    const reply = (value: object) => {
       if (settled || socket.destroyed) return;
       cleanup();
-      const frame = `${JSON.stringify(value)}\n`;
-      socket.end(
-        Buffer.byteLength(frame) <= CLOUD_TOKEN_MAX_FRAME_BYTES
-          ? frame
-          : `${JSON.stringify({ error: 'unavailable' })}\n`,
-        (error?: Error | null) => letGo(error ? 'lost' : 'answered'),
+      socket.end(frameOf(fits(value) ? value : { error: 'unavailable' }), (error?: Error | null) =>
+        letGo(error ? 'lost' : 'answered'),
       );
       setTimeout(() => socket.destroy(), closeGraceMs).unref();
     };
@@ -106,6 +103,7 @@ export async function serveCloudTokens(
       } catch {
         return reply({ error: 'bad-request' });
       }
+      request = parsed;
       const update = options.update;
       if (update && recordOf(parsed) && recordOf(parsed.update)) {
         const install = parsed.update.install === true;
@@ -132,11 +130,8 @@ export async function serveCloudTokens(
             (folders) => {
               const projected = projectAgentUploadFolders(folders);
               if (!projected) return reply({ error: 'unavailable' });
-              reply(
-                agentUploadFoldersFit(projected)
-                  ? agentUploadFoldersReply(projected)
-                  : AGENT_UPLOAD_FOLDERS_TOO_LONG,
-              );
+              const answer = agentUploadFoldersReply(projected);
+              reply(fits(answer) ? answer : AGENT_UPLOAD_FOLDERS_TOO_LONG);
             },
             () => reply({ error: 'unavailable' }),
           );
@@ -195,12 +190,7 @@ export async function serveCloudTokens(
     server.once('error', reject);
     server.listen(path, () => {
       try {
-        if (posix) {
-          const stat = lstatSync(path);
-          if (!stat.isSocket() || stat.uid !== process.geteuid?.())
-            throw new CloudTokenEndpointError('EACCES');
-          chmodSync(path, 0o600);
-        }
+        endpoint.claim();
         server.off('error', reject);
         resolve(server);
       } catch (error) {

@@ -13,9 +13,10 @@ import {
   cloudUploadContentType,
 } from '@inkeep/openknowledge-core/asset-type';
 import { cloudClientOutdatedSentence } from '@inkeep/openknowledge-core/cloud-constants';
-import type {
-  AgentUploadFolders,
-  AgentUploadFoldersResult,
+import {
+  type AgentUploadFolders,
+  type AgentUploadFoldersResult,
+  unsafeSignInSocketCause,
 } from '@inkeep/openknowledge-core/cloud-token-client';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import {
@@ -285,11 +286,20 @@ function foldersUnavailable(
         'local-connection-blocked',
         `This MCP server could not connect to ${brainCliProduct().productName}'s background process on this computer (permission denied), so it did not learn which folders agents may upload from, and nothing was read. The agent host runs this MCP server where local connections are denied. Tell the user to let this MCP server reach ${brainCliProduct().productName} in the host's MCP or sandbox settings. ${otherDoors()}`,
       );
-    case 'permission-denied':
+    case 'permission-denied': {
+      const { productName } = brainCliProduct();
+      const windows = process.platform === 'win32';
+      const unused = windows
+        ? 'Its answer was not used, so this MCP server did not learn which folders agents may upload from'
+        : 'It was not used, so it did not say which folders agents may upload from';
+      const remedy = windows
+        ? `Tell the user to update ${productName} with Check for Updates in the app, then try again, and to report this to OpenKnowledge with the error code cloud-token-permission-denied if it still appears.`
+        : 'Tell the user to report this to OpenKnowledge with the error code cloud-token-permission-denied.';
       return toolError(
         'cloud-token-permission-denied',
-        `The local socket of ${brainCliProduct().productName}'s background process failed its safety check: the socket or a folder above it is not private to you (wrong owner or permissions, or a link). It was not used, so it did not say which folders agents may upload from, and nothing was read. Tell the user to report this to OpenKnowledge with the error code cloud-token-permission-denied. ${otherDoors()}`,
+        `The local socket of ${productName}'s background process ${unsafeSignInSocketCause()}. ${unused}, and nothing was read. ${remedy} ${otherDoors()}`,
       );
+    }
     case 'timeout':
       return backgroundUnanswered('did not answer in time', true);
     case 'unavailable':

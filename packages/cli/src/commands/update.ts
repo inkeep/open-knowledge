@@ -1,12 +1,10 @@
 import {
   type AppUpdateReport,
   requestAppUpdate,
+  unsafeSignInSocketUpdateMessage,
 } from '@inkeep/openknowledge-core/cloud-token-client';
 import { Command } from 'commander';
-import {
-  BLOCKED_CONNECTION_MESSAGE,
-  UNSAFE_SIGN_IN_SOCKET_MESSAGE,
-} from '../brain/connection-errors.ts';
+import { BLOCKED_CONNECTION_MESSAGE } from '../brain/connection-errors.ts';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
 import { brainCliDownloadUrl, brainCliProduct } from '../brain/running-product.ts';
 import { NPM_PACKAGE } from '../npm-package.ts';
@@ -81,7 +79,7 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
       if (result.kind === 'blocked')
         return fail('local-connection-blocked', BLOCKED_CONNECTION_MESSAGE);
       if (result.kind === 'permission-denied')
-        return fail('cloud-token-permission-denied', UNSAFE_SIGN_IN_SOCKET_MESSAGE);
+        return fail('cloud-token-permission-denied', unsafeSignInSocketUpdateMessage());
       if (result.kind === 'timeout')
         return fail(
           'app-update-timeout',

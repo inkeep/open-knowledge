@@ -2,8 +2,9 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 import { connect } from 'node:net';
 import { cloudTokenSocketPath } from './cloud-state-paths.ts';
 import {
+  type CheckedTokenEndpoint,
   CloudTokenEndpointError,
-  checkTokenEndpoint,
+  checkTokenEndpointTrust,
   endpointErrorCode,
 } from './cloud-token-endpoint.ts';
 import {
@@ -26,6 +27,7 @@ import {
   recordOf,
   timeoutBudget,
 } from './cloud-token-protocol.ts';
+import { AGENT_ASKS_USER } from './constants/agent-advice.ts';
 
 export type {
   AgentUploadFolders,
@@ -43,14 +45,12 @@ type Exchange =
   | { readonly kind: 'reply'; readonly reply: unknown }
   | { readonly kind: Exclude<CloudTokenResult['kind'], 'token'> | 'ending' };
 
-function exchange(home: string, frame: unknown, timeoutMs: number | undefined): Promise<Exchange> {
+function exchange(home: string, frame: object, timeoutMs: number | undefined): Promise<Exchange> {
   const budgetMs = timeoutBudget(timeoutMs ?? CLOUD_TOKEN_CLIENT_TIMEOUT_MS);
-  const request = `${JSON.stringify(frame)}\n`;
-  if (Buffer.byteLength(request) > CLOUD_TOKEN_MAX_FRAME_BYTES)
-    return Promise.resolve({ kind: 'bad-request' });
   const path = cloudTokenSocketPath(home);
+  let endpoint: CheckedTokenEndpoint;
   try {
-    checkTokenEndpoint(home, path);
+    endpoint = checkTokenEndpointTrust(home, path);
   } catch (error) {
     const code = endpointErrorCode(error);
     if (code === 'ENOENT') return Promise.resolve({ kind: 'no-app' });
@@ -60,6 +60,9 @@ function exchange(home: string, frame: unknown, timeoutMs: number | undefined): 
       kind: code === 'EACCES' || code === 'EPERM' ? 'blocked' : 'unavailable',
     });
   }
+  const request = `${JSON.stringify(endpoint.ask(frame))}\n`;
+  if (Buffer.byteLength(request) > CLOUD_TOKEN_MAX_FRAME_BYTES)
+    return Promise.resolve({ kind: 'bad-request' });
   return new Promise((resolve) => {
     const socket = connect(path);
     let settled = false;
@@ -95,6 +98,8 @@ function exchange(home: string, frame: unknown, timeoutMs: number | undefined): 
       } catch {
         return done({ kind: 'invalid-response' });
       }
+      const verdict = endpoint.judge(reply);
+      if (verdict !== 'trusted') return done({ kind: verdict });
       if (recordOf(reply) && reply.error === CLOUD_TOKEN_ENDING_ERROR)
         return done({ kind: 'ending' });
       if (recordOf(reply) && isAppTokenError(reply.error)) return done({ kind: reply.error });
@@ -228,6 +233,29 @@ export function blockedAppConnectionMessage(outcome: 'ran' | 'sent'): string {
   return `The connection to the OpenKnowledge app was denied (permission denied), so nothing ${outcome === 'ran' ? 'ran' : 'was sent'}. An agent sandbox that blocks local connections is the usual cause; you are still signed in. ${remedy}`;
 }
 
+export function unsafeSignInSocketCause(): string {
+  return process.platform === 'win32'
+    ? 'failed its safety check: it did not prove that it runs under your Windows account, which an earlier version of the app cannot do'
+    : 'failed its safety check: the socket or a folder above it is not private to you (wrong owner or permissions, or a link)';
+}
+
+function unsafeSignInSocketRefusal(fate: string): string {
+  const remedy =
+    process.platform === 'win32'
+      ? `Use Check for Updates in the app to update it, then try again; if this still appears, report it to OpenKnowledge with the error code cloud-token-permission-denied. ${AGENT_ASKS_USER}`
+      : 'Report this to OpenKnowledge with the error code cloud-token-permission-denied.';
+  return `The OpenKnowledge app's sign-in socket ${unsafeSignInSocketCause()}. ${fate} ${remedy}`;
+}
+
 export function unsafeSignInSocketMessage(outcome: 'ran' | 'sent'): string {
-  return `The OpenKnowledge app's sign-in socket failed its safety check: the socket or a folder above it is not private to you (wrong owner or permissions, or a link). It was not used and nothing ${outcome === 'ran' ? 'ran' : 'was sent'}. Report this to OpenKnowledge with the error code cloud-token-permission-denied.`;
+  const unused =
+    process.platform === 'win32' ? 'Its answer was not used, so' : 'It was not used and';
+  return unsafeSignInSocketRefusal(`${unused} nothing ${outcome === 'ran' ? 'ran' : 'was sent'}.`);
+}
+
+export function unsafeSignInSocketUpdateMessage(): string {
+  if (process.platform !== 'win32') return unsafeSignInSocketMessage('ran');
+  return unsafeSignInSocketRefusal(
+    'Its answer was not used, though an earlier version of the app may already have acted on the request.',
+  );
 }
