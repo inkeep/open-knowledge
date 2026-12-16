@@ -65,7 +65,7 @@ const commentThread = {
   brainId: BRAIN_ID,
   documentId: DOC_ID,
   path: 'guides/getting-started.md',
-  target: { kind: 'text', quote: 'Ask for access in #it-help' },
+  target: { kind: 'text', quote: 'Ask for access in #it-help', prefix: null, suffix: null },
   visibility: 'shared',
   createdBy: JORDAN,
   actor: null,

@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { CommentMentionCandidatesResponseSchema } from '../comments/v1-contract.ts';
+import {
+  CommentMentionCandidatesResponseSchema,
+  mentionCandidatesFilledIn,
+} from '../comments/v1-contract.ts';
 import { procedure } from '../public-api/define.ts';
 import { localServer } from './admission.ts';
 
@@ -14,6 +17,7 @@ const listLocalMentionCandidates = procedure(
     tags: ['Comments'],
   },
   {
+    earlierAnswer: mentionCandidatesFilledIn,
     defaultOrder: {
       kind: 'fields',
       keys: [

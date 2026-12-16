@@ -565,6 +565,7 @@ describe('toForwardLinkAssets — Links panel Assets projection', () => {
       resolvedTarget: 'ghost.png',
       reason: 'no_such_asset',
       resolutionMethod: 'root-relative',
+      fallbackTarget: null,
     });
   });
 });

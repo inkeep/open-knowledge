@@ -35,7 +35,9 @@ export type AcpCatalogAgent = z.infer<typeof AcpCatalogAgentSchema>;
 export const AcpCatalogSuccessSchema = z.object({
   agents: z.array(AcpCatalogAgentSchema),
   stale: z.boolean(),
-  registryUnreachable: z.literal(true).optional(),
+  registryUnreachable: z.boolean().meta({
+    description: 'Whether only test agents are available because the registry returned no catalog.',
+  }),
   maxThreads: z.number(),
 });
 export type AcpCatalogSuccess = z.infer<typeof AcpCatalogSuccessSchema>;

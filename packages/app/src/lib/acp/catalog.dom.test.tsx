@@ -41,6 +41,7 @@ const catalog: AgentCatalog = {
     },
   ],
   stale: false,
+  registryUnreachable: false,
   maxThreads: 8,
 };
 

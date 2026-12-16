@@ -407,6 +407,7 @@ describe('public API client validation', () => {
 });
 
 const settings = {
+  savedThemesInUse: [],
   settings: {
     'appearance.theme': { value: 'dark', source: 'chosen', canChange: true, changeBlocked: null },
     'appearance.language': {
@@ -452,7 +453,7 @@ const thread = {
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
   path: 'd1.md',
   passage: null,
-  target: { kind: 'text', quote: 'Hello' },
+  target: { kind: 'text', quote: 'Hello', prefix: null, suffix: null },
   visibility: 'shared',
   createdBy: { userId: 'u1', name: 'Ada', image: null, email: '' },
   actor: null,

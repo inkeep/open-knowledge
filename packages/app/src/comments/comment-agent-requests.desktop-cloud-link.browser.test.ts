@@ -65,7 +65,7 @@ vi.mock('./v1-client', () => ({
     ok: true,
     value: {
       threadId,
-      target: { kind: 'text', quote: 'ten dollars' },
+      target: { kind: 'text', quote: 'ten dollars', prefix: null, suffix: null },
       passage: { kind: 'current', text: 'Ten dollars a month' },
     },
   }),
@@ -119,7 +119,7 @@ function agentRequest(agentIds: readonly string[]): {
       id: threadId,
       documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
       path: 'pricing/plans.md',
-      target: { kind: 'text', quote: 'ten dollars' },
+      target: { kind: 'text', quote: 'ten dollars', prefix: null, suffix: null },
       visibility: 'shared',
       createdBy: { userId: 'principal-Dana', name: '', image: null, email: '' },
       actor: null,

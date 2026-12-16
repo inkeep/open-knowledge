@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { HandoffTarget } from '../handoff/types.ts';
 import { AGENT_LOGGED_IDENTITY_HEADERS } from '../public-api/agent-headers.ts';
+import { isPublicApiAnswerObject, nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
 import { IncludeTotalCountSchema } from '../public-api/list-count.ts';
 import { CursorSchema, LimitSchema, PAGE_PAGINATION } from '../public-api/schemas.ts';
@@ -32,6 +33,10 @@ const HandoffTargetNotInstalledSchema = z
     description: 'The app or command line tool the handoff needs is not installed here.',
   });
 
+function agentCatalogFilledIn(answer: unknown) {
+  return isPublicApiAnswerObject(answer) ? { registryUnreachable: false, ...answer } : answer;
+}
+
 const getAgentCatalog = procedure(
   {
     method: 'GET',
@@ -42,7 +47,12 @@ const getAgentCatalog = procedure(
       'Lists agents in the Agent Client Protocol registry, their support, installation and sign-in status, and the thread limit. If the registry is offline, `stale: true` indicates cached results. Returns `503` if no cache is available and `404` if this server does not run agents.',
     tags: ['Agents'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'read' },
+  {
+    permission: localServer('ingress'),
+    stability: 'beta',
+    effect: 'read',
+    earlierAnswer: agentCatalogFilledIn,
+  },
 )
   .errors({ NOT_FOUND: {} })
   .output(AcpCatalogSuccessSchema);
@@ -106,6 +116,7 @@ const applyAgentIntegrations = procedure(
     stability: 'beta',
     effect: 'action',
     headers: AGENT_LOGGED_IDENTITY_HEADERS,
+    earlierAnswer: nullFilledIn('actions[].errorId'),
   },
 )
   .input(z.strictObject({ intents: z.array(AgentIntegrationsIntentSchema) }))

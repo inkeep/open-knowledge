@@ -214,7 +214,7 @@ test('a new comment keeps its passage highlighted and anchored through later edi
       brainId: FIXTURE_BRAIN_ID,
       id: THREAD_ID,
       documentId: DOC_ID,
-      target: { kind: 'text', quote: PASSAGE },
+      target: { kind: 'text', quote: PASSAGE, prefix: null, suffix: null },
       visibility: 'shared',
       createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
       actor: null,

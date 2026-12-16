@@ -75,6 +75,7 @@ const CODEX = { source: 'registry', id: 'codex-acp', name: 'Codex', supported: t
 const CATALOG = {
   agents: [{ ...CODEX, version: '1.0.0', featured: true }],
   stale: false,
+  registryUnreachable: false,
   maxThreads: 1,
 } satisfies AcpCatalogSuccess;
 

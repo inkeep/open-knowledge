@@ -48,7 +48,7 @@ function thread(threadId: string, quote: string): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: threadId,
     documentId: DOC_ID,
-    target: { kind: 'text', quote },
+    target: { kind: 'text', quote, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-other', name: '', image: null, email: '' },
     actor: null,

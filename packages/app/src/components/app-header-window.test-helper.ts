@@ -1,5 +1,6 @@
 import type { OkDesktopBridge } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { SupportedLocale } from '@inkeep/openknowledge-core/i18n/locales';
+import { LocalMySettingsSchema } from '@inkeep/openknowledge-core/local-api';
 import { onTestFinished } from 'vitest';
 import { terminalPaneAnswers } from '@/cloud-web/desktop-window/terminal-pane-answers.test-helper';
 import { editorWindowMinSize } from '../../../desktop/src/main/window-min-size.ts';
@@ -58,7 +59,7 @@ export async function openHeaderWindow(options: HeaderWindowOptions) {
       const stored = endpoint.personalSettings.set({ 'appearance.language': language });
       endpoint.answerLocal('me.settings.get', async () => {
         await stored;
-        return endpoint.personalSettings.read();
+        return LocalMySettingsSchema.parse(await endpoint.personalSettings.read());
       });
     },
   });

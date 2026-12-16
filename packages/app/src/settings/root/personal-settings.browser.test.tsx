@@ -356,7 +356,12 @@ test('an unknown value or name does not discard another personal setting that th
 
 test('an unreadable device file preserves the notice and the list defaults as not changeable', async () => {
   const { place, endpoint } = await host('desktop');
-  const unreadable = { file: 'settings.yml', message: 'Cannot parse settings' };
+  const unreadable = {
+    file: 'settings.yml',
+    message: 'Cannot parse settings',
+    line: null,
+    column: null,
+  };
   endpoint?.personalSettings.setUnreadable(unreadable);
   const view = mount(place);
   await expect

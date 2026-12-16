@@ -1,11 +1,10 @@
-import type { LocalMySettings } from '@inkeep/openknowledge-core/local-api';
 import {
   ACCOUNT_SETTINGS,
   type AccountSettingsList,
   type SettingsReading,
 } from '@inkeep/openknowledge-core/settings';
 import { describe, expect, test } from 'vitest';
-import { settingsToSendUp } from './me-settings-resolver.ts';
+import { copyAnswer, settingsToSendUp } from './me-settings-resolver.ts';
 
 type Entry = {
   readonly value: unknown;
@@ -30,8 +29,8 @@ function account(entries: Record<string, Entry>): SettingsReading<AccountSetting
   return { settings: entries } as SettingsReading<AccountSettingsList>;
 }
 
-function here(entries: Record<string, Entry>): LocalMySettings['settings'] {
-  return entries as LocalMySettings['settings'];
+function here(entries: Record<string, Entry>): SettingsReading<AccountSettingsList>['settings'] {
+  return entries as SettingsReading<AccountSettingsList>['settings'];
 }
 
 const chosen = (value: unknown, canChange = true): Entry => ({
@@ -39,6 +38,18 @@ const chosen = (value: unknown, canChange = true): Entry => ({
   source: 'chosen',
   canChange,
   changeBlocked: null,
+});
+
+test('a cached account answer from an earlier server gets complete agent settings and an empty theme list', () => {
+  const cached = account({ 'agents.newChats': chosen({ sample: { contextWindow: 'largest' } }) });
+  expect(copyAnswer(cached, undefined)).toEqual({
+    settings: {
+      'agents.newChats': chosen({
+        sample: { contextWindow: 'largest', configOptions: {}, mode: null },
+      }),
+    },
+    savedThemesInUse: [],
+  });
 });
 
 describe('what goes up from this computer at a sign-in', () => {

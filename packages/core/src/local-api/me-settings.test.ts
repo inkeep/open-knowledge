@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
+import { createContractClient } from '../public-api/contract-client.ts';
 import { ACCOUNT_SETTINGS } from '../settings/list.ts';
 import {
   createSettingsService,
@@ -25,7 +26,7 @@ function answerOf(stored: StoredSettings) {
   };
   return createSettingsService({ settings: ACCOUNT_SETTINGS, store })
     .read({ canChange: false })
-    .then((answer) => JSON.parse(JSON.stringify(answer)));
+    .then((answer) => JSON.parse(JSON.stringify({ ...answer, savedThemesInUse: [] })));
 }
 
 function acceptedAsAnswer(answer: unknown): boolean {
@@ -76,6 +77,45 @@ describe('your settings on this computer, on the wire', () => {
       expect(acceptedAsAnswer(answer)).toBe(true);
     },
   );
+
+  test('a current answer always lists the themes in use', () => {
+    expect(acceptedAsAnswer({ settings: {} })).toBe(false);
+    expect(acceptedAsAnswer({ settings: {}, savedThemesInUse: [] })).toBe(true);
+  });
+
+  test('a validating client fills the missing defaults in answers from earlier local servers', async () => {
+    const client = createContractClient(localEndpointContract, {
+      origin: 'https://127.0.0.1:1234',
+      connection: 'relay',
+      validation: 'full',
+      fetch: async () =>
+        Response.json({
+          settings: {
+            'agents.newChats': {
+              value: { sample: { mode: 'plan' } },
+              source: 'chosen',
+              canChange: true,
+            },
+          },
+        }),
+    });
+    for (const answer of [
+      await client.me.settings.get(),
+      await client.me.settings.update({ reset: ['appearance.theme'] }),
+    ]) {
+      expect(answer).toEqual({
+        settings: {
+          'agents.newChats': {
+            value: { sample: { configOptions: {}, mode: 'plan', contextWindow: null } },
+            source: 'chosen',
+            canChange: true,
+            changeBlocked: null,
+          },
+        },
+        savedThemesInUse: [],
+      });
+    }
+  });
 
   test("an answer carrying a brain's setting is not a valid answer", async () => {
     const answer = await answerOf({ kind: 'stored', values: {} });

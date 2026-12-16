@@ -65,7 +65,7 @@ function thread(
     brainId: FIXTURE_BRAIN_ID,
     id: threadId,
     ...place,
-    target: { kind: 'text', quote: `${threadId} quote` },
+    target: { kind: 'text', quote: `${threadId} quote`, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,

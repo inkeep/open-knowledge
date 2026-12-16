@@ -64,7 +64,7 @@ function soleMessageThread(): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: 'thread-1',
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'private',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,
@@ -491,7 +491,7 @@ function renderLostCard(
         <V1ThreadCard
           thread={{
             ...soleMessageThread(),
-            target: quote === undefined ? { kind: 'text' } : { kind: 'text', quote },
+            target: { kind: 'text', quote: quote ?? null, prefix: null, suffix: null },
           }}
           anchorState={anchorState}
           anchorText={null}
@@ -645,6 +645,7 @@ describe('people mentioned in a comment', () => {
         Response.json({
           candidates: [],
           people: [{ userId: departed, displayName: 'Jane Doe', removed: true }],
+          peopleComplete: false,
         }),
       ),
     );

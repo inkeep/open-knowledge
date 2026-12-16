@@ -371,7 +371,7 @@ export function buildLocalTargetEvidence(
     resolvedTarget: assessment.resolvedTarget,
     reason,
     resolutionMethod: assessment.resolutionMethod,
-    ...(assessment.fallbackTarget === null ? {} : { fallbackTarget: assessment.fallbackTarget }),
+    fallbackTarget: assessment.fallbackTarget,
     ...(occurrence.reference
       ? {
           definition: {

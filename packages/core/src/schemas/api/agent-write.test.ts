@@ -5,11 +5,13 @@ import {
   AgentPatchSuccessSchema,
   AgentWriteMdRequestSchema,
   AgentWriteMdSuccessSchema,
+  BrokenLinkSchema,
   BrokenLinkSuppressionSchema,
   FrontmatterPatchSuccessSchema,
   LintViolationWarningSchema,
   LocalTargetDiagnosticEvidenceSchema,
   ProblemTypeSchema,
+  PublicBrokenLinksSchema,
   SummaryResponseFieldSchema,
 } from './index.ts';
 
@@ -369,6 +371,27 @@ describe('AgentWriteMdSuccessSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  test('write replies require the fallback but legacy MCP accepts earlier evidence without it', () => {
+    const link = {
+      href: 'logo.png',
+      resolvedTo: 'logo.png',
+      reason: 'no_such_asset',
+      localTarget: {
+        href: 'logo.png',
+        targetKind: 'file',
+        role: 'image',
+        sourceForm: 'markdown-inline',
+        resolvedTarget: 'logo.png',
+        reason: 'no_such_asset',
+        resolutionMethod: 'source-relative',
+      },
+    };
+    expect(BrokenLinkSchema.parse(link)).toEqual(link);
+    expect(PublicBrokenLinksSchema.safeParse([link]).success).toBe(false);
+    const current = { ...link, localTarget: { ...link.localTarget, fallbackTarget: null } };
+    expect(PublicBrokenLinksSchema.parse([current])).toEqual([current]);
   });
 
   test('a legacy brokenLink with no localTarget still parses (back-compat)', () => {

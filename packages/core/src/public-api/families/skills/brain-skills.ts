@@ -206,6 +206,7 @@ const BrainSkillMetadataSchema = z.strictObject({
 
 export const BrainSkillSchema = BrainSkillMetadataSchema.extend({
   files: z.array(BrainSkillFileSchema).optional().meta({
+    'x-openknowledge-omitted-when': 'not_supported',
     description:
       'Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.',
   }),

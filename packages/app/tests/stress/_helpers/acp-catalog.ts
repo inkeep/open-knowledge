@@ -27,6 +27,7 @@ export function acpCatalogBody(
       ...agent,
     })),
     stale: envelope.stale ?? false,
+    registryUnreachable: envelope.registryUnreachable ?? false,
     maxThreads: envelope.maxThreads ?? 8,
   };
 }

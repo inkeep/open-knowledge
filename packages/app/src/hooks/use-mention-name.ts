@@ -1,4 +1,3 @@
-import { namedMentionPeople } from '@inkeep/openknowledge-core/comments-api';
 import { useLingui } from '@lingui/react/macro';
 import { useSyncExternalStore } from 'react';
 import {
@@ -35,7 +34,7 @@ export function useMentionNames(enabled: boolean): MentionNames {
     workspaceMemberAnswers,
   );
   const people = new Map(
-    data === undefined ? [] : namedMentionPeople(data).map((person) => [person.userId, person]),
+    data === undefined ? [] : data.people.map((person) => [person.userId, person]),
   );
   const listPending = mentionNamePending(
     availability,

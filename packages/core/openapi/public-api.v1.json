@@ -3077,6 +3077,7 @@
             "type": "object",
             "properties": {
               "appearance.theme": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3109,6 +3110,7 @@
                 "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
               },
               "appearance.language": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3173,6 +3175,7 @@
                 "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
               },
               "appearance.colorThemeLight": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3204,6 +3207,7 @@
                 "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "appearance.colorThemeDark": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3235,6 +3239,7 @@
                 "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "editor.wordWrap": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3265,6 +3270,7 @@
                 "description": "Whether the source editor soft-wraps long lines."
               },
               "editor.previewTabs": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3295,6 +3301,7 @@
                 "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
               },
               "agents.newChats": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3306,6 +3313,7 @@
                       "type": "object",
                       "properties": {
                         "configOptions": {
+                          "default": {},
                           "description": "Maps each ACP session option ID to a value the agent supports; `null` uses the agent’s default. A chat saves a value once the agent confirms it; the composer can save it before the first chat.",
                           "type": "object",
                           "propertyNames": {
@@ -3316,6 +3324,7 @@
                           }
                         },
                         "mode": {
+                          "default": null,
                           "description": "ACP session mode ID for agents that support modes. Use `null` for the agent’s default.",
                           "anyOf": [
                             {
@@ -3328,6 +3337,7 @@
                           ]
                         },
                         "contextWindow": {
+                          "default": null,
                           "description": "Set to `largest` to start chats with the largest context window the model supports, if the agent allows it. Use `null` for the agent’s default.",
                           "anyOf": [
                             {
@@ -3339,7 +3349,8 @@
                             }
                           ]
                         }
-                      }
+                      },
+                      "required": ["configOptions", "mode", "contextWindow"]
                     },
                     "description": "Current value."
                   },
@@ -3367,6 +3378,7 @@
                 "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
               },
               "emails.subscribedToMarketing": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -3400,18 +3412,19 @@
             "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
           },
           "unreadable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           },
           "savedThemesInUse": {
-            "description": "Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Missing or invalid themes are omitted. If a theme is temporarily unavailable, a read returns `503` and a successful update omits that theme. Some servers omit this field.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SettingsTheme"
-            }
+            },
+            "description": "Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Missing or invalid themes are omitted. If a theme is temporarily unavailable, a read returns `503` and a successful update omits that theme."
           }
         },
-        "required": ["settings"],
+        "required": ["settings", "savedThemesInUse"],
         "description": "Current account settings, including any updates from this request."
       },
       "SettingsFileProblem": {
@@ -3884,6 +3897,7 @@
             "$ref": "#/components/schemas/WorkspaceCapabilities"
           },
           "usage": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "Storage totals and brain count against plan limits, by measure ID, with `includeUsage=true`. Over `documentStorage` blocks creating and importing documents, over `assetStorage` adding assets; reading, editing, commenting and deleting still work.",
             "$ref": "#/components/schemas/WorkspaceUsage"
           },
@@ -4360,6 +4374,7 @@
             "$ref": "#/components/schemas/WorkspaceCapabilities"
           },
           "usage": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "Storage totals and brain count against plan limits, by measure ID, with `includeUsage=true`. Over `documentStorage` blocks creating and importing documents, over `assetStorage` adding assets; reading, editing, commenting and deleting still work.",
             "$ref": "#/components/schemas/WorkspaceUsage"
           },
@@ -5981,6 +5996,7 @@
             "description": "Current Owners. Can be empty if the last Owner left the workspace. For a newly created brain with status `pending`, check `brains_get` after setup."
           },
           "usage": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_space_get` for remaining capacity. Failed creations omit usage.",
             "$ref": "#/components/schemas/BrainUsage"
           }
@@ -6380,6 +6396,7 @@
             "description": "Whether the document is executable. Only sync with a linked folder can change this flag."
           },
           "capabilities": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.",
             "$ref": "#/components/schemas/DocumentCapabilities"
           }
@@ -7313,6 +7330,7 @@
             "type": "object",
             "properties": {
               "validation.links": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -7345,6 +7363,7 @@
                 "description": "Whether editors highlight broken internal links. Write responses include `brokenLinks` regardless of this setting."
               },
               "content.attachmentFolderPath": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -7378,6 +7397,7 @@
             "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
           },
           "unreadable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
@@ -7920,21 +7940,28 @@
             "description": "`text`: the thread discusses a passage of the document body."
           },
           "quote": {
-            "description": "Text of the passage when the thread was started, up to 65,536 characters. Used to find the passage again when its comment mark is gone.",
-            "type": "string",
-            "minLength": 1
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text selected when the thread started, or null when no quote was saved."
           },
           "prefix": {
-            "description": "Text just before `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
+            "description": "Text just before the quote, or null when no prefix was saved.",
+            "type": ["string", "null"]
           },
           "suffix": {
-            "description": "Text just after `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
+            "description": "Text just after the quote, or null when no suffix was saved.",
+            "type": ["string", "null"]
           }
         },
-        "required": ["kind"],
-        "description": "A thread target that is a passage of the document body, with the text that finds it again."
+        "required": ["kind", "quote", "prefix", "suffix"],
+        "description": "A passage of the document body and the context saved to locate it again."
       },
       "PropertyCommentTarget": {
         "type": "object",
@@ -8157,6 +8184,32 @@
         ],
         "description": "A document, text passage or frontmatter property that a thread discusses.",
         "x-openknowledge-closed-union": true
+      },
+      "TextCommentTargetInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "text",
+            "description": "`text`: the thread discusses a passage of the document body."
+          },
+          "quote": {
+            "description": "Text of the passage when the thread was started, up to 65,536 characters. Used to find the passage again when its comment mark is gone.",
+            "type": "string",
+            "minLength": 1
+          },
+          "prefix": {
+            "description": "Text just before `quote`, used to tell repeated passages apart, up to 1,000 characters.",
+            "type": "string"
+          },
+          "suffix": {
+            "description": "Text just after `quote`, used to tell repeated passages apart, up to 1,000 characters.",
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "additionalProperties": false,
+        "description": "A thread target that is a passage of the document body, with the text that finds it again."
       },
       "StorageFull": {
         "title": "StorageFull",
@@ -11579,6 +11632,7 @@
             "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
           },
           "link": {
+            "x-openknowledge-omitted-when": "not_supported",
             "anyOf": [
               {
                 "type": "string",
@@ -11591,6 +11645,7 @@
             "description": "Temporary download URL. Anyone with the link can download the current file until `expiresAt`. Only included for `includeDownloadLink=true`. Returns `null` on local servers or when `status` is `uploading` or `incomplete`."
           },
           "expiresAt": {
+            "x-openknowledge-omitted-when": "not_supported",
             "anyOf": [
               {
                 "type": "string",
@@ -11857,6 +11912,7 @@
             "description": "Whether the document is executable. Only sync with a linked folder can change this flag."
           },
           "capabilities": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.",
             "$ref": "#/components/schemas/DocumentCapabilities"
           },
@@ -12339,6 +12395,7 @@
             "description": "Its installed plugin, or null."
           },
           "files": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.",
             "type": "array",
             "items": {
@@ -13527,9 +13584,11 @@
             "description": "Upload reserved. Send the parts and complete the upload."
           },
           "descriptors": {
+            "x-openknowledge-omitted-when": "not_requested_in_body",
             "$ref": "#/components/schemas/UploadPartDescriptors"
           },
           "curl": {
+            "x-openknowledge-omitted-when": "not_requested_in_body",
             "description": "One `curl` command per part, in order. Replace `FILE` or `FILE.part1`, `FILE.part2` and so on with the corresponding paths.",
             "type": "array",
             "items": {
@@ -13537,6 +13596,7 @@
             }
           },
           "powershell": {
+            "x-openknowledge-omitted-when": "not_requested_in_body",
             "description": "Equivalent PowerShell commands using `Invoke-WebRequest`.",
             "type": "array",
             "items": {
@@ -14967,7 +15027,8 @@
             "description": "Batch version. Increases when you seal the batch."
           },
           "summaryDigest": {
-            "description": "Digest of the final summary. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.",
+            "x-openknowledge-omitted-when": "not_applicable",
+            "description": "Digest of a sealed or completed batch. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.",
             "type": "string",
             "pattern": "^sha256:[0-9a-f]{64}$"
           },
@@ -16155,6 +16216,8 @@
             "examples": ["busy", "dirty", "recovery_required", "unavailable", "document_too_large"]
           },
           "item": {
+            "x-openknowledge-omitted-when": "not_applicable",
+            "description": "Document identity when the server identified an oversized document or observed a different path.",
             "$ref": "#/components/schemas/FolderSyncItem"
           }
         },
@@ -17867,12 +17930,11 @@
             "description": "Next batch number. Equals `batches + 1` once all batches are applied."
           },
           "duplicate": {
-            "description": "`true` if the server already applied an identical batch. The retry changes nothing.",
             "type": "boolean",
-            "const": true
+            "description": "`true` if the server already applied an identical batch. The retry changes nothing."
           }
         },
-        "required": ["nextBatchNumber"],
+        "required": ["nextBatchNumber", "duplicate"],
         "description": "Result of applying or retrying a batch."
       },
       "FileTransferImportAssetResult": {
@@ -19873,32 +19935,6 @@
         "required": ["kind"],
         "additionalProperties": false,
         "description": "A thread target that is the whole document."
-      },
-      "TextCommentTargetInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "text",
-            "description": "`text`: the thread discusses a passage of the document body."
-          },
-          "quote": {
-            "description": "Text of the passage when the thread was started, up to 65,536 characters. Used to find the passage again when its comment mark is gone.",
-            "type": "string",
-            "minLength": 1
-          },
-          "prefix": {
-            "description": "Text just before `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
-          },
-          "suffix": {
-            "description": "Text just after `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
-          }
-        },
-        "required": ["kind"],
-        "additionalProperties": false,
-        "description": "A thread target that is a passage of the document body, with the text that finds it again."
       },
       "PropertyCommentTargetInput": {
         "type": "object",
@@ -44204,7 +44240,9 @@
                       "path": "guides/getting-started.md",
                       "target": {
                         "kind": "text",
-                        "quote": "Ask for access in #it-help"
+                        "quote": "Ask for access in #it-help",
+                        "prefix": null,
+                        "suffix": null
                       },
                       "visibility": "shared",
                       "createdBy": {
@@ -46998,6 +47036,8 @@
                             ]
                           },
                           "localTarget": {
+                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
+                            "x-openknowledge-omitted-when": "not_applicable",
                             "type": "object",
                             "properties": {
                               "href": {
@@ -47022,9 +47062,12 @@
                                 "type": "string"
                               },
                               "fallbackTarget": {
+                                "description": "Alternative target found during resolution, or `null` if there was none.",
                                 "type": ["string", "null"]
                               },
                               "definition": {
+                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
+                                "x-openknowledge-omitted-when": "not_applicable",
                                 "type": "object",
                                 "properties": {
                                   "line": {
@@ -47047,7 +47090,8 @@
                               "sourceForm",
                               "resolvedTarget",
                               "reason",
-                              "resolutionMethod"
+                              "resolutionMethod",
+                              "fallbackTarget"
                             ],
                             "additionalProperties": {}
                           }
@@ -47069,6 +47113,7 @@
                       "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
                     },
                     "outcome": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
                       "x-extensible-enum": [
@@ -47087,10 +47132,12 @@
                       ]
                     },
                     "saved": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
                       "type": "boolean"
                     },
                     "nextStep": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
                       "x-extensible-enum": ["retry", "re_read", "none"],
@@ -47335,6 +47382,8 @@
                             ]
                           },
                           "localTarget": {
+                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
+                            "x-openknowledge-omitted-when": "not_applicable",
                             "type": "object",
                             "properties": {
                               "href": {
@@ -47359,9 +47408,12 @@
                                 "type": "string"
                               },
                               "fallbackTarget": {
+                                "description": "Alternative target found during resolution, or `null` if there was none.",
                                 "type": ["string", "null"]
                               },
                               "definition": {
+                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
+                                "x-openknowledge-omitted-when": "not_applicable",
                                 "type": "object",
                                 "properties": {
                                   "line": {
@@ -47384,7 +47436,8 @@
                               "sourceForm",
                               "resolvedTarget",
                               "reason",
-                              "resolutionMethod"
+                              "resolutionMethod",
+                              "fallbackTarget"
                             ],
                             "additionalProperties": {}
                           }
@@ -47406,6 +47459,7 @@
                       "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
                     },
                     "outcome": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
                       "x-extensible-enum": [
@@ -47424,10 +47478,12 @@
                       ]
                     },
                     "saved": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
                       "type": "boolean"
                     },
                     "nextStep": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
                       "x-extensible-enum": ["retry", "re_read", "none"],
@@ -47842,6 +47898,8 @@
                             ]
                           },
                           "localTarget": {
+                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
+                            "x-openknowledge-omitted-when": "not_applicable",
                             "type": "object",
                             "properties": {
                               "href": {
@@ -47866,9 +47924,12 @@
                                 "type": "string"
                               },
                               "fallbackTarget": {
+                                "description": "Alternative target found during resolution, or `null` if there was none.",
                                 "type": ["string", "null"]
                               },
                               "definition": {
+                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
+                                "x-openknowledge-omitted-when": "not_applicable",
                                 "type": "object",
                                 "properties": {
                                   "line": {
@@ -47891,7 +47952,8 @@
                               "sourceForm",
                               "resolvedTarget",
                               "reason",
-                              "resolutionMethod"
+                              "resolutionMethod",
+                              "fallbackTarget"
                             ],
                             "additionalProperties": {}
                           }
@@ -47913,6 +47975,7 @@
                       "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
                     },
                     "outcome": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
                       "x-extensible-enum": [
@@ -47931,10 +47994,12 @@
                       ]
                     },
                     "saved": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
                       "type": "boolean"
                     },
                     "nextStep": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
                       "x-extensible-enum": ["retry", "re_read", "none"],
@@ -48332,6 +48397,8 @@
                             ]
                           },
                           "localTarget": {
+                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
+                            "x-openknowledge-omitted-when": "not_applicable",
                             "type": "object",
                             "properties": {
                               "href": {
@@ -48356,9 +48423,12 @@
                                 "type": "string"
                               },
                               "fallbackTarget": {
+                                "description": "Alternative target found during resolution, or `null` if there was none.",
                                 "type": ["string", "null"]
                               },
                               "definition": {
+                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
+                                "x-openknowledge-omitted-when": "not_applicable",
                                 "type": "object",
                                 "properties": {
                                   "line": {
@@ -48381,7 +48451,8 @@
                               "sourceForm",
                               "resolvedTarget",
                               "reason",
-                              "resolutionMethod"
+                              "resolutionMethod",
+                              "fallbackTarget"
                             ],
                             "additionalProperties": {}
                           }
@@ -48587,6 +48658,7 @@
                       "description": "Whether the document text changed. Removing only edit highlighting returns `false` even if `undoneSteps` is positive."
                     },
                     "outcome": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
                       "x-extensible-enum": [
@@ -48605,10 +48677,12 @@
                       ]
                     },
                     "saved": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
                       "type": "boolean"
                     },
                     "nextStep": {
+                      "x-openknowledge-omitted-when": "not_supported",
                       "type": "string",
                       "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
                       "x-extensible-enum": ["retry", "re_read", "none"],
@@ -56928,7 +57002,8 @@
                       "maximum": 9007199254740991
                     },
                     "assets": {
-                      "description": "Files this document references, one entry per file: `resolved` with its `id`, `untracked` with a `path` only (not indexed), `missing` with a `reason`, or `unresolvable`. First page only; empty on Cloud until it stores a copy.",
+                      "description": "Referenced files: `resolved` with `id`, `untracked` with only `path`, `missing` with `reason`, or `unresolvable`. Only on the first page with brain-wide access and a ready file index. Empty until Cloud stores a document copy.",
+                      "x-openknowledge-omitted-when": "not_applicable",
                       "type": "array",
                       "items": {
                         "oneOf": [

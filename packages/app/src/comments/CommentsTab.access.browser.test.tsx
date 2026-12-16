@@ -448,7 +448,11 @@ test.each(HELD)(
       ...fixture.snapshot,
       threads: [
         threadOn('thread-page', { kind: 'document' }, 'Loaded comment'),
-        threadOn('thread-lost', { kind: 'text', quote: 'a passage since deleted' }, 'Lost passage'),
+        threadOn(
+          'thread-lost',
+          { kind: 'text', quote: 'a passage since deleted', prefix: null, suffix: null },
+          'Lost passage',
+        ),
       ],
     };
     const host = document.createElement('div');

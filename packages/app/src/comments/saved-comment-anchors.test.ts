@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import type { CommentThread, CommentThreadPassage } from '@inkeep/openknowledge-core/comments-api';
+import {
+  type CommentThread,
+  type CommentThreadPassage,
+  presentCommentTarget,
+} from '@inkeep/openknowledge-core/comments-api';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import {
   type CommentPassageThread,
@@ -53,6 +57,7 @@ function savedThread(
 ): CommentThread {
   return {
     ...thread,
+    target: presentCommentTarget(thread.target),
     id: thread.threadId,
     brainId,
     documentId: docId,

@@ -517,6 +517,12 @@ describe('brain comments public API', () => {
 
     const expected = await comments.get(ref);
     expect(expected.passage).toEqual(passage);
+    expect(expected.target).toStrictEqual({
+      kind: 'text',
+      quote: 'Original passage',
+      prefix: null,
+      suffix: null,
+    });
     const question = await comments.messages.get(messageRef);
     expect(question).toEqual(servedMessage('thread-3', 'message-1', 'The question'));
     expect(

@@ -226,9 +226,28 @@ export const BrokenLinkSchema = z
   .loose();
 export type BrokenLink = z.infer<typeof BrokenLinkSchema>;
 
-export const BrokenLinksSchema = z.array(BrokenLinkSchema);
+const WriteBrokenLinkSchema = BrokenLinkSchema.extend({
+  localTarget: LocalTargetDiagnosticEvidenceSchema.extend({
+    fallbackTarget: z.string().nullable().meta({
+      description: 'Alternative target found during resolution, or `null` if there was none.',
+    }),
+    definition: LocalTargetDiagnosticEvidenceSchema.shape.definition.meta({
+      description:
+        'The shared definition of a Markdown reference link or image. Omitted for inline targets.',
+      'x-openknowledge-omitted-when': 'not_applicable',
+    }),
+  })
+    .optional()
+    .meta({
+      description:
+        'Local target details for a repair site. Omitted for links reported by the link graph alone.',
+      'x-openknowledge-omitted-when': 'not_applicable',
+    }),
+});
+
+export const BrokenLinksSchema = z.array(WriteBrokenLinkSchema);
 export const PublicBrokenLinksSchema = z.array(
-  BrokenLinkSchema.extend({ reason: responseEnum(BROKEN_LINK_REASONS) }),
+  WriteBrokenLinkSchema.extend({ reason: responseEnum(BROKEN_LINK_REASONS) }),
 );
 
 export const BROKEN_LINK_SUPPRESSION_REASONS = ['reserved-log-policy'] as const;

@@ -32,5 +32,5 @@ test('a named Viewer who also has workspace access is offered for mentions, and 
   const { candidates, people } = await readMentionPeople(api, BRAIN, signal);
 
   expect(candidates.map(({ displayName }) => displayName)).toEqual(['Olu', 'Vera', 'Wes']);
-  expect(people?.map(({ displayName }) => displayName)).toEqual(['Brie', 'Olu', 'Vera', 'Wes']);
+  expect(people.map(({ displayName }) => displayName)).toEqual(['Brie', 'Olu', 'Vera', 'Wes']);
 });

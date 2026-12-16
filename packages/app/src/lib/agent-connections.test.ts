@@ -146,7 +146,7 @@ describe('applyAgentConnectionIntents', () => {
     };
     answer(() =>
       Response.json({
-        actions: [{ ...step, method: 'config-entry' }],
+        actions: [{ ...step, method: 'config-entry', errorId: null }],
         conflicts: [],
         withheld: [],
         snapshot,

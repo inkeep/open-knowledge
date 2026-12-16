@@ -26,10 +26,16 @@ export const AgentIntegrationsAppliedStepSchema = z
     method: z.string().meta({
       description: `How the agent connects. Current methods include ${SATISFIER_KINDS.join(', ')}.`,
     }),
-    pathId: z.string().optional(),
+    pathId: z.string().optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+      description: 'Shared configuration path when the integration uses one.',
+    }),
     desired: responseEnum(INTENT_DESIRES),
     action: responseEnum(APPLY_ACTIONS),
-    errorId: z.string().optional(),
+    errorId: z.string().nullable().meta({
+      description:
+        'Why a failed or skipped action did not apply, or `null` when the action reports no reason.',
+    }),
   })
   .loose();
 
@@ -40,8 +46,14 @@ export const AgentIntegrationsPlanConflictSchema = z
     }),
     satisfiers: z.array(z.object({ satisfierId: z.string() })),
     agents: z.array(z.object({ agentId: z.string() })),
-    pathId: z.string().optional(),
-    blockedReason: z.string().optional(),
+    pathId: z.string().optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+      description: 'Shared configuration path when the integration uses one.',
+    }),
+    blockedReason: z.string().optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+      description: 'Unmet prerequisite for a blocked integration.',
+    }),
   })
   .loose();
 

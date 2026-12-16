@@ -151,7 +151,7 @@ test('independent integration work continues after an executor failure', async (
     {
       satisfierId: COPILOT_USER_SKILL,
       action: 'written',
-      errorId: undefined,
+      errorId: null,
     },
   ]);
   expect(result.snapshot.probes.env).toBe('local_web');

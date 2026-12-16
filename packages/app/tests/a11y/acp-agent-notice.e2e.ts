@@ -49,7 +49,7 @@ const AGENTS_PANEL = '[data-agents-panel-mount]';
 const AGENTS_HEADER_BUTTON = 'header-pane-button-agents';
 const DOCK_EMPTY = '[data-testid="sessions-dock-empty"]';
 const TRANSCRIPT = '[data-testid="agent-thread-transcript"]';
-const EMPTY_AGENT_CATALOG = { agents: [], stale: false, maxThreads: 8 };
+const EMPTY_AGENT_CATALOG = { agents: [], stale: false, registryUnreachable: false, maxThreads: 8 };
 const PANEL_OPEN_TIMEOUT_MS = 5_000;
 const SESSION_TAB_TIMEOUT_MS = 5_000;
 const THREAD_ROOT_TIMEOUT_MS = 12_000;

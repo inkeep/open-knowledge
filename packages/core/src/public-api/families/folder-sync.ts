@@ -827,8 +827,9 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
             description: 'Batch version. Increases when you seal the batch.',
           }),
           summaryDigest: FolderSyncDigestSchema.optional().meta({
+            'x-openknowledge-omitted-when': 'not_applicable',
             description:
-              'Digest of the final summary. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.',
+              'Digest of a sealed or completed batch. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.',
           }),
           operations: z.array(OperationOutcomeSchema).meta({
             id: 'FolderSyncBatchOperations',
@@ -1835,7 +1836,11 @@ const SnapshotEntrySchema = closedResponseUnion(
               '- `busy` or `dirty` means edits are still being saved. Retry shortly.\n- `recovery_required` means the server is recovering an edit. Retry later.\n- `unavailable` can mean the document changed during the read. Retry the request. If two document or folder names differ only in Unicode form, rename or delete one before retrying.\n- `document_too_large` means loading the document crashed the server. The cloud server will no longer load it, so it cannot sync.',
           },
         ),
-        item: ItemSchema.optional(),
+        item: ItemSchema.optional().meta({
+          'x-openknowledge-omitted-when': 'not_applicable',
+          description:
+            'Document identity when the server identified an oversized document or observed a different path.',
+        }),
       })
       .meta({
         id: 'FolderSyncUnavailableSnapshotEntry',

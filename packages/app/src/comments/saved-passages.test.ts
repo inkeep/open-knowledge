@@ -10,7 +10,7 @@ function thread(threadId: string, extra: Partial<CommentThread> = {}): CommentTh
     id: threadId,
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     path: 'notes.md',
-    target: { kind: 'text', quote: `${threadId} quote` },
+    target: { kind: 'text', quote: `${threadId} quote`, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
     actor: null,
@@ -111,7 +111,14 @@ describe('saved passages', () => {
     reader.sync([thread('uncovered')], scope);
     await settle('uncovered', answered('uncovered', current('text')));
 
-    reader.sync([thread('uncovered', { target: { kind: 'text', quote: 'moved' } })], scope);
+    reader.sync(
+      [
+        thread('uncovered', {
+          target: { kind: 'text', quote: 'moved', prefix: null, suffix: null },
+        }),
+      ],
+      scope,
+    );
 
     expect(read).toHaveBeenCalledTimes(2);
   });

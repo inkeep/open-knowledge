@@ -21,6 +21,7 @@ const CATALOG = {
     },
   ],
   stale: false,
+  registryUnreachable: false,
   maxThreads: 4,
 };
 

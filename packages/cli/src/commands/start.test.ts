@@ -953,12 +953,12 @@ describe('bootStartServer (integration)', () => {
 
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body) as {
-      actions: { satisfierId: string; action: string; errorId?: string }[];
+      actions: { satisfierId: string; action: string; errorId: string | null }[];
       snapshot: { probes: { satisfiers: Record<string, { state: string }> } };
     };
     const step = body.actions.find((action) => action.satisfierId === satisfierId);
     expect(step?.action).toBe('written');
-    expect(step?.errorId).toBeUndefined();
+    expect(step?.errorId).toBeNull();
     expect(existsSync(resolve(tmpDir, '.mcp.json'))).toBe(true);
     expect(body.snapshot.probes.satisfiers[satisfierId]?.state).toBe('satisfied');
   });

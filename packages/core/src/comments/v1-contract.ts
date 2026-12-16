@@ -92,7 +92,7 @@ const commentTargets = z.discriminatedUnion('kind', [
         }),
     })
     .meta({
-      id: 'TextCommentTarget',
+      id: 'TextCommentTargetInput',
       description:
         'A thread target that is a passage of the document body, with the text that finds it again.',
     }),
@@ -329,8 +329,30 @@ export type CommentThreadRecord = z.infer<typeof CommentThreadRecordSchema>;
 
 export const CommentMessageAnswerSchema = readingOwnIdFrom('messageId', CommentMessageSchema);
 
+const [documentTarget, textTarget, propertyTarget] = commentTargets.options;
+const threadTargets = z.discriminatedUnion('kind', [
+  documentTarget,
+  textTarget
+    .extend({
+      quote: identifier.nullable().meta({
+        description: 'Text selected when the thread started, or null when no quote was saved.',
+      }),
+      prefix: z.string().nullable().meta({
+        description: 'Text just before the quote, or null when no prefix was saved.',
+      }),
+      suffix: z.string().nullable().meta({
+        description: 'Text just after the quote, or null when no suffix was saved.',
+      }),
+    })
+    .meta({
+      id: 'TextCommentTarget',
+      description: 'A passage of the document body and the context saved to locate it again.',
+    }),
+  propertyTarget,
+]);
+
 export const CommentThreadSchema = CommentThreadRecordSchema.extend({
-  target: responseUnion(commentTargets, {
+  target: responseUnion(threadTargets, {
     id: 'CommentThreadTarget',
     description:
       'What the thread discusses. For an unfamiliar target, show the discussion without locating it on the page.',
@@ -381,8 +403,9 @@ export type StoredCommentMessage = Omit<
 
 export type StoredCommentThread = Omit<
   ServedCommentThread,
-  'brainId' | 'passage' | 'createdBy' | 'actor' | 'messages'
+  'brainId' | 'passage' | 'createdBy' | 'actor' | 'messages' | 'target'
 > & {
+  readonly target: CommentTarget;
   readonly createdBy: string;
   readonly credit: WriterCredit;
   readonly messages: StoredCommentMessage[];
@@ -396,12 +419,23 @@ export function presentCommentMessage(
   return { ...message, brainId, documentId, createdBy: credit.createdBy, actor: credit.actor };
 }
 
+export function presentCommentTarget(target: CommentTarget): ServedCommentThread['target'] {
+  if (target.kind !== 'text') return target;
+  return {
+    kind: 'text',
+    quote: target.quote ?? null,
+    prefix: target.prefix ?? null,
+    suffix: target.suffix ?? null,
+  };
+}
+
 export function presentCommentThread(
   { createdBy: _storedId, credit, messages, ...thread }: StoredCommentThread,
   brainId: string,
 ): Omit<ServedCommentThread, 'passage'> {
   return {
     ...thread,
+    target: presentCommentTarget(thread.target),
     brainId,
     createdBy: credit.createdBy,
     actor: credit.actor,
@@ -509,31 +543,31 @@ export const CommentMentionCandidatesResponseSchema = z
       .meta({
         description: 'People you can mention in a shared thread, ordered by display name.',
       }),
-    people: z.array(CommentMentionPersonSchema).optional().meta({
+    people: z.array(CommentMentionPersonSchema).meta({
       description:
-        'Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Use `candidates` if `people` is missing and display `Unknown user` for unrecognized IDs.',
+        'Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Display `Unknown user` for unrecognized IDs.',
     }),
-    peopleComplete: z.boolean().optional().meta({
+    peopleComplete: z.boolean().meta({
       description:
         'Whether the workspace member lists loaded in full. Even a complete list omits unnamed members and people with only a document share.',
     }),
   })
   .meta({ id: 'CommentMentionCandidates', description: 'People eligible for shared mentions.' });
-export function mentionPeopleComplete(
-  response: Pick<
-    z.infer<typeof CommentMentionCandidatesResponseSchema>,
-    'people' | 'peopleComplete'
-  >,
-): boolean {
-  return response.people !== undefined && response.peopleComplete === true;
+
+export function peopleFromCandidates(
+  candidates: readonly CommentMentionCandidate[],
+): CommentMentionPerson[] {
+  return candidates.map(({ userId, displayName }) => ({ userId, displayName, removed: false }));
 }
-export function namedMentionPeople(
-  response: Pick<z.infer<typeof CommentMentionCandidatesResponseSchema>, 'candidates' | 'people'>,
-): readonly CommentMentionPerson[] {
-  return (
-    response.people ??
-    response.candidates.map(({ userId, displayName }) => ({ userId, displayName, removed: false }))
-  );
+
+const earlierCandidates = z.array(CommentMentionCandidateSchema.strip());
+
+export function mentionCandidatesFilledIn(answer: unknown): unknown {
+  if (!isPublicApiAnswerObject(answer)) return answer;
+  if ('people' in answer) return { peopleComplete: false, ...answer };
+  const candidates = earlierCandidates.safeParse(answer.candidates);
+  if (!candidates.success) return answer;
+  return { ...answer, people: peopleFromCandidates(candidates.data), peopleComplete: false };
 }
 
 export type CommentThreadRef = z.infer<typeof CommentThreadRefSchema>;
@@ -559,11 +593,17 @@ export function commentTimestamps(value: {
 }
 
 export function commentThreadFilledIn(thread: unknown): unknown {
-  if (!isPublicApiAnswerObject(thread) || !isPublicApiAnswerObject(thread.passage)) return thread;
-  const { passage } = thread;
-  return passage.kind === 'lost' && !('reason' in passage)
-    ? { ...thread, passage: { ...passage, reason: null } }
-    : thread;
+  if (!isPublicApiAnswerObject(thread)) return thread;
+  const { target, passage } = thread;
+  return {
+    ...thread,
+    ...(isPublicApiAnswerObject(target) && target.kind === 'text'
+      ? { target: { quote: null, prefix: null, suffix: null, ...target } }
+      : {}),
+    ...(isPublicApiAnswerObject(passage) && passage.kind === 'lost'
+      ? { passage: { reason: null, ...passage } }
+      : {}),
+  };
 }
 
 export function commentAnswerFilledIn(answer: unknown): unknown {

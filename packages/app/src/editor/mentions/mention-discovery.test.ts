@@ -40,6 +40,7 @@ function directory(): Response {
   return Response.json({
     candidates: people,
     people: people.map(({ userId, displayName }) => ({ userId, displayName, removed: false })),
+    peopleComplete: false,
   });
 }
 

@@ -3350,7 +3350,11 @@ describe('API pattern rules', () => {
       };
       const maybe = { anyOf: [stamp, { type: 'null' }] };
       const tags = { type: 'array', items: stamp, description: long('Its tags') };
-      const named = { $ref: '#/components/schemas/Thing', description: long('The thing it names') };
+      const named = {
+        $ref: '#/components/schemas/Thing',
+        'x-openknowledge-omitted-when': 'not_supported',
+        description: long('The thing it names'),
+      };
       const absent = {
         anyOf: [{ $ref: '#/components/schemas/Thing' }, { type: 'null' }],
         description: long('The thing it names, or null when there is none'),
@@ -3944,7 +3948,7 @@ describe('API pattern rules', () => {
     });
     const under = (keyword: string, schema: unknown) => ({ [keyword]: schema });
 
-    it('pass required fields, a nullable one and an empty-able list included, a field its `include…` query parameter asks for, and one the caller may not see', () => {
+    it('accept required fields, query switches and the declared omission causes', () => {
       expect(
         leftOut([
           things(
@@ -3957,6 +3961,9 @@ describe('API pattern rules', () => {
                     reasons: { type: 'array', items: { type: 'string' } },
                     usage: { type: 'object' },
                     brains: { type: 'array', [OMITTED]: 'not_permitted' },
+                    capabilities: { type: 'object', [OMITTED]: 'not_supported' },
+                    summaryDigest: { type: 'string', [OMITTED]: 'not_applicable' },
+                    descriptors: { type: 'array', [OMITTED]: 'not_requested_in_body' },
                   },
                   ['name', 'trialEndsAt', 'reasons'],
                 ),

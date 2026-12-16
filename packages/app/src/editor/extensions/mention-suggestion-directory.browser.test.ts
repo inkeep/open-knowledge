@@ -95,6 +95,7 @@ function mount(
           const body = isPeople(input)
             ? {
                 people: [],
+                peopleComplete: false,
                 candidates: [
                   {
                     userId,
@@ -183,6 +184,7 @@ test('refreshes a reopened picker with a newly added person', async () => {
       return new Response(
         JSON.stringify({
           people: [],
+          peopleComplete: false,
           candidates:
             peopleRequest === 1
               ? [
@@ -237,10 +239,13 @@ test('refreshes a reopened picker with a newly added person', async () => {
 test('refreshes a reopened picker with a newly added file', async () => {
   let pagesRequest = 0;
   const current = mount(async (input: string) => {
-    return new Response(JSON.stringify(isPeople(input) ? { candidates: [], people: [] } : {}), {
-      status: 200,
-      headers: json,
-    });
+    return new Response(
+      JSON.stringify(isPeople(input) ? { candidates: [], people: [], peopleComplete: false } : {}),
+      {
+        status: 200,
+        headers: json,
+      },
+    );
   });
   listBrainEntries.mockImplementation(async () => {
     pagesRequest += 1;
@@ -264,10 +269,13 @@ test('refreshes a reopened picker with a newly added file', async () => {
 test('retries a failed directory load when the picker next opens', async () => {
   let pagesRequest = 0;
   const current = mount(async (input: string) => {
-    return new Response(JSON.stringify(isPeople(input) ? { candidates: [], people: [] } : {}), {
-      status: 200,
-      headers: json,
-    });
+    return new Response(
+      JSON.stringify(isPeople(input) ? { candidates: [], people: [], peopleComplete: false } : {}),
+      {
+        status: 200,
+        headers: json,
+      },
+    );
   });
   listBrainEntries.mockImplementation(async () => {
     pagesRequest += 1;
@@ -333,6 +341,7 @@ test('shows cached files while people load and preserves keyboard selection on e
       new Response(
         JSON.stringify({
           people: [],
+          peopleComplete: false,
           candidates: [
             {
               userId,
@@ -424,6 +433,7 @@ test('reopened picker immediately shows cached people while the live roster reva
         return new Response(
           JSON.stringify({
             people: [],
+            peopleComplete: false,
             candidates: [
               {
                 userId,
@@ -450,6 +460,7 @@ test('reopened picker immediately shows cached people while the live roster reva
       new Response(
         JSON.stringify({
           people: [],
+          peopleComplete: false,
           candidates: [
             {
               userId: 'usr_9pt4mr8xv2nc',
@@ -507,6 +518,7 @@ test('enrichment retains a selected file even when the normal result cap would r
       new Response(
         JSON.stringify({
           people: [],
+          peopleComplete: false,
           candidates: Array.from({ length: 8 }, (_, index) => ({
             userId: `usr_00000000000${index}`,
             displayName: `Alex ${index}`,
@@ -553,10 +565,13 @@ test('late results from an older query do not replace newer matches', async () =
   let pageRequests = 0;
   const response = (name: string) => listedFiles(filePage(`${name.toLowerCase()}.md`, name));
   const current = mount(async (input: string) => {
-    return new Response(JSON.stringify(isPeople(input) ? { candidates: [], people: [] } : {}), {
-      status: 200,
-      headers: json,
-    });
+    return new Response(
+      JSON.stringify(isPeople(input) ? { candidates: [], people: [], peopleComplete: false } : {}),
+      {
+        status: 200,
+        headers: json,
+      },
+    );
   });
   listBrainEntries.mockImplementation(async () => {
     pageRequests += 1;

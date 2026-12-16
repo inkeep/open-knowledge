@@ -120,7 +120,10 @@ type ReadingsShape<L extends SettingsList> = {
 
 function readingsShape<L extends SettingsList>(settings: L): ReadingsShape<L> {
   return Object.fromEntries(
-    settings.map((entry) => [entry.name, readingSchema(entry).optional()]),
+    settings.map((entry) => [
+      entry.name,
+      readingSchema(entry).optional().meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
+    ]),
   ) as ReadingsShape<L>;
 }
 
@@ -130,7 +133,9 @@ export function settingsAnswerSchema<L extends SettingsList>(settings: L) {
       description:
         'Settings supported by this endpoint, keyed by name. Unsupported settings are omitted.',
     }),
-    unreadable: UnreadableSettingsSchema.optional(),
+    unreadable: UnreadableSettingsSchema.optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+    }),
   });
 }
 

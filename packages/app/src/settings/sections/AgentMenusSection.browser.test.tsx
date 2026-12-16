@@ -134,6 +134,7 @@ beforeEach(() => {
           },
         ],
         stale: false,
+        registryUnreachable: false,
         maxThreads: 8,
       }),
     },

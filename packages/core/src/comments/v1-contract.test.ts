@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  CommentMentionCandidatesResponseSchema,
   CommentMessageAnswerSchema,
   CommentMessageRefSchema,
   CommentMessageSchema,
@@ -10,9 +11,11 @@ import {
   CommentThreadSchema,
   CreateCommentThreadRequestSchema,
   commentDocName,
+  commentThreadFilledIn,
   commentThreadStatusOf,
   EditCommentMessageRequestSchema,
   ListCommentThreadsRequestSchema,
+  mentionCandidatesFilledIn,
   ReplyToCommentThreadRequestSchema,
   UpdateCommentThreadRequestSchema,
 } from './v1-contract.ts';
@@ -55,7 +58,7 @@ function thread(overrides: Record<string, unknown> = {}) {
     brainId: BRAIN_ID,
     documentId: DOC_ID,
     path: 'notes/rollout.md',
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: AUTHOR,
     actor: null,
@@ -67,9 +70,56 @@ function thread(overrides: Record<string, unknown> = {}) {
   });
 }
 
+test('a text target can omit context on input, but replies require all three nullable fields', () => {
+  const target = { kind: 'text' };
+  const request = { documentId: DOC_ID, visibility: 'shared', body: 'Hello', target };
+  expect(CreateCommentThreadRequestSchema.parse(request)).toStrictEqual(request);
+  expect(CommentThreadSchema.safeParse(thread({ target })).success).toBe(false);
+  expect(CommentThreadSchema.safeParse(thread()).success).toBe(true);
+  expect(
+    CreateCommentThreadRequestSchema.safeParse({ ...request, target: { ...target, quote: null } })
+      .success,
+  ).toBe(false);
+});
+
+test('older thread replies without a passage keep their saved text context', () => {
+  const target = { kind: 'text', quote: 'selected', prefix: '' };
+  const old = thread({ target });
+  const current = thread({ target: { ...target, suffix: null } });
+  expect(CommentThreadSchema.parse(commentThreadFilledIn(old))).toEqual(current);
+});
+
+test('older mention lists supply only the known candidate names until a roster is loaded', () => {
+  const candidates = [
+    {
+      userId: AUTHOR_ID,
+      displayName: 'Ada',
+      email: 'ada@example.com',
+      mentionToken: '<@principal-ada>',
+    },
+  ];
+  const old = { candidates };
+  const current = {
+    candidates,
+    people: [{ userId: AUTHOR_ID, displayName: 'Ada', removed: false }],
+    peopleComplete: false,
+  };
+  expect(CommentMentionCandidatesResponseSchema.safeParse(old).success).toBe(false);
+  expect(CommentMentionCandidatesResponseSchema.parse(mentionCandidatesFilledIn(old))).toEqual(
+    current,
+  );
+  const known = {
+    candidates: [],
+    people: [{ userId: AUTHOR_ID, displayName: 'Ada', removed: true }],
+  };
+  expect(mentionCandidatesFilledIn(known)).toEqual({ ...known, peopleComplete: false });
+  const complete = { ...known, peopleComplete: true };
+  expect(mentionCandidatesFilledIn(complete)).toEqual(complete);
+});
+
 test('an unfamiliar target cannot be stored, submitted or emitted', () => {
   const target = { kind: 'image', x: 1 };
-  const record = CommentThreadRecordSchema.strip().parse(thread());
+  const record = CommentThreadRecordSchema.strip().parse(thread({ target: { kind: 'text' } }));
   expect(CommentThreadRecordSchema.safeParse({ ...record, target }).success).toBe(false);
   expect(CommentThreadSchema.safeParse(thread({ target })).success).toBe(false);
   expect(

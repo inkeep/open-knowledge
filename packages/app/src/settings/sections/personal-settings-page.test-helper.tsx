@@ -166,7 +166,8 @@ export async function openPersonalSettingsPage(
             endpoint.answerLocal('me.settings.get', async () => {
               await initialized;
               if (options.holdRead) await readGate.promise;
-              return read(await endpoint.personalSettings.read());
+              const answer = await endpoint.personalSettings.read();
+              return Response.json({ ...answer, ...read(answer) });
             });
             endpoint.answerLocal('me.settings.update', (request) =>
               change(request, async () => {

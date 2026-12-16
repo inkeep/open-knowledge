@@ -221,7 +221,6 @@
             "description": "People you can mention in a shared thread, ordered by display name."
           },
           "people": {
-            "description": "Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Use `candidates` if `people` is missing and display `Unknown user` for unrecognized IDs.",
             "type": "array",
             "items": {
               "type": "object",
@@ -242,14 +241,15 @@
                 }
               },
               "required": ["userId", "displayName", "removed"]
-            }
+            },
+            "description": "Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Display `Unknown user` for unrecognized IDs."
           },
           "peopleComplete": {
-            "description": "Whether the workspace member lists loaded in full. Even a complete list omits unnamed members and people with only a document share.",
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the workspace member lists loaded in full. Even a complete list omits unnamed members and people with only a document share."
           }
         },
-        "required": ["candidates"],
+        "required": ["candidates", "people", "peopleComplete"],
         "description": "People eligible for shared mentions."
       },
       "LocalBothKeptDocNotice": {
@@ -2559,7 +2559,8 @@
             "description": "Batch version. Increases when you seal the batch."
           },
           "summaryDigest": {
-            "description": "Digest of the final summary. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.",
+            "x-openknowledge-omitted-when": "not_applicable",
+            "description": "Digest of a sealed or completed batch. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.",
             "type": "string",
             "pattern": "^sha256:[0-9a-f]{64}$"
           },
@@ -3747,6 +3748,8 @@
             "examples": ["busy", "dirty", "recovery_required", "unavailable", "document_too_large"]
           },
           "item": {
+            "x-openknowledge-omitted-when": "not_applicable",
+            "description": "Document identity when the server identified an oversized document or observed a different path.",
             "$ref": "#/components/schemas/FolderSyncItem"
           }
         },
@@ -5596,6 +5599,7 @@
             "type": "object",
             "properties": {
               "spelling.checkWhileTyping": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5626,6 +5630,7 @@
                 "description": "Whether spelling is checked while typing on this device."
               },
               "spelling.languages": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5660,6 +5665,7 @@
                 "description": "Languages used to check spelling on Windows and Linux. An empty list uses the system language. On macOS the system chooses the languages."
               },
               "diagnostics.record": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5690,6 +5696,7 @@
                 "description": "Whether OpenKnowledge records local diagnostics on this device."
               },
               "updates.mode": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5722,6 +5729,7 @@
                 "description": "`automatic` checks for updates, downloads them and installs them. `manual` only checks on request and never downloads updates."
               },
               "slides.enabled": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5752,6 +5760,7 @@
                 "description": "Enables slide previews and presentations. Enabling this plugin downloads Slidev to the device."
               },
               "terminal.windowsShell": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5790,6 +5799,7 @@
                 "description": "Default shell for new Windows terminal tabs. `automatic` tries PowerShell 7 (`pwsh`), Windows PowerShell (`windows_powershell`) and Command Prompt (`cmd`) in order. Choose `git_bash` for Git Bash. If the selected shell is unavailable, OpenKnowledge uses `automatic`. macOS and Linux use `SHELL`."
               },
               "background.showIcon": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5820,6 +5830,7 @@
                 "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
               },
               "agents.inMenus": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5857,6 +5868,7 @@
                 "description": "Which agents appear in the chat composer and **Open with AI**, keyed `in-app:<source>:<id>` for chat agents, `terminal:<cli>` for CLIs and `desktop:<target>` for apps: `true` shows, `false` hides. Installed agents appear by default."
               },
               "agents.skipSetupPrompt": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5912,6 +5924,7 @@
                 "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
               },
               "graph.urlNodesDocked": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5942,6 +5955,7 @@
                 "description": "Whether the docked Graph shows a node for each external URL linked from a document."
               },
               "graph.urlNodesFullscreen": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -5972,6 +5986,7 @@
                 "description": "Whether the full-screen Graph shows a node for each external URL linked from a document."
               },
               "graph.skillNodesFullscreen": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6002,6 +6017,7 @@
                 "description": "Whether the full-screen Graph shows skill nodes on this device."
               },
               "skills.dockExpanded": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6032,6 +6048,7 @@
                 "description": "Whether the Skills Studio panel under the Files sidebar is open on this device."
               },
               "skills.dockHeight": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6074,6 +6091,7 @@
             "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
           },
           "unreadable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
@@ -6159,6 +6177,7 @@
             "type": "object",
             "properties": {
               "files.showHidden": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6189,6 +6208,7 @@
                 "description": "Whether the Files tree shows names starting with a dot. For a synced cloud brain, the desktop app also shows hidden files and folders stored only on this device. This setting does not affect syncing."
               },
               "files.sortOrder": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6235,6 +6255,7 @@
                 "description": "Sort order for files and folders in the Files tree."
               },
               "files.nameOrder": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6267,6 +6288,7 @@
                 "description": "How the Files tree compares names when sorting each folder."
               },
               "files.sortReverse": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -6300,6 +6322,7 @@
             "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
           },
           "unreadable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
@@ -6436,6 +6459,7 @@
             "description": "Its installed plugin, or null."
           },
           "files": {
+            "x-openknowledge-omitted-when": "not_supported",
             "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.",
             "type": "array",
             "items": {
@@ -8672,6 +8696,7 @@
             "type": "object",
             "properties": {
               "appearance.theme": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8704,6 +8729,7 @@
                 "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
               },
               "appearance.language": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8768,6 +8794,7 @@
                 "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
               },
               "appearance.colorThemeLight": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8799,6 +8826,7 @@
                 "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "appearance.colorThemeDark": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8830,6 +8858,7 @@
                 "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "editor.wordWrap": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8860,6 +8889,7 @@
                 "description": "Whether the source editor soft-wraps long lines."
               },
               "editor.previewTabs": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8890,6 +8920,7 @@
                 "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
               },
               "agents.newChats": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8901,6 +8932,7 @@
                       "type": "object",
                       "properties": {
                         "configOptions": {
+                          "default": {},
                           "description": "Maps each ACP session option ID to a value the agent supports; `null` uses the agent’s default. A chat saves a value once the agent confirms it; the composer can save it before the first chat.",
                           "type": "object",
                           "propertyNames": {
@@ -8911,6 +8943,7 @@
                           }
                         },
                         "mode": {
+                          "default": null,
                           "description": "ACP session mode ID for agents that support modes. Use `null` for the agent’s default.",
                           "anyOf": [
                             {
@@ -8923,6 +8956,7 @@
                           ]
                         },
                         "contextWindow": {
+                          "default": null,
                           "description": "Set to `largest` to start chats with the largest context window the model supports, if the agent allows it. Use `null` for the agent’s default.",
                           "anyOf": [
                             {
@@ -8934,7 +8968,8 @@
                             }
                           ]
                         }
-                      }
+                      },
+                      "required": ["configOptions", "mode", "contextWindow"]
                     },
                     "description": "Current value."
                   },
@@ -8962,6 +8997,7 @@
                 "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
               },
               "emails.subscribedToMarketing": {
+                "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
                 "properties": {
                   "value": {
@@ -8995,21 +9031,23 @@
             "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
           },
           "unreadable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           },
           "savedThemesInUse": {
-            "description": "Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LocalSettingsThemeResource"
-            }
+            },
+            "description": "Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`."
           },
           "cloudUnreachable": {
+            "x-openknowledge-omitted-when": "not_applicable",
             "$ref": "#/components/schemas/CloudUnreachable"
           }
         },
-        "required": ["settings"],
+        "required": ["settings", "savedThemesInUse"],
         "description": "Settings for the signed-in account, or local settings when signed out."
       },
       "LocalSettingsThemeResource": {
@@ -13481,13 +13519,13 @@
                     },
                     "registryUnreachable": {
                       "type": "boolean",
-                      "const": true
+                      "description": "Whether only test agents are available because the registry returned no catalog."
                     },
                     "maxThreads": {
                       "type": "number"
                     }
                   },
-                  "required": ["agents", "stale", "maxThreads"]
+                  "required": ["agents", "stale", "registryUnreachable", "maxThreads"]
                 }
               }
             }
@@ -13816,6 +13854,8 @@
                             "description": "How the agent connects. Current methods include config-entry, managed-file, skill-bundle-copy, central-store-copy, session-injection, cli-route."
                           },
                           "pathId": {
+                            "x-openknowledge-omitted-when": "not_applicable",
+                            "description": "Shared configuration path when the integration uses one.",
                             "type": "string"
                           },
                           "desired": {
@@ -13857,7 +13897,8 @@
                             ]
                           },
                           "errorId": {
-                            "type": "string"
+                            "description": "Why a failed or skipped action did not apply, or `null` when the action reports no reason.",
+                            "type": ["string", "null"]
                           }
                         },
                         "required": [
@@ -13867,7 +13908,8 @@
                           "scope",
                           "method",
                           "desired",
-                          "action"
+                          "action",
+                          "errorId"
                         ],
                         "additionalProperties": {}
                       }
@@ -13906,9 +13948,13 @@
                             }
                           },
                           "pathId": {
+                            "x-openknowledge-omitted-when": "not_applicable",
+                            "description": "Shared configuration path when the integration uses one.",
                             "type": "string"
                           },
                           "blockedReason": {
+                            "x-openknowledge-omitted-when": "not_applicable",
+                            "description": "Unmet prerequisite for a blocked integration.",
                             "type": "string"
                           }
                         },

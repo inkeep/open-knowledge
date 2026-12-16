@@ -303,6 +303,7 @@ describe('the agent catalog read in the main process', () => {
         },
       ],
       stale: false,
+      registryUnreachable: false,
       maxThreads: 8,
     };
     const host = createAgentHost({
@@ -386,7 +387,7 @@ describe('the agent catalog read in the main process', () => {
     const second = fakeChild();
     const queue = [first, second];
     let forks = 0;
-    const catalog = { agents: [], stale: false, maxThreads: 8 };
+    const catalog = { agents: [], stale: false, registryUnreachable: false, maxThreads: 8 };
     const host = createAgentHost({
       fork: () => {
         forks += 1;

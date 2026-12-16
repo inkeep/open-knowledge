@@ -21,6 +21,7 @@ interface LocalTargetEvidence {
   resolvedTarget: string | null;
   reason: string;
   resolutionMethod: string;
+  fallbackTarget: string | null;
   definition?: { line: number; label: string };
 }
 interface BrokenLink {
@@ -176,6 +177,7 @@ test.each(['write', 'edit'] as const)(
           resolvedTarget: image,
           reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
         },
       },
     ]);
@@ -272,6 +274,7 @@ test('write surfaces missing image + reference-style targets with local-target e
       resolvedTarget: 'logo.png',
       reason: 'no_such_asset',
       resolutionMethod: 'source-relative',
+      fallbackTarget: null,
     },
   });
   expect(broken.find((l) => l.href === './spec.pdf')).toEqual({
@@ -286,6 +289,7 @@ test('write surfaces missing image + reference-style targets with local-target e
       resolvedTarget: 'spec.pdf',
       reason: 'no_such_asset',
       resolutionMethod: 'source-relative',
+      fallbackTarget: null,
       definition: { line: 6, label: 'spec' },
     },
   });
