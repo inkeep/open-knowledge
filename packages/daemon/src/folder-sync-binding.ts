@@ -178,7 +178,11 @@ export function withFolderSyncIdentity(
   };
 
   const settle = (answer: FolderSyncBinding): Registration => {
-    const reading = readFolderSyncIdentity(new Headers(folderSyncIdentityHeaders(answer)));
+    const reading = readFolderSyncIdentity(
+      new Headers(
+        folderSyncIdentityHeaders({ bindingId: answer.id, incarnationId: answer.incarnationId }),
+      ),
+    );
     if (reading.kind === 'refused') {
       log.warn(
         { event: 'folder-sync.binding.unusable', reason: reading.reason },

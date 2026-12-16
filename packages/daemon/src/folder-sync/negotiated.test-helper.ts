@@ -15,7 +15,7 @@ export function negotiatedFolderSync(): FolderSyncProtocolConfig {
       operations: [...OPERATION_VARIANTS],
     }),
     registerBinding: async (clientBindingId) => ({
-      bindingId: 'binding-negotiated',
+      id: 'binding-negotiated',
       clientBindingId,
       incarnationId: 'incarnation-negotiated',
       status: 'active',

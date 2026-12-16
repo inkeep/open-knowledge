@@ -26,7 +26,6 @@ import { createBrainCommentsPublicApi } from '../public-api/comments.ts';
 import { concretePath } from '../public-api/concrete-path.test-helper.ts';
 import { createBrainDocumentsPublicApi } from '../public-api/documents.ts';
 import { createBrainFileActionsPublicApi } from '../public-api/file-actions.ts';
-import { createBrainFolderSyncPublicApi } from '../public-api/folder-sync.ts';
 import {
   brainPublicApiFamilies,
   composePublicApiHosts,
@@ -34,6 +33,7 @@ import {
 } from '../public-api/host.ts';
 import { createBrainLinkGraphPublicApi } from '../public-api/link-graph.ts';
 import { createLocalBrainPublicApi } from '../public-api/local-brain.ts';
+import { createLocalFolderSyncCapabilitiesPublicApi } from '../public-api/local-folder-sync-capabilities.ts';
 import { localV1ServedContract } from '../public-api/local-v1-routes.ts';
 import { createBrainNamespacePublicApi } from '../public-api/namespace.ts';
 import { createLocalOpenedBrainsApi } from '../public-api/opened-brains.ts';
@@ -356,11 +356,7 @@ describe('createPublicApiNodeHandler route labels', () => {
             operations: {} as never,
             semantics: withoutLocalCallSemantics,
           }),
-          folderSync: createBrainFolderSyncPublicApi({
-            ...project,
-            store: {} as never,
-            execution: { executable: new Set() },
-          }),
+          folderSync: createLocalFolderSyncCapabilitiesPublicApi(project),
         }),
       },
     );

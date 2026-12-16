@@ -25,7 +25,11 @@ import {
   RETRY_AFTER_HEADERS,
 } from './guard-refusals.ts';
 import type { PublicApiOperationExample } from './openapi-examples.ts';
-import { ERROR_BODY_MODEL, ERROR_BODY_REF } from './openapi-unlisted.ts';
+import {
+  ERROR_BODY_MODEL,
+  ERROR_BODY_REF,
+  UNLISTED_STATUS_DESCRIPTION,
+} from './openapi-unlisted.ts';
 import type { PublicApiProcedure } from './procedures.ts';
 import { REFERENCE_WITHHELD } from './reference-withheld.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
@@ -821,7 +825,10 @@ function responseBaseName(status: string, response: Record<string, unknown>): st
     const branches = (schema.oneOf ?? schema.anyOf ?? [schema]) as readonly NamedBranch[];
     for (const name of branches.flatMap(branchModelNames)) names.add(name);
   }
-  return names.size === 0 ? `Status${status}` : [...names].join('Or');
+  if (names.size > 0) return [...names].join('Or');
+  return response.description === UNLISTED_STATUS_DESCRIPTION
+    ? 'UnlistedStatus'
+    : `Status${status}`;
 }
 
 function statusQualifier(base: string, status: string): string {

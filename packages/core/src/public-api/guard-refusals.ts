@@ -310,7 +310,7 @@ export const GUARD_REFUSALS = {
     hosts: LOCAL,
     problem: 'brain-mismatch',
     headers: {},
-    appliesTo: isFolderSyncProcedure,
+    appliesTo: servedByLocalServer,
   },
   'loopback-required': {
     code: 'LOOPBACK_REQUIRED',

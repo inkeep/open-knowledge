@@ -13,6 +13,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { isSafetyRefusal, type SafetyPermit } from '../binding-safety/safety-model.ts';
 import { messageOf } from '../error-message.ts';
+import { FolderSyncNotReadyError } from '../failure-classes.ts';
 import { countInterruptedBatch, countOperationRefusal } from '../folder-sync-telemetry.ts';
 import type { DaemonLogger } from '../logger.ts';
 import { DaemonAuthenticationError } from '../transport.ts';
@@ -36,7 +37,8 @@ import type {
 const REGISTRATION_ATTEMPTS = 3;
 const SEAL_ATTEMPTS = 3;
 const UNAVAILABLE_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [500, 1_500, 4_000] as const;
+const NO_ANSWER_RETRY_DELAYS_MS = [500, 1_500, 4_000] as const;
+const RETRY_AFTER_CEILING_MS = 60_000;
 
 export interface PlannedOperation {
   readonly operation: FolderSyncOperation;
@@ -196,6 +198,8 @@ export interface FolderSyncExecutorDeps {
   readonly journal: FolderSyncJournal;
   readonly logger: DaemonLogger;
   readonly sleep?: (ms: number) => Promise<void>;
+  readonly stopping?: AbortSignal;
+  readonly retryAfter?: (ms: number) => void;
   readonly changed?: () => void;
   readonly onWriteEditAccess?: (batchKey: string, requiresEditAccess: boolean) => void;
   readonly registrationPending?: () => void;
@@ -210,16 +214,28 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-function retryable(failure: FolderSyncFailure | null): boolean {
+function retryAfterOf(failure: FolderSyncFailure | null): number | null {
+  if (failure?.kind !== 'unavailable' && failure?.kind !== 'refused') return null;
+  return failure.retryAfterMs;
+}
+
+function inPlaceRetryAfterMs(failure: FolderSyncFailure | null): number | null {
+  const retryAfterMs = retryAfterOf(failure);
+  return retryAfterMs !== null && retryAfterMs <= RETRY_AFTER_CEILING_MS ? retryAfterMs : null;
+}
+
+function resendDelayMs(failure: FolderSyncFailure | null, attempt: number): number | null {
+  if (failure?.kind === 'unreachable' && !failure.answered)
+    return NO_ANSWER_RETRY_DELAYS_MS[attempt] ?? 4_000;
+  return inPlaceRetryAfterMs(failure);
+}
+
+function settlesLater(failure: FolderSyncFailure | null): boolean {
   return (
     failure?.kind === 'unreachable' ||
     failure?.kind === 'unavailable' ||
-    (failure?.kind === 'refused' && failure.retryable)
+    (failure?.kind === 'refused' && failure.retryAfterMs !== null)
   );
-}
-
-function answeredRetryable(failure: FolderSyncFailure): boolean {
-  return failure.kind === 'unavailable' || (failure.kind === 'refused' && failure.retryable);
 }
 
 function editAccessEvidence(failure: FolderSyncFailure): boolean | null {
@@ -249,6 +265,8 @@ export class FolderSyncExecutor {
   readonly #journal: FolderSyncJournal;
   readonly #log: DaemonLogger;
   readonly #sleep: (ms: number) => Promise<void>;
+  readonly #stopping: AbortSignal | undefined;
+  readonly #retryAfter: (ms: number) => void;
   readonly #changed: () => void;
   readonly #onWriteEditAccess: FolderSyncExecutorDeps['onWriteEditAccess'];
   readonly #registrationPending: () => void;
@@ -262,6 +280,8 @@ export class FolderSyncExecutor {
     this.#journal = deps.journal;
     this.#log = deps.logger;
     this.#sleep = deps.sleep ?? delay;
+    this.#stopping = deps.stopping;
+    this.#retryAfter = deps.retryAfter ?? (() => {});
     this.#changed = deps.changed ?? (() => {});
     this.#onWriteEditAccess = deps.onWriteEditAccess;
     this.#registrationPending = deps.registrationPending ?? (() => {});
@@ -271,6 +291,38 @@ export class FolderSyncExecutor {
 
   get journal(): FolderSyncJournal {
     return this.#journal;
+  }
+
+  async #wait(ms: number): Promise<boolean> {
+    const stopping = this.#stopping;
+    if (stopping === undefined) {
+      await this.#sleep(ms);
+      return true;
+    }
+    if (stopping.aborted) return false;
+    const stopped = Promise.withResolvers<boolean>();
+    const onStop = () => stopped.resolve(false);
+    stopping.addEventListener('abort', onStop, { once: true });
+    try {
+      return await Promise.race([this.#sleep(ms).then(() => true), stopped.promise]);
+    } finally {
+      stopping.removeEventListener('abort', onStop);
+    }
+  }
+
+  async #resendAfter(
+    delayMs: number | null,
+    failure: FolderSyncFailure | null,
+    attempt: number,
+    attempts: number,
+    { beforeSend = false }: { readonly beforeSend?: boolean } = {},
+  ): Promise<boolean> {
+    const waits = delayMs !== null && attempt + 1 < attempts;
+    if (waits && (await this.#wait(delayMs))) return true;
+    const retryAfterMs = retryAfterOf(failure);
+    if (retryAfterMs !== null) this.#retryAfter(retryAfterMs);
+    if (waits) throw new FolderSyncNotReadyError('stopping', { beforeSend });
+    return false;
   }
 
   async register(
@@ -483,10 +535,16 @@ export class FolderSyncExecutor {
       } catch (error) {
         if (error instanceof DaemonAuthenticationError) throw error;
         const failure = failureOf(error);
-        if (retryable(failure) && attempt + 1 < REGISTRATION_ATTEMPTS) {
-          await this.#sleep(RETRY_DELAYS_MS[attempt] ?? 4_000);
+        if (
+          await this.#resendAfter(
+            resendDelayMs(failure, attempt),
+            failure,
+            attempt,
+            REGISTRATION_ATTEMPTS,
+            { beforeSend: true },
+          )
+        )
           continue;
-        }
         if (error instanceof RegistrationManifestMismatch || failure?.kind === 'malformed') {
           const reason =
             error instanceof RegistrationManifestMismatch ? 'manifest-mismatch' : 'malformed';
@@ -497,7 +555,7 @@ export class FolderSyncExecutor {
           this.#registrationBlocked(reason);
           return { kind: 'blocked', batch: this.#read(batch.batchKey), reason };
         }
-        if (failure === null || retryable(failure)) {
+        if (failure === null || settlesLater(failure)) {
           this.#log.warn(
             {
               batchKey: batch.batchKey,
@@ -551,7 +609,7 @@ export class FolderSyncExecutor {
       return await this.#api.finalizeBatch(batch.identity, staged.id, batch.manifestHash);
     } catch (error) {
       const failure = failureOf(error);
-      if (failure !== null && failure.kind !== 'malformed' && !retryable(failure))
+      if (failure !== null && failure.kind !== 'malformed' && !settlesLater(failure))
         await this.#releaseStaged(batch, staged.id);
       throw error;
     }
@@ -693,10 +751,15 @@ export class FolderSyncExecutor {
         const failure = failureOf(error);
         this.#observeWriteFailure(batch.batchKey, failure);
         if (failure === null) return { kind: 'unknown', operationId };
-        if (answeredRetryable(failure) && attempt + 1 < UNAVAILABLE_ATTEMPTS) {
-          await this.#sleep(RETRY_DELAYS_MS[attempt] ?? 4_000);
+        if (
+          await this.#resendAfter(
+            inPlaceRetryAfterMs(failure),
+            failure,
+            attempt,
+            UNAVAILABLE_ATTEMPTS,
+          )
+        )
           continue;
-        }
         switch (failure.kind) {
           case 'unreachable':
           case 'malformed':
@@ -706,7 +769,7 @@ export class FolderSyncExecutor {
           case 'client-outdated':
             return { kind: 'client-outdated', operationId };
           case 'identity-refused':
-            return { kind: 'refused', operationId, reason: failure.reason ?? failure.refusal };
+            return { kind: 'refused', operationId, reason: failure.reason };
           default:
             return { kind: 'failed', operationId, message: messageOf(error) };
         }
@@ -746,16 +809,18 @@ export class FolderSyncExecutor {
         break;
       } catch (error) {
         if (error instanceof DaemonAuthenticationError) throw error;
-        if (!retryable(failureOf(error))) {
-          this.#log.warn(
-            { batchKey, source: received ? 'journal' : 'cloud', err: error },
-            received
-              ? 'the completed batch reply could not be saved in the local journal'
-              : 'the cloud did not confirm the completed folder sync batch',
-          );
-          break;
-        }
-        await this.#sleep(RETRY_DELAYS_MS[attempt] ?? 4_000);
+        const failure = failureOf(error);
+        if (
+          await this.#resendAfter(resendDelayMs(failure, attempt), failure, attempt, SEAL_ATTEMPTS)
+        )
+          continue;
+        this.#log.warn(
+          { batchKey, source: received ? 'journal' : 'cloud', err: error },
+          received
+            ? 'the completed batch reply could not be saved in the local journal'
+            : 'the cloud did not confirm the completed folder sync batch',
+        );
+        break;
       }
     }
     await this.#seal(batchKey);
@@ -826,7 +891,8 @@ export class FolderSyncExecutor {
         if (error instanceof DaemonAuthenticationError) throw error;
         const failure = failureOf(error);
         if (!received) this.#observeWriteFailure(batchKey, failure);
-        if (!retryable(failure)) {
+        const delayMs = resendDelayMs(failure, attempt);
+        if (delayMs === null && !settlesLater(failure)) {
           this.#log.error(
             {
               batchKey,
@@ -840,7 +906,7 @@ export class FolderSyncExecutor {
           );
           return !received && failure?.kind === 'forbidden' ? 'forbidden' : 'open';
         }
-        if (attempt + 1 < SEAL_ATTEMPTS) await this.#sleep(RETRY_DELAYS_MS[attempt] ?? 4_000);
+        if (!(await this.#resendAfter(delayMs, failure, attempt, SEAL_ATTEMPTS))) return 'open';
       }
     }
     return 'open';

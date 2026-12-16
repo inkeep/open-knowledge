@@ -36,7 +36,7 @@ function untilMacrotask(): Promise<void> {
 
 function registeredAnswer(stateDir: string): Response {
   return Response.json({
-    bindingId: randomUUID(),
+    id: randomUUID(),
     clientBindingId: readClientBindingId(stateDir),
     incarnationId: randomUUID(),
     status: 'active',

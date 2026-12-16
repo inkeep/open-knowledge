@@ -45,6 +45,7 @@ import { type BrainPublicApiFamilies, composePublicApiOperations } from './host.
 import type { KeyedChanges } from './keyed-changes.ts';
 import { createBrainLinkGraphPublicApi } from './link-graph.ts';
 import { createLocalBrainPublicApi, type LocalBrainIdentity } from './local-brain.ts';
+import { createLocalFolderSyncCapabilitiesPublicApi } from './local-folder-sync-capabilities.ts';
 import { createLocalUploadsPublicApi } from './local-uploads.ts';
 import { createBrainNamespacePublicApi } from './namespace.ts';
 import { createBrainSearchPublicApi } from './search.ts';
@@ -235,17 +236,16 @@ export function createBrainPublicApiFamilies(
             documents: application.documentReadService,
           }),
         }),
-    ...(source.folderSync === undefined
-      ? {}
-      : {
-          folderSync: createBrainFolderSyncPublicApi({
+    folderSync:
+      source.folderSync === undefined
+        ? createLocalFolderSyncCapabilitiesPublicApi(family)
+        : createBrainFolderSyncPublicApi({
             ...family,
             ...source.folderSync,
             ...(source.folderSyncAdmission === undefined
               ? {}
               : { admission: source.folderSyncAdmission }),
           }),
-        }),
     ...(host.localBrain === undefined
       ? {}
       : { brain: createLocalBrainPublicApi({ ...family, brain: host.localBrain }) }),

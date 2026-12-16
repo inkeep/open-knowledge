@@ -19,11 +19,7 @@ import { isPublicApiErrorBody } from './answer.ts';
 import { isBrainWriteProcedure } from './capacity-notice.ts';
 import { WorkspaceRefSchema } from './contract-shared.ts';
 import { getPublicApiMeta } from './define.ts';
-import {
-  publicApiCallNotSent,
-  recordRefusalSentWithRetryAfter,
-  recordThrownFailure,
-} from './errors.ts';
+import { publicApiCallNotSent, recordRefusalRetryAfter, recordThrownFailure } from './errors.ts';
 import { type PublicApiValidation, withForwardCompatibleResponses } from './forward-compatible.ts';
 import { isLocalContractPermission } from './permission.ts';
 import { publicApiAnswerEndsSession } from './session-answer.ts';
@@ -188,7 +184,7 @@ async function apiAnswer(
   return new Response(text, { status, statusText, headers: response.headers });
 }
 
-const answersByCall = new WeakMap<object, { sentRetryAfter: boolean }>();
+const answersByCall = new WeakMap<object, { retryAfter: string | undefined }>();
 
 export function createContractClient<TContract extends AnyContractRouter>(
   contract: TContract,
@@ -226,13 +222,14 @@ export function createContractClient<TContract extends AnyContractRouter>(
             ...linkOptions,
             interceptors: [
               async ({ next, ...call }) => {
-                const answer = { sentRetryAfter: false };
+                const answer: { retryAfter: string | undefined } = { retryAfter: undefined };
                 const context = { ...call.context };
                 answersByCall.set(context, answer);
                 try {
                   return await next({ ...call, context });
                 } catch (error) {
-                  if (answer.sentRetryAfter) recordRefusalSentWithRetryAfter(error);
+                  if (answer.retryAfter !== undefined)
+                    recordRefusalRetryAfter(error, answer.retryAfter);
                   throw error;
                 }
               },
@@ -243,8 +240,9 @@ export function createContractClient<TContract extends AnyContractRouter>(
               async ({ next, context }) => {
                 const response = await next();
                 const answer = answersByCall.get(context);
+                const retryAfter = response.headers['retry-after'];
                 if (answer !== undefined)
-                  answer.sentRetryAfter = response.headers['retry-after'] !== undefined;
+                  answer.retryAfter = Array.isArray(retryAfter) ? retryAfter[0] : retryAfter;
                 return response;
               },
             ],

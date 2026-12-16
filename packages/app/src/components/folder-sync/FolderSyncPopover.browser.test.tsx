@@ -4,7 +4,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { Button } from '@/components/ui/base-button';
-import { setFolderSync } from '@/lib/folder-sync-store';
+import { getFolderSync, setFolderSync } from '@/lib/folder-sync-store';
 import { BrainSettingsOpenerContext } from '@/settings/open-brain-settings';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { FolderSyncPopover } from './FolderSyncPopover';
@@ -42,22 +42,17 @@ vi.mock('@/lib/local-api-client', async () => {
 });
 
 function switched(folderSync: FolderSync): SwitchAnswer {
-  return { status: 200, body: { outcome: 'switched', folderSync } };
+  return { status: 200, body: folderSync };
 }
 
-const SWITCH_REFUSAL_CODES = {
-  blocked_by_git: 'FOLDER_SYNC_BLOCKED_BY_GIT',
-  not_checked_out: 'FOLDER_SYNC_NOT_CHECKED_OUT',
-} as const;
-
-function refused({
-  reason,
-  ...data
-}: { readonly reason: keyof typeof SWITCH_REFUSAL_CODES } & Record<string, unknown>): SwitchAnswer {
+function refused(
+  code: 'FOLDER_SYNC_BLOCKED_BY_GIT' | 'FOLDER_SYNC_NOT_CHECKED_OUT',
+  data: Record<string, unknown>,
+): SwitchAnswer {
   return {
     status: 409,
     body: {
-      code: SWITCH_REFUSAL_CODES[reason],
+      code,
       message: 'Folder sync did not switch to the checked-out branch; nothing changed.',
       data,
     },
@@ -320,6 +315,20 @@ describe('FolderSyncPopover switch', () => {
     expect(rig.switch).toHaveBeenCalledExactlyOnceWith({ branch: 'feature' });
   });
 
+  test('a switch that answers a sync state this version does not know leaves nothing to show', async () => {
+    rig.switch.mockResolvedValue({ status: 200, body: { kind: 'stopped', repositories: [] } });
+    renderPopover();
+    show(ON_FEATURE);
+    const popover = await openPopover();
+
+    await userEvent.click(within(popover).getByRole('button', { name: 'Sync feature instead' }));
+    await userEvent.click(within(popover).getByRole('button', { name: 'Sync feature instead' }));
+
+    await waitFor(() => expect(screen.queryByTestId('folder-sync-indicator')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(getFolderSync()).toBeNull();
+  });
+
   test('after the switch, focus moves to the next control in the header', async () => {
     rig.switch.mockResolvedValue(switched(SYNCING_FEATURE));
     renderWithI18n(
@@ -443,8 +452,7 @@ describe('FolderSyncPopover switch', () => {
 
   test('a refused switch shows why in the popover', async () => {
     rig.switch.mockResolvedValue(
-      refused({
-        reason: 'blocked_by_git',
+      refused('FOLDER_SYNC_BLOCKED_BY_GIT', {
         pauses: [{ kind: 'busy', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
         description: 'a merge is in progress',
       }),
@@ -465,8 +473,7 @@ describe('FolderSyncPopover switch', () => {
 
   test('a switch refused for a reason this version does not know asks for an update', async () => {
     rig.switch.mockResolvedValue(
-      refused({
-        reason: 'blocked_by_git',
+      refused('FOLDER_SYNC_BLOCKED_BY_GIT', {
         pauses: [
           { kind: 'sparse-checkout', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' },
         ],
@@ -489,8 +496,7 @@ describe('FolderSyncPopover switch', () => {
 
   test('a refusal mixing known and unknown reasons names the known ones and asks once for an update', async () => {
     rig.switch.mockResolvedValue(
-      refused({
-        reason: 'blocked_by_git',
+      refused('FOLDER_SYNC_BLOCKED_BY_GIT', {
         pauses: [
           { kind: 'sparse-checkout', path: 'docs', lockedBranch: 'main', checkedOutBranch: 'main' },
           { kind: 'busy', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' },
@@ -515,7 +521,7 @@ describe('FolderSyncPopover switch', () => {
 
   test('a branch checked out away before the switch landed is reported', async () => {
     rig.switch.mockResolvedValue(
-      refused({ reason: 'not_checked_out', branch: 'feature', checkedOutBranches: ['other'] }),
+      refused('FOLDER_SYNC_NOT_CHECKED_OUT', { branch: 'feature', checkedOutBranches: ['other'] }),
     );
     renderPopover();
     show(ON_FEATURE);

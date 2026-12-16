@@ -423,6 +423,23 @@ describe('the API reference view of the published /v1 document', () => {
     expect(shown).toEqual(expected);
   });
 
+  test('names the response shared by every 4XX and 5XX for neither status class', () => {
+    const shared = new Set<unknown>();
+    for (const item of Object.values(published.paths as Record<string, Json>))
+      for (const operation of Object.values(item)) {
+        const responses = (operation as Json).responses as Record<string, Json> | undefined;
+        for (const range of ['4XX', '5XX']) {
+          const ref = responses?.[range]?.$ref;
+          if (typeof ref === 'string' && ref.endsWith('/UnlistedStatus')) shared.add(range);
+        }
+      }
+    expect([...shared].toSorted()).toEqual(['4XX', '5XX']);
+    expect(at(published, 'components', 'responses', 'UnlistedStatus')).toMatchObject({
+      description: UNLISTED_STATUS_TEXT,
+    });
+    expect(at(published, 'components', 'responses')).not.toHaveProperty('Status4XX');
+  });
+
   test('keeps ErrorBody and Problem and adds no UnlistedError', () => {
     expect(schemas).toHaveProperty('ErrorBody');
     expect(schemas).toHaveProperty('Problem');

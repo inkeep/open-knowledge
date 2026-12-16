@@ -370,7 +370,7 @@ function operationResultOutput(
 
 function bindingOutput(binding: FolderSyncBindingRecord): FolderSyncBindingAnswer {
   return {
-    bindingId: binding.bindingId,
+    id: binding.bindingId,
     clientBindingId: binding.clientBindingId,
     incarnationId: binding.incarnationId,
     status: binding.status,
@@ -391,7 +391,6 @@ function batchOutput(batch: FolderSyncBatchRecord): FolderSyncBatchAnswer {
       kind: 'compacted',
       status: 'terminal_details_compacted',
       summaryDigest: batch.summaryDigest,
-      closedSequence: batch.closedSequence,
     };
   if (batch.status === 'staging')
     return {
@@ -401,14 +400,12 @@ function batchOutput(batch: FolderSyncBatchRecord): FolderSyncBatchAnswer {
       reviewId: batch.reviewId,
       operationCount: batch.operationCount,
       pagesReceived: batch.pagesReceived,
-      operationsReceived: batch.operationsReceived,
     };
   return {
     ...identity,
     kind: 'detailed',
     status: batch.status,
     reviewId: batch.reviewId,
-    executionGeneration: batch.executionGeneration,
     ...(batch.summaryDigest === undefined ? {} : { summaryDigest: batch.summaryDigest }),
     operations: batch.operations.map(operationOutcomeOutput),
   };

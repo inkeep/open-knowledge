@@ -1,4 +1,4 @@
-import { defineMeta, oc } from '@orpc/contract';
+import { type AnySchema, defineMeta, type ErrorMap, oc, ProcedureContract } from '@orpc/contract';
 import { type OpenAPIV3_2, openapi } from '@orpc/openapi';
 import {
   LOCAL_ENDPOINT_STATE_ERROR_CODES,
@@ -27,7 +27,7 @@ import {
   deprecationHeaders,
 } from './deprecation.ts';
 import { PUBLIC_API_ERROR_STATUS_MAP } from './error-codes.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
+import { BRAIN_ACCESS_CAUSES, brainAccessCauses } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { errorWithProblemTypeOnly } from './errors/type-field.ts';
 import { BadRequestDetailsSchema } from './input-validation-issues.ts';
@@ -180,6 +180,7 @@ export interface PublicApiMeta {
   };
   readonly successStatuses?: readonly SuccessStatus[];
   readonly earlierAnswer?: (answer: unknown) => unknown;
+  readonly brainAccess?: 'from-permission';
 }
 
 const [publicApiMeta, readPublicApiMeta] = defineMeta(
@@ -244,13 +245,40 @@ type AnsweredByCloud<P> = P extends { readonly exempt: string }
     ? false
     : true;
 
-type ScopeErrors<P> = (DeclaresScope<P> extends true
+type BrainAccessErrors<D> = D extends { readonly brainAccess: 'from-permission' }
+  ? Partial<typeof BRAIN_ACCESS_CAUSES>
+  : typeof BRAIN_ACCESS_CAUSES;
+
+type ScopeErrors<P, D> = (DeclaresScope<P> extends true
   ? { readonly NOT_FOUND: typeof SCOPE_NOT_FOUND_ERROR } & (DeclaresMemberRefusal<P> extends true
       ? typeof MEMBER_REFUSED_ERRORS
       : Record<never, never>)
   : Record<never, never>) &
-  (RequiresBrainAction<P> extends true ? typeof BRAIN_ACCESS_CAUSES : Record<never, never>) &
+  (RequiresBrainAction<P> extends true ? BrainAccessErrors<D> : Record<never, never>) &
   (AnsweredByCloud<P> extends true ? typeof CLOUD_ERRORS : Record<never, never>);
+
+type CloudAccessCode = keyof typeof BRAIN_ACCESS_CAUSES | keyof typeof CLOUD_ERRORS;
+
+const CLOUD_ACCESS_CODES: ReadonlySet<string> = new Set([
+  ...Object.keys(BRAIN_ACCESS_CAUSES),
+  ...Object.keys(CLOUD_ERRORS),
+]);
+
+export function withoutCloudAccessCauses<
+  Input extends AnySchema,
+  Output extends AnySchema,
+  Errors extends ErrorMap,
+>(
+  contract: ProcedureContract<Input, Output, Errors>,
+): ProcedureContract<Input, Output, Omit<Errors, CloudAccessCode>> {
+  const definition = contract['~orpc'];
+  return new ProcedureContract({
+    ...definition,
+    errorMap: Object.fromEntries(
+      Object.entries(definition.errorMap).filter(([code]) => !CLOUD_ACCESS_CODES.has(code)),
+    ) as Omit<Errors, CloudAccessCode>,
+  });
+}
 
 function requiresBrainAction(permission: PublicApiPermission): boolean {
   const requires = permission.requires;
@@ -260,15 +288,22 @@ function requiresBrainAction(permission: PublicApiPermission): boolean {
   );
 }
 
-function scopeErrors<P extends PublicApiPermission>(permission: P): ScopeErrors<P> {
+function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'brainAccess'>>({
+  permission,
+  brainAccess,
+}: D): ScopeErrors<D['permission'], D> {
   const scope = declaredScope(permission);
   const answeredByCloud = permission.exempt === undefined && !isLocalContractPermission(permission);
   return {
     ...(isWorkspaceScope(scope) ? { NOT_FOUND: SCOPE_NOT_FOUND_ERROR } : {}),
     ...(isWorkspaceScope(scope) && scopeCanRefuseMember(scope) ? MEMBER_REFUSED_ERRORS : {}),
-    ...(requiresBrainAction(permission) ? BRAIN_ACCESS_CAUSES : {}),
+    ...(requiresBrainAction(permission)
+      ? brainAccess === 'from-permission'
+        ? brainAccessCauses(permission)
+        : BRAIN_ACCESS_CAUSES
+      : {}),
     ...(answeredByCloud ? CLOUD_ERRORS : {}),
-  } as ScopeErrors<P>;
+  } as ScopeErrors<D['permission'], D>;
 }
 
 export interface PublicApiRoute extends DeprecationFields {
@@ -340,6 +375,7 @@ export function procedure<
     headers = [],
     credentials,
     earlierAnswer: _earlierAnswer,
+    brainAccess: _brainAccess,
     unlisted,
     ...ok
   } = meta;
@@ -386,7 +422,7 @@ export function procedure<
     );
   const tags = 'tags' in route ? route.tags : [operationTag(route.operationId)];
   const refusedStatuses = meta.permission.exempt !== undefined ? ['401', '403'] : ['401'];
-  return root.errors(scopeErrors<Declared['permission']>(meta.permission)).meta(
+  return root.errors(scopeErrors(meta)).meta(
     openapi({
       ...openapiRoute,
       tags: [...tags],

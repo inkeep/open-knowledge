@@ -12,6 +12,7 @@ import {
   headerParameter,
   INSTANCE_SECRET_SCHEME,
   LOCAL_ENDPOINT_SECURITY_SCHEME,
+  withoutCloudAccessCauses,
 } from '../public-api/define.ts';
 import { ERROR_STATUSES } from '../public-api/errors/causes/index.ts';
 import { guardRefusalsOf } from '../public-api/guard-refusals.ts';
@@ -26,7 +27,6 @@ import {
   liftSchemaDefs,
   listedCauseCodes,
   mergeSchemaComponents,
-  preserveUnionRequestBodies,
   publishGuardRefusals,
   stripRedundantFormatPatterns,
   withoutDefinedFlags,
@@ -42,48 +42,33 @@ import {
   openResponseObjects,
 } from '../public-api/openapi-response-evolution.ts';
 import { renderPermissionDescription } from '../public-api/permission.ts';
-import { listPublicApiProcedures, type PublicApiProcedure } from '../public-api/procedures.ts';
-import { LOCAL_TRACKING_PARAMETERS, withSessionHeaders } from '../public-api/request-headers.ts';
+import { listPublicApiProcedures } from '../public-api/procedures.ts';
+import { LOCAL_TRACKING_PARAMETERS } from '../public-api/request-headers.ts';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '../public-api/session-headers.ts';
 import { LOCAL_BRAIN_API_PERMISSION, LOCAL_SERVER_ORIGIN_TEXT } from './admission.ts';
 import { localApiContract } from './contract.ts';
 import { LOCAL_ENDPOINT_CAPABILITY_HEADER } from './endpoint.ts';
 
-const folderSyncContract = publicApiContract.brains.folderSync;
-export const FOLDER_SYNC_CONTRACT = { brains: { folderSync: folderSyncContract } };
+export const LOCAL_FOLDER_SYNC_CONTRACT = {
+  brains: {
+    folderSync: {
+      capabilities: {
+        get: withoutCloudAccessCauses(publicApiContract.brains.folderSync.capabilities.get),
+      },
+    },
+  },
+};
 
-export const FOLDER_SYNC_OPERATIONS: ReadonlyMap<string, PublicApiProcedure> = new Map(
-  listPublicApiProcedures(FOLDER_SYNC_CONTRACT).map((procedure) => [
-    procedure.route.operationId,
-    procedure,
-  ]),
+export const LOCAL_FOLDER_SYNC_OPERATIONS: ReadonlySet<string> = new Set(
+  listPublicApiProcedures(LOCAL_FOLDER_SYNC_CONTRACT).map(({ route }) => route.operationId),
 );
 
-const FOLDER_SYNC_NOT_SUPPORTED =
-  'Requires a cloud brain. Local servers return `501` `NOT_IMPLEMENTED`.';
-
-const LOCAL_FOLDER_SYNC_DESCRIPTIONS = new Map<PublicApiProcedure['procedure'], string>([
-  [
-    folderSyncContract.capabilities.get,
-    'Returns the protocol version and an empty `operations` list. Run folder sync in the cloud.',
-  ],
-  [folderSyncContract.bindings.snapshot.get, FOLDER_SYNC_NOT_SUPPORTED],
-  [folderSyncContract.batches.register, FOLDER_SYNC_NOT_SUPPORTED],
-  [
-    folderSyncContract.batches.stage,
-    'Reserves the only open batch slot for this binding. Local servers cannot accept manifest pages or finalize a batch. Call `brains_folderSync_batches_seal` to release the slot.',
-  ],
-  [folderSyncContract.batches.pages.add, FOLDER_SYNC_NOT_SUPPORTED],
-  [
-    folderSyncContract.batches.finalize,
-    'Even with a matching `manifestHash`, a local batch returns `409` `FOLDER_SYNC_MANIFEST_INCOMPLETE` because local servers cannot accept manifest pages. Seal the batch to release its slot.',
-  ],
-  [folderSyncContract.batches.execute, FOLDER_SYNC_NOT_SUPPORTED],
-]);
+const LOCAL_CAPABILITIES_DESCRIPTION =
+  'Returns the protocol version and an empty `operations` list. Run folder sync in the cloud.';
 
 export const DOCUMENTED_CONTRACT = {
   ...localApiContract,
-  brains: { ...localApiContract.brains, ...FOLDER_SYNC_CONTRACT.brains },
+  brains: { ...localApiContract.brains, ...LOCAL_FOLDER_SYNC_CONTRACT.brains },
 };
 
 const FOLDER_SYNC_TAG = 'Folder sync';
@@ -129,7 +114,8 @@ export const LOCAL_API_TAGS = [
   },
   {
     name: FOLDER_SYNC_TAG,
-    description: 'Sync status and branch selection for the local folder.',
+    description:
+      'Sync status and Git branch selection for the local folder, and the check that reports this server runs no cloud folder sync operations.',
   },
   {
     name: 'Brain open',
@@ -168,7 +154,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
         description: [
           'The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.',
           '## Folder sync',
-          'Use `local` or the brain ID in `/v1/brains/{brainId}/folder-sync`. The local server returns an empty `operations` list. Use a cloud brain to run sync. If you staged a local batch, seal it to release its slot.',
+          '`/v1/brains/{brainId}/folder-sync/capabilities` takes `local` or the brain ID and returns an empty `operations` list, because only a cloud brain runs folder sync.',
           '## Errors and limits',
           'The local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.',
           '**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |',
@@ -209,21 +195,17 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   const schemas = mergeSchemaComponents(document.components?.schemas ?? {});
   const paths = liftSchemaDefs({ ...document.paths }, schemas);
   for (const operation of documentOperations({ paths })) {
-    const folderSync = FOLDER_SYNC_OPERATIONS.get(String(operation.operationId));
-    if (folderSync === undefined) continue;
-    const description =
-      LOCAL_FOLDER_SYNC_DESCRIPTIONS.get(folderSync.procedure) ??
-      folderSync.route.description ??
-      '';
+    if (!LOCAL_FOLDER_SYNC_OPERATIONS.has(String(operation.operationId))) continue;
     operation.tags = [FOLDER_SYNC_TAG];
     operation.security = [];
     operation.parameters = [
-      ...(folderSync.meta.effect === 'read'
-        ? ((operation.parameters as unknown[] | undefined) ?? [])
-        : withSessionHeaders((operation.parameters as unknown[] | undefined) ?? [])),
+      ...((operation.parameters as unknown[] | undefined) ?? []),
       headerParameter(BRAIN_ID_PARAMETER),
     ];
-    operation.description = renderPermissionDescription(description, LOCAL_BRAIN_API_PERMISSION);
+    operation.description = renderPermissionDescription(
+      LOCAL_CAPABILITIES_DESCRIPTION,
+      LOCAL_BRAIN_API_PERMISSION,
+    );
     operation['x-openknowledge'] = {
       ...(operation['x-openknowledge'] as object),
       permission: LOCAL_BRAIN_API_PERMISSION,
@@ -250,7 +232,6 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
     '**Errors and limits** in this reference and **Local server** in `/v1/openapi.json`',
     guardMeanings,
   );
-  preserveUnionRequestBodies(paths, schemas, listPublicApiProcedures(FOLDER_SYNC_CONTRACT));
   stripRedundantFormatPatterns(paths);
   stripRedundantFormatPatterns(schemas);
   acceptUnlistedErrors(paths, schemas);

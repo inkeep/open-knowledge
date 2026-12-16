@@ -9,6 +9,7 @@ import {
   LOCAL_ENDPOINT_SECURITY_SCHEME,
   renderOperationDescription,
 } from '../public-api/define.ts';
+import { BRAIN_ACCESS_CAUSE_CODES } from '../public-api/errors/causes/brain.ts';
 import { ERROR_STATUSES } from '../public-api/errors/causes/index.ts';
 import { guardRefusalsOf } from '../public-api/guard-refusals.ts';
 import {
@@ -25,9 +26,9 @@ import { localEndpointContract, localServerContract } from './contract.ts';
 import {
   buildLocalApiDocument,
   DOCUMENTED_CONTRACT,
-  FOLDER_SYNC_CONTRACT,
-  FOLDER_SYNC_OPERATIONS,
   LOCAL_API_TAGS,
+  LOCAL_FOLDER_SYNC_CONTRACT,
+  LOCAL_FOLDER_SYNC_OPERATIONS,
 } from './openapi-document.ts';
 
 const SNAPSHOT = fileURLToPath(new URL('../../openapi/local-api.v1.json', import.meta.url));
@@ -116,7 +117,7 @@ describe('local API OpenAPI snapshot', () => {
     );
   });
 
-  it('documents every local operation and every folder sync operation with its permission, stability and effect', async () => {
+  it('documents every local operation and the folder sync capabilities check with its permission, stability and effect', async () => {
     const document = await buildLocalApiDocument();
     const procedures = listPublicApiProcedures(DOCUMENTED_CONTRACT);
     const operations = documentOperations(document);
@@ -127,12 +128,14 @@ describe('local API OpenAPI snapshot', () => {
         .sort(),
     ).toEqual(
       [
-        ...new Set(listPublicApiProcedures(FOLDER_SYNC_CONTRACT).map(({ route }) => route.path)),
+        ...new Set(
+          listPublicApiProcedures(LOCAL_FOLDER_SYNC_CONTRACT).map(({ route }) => route.path),
+        ),
       ].sort(),
     );
     for (const { route, meta } of procedures) {
       const operation = operations.find((entry) => entry.operationId === route.operationId);
-      const folderSync = FOLDER_SYNC_OPERATIONS.has(route.operationId);
+      const folderSync = LOCAL_FOLDER_SYNC_OPERATIONS.has(route.operationId);
       const permission = folderSync ? LOCAL_BRAIN_API_PERMISSION : meta.permission;
       if (!folderSync)
         expect(operation?.description, route.operationId).toBe(
@@ -159,7 +162,7 @@ describe('local API OpenAPI snapshot', () => {
     }
   });
 
-  it('lists the folder sync operations with no credential and with each refusal a local server makes before they run', async () => {
+  it('lists the folder sync capabilities check with no credential and with each refusal a local server makes before it runs', async () => {
     const document = await buildLocalApiDocument();
     const schemas = (document.components?.schemas ?? {}) as Record<
       string,
@@ -170,12 +173,12 @@ describe('local API OpenAPI snapshot', () => {
         typeof value === 'object' &&
         value !== null &&
         'operationId' in value &&
-        FOLDER_SYNC_OPERATIONS.has(String(value.operationId))
+        LOCAL_FOLDER_SYNC_OPERATIONS.has(String(value.operationId))
           ? [{ path, method: method.toUpperCase(), operation: value as ListedOperation }]
           : [],
       ),
     );
-    expect(operations).toHaveLength(FOLDER_SYNC_OPERATIONS.size);
+    expect(operations).toHaveLength(LOCAL_FOLDER_SYNC_OPERATIONS.size);
     for (const { path, method, operation } of operations) {
       expect(operation.security, operation.operationId).toEqual([]);
       expect(Object.keys(operation.responses), operation.operationId).not.toContain('401');
@@ -202,6 +205,29 @@ describe('local API OpenAPI snapshot', () => {
         expect(listed, `${operation.operationId} ${refusal.code}`).toContain(refusal.code);
       }
     }
+  });
+
+  it('lists on no operation a cause that only a Cloud brain or Cloud membership answers', async () => {
+    const document = await buildLocalApiDocument();
+    const schemas = document.components?.schemas ?? {};
+    const listed = documentOperations(document).flatMap((value) => {
+      const operation = value as unknown as ListedOperation;
+      return Object.values(operation.responses).flatMap((response) => {
+        const schema = response?.content?.['application/json']?.schema;
+        return (schema?.oneOf ?? schema?.anyOf ?? []).flatMap((branch) =>
+          (literalsIn(branch, 'code', schemas) ?? []).map((code) => ({
+            operationId: operation.operationId,
+            code,
+          })),
+        );
+      });
+    });
+    const cloudOnly = new Set<string>([...BRAIN_ACCESS_CAUSE_CODES, 'MEMBERSHIP_PENDING']);
+    expect(listed).toContainEqual({
+      operationId: 'brains_folderSync_capabilities_get',
+      code: 'LOOPBACK_REQUIRED',
+    });
+    expect(listed.filter(({ code }) => cloudOnly.has(code))).toEqual([]);
   });
 
   it('lists the 500 error for each brain operation and the empty shutdown response', async () => {

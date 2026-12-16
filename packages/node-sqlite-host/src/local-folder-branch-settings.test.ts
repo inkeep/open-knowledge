@@ -83,7 +83,7 @@ test('a setting changed through the app just before a checkout is not reverted b
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
     body: JSON.stringify({ branch: 'other' }),
   });
-  expect(await switched.json()).toMatchObject({ outcome: 'switched' });
+  expect(await switched.json()).toMatchObject({ kind: 'syncing' });
   expect(await readFile(join(folder, '.openknowledge', 'config.yml'), 'utf8')).toContain(
     'links: off',
   );

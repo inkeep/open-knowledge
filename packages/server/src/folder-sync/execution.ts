@@ -7,10 +7,6 @@ export interface FolderSyncExecution {
   readonly executable: ReadonlySet<FolderSyncOperationKind>;
 }
 
-export const NO_FOLDER_SYNC_EXECUTION: FolderSyncExecution = Object.freeze({
-  executable: new Set<FolderSyncOperationKind>(),
-});
-
 export const DOCUMENT_FOLDER_SYNC_EXECUTION: FolderSyncExecution = Object.freeze({
   executable: new Set<FolderSyncOperationKind>([
     'document_create',

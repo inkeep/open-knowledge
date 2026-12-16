@@ -31,6 +31,12 @@ describe('folder sync store', () => {
     expect(notified).toBe(1);
   });
 
+  test('a state of a kind this version does not know leaves nothing to show', () => {
+    setFolderSync(PAUSED);
+    setFolderSync({ kind: 'unknown', raw: { kind: 'stopped', repositories: [] } });
+    expect(getFolderSync()).toBeNull();
+  });
+
   test('switching to another brain forgets the state', () => {
     setFolderSync(PAUSED);
     switchBrainScope({ brainPath: '/p/other' });

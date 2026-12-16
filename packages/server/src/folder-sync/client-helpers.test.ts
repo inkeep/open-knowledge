@@ -129,7 +129,6 @@ describe('core folder sync client helpers', () => {
       manifestHash: prepared().manifestHash,
       status: 'sealed',
       reviewId: 'review-1',
-      executionGeneration: 2,
       operations: [
         {
           operationId: 'rename',
@@ -219,7 +218,6 @@ describe('core folder sync client helpers', () => {
       manifestHash: SOURCE_DIGEST,
       status: 'completed',
       reviewId: 'review-2',
-      executionGeneration: 1,
       operations: [
         {
           operationId: 'repair',

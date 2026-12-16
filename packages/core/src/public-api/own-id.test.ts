@@ -57,7 +57,6 @@ const batch = {
   reviewId: 'review-1',
   operationCount: 2,
   pagesReceived: 0,
-  operationsReceived: 0,
 };
 
 const answeredByIdAlone = [
