@@ -30,7 +30,7 @@ const BRANCHES = [
   ['alias', 'Executable bit writer held as a value'],
 ];
 
-const SANCTIONED_SITES = 20;
+const SANCTIONED_SITES = 19;
 const TEST_FILES = [
   '**/*.test.ts',
   '**/*.test.tsx',
@@ -155,7 +155,7 @@ describe(`${RULE} oxlint rule`, () => {
       if (branch === 'column') expect(fire.message).toContain('sqlSetDocExecutable');
       else if (branch === 'writer' || branch === 'alias')
         expect(fire.message).toContain('document_mode folder sync operation');
-      else expect(fire.message).toContain('boundFolderIdentityOf(admission, headers, credential)');
+      else expect(fire.message).toContain('boundFolderEvidence(admission, headers, credential)');
     }
   });
 

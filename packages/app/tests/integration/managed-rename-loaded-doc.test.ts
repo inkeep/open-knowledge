@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createMultiClientContext } from './renderer-harness.test-helper';
-import { cliFetch, createInspectableServer, pollUntil } from './test-harness';
+import { createInspectableServer, movePathRequest, pollUntil } from './test-harness';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -55,18 +55,19 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
     expect(ytext.toString()).toContain('[[old]]');
     expect(ytext.toString()).not.toContain('[[new]]');
 
-    const res = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', fromPath: 'old.md', toPath: 'new.md' }),
+    const res = await movePathRequest(server.port, {
+      kind: 'file',
+      fromPath: 'old.md',
+      toPath: 'new.md',
     });
+
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      renamed: unknown[];
-      rewrittenDocs: unknown[];
+      document: { path: string };
+      links: { rewritten: unknown[] };
     };
-    expect(body.renamed).toHaveLength(1);
-    expect(body.rewrittenDocs.length).toBeGreaterThan(0);
+    expect(body.document.path).toBe('new.md');
+    expect(body.links.rewritten.length).toBeGreaterThan(0);
 
     await pollUntil(() => ytext.toString().includes('[[new|old]]'), 5000, 25);
     expect(ytext.toString()).toContain('Link: [[new|old]]');

@@ -88,22 +88,10 @@ async function expectV1Refusal(response: Response, message: string): Promise<voi
   });
 }
 
-async function expectApiNameCollision(response: Response): Promise<void> {
-  const body = await response.text();
-  expect(response.status, body).toBe(409);
-  expect(JSON.parse(body)).toMatchObject({ type: 'urn:openknowledge:error:name-collision' });
-}
-
 async function expectV1NameCollision(response: Response): Promise<void> {
   const body = await response.text();
   expect(response.status, body).toBe(409);
   expect(JSON.parse(body)).toMatchObject({ code: 'NAME_COLLISION' });
-}
-
-async function expectAlreadyExists(response: Response): Promise<void> {
-  const body = await response.text();
-  expect(response.status, body).toBe(409);
-  expect(body).toContain('urn:openknowledge:error:doc-already-exists');
 }
 
 async function expectTheLinksKept(): Promise<void> {
@@ -111,15 +99,6 @@ async function expectTheLinksKept(): Promise<void> {
   expect(lstatSync(join(contentDir, 'linked')).isSymbolicLink()).toBe(true);
   expect(readFileSync(join(contentDir, 'target.md'), 'utf-8')).toBe('# Target\n');
   expect(await storedContent('alias.md')).toBeUndefined();
-}
-
-async function expectApiRefusal(response: Response, message: string): Promise<void> {
-  const body = await response.text();
-  expect(response.status, body).toBe(400);
-  expect(JSON.parse(body)).toMatchObject({
-    type: 'urn:openknowledge:error:symlink-refused',
-    title: message,
-  });
 }
 
 async function expectNothingCreated(): Promise<void> {
@@ -146,6 +125,12 @@ async function linkRowAt(path: string): Promise<void> {
     100,
     `the link at ${path} to become a link row`,
   );
+}
+
+function movePath(
+  target: Parameters<ReturnType<typeof fileActionsAt>['move']>[0],
+): Promise<Response> {
+  return fileActionsAt(server).move(target).then(fileActionResponse);
 }
 
 function post(path: string, body: unknown): Promise<Response> {
@@ -257,39 +242,33 @@ describe('every write surface of the folder host reaches the real item through a
     await expectTheLinksKept();
   });
 
-  test('the retiring /api create route finds the page a symlinked name links to, the rename route refuses a destination a link holds, and a rename into or out of a symlinked folder moves the real page', async () => {
-    await expectAlreadyExists(await post('/api/create-page', { path: 'alias.md' }));
-    await expectApiNameCollision(
-      await post('/api/rename-path', { kind: 'file', fromPath: 'other.md', toPath: 'alias.md' }),
+  test('the versioned create route finds the page a symlinked name links to, the rename route refuses a destination a link holds, and a rename into or out of a symlinked folder moves the real page', async () => {
+    await expectV1NameCollision(await createPageRequest(server, { path: 'alias.md', content: '' }));
+    await expectV1NameCollision(
+      await movePath({ kind: 'file', fromPath: 'other.md', toPath: 'alias.md' }),
     );
-    await expectApiNameCollision(
-      await post('/api/rename-path', { kind: 'folder', fromPath: 'real', toPath: 'linked' }),
+    await expectV1NameCollision(
+      await movePath({ kind: 'folder', fromPath: 'real', toPath: 'linked' }),
     );
-    const linkItself = await post('/api/rename-path', {
-      kind: 'folder',
-      fromPath: 'linked',
-      toPath: 'renamed',
-    });
-    expect(linkItself.status, await linkItself.clone().text()).toBe(404);
     expect(readdirSync(join(contentDir, 'real'))).toEqual(['inner.md']);
     await expectNothingCreated();
-    const into = await post('/api/rename-path', {
+    const into = await movePath({
       kind: 'file',
       fromPath: 'other.md',
       toPath: 'linked/other.md',
     });
     expect(into.status, await into.clone().text()).toBe(200);
     expect(await into.json()).toMatchObject({
-      renamed: [{ fromPath: 'other.md', toPath: 'real/other.md' }],
+      document: { path: 'real/other.md' },
     });
-    const outOf = await post('/api/rename-path', {
+    const outOf = await movePath({
       kind: 'file',
       fromPath: 'linked/inner.md',
       toPath: 'moved.md',
     });
     expect(outOf.status, await outOf.clone().text()).toBe(200);
     expect(await outOf.json()).toMatchObject({
-      renamed: [{ fromPath: 'real/inner.md', toPath: 'moved.md' }],
+      document: { path: 'moved.md' },
     });
     await targetFileReaches(join(contentDir, 'real', 'other.md'), '# Other', 'real/other.md');
     await targetFileReaches(join(contentDir, 'moved.md'), '# Inner', 'moved.md');
@@ -729,14 +708,14 @@ describe('every write surface of the folder host reaches the real item through a
     expect(duplicated).toMatchObject({ status: 201, body: { path: 'pic copy 2.png' } });
     expect(lstatSync(join(contentDir, 'pic copy.png')).isSymbolicLink()).toBe(true);
     await expectNothingCreated();
-    const moved = await post('/api/rename-path', {
+    const moved = await movePath({
       kind: 'asset',
       fromPath: 'pic.png',
       toPath: 'linked/pic.png',
     });
     expect(moved.status, await moved.clone().text()).toBe(200);
     expect(await moved.json()).toMatchObject({
-      renamedAssets: [{ fromPath: 'pic.png', toPath: 'real/pic.png' }],
+      asset: { path: 'real/pic.png' },
     });
     await pollUntil(
       () => lstatSync(join(contentDir, 'real', 'pic.png'), { throwIfNoEntry: false }) !== undefined,
@@ -817,8 +796,8 @@ describe('a link in the folder that points outside it', () => {
       }),
       linkRefusal('escape', CHOOSE_ANOTHER_PATH),
     );
-    await expectApiRefusal(
-      await post('/api/rename-path', {
+    await expectV1Refusal(
+      await movePath({
         kind: 'file',
         fromPath: 'other.md',
         toPath: 'escape/other.md',

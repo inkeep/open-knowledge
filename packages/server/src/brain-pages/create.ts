@@ -1,12 +1,9 @@
-import { textFileYieldsToPageSibling } from '@inkeep/openknowledge-core';
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAuthority } from '../brain-action-authority.ts';
-import { catalogRouteScope, createsStoredFile, routedCreatePath } from '../brain-create-route.ts';
+import { routedCreatePath } from '../brain-create-route.ts';
 import {
-  admittedCreatePath,
   admittedFolderName,
-  admittedNewPath,
   checkDestination,
   linkedParentPath,
   refusedDestination,
@@ -14,21 +11,16 @@ import {
 import { operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
 import { isSupportedDocFile } from '../doc-extensions.ts';
-import type { BoundFolderIdentity } from '../folder-sync/admission.ts';
 import {
   createPageOverTextSibling,
   overTextSibling,
   takenFromTextSibling,
   textSiblingReleaseOf,
 } from '../page-create-over-text-sibling.ts';
-import { getLogger } from '../runtime-logger.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
 import type { DocRegistry } from '../storage/providers.ts';
 import { type PageWrite, recordPageCreator, textSiblingTakeover } from './context.ts';
-import { createStoredFile, type ImportedFileUpload } from './import.ts';
 import { nameCollision, parentFolderCollision, unavailable } from './problems.ts';
-
-const log = getLogger('brain-pages');
 
 export async function createBrainFolder(
   { application, attribution, actionAccess }: PageWrite,
@@ -53,7 +45,6 @@ export async function createBrainFolder(
 interface PageInput {
   readonly path: string;
   readonly content?: string;
-  readonly boundFolder?: BoundFolderIdentity;
   readonly suppliedWriterId?: RawWriterId;
 }
 
@@ -79,37 +70,6 @@ function sameStemCollision(
   const holder = registry.stemHolder?.(requested);
   const stored = (holder === undefined ? undefined : registry.pathForId(holder)) ?? requested;
   return `A document stored as '${stored}' already exists under a different file extension.`;
-}
-
-export async function createBrainPage(
-  write: PageWrite,
-  input: PageInput,
-  uploadFile?: ImportedFileUpload,
-): Promise<{ docName: DocumentPath }> {
-  const { application, actionAccess } = write;
-  const authority = await actionAccess?.require();
-  const { content } = input;
-  const routeScope = catalogRouteScope(application.docRegistry);
-  if (uploadFile && textFileYieldsToPageSibling(input.path, routeScope.pageExists))
-    throw operationProblem(
-      409,
-      'doc-already-exists',
-      sameStemCollision(application.docRegistry, input.path),
-    );
-  if (uploadFile && createsStoredFile(input.path, content ?? '', routeScope)) {
-    const created = await createStoredFile(
-      write,
-      authority,
-      admittedNewPath(input.path, application.readOnlySkillNames),
-      uploadFile,
-      new TextEncoder().encode(content ?? ''),
-    );
-    return { docName: storedDocumentPath(created.path) };
-  }
-  const path = uploadFile
-    ? routedCreatePath(input.path, application.readOnlySkillNames)
-    : admittedCreatePath(input.path, application.readOnlySkillNames);
-  return createDocumentAt(write, input, path, authority);
 }
 
 async function createDocumentAt(
@@ -142,26 +102,6 @@ async function createDocumentAt(
   if (result.ok) {
     const path = 'path' in result ? result.path : requested;
     recordPageCreator(application, path, content, input.suppliedWriterId);
-    if (input.boundFolder !== undefined) {
-      // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- sets the bit only with the bound folder identity boundFolderIdentityOf minted
-      const marked = await application.docRegistry.setExecutable?.({
-        name: path,
-        executable: true,
-        boundFolder: input.boundFolder,
-        authority,
-      });
-      if (marked?.ok && marked.changed)
-        log.info(
-          {
-            event: 'document.executable.changed',
-            principalId: attribution.onBehalfOf ?? attribution.actor,
-            bindingId: input.boundFolder.bindingId,
-            docName: marked.name,
-            executable: true,
-          },
-          'A bound folder created a document executable',
-        );
-    }
     return { docName: path };
   }
   switch (result.reason) {

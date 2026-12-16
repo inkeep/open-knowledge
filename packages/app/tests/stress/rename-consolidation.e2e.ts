@@ -1,7 +1,8 @@
 import { expect, test } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 
 test.describe('rename-consolidation — browser-fidelity outcomes', () => {
-  test('QA-002: file rename via /api/rename-path updates sidebar + rewrites inbound wiki-link', async ({
+  test('QA-002: file rename via /v1 updates sidebar + rewrites inbound wiki-link', async ({
     page,
     api,
     baseURL,
@@ -17,25 +18,18 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
       timeout: 20_000,
     });
 
-    const renameRes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/rename-path`, {
-        method: 'POST',
-        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'file',
-          fromPath: 'auth.md',
-          toPath: 'sso.md',
-        }),
-      });
-      return { status: r.status, body: await r.json() };
-    }, baseURL);
+    const renameRes = await brainFileActions(baseURL).move({
+      kind: 'file',
+      fromPath: 'auth.md',
+      toPath: 'sso.md',
+    });
 
     expect(renameRes.status).toBe(200);
-    expect(renameRes.body.renamed).toEqual([{ fromPath: 'auth.md', toPath: 'sso.md' }]);
-    expect(Array.isArray(renameRes.body.rewrittenDocs)).toBe(true);
-    expect(renameRes.body.rewrittenDocs.length).toBeGreaterThan(0);
-    expect(renameRes.body.rewrittenDocs).toContainEqual(
-      expect.objectContaining({ path: 'index-page.md' }),
+    expect(renameRes.body.document.path).toBe('sso.md');
+    expect(Array.isArray(renameRes.body.links.rewritten)).toBe(true);
+    expect(renameRes.body.links.rewritten.length).toBeGreaterThan(0);
+    expect(renameRes.body.links.rewritten).toContainEqual(
+      expect.objectContaining({ document: expect.objectContaining({ path: 'index-page.md' }) }),
     );
 
     await expect(sidebar.getByRole('treeitem', { name: 'sso.md', exact: true })).toBeVisible({
@@ -57,7 +51,7 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     expect(indexBytes.body).not.toContain('[[auth]]');
   });
 
-  test('QA-001: folder rename via /api/rename-path updates sidebar + rewrites cross-folder backlinks', async ({
+  test('QA-001: folder rename via /v1 updates sidebar + rewrites cross-folder backlinks', async ({
     page,
     api,
     baseURL,
@@ -76,33 +70,33 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
       timeout: 20_000,
     });
 
-    const renameRes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/rename-path`, {
-        method: 'POST',
-        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'folder',
-          fromPath: 'old-folder',
-          toPath: 'new-folder',
-        }),
-      });
-      return { status: r.status, body: await r.json() };
-    }, baseURL);
+    const renameRes = await brainFileActions(baseURL).move({
+      kind: 'folder',
+      fromPath: 'old-folder',
+      toPath: 'new-folder',
+      includeMoved: true,
+    });
 
     expect(renameRes.status).toBe(200);
-    expect(renameRes.body.renamed).toHaveLength(3);
-    expect(renameRes.body.renamed).toEqual(
+    const moved = renameRes.body.moved
+      .filter((item: { file: { kind: string } }) => item.file.kind === 'document')
+      .map((item: { fromPath: string; file: { path: string } }) => ({
+        fromPath: item.fromPath,
+        toPath: item.file.path,
+      }));
+    expect(moved).toHaveLength(3);
+    expect(moved).toEqual(
       expect.arrayContaining([
         { fromPath: 'old-folder/a.md', toPath: 'new-folder/a.md' },
         { fromPath: 'old-folder/b.md', toPath: 'new-folder/b.md' },
         { fromPath: 'old-folder/c.md', toPath: 'new-folder/c.md' },
       ]),
     );
-    expect(renameRes.body.rewrittenDocs).toContainEqual(
-      expect.objectContaining({ path: 'links-a.md' }),
+    expect(renameRes.body.links.rewritten).toContainEqual(
+      expect.objectContaining({ document: expect.objectContaining({ path: 'links-a.md' }) }),
     );
-    expect(renameRes.body.rewrittenDocs).toContainEqual(
-      expect.objectContaining({ path: 'links-b.md' }),
+    expect(renameRes.body.links.rewritten).toContainEqual(
+      expect.objectContaining({ document: expect.objectContaining({ path: 'links-b.md' }) }),
     );
 
     await expect(sidebar.getByRole('treeitem', { name: /new-folder/, exact: false })).toBeVisible({
@@ -127,20 +121,13 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
       timeout: 20_000,
     });
 
-    const renameRes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/rename-path`, {
-        method: 'POST',
-        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'file',
-          fromPath: 'auth-doc.md',
-          toPath: 'sso-doc.md',
-        }),
-      });
-      return { status: r.status, body: await r.json() };
-    }, baseURL);
+    const renameRes = await brainFileActions(baseURL).move({
+      kind: 'file',
+      fromPath: 'auth-doc.md',
+      toPath: 'sso-doc.md',
+    });
     expect(renameRes.status).toBe(200);
-    expect(renameRes.body.renamed).toEqual([{ fromPath: 'auth-doc.md', toPath: 'sso-doc.md' }]);
+    expect(renameRes.body.document.path).toBe('sso-doc.md');
 
     await expect(sidebar.getByRole('treeitem', { name: 'sso-doc.md', exact: true })).toBeVisible({
       timeout: 10_000,

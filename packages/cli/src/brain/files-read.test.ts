@@ -1251,8 +1251,11 @@ describe.skipIf(process.platform === 'win32')('read_asset --out access settings'
       signal.throwIfAborted();
       for (const entry of await readdir(folder)) {
         if (entry === name) continue;
-        const held = await stat(join(folder, entry));
-        if (held.size === FIRST.byteLength) return { entry, held };
+        const held = await stat(join(folder, entry)).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+          throw error;
+        });
+        if (held?.size === FIRST.byteLength) return { entry, held };
       }
       if (settled)
         throw new Error(

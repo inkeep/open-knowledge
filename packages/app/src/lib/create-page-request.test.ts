@@ -9,7 +9,24 @@ import { installClientFetchWrapper } from './client-fetch';
 import { createPageRequest } from './create-page-request';
 import { noteServerLost } from './server-reachability';
 
-beforeEach(installWebStorageInNode);
+const transportMode = vi.hoisted(() => ({ real: false }));
+
+vi.mock('./brain-api-fetch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./brain-api-fetch')>();
+  const { callBrainFilesByFetch } = await import('@/test-utils/brain-api-fetch.test-helper');
+  return {
+    ...actual,
+    callBrainFiles: ((...args) =>
+      transportMode.real
+        ? actual.callBrainFiles(...args)
+        : callBrainFilesByFetch(...args)) satisfies typeof actual.callBrainFiles,
+  };
+});
+
+beforeEach(() => {
+  transportMode.real = false;
+  installWebStorageInNode();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('createPageRequest', () => {
@@ -260,10 +277,11 @@ describe('createPageRequest', () => {
       ok: true,
       path: 'server/chosen.mdx',
     });
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('brain:createPage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: expect.any(String),
+      signal: undefined,
     });
     const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -315,7 +333,8 @@ describe('page creation through brain authorization', () => {
   });
 
   function brainFetch(response: Response) {
-    const transport = vi.fn<typeof fetch>().mockResolvedValue(response);
+    transportMode.real = true;
+    const transport = vi.fn<typeof fetch>().mockImplementation(async () => response.clone());
     vi.stubGlobal('window', {
       Event: globalThis.Event,
       fetch: transport,
@@ -350,21 +369,22 @@ describe('page creation through brain authorization', () => {
 
   it('scopes creation with the bound account', async () => {
     const { transport, onBrainAuthorized } = brainFetch(
-      Response.json({ docName: 'server/chosen.mdx' }),
+      Response.json({ document: { path: 'server/chosen.mdx' } }),
     );
     expect(await createPageRequest({ path: 'notes/requested.mdx' })).toEqual({
       ok: true,
       path: 'server/chosen.mdx',
     });
     expect(transport).toHaveBeenCalledExactlyOnceWith(
-      'https://cloud.example/my-workspace/my-project/api/create-page',
-      {
+      'https://cloud.example/my-workspace/my-project/v1/brains/12345678-1234-4234-8234-123456789012/documents',
+      expect.objectContaining({
         method: 'POST',
         headers: expect.any(Headers),
         body: expect.any(String),
-      },
+      }),
     );
     expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toEqual({
+      content: '',
       path: 'notes/requested.mdx',
       idempotencyKey: expect.any(String),
     });
@@ -372,7 +392,7 @@ describe('page creation through brain authorization', () => {
     expect(headers.get('content-type')).toBe('application/json');
     expect(headers.get('openknowledge-expected-principal-id')).toBe('account-a');
     expect(headers.get('openknowledge-client-protocol')).toBe('2');
-    expect(onBrainAuthorized).toHaveBeenCalledOnce();
+    expect(onBrainAuthorized).not.toHaveBeenCalled();
   });
 
   it('keeps authorized malformed success uncertain without retrying', async () => {
@@ -382,7 +402,7 @@ describe('page creation through brain authorization', () => {
       error: { kind: 'unconfirmed' },
     });
     expect(transport).toHaveBeenCalledOnce();
-    expect(onBrainAuthorized).toHaveBeenCalledOnce();
+    expect(onBrainAuthorized).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -395,7 +415,10 @@ describe('page creation through brain authorization', () => {
       const { transport, onBrainUnauthorized, onBrainAuthorized, onBrainAccountChanged } =
         brainFetch(
           Response.json(
-            { type: 'urn:openknowledge:error:unauthorized', title, status },
+            {
+              code: status === 401 ? 'UNAUTHORIZED' : status === 403 ? 'FORBIDDEN' : 'CONFLICT',
+              message: title,
+            },
             { status, headers: { 'openknowledge-auth-error': authError } },
           ),
         );
@@ -423,7 +446,7 @@ describe('page creation while the workspace is over a storage limit', () => {
   function createRequestsSent() {
     return vi
       .mocked(fetch)
-      .mock.calls.filter(([input]) => String(input).endsWith('/api/create-page')).length;
+      .mock.calls.filter(([input]) => String(input).endsWith('brain:createPage')).length;
   }
 
   it('refuses an Editor out of storage for documents without asking the server', async () => {

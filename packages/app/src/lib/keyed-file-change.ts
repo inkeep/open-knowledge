@@ -2,7 +2,7 @@ import {
   PUBLIC_API_ERROR_STATUS_MAP,
   publicApiCallNotSent,
 } from '@inkeep/openknowledge-core/public-api';
-import { type BrainFileOperation, brainApiFetch, callBrainFiles } from '@/lib/brain-api-fetch';
+import { callBrainFiles, type FileChangeOperation } from '@/lib/brain-api-fetch';
 import { getBrainScopeSignal } from '@/lib/brain-scope';
 import {
   KEYED_FILE_CHANGE_TIMING,
@@ -18,23 +18,20 @@ import { offlineWithoutServer } from '@/lib/server-reachability';
 
 type Attempt = { readonly response: Response } | { readonly thrown: unknown };
 
-type FileChangeRequest = RequestInit & {
-  readonly body: string;
+type FileChangeRequest = {
+  readonly body: Readonly<Record<string, unknown>>;
+  readonly signal?: AbortSignal | null;
   readonly scope?: BrainRequestScope;
 };
 
-type KeyedFileOperation = Extract<BrainFileOperation, 'createFolder' | 'duplicateItem'>;
-type FileChangeRoute = '/api/create-page' | '/api/rename-path' | '/api/delete-path';
-type FileChange = KeyedFileOperation | FileChangeRoute;
+type FileChange = FileChangeOperation;
 
 function send(change: FileChange, request: FileChangeRequest): Promise<Response> {
-  return change === 'createFolder' || change === 'duplicateItem'
-    ? callBrainFiles(change, {
-        body: bodyFields(request),
-        signal: request.signal,
-        scope: request.scope,
-      })
-    : brainApiFetch(change, request);
+  return callBrainFiles(change, {
+    body: request.body,
+    signal: request.signal,
+    scope: request.scope,
+  });
 }
 
 async function attempt(change: FileChange, request: FileChangeRequest): Promise<Attempt> {
@@ -97,47 +94,40 @@ async function sendWithResends(
   return settle(answer);
 }
 
-const ACTIONS_ON_AN_EXISTING_ITEM: ReadonlySet<FileChange> = new Set([
-  '/api/rename-path',
-  'duplicateItem',
-]);
-
-function bodyFields(request: FileChangeRequest): Record<string, unknown> {
-  return JSON.parse(request.body) as Record<string, unknown>;
-}
+const ACTIONS_ON_AN_EXISTING_ITEM: ReadonlySet<FileChange> = new Set(['moveItem', 'duplicateItem']);
 
 function withoutResends(timing: KeyedFileChangeTiming): KeyedFileChangeTiming {
   return { ...timing, retryDelaysMs: [] };
 }
 
 export function sendKeyedFileChange(
-  change: Exclude<FileChange, '/api/delete-path'>,
+  change: Exclude<FileChange, 'deleteItem'>,
   {
     idempotencyKey = crypto.randomUUID(),
     ...request
   }: FileChangeRequest & { readonly idempotencyKey?: string },
   timing: KeyedFileChangeTiming = KEYED_FILE_CHANGE_TIMING,
 ): Promise<Response> {
-  const fields = bodyFields(request);
+  const fields = request.body;
   const addressedOnlyByPath =
     ACTIONS_ON_AN_EXISTING_ITEM.has(change) && typeof fields.id !== 'string';
   return sendWithResends(
     change,
-    { ...request, body: JSON.stringify({ ...fields, idempotencyKey }) },
+    { ...request, body: { ...fields, idempotencyKey } },
     addressedOnlyByPath ? withoutResends(timing) : timing,
     resendWasSent,
   );
 }
 
 export function sendFileDelete(
-  path: '/api/delete-path',
+  change: 'deleteItem',
   request: FileChangeRequest,
   timing: KeyedFileChangeTiming = KEYED_FILE_CHANGE_TIMING,
 ): Promise<Response> {
-  const fields = bodyFields(request);
+  const fields = request.body;
   const addressedById = typeof fields.id === 'string' || typeof fields.symlinkId === 'string';
   return sendWithResends(
-    path,
+    change,
     request,
     addressedById ? timing : withoutResends(timing),
     resendFoundItsItem,

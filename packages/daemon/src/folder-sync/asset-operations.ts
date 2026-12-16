@@ -415,7 +415,13 @@ export class FolderSyncAssets {
           },
           'an attachment rename applied but a link repair it needed was refused',
         );
-        return { kind: 'renamed' };
+        return {
+          kind: 'renamed',
+          pendingRepairs: dependency.referrers.map((referrer) => ({
+            path: referrer.path,
+            documentId: referrer.item.itemId,
+          })),
+        };
       };
       let result: AutomaticResult;
       try {

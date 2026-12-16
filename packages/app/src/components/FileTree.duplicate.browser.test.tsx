@@ -225,11 +225,11 @@ function duplicateCalls() {
 }
 
 function renamePathCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/rename-path');
+  return fetchCalls.filter((call) => call.url === 'brain:moveItem');
 }
 
 function deletePathCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/delete-path');
+  return fetchCalls.filter((call) => call.url === 'brain:deleteItem');
 }
 
 function restoreCalls() {
@@ -277,7 +277,7 @@ function makeFetchMock() {
         folder: '/tmp/open-knowledge',
       });
     }
-    if (url === '/api/delete-path')
+    if (url === 'brain:deleteItem')
       return jsonResponse(deletePathReply.body, deletePathReply.status);
     const id = trashRestoreEntryId(url);
     if (id !== null) {
@@ -296,7 +296,7 @@ function makeFetchMock() {
         filesMissing: false,
       });
     }
-    if (url === '/api/rename-path') {
+    if (url === 'brain:moveItem') {
       const reply = renameReplies.shift();
       if (reply) return jsonResponse(reply.body, reply.status);
       return jsonResponse({ renamed: [], renamedAssets: [], rewrittenDocs: [] });
@@ -460,8 +460,6 @@ vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/brain-api-fetch')>();
   return {
     ...actual,
-    brainApiFetch: (url: string, init?: RequestInit) =>
-      throughPublicApi ? actual.brainApiFetch(url, init) : fetch(url, init),
     callBrainFiles: (...call: Parameters<typeof actual.callBrainFiles>) =>
       (throughPublicApi ? actual.callBrainFiles : callBrainFilesByFetch)(...call),
   };

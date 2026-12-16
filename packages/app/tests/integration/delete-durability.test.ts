@@ -7,12 +7,13 @@ import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMdRequest,
-  cliFetch,
   createRestartableServer,
   createTestClient,
   createTestServer,
+  deletePageRequest,
   expectAuthRejection,
   getServerState,
+  movePathRequest,
   pollUntil,
   type RestartableServer,
   type TestServer,
@@ -37,21 +38,11 @@ async function writeMd(port: number, docName: string, markdown: string): Promise
 }
 
 async function deletePath(port: number, path: string): Promise<number> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', path }),
-  });
-  return res.status;
+  return (await deletePageRequest(port, path)).status;
 }
 
 async function renamePath(port: number, fromPath: string, toPath: string): Promise<number> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-  });
-  return res.status;
+  return (await movePathRequest(port, { kind: 'file', fromPath, toPath })).status;
 }
 
 async function connectBareClient(

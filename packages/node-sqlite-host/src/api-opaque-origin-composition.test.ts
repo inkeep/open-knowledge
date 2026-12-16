@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { APP_SHELL_ORIGIN } from '@inkeep/openknowledge-server';
 import { uploadOverV1, v1UploadAnswer } from '@inkeep/openknowledge-server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { OPAQUE_ORIGIN_REFUSAL_DETAIL } from '../../server/src/ingress-policy.ts';
@@ -75,8 +76,8 @@ describe('reads from an opaque origin on the real server', () => {
     expect((JSON.parse(loopback.body) as { content?: string }).content).toContain('Private body.');
   });
 
-  test('the preflight an opaque origin would need is not granted; the loopback preflight is', async () => {
-    for (const path of ['/api/create-page', UPLOADS_CREATE, UPLOAD_PART]) {
+  test('the preflight an opaque origin would need is not granted; the app shell preflight is', async () => {
+    for (const path of ['/v1/brains/local/documents', UPLOADS_CREATE, UPLOAD_PART]) {
       for (const origin of ['null', 'file://']) {
         const res = await rawRequest(server.port, path, {
           method: 'OPTIONS',
@@ -90,12 +91,12 @@ describe('reads from an opaque origin on the real server', () => {
         expectNoCorsGrant(res);
       }
     }
-    const loopback = await rawRequest(server.port, '/api/create-page', {
+    const loopback = await rawRequest(server.port, '/v1/brains/local/documents', {
       method: 'OPTIONS',
-      headers: { Origin: server.url, 'Access-Control-Request-Method': 'POST' },
+      headers: { Origin: APP_SHELL_ORIGIN, 'Access-Control-Request-Method': 'POST' },
     });
     expect(loopback.status).toBe(204);
-    expect(loopback.headers['access-control-allow-origin']).toBe(server.url);
+    expect(loopback.headers['access-control-allow-origin']).toBe(APP_SHELL_ORIGIN);
   });
 
   test('a GET carrying a stray content-type still reads the document', async () => {
@@ -108,7 +109,7 @@ describe('reads from an opaque origin on the real server', () => {
 });
 
 describe('writes on the real server take JSON from a site origin only', () => {
-  test('POST /api/create-page with a text/plain JSON body answers 415 and creates nothing', async () => {
+  test('POST /v1/brains/local/documents with a text/plain JSON body answers 415 and creates nothing', async () => {
     await server.host.opening;
     const before = contentFiles();
     const variants: Record<string, string>[] = [
@@ -116,32 +117,28 @@ describe('writes on the real server take JSON from a site origin only', () => {
       { 'Content-Type': 'text/plain', Origin: server.url },
     ];
     for (const headers of variants) {
-      const res = await rawRequest(server.port, '/api/create-page', {
+      const res = await rawRequest(server.port, '/v1/brains/local/documents', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ path: 'simple-request.md' }),
+        body: JSON.stringify({ content: '', path: 'simple-request.md' }),
       });
       expect(res.status).toBe(415);
-      expect(res.headers['content-type']).toBe('application/problem+json');
-      const problem = parseProblem(res.body);
-      expect(problem.type).toBe('urn:openknowledge:error:unsupported-media-type');
-      expect(problem.title).toBe('Request body must be JSON.');
+      expect(res.headers['content-type']).toContain('application/json');
+      expect(JSON.parse(res.body)).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
     }
     expect(existsSync(resolve(contentDir, 'simple-request.md'))).toBe(false);
     expect(contentFiles()).toEqual(before);
   });
 
   test('every JSON write route refuses a text/plain body with 415, direct body readers included', async () => {
-    for (const path of ['/api/create-page']) {
+    for (const path of ['/v1/brains/local/documents']) {
       const res = await rawRequest(server.port, path, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: 'not json',
       });
       expect(res.status, `${path}: ${res.body}`).toBe(415);
-      expect(parseProblem(res.body).type, path).toBe(
-        'urn:openknowledge:error:unsupported-media-type',
-      );
+      expect(JSON.parse(res.body), path).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
     }
     for (const [path, method] of [
       ['/v1/local/agents/hand-off', 'POST'],
@@ -178,13 +175,16 @@ describe('writes on the real server take JSON from a site origin only', () => {
     const before = contentFiles();
     for (const origin of ['null', 'file://']) {
       for (const contentType of ['text/plain', 'application/json']) {
-        const res = await rawRequest(server.port, '/api/create-page', {
+        const res = await rawRequest(server.port, '/v1/brains/local/documents', {
           method: 'POST',
           headers: { 'Content-Type': contentType, Origin: origin },
-          body: JSON.stringify({ path: 'opaque-write.md' }),
+          body: JSON.stringify({ content: '', path: 'opaque-write.md' }),
         });
         expect(res.status, `${origin} ${contentType}`).toBe(403);
-        expect(res.body, `${origin} ${contentType}`).toBe('Origin not allowed');
+        expect(JSON.parse(res.body), `${origin} ${contentType}`).toMatchObject({
+          code: 'INVALID_ORIGIN',
+          message: expect.stringContaining(OPAQUE_ORIGIN_REFUSAL_DETAIL),
+        });
         expectNoCorsGrant(res);
       }
       const upload = await rawRequest(server.port, UPLOADS_CREATE, {
@@ -208,16 +208,16 @@ describe('writes on the real server take JSON from a site origin only', () => {
   });
 
   test('application/json create-page still works bare and same-origin with the app headers', async () => {
-    const bare = await rawRequest(server.port, '/api/create-page', {
+    const bare = await rawRequest(server.port, '/v1/brains/local/documents', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ path: 'seeded-bare.md' }),
+      body: JSON.stringify({ content: '', path: 'seeded-bare.md' }),
     });
-    expect(bare.status).toBe(200);
+    expect(bare.status).toBe(201);
     expect(existsSync(resolve(contentDir, 'seeded-bare.md'))).toBe(true);
 
     const sameOrigin = server.url;
-    const app = await fetch(`${sameOrigin}/api/create-page`, {
+    const app = await fetch(`${sameOrigin}/v1/brains/local/documents`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -226,11 +226,23 @@ describe('writes on the real server take JSON from a site origin only', () => {
         'openknowledge-client-runtime': '0.0.0-test',
         'openknowledge-connection-type': 'browser',
       },
-      body: JSON.stringify({ path: 'seeded-app.md' }),
+      body: JSON.stringify({ content: '', path: 'seeded-app.md' }),
     });
-    expect(app.status).toBe(200);
-    expect(app.headers.get('access-control-allow-origin')).toBe(sameOrigin);
+    expect(app.status).toBe(201);
+    expectNoCorsGrant(app);
     expect(existsSync(resolve(contentDir, 'seeded-app.md'))).toBe(true);
+    const desktop = await fetch(`${sameOrigin}/v1/brains/local/documents`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: APP_SHELL_ORIGIN,
+        'openknowledge-connection-type': 'browser',
+      },
+      body: JSON.stringify({ path: 'seeded-desktop.md', content: '' }),
+    });
+    expect(desktop.status).toBe(201);
+    expect(desktop.headers.get('access-control-allow-origin')).toBe(APP_SHELL_ORIGIN);
+    expect(existsSync(resolve(contentDir, 'seeded-desktop.md'))).toBe(true);
   });
 });
 

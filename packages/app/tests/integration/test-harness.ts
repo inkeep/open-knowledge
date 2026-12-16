@@ -1124,12 +1124,17 @@ export async function createdDocName(response: Response): Promise<string> {
   return DocumentSchema.parse(document).path;
 }
 
-export function fileActionsAt(base: BrainApiBase | TestServer) {
+export function fileActionsAt(base: BrainApiBase | TestServer, init: SeedRequestInit = {}) {
   const origin = originOf(base);
   return fileActionsByPath(async (method, path, body) => {
     const response = await fetch(brainApiUrl(origin, path), {
       method,
-      headers: { 'openknowledge-connection-type': 'cli', 'content-type': 'application/json' },
+      headers: {
+        'openknowledge-connection-type': 'cli',
+        'content-type': 'application/json',
+        ...init.headers,
+      },
+      signal: init.signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
@@ -1166,7 +1171,6 @@ export function postToHost(
 ): Promise<Response> {
   if (typeof body === 'object' && body !== null) {
     if (path === '/api/agent-write-md') return agentWriteMdRequest(base, body, init);
-    if (path === '/api/create-page') return createPageRequest(base, body, init);
   }
   return postJson(`${originOf(base)}${path}`, body, init);
 }

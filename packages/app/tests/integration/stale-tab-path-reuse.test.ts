@@ -13,10 +13,11 @@ import { isDocumentListed } from '../brain-listing.test-helper';
 import {
   agentWriteMd,
   createInspectableServer,
+  createPageRequest,
   createTestServer,
+  deletePageRequest,
   type InspectableServer,
   pollUntil,
-  postToHost,
   seedPoolServerInstanceId,
   type TestServer,
   wait,
@@ -54,11 +55,6 @@ function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-async function post(port: number, route: string, body: unknown): Promise<void> {
-  const res = await postToHost(port, route, body);
-  expect(res.ok, `${route} failed with ${res.status}`).toBe(true);
-}
-
 async function startLocalBrainServer(): Promise<InspectableServer> {
   const server = await createInspectableServer();
   cleanups.push(() => server.shutdown());
@@ -72,7 +68,7 @@ async function startFileServer(): Promise<TestServer> {
 }
 
 async function seedThroughBrain(server: InspectableServer, docName: string): Promise<void> {
-  await post(server.port, '/api/create-page', { path: docName });
+  expect((await createPageRequest(server.port, { path: docName })).status).toBe(201);
   await agentWriteMd(server.port, REPLACED, { docName, position: 'replace' });
   const filePath = join(server.contentDir, docName);
   await pollUntil(
@@ -274,8 +270,8 @@ describe('a tab still holding a replaced document reconnects at the reused path 
     await seedThroughBrain(server, docName);
     const tab = await openTabThenGoOffline(server.port, docName);
 
-    await post(server.port, '/api/delete-path', { kind: 'file', path: docName });
-    await post(server.port, '/api/create-page', { path: docName });
+    expect((await deletePageRequest(server.port, docName)).status).toBe(200);
+    expect((await createPageRequest(server.port, { path: docName })).status).toBe(201);
     await agentWriteMd(server.port, SUCCESSOR, { docName, position: 'replace' });
 
     const serverText = () =>

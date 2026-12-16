@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { readBrainListing } from '../brain-listing.test-helper';
 import { withCleanup } from '../with-cleanup.test-helper';
 import { expect, test } from './_helpers';
+import { deleteBrainPath } from './_helpers/brain-mutation-requests.ts';
 
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 } as const;
 
@@ -20,13 +21,7 @@ const brainActionsToolbar = (page: Page) =>
     .getByTestId('sidebar-toolbar');
 
 async function deletePathIfExists(baseURL: string, kind: 'file' | 'folder', path: string) {
-  const response = await fetch(`${baseURL}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path }),
-  });
-  if (response.ok || response.status === 404) return;
-  throw new Error(`delete-path failed for ${kind}:${path}: ${response.status}`);
+  await deleteBrainPath(baseURL, kind, path);
 }
 
 async function clearVisibleContentEntries(baseURL: string, contentDir: string) {

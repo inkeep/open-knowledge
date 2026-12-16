@@ -552,7 +552,7 @@ describe('an asset move refused for the pages that link it', () => {
     await sandbox?.close();
   });
 
-  test(`moving an asset that more than ${ASSET_RENAME_REFERENCE_CEILING} pages link answers 409 RENAME_TOO_MANY_DOCUMENTS on /v1 and 422 rename-too-many-documents on /api/rename-path, and moves nothing`, async () => {
+  test(`moving an asset that more than ${ASSET_RENAME_REFERENCE_CEILING} pages link answers 409 RENAME_TOO_MANY_DOCUMENTS on /v1 and moves nothing`, async () => {
     const budgetEnd = Date.now() + 105_000;
     const remaining = (phase: string) => {
       const left = budgetEnd - Date.now();
@@ -600,15 +600,6 @@ describe('an asset move refused for the pages that link it', () => {
 
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: 'RENAME_TOO_MANY_DOCUMENTS' });
-    const renamed = await fetch(`${host.url}/api/rename-path`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'asset', fromPath: 'img/logo.png', toPath: 'brand/logo.png' }),
-    });
-    expect(renamed.status).toBe(422);
-    expect(await renamed.json()).toMatchObject({
-      type: 'urn:openknowledge:error:rename-too-many-documents',
-    });
     const after = await listAll(api, brainId);
     expect(entryAt(after, 'asset', 'img/logo.png').id).toBe(logo.id);
   }, 120_000);

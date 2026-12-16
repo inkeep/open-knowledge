@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) === '/api/create-page') return Response.json({ docName: createdDocName });
+      if (String(input) === 'brain:createPage') return Response.json({ docName: createdDocName });
       switch (brainApiRoute(input)) {
         case 'links/forward':
           return Response.json({
@@ -391,3 +391,8 @@ describe('LinksPanel Assets section', () => {
     expect(screen.getByRole('link', { name: /example\.com/ })).toBeTruthy();
   });
 });
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));

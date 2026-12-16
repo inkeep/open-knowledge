@@ -148,7 +148,7 @@ function recordCreates(
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.endsWith(`/documents/${documentId}`)) return readDocument();
-      if (!url.endsWith('/api/create-page')) return new Response(null, { status: 404 });
+      if (!url.endsWith('brain:createPage')) return new Response(null, { status: 404 });
       created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
       keys?.push(idempotencyKeyOf(init?.body));
       return answer();
@@ -335,7 +335,7 @@ test('a create still running when setup finishes is made on the server instead',
     presentPendingBrain(null);
 
     expect(await creating).toEqual({ ok: true, path: 'untitled.md' });
-    expect(asked.filter((url) => url.endsWith('/api/create-page'))).toHaveLength(1);
+    expect(asked.filter((url) => url.endsWith('brain:createPage'))).toHaveLength(1);
   } finally {
     vi.unstubAllGlobals();
   }
@@ -528,7 +528,7 @@ test('once the writing has reached the brain, a page made during setup and left 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page'))
+      if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage'))
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
       return Response.json({ docName: 'untitled.md' });
     }),
@@ -586,7 +586,7 @@ test('a page another tab makes while setup is being finished here is created too
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page')) {
+      if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage')) {
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
         if (created.length === 1) notePageMadeDuringSetup(accountId, brainId, 'second.md');
       }
@@ -896,7 +896,7 @@ test.each(['refused', 'expired'])(
     let lookups = 0;
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
-      if (url.endsWith('/api/create-page')) {
+      if (url.endsWith('brain:createPage')) {
         keys.push(idempotencyKeyOf(init?.body));
         if (keys.length > 1) return Response.json({ docName: 'untitled.md' });
         if (reason === 'refused')
@@ -1152,7 +1152,7 @@ test('a retry after a failed local read does not announce an existing page as ne
     .mockRejectedValueOnce(new DOMException('Storage unavailable', 'UnknownError'));
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.endsWith('/api/create-page'))
+    if (url.endsWith('brain:createPage'))
       return Response.json(
         { type: 'urn:openknowledge:error:doc-already-exists', title: 'Already exists' },
         { status: 409 },
@@ -1319,4 +1319,23 @@ test('pages carried from setup sit beside nested pages the server lists, and a p
       (entry) => entry.docName,
     ),
   ).toEqual([page('notes/Café résumé.md'), page('Untitled.md'), page('written.md')]);
+});
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/brain-api-fetch')>();
+  const { callBrainFilesByFetch } = await import('@/test-utils/brain-api-fetch.test-helper');
+  const { sendWithinScope } = await import('@/lib/public-api-client');
+  return {
+    ...actual,
+    callBrainFiles: (
+      operation: Parameters<typeof actual.callBrainFiles>[0],
+      request: Parameters<typeof actual.callBrainFiles>[1],
+    ) => {
+      return request.scope === undefined
+        ? callBrainFilesByFetch(operation, request)
+        : sendWithinScope(request.scope, request.signal, (signal) =>
+            callBrainFilesByFetch(operation, { ...request, signal }),
+          );
+    },
+  };
 });

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, describe, expect, test } from 'vitest';
 import { readBrainListing } from '../brain-listing.test-helper';
 import {
@@ -43,9 +44,7 @@ interface TimelineResponse {
 }
 
 interface RenameResponse {
-  renamed?: Array<{ fromPath: string; toPath: string }>;
-  type?: string;
-  title?: string;
+  moved?: Array<{ fromPath: string; file: { kind: string; path: string } }>;
 }
 
 const LARGE_FOLDER_DOCS = 1000;
@@ -105,20 +104,38 @@ async function renamePath(
     summary?: string;
   },
 ): Promise<{ status: number; body: RenameResponse }> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+  const headers =
+    body.agentId === undefined
+      ? {}
+      : {
+          [SESSION_ID_HEADER]: body.agentId,
+          [SESSION_NAME_HEADER]: body.agentName ?? body.agentId,
+        };
+  const answer = await fileActionsAt(port, { headers }).move({
+    kind: body.kind,
+    fromPath: body.fromPath,
+    toPath: body.toPath,
+    summary: body.summary,
+    includeMoved: body.kind === 'folder',
   });
-  const json = (await res.json()) as RenameResponse;
-  return { status: res.status, body: json };
+  return { status: answer.status, body: answer.body };
 }
 
 async function deletePath(
   port: number,
   body: { kind: 'file' | 'folder'; path: string; agentId?: string; agentName?: string },
 ): Promise<{ status: number }> {
-  const answer = await fileActionsAt(port).delete({ kind: body.kind, path: body.path });
+  const headers =
+    body.agentId === undefined
+      ? {}
+      : {
+          [SESSION_ID_HEADER]: body.agentId,
+          [SESSION_NAME_HEADER]: body.agentName ?? body.agentId,
+        };
+  const answer = await fileActionsAt(port, { headers }).delete({
+    kind: body.kind,
+    path: body.path,
+  });
   return { status: answer.status };
 }
 
@@ -632,7 +649,7 @@ describe('Timeline rename-history mitigation — integration', () => {
       ...AGENT,
     });
     expect(renameRes.status).toBe(200);
-    expect(renameRes.body.renamed).toHaveLength(3);
+    expect(renameRes.body.moved?.filter(({ file }) => file.kind === 'document')).toHaveLength(3);
 
     for (const name of ['a', 'b', 'c']) {
       const [renamed, ...others] = await awaitRenameEntries(server, `to-folder/${name}.md`, 1);
@@ -842,7 +859,9 @@ describe('Timeline rename-history mitigation — integration', () => {
       });
       const elapsed = performance.now() - t0;
       expect(renameRes.status).toBe(200);
-      expect(renameRes.body.renamed).toHaveLength(COUNT);
+      expect(renameRes.body.moved?.filter(({ file }) => file.kind === 'document')).toHaveLength(
+        COUNT,
+      );
       expect(elapsed).toBeLessThan(LARGE_FOLDER_RENAME_BUDGET_MS);
 
       await pollUntil(

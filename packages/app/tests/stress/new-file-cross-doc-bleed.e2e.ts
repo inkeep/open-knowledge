@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { deleteBrainPath } from './_helpers/brain-mutation-requests.ts';
 
 async function yieldFramesInPage(page: Page): Promise<void> {
   await page.waitForFunction(
@@ -96,14 +97,7 @@ async function newFileViaPalette(page: Page, newDocName: string): Promise<void> 
 }
 
 async function deleteFileViaApi(baseURL: string, path: string): Promise<void> {
-  const res = await fetch(`${baseURL}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', path }),
-  });
-  if (!res.ok && res.status !== 404) {
-    throw new Error(`delete-path failed for ${path}: ${res.status}`);
-  }
+  await deleteBrainPath(baseURL, 'file', path);
 }
 
 function visibleScrollContainer(page: Page): Locator {

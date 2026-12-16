@@ -72,11 +72,6 @@
       "removedBy": "Remove when the Node server's legacy file persistence is retired."
     },
     {
-      "id": "retiring-create-page-adapter",
-      "reason": "On the folder host the retiring /api/create-page adapter answers with brains.documents.create's semantics. A path with no extension creates <path>.md: no-extension writes an empty no-extension.md and answers 200 with docName no-extension. A path with another extension creates that file as an editable-text document: no-ext.txt writes an empty no-ext.txt and answers 200 with docName no-ext.txt. The Node server refuses both with 400 invalid-request. A path with .. segments, a leading /, a backslash or a NUL byte answers 400 invalid-request titled \"Invalid document name.\" where the Node server answers 400 path-escape. Nothing is written on any refusal. create-page.test.ts and api-error-envelope/create-page.test.ts assert each host's answer",
-      "removedBy": "the `/api/create-page` gate in RETIRING_BRAIN_ROUTES removes the adapter"
-    },
-    {
       "id": "stale-worktree-pointer-fences-writes",
       "reason": "A linked worktree whose .git file names a Git admin directory that no longer exists (the worktree was moved without git worktree move and the main repository pruned it) still boots on the folder host. Its external Git fence (LocalGitFence in local-brain/src/git-fence.ts) reports repository-malformed-pointer, so every outgoing write is held, the files keep their bytes, and the sync shows \"this folder's .git file points to a Git worktree entry that no longer exists (repository-malformed-pointer:ENOENT); if the main repository moved, run git worktree repair <this folder> from the main repository, otherwise remove the .git file or re-create the worktree\" until the pointer is repaired or removed. The Node server refuses to boot with MalformedGitPointerError and names git worktree prune. node-sqlite-host/src/local-folder-linked-worktree.test.ts (\"a linked worktree moved without Git boots behind a stale pointer, holds every write, and publishes it once the pointer is removed\") asserts the folder host's fence",
       "removedBy": "Remove when the Node server's boot-time stale-pointer refusal is retired."

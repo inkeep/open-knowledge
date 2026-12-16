@@ -55,6 +55,8 @@ vi.mock('@/lib/cloud-connection-copy', async (importOriginal) => ({
   isCloudBrain: () => true,
 }));
 
+let throughPublicApi = false;
+
 const ACCOUNT = 'creator';
 const owned: { pool: ProviderPool; session: CollaborationSession }[] = [];
 
@@ -119,6 +121,7 @@ function recordOf(brainId: string) {
 let leaveCloudWebPage: () => void = () => {};
 
 beforeEach(() => {
+  throughPublicApi = false;
   leaveCloudWebPage = enterCloudWebPage();
   installClients(
     createWebClients({
@@ -285,8 +288,8 @@ test('once the writing of a ready Brain has synced, the pages made during setup 
   pendingPool();
 
   await vi.waitFor(() =>
-    expect(asked.filter(({ url }) => url.endsWith('/api/create-page'))).toEqual([
-      { url: expect.stringMatching(/\/api\/create-page$/), body: { path: 'untitled.md' } },
+    expect(asked.filter(({ url }) => url.endsWith('brain:createPage'))).toEqual([
+      { url: 'brain:createPage', body: { path: 'untitled.md' } },
     ]),
   );
   await vi.waitFor(() => expect(recordOf(brainId)).toBeUndefined());
@@ -296,6 +299,7 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
   onTestFinished,
 }) => {
   vi.stubGlobal('okDesktop', { config: { cloudServer: pageCloudServer() } });
+  throughPublicApi = true;
   const brainId = newBrain();
   presentPendingBrain(brainId);
   const draftPath = 'ready-draft.md';
@@ -418,7 +422,7 @@ test('a page made during setup stays in the file tree of the tab that made it wh
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page')) {
+      if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage')) {
         createAsked = true;
         await createAnswered.promise;
       }
@@ -541,7 +545,7 @@ test('a page made during setup stays in the page list of the tab that made it wh
         await listingAnswered.promise;
         return filePageAnswer([], { etag: '"7"' });
       }
-      if (url.pathname.endsWith('/api/create-page') && typeof init?.body === 'string')
+      if (url.pathname.endsWith('createPage') && typeof init?.body === 'string')
         created.push(sentFileChange<{ path: string }>(init.body).path);
       return Response.json({ docName: 'untitled.md' });
     }),
@@ -578,7 +582,7 @@ test('a tab that made no pages during setup creates the pages another tab made b
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page')) {
+      if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage')) {
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
         await createAnswered.promise;
       }
@@ -607,7 +611,7 @@ test('a tab that still shows setup when the brain turns ready creates the pages 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page'))
+      if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage'))
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
       return Response.json({ docName: 'untitled.md' });
     }),
@@ -618,4 +622,24 @@ test('a tab that still shows setup when the brain turns ready creates the pages 
 
   await vi.waitFor(() => expect(created).toEqual([{ path: 'untitled.md' }]));
   await vi.waitFor(() => expect(recordOf(brainId)).toBeUndefined());
+});
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/brain-api-fetch')>();
+  const { callBrainFilesByFetch } = await import('@/test-utils/brain-api-fetch.test-helper');
+  const { sendWithinScope } = await import('@/lib/public-api-client');
+  return {
+    ...actual,
+    callBrainFiles: (
+      operation: Parameters<typeof actual.callBrainFiles>[0],
+      request: Parameters<typeof actual.callBrainFiles>[1],
+    ) => {
+      if (throughPublicApi) return actual.callBrainFiles(operation, request);
+      return request.scope === undefined
+        ? callBrainFilesByFetch(operation, request)
+        : sendWithinScope(request.scope, request.signal, (signal) =>
+            callBrainFilesByFetch(operation, { ...request, signal }),
+          );
+    },
+  };
 });

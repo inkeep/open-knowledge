@@ -159,11 +159,18 @@ test('link re-resolution a folder rename leaves split into chunks drains after a
   await close();
 
   await open({ backgroundWork: 'held' });
+  const found = await running().fetch(
+    new Request('http://127.0.0.1/v1/brains/local/folders/lookup?path=birds', {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    }),
+  );
+  expect(found.status).toBe(200);
+  const { id } = (await found.json()) as { id: string };
   const renamed = await running().fetch(
-    new Request('http://127.0.0.1/api/rename-path', {
+    new Request(`http://127.0.0.1/v1/brains/local/folders/${id}/move`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'folder', fromPath: 'birds', toPath: 'animals/birds' }),
+      body: JSON.stringify({ path: 'animals/birds' }),
     }),
   );
   expect(renamed.status, await renamed.text()).toBe(200);

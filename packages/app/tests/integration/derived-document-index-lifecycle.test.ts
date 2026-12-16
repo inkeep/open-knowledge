@@ -163,7 +163,7 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     ]);
 
     const renamed = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/rename-path', {
+      fileActionsAt(server).move({
         kind: 'folder',
         fromPath: 'folder copy',
         toPath: 'archive',
@@ -184,7 +184,7 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     ]);
 
     const deleted = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/delete-path', {
+      fileActionsAt(server).delete({
         kind: 'folder',
         path: 'archive',
       }),

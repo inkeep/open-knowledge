@@ -12,6 +12,7 @@ import { testAuthorityRegistryPath } from '../../../test-support/server-authorit
 import { DocumentAdmissionRefusedError } from '../../server/src/document-admission.ts';
 import { newestVersion } from './folder-host-rig.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { deleteItemThroughV1, moveItemThroughV1 } from './versioned-file-actions.test-helper';
 
 type Collaboration = LocalFolderHost['runtime']['hocuspocus'];
 type Extension = Collaboration['configuration']['extensions'][number];
@@ -135,12 +136,8 @@ function observeSessionRequests(host: LocalFolderHost, agentId: string, n: numbe
   return call.reached;
 }
 
-function post(host: LocalFolderHost, route: string, body: unknown) {
-  const answered = fetch(`${host.url}/${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify(body),
-  }).then(async (response) => ({
+function ownedResponse(request: Promise<Response>) {
+  const answered = request.then(async (response) => ({
     status: response.status,
     retryAfter: response.headers.get('retry-after'),
     body: (await response.json()) as Record<string, unknown>,
@@ -149,11 +146,26 @@ function post(host: LocalFolderHost, route: string, body: unknown) {
   return answered;
 }
 
+function createPage(host: LocalFolderHost, body: { path: string }) {
+  return ownedResponse(
+    fetch(`${host.url}/v1/brains/local/documents`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+      body: JSON.stringify({ ...body, content: '' }),
+    }),
+  );
+}
+
 function restore(host: LocalFolderHost, documentId: string, version: string) {
-  return post(
-    host,
-    `v1/brains/local/documents/${documentId}/versions/${encodeURIComponent(version)}/restore`,
-    {},
+  return ownedResponse(
+    fetch(
+      `${host.url}/v1/brains/local/documents/${documentId}/versions/${encodeURIComponent(version)}/restore`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+        body: '{}',
+      },
+    ),
   );
 }
 
@@ -346,7 +358,9 @@ test('a restore whose transient load outlives the deletion of its page is refuse
 
   const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
+  expect(
+    await ownedResponse(deleteItemThroughV1(host.url, { kind: 'file', path: 'notes.md' })),
+  ).toMatchObject({
     status: 200,
   });
   expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
@@ -373,7 +387,9 @@ test('a restore whose transient load outlives its page being deleted and recreat
 
   const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
+  expect(
+    await ownedResponse(deleteItemThroughV1(host.url, { kind: 'file', path: 'notes.md' })),
+  ).toMatchObject({
     status: 200,
   });
   const recreated = nameSettles(
@@ -381,7 +397,7 @@ test('a restore whose transient load outlives its page being deleted and recreat
     storedDocumentPath('notes.md'),
     (id) => id !== undefined && id !== deleted,
   );
-  expect((await post(host, 'api/create-page', { path: 'notes.md' })).status).toBeLessThan(300);
+  expect((await createPage(host, { path: 'notes.md' })).status).toBeLessThan(300);
   const replacement = await recreated;
   load.release();
 
@@ -410,7 +426,9 @@ test('agent writes joined on a load that outlives the deletion of their page are
   await firstAgentJoined;
   const second = outcomeOf(agentWrite(host, 'second', 'From the second agent.\n'));
   await secondAgentJoined;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
+  expect(
+    await ownedResponse(deleteItemThroughV1(host.url, { kind: 'file', path: 'notes.md' })),
+  ).toMatchObject({
     status: 200,
   });
   load.release();
@@ -557,11 +575,13 @@ test('a write to a page registered under the name of a renamed page still loadin
   const opening = outcomeOf(openDirectly(host, 'notes.md'));
   await load.reached;
   expect(
-    await post(host, 'api/rename-path', {
-      kind: 'file',
-      fromPath: 'notes.md',
-      toPath: 'archive/notes.md',
-    }),
+    await ownedResponse(
+      moveItemThroughV1(host.url, {
+        kind: 'file',
+        fromPath: 'notes.md',
+        toPath: 'archive/notes.md',
+      }),
+    ),
   ).toMatchObject({ status: 200 });
   expect(registry.idForPath(storedDocumentPath('archive/notes.md'))).toBe(replayed);
   const registered = nameSettles(

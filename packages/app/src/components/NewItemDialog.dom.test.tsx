@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 
-vi.mock('@/lib/brain-api-fetch', () => ({
-  brainApiFetch: (url: string, init?: RequestInit) => fetch(url, init),
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
 }));
 
 const addPage = vi.fn();
@@ -88,10 +89,11 @@ describe('NewItemDialog creation', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(addPage).toHaveBeenCalledWith('server/Chosen Name.mdx');
     expect(window.location.hash).toBe('#/server/Chosen%20Name.mdx');
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('brain:createPage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: expect.any(String),
+      signal: undefined,
     });
     const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -128,10 +130,11 @@ describe('NewItemDialog creation', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: typed } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(path));
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('brain:createPage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: expect.any(String),
+      signal: undefined,
     });
     const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({

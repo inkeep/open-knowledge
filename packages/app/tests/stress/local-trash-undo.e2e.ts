@@ -8,7 +8,6 @@ import {
   expect,
   isBrainMutationResponse,
   routeBrainMutation,
-  runsOnConvergedHost,
   test,
 } from './_helpers';
 import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
@@ -21,7 +20,6 @@ const INNER = 'zz-undo-inner';
 const NUDGE = 'zz-undo-nudge';
 const CREATED = 'zz-undo-new';
 const SHOTS = process.env.OK_TRASH_EVIDENCE_DIR;
-const CONVERGED_HOST = runsOnConvergedHost();
 
 interface TrashEntry {
   readonly kind: string;
@@ -52,14 +50,6 @@ async function pressOutsideTextFields(page: Page, chord: string): Promise<void> 
 }
 
 async function listTrash(baseURL: string): Promise<readonly TrashEntry[]> {
-  if (!CONVERGED_HOST)
-    return (
-      (await (
-        await fetch(`${baseURL}/api/trash`, {
-          headers: { 'openknowledge-connection-type': 'browser' },
-        })
-      ).json()) as { entries: TrashEntry[] }
-    ).entries;
   const listed = (await (
     await fetch(`${baseURL}/v1/brains/local/trash?limit=100`, {
       headers: { 'openknowledge-connection-type': 'browser' },
@@ -75,18 +65,11 @@ async function removeAndEmptyTrash(
   targets: readonly { kind: 'file' | 'folder'; path: string }[],
 ): Promise<void> {
   for (const target of targets) {
-    if (CONVERGED_HOST) await brainFileActions(baseURL).delete(target);
-    else
-      await fetch(`${baseURL}/api/delete-path`, {
-        method: 'POST',
-        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify(target),
-      });
+    await brainFileActions(baseURL).delete(target);
   }
-  await fetch(`${baseURL}${CONVERGED_HOST ? '/v1/brains/local/trash' : '/api/trash/empty'}`, {
-    method: CONVERGED_HOST ? 'DELETE' : 'POST',
+  await fetch(`${baseURL}/v1/brains/local/trash`, {
+    method: 'DELETE',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: '{}',
   });
 }
 
@@ -288,7 +271,7 @@ test('a page created in the sidebar goes to the trash with Cmd/Ctrl+Z and comes 
     await expect(toast(page, `Undid creation of ${CREATED}.md`)).toBeVisible();
     expect(await listTrash(workerServer.baseURL)).toContainEqual(
       expect.objectContaining({
-        kind: CONVERGED_HOST ? 'document' : 'file',
+        kind: 'document',
         path: `${CREATED}.md`,
       }),
     );

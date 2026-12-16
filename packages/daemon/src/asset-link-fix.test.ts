@@ -46,6 +46,7 @@ function createRig(assetAdmission: (path: RelPath) => PathAdmission = () => PATH
     logger,
     mode: 'upload-only',
     assetAdmission,
+    isAssetBusy: () => false,
   });
   onTestFinished(async () => {
     await fixer.stop();
@@ -141,6 +142,38 @@ function plannedFix(rig: ReturnType<typeof createRig>) {
   rig.fixer.retarget([link], reserved, 'naming', { fold: FOLD, sha256: SHA });
   return { reserved, link };
 }
+
+test('a rewrite acknowledged for one source path keeps the repair of another source in the same page', async () => {
+  const rig = createRig();
+  const { reserved } = plannedFix(rig);
+  const other = rig.custody.recordLink(WS, {
+    relPath: 'other.png' as RelPath,
+    docName: 'notes',
+    sha256: SHA,
+    createdMs: 0,
+    pageId: 'page-notes',
+  });
+  rig.custody.relocateLinks(WS, [other], PATH);
+  const relocated = rig.custody.linkAt(WS, other.relPathFold, 'notes');
+  if (relocated === null) throw new Error('the second source link is missing');
+  rig.fixer.retarget([relocated], reserved, 'naming', { fold: other.relPathFold, sha256: SHA });
+  rig.custody.settle(WS, {
+    assetId: 'reserved-drop' as AssetId,
+    relPath: reserved,
+    sha256: SHA,
+    byteLength: 3,
+    hints: { ino: '31', size: 3, mtimeMs: 1 },
+  });
+  rig.http.rewriteAssetLinks
+    .mockResolvedValueOnce({ kind: 'answered', rewritten: ['notes'], skipped: [] })
+    .mockResolvedValue({ kind: 'transient' });
+  rig.fixer.pump();
+  await vi.waitFor(() => expect(rig.http.rewriteAssetLinks).toHaveBeenCalledTimes(2));
+  const pending = [FOLD, other.relPathFold].filter(
+    (fold) => rig.custody.linkAt(WS, fold, 'notes')?.fix?.to === reserved,
+  );
+  expect(pending).toHaveLength(1);
+});
 
 test('an already_linked skip fixes the link instead of retrying it', async () => {
   const rig = createRig();
@@ -388,3 +421,57 @@ test.each([false, true])(
     expect(rig.http.rewriteAssetLinks).not.toHaveBeenCalled();
   },
 );
+
+test('a refused repair preserves a document excluded from the request by another target owner', async () => {
+  const rig = createRig();
+  const target = 'reserved.png' as RelPath;
+  for (const docName of ['blocked', 'allowed']) {
+    rig.record(docName);
+    rig.custody.planLinkFix(WS, FOLD, docName, { to: target, trigger: 'naming' });
+  }
+  const otherOwner = rig.custody.recordLink(WS, {
+    relPath: target,
+    docName: 'blocked',
+    sha256: sha256Bytes(new Uint8Array([7, 8, 9])),
+    pageId: 'another-page',
+    createdMs: 0,
+  });
+  rig.http.rewriteAssetLinks.mockResolvedValue({ kind: 'refused' });
+  await rig.fixer.flushRemovals();
+  expect(rig.http.rewriteAssetLinks).toHaveBeenCalledExactlyOnceWith(
+    PATH,
+    target,
+    ['allowed'],
+    expect.any(AbortSignal),
+  );
+  expect(rig.custody.linkAt(WS, FOLD, 'blocked')).toMatchObject({
+    fix: { to: target, trigger: 'naming' },
+  });
+  expect(rig.custody.linkAt(WS, pathFold(target), 'blocked')).toEqual(otherOwner);
+  expect(rig.custody.linkAt(WS, FOLD, 'allowed')).toBeNull();
+});
+
+test('an old acknowledgment preserves a replacement page repair at the same path and byte digest', async () => {
+  const rig = createRig();
+  const { reserved } = plannedFix(rig);
+  const response = Promise.withResolvers<Awaited<ReturnType<AssetHttp['rewriteAssetLinks']>>>();
+  rig.http.rewriteAssetLinks.mockReturnValue(response.promise);
+  rig.fixer.pump();
+  const replacement = rig.custody.recordLink(WS, {
+    relPath: PATH,
+    docName: 'notes',
+    sha256: SHA,
+    pageId: 'replacement-page',
+    createdMs: 1,
+  });
+  rig.custody.planLinkFix(WS, replacement.relPathFold, replacement.docName, {
+    to: reserved,
+    trigger: 'naming',
+  });
+  const before = rig.custody.linkAt(WS, FOLD, 'notes');
+  rig.http.rewriteAssetLinks.mockResolvedValue({ kind: 'transient' });
+  response.resolve({ kind: 'answered', rewritten: ['notes'], skipped: [] });
+  await rig.fixer.flushRemovals();
+  expect(rig.custody.linkAt(WS, FOLD, 'notes')).toEqual(before);
+  await vi.waitFor(() => expect(rig.http.rewriteAssetLinks).toHaveBeenCalledTimes(2));
+});

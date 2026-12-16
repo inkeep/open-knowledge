@@ -6,7 +6,7 @@ import {
   characterizeLocalHost,
   withHarnessLocalHost,
 } from './local-kind-characterization.test-helper';
-import { cliFetch, createTestClient } from './test-harness';
+import { createPageRequest, createTestClient } from './test-harness';
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -86,11 +86,7 @@ describe('extensionless text files on the local host', () => {
 
   test('a page created as docs/README.md is a bridged page with the .md suffix', async () => {
     await withHarnessLocalHost(PAGE_FOLDER, async (probe) => {
-      const response = await cliFetch(`http://127.0.0.1:${probe.port}/api/create-page`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: 'docs/README.md' }),
-      });
+      const response = await createPageRequest(probe.port, { path: 'docs/README.md' });
       expect(response.status, await response.text()).toBeLessThan(300);
       const registry = probe.server.localBrain.storage.docRegistry;
       const id = registry.idForPath('docs/README.md');

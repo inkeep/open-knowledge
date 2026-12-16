@@ -131,24 +131,27 @@ test('a refused change frees its key, so the same key applies once the refusal i
   expect(retried.status).toBe(201);
 });
 
-test('the legacy create-page route answers a repeated key without a second effect, whatever agent the body names', async () => {
+test('versioned document creation replays one key, refuses changed input and rejects body attribution', async () => {
   const { host, folder } = await boot();
-  const create = { path: 'Untitled.md', idempotencyKey: crypto.randomUUID() };
+  const create = { path: 'Untitled.md', content: '', idempotencyKey: crypto.randomUUID() };
 
-  const created = await send(host, '/api/create-page', create);
-  const createdAgain = await send(host, '/api/create-page', create);
-  const reused = await send(host, '/api/create-page', { ...create, path: 'Other.md' });
-  const otherAgent = await send(host, '/api/create-page', { ...create, agentId: 'agent-b' });
+  const created = await send(host, '/v1/brains/local/documents', create);
+  const createdAgain = await send(host, '/v1/brains/local/documents', create);
+  const reused = await send(host, '/v1/brains/local/documents', { ...create, path: 'Other.md' });
+  const otherAgent = await send(host, '/v1/brains/local/documents', {
+    ...create,
+    agentId: 'agent-b',
+  });
 
-  expect(created.status).toBe(200);
+  expect(created.status).toBe(201);
   expect(createdAgain).toEqual(created);
   expect(reused).toMatchObject({
     status: 409,
-    body: { type: 'urn:openknowledge:error:idempotency-key-reused', committed: false },
+    body: { code: 'IDEMPOTENCY_KEY_REUSED' },
   });
   expect(otherAgent).toMatchObject({
-    status: 409,
-    body: { type: 'urn:openknowledge:error:idempotency-key-reused' },
+    status: 400,
+    body: { code: 'BAD_REQUEST' },
   });
   expect((await readdir(folder)).filter((name) => name.startsWith('Untitled'))).toEqual([
     'Untitled.md',

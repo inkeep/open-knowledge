@@ -2134,13 +2134,11 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
     try {
       const res = await sendKeyedFileChange('duplicateItem', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           kind: target.kind,
           path: target.path,
           ...targetIdentity(target, documentsRef.current),
-        }),
+        },
         scope: requestScope,
       });
       const parsed = await parseServerResponse(res, t`Failed to duplicate path`);
@@ -2846,10 +2844,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           failure = { message: refusal, offline: false, unconfirmed: false };
           break;
         }
-        const res = await sendKeyedFileChange('/api/rename-path', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+        const res = await sendKeyedFileChange('moveItem', {
+          body: payload,
           scope: requestScope,
         });
         const parsed = await parseServerResponse(res, t`Failed to rename path`);
@@ -2971,9 +2967,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     let parsed: Awaited<ReturnType<typeof parseServerResponse>>;
     try {
       res = await sendKeyedFileChange('createFolder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: treeDirectoryPathToFolderPath(treePath) }),
+        body: { path: treeDirectoryPathToFolderPath(treePath) },
         scope,
       });
       parsed = await parseServerResponse(res, t`Failed to create folder`);
@@ -3275,10 +3269,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           findEntryByTreePath(operation.sourcePath, documentsRef.current),
         );
 
-        const res = await sendKeyedFileChange('/api/rename-path', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, ...identity }),
+        const res = await sendKeyedFileChange('moveItem', {
+          body: { ...payload, ...identity },
           scope: requestScope,
         });
         const parsed = await parseServerResponse(res, t`Failed to move`);
@@ -4267,15 +4259,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           return null;
         }
       }
-      const res = await sendFileDelete('/api/delete-path', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await sendFileDelete('deleteItem', {
+        body: {
           kind,
           path: target.path,
           ...(target.identity ?? targetIdentity(target, documentsBeforeRemovalsRef.current)),
           ...(permanent ? { permanent } : {}),
-        }),
+        },
         scope: requestScope,
       });
       const parsed = await parseServerResponse(res, t`Failed to delete path`);

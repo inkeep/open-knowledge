@@ -6,9 +6,10 @@ import { readBrainListing } from '../brain-listing.test-helper';
 import {
   agentWriteMd,
   awaitFileWatcherIndexed,
-  cliFetch,
   createPublicationHold,
   createTestServer,
+  deletePageRequest,
+  movePathRequest,
   pollUntil,
   recheckLocalFiles,
   type TestServer,
@@ -22,16 +23,6 @@ afterEach(async () => {
   await server?.cleanup();
   server = undefined;
 });
-
-async function post(s: TestServer, path: string, body: unknown): Promise<number> {
-  const res = await cliFetch(`http://127.0.0.1:${s.port}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  await res.body?.cancel();
-  return res.status;
-}
 
 async function pageNames(s: TestServer): Promise<string[]> {
   return (await readBrainListing(s.port)).items.map((entry) => entry.docName);
@@ -56,13 +47,15 @@ test('a file re-created outside at the path of a page renamed and deleted before
 
   publication.hold(renamed);
   expect(
-    await post(s, '/api/rename-path', {
-      kind: 'file',
-      fromPath: original,
-      toPath: renamed,
-    }),
+    (
+      await movePathRequest(s, {
+        kind: 'file',
+        fromPath: original,
+        toPath: renamed,
+      })
+    ).status,
   ).toBe(200);
-  expect(await post(s, '/api/delete-path', { kind: 'file', path: renamed })).toBe(200);
+  expect((await deletePageRequest(s, renamed)).status).toBe(200);
   writeFileSync(renamedFile, text);
   await recheckLocalFiles(s);
   await awaitFileWatcherIndexed(s, renamed);

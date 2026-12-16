@@ -68,7 +68,7 @@ describe('Cloud app-version request metadata', () => {
       new Response('{}', { status: 409, headers: { 'openknowledge-min-app-version': '0.86.0' } }),
     );
 
-    await window.fetch('/api/create-page', { method: 'POST' });
+    await window.fetch('/api/test-rescan-files', { method: 'POST' });
 
     const headers = new Headers(fetchStub.mock.calls[0]?.[1]?.headers);
     expect(headers.get('openknowledge-cloud-app-version')).toBe('0.85.1');
@@ -85,7 +85,7 @@ describe('Cloud app-version request metadata', () => {
       new Response('{}', { status: 409, headers: { 'openknowledge-min-app-version': '0.86.0' } }),
     );
 
-    await window.fetch('/api/create-page', { method: 'POST' });
+    await window.fetch('/api/test-rescan-files', { method: 'POST' });
 
     const headers = new Headers(fetchStub.mock.calls[0]?.[1]?.headers);
     expect(headers.get('openknowledge-cloud-app-version')).toBeNull();

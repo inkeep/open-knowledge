@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { startNodeBrain } from './boot.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 import { localTokenResolver } from './token-resolver.ts';
+import { moveItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 
 const POLL = { timeout: 15_000, interval: 50 };
 const NAMED_BRAIN_ID = '12345678-1234-4234-8234-123456789012';
@@ -409,11 +410,7 @@ test('a rename while the link tables backfill is refused with nothing changed, t
       ]),
     );
   const rename = () =>
-    fetch(`${host.url}/api/rename-path`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'folder', fromPath: 'guides', toPath: 'handbook' }),
-    });
+    moveItemThroughV1(host.url, { kind: 'folder', fromPath: 'guides', toPath: 'handbook' });
   const before = await heads();
   await db.query(
     'INSERT INTO lg_backfill_retry (doc_id, attempts, available_at) VALUES (?, ?, ?)',
@@ -424,9 +421,8 @@ test('a rename while the link tables backfill is refused with nothing changed, t
   expect(refused.status).toBe(503);
   expect(refused.headers.get('retry-after')).toBe('60');
   expect(await refused.json()).toMatchObject({
-    type: 'urn:openknowledge:error:links-not-ready',
-    title: expect.stringContaining('the brain is still indexing its links'),
-    committed: false,
+    code: 'LINKS_NOT_READY',
+    message: expect.stringContaining('the brain is still indexing its links'),
   });
   expect(await heads()).toEqual(before);
   expect(await readFile(join(folder, 'notes', 'a.md'), 'utf8')).toBe('see [[guides/target]]\n');
@@ -444,11 +440,13 @@ test('a rename while the link tables backfill is refused with nothing changed, t
   const renamed = await rename();
   expect(renamed.status, await renamed.clone().text()).toBe(200);
   expect(await renamed.json()).toMatchObject({
-    renamed: [{ fromPath: 'guides/target.md', toPath: 'handbook/target.md' }],
-    rewrittenDocs: [
-      { path: 'notes/a.md', rewrites: 1 },
-      { path: 'notes/b.md', rewrites: 1 },
-    ],
+    folder: { path: 'handbook' },
+    links: {
+      rewritten: [
+        { document: { path: 'notes/a.md' }, rewrites: 1 },
+        { document: { path: 'notes/b.md' }, rewrites: 1 },
+      ],
+    },
   });
   await vi.waitFor(async () => {
     expect(await v1(`links/backlinks?path=${encodeURIComponent('handbook/target.md')}`)).toEqual({

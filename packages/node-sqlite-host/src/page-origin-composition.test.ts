@@ -35,12 +35,12 @@ interface HttpSurface {
 
 const HTTP_SURFACES: readonly HttpSurface[] = [
   {
-    name: 'project /api',
-    path: '/api/create-page',
+    name: 'project /v1 create',
+    path: '/v1/brains/local/documents',
     method: 'POST',
     body: '{}',
     admittedStatus: 400,
-    cors: 'admitted-pages',
+    cors: 'app-only',
   },
   {
     name: 'project /v1',

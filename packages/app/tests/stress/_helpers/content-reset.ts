@@ -2,6 +2,7 @@ import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isPagePath } from '../../../src/lib/listed-entry.ts';
 import { BrainListingError, readListedDocumentNames } from '../../brain-listing.test-helper.ts';
+import { brainFileActions } from './brain-mutation-requests.ts';
 import { REQUIRED_FIXTURE_DOC_NAMES, REQUIRED_FIXTURE_ENTRY_NAMES } from './fixtures.ts';
 
 async function deletePathIfExists(
@@ -9,13 +10,11 @@ async function deletePathIfExists(
   kind: 'file' | 'folder',
   path: string,
 ): Promise<void> {
-  const res = await fetch(`${baseURL}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path }),
-  });
-  if (res.ok || res.status === 404) return;
-  throw new Error(`delete-path failed for ${kind}:${path}: ${res.status} ${await res.text()}`);
+  const answer = await brainFileActions(baseURL).delete({ kind, path });
+  if (answer.status === 200 || answer.status === 404) return;
+  throw new Error(
+    `delete failed for ${kind}:${path}: ${answer.status} ${JSON.stringify(answer.body)}`,
+  );
 }
 
 async function removeEntriesOutside(

@@ -151,11 +151,9 @@ export async function createPageRequest(
   let res: Response;
   try {
     res = await sendKeyedFileChange(
-      '/api/create-page',
+      'createPage',
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
+        body: requestBody,
         ...(scope === undefined ? {} : { scope }),
         ...(attempt.callerManagedKey === undefined
           ? {}

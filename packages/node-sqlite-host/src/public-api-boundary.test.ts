@@ -65,17 +65,17 @@ beforeAll(async () => {
     },
   });
   const created = await brain.fetch(
-    new Request('http://127.0.0.1/api/create-page', {
+    new Request(`http://127.0.0.1/v1/brains/${BRAIN_ID}/documents`, {
       method: 'POST',
       headers: {
         'openknowledge-connection-type': 'cli',
         ...AUTHORIZED,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ path: 'present.md' }),
+      body: JSON.stringify({ content: '', path: 'present.md' }),
     }),
   );
-  expect(created.status, await created.text()).toBe(200);
+  expect(created.status, await created.text()).toBe(201);
 }, 60_000);
 
 afterAll(async () => {

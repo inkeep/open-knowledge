@@ -1899,21 +1899,11 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const keyedChanges = createKeyedChanges(
       options.keyedChangeLedger === undefined ? {} : { ledger: options.keyedChangeLedger },
     );
-    const httpApi = createBrainHttp(application, {
-      keyedChanges,
-      ...(options.writeAdmission === undefined ? {} : { writeAdmission: options.writeAdmission }),
-      ...(options.uploadFile === undefined ? {} : { uploadFile: options.uploadFile }),
-      resolver: options.principalResolver,
+    const httpApi = createBrainHttp({
       origin: options.origin,
       isOriginAllowed: options.isOriginAllowed,
       ...(options.admitApiOrigin === undefined ? {} : { admitOrigin: options.admitApiOrigin }),
       ...(options.unmatchedApi === undefined ? {} : { unmatchedApi: options.unmatchedApi }),
-      folderSync: folderSyncAdmission,
-      admission: {
-        async admit(_request, resolution) {
-          return resolution.outcome === 'resolved';
-        },
-      },
     });
     const authorizePublicApi =
       (

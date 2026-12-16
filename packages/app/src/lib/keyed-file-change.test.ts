@@ -54,9 +54,7 @@ const send = (
   sendKeyedFileChange(
     'duplicateItem',
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', id: 'doc_1', path: 'Note.md', ...fields }),
+      body: { kind: 'file', id: 'doc_1', path: 'Note.md', ...fields },
       scope,
     },
     rules,
@@ -70,9 +68,7 @@ const sendByPath = (
   sendKeyedFileChange(
     action,
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: body,
       scope: takeBrainRequestScope(),
     },
     rules,
@@ -135,7 +131,7 @@ describe('sendKeyedFileChange', () => {
   it('settles on a refusal the retry of a rename by ID answers', async () => {
     const { fetch } = answers(lostAnswer, missing);
 
-    const answer = await sendByPath(timing().value, '/api/rename-path', {
+    const answer = await sendByPath(timing().value, 'moveItem', {
       kind: 'file',
       id: 'doc_1',
       ...rename,
@@ -146,7 +142,7 @@ describe('sendKeyedFileChange', () => {
   });
 
   it.each([
-    ['a rename', '/api/rename-path', { kind: 'file', ...rename }],
+    ['a rename', 'moveItem', { kind: 'file', ...rename }],
     ['a duplicate', 'duplicateItem', { kind: 'file', path: 'Note.md' }],
   ] as const)(
     'does not resend %s addressed only by path; its outcome stays unknown',
@@ -287,11 +283,9 @@ describe('sendFileDelete', () => {
     fields: Record<string, unknown> = { id: 'doc_1' },
   ) =>
     sendFileDelete(
-      '/api/delete-path',
+      'deleteItem',
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'file', path: 'Note.md', ...fields }),
+        body: { kind: 'file', path: 'Note.md', ...fields },
         scope: takeBrainRequestScope(),
       },
       rules,

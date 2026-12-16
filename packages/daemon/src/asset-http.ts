@@ -232,7 +232,10 @@ export type UploadEndOutcome =
 type PathRefusalReason = 'invalid-path' | 'reserved-path';
 
 export type AssetRenameOutcome =
-  | { readonly kind: 'renamed' }
+  | {
+      readonly kind: 'renamed';
+      readonly pendingRepairs?: readonly { readonly path: string; readonly documentId: string }[];
+    }
   | { readonly kind: 'source-gone' }
   | { readonly kind: 'name-taken' }
   | { readonly kind: 'stale' }

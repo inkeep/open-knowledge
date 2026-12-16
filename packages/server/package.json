@@ -437,7 +437,7 @@
     "@parcel/watcher": "^2.5.6"
   },
   "scripts": {
-    "build": "tsdown && node --import tsx --conditions=development scripts/generate-brain-api-openapi.ts && pnpm run build:skill-bundles",
+    "build": "tsdown && pnpm run build:skill-bundles",
     "build:skill-bundles": "node --import tsx scripts/build-skill-bundles.ts",
     "typecheck": "pnpm run typecheck:bash && pnpm run typecheck:test-helper-callers && tsrs",
     "cloud-contract:check": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts --check --freshness-only",

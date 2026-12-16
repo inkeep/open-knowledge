@@ -6,7 +6,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test } from 'vitest';
 import type { BrainPermissionAccess } from '../brain-action-authority.ts';
-import { declaredActionAccess, ENTRY_ACTIONS, PAGE_ROUTES } from '../entry-actions.ts';
+import { declaredActionAccess, ENTRY_ACTIONS } from '../entry-actions.ts';
 import { declaredActor } from './brain-authorization.ts';
 
 function recording() {
@@ -108,12 +108,9 @@ describe('the lease a route hands its handler', () => {
 });
 
 describe('the lease an entry point without its own route declares', () => {
-  const entries = [
-    ...Object.entries(ENTRY_ACTIONS).map(
-      ([name, declared]) => [`entry ${name}`, declared] as const,
-    ),
-    ...Object.entries(PAGE_ROUTES).map(([name, declared]) => [`page ${name}`, declared] as const),
-  ];
+  const entries = Object.entries(ENTRY_ACTIONS).map(
+    ([name, declared]) => [`entry ${name}`, declared] as const,
+  );
   const expected: Record<string, BrainActionPermission> = { 'entry comments': 'can_comment' };
 
   test.each(entries)('%s leases the permission its writes need', async (name, declared) => {

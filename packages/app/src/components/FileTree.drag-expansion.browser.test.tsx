@@ -134,7 +134,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const request =
     input instanceof Request ? input : new Request(new URL(String(input), location.origin), init);
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/rename-path' && request.method === 'POST') {
+  if (pathname === 'moveItem' && request.method === 'POST') {
     const body: { kind: string; fromPath: string; toPath: string } = await request.json();
     if (body.kind !== 'folder') throw new Error(`unexpected ${body.kind} move`);
     const renamed = moveFolder(body.fromPath, body.toPath);
@@ -376,3 +376,8 @@ describe('dragging expanded folders onto another folder', () => {
     releaseMove();
   });
 });
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));

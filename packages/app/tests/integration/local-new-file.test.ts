@@ -12,7 +12,7 @@ import {
   type LocalHostProbe,
   withHarnessLocalHost,
 } from './local-kind-characterization.test-helper';
-import { cliFetch } from './test-harness';
+import { createPageRequest, deletePageRequest } from './test-harness';
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -84,14 +84,10 @@ test.each(CREATIONS)(
   async (creation) => {
     await withHarnessLocalHost(new Map([['notes/intro.md', utf8('# Intro\n')]]), async (probe) => {
       expect(requestedPath(creation)).toBe(creation.path);
-      const response = await cliFetch(`http://127.0.0.1:${probe.port}/api/create-page`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: requestedPath(creation) }),
-      });
+      const response = await createPageRequest(probe.port, { path: requestedPath(creation) });
       const body = await response.text();
-      expect(response.status, body).toBe(200);
-      expect(JSON.parse(body)).toMatchObject({ docName: creation.path });
+      expect(response.status, body).toBe(201);
+      expect(JSON.parse(body)).toMatchObject({ document: { path: creation.path } });
       expect(registeredPath(probe, creation.path)).toBe(creation.path);
 
       await probe.server.localBrain.files.reconcile();
@@ -122,17 +118,6 @@ const INLINE_NAMINGS = [
   },
 ] as const;
 
-async function postJson(port: number, route: string, payload: unknown): Promise<unknown> {
-  const response = await cliFetch(`http://127.0.0.1:${port}${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const body = await response.text();
-  expect(response.status, `${route} ${body}`).toBe(200);
-  return JSON.parse(body);
-}
-
 test.each(INLINE_NAMINGS)(
   'the sidebar names new file $typed as $path, which the local host creates and opens in the $editor editor',
   async (naming) => {
@@ -141,9 +126,9 @@ test.each(INLINE_NAMINGS)(
       const named = namedPlaceholderDestination(placeholder.renamePath, `notes/${naming.typed}`);
       expect(named).toBe(naming.path);
 
-      expect(await postJson(probe.port, '/api/create-page', { path: named })).toMatchObject({
-        docName: naming.path,
-      });
+      const created = await createPageRequest(probe.port, { path: named });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toMatchObject({ document: { path: naming.path } });
 
       await probe.server.localBrain.files.reconcile();
       const folder = probe.server.localBrain.project.folder;
@@ -165,14 +150,14 @@ test.each(INLINE_NAMINGS)(
 
 test('undoing a sidebar new file named test.py on the local host removes test.py', async () => {
   await withHarnessLocalHost(new Map([['notes/intro.md', utf8('# Intro\n')]]), async (probe) => {
-    await postJson(probe.port, '/api/create-page', { path: 'notes/test.py' });
+    expect((await createPageRequest(probe.port, { path: 'notes/test.py' })).status).toBe(201);
     await probe.server.localBrain.files.reconcile();
     const file = join(probe.server.localBrain.project.folder, 'notes/test.py');
     await expect
       .poll(() => readFile(file, 'utf8').catch(() => null), { timeout: 15_000, interval: 100 })
       .toBe('');
 
-    await postJson(probe.port, '/api/delete-path', { kind: 'file', path: 'notes/test.py' });
+    expect((await deletePageRequest(probe.port, 'notes/test.py')).status).toBe(200);
 
     await probe.server.localBrain.files.reconcile();
     await expect

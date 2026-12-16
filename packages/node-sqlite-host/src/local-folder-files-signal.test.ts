@@ -9,6 +9,7 @@ import { afterEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { fileActions } from './folder-host-rig.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { deleteItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 
 const POLL = { timeout: 20_000, interval: 50 };
 const QUIET_MS = 750;
@@ -212,11 +213,7 @@ test('a page deleted through the API keeps its directory scope while the catalog
   });
   const received = await quietFiles(host);
 
-  const response = await fetch(`${host.url}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', path: 'sub/doomed.md' }),
-  });
+  const response = await deleteItemThroughV1(host.url, { kind: 'file', path: 'sub/doomed.md' });
   expect(response.status).toBe(200);
   expect(
     host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/doomed.md')),

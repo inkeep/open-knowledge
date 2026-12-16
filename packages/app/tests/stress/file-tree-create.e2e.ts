@@ -48,14 +48,7 @@ function deleteFailureToast(): string {
 }
 
 async function deletePathIfExists(baseURL: string, kind: DeleteKind, path: string): Promise<void> {
-  const res = await fetch(`${baseURL}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path }),
-  });
-
-  if (res.ok || res.status === 404) return;
-  throw new Error(`delete-path failed for ${kind}:${path}: ${res.status} ${await res.text()}`);
+  await deleteBrainPath(baseURL, kind, path);
 }
 
 async function createFolder(baseURL: string, path: string): Promise<void> {

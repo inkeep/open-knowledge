@@ -1,7 +1,7 @@
 import { CLIENT_CONNECTION_TYPES } from '@inkeep/openknowledge-core/client-version';
 import { describe, expect, test } from 'vitest';
 import { BrainOperationRefusal } from '../brain-request-refusal.ts';
-import { attributionHeaderRefusal, withRequestAgent } from './request-agent-fields.ts';
+import { withRequestAgent } from './request-agent-fields.ts';
 
 function requestWith(headers: Record<string, string>): Request {
   return new Request('http://127.0.0.1/v1/brains/local/documents/notes', {
@@ -103,10 +103,17 @@ describe('withRequestAgent', () => {
 });
 
 test('an unknown connection type is refused with advice to send a known one, not to drop the header', () => {
-  expect(
-    attributionHeaderRefusal(requestWith({ 'openknowledge-connection-type': 'made-up' })),
-  ).toEqual({
-    message: 'Unknown openknowledge-connection-type value.',
-    detail: `Send one of ${CLIENT_CONNECTION_TYPES.join(', ')} in openknowledge-connection-type.`,
-  });
+  expect(() =>
+    withRequestAgent({
+      input: {},
+      context: { request: requestWith({ 'openknowledge-connection-type': 'made-up' }) },
+    }),
+  ).toThrow(
+    expect.objectContaining({
+      message: 'Unknown openknowledge-connection-type value.',
+      data: expect.objectContaining({
+        detail: `Send one of ${CLIENT_CONNECTION_TYPES.join(', ')} in openknowledge-connection-type.`,
+      }),
+    }),
+  );
 });

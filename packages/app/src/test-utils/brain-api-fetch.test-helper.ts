@@ -1,4 +1,6 @@
 import type { callBrainFiles } from '@/lib/brain-api-fetch';
+import { fetchWithinScope } from '@/lib/client-fetch';
+import { type BrainRequestScope, sendWithinScope } from '@/lib/public-api-client';
 
 const BRAIN_ROUTE = /^(?:\/projects\/[^/]+)?\/v1\/brains\/[^/]+\/(.+)$/;
 const LOCAL_ROUTE = /^\/v1\/local\/(.+)$/;
@@ -52,3 +54,12 @@ export const callBrainFilesByFetch: typeof callBrainFiles = (operation, { body, 
     body: JSON.stringify(body),
     signal,
   });
+
+export function fetchBrainFixture(
+  path: string,
+  { signal, scope }: { signal?: AbortSignal | null; scope?: BrainRequestScope } = {},
+): Promise<Response> {
+  return scope === undefined
+    ? fetch(path, { signal })
+    : sendWithinScope(scope, signal, (signal) => fetchWithinScope(path, { signal }, scope));
+}

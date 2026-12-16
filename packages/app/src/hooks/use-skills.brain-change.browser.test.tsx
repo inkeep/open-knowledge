@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { switchBrainScope } from '@/lib/brain-scope';
 import { emitSkillsChanged } from '@/lib/documents-events';
+import { fetchBrainFixture } from '@/test-utils/brain-api-fetch.test-helper';
 import { useSkills } from './use-skills';
 
 vi.mock('@/lib/brain-api-fetch', async (importOriginal) => {
@@ -11,7 +12,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => {
     callBrainSkills: (
       operation: string,
       { signal, scope }: Parameters<typeof actual.callBrainSkills>[1] = {},
-    ) => actual.brainApiFetch(`/brain/${operation}`, { signal, scope }),
+    ) => fetchBrainFixture(`/brain/${operation}`, { signal, scope }),
   };
 });
 

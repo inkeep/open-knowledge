@@ -22,6 +22,7 @@ import {
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 import { routeDocumentConnectionDrop } from './document-connection-drop.test-helper';
 import { startHiddenChatAgent } from './hidden-chat-transport.test-helper';
 
@@ -1029,12 +1030,11 @@ test('a deleted document destination returns to a surviving editor without claim
       page.locator(CHAT_CARD).locator(`[data-tab-id="${fixture.threadId}"]`),
     ).toHaveCount(1);
 
-    const deletion = await fetch(`${workerServer.baseURL}/api/delete-path`, {
-      method: 'POST',
-      headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: `${second}.md` }),
+    const deletion = await brainFileActions(workerServer.baseURL).delete({
+      kind: 'file',
+      path: `${second}.md`,
     });
-    expect(deletion.ok).toBe(true);
+    expect(deletion.status).toBe(200);
     await page.evaluate((hash) => {
       window.location.hash = hash;
     }, `#/${second}.md`);

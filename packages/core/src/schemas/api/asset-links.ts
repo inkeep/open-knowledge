@@ -1,5 +1,8 @@
 import * as z from 'zod';
-import { ASSET_RENAME_REFERENCE_CEILING } from '../../constants/asset-links.ts';
+import {
+  ASSET_LINK_REMOVE_PATH_CEILING,
+  ASSET_RENAME_REFERENCE_CEILING,
+} from '../../constants/asset-links.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
 
 export const RenameRewrittenDocSchema = z
@@ -78,7 +81,7 @@ export const RewriteAssetLinksSuccessSchema = z
 export type RewriteAssetLinksSuccess = z.infer<typeof RewriteAssetLinksSuccessSchema>;
 
 export const RemoveAssetLinksRequestSchema = z.strictObject({
-  paths: z.array(z.string().min(1)).min(1).max(8).meta({
+  paths: z.array(z.string().min(1)).min(1).max(ASSET_LINK_REMOVE_PATH_CEILING).meta({
     description:
       'Asset paths to unlink, relative to the brain root. Leading slashes, backslashes, empty segments, `.`, `..`, reserved names and trailing spaces return `400`.',
   }),

@@ -58,12 +58,12 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
       projectName: 'notes',
       projectId: brainId,
     });
-    const created = await fetch(`${host.url}/api/create-page`, {
+    const created = await fetch(`${host.url}/v1/brains/local/documents`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ path: 'notes.md' }),
+      body: JSON.stringify({ path: 'notes.md', content: '' }),
     });
-    expect(created.status, await created.clone().text()).toBe(200);
+    expect(created.status, await created.clone().text()).toBe(201);
     const document = new Y.Doc();
     const provider = new HocuspocusProvider({
       token: JSON.stringify({ clientConnectionType: 'browser' }),
@@ -281,13 +281,13 @@ test('an agent comment through /v1 credits the member it acted for and the sessi
   });
   try {
     const created = await brain.fetch(
-      new Request('http://127.0.0.1/api/create-page', {
+      new Request('http://127.0.0.1/v1/brains/local/documents', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-        body: JSON.stringify({ path: 'agent-notes.md' }),
+        body: JSON.stringify({ path: 'agent-notes.md', content: '' }),
       }),
     );
-    expect(created.status, await created.clone().text()).toBe(200);
+    expect(created.status, await created.clone().text()).toBe(201);
     const comment = await brain.fetch(
       new Request(`http://127.0.0.1${comments}`, {
         method: 'POST',
@@ -344,15 +344,23 @@ test('a page an agent named restore-bot creates shares one history entry with th
     brain.fetch(
       new Request(`http://127.0.0.1${path}`, {
         ...init,
-        headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+        headers: {
+          'content-type': 'application/json',
+          'openknowledge-connection-type': 'cli',
+          ...Object.fromEntries(new Headers(init?.headers)),
+        },
       }),
     );
   try {
-    const created = await send('/api/create-page', {
+    const created = await send('/v1/brains/local/documents', {
       method: 'POST',
-      body: JSON.stringify({ path: 'plan.md', content: '# Plan\n', agentId: 'restore-bot' }),
+      headers: {
+        'openknowledge-session-id': 'restore-create',
+        'openknowledge-session-name': 'restore-bot',
+      },
+      body: JSON.stringify({ path: 'plan.md', content: '# Plan\n' }),
     });
-    expect(created.status, await created.clone().text()).toBe(200);
+    expect(created.status, await created.clone().text()).toBe(201);
     const metadata = await send(`/v1/brains/${brainId}/documents/lookup?path=plan.md`);
     expect(metadata.status, await metadata.clone().text()).toBe(200);
     const { id } = (await metadata.json()) as { id: string };
@@ -569,7 +577,7 @@ test('attachment leaves other routes and upgrades to its listener and releases o
       });
       expect(preflight.status).toBe(403);
       expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
-      const apiPreflight = await fetch(`${url}/api/create-page`, {
+      const apiPreflight = await fetch(`${url}/v1/brains/local/documents`, {
         method: 'OPTIONS',
         headers: {
           'openknowledge-connection-type': 'cli',
@@ -581,14 +589,14 @@ test('attachment leaves other routes and upgrades to its listener and releases o
       expect(apiPreflight.status, origin).toBe(403);
       expect(apiPreflight.headers.get('access-control-allow-origin')).toBeNull();
       expect(apiPreflight.headers.get('access-control-allow-methods')).toBeNull();
-      const write = await fetch(`${url}/api/create-page`, {
+      const write = await fetch(`${url}/v1/brains/local/documents`, {
         method: 'POST',
         headers: {
           'openknowledge-connection-type': 'cli',
           origin,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ path: 'unauthorized.md' }),
+        body: JSON.stringify({ path: 'unauthorized.md', content: '' }),
       });
       expect(write.status).toBe(403);
     }
@@ -713,23 +721,22 @@ test('runtime shutdown drains an admitted write before closing storage', async (
     brainId,
     localPrincipal: principal,
   };
-  const brain = await startNodeBrain({
-    ...options,
-    principalResolver: {
-      name: 'delayed-local',
-      async resolve() {
-        entered.resolve();
-        await released.promise;
-        return { outcome: 'resolved', principal: { id: principal.id, source: 'local-pin' } };
-      },
-    },
-  });
+  const brain = await startNodeBrain(options);
+  const create = brain.runtime.application.createDocumentWithContent;
+  if (typeof create !== 'function') throw new Error('The host must support document creation.');
+  brain.runtime.application.createDocumentWithContent = async (
+    ...args: Parameters<typeof create>
+  ) => {
+    entered.resolve();
+    await released.promise;
+    return create(...args);
+  };
   try {
     const pending = brain.fetch(
-      new Request('http://localhost/api/create-page', {
+      new Request('http://localhost/v1/brains/local/documents', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-        body: JSON.stringify({ path: 'drained.md', title: 'Drained' }),
+        body: JSON.stringify({ path: 'drained.md', content: '# Drained\n' }),
       }),
     );
     await entered.promise;
@@ -745,7 +752,7 @@ test('runtime shutdown drains an admitted write before closing storage', async (
     ).toBe(503);
     released.resolve();
     const completed = await pending;
-    expect(completed.status, await completed.clone().text()).toBe(200);
+    expect(completed.status, await completed.clone().text()).toBe(201);
     await closing;
     const reopened = await startNodeBrain(options);
     try {
@@ -761,6 +768,7 @@ test('runtime shutdown drains an admitted write before closing storage', async (
     }
   } finally {
     released.resolve();
+    brain.runtime.application.createDocumentWithContent = create;
     await brain.close();
     await rm(directory, { recursive: true, force: true });
   }

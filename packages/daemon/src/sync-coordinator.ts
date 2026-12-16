@@ -12651,6 +12651,7 @@ export class SyncCoordinator {
       this.#recoverPolicyPaths();
       this.#releaseIdleBindings();
       this.#stuck.sweepEscalations();
+      this.#clearVanishedRefusals();
       if (!this.#reachable || this.#settlingOnly()) return;
       await this.#servicePublicationAbsences((key) => !this.#stuck.hasEntryNotDue(key.docId));
       await this.#finishOriginals();
@@ -13174,7 +13175,8 @@ export class SyncCoordinator {
         changed.push({ relPath, fingerprint: `document:${contentHash(content)}` });
       }
       this.#recordBirths(owedBirths);
-      this.#clearVanishedRefusals(onDisk);
+      this.#rearmUnblockedCreates();
+      this.#clearVanishedRefusals();
       for (const mapping of this.#custody.allMappings(this.#workspaceId)) {
         if (onDisk.has(pathFold(mapping.relPath))) continue;
         try {
@@ -13281,7 +13283,8 @@ export class SyncCoordinator {
     return changed;
   }
 
-  #clearVanishedRefusals(onDisk: ReadonlySet<PathFold>): void {
+  #refusedLocalCreates(): StuckEntry[] {
+    const entries: StuckEntry[] = [];
     for (const entry of this.#stuck.all()) {
       if (entry.owner !== 'user' || !REFUSED_CREATE_REASONS.has(entry.reason)) continue;
       if (isAssetStuckSubject(entry.docId)) continue;
@@ -13291,13 +13294,24 @@ export class SyncCoordinator {
         this.#folderDiagnostics('policy', error);
         continue;
       }
+      entries.push(entry);
+    }
+    return entries;
+  }
+
+  #rearmUnblockedCreates(): void {
+    for (const entry of this.#refusedLocalCreates()) {
       const clashGone =
         entry.clashesWith !== null && !this.#cloudNames.has(cloudNameFold(entry.clashesWith));
       if (clashGone && this.#refusedContentHashes.delete(entry.relPath))
         this.#inventoryCarried.delete(pathFold(entry.relPath));
       if (clashGone && this.#listedCloud && this.#stuck.rearm(entry.docId, 'cloud-change') !== null)
         this.#inventoryCarried.delete(pathFold(entry.relPath));
-      if (onDisk.has(pathFold(entry.relPath))) continue;
+    }
+  }
+
+  #clearVanishedRefusals(): void {
+    for (const entry of this.#refusedLocalCreates()) {
       if (this.#custody.findMappingByPath(this.#workspaceId, entry.relPath) !== null) continue;
       if (!absenceConfirmed(() => statSync(join(this.#boundFolder, entry.relPath)))) continue;
       this.#refusedContentHashes.delete(entry.relPath);

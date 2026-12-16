@@ -7,10 +7,12 @@ import { post } from './rename-rebinding.test-helper.ts';
 import {
   agentPatchRequest,
   awaitFileWatcherIndexed,
+  createPageRequest,
   createTestClient,
   createTestServer,
   expectAuthRejection,
   fetchDocumentContent,
+  movePathRequest,
   pollUntil,
   readTestDoc,
   type TestClient,
@@ -148,7 +150,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     server = await startWithOpenDoc('Post.md');
 
     await renameAwayOnDisk('Post.md', 'Post-moved.md');
-    const created = await post(server.port, '/api/create-page', { path: 'Post.md' });
+    const created = await createPageRequest(server, { path: 'Post.md' });
     expect(created.status).toBeLessThan(300);
     expect(await servedContent('Post.md')).toBe('');
 
@@ -161,7 +163,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     server = await startWithOpenDoc('Note.md', { 'Draft.md': RECREATED_BODY });
 
     await renameAwayOnDisk('Note.md', 'Note-moved.md');
-    const renamed = await post(server.port, '/api/rename-path', {
+    const renamed = await movePathRequest(server, {
       kind: 'file',
       fromPath: 'Draft.md',
       toPath: 'Note.md',

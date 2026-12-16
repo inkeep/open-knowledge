@@ -141,7 +141,7 @@ describe('installClientFetchWrapper', () => {
       new Response('{}', { status: 409, headers: { 'openknowledge-min-app-version': '0.85.0' } }),
     );
 
-    await window.fetch('/api/create-page', { method: 'POST' });
+    await window.fetch('/api/test-rescan-files', { method: 'POST' });
 
     expect(new Headers(calls[0]?.init?.headers).get('openknowledge-cloud-app-version')).toBeNull();
     expect(isAppUpdateRequired()).toBe(false);
@@ -263,7 +263,7 @@ describe('installClientFetchWrapper', () => {
     desktopPage();
     showLocalBrain();
     installClientFetchWrapper();
-    const req = new Request('http://localhost:5173/api/create-page', {
+    const req = new Request('http://localhost:5173/api/test-rescan-files', {
       method: 'POST',
       body: JSON.stringify({ path: 'foo.md' }),
       headers: { 'Content-Type': 'application/json' },
@@ -271,7 +271,7 @@ describe('installClientFetchWrapper', () => {
     await window.fetch(req);
     const rewritten = calls[0]?.input;
     expect(rewritten).toBeInstanceOf(Request);
-    expect((rewritten as Request).url).toBe(`${LOCAL_SERVER}/api/create-page`);
+    expect((rewritten as Request).url).toBe(`${LOCAL_SERVER}/api/test-rescan-files`);
     expect((rewritten as Request).method).toBe('POST');
     expect(header(calls[0], PROTOCOL)).toBe('2');
     expect(header(calls[0], 'content-type')).toBe('application/json');
@@ -342,7 +342,7 @@ describe('brain browser API routing', () => {
     const paths = [
       '/favicon.svg',
       'https://example.com/api/data',
-      '/projects/abcdef01-2345-4234-8234-123456789012/api/create-page',
+      '/projects/abcdef01-2345-4234-8234-123456789012/api/test-rescan-files',
     ];
     for (const path of paths) await window.fetch(path);
     expect(calls.map((call) => call.input)).toEqual(paths);
@@ -357,11 +357,11 @@ describe('brain browser API routing', () => {
     const init = { method: 'PATCH', headers: { 'content-type': 'application/json' } };
 
     await window.fetch('http://localhost:5173/v1/me/settings', init);
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
 
     expect(calls[0]).toEqual({ input: 'http://localhost:5173/v1/me/settings', init });
     expect(calls[1]?.input).toBe(
-      'http://localhost:5173/projects/abcdef01-2345-4234-8234-123456789012/api/create-page',
+      'http://localhost:5173/projects/abcdef01-2345-4234-8234-123456789012/api/test-rescan-files',
     );
     expect(header(calls[1], PROTOCOL)).toBeTruthy();
   });
@@ -378,10 +378,10 @@ describe('brain browser API routing', () => {
     installClientFetchWrapper();
     const init = { headers: { accept: 'application/json' } };
 
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     await window.fetch('https://ok.example.com/v1/me/settings', init);
 
-    expect(calls[0]?.input).toBe('/api/create-page');
+    expect(calls[0]?.input).toBe('/api/test-rescan-files');
     expect(header(calls[0], PROTOCOL)).toBeTruthy();
     expect(calls[1]).toEqual({ input: 'https://ok.example.com/v1/me/settings', init });
   });
@@ -393,13 +393,16 @@ describe('brain browser API routing', () => {
     const onBrainAuthorized = vi.fn();
     installClientFetchWrapper({ onBrainUnauthorized, onBrainAuthorized });
     fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
-    await Promise.all([window.fetch('/api/create-page'), window.fetch('/api/skills/installed')]);
+    await Promise.all([
+      window.fetch('/api/test-rescan-files'),
+      window.fetch('/api/skills/installed'),
+    ]);
     expect(onBrainUnauthorized).toHaveBeenCalledExactlyOnceWith('/my-workspace/my-project');
     fetchStub.mockResolvedValue(new Response('{}', { status: 200 }));
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     expect(onBrainAuthorized).toHaveBeenCalledOnce();
     fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     expect(onBrainUnauthorized).toHaveBeenCalledTimes(2);
   });
 
@@ -423,13 +426,13 @@ describe('brain browser API routing', () => {
     installClientFetchWrapper({ onBrainUnauthorized });
     fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
     await window.fetch('http://localhost:5173/v1/me/settings');
-    await window.fetch('https://external.example/api/create-page');
+    await window.fetch('https://external.example/api/test-rescan-files');
     for (const status of [403, 500]) {
       fetchStub.mockResolvedValue(new Response('Failed', { status }));
-      expect((await window.fetch('/api/create-page')).status).toBe(status);
+      expect((await window.fetch('/api/test-rescan-files')).status).toBe(status);
     }
     fetchStub.mockRejectedValue(new Error('Offline'));
-    await expect(window.fetch('/api/create-page')).rejects.toThrow('Offline');
+    await expect(window.fetch('/api/test-rescan-files')).rejects.toThrow('Offline');
     expect(onBrainUnauthorized).not.toHaveBeenCalled();
 
     const desktop = stubWindowFetch();
@@ -437,7 +440,7 @@ describe('brain browser API routing', () => {
     showCloudBrain();
     desktop.fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
     installClientFetchWrapper({ onBrainUnauthorized });
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     expect(onBrainUnauthorized).not.toHaveBeenCalled();
   });
 
@@ -455,7 +458,7 @@ describe('brain browser API routing', () => {
     });
     const older = window.fetch('/api/skills/installed');
     fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     resolveOlder(new Response('{}', { status: 200 }));
     await older;
     expect(onBrainAuthorized).not.toHaveBeenCalled();
@@ -468,7 +471,7 @@ describe('brain browser API routing', () => {
     const onBrainAuthorized = vi.fn();
     installClientFetchWrapper({ onBrainUnauthorized, onBrainAuthorized });
     fetchStub.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     let resolveOlder: (response: Response) => void = () => {};
     fetchStub.mockImplementationOnce(() => {
       const { promise, resolve } = Promise.withResolvers<Response>();
@@ -477,7 +480,7 @@ describe('brain browser API routing', () => {
     });
     const older = window.fetch('/api/skills/installed');
     fetchStub.mockResolvedValue(new Response('{}', { status: 200 }));
-    await window.fetch('/api/create-page');
+    await window.fetch('/api/test-rescan-files');
     resolveOlder(new Response('Unauthorized', { status: 401 }));
     await older;
     expect(onBrainAuthorized).toHaveBeenCalledOnce();
@@ -1056,7 +1059,7 @@ describe('public API requests', () => {
         ? workerSessionRefusal()
         : new Response('Unauthorized', { status: 401 }),
     );
-    await Promise.all([window.fetch('/api/create-page'), brainCall(BRAIN_CALL, {})]);
+    await Promise.all([window.fetch('/api/test-rescan-files'), brainCall(BRAIN_CALL, {})]);
     expect(onBrainUnauthorized).toHaveBeenCalledExactlyOnceWith(BRAIN_PATH);
 
     fetchStub.mockImplementation(async () => Response.json({}));

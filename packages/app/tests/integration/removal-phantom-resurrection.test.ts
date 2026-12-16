@@ -17,9 +17,17 @@ import {
 } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
+import { z } from 'zod';
 import { isDocumentListed } from '../brain-listing.test-helper';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { agentWriteMdRequest, cliFetch, createTestServer, type TestServer } from './test-harness';
+import {
+  agentWriteMdRequest,
+  createPageRequest,
+  createTestServer,
+  fileActionsAt,
+  movePathRequest,
+  type TestServer,
+} from './test-harness';
 
 async function pollUntilAsync(
   predicate: () => Promise<boolean>,
@@ -75,65 +83,37 @@ async function runAuthGuard(
   return providerAuthOutcome(server, documentName);
 }
 
-async function renamePath(
-  port: number,
-  fromPath: string,
-  toPath: string,
-): Promise<{ status: number; body: { ok: boolean; renamed?: unknown[] } }> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-  });
-  const body = (await res.json()) as { ok: boolean; renamed?: unknown[] };
-  return { status: res.status, body };
+async function renamePath(port: number, fromPath: string, toPath: string) {
+  return movePathRequest(port, { kind: 'file', fromPath, toPath });
 }
 
-async function renameFolder(
-  port: number,
-  fromPath: string,
-  toPath: string,
-): Promise<{
-  status: number;
-  body: { ok: boolean; renamed?: Array<{ fromPath: string; toPath: string }> };
-}> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'folder', fromPath, toPath }),
+async function renameFolder(port: number, fromPath: string, toPath: string) {
+  const answer = await fileActionsAt(port).move({
+    kind: 'folder',
+    fromPath,
+    toPath,
+    includeMoved: true,
   });
-  const body = (await res.json()) as {
-    ok: boolean;
-    renamed?: Array<{ fromPath: string; toPath: string }>;
+  return {
+    status: answer.status,
+    body: z
+      .object({
+        moved: z.array(z.object({ fromPath: z.string(), file: z.object({ kind: z.string() }) })),
+      })
+      .parse(answer.body),
   };
-  return { status: res.status, body };
 }
 
-async function deletePath(
-  port: number,
-  path: string,
-  kind: 'file' | 'folder' = 'file',
-): Promise<{ status: number; body: { ok: boolean; deletedDocNames?: string[] } }> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path }),
-  });
-  const body = (await res.json()) as { ok: boolean; deletedDocNames?: string[] };
-  return { status: res.status, body };
+async function deletePath(port: number, path: string, kind: 'file' | 'folder' = 'file') {
+  return fileActionsAt(port).delete({ kind, path });
 }
 
-async function createPage(
-  port: number,
-  path: string,
-): Promise<{ status: number; body: { ok: boolean; docName?: string } }> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/create-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path }),
-  });
-  const body = (await res.json()) as { ok: boolean; docName?: string };
-  return { status: res.status, body };
+async function createPage(port: number, path: string) {
+  const response = await createPageRequest(port, { path });
+  return {
+    status: response.status,
+    body: z.object({ document: z.object({ path: z.string() }) }).parse(await response.json()),
+  };
 }
 
 async function seedDoc(server: TestServer, docName: string, content = '# seed\n'): Promise<void> {
@@ -223,8 +203,8 @@ describe('removalRedirectGuard — auth-rejection mechanism', () => {
     await renamePath(server.port, fromName, toName);
 
     const created = await createPage(server.port, fromName);
-    expect(created.status).toBe(200);
-    expect(created.body.docName).toBe(fromName);
+    expect(created.status).toBe(201);
+    expect(created.body.document.path).toBe(fromName);
 
     const rejection = await runAuthGuard(server, fromName);
     expect(rejection).toBeNull();
@@ -237,7 +217,7 @@ describe('removalRedirectGuard — auth-rejection mechanism', () => {
     await deletePath(server.port, docName);
 
     const created = await createPage(server.port, docName);
-    expect(created.status).toBe(200);
+    expect(created.status).toBe(201);
 
     const rejection = await runAuthGuard(server, docName);
     expect(rejection).toBeNull();
@@ -272,10 +252,12 @@ describe('removalRedirectGuard — auth-rejection mechanism', () => {
 
     const res = await renameFolder(server.port, fromFolder, toFolder);
     expect(res.status).toBe(200);
-    expect(res.body.renamed?.map((r) => r.fromPath).sort()).toEqual([
-      `${fromFolder}/apple.md`,
-      `${fromFolder}/sub/banana.md`,
-    ]);
+    expect(
+      res.body.moved
+        .filter((r) => r.file.kind === 'document')
+        .map((r) => r.fromPath)
+        .sort(),
+    ).toEqual([`${fromFolder}/apple.md`, `${fromFolder}/sub/banana.md`]);
 
     expect(existsSync(join(server.contentDir, `${fromFolder}/apple.md`))).toBe(false);
     expect(readFileSync(join(server.contentDir, `${toFolder}/apple.md`), 'utf-8')).toContain(
@@ -305,7 +287,7 @@ describe('removalRedirectGuard — auth-rejection mechanism', () => {
 });
 
 describe('RecentlyRemovedDocs — cache lifecycle', () => {
-  test('QA-008 spine populate: rename via /api/rename-path arms the cache as renamed', async () => {
+  test('QA-008 spine populate: rename via /v1 arms the cache as renamed', async () => {
     const fromName = `spine-${crypto.randomUUID()}.md`;
     const toName = `spine-${crypto.randomUUID()}.md`;
     await seedDoc(server, fromName);
@@ -333,7 +315,7 @@ describe('RecentlyRemovedDocs — cache lifecycle', () => {
     expect(wins.every((k) => k === 'rename-redirect')).toBe(true);
   }, 30_000);
 
-  test('QA-009 handleDeletePath populate: cache holds deleted entry after /api/delete-path', async () => {
+  test('QA-009 handleDeletePath populate: cache holds deleted entry after /v1 deletion', async () => {
     const docName = `delete-populate-${crypto.randomUUID()}.md`;
     await seedDoc(server, docName);
     await deletePath(server.port, docName);
@@ -353,7 +335,7 @@ describe('RecentlyRemovedDocs — cache lifecycle', () => {
 
     expect(await runAuthGuard(server, docName)).toBeInstanceOf(HocuspocusAuthRejection);
 
-    expect((await createPage(server.port, docName)).status).toBe(200);
+    expect((await createPage(server.port, docName)).status).toBe(201);
 
     expect(await runAuthGuard(server, docName)).toBeNull();
   }, 30_000);

@@ -276,9 +276,9 @@ test('requests held when the server closes while Import again copies the files, 
 
   expect(gapAnswers).toEqual(windowAnswers);
   expect(afterClose).toEqual(windowAnswers);
-  expect(JSON.parse(gapAnswers.legacyWrite.body)).toMatchObject({
-    type: 'urn:openknowledge:error:concurrent-operation',
-    title: 'The server is shutting down.',
+  expect(JSON.parse(gapAnswers.move.body)).toMatchObject({
+    code: 'SERVICE_UNAVAILABLE',
+    message: 'The server is shutting down.',
   });
   expect(JSON.parse(gapAnswers.write.body)).toMatchObject({
     code: 'SERVICE_UNAVAILABLE',

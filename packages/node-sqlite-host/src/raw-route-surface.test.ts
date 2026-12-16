@@ -3,21 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RETIRING_BRAIN_ROUTES } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 import {
-  API_EXCEPTIONS,
-  type ApiException,
-  exceptionSetProblems,
-  parsePendingMigration,
-  readPendingMigration,
-  readPendingMigrationFloor,
-} from '../../server/src/http/api-exceptions.test-helper.ts';
+  UNVERSIONED_ROUTES,
+  type UnversionedRoute,
+  unversionedRouteProblems,
+} from '../../server/src/http/unversioned-routes.test-helper.ts';
 import { type FolderHostSandbox, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
 import {
-  PENDING_FILE,
   REGISTRATION_ROOTS,
   SKIPPED_DIRECTORIES,
   SOURCE_EXTENSIONS,
@@ -46,9 +41,7 @@ interface MeasuredSurfaces {
 }
 
 interface Classification {
-  readonly exceptions: readonly ApiException[];
-  readonly retiring: readonly string[];
-  readonly pending: readonly string[];
+  readonly exceptions: readonly UnversionedRoute[];
 }
 
 function sourceFiles(root: string): string[] {
@@ -91,14 +84,12 @@ function registrationCandidates(): Candidate[] {
 }
 
 function listedCandidates(classification: Classification): Candidate[] {
-  return [
-    ...classification.exceptions.map(({ path }) => path),
-    ...classification.retiring,
-    ...classification.pending,
-  ].flatMap((path) => {
-    const found = candidate(path, false);
-    return found === undefined ? [] : [found];
-  });
+  return classification.exceptions
+    .map(({ path }) => path)
+    .flatMap((path) => {
+      const found = candidate(path, false);
+      return found === undefined ? [] : [found];
+    });
 }
 
 function concrete(template: string): string {
@@ -212,19 +203,17 @@ function names(entry: string, recorded: string): boolean {
 function surfaceProblems(surfaces: MeasuredSurfaces, classes: Classification): string[] {
   const testHooks = classes.exceptions.filter(({ profile }) => profile === 'test');
   const defaultExceptions = classes.exceptions.filter(({ profile }) => profile !== 'test');
-  const retiring = new Set(classes.retiring);
-  const pending = new Set(classes.pending);
   const defaults = new Set(surfaces.default);
   const tests = new Set(surfaces.test);
-  const named = (entries: readonly ApiException[], path: string) =>
+  const named = (entries: readonly UnversionedRoute[], path: string) =>
     entries.some((exception) => names(exception.path, path));
   const problems: string[] = [];
   for (const path of surfaces.default) {
     if (named(testHooks, path))
       problems.push(`test hook mounted without enableTestRoutes: ${path}`);
-    else if (!named(defaultExceptions, path) && !retiring.has(path) && !pending.has(path))
+    else if (!named(defaultExceptions, path))
       problems.push(
-        `registered, unclassified: ${path} (serve it as a procedure, or add it to API_EXCEPTIONS with a kind and a reason; ${PENDING_FILE} cannot grow)`,
+        `registered, unclassified: ${path} (JSON routes belong under /v1; only protocol and test-hook routes stay bare)`,
       );
   }
   for (const path of surfaces.test)
@@ -236,21 +225,12 @@ function surfaceProblems(surfaces: MeasuredSurfaces, classes: Classification): s
     const mounted = exception.profile === 'test' ? surfaces.test : surfaces.default;
     if (!mounted.some((path) => names(exception.path, path)))
       problems.push(`exception not registered: ${exception.path}`);
-    if (retiring.has(exception.path) || pending.has(exception.path))
-      problems.push(`both an exception and a retiring or pending route: ${exception.path}`);
   }
-  for (const path of classes.retiring)
-    if (!defaults.has(path)) problems.push(`retiring route not registered: ${path}`);
-  for (const path of classes.pending)
-    if (!defaults.has(path))
-      problems.push(`pending and not registered: ${path} (delete this line from ${PENDING_FILE})`);
   return problems;
 }
 
 const CLASSIFICATION: Classification = {
-  exceptions: API_EXCEPTIONS,
-  retiring: [...new Set(RETIRING_BRAIN_ROUTES.map(({ path }) => path))].sort(),
-  pending: readPendingMigration().paths,
+  exceptions: UNVERSIONED_ROUTES,
 };
 
 describe('G2: every non-/v1 path the folder host registers is classified', () => {
@@ -286,41 +266,24 @@ describe('G2: every non-/v1 path the folder host registers is classified', () =>
     expect(await upgradeAnswer(defaultHost.port, '/collab')).toBe('upgraded');
   });
 
-  test('the measured surfaces match API_EXCEPTIONS, the retiring brain routes and the pending list', () => {
+  test('the measured surfaces match UNVERSIONED_ROUTES, the protocol and test-hook route set', () => {
     expect(surfaceProblems(surfaces, CLASSIFICATION).join('\n')).toBe('');
   });
 
-  test('API_EXCEPTIONS is sorted, unique and reasoned, and only test hooks are test-only', () => {
-    expect(exceptionSetProblems(API_EXCEPTIONS)).toEqual([]);
-  });
-
-  test('the pending file is sorted, unique, LF-terminated /api lines', () => {
-    expect(readPendingMigration().problems).toEqual([]);
-    expect(parsePendingMigration('/api/b\n/api/a\n/api/a\n# note\n\n').problems).toEqual([
-      'not sorted at line 2: /api/a follows /api/b',
-      'duplicate at line 3: /api/a',
-      'line 4 is not one /api path template: "# note"',
-      'line 5 is not one /api path template: ""',
-    ]);
-    expect(parsePendingMigration('/api/a').problems).toEqual(['missing trailing newline']);
-  });
-
-  test('the converged floor release stays unset until research/ok-cloud ships from main', () => {
-    expect(readPendingMigrationFloor()).toEqual({ convergedFloorNpmVersion: null });
+  test('UNVERSIONED_ROUTES is sorted, unique and reasoned, and only test hooks are test-only', () => {
+    expect(unversionedRouteProblems(UNVERSIONED_ROUTES)).toEqual([]);
   });
 });
 
 describe('the G2 comparator', () => {
-  const served = [
-    ...API_EXCEPTIONS.filter(({ profile }) => profile !== 'test').map(({ path }) => path),
-    ...CLASSIFICATION.retiring,
-    ...CLASSIFICATION.pending,
-  ];
+  const served = UNVERSIONED_ROUTES.filter(({ profile }) => profile !== 'test').map(
+    ({ path }) => path,
+  );
   const clean: MeasuredSurfaces = {
     default: served,
     test: [
       ...served,
-      ...API_EXCEPTIONS.filter(({ profile }) => profile === 'test').map(({ path }) => path),
+      ...UNVERSIONED_ROUTES.filter(({ profile }) => profile === 'test').map(({ path }) => path),
     ],
   };
 
@@ -336,15 +299,6 @@ describe('the G2 comparator', () => {
     expect(surfaceProblems(drifted, CLASSIFICATION)).toEqual([
       expect.stringMatching(/^registered, unclassified: \/api\/new-thing /),
     ]);
-  });
-
-  test('a pending line whose route is gone must be deleted', () => {
-    expect(
-      surfaceProblems(clean, {
-        ...CLASSIFICATION,
-        pending: [...CLASSIFICATION.pending, '/api/zz-deleted'],
-      }),
-    ).toEqual([expect.stringMatching(/^pending and not registered: \/api\/zz-deleted /)]);
   });
 
   test('a test hook mounted in the default profile is refused', () => {

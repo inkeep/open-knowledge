@@ -9,6 +9,7 @@ import {
   type WorkerServer,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 
 async function readDocumentContent(page: Page, pageName: string): Promise<string> {
   const docRes = await page.request.get(documentContentUrl(`${pageName}.md`), {
@@ -39,15 +40,12 @@ test.describe('asset-embed — rename stability (SPEC §6 FR-7 / P5.1 / P5.1a / 
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-    const renameRes = await page.request.post('/api/rename-path', {
-      headers: { 'openknowledge-connection-type': 'browser' },
-      data: {
-        kind: 'file',
-        fromPath: `docs/${origDoc}.md`,
-        toPath: `archive/2026/${origDoc}.md`,
-      },
+    const renameRes = await brainFileActions(new URL(page.url()).origin).move({
+      kind: 'file',
+      fromPath: `docs/${origDoc}.md`,
+      toPath: `archive/2026/${origDoc}.md`,
     });
-    expect(renameRes.ok()).toBe(true);
+    expect(renameRes.status).toBe(200);
 
     await expect
       .poll(() => readDocumentContent(page, `archive/2026/${origDoc}`), { timeout: 10_000 })
@@ -75,15 +73,12 @@ test.describe('asset-embed — rename stability (SPEC §6 FR-7 / P5.1 / P5.1a / 
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-    const renameRes = await page.request.post('/api/rename-path', {
-      headers: { 'openknowledge-connection-type': 'browser' },
-      data: {
-        kind: 'file',
-        fromPath: `docs/${origDoc}.md`,
-        toPath: `archive/2026/${origDoc}.md`,
-      },
+    const renameRes = await brainFileActions(new URL(page.url()).origin).move({
+      kind: 'file',
+      fromPath: `docs/${origDoc}.md`,
+      toPath: `archive/2026/${origDoc}.md`,
     });
-    expect(renameRes.ok()).toBe(true);
+    expect(renameRes.status).toBe(200);
 
     await expect
       .poll(() => readDiskFileContent(workerServer, `archive/2026/${origDoc}.md`), {

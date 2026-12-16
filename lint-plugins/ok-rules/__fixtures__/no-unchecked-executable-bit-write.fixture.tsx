@@ -37,7 +37,7 @@ declare const conn: unknown;
 declare const row: unknown;
 declare const x: unknown;
 declare const request: { executable?: boolean };
-declare const boundFolderIdentityOf: (...args: unknown[]) => Promise<BoundFolderIdentity>;
+declare const boundFolderEvidence: (...args: unknown[]) => Promise<BoundFolderIdentity>;
 declare const identity: BoundFolderIdentity;
 declare function sqlSetDocExecutable(...args: unknown[]): void;
 declare function sqlCreateAsset(...args: unknown[]): void;
@@ -138,7 +138,7 @@ function negatives() {
   // N16: a sibling statement.
   const n16 = sqlCreateDoc(ctx, conn, row);
   // N17: the identity check itself.
-  const n17 = boundFolderIdentityOf(x, x, x);
+  const n17 = boundFolderEvidence(x, x, x);
   return [n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16, n17];
 }
 
@@ -219,7 +219,7 @@ async function aliasedMintNegatives() {
   // N29: a value typed with an alias of the identity rather than cast to it.
   const n29: MintedIdentity = identity;
   // N30: the identity check destructured from a dynamic import.
-  const { boundFolderIdentityOf: n30 } = await import('./folder-sync');
+  const { boundFolderEvidence: n30 } = await import('./folder-sync');
   const testing = await import('./testing');
   // N31: a sibling read off the testing namespace whose name extends the helper.
   const n31 = testing.boundFolderIdentityForTestRun;

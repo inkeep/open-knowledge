@@ -1,5 +1,6 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { APP_SHELL_ORIGIN, PUBLIC_API_CORS_ALLOW_METHODS } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
 import { brainListingUrl, docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
@@ -31,7 +32,7 @@ const documentContent = (docName: string) =>
   `${server.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`;
 
 const NATIVE_READ = '/v1/brains/local/bootstrap';
-const NATIVE_WRITE = '/api/create-page';
+const NATIVE_WRITE = '/v1/brains/local/documents';
 
 describe('document reads over the composed listener — served natively', () => {
   test('chained route groups and the brain listing answer on one server', async () => {
@@ -188,12 +189,12 @@ describe('document reads over the composed listener — served natively', () => 
     expect(body.message).toContain('Proxied request refused');
   });
 
-  test('method gate holds on the native mount (GET answers 405 + Allow: POST)', async () => {
+  test('an unsupported method on a versioned write address answers route not found', async () => {
     const res = await fetch(`${server.url}${NATIVE_WRITE}`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('POST');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: 'NOT_FOUND' });
   });
 
   test('allowed browser Origin gets CORS reflection on a ported route', async () => {
@@ -202,22 +203,22 @@ describe('document reads over the composed listener — served natively', () => 
       headers: {
         'openknowledge-connection-type': 'cli',
         'content-type': 'application/json',
-        Origin: server.url,
+        Origin: APP_SHELL_ORIGIN,
       },
-      body: JSON.stringify({ path: 'from-own-page.md' }),
+      body: JSON.stringify({ path: 'from-own-page.md', content: '' }),
     });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('access-control-allow-origin')).toBe(server.url);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('access-control-allow-origin')).toBe(APP_SHELL_ORIGIN);
     expect(res.headers.get('vary')).toContain('Origin');
   });
 
   test('OPTIONS preflight answers 204 on a ported route', async () => {
     const res = await fetch(`${server.url}${NATIVE_WRITE}`, {
       method: 'OPTIONS',
-      headers: { 'openknowledge-connection-type': 'cli', Origin: server.url },
+      headers: { 'openknowledge-connection-type': 'cli', Origin: APP_SHELL_ORIGIN },
     });
     expect(res.status).toBe(204);
-    expect(res.headers.get('access-control-allow-methods')).toBe('GET, POST, PUT, DELETE, OPTIONS');
+    expect(res.headers.get('access-control-allow-methods')).toBe(PUBLIC_API_CORS_ALLOW_METHODS);
   });
 
   test('read posture parity: a ported route under a rebound Host is refused in normal mode', async () => {
