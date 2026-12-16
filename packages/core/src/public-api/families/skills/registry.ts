@@ -9,8 +9,9 @@ import {
   RegistryDiscoverSchema,
   RegistryLeaderboardSchema,
   RegistrySearchSchema,
-  RegistrySkillSchema,
+  RegistrySkillListingSchema,
 } from '../../../skills-catalog/schema.ts';
+import { nullFilledIn } from '../../answer.ts';
 import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../../list-count.ts';
@@ -45,7 +46,7 @@ const sourceErrors = {
 const credits = `Each account has ${SKILL_REGISTRY_CREDITS_PER_MINUTE} credits per ${SKILL_REGISTRY_WINDOW_SECONDS} seconds. Fetching content costs ${SKILL_REGISTRY_PREVIEW_COST} credits. Other reads cost ${SKILL_REGISTRY_READ_COST} each. On \`429\`, follow \`Retry-After\`.`;
 
 const anySource =
-  'A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`) or a GitHub path (`owner/repo[/subpath]`). Git URLs and private or internal hosts return `URL_NOT_ALLOWED`.';
+  'A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`), a GitHub path (`owner/repo[/subpath]`) or a website catalog hostname (`docs.example.com`) with `name`. Git URLs and private or internal hosts return `URL_NOT_ALLOWED`.';
 export const SkillSourceSchema = z.string().min(1).max(2048).meta({ description: anySource });
 const source = SkillSourceSchema;
 const skillName = z.string().min(1).max(200).meta({ description: 'Skill name within the source.' });
@@ -107,6 +108,7 @@ const listRegistrySkillsForAccount = procedure(
       ],
     },
     pagination: PAGE_PAGINATION,
+    earlierAnswer: nullFilledIn('items[].description'),
   },
 )
   .errors({ ...listErrors, PRECONDITION_FAILED: {} })
@@ -121,7 +123,7 @@ const listRegistrySkillsForAccount = procedure(
     RegistryLeaderboardSchema.extend({
       items: RegistryLeaderboardSchema.shape.items.meta({
         description:
-          'Skills sorted by install count, highest first. Skills without a count come last.',
+          'Skills sorted by install count, highest first. Skills without a count come last. The registry lists no descriptions, so each `description` is `null`.',
       }),
       nextCursor: NextCursorSchema,
       totalCount: ListTotalCountSchema,
@@ -152,7 +154,7 @@ const getRegistrySkillForAccount = procedure(
       }),
     }),
   )
-  .output(RegistrySkillSchema);
+  .output(RegistrySkillListingSchema);
 
 const discoverRegistrySkillsForAccount = procedure(
   {

@@ -29,7 +29,7 @@ const importedSkillPath = `${brainBase}/skills/{name}`;
 export const skillImportFields = {
   source: SkillSourceSchema.meta({
     description:
-      'A registry URL such as `https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`, or a GitHub path (`owner/repo[/subpath]`). Cloud imports reject Git URLs, local paths and private or internal hosts (`URL_NOT_ALLOWED`). Local folder imports also accept local paths and Git URLs.',
+      'A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`), a GitHub path (`owner/repo[/subpath]`) or a site hostname with `skill`. Cloud rejects Git URLs, local paths and private hosts (`URL_NOT_ALLOWED`); local folder imports accept local paths and Git URLs.',
   }),
   skill: SkillImportRequestSchema.shape.skill.unwrap().max(200).optional().meta({
     description: 'Name of the skill to import from a collection, or the name of the inline bundle.',

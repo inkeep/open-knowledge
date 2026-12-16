@@ -4,7 +4,7 @@ import { v1 } from '../sources';
 
 export const discoveredSkills = defineResource({
   name: 'discovered-skills',
-  version: 3,
+  version: 4,
   scope: 'account',
   fresh: seconds(300),
   source: v1(

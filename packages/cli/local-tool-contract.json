@@ -55305,6 +55305,16 @@
                 "items": {
                   "additionalProperties": true,
                   "properties": {
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "installs": {
                       "anyOf": [
                         {
@@ -55329,6 +55339,7 @@
                   "required": [
                     "name",
                     "source",
+                    "description",
                     "installs"
                   ],
                   "type": "object"
@@ -55468,10 +55479,15 @@
                     "name": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "source": {
+                      "minLength": 1,
+                      "type": "string"
                     }
                   },
                   "required": [
                     "name",
+                    "source",
                     "description",
                     "installs"
                   ],
@@ -55635,6 +55651,16 @@
               "items": {
                 "additionalProperties": true,
                 "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "installs": {
                     "anyOf": [
                       {
@@ -55659,6 +55685,7 @@
                 "required": [
                   "name",
                   "source",
+                  "description",
                   "installs"
                 ],
                 "type": "object"
@@ -55798,10 +55825,15 @@
                   "name": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "source": {
+                    "minLength": 1,
+                    "type": "string"
                   }
                 },
                 "required": [
                   "name",
+                  "source",
                   "description",
                   "installs"
                 ],
@@ -79293,14 +79325,14 @@
     "cli shared_with_me lookup_content": "9d14abec3e49f69e",
     "cli shared_with_me undo": "ae2376aac6044711",
     "cli shared_with_me write_content": "55fb4cfd6dc6f5c5",
-    "cli skill_registry": "d1e09f7181254e71",
+    "cli skill_registry": "372469e2af288618",
     "cli skill_registry discover": "41bca614616f0eab",
-    "cli skill_registry get": "53491e6510ea0149",
+    "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "b817be5af028607b",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "c1a6a136018d7749",
+    "cli skills": "2d29f23a125eef56",
     "cli skills get_upstream": "5692e4fce00a24bd",
-    "cli skills import": "cefb42646993f21e",
+    "cli skills import": "f1e050e1c0b6ef2d",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "ec2024054eb23f8b",
     "cli skills reimport": "40a74df7ba87d4e3",
@@ -79357,8 +79389,8 @@
     "mcp share": "3806d99ccac08caa",
     "mcp shared_with_me": "ebbaa151b48bca6d",
     "mcp single-brain brains": "adc8b774f0105bec",
-    "mcp skill_registry": "a84c17b8177adcb1",
-    "mcp skills": "f1182399dddc0687",
+    "mcp skill_registry": "e9f12b888b4d30fd",
+    "mcp skills": "2cc2f7bf8410d9bb",
     "mcp trash": "77195c1d7b2193de",
     "mcp upload": "27f4670963635b94",
     "mcp versions": "0f5516740dac32ca",
@@ -79743,23 +79775,23 @@
     },
     "cli skill_registry": {
       "input": "68f523dabb505787",
-      "output": "cf886f1bfe98ff87"
+      "output": "ff1c93044581829e"
     },
     "cli skill_registry discover": {
       "input": "9a74fe17e0874de0",
-      "output": "cf886f1bfe98ff87"
+      "output": "ff1c93044581829e"
     },
     "cli skill_registry get": {
       "input": "47393432c0c06c41",
-      "output": "cf886f1bfe98ff87"
+      "output": "ff1c93044581829e"
     },
     "cli skill_registry list": {
       "input": "d977af0850da130a",
-      "output": "cf886f1bfe98ff87"
+      "output": "ff1c93044581829e"
     },
     "cli skill_registry search": {
       "input": "c7b2becb24a15dc8",
-      "output": "cf886f1bfe98ff87"
+      "output": "ff1c93044581829e"
     },
     "cli skills": {
       "input": "2c660f783e435012",

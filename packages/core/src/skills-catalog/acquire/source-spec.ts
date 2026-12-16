@@ -1,5 +1,8 @@
 import { isLocalSkillSource, parseSkillsShCatalogSource } from '../source-fields.ts';
+import { MalformedSkillSourceError } from './errors.ts';
 import type { WellKnownSourceSpec } from './well-known-index.ts';
+
+export { MalformedSkillSourceError };
 
 export type SourceSpec =
   | { kind: 'local'; path: string }
@@ -47,12 +50,20 @@ export function parseSource(raw: string): SourceSpec | null {
   return null;
 }
 
+function decodedListingSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw new MalformedSkillSourceError();
+  }
+}
+
 export function parseSkillsShSource(raw: string): SkillsShSourceRef | null {
   const s = raw.trim();
   if (s === '') return null;
 
   const fromPath = (path: string): SkillsShSourceRef | null => {
-    const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+    const parts = path.split('/').filter(Boolean).map(decodedListingSegment);
     if (parts.length !== 3) return null;
     const [first, middle, last] = parts;
     const owner = first === 'site' ? middle : first;
@@ -61,14 +72,10 @@ export function parseSkillsShSource(raw: string): SkillsShSourceRef | null {
   };
 
   if (/^https?:\/\//i.test(s)) {
-    try {
-      const url = new URL(s);
-      const host = url.hostname.toLowerCase();
-      if (host !== 'skills.sh' && host !== 'www.skills.sh') return null;
-      return fromPath(url.pathname);
-    } catch {
-      return null;
-    }
+    const url = URL.parse(s);
+    const host = url?.hostname.toLowerCase();
+    if (url === null || (host !== 'skills.sh' && host !== 'www.skills.sh')) return null;
+    return fromPath(url.pathname);
   }
 
   const prefixedPath = /^skills\.sh\/(.+)$/i.exec(s);

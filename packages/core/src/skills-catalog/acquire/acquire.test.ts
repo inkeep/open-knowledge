@@ -15,6 +15,7 @@ import {
 } from './lockfile.ts';
 import { discoverSkillDirs, parseSkillDir, parseSkillDirAsync } from './parse.ts';
 import { resolveSkillsShImportSource } from './skills-sh.ts';
+import { MalformedSkillSourceError, parseSkillsShWebsiteSource } from './source-spec.ts';
 import { discoverWellKnownSkills } from './well-known.ts';
 
 function writeSkill(dir: string, fm: string, body = 'Body.'): void {
@@ -238,6 +239,16 @@ describe('parseSource', () => {
     });
     expect(parseSource('ftp://host/o/r.git')).toBeNull();
     expect(parseSource('svn://host/o/r')).toBeNull();
+  });
+});
+
+describe('a malformed percent escape in a skills.sh source', () => {
+  test.each([
+    'https://www.skills.sh/site/docs.example.com/bad%',
+    'skills.sh/site/docs.example.com/bad%',
+  ])('%s is refused as malformed by every parse that decodes it', (source) => {
+    expect(() => parseSkillsShSource(source)).toThrow(MalformedSkillSourceError);
+    expect(() => parseSkillsShWebsiteSource(source)).toThrow(MalformedSkillSourceError);
   });
 });
 

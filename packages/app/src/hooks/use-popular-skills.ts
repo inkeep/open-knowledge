@@ -22,7 +22,7 @@ export function usePopularSkills(): {
       id: `${row.source}/${row.name}`,
       name: row.name,
       source: row.source,
-      description: '',
+      description: row.description ?? '',
       installs: row.installs,
       publisher: ownerOf(row.source),
     })),

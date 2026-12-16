@@ -50,7 +50,11 @@ test('the Scope choice is labelled and names the place a skill is imported to', 
   expect(screen.getByRole('combobox', { name: 'Scope' })).toHaveTextContent('Global');
 });
 
-test.each(['./skills/writer', 'https://github.com/owner/repo.git'])(
+test.each([
+  './skills/writer',
+  'https://github.com/owner/repo.git',
+  'https://www.skills.sh/site/docs.example.com/bad%',
+])(
   'a source the registry cannot browse (%s) never reports that no skill was found',
   async (source) => {
     vi.mocked(discoverSkillsInSource).mockResolvedValue({ ok: false, error: 'none' } as never);

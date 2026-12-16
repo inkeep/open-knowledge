@@ -7,7 +7,7 @@ import { discoveredSkills } from './discovered-skills';
 import { popularSkills } from './popular-skills';
 
 const SKILLS = {
-  items: [{ name: 'notes', source: 'acme/skills', installs: 3 }],
+  items: [{ name: 'notes', source: 'acme/skills', description: null, installs: 3 }],
   nextCursor: null,
 };
 
@@ -63,7 +63,11 @@ describe('the skills registry resources', () => {
   });
 
   test('the discovered skills read the registry for their source', async () => {
-    replyWith(() => Response.json({ items: [{ name: 'notes', description: null, installs: 3 }] }));
+    replyWith(() =>
+      Response.json({
+        items: [{ name: 'notes', source: 'acme/skills', description: null, installs: 3 }],
+      }),
+    );
 
     await loadResource(discoveredSkills, {});
 

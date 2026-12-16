@@ -265,6 +265,41 @@
       }
     },
     "schemas": {
+      "RegistrySkill": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name within its source."
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Source of the skill. Pass it with the skill name as `name` to `skillRegistry_get`, or as `skill` to an import."
+          },
+          "description": {
+            "description": "Listing description, or `null` if missing.",
+            "type": ["string", "null"]
+          },
+          "installs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Install count, or `null` if the registry has no count."
+          }
+        },
+        "required": ["name", "source", "description", "installs"],
+        "additionalProperties": {},
+        "description": "A skill in the skill registry or a skill source."
+      },
       "ErrorBody": {
         "title": "ErrorBody",
         "type": "object",
@@ -504,6 +539,52 @@
         "required": ["code", "message"],
         "description": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
+      },
+      "RegistrySkillListing": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Listing title, or the skill name if there is no listing."
+          },
+          "description": {
+            "description": "Listing description, or `null` if missing.",
+            "type": ["string", "null"]
+          },
+          "image": {
+            "description": "Preview image URL, or `null` if missing.",
+            "type": ["string", "null"]
+          },
+          "listingUrl": {
+            "description": "Registry URL, or `null` if the skill has no listing.",
+            "type": ["string", "null"]
+          },
+          "files": {
+            "description": "Files from the source, starting with `SKILL.md`. Returned only with `includeContent`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegistrySkillFile"
+            }
+          }
+        },
+        "required": ["title", "description", "image", "listingUrl"],
+        "additionalProperties": {},
+        "description": "A skill’s registry listing, with its files when requested."
+      },
+      "RegistrySkillFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path inside the skill folder."
+          },
+          "text": {
+            "description": "File contents, or `null` for binary files.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["path", "text"],
+        "description": "One file of a skill from its source."
       },
       "UrlNotAllowed": {
         "title": "UrlNotAllowed",
@@ -29120,38 +29201,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Skill name within its source."
-                          },
-                          "source": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Source to use when fetching or importing the skill."
-                          },
-                          "description": {
-                            "description": "Listing description, or `null` if missing.",
-                            "type": ["string", "null"]
-                          },
-                          "installs": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Install count, or `null` if the registry has no count."
-                          }
-                        },
-                        "required": ["name", "source", "description", "installs"],
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/RegistrySkill"
                       },
                       "description": "All matching skills, best match first. The registry returns a single page."
                     },
@@ -29263,36 +29313,9 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Skill name within its source."
-                          },
-                          "source": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Source to use when fetching or importing the skill."
-                          },
-                          "installs": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Install count, or `null` if the registry has no count."
-                          }
-                        },
-                        "required": ["name", "source", "installs"],
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/RegistrySkill"
                       },
-                      "description": "Skills sorted by install count, highest first. Skills without a count come last."
+                      "description": "Skills sorted by install count, highest first. Skills without a count come last. The registry lists no descriptions, so each `description` is `null`."
                     },
                     "nextCursor": {
                       "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
@@ -29404,7 +29427,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2048,
-              "description": "A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`) or a GitHub path (`owner/repo[/subpath]`). Git URLs and private or internal hosts return `URL_NOT_ALLOWED`."
+              "description": "A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`), a GitHub path (`owner/repo[/subpath]`) or a website catalog hostname (`docs.example.com`) with `name`. Git URLs and private or internal hosts return `URL_NOT_ALLOWED`."
             },
             "allowEmptyValue": true,
             "allowReserved": true,
@@ -29451,45 +29474,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "title": {
-                      "type": "string",
-                      "description": "Listing title, or the skill name if there is no listing."
-                    },
-                    "description": {
-                      "description": "Listing description, or `null` if missing.",
-                      "type": ["string", "null"]
-                    },
-                    "image": {
-                      "description": "Preview image URL, or `null` if missing.",
-                      "type": ["string", "null"]
-                    },
-                    "listingUrl": {
-                      "description": "Registry URL, or `null` if the skill has no listing.",
-                      "type": ["string", "null"]
-                    },
-                    "files": {
-                      "description": "Files from the source, starting with `SKILL.md`. Returned only with `includeContent`.",
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "path": {
-                            "type": "string",
-                            "description": "Path inside the skill folder."
-                          },
-                          "text": {
-                            "description": "File contents, or `null` for binary files.",
-                            "type": ["string", "null"]
-                          }
-                        },
-                        "required": ["path", "text"]
-                      }
-                    }
-                  },
-                  "required": ["title", "description", "image", "listingUrl"],
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/RegistrySkillListing"
                 }
               }
             }
@@ -29596,33 +29581,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Skill name within its source."
-                          },
-                          "description": {
-                            "description": "Listing description, or `null` if missing.",
-                            "type": ["string", "null"]
-                          },
-                          "installs": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Install count, or `null` if the registry has no count."
-                          }
-                        },
-                        "required": ["name", "description", "installs"],
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/RegistrySkill"
                       },
                       "description": "All skills in the source. A subpath limits results to the named skill. An empty list means the source exists but has no matching skills."
                     }
@@ -53169,7 +53128,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2048,
-                    "description": "A registry URL such as `https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`, or a GitHub path (`owner/repo[/subpath]`). Cloud imports reject Git URLs, local paths and private or internal hosts (`URL_NOT_ALLOWED`). Local folder imports also accept local paths and Git URLs."
+                    "description": "A registry URL (`https://www.skills.sh/<owner>/<repo>/<skill>` or `https://www.skills.sh/site/<hostname>/<skill>`), a GitHub path (`owner/repo[/subpath]`) or a site hostname with `skill`. Cloud rejects Git URLs, local paths and private hosts (`URL_NOT_ALLOWED`); local folder imports accept local paths and Git URLs."
                   },
                   "skill": {
                     "description": "Name of the skill to import from a collection, or the name of the inline bundle.",

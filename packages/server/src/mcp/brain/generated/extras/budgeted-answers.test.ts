@@ -102,6 +102,7 @@ describe.each(Object.entries(hosts))('skill_registry answers on %s', (_label, ho
   test('discover leaves out the skills past the byte budget and counts them', async () => {
     const skills = Array.from({ length: 2000 }, (_, index) => ({
       name: `skill-${index}`,
+      source: 'owner/repo',
       description: 'd'.repeat(200),
       installs: null,
     }));
@@ -167,9 +168,15 @@ describe.each(Object.entries(hosts))('skill_registry answers on %s', (_label, ho
   });
 
   test('discover keeps the skills after one with an oversized description', async () => {
-    const huge = { name: 'huge', description: 'h'.repeat(RESPONSE_BYTE_BUDGET), installs: null };
+    const huge = {
+      name: 'huge',
+      source: 'owner/repo',
+      description: 'h'.repeat(RESPONSE_BYTE_BUDGET),
+      installs: null,
+    };
     const smallSkills = Array.from({ length: 5 }, (_, index) => ({
       name: `small-${index}`,
+      source: 'owner/repo',
       description: index === 0 ? null : `Small skill ${index}.`,
       installs: index,
     }));

@@ -2084,6 +2084,7 @@ export {
   SkillUserTargetEditorSchema,
 } from './skill-targets/schema.ts';
 export {
+  MalformedSkillSourceError,
   SkillFetchError,
   SkillNotFoundError,
   SkillRegistryUnreachableError,

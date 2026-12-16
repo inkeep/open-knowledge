@@ -5,8 +5,18 @@ import { queryClient } from '@/lib/data/query-client';
 
 const DISCOVERED = {
   items: [
-    { name: 'knowledge-base', description: 'Starter pack.', installs: 21 },
-    { name: 'open-knowledge', description: 'The runtime contract.', installs: 478 },
+    {
+      name: 'knowledge-base',
+      source: 'inkeep/openknowledge-plugins',
+      description: 'Starter pack.',
+      installs: 21,
+    },
+    {
+      name: 'open-knowledge',
+      source: 'inkeep/openknowledge-plugins',
+      description: 'The runtime contract.',
+      installs: 478,
+    },
   ],
 };
 let answerDiscover: () => Response;

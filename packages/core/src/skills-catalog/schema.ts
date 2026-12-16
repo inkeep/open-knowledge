@@ -151,11 +151,12 @@ export const SkillRefResolutionSchema = z
   .loose();
 export type SkillRefResolution = z.infer<typeof SkillRefResolutionSchema>;
 
-const RegistrySkillRowSchema = z
+export const RegistrySkillSchema = z
   .object({
     name: z.string().min(1).meta({ description: 'Skill name within its source.' }),
     source: z.string().min(1).meta({
-      description: 'Source to use when fetching or importing the skill.',
+      description:
+        'Source of the skill. Pass it with the skill name as `name` to `skillRegistry_get`, or as `skill` to an import.',
     }),
     description: z.string().nullable().meta({
       description: 'Listing description, or `null` if missing.',
@@ -164,11 +165,13 @@ const RegistrySkillRowSchema = z
       description: 'Install count, or `null` if the registry has no count.',
     }),
   })
-  .loose();
+  .loose()
+  .meta({ id: 'RegistrySkill', description: 'A skill in the skill registry or a skill source.' });
+export type RegistrySkill = z.infer<typeof RegistrySkillSchema>;
 
 export const RegistrySearchSchema = z
   .object({
-    items: z.array(RegistrySkillRowSchema).meta({
+    items: z.array(RegistrySkillSchema).meta({
       description: 'All matching skills, best match first. The registry returns a single page.',
     }),
     degraded: z.boolean().meta({
@@ -181,7 +184,7 @@ export type RegistrySearch = z.infer<typeof RegistrySearchSchema>;
 
 export const RegistryLeaderboardSchema = z
   .object({
-    items: z.array(RegistrySkillRowSchema.omit({ description: true })).meta({
+    items: z.array(RegistrySkillSchema).meta({
       description: 'Popular skills, sorted by install count from highest to lowest.',
     }),
   })
@@ -190,7 +193,7 @@ export type RegistryLeaderboard = z.infer<typeof RegistryLeaderboardSchema>;
 
 export const RegistryDiscoverSchema = z
   .object({
-    items: z.array(RegistrySkillRowSchema.omit({ source: true })).meta({
+    items: z.array(RegistrySkillSchema).meta({
       description:
         'All skills in the source. A subpath limits results to the named skill. An empty list means the source exists but has no matching skills.',
     }),
@@ -198,7 +201,14 @@ export const RegistryDiscoverSchema = z
   .loose();
 export type RegistryDiscover = z.infer<typeof RegistryDiscoverSchema>;
 
-export const RegistrySkillSchema = z
+const RegistrySkillFileSchema = z
+  .object({
+    path: z.string().meta({ description: 'Path inside the skill folder.' }),
+    text: z.string().nullable().meta({ description: 'File contents, or `null` for binary files.' }),
+  })
+  .meta({ id: 'RegistrySkillFile', description: 'One file of a skill from its source.' });
+
+export const RegistrySkillListingSchema = z
   .object({
     title: z.string().meta({
       description: 'Listing title, or the skill name if there is no listing.',
@@ -212,24 +222,17 @@ export const RegistrySkillSchema = z
     listingUrl: z.string().nullable().meta({
       description: 'Registry URL, or `null` if the skill has no listing.',
     }),
-    files: z
-      .array(
-        z.object({
-          path: z.string().meta({ description: 'Path inside the skill folder.' }),
-          text: z
-            .string()
-            .nullable()
-            .meta({ description: 'File contents, or `null` for binary files.' }),
-        }),
-      )
-      .optional()
-      .meta({
-        description:
-          'Files from the source, starting with `SKILL.md`. Returned only with `includeContent`.',
-      }),
+    files: z.array(RegistrySkillFileSchema).optional().meta({
+      description:
+        'Files from the source, starting with `SKILL.md`. Returned only with `includeContent`.',
+    }),
   })
-  .loose();
-export type RegistrySkill = z.infer<typeof RegistrySkillSchema>;
+  .loose()
+  .meta({
+    id: 'RegistrySkillListing',
+    description: 'A skill’s registry listing, with its files when requested.',
+  });
+export type RegistrySkillListing = z.infer<typeof RegistrySkillListingSchema>;
 
 const SkillPreviewFileSchema = z
   .object({
