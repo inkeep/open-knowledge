@@ -1,7 +1,4 @@
-import {
-  CLOUD_REPORT_OPEN_EVENT,
-  CLOUD_REPORT_SIDEBAR_ATTRIBUTE,
-} from '@inkeep/openknowledge-core/cloud-request-headers';
+import { CLOUD_REPORT_OPEN_EVENT } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import {
   afterAll,
@@ -63,21 +60,9 @@ function sidebarFooterItemOf(element: HTMLElement): HTMLElement {
   return item ?? expect.unreachable('the button sits in a sidebar menu item');
 }
 
-function sidebarOffersReport(): boolean {
-  return document.documentElement.hasAttribute(CLOUD_REPORT_SIDEBAR_ATTRIBUTE);
-}
-
 function onTheCloudWeb(): void {
   onTestFinished(enterCloudWebPage());
   onTestFinished(cleanupCloudWeb);
-}
-
-function watchOfferReads(): boolean[] {
-  const offerReads: boolean[] = [];
-  const offer = new MutationObserver(() => offerReads.push(sidebarOffersReport()));
-  offer.observe(document.documentElement, { attributeFilter: [CLOUD_REPORT_SIDEBAR_ATTRIBUTE] });
-  onTestFinished(() => offer.disconnect());
-  return offerReads;
 }
 
 const ACME_MEMBER = {
@@ -119,7 +104,7 @@ test('a signed-in main window shows Report a bug directly above the account menu
   await screen.findByRole('dialog', { name: 'Report a bug' }, { timeout: 15_000 });
 });
 
-test("a Cloud web page shows Report a bug directly above the account menu, tells the Cloud's reporter to hide its floating button, and a click opens the reporter", async () => {
+test('a Cloud web page shows Report a bug directly above the account menu, and a click opens the reporter', async () => {
   onTheCloudWeb();
   announceCloudReporter();
   onTestFinished(forgetCloudReporter);
@@ -132,20 +117,16 @@ test("a Cloud web page shows Report a bug directly above the account menu, tells
   const account = await screen.findByRole('button', { name: /^Account menu for / });
   const button = await screen.findByRole('button', { name: 'Report a bug' });
   expect(sidebarFooterItemOf(button).nextElementSibling).toBe(sidebarFooterItemOf(account));
-  expect(sidebarOffersReport()).toBe(true);
 
   await userEvent.click(button);
 
   await expect.poll(() => opened.mock.calls.length).toBe(1);
-  cleanup();
-  expect(sidebarOffersReport()).toBe(false);
 });
 
-test("while a Cloud web page is still loading the account, the sidebar's footer already shows Report a bug where it stays once loaded, and the sidebar keeps offering it to the reporter through the load", async () => {
+test("while a Cloud web page is still loading the account, the sidebar's footer already shows Report a bug where it stays once loaded", async () => {
   onTheCloudWeb();
   announceCloudReporter();
   onTestFinished(forgetCloudReporter);
-  const offerReads = watchOfferReads();
   let account: { release(): void } | undefined;
   const { shownAt } = renderCloudWebAt('/acme', ACME_MEMBER, undefined, (fake) => {
     account = fake.hold('me.get');
@@ -155,7 +136,6 @@ test("while a Cloud web page is still loading the account, the sidebar's footer 
   const loadingReport = await screen.findByRole('button', { name: 'Report a bug' });
   sidebarFooterItemOf(loadingReport);
   expect(screen.queryByRole('button', { name: /^Account menu for / })).toBeNull();
-  expect(sidebarOffersReport()).toBe(true);
   const loadingTop = loadingReport.getBoundingClientRect().top;
 
   account?.release();
@@ -165,15 +145,12 @@ test("while a Cloud web page is still loading the account, the sidebar's footer 
     sidebarFooterItemOf(accountMenu),
   );
   expect(loadedReport.getBoundingClientRect().top).toBeCloseTo(loadingTop, 0);
-  expect(sidebarOffersReport()).toBe(true);
-  expect(offerReads).not.toContain(false);
 });
 
-test("arriving at the bare address, the outline shown while the app decides where to go already has Report a bug in its sidebar's footer, and the sidebar keeps offering it to the reporter into the workspace", async () => {
+test("arriving at the bare address, the outline shown while the app decides where to go already has Report a bug in its sidebar's footer, and keeps it there into the workspace", async () => {
   onTheCloudWeb();
   announceCloudReporter();
   onTestFinished(forgetCloudReporter);
-  const offerReads = watchOfferReads();
   let workspaces: { reached: Promise<unknown>; release(): void } | undefined;
   const { shownAt } = renderCloudWebAt('/', ACME_MEMBER, undefined, (fake) => {
     workspaces = fake.hold('workspaces.list');
@@ -183,7 +160,6 @@ test("arriving at the bare address, the outline shown while the app decides wher
   const outlineReport = await screen.findByRole('button', { name: 'Report a bug' });
   expect(outlineReport.closest('[data-slot="shell-frame-outline"]')).not.toBeNull();
   sidebarFooterItemOf(outlineReport);
-  expect(sidebarOffersReport()).toBe(true);
 
   workspaces?.release();
   await shownAt('/acme');
@@ -192,11 +168,9 @@ test("arriving at the bare address, the outline shown while the app decides wher
   expect(sidebarFooterItemOf(workspaceReport).nextElementSibling).toBe(
     sidebarFooterItemOf(accountMenu),
   );
-  expect(sidebarOffersReport()).toBe(true);
-  expect(offerReads).not.toContain(false);
 });
 
-test("arriving at the bare address on a narrow screen, where the outline has no way to open its sidebar, the outline leaves Report a bug to the reporter's floating button", async () => {
+test('arriving at the bare address on a narrow screen, where the outline has no way to open its sidebar, the outline shows no Report a bug row', async () => {
   await page.viewport(700, 800);
   onTheCloudWeb();
   announceCloudReporter();
@@ -214,7 +188,6 @@ test("arriving at the bare address on a narrow screen, where the outline has no 
     ...document.querySelectorAll('[data-slot="shell-sidebar"] [data-slot="sidebar-footer"] button'),
   ].filter((button) => button.textContent?.includes('Report a bug') === true);
   expect(footerReportRows).toEqual([]);
-  expect(sidebarOffersReport()).toBe(false);
 
   workspaces?.release();
   await shownAt('/acme');
@@ -242,14 +215,13 @@ test('on a narrow Cloud web page, Report a bug in the sidebar drawer closes the 
   await expect.poll(() => drawerOpenAtRequest).toEqual([false]);
 });
 
-test("a Cloud web page whose reporter is not ready shows no Report a bug item and leaves the reporter's floating button alone", async () => {
+test('a Cloud web page whose reporter is not ready shows no Report a bug item', async () => {
   onTheCloudWeb();
   const { shownAt } = renderCloudWebAt('/acme', ACME_MEMBER);
   await shownAt('/acme');
   await screen.findByRole('button', { name: /^Account menu for / });
 
   expect(reportButton()).toBeNull();
-  expect(sidebarOffersReport()).toBe(false);
 });
 
 function centreX(element: Element): number {

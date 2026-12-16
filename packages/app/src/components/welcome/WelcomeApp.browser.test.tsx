@@ -188,10 +188,10 @@ describe('WelcomeApp and the account data left in this browser', () => {
       await held.reached;
     });
     expect(screen.getByTestId('welcome-loading')).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(within(screen.getByTestId('welcome')).queryAllByRole('button')).toEqual([]);
     held.release();
     await waitFor(() => expect(navigatedTo('/')).toBe(true));
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(within(screen.getByTestId('welcome')).queryAllByRole('button')).toEqual([]);
   });
 
   test('a signed-in arrival leaves even when sign-in methods have not answered', async () => {
@@ -200,7 +200,7 @@ describe('WelcomeApp and the account data left in this browser', () => {
     renderWelcome();
     await waitFor(() => expect(navigatedTo('/')).toBe(true));
     expect(requests).toEqual(['/auth/sign-in-methods']);
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(within(screen.getByTestId('welcome')).queryAllByRole('button')).toEqual([]);
   });
 
   test.each([
@@ -297,6 +297,23 @@ describe('WelcomeApp and the account data left in this browser', () => {
 });
 
 describe('WelcomeApp', () => {
+  test('a Resources menu in the top end corner opens the Docs and Download app links', async () => {
+    server(allMethods);
+    renderWelcome();
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    const trigger = screen.getByRole('button', { name: 'Resources' });
+    const page = screen.getByRole('main').getBoundingClientRect();
+    const corner = trigger.getBoundingClientRect();
+    expect(page.right - corner.right).toBeLessThan(48);
+    expect(corner.top - page.top).toBeLessThan(48);
+
+    await userEvent.click(trigger);
+    const resources = await screen.findByRole('navigation', { name: 'Resources' });
+    expect(within(resources).getByRole('link', { name: 'Docs' })).not.toBeNull();
+    expect(within(resources).getByRole('link', { name: 'Download app' })).not.toBeNull();
+  });
+
   test.each([
     ['google', 'Google'],
     ['microsoft', 'Microsoft'],
@@ -309,12 +326,13 @@ describe('WelcomeApp', () => {
     const remembered = await screen.findByRole('button', { name: `Continue with ${label}` });
     await expect.element(remembered).toHaveAccessibleDescription('Last used in this browser');
     expect(screen.getAllByText('Last used')).toHaveLength(1);
-    expect(screen.getAllByRole('button')).toEqual(
+    const signIn = within(screen.getByTestId('welcome'));
+    expect(signIn.getAllByRole('button')).toEqual(
       ['Google', 'Microsoft', 'GitHub', 'email'].map((label) =>
         screen.getByRole('button', { name: `Continue with ${label}` }),
       ),
     );
-    for (const button of screen.getAllByRole('button')) await expect.element(button).toBeEnabled();
+    for (const button of signIn.getAllByRole('button')) await expect.element(button).toBeEnabled();
   });
 
   test.each(['', 'unknown', 'email-otp', 'github'])(
@@ -399,10 +417,11 @@ describe('WelcomeApp', () => {
     renderWelcome();
     expect(await screen.findByTestId('welcome-google')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Continue to OpenKnowledge' })).toBeTruthy();
-    expect(screen.getAllByRole('button').map((button) => button.dataset.testid)).toEqual([
-      'welcome-google',
-      'welcome-github',
-    ]);
+    expect(
+      within(screen.getByTestId('welcome'))
+        .getAllByRole('button')
+        .map((button) => button.dataset.testid),
+    ).toEqual(['welcome-google', 'welcome-github']);
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeTruthy();
     expect(screen.queryByTestId('welcome-microsoft')).toBeNull();
