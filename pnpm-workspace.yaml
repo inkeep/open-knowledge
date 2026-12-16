@@ -78,8 +78,7 @@ overrides:
   'minimatch@10': 11.0.12
   'pptxgenjs@4.0.1>image-size': 2.0.3
   # --- Security advisories (Dependabot). Each floor is a `~` range, so a later
-  # patch advisory on the same line self-heals without another override edit,
-  # and nothing floats to a new minor as a side effect of a security fix.
+  # patch advisory on the same line self-heals without another override edit.
   #
   # A `~` is a CEILING as well as a floor, and these are NOT covered by
   # `scripts/check-override-floors.mjs`, which reasons only about exact pins.
@@ -109,8 +108,16 @@ overrides:
   #                       same crossing for its Mermaid. Remove each once its
   #                       consumers declare a 0.18 range)
   # On 0.x packages the minor is the breaking axis, so the sharp, esbuild and
-  # katex entries are majors in effect. pnpm applies an out-of-range override
-  # silently; these are the ones that would not surface on their own.
+  # katex entries are majors in effect.
+  #
+  # semver@7 -> 7.8 crosses a declared minor range without a breaking boundary:
+  # no 7.7.x release has the GHSA-rfgr-cjwv-66j6 fix, and app-builder-lib and
+  # electron-updater declare ~7.7.3. Drop this note once both declare a 7.8
+  # range.
+  #
+  # Other entries here also resolve some consumers outside the ranges those
+  # consumers declare. pnpm applies an out-of-range override silently, so check
+  # the lockfile's consumers of an entry before adding or changing it.
   # ---
   '@babel/core@7': ~7.29.6
   '@hono/node-server@1': ~1.19.19
@@ -151,6 +158,9 @@ overrides:
   'protobufjs@7': ~7.6.6
   'proxy-addr@2': ~2.0.8
   'qs@6': ~6.16.2
+  'semver@5': ~5.7.3
+  'semver@6': ~6.3.2
+  'semver@7': ~7.8.6
   'sharp@0.34': ~0.35.0
   'systeminformation@5': ~5.33.33
   'tar@8': ~8.1.6

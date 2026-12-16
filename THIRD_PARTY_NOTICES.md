@@ -17062,17 +17062,12 @@ Homepage: https://github.com/alexeyraspopov/picocolors
 
 Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov
 
-### `semver@7.7.4`
+### `semver@7.8.6`
 Homepage: https://github.com/npm/node-semver
 
 Copyright (c) Isaac Z. Schlueter and Contributors
 
-### `semver@6.3.1`
-Homepage: https://github.com/npm/node-semver
-
-Copyright (c) Isaac Z. Schlueter and Contributors
-
-### `semver@7.8.5`
+### `semver@6.3.2`
 Homepage: https://github.com/npm/node-semver
 
 Copyright (c) Isaac Z. Schlueter and Contributors
