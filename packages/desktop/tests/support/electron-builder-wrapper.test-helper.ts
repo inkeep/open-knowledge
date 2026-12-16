@@ -74,11 +74,12 @@ export async function runBuilder(
   args: string[],
   status = 0,
   signal = false,
-  platform: NodeJS.Platform = process.platform,
+  host: NodeJS.Platform | Pick<NodeJS.Process, 'platform' | 'arch'> = process,
   variant = 'stable',
   scripts: Record<string, string> = {},
   writesMacManifest = true,
   extraFiles: readonly string[] = [],
+  packageManager: 'script' | 'native' | 'unset' = 'script',
 ) {
   const fixture = mkdtempSync(join(tmpdir(), 'ok-builder-wrapper-'));
   fixtures.push(fixture);
@@ -115,6 +116,8 @@ export async function runBuilder(
   `,
   );
   for (const [name, body] of Object.entries({
+    'prepare-platform-natives.mjs': '',
+    'stage-parcel-watcher.mjs': '',
     'sqlite-driver.mjs': SQLITE_DRIVER_STUB,
     'project-cli.mjs': PROJECT_CLI_STUB,
     'menubar.mjs': MENU_BAR_STUB,
@@ -146,6 +149,19 @@ export async function runBuilder(
     process.exit(Number(process.env.OK_BUILDER_TEST_STATUS));
   `,
   );
+  writeFileSync(
+    join(fixture, 'pnpm.cjs'),
+    `require('node:fs').writeFileSync('pnpm.json', JSON.stringify(process.argv.slice(2)));`,
+  );
+  writeFileSync(
+    join(fixture, 'run'),
+    `import('node:fs').then((fs) => fs.writeFileSync('pnpm.json', JSON.stringify(['run', ...process.argv.slice(2)])));`,
+  );
+  const npmExecpath = {
+    script: join(fixture, 'pnpm.cjs'),
+    native: process.execPath,
+    unset: undefined,
+  }[packageManager];
   const preload = join(fixture, 'platform.mjs');
   writeFileSync(
     preload,
@@ -154,6 +170,7 @@ export async function runBuilder(
     import { writeFileSync } from 'node:fs';
     import { syncBuiltinESMExports } from 'node:module';
     Object.defineProperty(process, 'platform', { value: process.env.OK_BUILDER_TEST_PLATFORM });
+    Object.defineProperty(process, 'arch', { value: process.env.OK_BUILDER_TEST_ARCH });
     const spawnSync = childProcess.spawnSync;
     childProcess.spawnSync = (command, args, options) => {
       writeFileSync('spawn.json', JSON.stringify({ command, args, shell: options?.shell ?? false, platform: process.platform }));
@@ -177,13 +194,16 @@ export async function runBuilder(
       env: {
         ...process.env,
         PATH: '',
+        npm_execpath: npmExecpath,
+        NODE_OPTIONS: '',
         CSC_LINK: '',
         CSC_KEYCHAIN: '',
         OK_DESKTOP_VARIANT: variant,
         OK_BUILDER_TEST_MARKER: 'forwarded',
         OK_BUILDER_TEST_STATUS: String(status),
         OK_BUILDER_TEST_SIGNAL: signal ? '1' : '0',
-        OK_BUILDER_TEST_PLATFORM: platform,
+        OK_BUILDER_TEST_PLATFORM: typeof host === 'string' ? host : host.platform,
+        OK_BUILDER_TEST_ARCH: typeof host === 'string' ? process.arch : host.arch,
         OK_BUILDER_TEST_MAC_MANIFEST: writesMacManifest ? '1' : '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertSlidevInlined } from './lib/slidev-inline-contract.mjs';
+import { BUILDER_ARCH_NAMES } from './sqlite-build-targets.mjs';
 
-const ARCH_NAMES = ['ia32', 'x64', 'armv7l', 'arm64', 'universal'];
 const PLATFORM_FLAGS = { darwin: '--mac', win32: '--win', linux: '--linux' };
 
 export default async function beforePack(context) {
   const flag = PLATFORM_FLAGS[context.electronPlatformName];
-  const arch = ARCH_NAMES[context.arch];
+  const arch = BUILDER_ARCH_NAMES[context.arch];
   if (flag === undefined || arch === undefined) {
     throw new Error(
       `[beforePack] cannot stage SQLite bindings for platform=${context.electronPlatformName} arch=${context.arch}`,

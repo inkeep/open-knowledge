@@ -85,6 +85,7 @@ export default async function afterPack(context) {
     electronPlatformName === 'darwin'
       ? join(appOutDir, `${appName}.app`, 'Contents', 'Resources')
       : join(appOutDir, 'resources'),
+    context,
   );
 
   if (electronPlatformName !== 'darwin') {

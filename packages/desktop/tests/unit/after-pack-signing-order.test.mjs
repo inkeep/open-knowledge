@@ -7,7 +7,7 @@ import afterPack, { assertAdHocSealCoversBundle } from '../../scripts/afterPack.
 import signSqlite from '../../scripts/sign-sqlite.mjs';
 import { writeHeaderOnlyAsar } from '../support/synthetic-asar.test-helper.ts';
 import { removeTempDirBestEffort } from '../support/temp-dir-cleanup.test-helper.ts';
-import { SOUND_ASAR, SOUND_DISK } from './packaged-bundle.test-helper.ts';
+import { SOUND_ASAR, soundDisk } from './packaged-bundle.test-helper.ts';
 
 vi.mock('@electron/fuses', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -87,7 +87,7 @@ function packedApp() {
       JSON.stringify({ platform: 'darwin', runtime: 'electron', arch: 'arm64', abi: '148' }),
     );
   }
-  for (const file of SOUND_DISK) {
+  for (const file of soundDisk('darwin-arm64')) {
     mkdirSync(dirname(join(resources, file)), { recursive: true });
     writeFileSync(join(resources, file), 'x');
   }
@@ -101,6 +101,7 @@ describe.skipIf(process.platform !== 'darwin')('afterPack hands the signer a sea
     await afterPack({
       appOutDir,
       electronPlatformName: 'darwin',
+      arch: 3,
       packager: { appInfo: { productFilename: 'Fixture' } },
     });
     await expect(

@@ -53,26 +53,20 @@ For desktop development, set `OK_CLOUD_ORIGIN` in your shell to the origin of th
 
 To package the desktop app, set `OK_CLOUD_ORIGIN` first, as for desktop development: `build:desktop` embeds it, and a package built without it exits at launch unless `OK_CLOUD_ORIGIN` is set when it starts. Each step below runs on the pinned Node.js through `pnpm run` or `pnpm exec`.
 
-On Linux, `build:linux` targets both x64 and ARM64. To build only x64 packages on an x64 host, run these commands from the repository root. On an ARM64 host, use `deb:arm64 rpm:arm64` in the last command.
+From the repository root, build the desktop app's workspace dependencies first. This builds the web app, the bundled CLI and the native addon for your machine.
 
 ```bash
-cd packages/desktop
-pnpm run build:desktop
-pnpm exec node scripts/prepare-platform-natives.mjs
-pnpm exec node scripts/stage-parcel-watcher.mjs
-pnpm exec node scripts/run-electron-builder.mjs --linux deb:x64 rpm:x64 --publish never
+pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...'
 ```
 
-On Windows, `build:win` targets both x64 and ARM64 and requires ARM64 build tools.
-To build just the x64 installer, run these commands from the repository root in Git Bash.
+Run the installer command for your operating system from the same directory. Linux and Windows use the architecture of the Node.js process running the build (x64 or arm64). You can omit the CPU flag or pass the matching one, for example `pnpm --dir packages/desktop run build:linux -- --x64` on x64 Linux.
 
-```bash
-cd packages/desktop
-pnpm run build:desktop
-pnpm exec node scripts/prepare-platform-natives.mjs
-pnpm exec node scripts/stage-parcel-watcher.mjs
-pnpm exec node scripts/run-electron-builder.mjs --win nsis:x64 --publish never
-```
+| Host | Command | Output in `packages/desktop/dist-desktop/` |
+| --- | --- | --- |
+| Linux | `pnpm --dir packages/desktop run build:linux` | One DEB and one RPM |
+| Windows (Git Bash) | `pnpm --dir packages/desktop run build:win` | One NSIS installer |
+
+For both Linux architectures, run the dependency build and `build:linux` on an x64 Linux host and again on an arm64 Linux host. Each needs its own native SQLite binding. For a Windows installer for another CPU, run both commands on a Windows machine with that CPU.
 
 Run the docs site:
 
