@@ -84,7 +84,7 @@ export const REASONS = {
     },
     refusal: lasting,
   },
-  personal_workspace: {
+  team_workspace_required: {
     carriedBy: {
       workspace: 'use a team workspace.',
     },

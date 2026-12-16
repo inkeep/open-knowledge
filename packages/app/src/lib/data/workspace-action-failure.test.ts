@@ -23,8 +23,8 @@ test.each([
   [
     'a rule refusal this app knows',
     'refused',
-    'PERSONAL_WORKSPACE',
-    { reasons: ['personal_workspace'] },
+    'TEAM_WORKSPACE_REQUIRED',
+    { reasons: ['team_workspace_required'] },
   ],
   [
     'a refusal a later release added that lists no reasons',

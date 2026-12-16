@@ -432,7 +432,7 @@ test.each([
   { ...removal, reason: 'last_owner', code: 'LAST_OWNER' },
   { ...removal, reason: 'busy', code: 'CONCURRENT_OPERATION' },
   { ...leave, reason: 'last_owner', code: 'LAST_OWNER' },
-  { ...audience, reason: 'personal_workspace', code: 'PERSONAL_WORKSPACE' },
+  { ...audience, reason: 'team_workspace_required', code: 'TEAM_WORKSPACE_REQUIRED' },
 ])(
   '$action: a $code refusal ends declined with its $reason refusal for its dialog',
   async ({

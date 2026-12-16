@@ -390,7 +390,7 @@ const workspaceKindDescription =
 export const PersonalWorkspaceSchema = WorkspaceFieldsSchema.extend({
   kind: z.literal('personal').meta({ description: workspaceKindDescription }),
 }).meta({
-  id: 'PersonalWorkspaceDetails',
+  id: 'PersonalWorkspace',
   description: 'A Personal workspace, including your role, available actions and plan.',
 });
 
@@ -1443,7 +1443,7 @@ const WORKSPACE_RULE_REASONS_LIST = 'the action’s `capabilities` restrictions,
 export const WorkspaceActionRefusalSchema = refusalDataSchema({
   id: 'WorkspaceActionRefusal',
   description: 'This action requires a Team workspace.',
-  reasons: { personal_workspace: PERSONAL_WORKSPACE_RULE_MEANING },
+  reasons: { team_workspace_required: PERSONAL_WORKSPACE_RULE_MEANING },
   reasonsList: WORKSPACE_RULE_REASONS_LIST,
 });
 
@@ -1451,7 +1451,7 @@ export const InvitationRuleRefusalSchema = refusalDataSchema({
   id: 'InvitationRuleRefusal',
   description: 'Why you couldn’t create an invitation.',
   reasons: {
-    personal_workspace: PERSONAL_WORKSPACE_RULE_MEANING,
+    team_workspace_required: PERSONAL_WORKSPACE_RULE_MEANING,
     company_domain_required:
       'Members invite only from an approved company domain; ask an Owner or Admin.',
   },

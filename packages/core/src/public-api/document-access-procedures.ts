@@ -52,7 +52,7 @@ const errors = {
     'CONCURRENT_OPERATION',
     'SHARING_CONFLICT',
     'CURSOR_STALE',
-    'PERSONAL_WORKSPACE',
+    'TEAM_WORKSPACE_REQUIRED',
     'BRAIN_ACCESS_BLOCKED',
   ),
 };
@@ -158,7 +158,7 @@ export const updateDocumentAccess = procedure(
     path: base,
     operationId: 'brains_documents_access_update',
     summary: "Set a document's general access",
-    description: `Use \`workspace\` to let all workspace members except Guests view the document without joining the brain. Use \`restricted\` to limit access to people with direct or inherited access. Send the list's top-level \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\` in \`data\`. For a deleted file, list with \`includeDeleted=true\`.\n\nSetting \`workspace\` returns \`409\` in a Team brain (\`SHARING_CONFLICT\`) or Personal workspace (\`PERSONAL_WORKSPACE\`). ${ACCESS_APPLIES}`,
+    description: `Use \`workspace\` to let all workspace members except Guests view the document without joining the brain. Use \`restricted\` to limit access to people with direct or inherited access. Send the list's top-level \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\` in \`data\`. For a deleted file, list with \`includeDeleted=true\`.\n\nSetting \`workspace\` returns \`409\` in a Team brain (\`SHARING_CONFLICT\`) or Personal workspace (\`TEAM_WORKSPACE_REQUIRED\`). ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',

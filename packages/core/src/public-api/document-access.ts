@@ -32,7 +32,7 @@ const managementReasonMeanings = {
   invalid_request: 'fix the request',
   stale: 'access changing; recheck first, unless removing your own role',
   sharing_conflict: 'clashes with sharing',
-  personal_workspace: 'only `restricted` allowed',
+  team_workspace_required: 'only `restricted` allowed',
   cursor_stale: 'restart paging',
   unavailable: 'retry shortly',
 } as const;
@@ -49,7 +49,7 @@ const managementReason = z
 const managementConflictReason = managementReason.extract([
   'stale',
   'sharing_conflict',
-  'personal_workspace',
+  'team_workspace_required',
   'cursor_stale',
 ]);
 export const DocumentAccessManagementRefusalSchema = z

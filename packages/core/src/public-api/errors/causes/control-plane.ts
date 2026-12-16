@@ -106,13 +106,13 @@ export const CONTROL_PLANE_CAUSES = {
       'Members need an email address at an approved company domain to send invitations. Ask a workspace Owner or Admin to send the invitation.',
     legacyReason: 'company_domain_required',
   }),
-  PERSONAL_WORKSPACE: defineCause('PERSONAL_WORKSPACE', {
+  TEAM_WORKSPACE_REQUIRED: defineCause('TEAM_WORKSPACE_REQUIRED', {
     status: 409,
     retryable: false,
     capability: true,
     summary:
       'A Personal workspace has only one person. Use a Team workspace for members, invitations, sharing and company access.',
-    legacyReason: 'personal_workspace',
+    legacyReason: 'team_workspace_required',
   }),
   BILLING_NOT_CONFIGURED: defineCause('BILLING_NOT_CONFIGURED', {
     status: 409,

@@ -992,7 +992,7 @@ const joinWorkspace = procedure(
       'WORKSPACE_MEMBERSHIP_LIMIT',
       'MEMBER_LIMIT',
       'MEMBERS_INELIGIBLE',
-      'PERSONAL_WORKSPACE',
+      'TEAM_WORKSPACE_REQUIRED',
     ),
   })
   .input(z.strictObject({ workspaceId: WorkspaceRefSchema }))
@@ -2418,7 +2418,12 @@ const invitationUpdateErrors = {
   FORBIDDEN: {},
   ...BRAIN_ACCESS_CAUSES,
   SERVICE_UNAVAILABLE: {},
-  ...causes('PERSONAL_WORKSPACE', 'INVITATION_UNUSABLE', 'MEMBER_LIMIT', 'CONCURRENT_OPERATION'),
+  ...causes(
+    'TEAM_WORKSPACE_REQUIRED',
+    'INVITATION_UNUSABLE',
+    'MEMBER_LIMIT',
+    'CONCURRENT_OPERATION',
+  ),
 };
 
 const INVITATION_IN_WORKSPACE =
@@ -2459,7 +2464,7 @@ const getSentInvitation = procedure(
     FORBIDDEN: {},
     ...BRAIN_ACCESS_CAUSES,
     SERVICE_UNAVAILABLE: {},
-    ...causes('PERSONAL_WORKSPACE'),
+    ...causes('TEAM_WORKSPACE_REQUIRED'),
   })
   .input(sentInvitationInput)
   .output(SentInvitationSchema);
@@ -2470,7 +2475,7 @@ const deleteSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_delete',
     summary: 'Cancel an invitation the workspace sent',
-    description: `Cancels a pending invitation, invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`PERSONAL_WORKSPACE\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
+    description: `Cancels a pending invitation, invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`TEAM_WORKSPACE_REQUIRED\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
   },
   {
     credentials: 'api-client',
@@ -2583,7 +2588,7 @@ const INVITATION_ACCEPTANCE_ERRORS = {
     'WORKSPACE_MEMBERSHIP_LIMIT',
     'MEMBER_LIMIT',
     'MEMBERS_INELIGIBLE',
-    'PERSONAL_WORKSPACE',
+    'TEAM_WORKSPACE_REQUIRED',
   ),
 };
 

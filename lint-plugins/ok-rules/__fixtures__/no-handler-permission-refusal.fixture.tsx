@@ -35,7 +35,7 @@ declare const options: { requireWorkspaceAction(workspaceId: string): Promise<vo
 export const pDenied = () => organizationPermissionDenied('can_discover'); // p a membership refusal
 export const pRole = () => workspaceRoleRefusal('update', ['insufficient_role']); // p a role refusal
 export const pRoleClass = () => new WorkspaceRoleRefusal('Workspace access denied', ['insufficient_role']); // p a role refusal constructed
-export const pRule = () => workspaceRuleRefusal(['personal_workspace']); // p a rule refusal
+export const pRule = () => workspaceRuleRefusal(['team_workspace_required']); // p a rule refusal
 export const pUnlisted = () => UNLISTED_CALLER.workspace(); // p the retired unlisted-caller table
 export const pRequire = () => requireOrganizationPermission(undefined as never, undefined, 'w', 'u', 'can_update'); // p a permission check that refuses
 export const pRecheck = () => requireWorkspaceRole(may, { name: 'update' }, () => new Error('gone')); // p a role check that refuses

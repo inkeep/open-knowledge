@@ -28,7 +28,7 @@ export function PersonalWorkspaceMembersSection({
         description={
           share.kind === 'move-to-team-workspace'
             ? t`This Personal workspace is just for you. To share a brain with others, move it to a Team workspace from the brain's settings.`
-            : t(REASON_COPY.personal_workspace())
+            : t(REASON_COPY.team_workspace_required())
         }
         action={share.kind === 'move-to-team-workspace' ? undefined : share.createTeamWorkspace}
       />

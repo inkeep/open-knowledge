@@ -37,7 +37,7 @@ export const WORKSPACE_RULE = {
   isWorkspacePersonal: defineRule({
     reads: [FACTS.workspaceKind],
     refusesWhen: ({ workspaceKind }) => workspaceKind === 'personal',
-    reason: REASON.personal_workspace,
+    reason: REASON.team_workspace_required,
     replacesRoleReason: true,
   }),
   isInviterOutsideCompanyDomains: defineRule({
