@@ -72,7 +72,7 @@ test('Use with agents on Home opens the pane the top bar toggles, with the two w
     'Get the desktop app',
   ]);
   expect(card.getByRole('link', { name: 'Setup steps' }).getAttribute('href')).toBe(
-    'https://docs.openknowledge.com/ai-tools/connect-mcp',
+    'https://openknowledge.com/docs/ai-tools/connect-mcp',
   );
   expect(card.getByRole('link', { name: 'Download the app' }).getAttribute('href')).toBe(
     CLOUD_APP_DOWNLOAD_URL,

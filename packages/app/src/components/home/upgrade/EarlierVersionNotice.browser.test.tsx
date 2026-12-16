@@ -19,6 +19,9 @@ function HomeWithNotice() {
 
 test('dismissing the notice leaves focus on the Home page instead of dropping it', async () => {
   renderWithI18n(<HomeWithNotice />);
+  expect(screen.getByRole('link', { name: 'Read the upgrade guide' }).getAttribute('href')).toBe(
+    'https://openknowledge.com/docs/migrate/v0-to-v1',
+  );
 
   await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 

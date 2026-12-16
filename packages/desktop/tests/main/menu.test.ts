@@ -845,7 +845,7 @@ describe('buildMenuTemplate', () => {
     });
 
     test.each([
-      ['Documentation', 'https://docs.openknowledge.com'],
+      ['Documentation', 'https://openknowledge.com/docs'],
       ['Join us on Discord', 'https://discord.gg/VRKk2EaGHN'],
     ])('%s opens %s externally', (label, url) => {
       const openExternalUrl = vi.fn(() => {});

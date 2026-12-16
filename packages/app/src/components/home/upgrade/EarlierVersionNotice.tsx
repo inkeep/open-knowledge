@@ -2,8 +2,9 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/base-button';
 import { TextLink } from '@/components/ui/text-link';
+import { DOCS_URL } from '@/lib/social-links';
 
-export const MIGRATION_GUIDE_URL = 'https://docs.openknowledge.com/migrate/v0-to-v1';
+export const MIGRATION_GUIDE_URL = `${DOCS_URL}/migrate/v0-to-v1`;
 
 export function EarlierVersionNotice({ onDismiss }: { onDismiss: () => void }) {
   const { t } = useLingui();

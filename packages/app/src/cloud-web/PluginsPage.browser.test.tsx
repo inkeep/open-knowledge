@@ -371,7 +371,7 @@ test('Learn more opens the Slidev documentation from device Settings', async () 
   expect(link).toHaveTextContent('Learn more');
   await userEvent.click(link);
   expect(opened.bridge.requests.openExternal).toEqual([
-    'https://openknowledge.ai/docs/plugins/slidev',
+    'https://openknowledge.com/docs/plugins/slidev',
   ]);
 });
 

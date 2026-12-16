@@ -37,42 +37,42 @@ test.each([
     argv: ['config-sharing', 'unshare', '--force'],
     message: 'config-sharing was removed in v1.',
     detail:
-      'To keep OpenKnowledge files out of Git, list them in .git/info/exclude; to share them, delete those lines. The files are listed at https://openknowledge.ai/docs/reference/what-open-knowledge-writes#setting-up-a-project',
+      'To keep OpenKnowledge files out of Git, list them in .git/info/exclude; to share them, delete those lines. The files are listed at https://openknowledge.com/docs/reference/what-open-knowledge-writes#setting-up-a-project',
   },
   {
     command: 'config',
     argv: ['config', 'validate'],
     message: 'config was removed in v1.',
     detail:
-      "A setting that can't be used is reported in Settings, when a command runs in the brain's folder, and by `openknowledge diagnose health`: https://openknowledge.ai/docs/reference/configuration",
+      "A setting that can't be used is reported in Settings, when a command runs in the brain's folder, and by `openknowledge diagnose health`: https://openknowledge.com/docs/reference/configuration",
   },
   {
     command: 'cowork',
     argv: ['cowork', '--no-open', '--force'],
     message: 'cowork was removed in v1.',
     detail:
-      'Claude Desktop reaches OpenKnowledge through its MCP server: https://openknowledge.ai/docs/integrations/claude-code#claude-desktop-chat',
+      'Claude Desktop reaches OpenKnowledge through its MCP server: https://openknowledge.com/docs/integrations/claude-code#claude-desktop-chat',
   },
   {
     command: 'embeddings',
     argv: ['embeddings', 'status'],
     message: 'embeddings was removed in v1.',
     detail:
-      'Search matches page text and titles. An embeddings API key an earlier release saved stays on this computer until you delete it: https://openknowledge.ai/docs/reference/what-open-knowledge-writes#embeddings-keys-from-earlier-releases',
+      'Search matches page text and titles. An embeddings API key an earlier release saved stays on this computer until you delete it: https://openknowledge.com/docs/reference/what-open-knowledge-writes#embeddings-keys-from-earlier-releases',
   },
   {
     command: 'clone',
     argv: ['clone', 'owner/repo'],
     message: 'clone was removed in v1.',
     detail:
-      'Clone with git or the GitHub CLI, then open the folder: https://openknowledge.ai/docs/reference/local-host-upgrade#git-and-github',
+      'Clone with git or the GitHub CLI, then open the folder: https://openknowledge.com/docs/reference/local-host-upgrade#git-and-github',
   },
   {
     command: 'sharing',
     argv: ['sharing', 'status'],
     message: 'sharing was removed in v1.',
     detail:
-      'To keep OpenKnowledge files out of Git, list them in .git/info/exclude; to share them, delete those lines. The files are listed at https://openknowledge.ai/docs/reference/what-open-knowledge-writes#setting-up-a-project',
+      'To keep OpenKnowledge files out of Git, list them in .git/info/exclude; to share them, delete those lines. The files are listed at https://openknowledge.com/docs/reference/what-open-knowledge-writes#setting-up-a-project',
   },
   ...[
     ['lint', '--fix'],
@@ -82,14 +82,14 @@ test.each([
     argv,
     message: 'lint was removed in v1.',
     detail:
-      "Find broken links in the editor's Links tab or through the MCP links tool: https://openknowledge.ai/docs/reference/local-host-upgrade#agents-and-the-cli",
+      "Find broken links in the editor's Links tab or through the MCP links tool: https://openknowledge.com/docs/reference/local-host-upgrade#agents-and-the-cli",
   })),
   {
     command: 'audit',
     argv: ['audit'],
     message: 'audit was removed in v1.',
     detail:
-      "Find broken links in the editor's Links tab or through the MCP links tool: https://openknowledge.ai/docs/reference/local-host-upgrade#agents-and-the-cli",
+      "Find broken links in the editor's Links tab or through the MCP links tool: https://openknowledge.com/docs/reference/local-host-upgrade#agents-and-the-cli",
   },
   ...[['repair-skills'], ['repair-skills', '--yes']].map((argv) => ({
     command: argv.join(' '),
@@ -110,14 +110,14 @@ test.each([
     argv: ['history', 'remove-shadow-repo', '--yes'],
     message: 'history was removed in v1.',
     detail:
-      'History from before the host upgrade stays in the shadow Git repository, readable with git: https://openknowledge.ai/docs/reference/local-host-upgrade#history-from-before-the-upgrade',
+      'History from before the host upgrade stays in the shadow Git repository, readable with git: https://openknowledge.com/docs/reference/local-host-upgrade#history-from-before-the-upgrade',
   },
   {
     command: 'seed',
     argv: ['seed', '--pack', 'default'],
     message: 'seed was removed in v1.',
     detail:
-      'To make a folder a brain, open it in OpenKnowledge, or run `openknowledge brains create_local --op.source existing --op.folder .` in it. Run `openknowledge skills import <source>` to import skills; `seed --pack` has no direct v1 replacement: https://openknowledge.ai/docs/reference/local-host-upgrade#agents-and-the-cli',
+      'To make a folder a brain, open it in OpenKnowledge, or run `openknowledge brains create_local --op.source existing --op.folder .` in it. Run `openknowledge skills import <source>` to import skills; `seed --pack` has no direct v1 replacement: https://openknowledge.com/docs/reference/local-host-upgrade#agents-and-the-cli',
   },
   ...[
     ['auth', 'login'],
@@ -128,7 +128,7 @@ test.each([
     argv,
     message: 'auth was removed in v1.',
     detail:
-      'Git authenticates with its own credential helper. To remove a GitHub token an earlier release saved, see https://openknowledge.ai/docs/reference/what-open-knowledge-writes#github-tokens-from-earlier-releases',
+      'Git authenticates with its own credential helper. To remove a GitHub token an earlier release saved, see https://openknowledge.com/docs/reference/what-open-knowledge-writes#github-tokens-from-earlier-releases',
   })),
   {
     command: 'ui',
@@ -187,7 +187,7 @@ test('seed derives the CLI command name from the active channel', () => {
     type: 'error',
     message: 'seed was removed in v1.',
     detail:
-      'To make a folder a brain, open it in OpenKnowledge Beta, or run `openknowledge-beta brains create_local --op.source existing --op.folder .` in it. Run `openknowledge-beta skills import <source>` to import skills; `seed --pack` has no direct v1 replacement: https://openknowledge.ai/docs/reference/local-host-upgrade#agents-and-the-cli',
+      'To make a folder a brain, open it in OpenKnowledge Beta, or run `openknowledge-beta brains create_local --op.source existing --op.folder .` in it. Run `openknowledge-beta skills import <source>` to import skills; `seed --pack` has no direct v1 replacement: https://openknowledge.com/docs/reference/local-host-upgrade#agents-and-the-cli',
   });
 });
 

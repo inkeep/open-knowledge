@@ -1,4 +1,6 @@
-export const WARNING_PAGES_URL = 'https://docs.openknowledge.com/warnings';
+import { DOCS_BASE_URL } from '../constants/origins.ts';
+
+export const WARNING_PAGES_URL = `${DOCS_BASE_URL}/warnings` as const;
 
 export const WARNING_CODES = [
   'skill_name_vendor_word',

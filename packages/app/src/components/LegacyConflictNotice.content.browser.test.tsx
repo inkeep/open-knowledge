@@ -66,7 +66,7 @@ describe('LegacyConflictNotice', () => {
     expect(
       (await screen.findByRole('link', { name: 'How to recover them' })).getAttribute('href'),
     ).toBe(
-      'https://openknowledge.ai/docs/reference/local-host-upgrade#conflicts-saved-by-an-earlier-version',
+      'https://openknowledge.com/docs/reference/local-host-upgrade#conflicts-saved-by-an-earlier-version',
     );
   });
 

@@ -515,8 +515,9 @@ const initialize = {
 test('a Cloud brain host points agents at the agent guide, and a local brain host sends no instructions', async () => {
   const served = new Set(generatedToolProcedures());
   const cloud = await servedMcp(served, initialize, { cloudIdentity: true });
+  expect(CLOUD_MCP_AGENT_GUIDE_URL).toBe('https://openknowledge.com/docs/ai-tools/agent-guide.md');
   expect((cloud.json as { result: { instructions?: string } }).result.instructions).toContain(
-    CLOUD_MCP_AGENT_GUIDE_URL,
+    'https://openknowledge.com/docs/ai-tools/agent-guide.md',
   );
   const local = await servedMcp(served, initialize);
   expect((local.json as { result: { instructions?: string } }).result.instructions).toBeUndefined();

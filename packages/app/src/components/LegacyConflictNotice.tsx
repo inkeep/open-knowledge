@@ -6,9 +6,9 @@ import {
 } from '@/components/HeaderBanner';
 import { TextLink } from '@/components/ui/text-link';
 import { dismissLegacyConflictNotice, useLegacyConflictNotice } from '@/lib/legacy-conflict-notice';
-import { V0_DOCS_URL } from '@/lib/social-links';
+import { DOCS_URL } from '@/lib/social-links';
 
-const SAVED_CONFLICTS_DOCS_URL = `${V0_DOCS_URL}/reference/local-host-upgrade#conflicts-saved-by-an-earlier-version`;
+const SAVED_CONFLICTS_DOCS_URL = `${DOCS_URL}/reference/local-host-upgrade#conflicts-saved-by-an-earlier-version`;
 
 export function LegacyConflictNotice() {
   const visible = useLegacyConflictNotice();

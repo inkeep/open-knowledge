@@ -166,7 +166,7 @@ describe('brain open refusals', () => {
 });
 
 describe('formatLocalHostUpgradeNotices', () => {
-  const docs = 'Learn more: https://openknowledge.ai/docs/reference/local-host-upgrade';
+  const docs = 'Learn more: https://openknowledge.com/docs/reference/local-host-upgrade';
 
   test('prints nothing when the folder host reports neither fact', () => {
     expect(formatLocalHostUpgradeNotices({})).toEqual([]);
@@ -287,7 +287,7 @@ describe('reportFirstOpen', () => {
       `failed: ${failure.message}`,
       'failed: Pages stay readable, but the brain takes no changes.',
       'failed: To try again, select Import again in the editor, or stop this server and run openknowledge start again. Either way, OpenKnowledge copies each page again and checks the new copies.',
-      'failed: Learn more: https://openknowledge.ai/docs/reference/local-host-upgrade#when-the-import-check-fails',
+      'failed: Learn more: https://openknowledge.com/docs/reference/local-host-upgrade#when-the-import-check-fails',
     ]);
     expect(failure.message).toContain('notes/a.md');
     expect(fatal).toEqual([]);

@@ -15,9 +15,9 @@ import {
   useRebuiltBrainNotice,
   useSetAsideBrainNotice,
 } from '@/lib/local-host-upgrade-notices';
-import { V0_DOCS_URL } from '@/lib/social-links';
+import { DOCS_URL } from '@/lib/social-links';
 
-const LOCAL_HOST_UPGRADE_DOCS_URL = `${V0_DOCS_URL}/reference/local-host-upgrade`;
+const LOCAL_HOST_UPGRADE_DOCS_URL = `${DOCS_URL}/reference/local-host-upgrade`;
 const RECOVER_PAGE_DOCS_URL = `${LOCAL_HOST_UPGRADE_DOCS_URL}#recover-a-page-after-a-local-database-rebuild`;
 
 function UpgradeNotice({

@@ -18,7 +18,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 const SET_ASIDE = '/home/me/.openknowledge/projects/older/project.sqlite';
 const EARLIER = '/home/me/.openknowledge/projects/earlier/project.sqlite';
-const DOCS_PAGE = 'https://openknowledge.ai/docs/reference/local-host-upgrade';
+const DOCS_PAGE = 'https://openknowledge.com/docs/reference/local-host-upgrade';
 
 function openFolder(brainPath: string, openExternal = vi.fn(async (_url: string) => {})) {
   Object.defineProperty(window, 'okDesktop', {

@@ -213,6 +213,7 @@ test('exec --json prints the url on each wrote entry as the brain returned it', 
 test('help shows exec with its command quoted, at the root and on exec itself', async () => {
   const root = harness();
   await root.run(['--help']);
+  expect(root.out.join('')).toContain('https://openknowledge.com/docs/ai-tools/agent-guide.md.');
   expect(root.out.join('')).toContain("exec [options] '<shell command>'");
   const exec = harness();
   await exec.run(['exec', '--help']);

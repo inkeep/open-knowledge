@@ -1,6 +1,8 @@
+import { DOCS_BASE_URL } from '../../constants/origins.ts';
+
 export const PROBLEM_TYPE_PREFIX = 'urn:openknowledge:error:';
 
-export const ERROR_PAGES_URL = 'https://docs.openknowledge.com/errors';
+export const ERROR_PAGES_URL = `${DOCS_BASE_URL}/errors` as const;
 
 export const ERROR_NAMES = {
   'api-cancelled': 'The call was cancelled before it finished.',

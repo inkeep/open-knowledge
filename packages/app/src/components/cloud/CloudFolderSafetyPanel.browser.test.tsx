@@ -683,7 +683,7 @@ test('the ignore guide is offered for a secondary Git cause', () => {
     ],
   };
   expect(holdCopy(current).helpUrl).toBe(
-    'https://docs.openknowledge.com/app/folder-sync#ignore-rules-and-limits',
+    'https://openknowledge.com/docs/app/folder-sync#ignore-rules-and-limits',
   );
 });
 
@@ -714,7 +714,7 @@ test.each(['cloud-refresh', 'folder-observation', 'settled-plan'])(
     );
     expect(
       screen.getByRole('link', { name: "This folder couldn't be scanned" }).getAttribute('href'),
-    ).toBe('https://docs.openknowledge.com/app/folder-sync#this-folder-couldnt-be-scanned');
+    ).toBe('https://openknowledge.com/docs/app/folder-sync#this-folder-couldnt-be-scanned');
   },
 );
 
@@ -737,7 +737,7 @@ test('a mixed update and scan pause names the linked scan guide rather than the 
   expect(screen.getByText('Update OpenKnowledge to keep syncing')).toBeTruthy();
   expect(
     screen.getByRole('link', { name: "This folder couldn't be scanned" }).getAttribute('href'),
-  ).toBe('https://docs.openknowledge.com/app/folder-sync#this-folder-couldnt-be-scanned');
+  ).toBe('https://openknowledge.com/docs/app/folder-sync#this-folder-couldnt-be-scanned');
 });
 
 test.each([

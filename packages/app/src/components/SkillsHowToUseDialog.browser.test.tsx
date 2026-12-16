@@ -127,11 +127,11 @@ describe('How to use in the Skills Studio dock', () => {
     expect(within(page).getByText('openknowledge skills list --brain acme/handbook')).toBeVisible();
     expect(within(page).getByRole('link', { name: 'Setup guide for MCP' })).toHaveAttribute(
       'href',
-      'https://docs.openknowledge.com/ai-tools/connect-mcp',
+      'https://openknowledge.com/docs/ai-tools/connect-mcp',
     );
     expect(
       within(page).getByRole('link', { name: 'Setup guide for the openknowledge command' }),
-    ).toHaveAttribute('href', 'https://docs.openknowledge.com/ai-tools/cli');
+    ).toHaveAttribute('href', 'https://openknowledge.com/docs/ai-tools/cli');
   });
 
   test('the Cloud web app, which has no Global skills, does not explain them', async () => {

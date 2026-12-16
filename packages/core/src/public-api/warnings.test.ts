@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WARNING_CODE_MEANINGS, WARNING_PAGES_URL } from './warning-codes.ts';
+import { WARNING_CODE_MEANINGS } from './warning-codes.ts';
 import { replyWarnings, type Warning, WarningSchema, WarningsSchema } from './warnings.ts';
 
 const nearFull: Warning = {
@@ -31,7 +31,7 @@ describe('replyWarnings', () => {
 describe('WarningSchema', () => {
   it('links to the warning catalog without repeating its entries in the code field', () => {
     const description = WarningSchema.shape.code.meta()?.description;
-    expect(description).toContain(WARNING_PAGES_URL);
+    expect(description).toContain('https://openknowledge.com/docs/warnings');
     for (const meaning of Object.values(WARNING_CODE_MEANINGS))
       expect(description).not.toContain(meaning);
   });

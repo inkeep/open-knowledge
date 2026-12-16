@@ -23,7 +23,6 @@ import { ACCOUNT_GENERATED_TOOLS, BRAIN_PAGE_GUIDANCE } from '../generated/tools
 import { createBrainMcpFetch } from '../server.ts';
 import { brainCaller } from '../shared/caller.ts';
 import { advertisedInputJsonSchema, advertisedOutputJsonSchema } from '../shared/open-output.ts';
-import { CLOUD_MCP_AGENT_GUIDE_URL } from '../shared/protocol.ts';
 import { brainSkillsField } from '../shared/schemas.ts';
 import { SKILLS_HINT_META_KEY, type SkillsHintRequest } from '../shared/skills-hint.ts';
 import { toolResultText } from '../shared/tool-result.ts';
@@ -2492,7 +2491,9 @@ describe('federated MCP API tools', () => {
 test('the hosted Cloud MCP points agents at the agent guide, and a desktop gateway keeps its own instructions', async () => {
   const projects = fakeBrains([beer]).projects;
   const hosted = await connect(projects, 'legacy', undefined, { cloudHosted: true });
-  expect(hosted.getInstructions()).toContain(CLOUD_MCP_AGENT_GUIDE_URL);
+  expect(hosted.getInstructions()).toContain(
+    'https://openknowledge.com/docs/ai-tools/agent-guide.md',
+  );
   const plain = await connect(projects, 'legacy');
   expect(plain.getInstructions()).toBeUndefined();
   const gateway = await connect(projects, 'legacy', undefined, { instructions: 'Synced folders.' });
@@ -2506,10 +2507,11 @@ test('the brains tool and the hosted instructions carry the page guidance, not o
   const brains = (await hosted.listTools()).tools.find(({ name }) => name === 'brains');
   for (const text of [brains?.description, hosted.getInstructions()]) {
     expect(text).toContain(BRAIN_PAGE_GUIDANCE);
+    expect(text).toContain('https://openknowledge.com/docs/ai-tools/agent-guide.md');
     expect(text).toContain('lead with summary and actions');
     expect(text).toContain('keep lasting or shared work in the chosen brain');
   }
-  expect(BRAIN_PAGE_GUIDANCE).toContain(CLOUD_MCP_AGENT_GUIDE_URL);
+  expect(BRAIN_PAGE_GUIDANCE).toContain('https://openknowledge.com/docs/ai-tools/agent-guide.md');
 });
 
 test('listing brains on the hosted Cloud MCP returns the page guidance as its own block, and a plain federated server does not', async () => {

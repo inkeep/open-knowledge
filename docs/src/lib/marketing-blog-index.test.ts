@@ -82,6 +82,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test('the .com site accepts .com posts and rejects an .ai-only feed', async ({
+  onTestFinished,
+}) => {
+  vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://openknowledge.com');
+  vi.resetModules();
+  onTestFinished(() => {
+    vi.resetModules();
+  });
+  const index = await import('./marketing-blog-index');
+  expect(index.BLOG_FEED_URL).toBe('https://openknowledge.com/blog/rss.xml');
+  respondWith(
+    feed(MARKDOWNLINT).replaceAll('https://openknowledge.ai', 'https://openknowledge.com'),
+  );
+  expect(await index.fetchBlogPostLinks(3600)).toEqual([
+    {
+      url: 'https://openknowledge.com/blog/markdownlint-support.md',
+      name: MARKDOWNLINT.title,
+      description: MARKDOWNLINT.description,
+    },
+  ]);
+  respondWith(LIVE_FEED);
+  await expect(index.fetchBlogPostLinks(3600)).rejects.toThrow(
+    'is not a post at https://openknowledge.com/blog/<slug>',
+  );
+});
+
 describe('blog posts read from the marketing zone feed', () => {
   test('lists each post as the Markdown rendition of its page, under its own title', async () => {
     respondWith(LIVE_FEED);
