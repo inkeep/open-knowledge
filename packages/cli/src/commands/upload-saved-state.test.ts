@@ -519,6 +519,46 @@ test.each([{ flags: [] }, { flags: ['--json'] }])(
   },
 );
 
+test.each([
+  {
+    failure: 'timed out',
+    answer: (): Response => {
+      throw new DOMException('slow', 'TimeoutError');
+    },
+    message: 'OpenKnowledge Cloud did not respond in time. Try again.',
+  },
+  {
+    failure: 'was answered by a gateway page',
+    answer: () =>
+      new Response('<html>proxy</html>', { status: 502, headers: { 'content-type': 'text/html' } }),
+    message:
+      'Something other than OpenKnowledge Cloud answered. A proxy, firewall or sign-in page may be in the way. Check your network and try again.',
+  },
+])(
+  'a page upload whose attachment folder read $failure sends nothing and says to try again, without warning it may have been applied',
+  async ({ answer, message }) => {
+    const sent: string[] = [];
+    const fetchWith = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname;
+      sent.push(`${request.method} ${path}`);
+      if (path === `/v1/brains/${BRAIN_ID}`)
+        return Response.json(readyCloudBrain(BRAIN_ID, 'wine'));
+      if (path.endsWith('/settings')) return answer();
+      return new Response(null, { status: 404 });
+    }) as typeof fetch;
+
+    const run = await upload(page, fetchWith, ['--json']);
+
+    expect(sent.some((line) => line.endsWith('/settings'))).toBe(true);
+    expect(sent.some((line) => line.endsWith('/files/import'))).toBe(false);
+    expect(run.exit).toBe(75);
+    expect(run.out.map((line) => JSON.parse(line).error)).toEqual([
+      expect.objectContaining({ message, retryable: true }),
+    ]);
+  },
+);
+
 test('a permission refusal says plainly that nothing was uploaded', async () => {
   const fetchWith = (async () =>
     Response.json(

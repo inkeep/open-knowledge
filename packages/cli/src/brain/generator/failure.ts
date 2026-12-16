@@ -183,7 +183,12 @@ export function operationFailure(error: unknown, command: CommandFacts): Operati
       : answeredExit;
   const guidance = reason === undefined ? guidanceFor(classification, exit) : undefined;
   if (guidance !== undefined)
-    return failed(withWarning(`${guidance.what} ${guidance.next}`, warning), exit);
+    return failed(
+      warning === undefined
+        ? `${guidance.what} ${guidance.next}`
+        : withWarning(guidance.what, warning),
+      exit,
+    );
   const message = error instanceof Error ? error.message : String(error);
   const code = classification.code === undefined ? '' : ` [${relayedCode}]`;
   const data =
