@@ -17,7 +17,6 @@ export const EXEMPT_SITES = {
   'packages/cli/src/commands/migrate/notion/base64-images.ts': 1,
   'packages/core/src/document-path.ts': 1,
   'packages/core/src/search/search-snippet.ts': 1,
-  'packages/server/src/link-resolution.ts': 1,
   'packages/sqlite-storage/src/search-query.ts': 2,
 };
 

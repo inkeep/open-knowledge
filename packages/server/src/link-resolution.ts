@@ -312,13 +312,19 @@ export function resolveClassifiedLinks(
 }
 
 function addWikiDependencies(dependencies: Set<DependencyKey>, target: string): void {
-  // oxlint-disable-next-line ok/no-document-name-guess -- wiki-link dependency keys match extensionless link text, so they are computed from the stem
-  for (const form of [target, target.replace(/\.(md|mdx)$/i, '').trim()]) {
+  const stem = wikiLinkStem(target);
+  const trimmedStem = stem.trim();
+  if (stem !== trimmedStem) dependencies.add(`p:${dependencySlug(stem)}`);
+  for (const form of [target, trimmedStem]) {
     const slug = dependencySlug(form);
     dependencies.add(`p:${slug}`);
     if (!form.includes('/')) dependencies.add(`b:${slug}`);
     dependencies.add(`f:${identityKey('folder', form)}`);
-    for (const name of folderIndexDocNames(form)) dependencies.add(`p:${dependencySlug(name)}`);
+    for (const name of folderIndexDocNames(form)) {
+      dependencies.add(`p:${dependencySlug(name)}`);
+      const indexStem = wikiLinkStem(name);
+      if (indexStem !== name) dependencies.add(`p:${dependencySlug(indexStem)}`);
+    }
   }
 }
 
