@@ -462,6 +462,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           CANDIDATE: ${{ needs.evaluate.outputs.fast_tier_candidate }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail
           # Same in-flight guard the 24h path uses — don't double-fire while a
@@ -470,6 +471,10 @@ jobs:
             --jq '[.[] | select(.status=="in_progress" or .status=="queued")] | length')
           if [[ "$active" -gt 0 ]]; then
             echo "::notice::A promote-stable run is already in_progress/queued (${active}); skipping the fast-tier dispatch."
+            exit 0
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "::notice::DRY RUN: fast tier would dispatch promote-stable.yml with beta_tag=${CANDIDATE} after its DMG smoked clean."
             exit 0
           fi
           SELF_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
