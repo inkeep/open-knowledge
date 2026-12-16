@@ -31,6 +31,7 @@ export function createSqliteBrains(
     ...(options.pinned !== undefined ? { pinned: options.pinned } : {}),
     ...(options.pinnedId !== undefined ? { pinnedId: options.pinnedId } : {}),
     stateRoot,
+    ...(options.brainsRoot === undefined ? { env: { OK_CHANNEL: process.env.OK_CHANNEL } } : {}),
     ...(options.cloud ? { cloud: options.cloud } : {}),
     ...(options.discover ? { discover: options.discover } : {}),
     ...(options.startFolder ? { startFolder: options.startFolder } : {}),

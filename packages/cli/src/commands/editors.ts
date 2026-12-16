@@ -356,9 +356,21 @@ function scriptBodyOpensWithMarker(value: unknown): boolean {
   return scriptBodyOpensWith(value, OK_MCP_CHAIN_MARKER);
 }
 
+function isPinnedV0PackageSpec(value: string): boolean {
+  const prefix = `${PRE_RENAME_NPM_PACKAGE}@`;
+  if (!value.startsWith(prefix)) return false;
+  const spec = value.slice(prefix.length).trim();
+  if (spec.includes('||')) return false;
+  return (
+    /^(?:[~^=]\s*)?v?0(?:\.(?:\d+|x|\*))*(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(spec) ||
+    /^>=\s*v?0(?:\.\d+)*\s+<\s*v?1(?:\.0)*$/u.test(spec)
+  );
+}
+
 function isOwnPackageSpec(value: unknown): boolean {
   return (
     typeof value === 'string' &&
+    !isPinnedV0PackageSpec(value) &&
     NPM_PACKAGES.some((name) => value === name || value.startsWith(`${name}@`))
   );
 }
@@ -384,9 +396,10 @@ const OK_EXECUTABLES: ReadonlySet<string> = new Set([
 ]);
 
 export function entryLaunchesOk(entry: unknown): boolean {
-  if (entryCarriesOwnChain(entry)) return true;
   if (typeof entry !== 'object' || entry === null) return false;
   const argv = launchArgv(entry as Record<string, unknown>);
+  if (argv.some((token) => typeof token === 'string' && isPinnedV0PackageSpec(token))) return false;
+  if (entryCarriesOwnChain(entry)) return true;
   return argv.some(
     (token, index) =>
       typeof token === 'string' &&

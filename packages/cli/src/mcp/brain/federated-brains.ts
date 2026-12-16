@@ -20,6 +20,13 @@ import {
   type ForwardedToolCall,
   resolveBrain,
 } from '@inkeep/openknowledge-server/brain-mcp';
+import {
+  detectEarlierVersionSignal,
+  earlierVersionMigrationNotice,
+  hasCloudSignInPointer,
+  hasLocalBrainRecords,
+  homeDirForStateRoot,
+} from './earlier-version-guidance.ts';
 import { createLocalBrains, type LocalBrains, type LocalBrainsOptions } from './local-brains.ts';
 import { type StartingPlace, startingPlaceAt } from './starting-place.ts';
 
@@ -105,6 +112,7 @@ export interface FederatedLocalBrainsOptions {
     request: FolderSyncRequest,
     signal: AbortSignal,
   ) => Promise<FolderSyncReply>;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface AskStartingPlace {
@@ -222,9 +230,17 @@ export function createFederatedLocalBrains(
     }
   })();
 
+  let localObservedEmpty = false;
+  let localBrainCreated = false;
+  let cloudBrainReached = false;
   const localList = async (purpose?: 'delete') => {
     await ready;
-    return await local.list(purpose);
+    const list = await local.list(purpose);
+    if (purpose === undefined) {
+      if (list.length > 0) localBrainCreated = false;
+      localObservedEmpty = list.length === 0 && local.notices().length === 0;
+    }
+    return list;
   };
 
   let remoteCatalogRefresh: Promise<void> | undefined;
@@ -598,6 +614,34 @@ export function createFederatedLocalBrains(
     return resolveBrain(selector, locals);
   };
 
+  const homeForCheck = homeDirForStateRoot(stateRoot);
+  const earlierVersionNotice = () => {
+    if (
+      discoveryUnavailable !== undefined ||
+      localBrainCreated ||
+      !localObservedEmpty ||
+      local.notices().length > 0
+    )
+      return undefined;
+    if (options.cloud !== undefined) {
+      const reach = options.cloud.settled()?.reach;
+      if (cloudBrainReached || options.cloud.committed().length > 0) return undefined;
+      const empty =
+        reach === 'online' ||
+        ((reach === 'signed-out' || reach === undefined) &&
+          homeForCheck !== undefined &&
+          !hasCloudSignInPointer(homeForCheck));
+      if (!empty) return undefined;
+    }
+    if (hasLocalBrainRecords(stateRoot)) return undefined;
+    const signal = detectEarlierVersionSignal({
+      ...(homeForCheck !== undefined ? { home: homeForCheck } : {}),
+      ...(callerCwd !== undefined ? { startupCwd: callerCwd } : {}),
+      ...(options.env !== undefined ? { env: options.env } : {}),
+    });
+    return signal === undefined ? undefined : earlierVersionMigrationNotice(signal);
+  };
+
   const notices = (selector?: string) => {
     const namesCloudBrain = selector?.includes('/') && !namesLocalBrain(selector);
     const remoteFailure =
@@ -611,6 +655,7 @@ export function createFederatedLocalBrains(
       lastPlace?.unimported &&
         `${lastPlace.unimported} is not one of your brains yet. To make it one when the user asks, call \`brains\` with \`op.kind\` \`create_local\`, \`op.source\` \`existing\` and this folder as \`op.folder\`.`,
       discoveryUnavailable,
+      earlierVersionNotice(),
       remoteCatalogRefresh !== undefined &&
       remoteCatalogShowPendingNotice &&
       remoteFailure === undefined
@@ -672,6 +717,8 @@ export function createFederatedLocalBrains(
                 : request,
             );
             if (reply.kind !== 'refused') {
+              localBrainCreated = true;
+              localObservedEmpty = false;
               asked?.controller.abort();
               asked = undefined;
               lastPlace = undefined;
@@ -697,10 +744,12 @@ export function createFederatedLocalBrains(
             ),
         }),
     async call(target, call) {
-      if (options.cloud?.owns(target))
+      if (options.cloud?.owns(target)) {
+        cloudBrainReached = true;
         return callerScope
           ? options.cloud.call(target, call, { callerScope: callerScope.signal })
           : options.cloud.call(target, call);
+      }
       await ready;
       return local.call(target, call);
     },

@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CloudAuthError } from '@inkeep/openknowledge-core/cloud-auth';
 import { writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
 import type { LocalBrainEntry } from '@inkeep/openknowledge-local-brain';
 import { resolveFederated } from '@inkeep/openknowledge-server/brain-forwarding';
@@ -12,6 +13,7 @@ import {
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { writeSyncedFolderRegistry } from '../../brain/synced-folder-registry.test-helper.ts';
+import { PRE_RENAME_NPM_PACKAGE } from '../../npm-package.ts';
 import { cloudTestToken } from './cloud-token.test-helper.ts';
 import type { AskStartingPlace } from './federated-brains.ts';
 import { createGatewayBrains } from './gateway-brains.ts';
@@ -316,5 +318,154 @@ describe('an agent whose default Cloud brain one unreadable sign-in leaves unres
     expect(callerScopes[1]).toBeInstanceOf(AbortSignal);
     expect(callerScopes[1]).not.toBe(first);
     expect(callerScopes[1]?.aborted).toBe(false);
+  });
+});
+
+const migrationGuide = 'https://openknowledge.com/docs/migrate/v0-to-v1';
+const listBrains = { name: 'brains', arguments: { op: { kind: 'list' } } };
+
+async function upgradingGateway(
+  signedIn: boolean,
+  catalog: readonly FederatedBrain[] | 'offline' | 'unavailable' | 'needs-renewal' = [],
+) {
+  const home = mkdtempSync(join(tmpdir(), 'ok-upgrade-'));
+  cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.ok'));
+  writeFileSync(join(home, '.ok/config.yml'), '');
+  if (signedIn) {
+    writeFederatedMcpPointer(home, {
+      resource: 'https://cloud.example.com/mcp',
+      issuer: 'https://cloud.example.com/auth',
+      keyringService: 'openknowledge-cloud-host',
+    });
+  }
+  const door = await cloudFrontDoor(typeof catalog === 'string' ? [] : catalog);
+  const cloud = createCloudBrains({
+    home,
+    fetch: door.send,
+    readToken: async () => {
+      if (catalog === 'offline') throw new CloudAuthError('cloud-unreachable', 'offline');
+      if (catalog === 'unavailable')
+        throw new CloudAuthError('cloud-incompatible', 'update required');
+      if (catalog === 'needs-renewal') return undefined;
+      return cloudTestToken('user');
+    },
+    openSignIn: async () => false,
+  });
+  const release = Promise.withResolvers<void>();
+  const discover = () => [];
+  const pending: Promise<FederatedBrain[]>[] = [];
+  const gateway = createGatewayBrains({
+    local: createLocalBrains({ discover, keepalive: false }),
+    discover,
+    stateRoot: join(home, '.openknowledge'),
+    deferRemoteCatalog: true,
+    cloud: {
+      ...cloud,
+      list(options) {
+        const work = release.promise.then(() => cloud.list(options));
+        pending.push(work);
+        return work;
+      },
+    },
+  });
+  const settle = async () => {
+    release.resolve();
+    await Promise.all(pending);
+  };
+  cleanups.push(() => gateway.close(), settle);
+  const view = gateway.brainsFor({ connectionId: 'agent' });
+  return { agent: await agentConnectedTo(view), view, cloud, settle };
+}
+
+test('the first signed-out gateway list offers v0 guidance while Cloud is loading', async () => {
+  const { agent, cloud, view } = await upgradingGateway(false);
+  const reply = await agent.callTool(listBrains);
+  expect(cloud.settled()).toBeUndefined();
+  expect(reply.structuredContent).toMatchObject({
+    brains: [],
+    notices: expect.arrayContaining([
+      expect.stringContaining('still loading'),
+      expect.stringContaining(migrationGuide),
+      expect.stringContaining(`npx -y ${PRE_RENAME_NPM_PACKAGE}@0 mcp --no-bundle-proxy`),
+    ]),
+  });
+  expect(view.notices?.('acme/wiki')).toEqual(view.takeNotices?.());
+});
+
+test.each([0, 1])(
+  'signed-in v0 guidance waits for an online catalog with %i brains',
+  async (count) => {
+    const catalog = count === 0 ? [] : [{ id: 'cloud-wine', scope: 'acme', name: 'wine' }];
+    const { agent, cloud, settle } = await upgradingGateway(true, catalog);
+    const first = await agent.callTool(listBrains);
+    expect(cloud.settled()).toBeUndefined();
+    expect(first.structuredContent?.notices).toContainEqual(
+      expect.stringContaining('still loading'),
+    );
+    expect(first.structuredContent?.notices).not.toContainEqual(
+      expect.stringContaining(migrationGuide),
+    );
+    await settle();
+    expect(cloud.settled()?.reach).toBe('online');
+    const next = await agent.callTool(listBrains);
+    expect(next.structuredContent?.brains).toHaveLength(count);
+    if (count === 0)
+      expect(next.structuredContent?.notices).toContainEqual(
+        expect.stringContaining(migrationGuide),
+      );
+    else
+      expect(next.structuredContent?.notices ?? []).not.toContainEqual(
+        expect.stringContaining(migrationGuide),
+      );
+  },
+);
+
+test.each(['offline', 'unavailable'] as const)(
+  'an %s catalog cannot establish v0 migration eligibility',
+  async (reach) => {
+    const { agent, cloud, settle, view } = await upgradingGateway(true, reach);
+    await agent.callTool(listBrains);
+    await settle();
+    expect(cloud.settled()?.reach).toBe(reach);
+    expect(view.notices?.()).not.toContainEqual(expect.stringContaining(migrationGuide));
+  },
+);
+
+test('a Cloud sign-in that needs renewing is not an empty Cloud library', async () => {
+  const { agent, cloud, settle } = await upgradingGateway(true, 'needs-renewal');
+  await agent.callTool(listBrains);
+  await settle();
+  expect(cloud.settled()?.reach).toBe('signed-out');
+  const reply = await agent.callTool(listBrains);
+  expect(reply.structuredContent?.notices).toContainEqual(
+    expect.stringContaining('needs renewing'),
+  );
+  expect(reply.structuredContent?.notices).not.toContainEqual(
+    expect.stringContaining(migrationGuide),
+  );
+});
+
+test('a first unresolved gateway exec includes the v0 migration routes', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ok-empty-gateway-'));
+  cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+  const cwd = join(home, 'notes');
+  mkdirSync(join(cwd, '.ok'), { recursive: true });
+  const discover = () => [];
+  const gateway = createGatewayBrains({
+    local: createLocalBrains({ discover, keepalive: false }),
+    discover,
+    stateRoot: join(home, '.openknowledge'),
+  });
+  cleanups.push(() => gateway.close());
+  const agent = await agentConnectedTo(gateway.brainsFor({ cwd }));
+  const result = await agent.callTool(brainlessExec);
+  expect(result.structuredContent).toMatchObject({
+    error: { code: 'brain-required', message: expect.stringContaining(migrationGuide) },
+  });
+  expect(result.structuredContent).toMatchObject({
+    error: {
+      message: expect.stringContaining(`npx -y ${PRE_RENAME_NPM_PACKAGE}@0 mcp --no-bundle-proxy`),
+    },
   });
 });

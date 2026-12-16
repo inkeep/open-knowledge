@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type FederatedBrains,
@@ -9,6 +11,8 @@ import {
   loadFederatedTools,
 } from '@inkeep/openknowledge-server/brain-mcp';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   CLI_ENTRY,
@@ -22,6 +26,7 @@ import {
   startFolderBrainHost,
 } from '../../background-host/testing/local-folder-brain.test-helper.ts';
 import { mcpCommand } from '../../commands/mcp.ts';
+import { detectEarlierVersionSignal } from './earlier-version-guidance.ts';
 import {
   EARLY_MCP_FLAGS,
   EARLY_MCP_VALUES,
@@ -496,3 +501,51 @@ test.each<
     expect(exits).toEqual(expected);
   },
 );
+
+test.each([
+  ['--cwd', 'notes', 'mcp'],
+  ['mcp', '--cwd=notes'],
+])('the first handshake detects a v0 project via %s', async (...args) => {
+  const home = mkdtempSync(join(tmpdir(), 'ok-early-cwd-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  expect(detectEarlierVersionSignal({ home, startupCwd: home, env: {} })).toBeUndefined();
+  mkdirSync(join(home, 'notes', '.ok'), { recursive: true });
+  const client = new Client({ name: 'migration-test', version: '1' });
+  onTestFinished(() => client.close());
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [CLI_ENTRY, ...args],
+      cwd: home,
+      env: { HOME: home, USERPROFILE: home, OK_CHANNEL: '' },
+      stderr: 'pipe',
+    }),
+  );
+  expect(client.getInstructions()).toContain('https://openknowledge.com/docs/migrate/v0-to-v1');
+});
+
+test('the first handshake resolves --cwd through symlinks before checking ancestors', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ok-early-symlink-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  const lexical = join(root, 'lexical');
+  const physicalParent = join(root, 'physical');
+  const target = join(physicalParent, 'nested');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(join(lexical, '.ok'), { recursive: true });
+  mkdirSync(target, { recursive: true });
+  expect(detectEarlierVersionSignal({ home, startupCwd: physicalParent, env: {} })).toBeUndefined();
+  symlinkSync(target, join(lexical, 'link'), 'dir');
+  const client = new Client({ name: 'migration-symlink-test', version: '1' });
+  onTestFinished(() => client.close());
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [CLI_ENTRY, 'mcp', '--cwd', 'link/..'],
+      cwd: lexical,
+      env: { HOME: home, USERPROFILE: home, OK_CHANNEL: '' },
+      stderr: 'pipe',
+    }),
+  );
+  expect(client.getInstructions()).toBeUndefined();
+});

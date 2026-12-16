@@ -739,4 +739,59 @@ describe('repairMcpConfigs', () => {
       expect(servers['openknowledge']).toEqual(buildManagedServerEntry({ mode: 'published' }));
     });
   });
+
+  it('leaves an explicit stay-on-v0 @0 MCP entry untouched during repair', () => {
+    const configPath = resolveClaudeCodeConfigPath({ home: fakeHome });
+    const stayOnV0Entry = {
+      command: 'npx',
+      args: ['-y', '@inkeep/open-knowledge@0', 'mcp', '--no-bundle-proxy'],
+    };
+    const before = JSON.stringify(
+      {
+        mcpServers: {
+          openknowledge: stayOnV0Entry,
+        },
+      },
+      null,
+      2,
+    );
+    writeFileSync(configPath, before);
+
+    const result = repairMcpConfigs({ brainDir, home: fakeHome });
+
+    expect(result.outcomes.find((o) => o.editorId === 'claude')?.outcome).toBe('foreign');
+    expect(readFileSync(configPath, 'utf-8')).toBe(before);
+  });
+
+  it('leaves a disabled OpenCode -p @0 ok mcp entry untouched and disabled during repair', () => {
+    const configPath = resolveOpenCodeConfigPath({ home: fakeHome });
+    mkdirSync(dirname(configPath), { recursive: true });
+    const before = JSON.stringify(
+      {
+        mcp: {
+          openknowledge: {
+            type: 'local',
+            enabled: false,
+            command: [
+              'npx',
+              '-y',
+              '-p',
+              '@inkeep/open-knowledge@0',
+              'ok',
+              'mcp',
+              '--no-bundle-proxy',
+            ],
+          },
+        },
+      },
+      null,
+      2,
+    );
+    writeFileSync(configPath, before);
+
+    const result = repairMcpConfigs({ brainDir, home: fakeHome });
+
+    expect(result.outcomes.find((o) => o.editorId === 'opencode')?.outcome).toBe('foreign');
+    expect(readFileSync(configPath, 'utf-8')).toBe(before);
+  });
 });

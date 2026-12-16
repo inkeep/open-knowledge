@@ -17,6 +17,7 @@ import {
   startFolderBrainHost,
 } from '../../../background-host/testing/local-folder-brain.test-helper.ts';
 import { writeSyncedFolderRegistry } from '../../../brain/synced-folder-registry.test-helper.ts';
+import { detectEarlierVersionSignal } from '../earlier-version-guidance.ts';
 import { createSqliteBrains } from './brains.ts';
 import type { CloudBrains } from './cloud.ts';
 
@@ -319,3 +320,18 @@ test('a cloud brain can be pinned by its id', async () => {
   expect((await (await brainsIn({ pinnedId: 'wine-id' })).current?.())?.name).toBe('wine');
   expect(await (await brainsIn({ pinnedId: 'other' })).current?.()).toBeUndefined();
 }, 60_000);
+
+test('the default stdio fallback carries the retired channel through the first empty list', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ok-retired-channel-'));
+  cleanups.push(() => rm(home, { recursive: true, force: true }));
+  expect(detectEarlierVersionSignal({ home, startupCwd: home, env: {} })).toBeUndefined();
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv(OK_TEST_STATE_ROOT_ENV, '');
+  vi.stubEnv('OK_CHANNEL', 'beta');
+  cleanups.push(async () => vi.unstubAllEnvs());
+  const brains = createSqliteBrains({ startupCwd: home });
+  cleanups.push(() => brains.close());
+  expect(await brains.list({ fresh: true })).toEqual([]);
+  expect(brains.notices?.()).toContainEqual(expect.stringContaining('OK_CHANNEL'));
+});
