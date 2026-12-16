@@ -599,7 +599,7 @@ describe('asset context menu actions', () => {
 
   test('Show in sidebar is not offered in single-file mode, which has no file sidebar', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input) === '/api/config'
+      String(input) === '/v1/brains/local/bootstrap'
         ? new Response(JSON.stringify({ singleFile: true }), {
             status: 200,
             headers: { 'content-type': 'application/json' },

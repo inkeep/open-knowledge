@@ -1696,12 +1696,6 @@ msgstr "/{0} no es un comando que ofrezca este agente — se enviará como texto
 msgid "// note"
 msgstr "// nota"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config devolvió un cuerpo con formato incorrecto"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config devolvió HTTP {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ {overflow} más"
 
@@ -14858,6 +14852,12 @@ msgstr "El servidor todavía se está cerrando y guardando este cerebro. Espera 
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "el servidor respondió pero server.lock aún no tiene puerto"
+
+msgid "The server returned HTTP {code}"
+msgstr "El servidor devolvió HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "El servidor devolvió información de conexión no válida"
 
 msgid "The server stopped before the import finished."
 msgstr "El servidor se detuvo antes de que terminara la importación."

@@ -1,4 +1,5 @@
 import { canonicalCloudBrainPath } from '../cloud-brain-url.ts';
+import { brainBootstrapPath } from '../public-api/brain-bootstrap-path.ts';
 
 export const CLOUD_STARTUP_SUFFIX = '/api/startup';
 
@@ -18,7 +19,7 @@ export function brainStartupPathnames(brainId: string): readonly [string, string
   const base = canonicalCloudBrainPath(brainId);
   // oxlint-disable-next-line ok/no-hand-written-api-path -- startup prefetch builds the file-list URL under the project base before any client exists
   const brainApi = `${base}/v1/brains/${encodeURIComponent(brainId)}`;
-  return [`${base}/api/config`, `${brainApi}/files`];
+  return [`${base}${brainBootstrapPath(brainId)}`, `${brainApi}/files`];
 }
 
 export function brainStartupPaths(brainId: string, listLimit: number): readonly [string, string] {

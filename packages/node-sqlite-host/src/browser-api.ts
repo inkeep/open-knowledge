@@ -1,6 +1,6 @@
-import type { LocalIdentity } from '@inkeep/openknowledge-core/config-api';
-import { GUARD_REFUSALS } from '@inkeep/openknowledge-core/public-api';
-import { problemType } from '@inkeep/openknowledge-core/schemas/api';
+import type { LocalIdentity, LocalIdentitySchema } from '@inkeep/openknowledge-core/config-api';
+import { type BrainBootstrapSource, GUARD_REFUSALS } from '@inkeep/openknowledge-core/public-api';
+import { problemType, StoredPrincipalIdentitySchema } from '@inkeep/openknowledge-core/schemas/api';
 import {
   APP_SHELL_ORIGIN,
   answerUndispatchedPublicApi,
@@ -23,7 +23,6 @@ import {
   type AuthorizedCommentsProviders,
   createAuthorizedCommentsProviders,
 } from '@inkeep/openknowledge-server/comments-api';
-import { configApiPaths, createConfigApi } from '@inkeep/openknowledge-server/config-api';
 import {
   fetchRequestId,
   isPublicApiPath,
@@ -37,6 +36,7 @@ import {
   readPersistedCommentPassages,
 } from '@inkeep/openknowledge-sqlite-storage/node-storage';
 import type { SlideSourceApi } from '@inkeep/openknowledge-sqlite-storage/slides/source-api';
+import type { z } from 'zod';
 import { createAgentReplyAnnouncer } from './agent-reply-announcer.ts';
 import { APP_ORIGIN_GRANT, APP_ORIGIN_PREFLIGHT } from './app-origin-grant.ts';
 
@@ -117,10 +117,46 @@ export function createBrowserApi(options: {
       broadcaster: options.runtime.cc1Broadcaster,
     }),
   });
+  const identityOf = (principal: ResolvedPrincipal): z.input<typeof LocalIdentitySchema> =>
+    options.localIdentity !== undefined &&
+    principal.source === LOCAL_PIN_PRINCIPAL_SOURCE &&
+    options.localIdentity.id === principal.id
+      ? {
+          ...options.localIdentity,
+          source: StoredPrincipalIdentitySchema.shape.source.parse(options.localIdentity.source),
+        }
+      : {
+          id: principal.id,
+          displayName: principalDisplayName(principal),
+          displayEmail: principal.displayEmail ?? '',
+          source: 'authenticated',
+        };
+  const readBootstrap = (
+    request: Request,
+    resolved: ResolvedPrincipal | undefined,
+  ): BrainBootstrapSource => {
+    const url = new URL(request.url);
+    return {
+      collabUrl: `${url.origin.replace(/^http/, 'ws')}/collab`,
+      previewUrl: null,
+      port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80),
+      singleFile: options.singleFile,
+      runtimeProfile: 'store-backed',
+      ...(options.search ? { searchProvider: 'sqlite-fts5' } : {}),
+      ...(options.singleFile ? {} : { commentsProvider: 'sqlite-comments-v1' as const }),
+      suspendHiddenCollaboration: true,
+      agentThreads: options.agentThreads,
+      ...(options.serverSkillMoves ? { serverSkillMoves: true } : {}),
+      projectId: options.brainId,
+      ...(options.brainName ? { projectName: options.brainName } : {}),
+      ...(resolved === undefined ? {} : { localIdentity: identityOf(resolved) }),
+    };
+  };
   const hostFamilies = options.runtime.createPublicApiFamilies(
     {},
     {
       comments: { providers: comments },
+      bootstrap: readBootstrap,
       slideSource: options.slideSource,
       ...(options.localBrain === undefined ? {} : { localBrain: options.localBrain }),
       ...(options.uploads === undefined ? {} : { uploads: options.uploads }),
@@ -129,42 +165,8 @@ export function createBrowserApi(options: {
   const commentsPublicApi = hostFamilies.comments;
   const brainPublicApi = hostFamilies.brain;
   const { uploads: uploadsPublicApi, assets: assetsPublicApi } = hostFamilies;
-  const resolvedFor = new WeakMap<Request, ResolvedPrincipal>();
-  const identityOf = (principal: ResolvedPrincipal): LocalIdentity =>
-    options.localIdentity !== undefined &&
-    principal.source === LOCAL_PIN_PRINCIPAL_SOURCE &&
-    options.localIdentity.id === principal.id
-      ? options.localIdentity
-      : {
-          id: principal.id,
-          displayName: principalDisplayName(principal),
-          displayEmail: principal.displayEmail ?? '',
-          source: 'authenticated',
-        };
-  const config = createConfigApi({
-    config: (request) => {
-      const url = new URL(request.url);
-      const resolved = resolvedFor.get(request);
-      return {
-        collabUrl: `${url.origin.replace(/^http/, 'ws')}/collab`,
-        previewUrl: null,
-        port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80),
-        singleFile: options.singleFile,
-        runtimeProfile: 'store-backed',
-        ...(options.search ? { searchProvider: 'sqlite-fts5' } : {}),
-        ...(options.singleFile ? {} : { commentsProvider: 'sqlite-comments-v1' as const }),
-        suspendHiddenCollaboration: true,
-        agentThreads: options.agentThreads,
-        ...(options.serverSkillMoves ? { serverSkillMoves: true } : {}),
-        projectId: options.brainId,
-        ...(options.brainName ? { projectName: options.brainName } : {}),
-        ...(resolved === undefined ? {} : { localIdentity: identityOf(resolved) }),
-      };
-    },
-    onProblem: ({ cause, operation, problem, requestId }) =>
-      recordApiProblem(problem, { cause, handler: operation, requestId }),
-  });
   const publicApi = options.runtime.withHostFamilies({
+    bootstrap: hostFamilies.bootstrap,
     ...(commentsPublicApi === undefined ? {} : { comments: commentsPublicApi }),
     ...(brainPublicApi === undefined ? {} : { brain: brainPublicApi }),
     ...(uploadsPublicApi === undefined ? {} : { uploads: uploadsPublicApi }),
@@ -201,31 +203,24 @@ export function createBrowserApi(options: {
             publicApi.servedPublicApi,
           )
         : new Response('Origin not allowed', { status: 403 });
-    if (configApiPaths.some((candidate) => candidate === path)) {
-      const resolution = await options.principalResolver.resolve({
-        transport: 'http',
-        headers: Object.fromEntries(request.headers),
-      });
-      if (resolution.outcome !== 'resolved')
-        return new Response('Identity required', { status: 403 });
-      resolvedFor.set(request, resolution.principal);
-      return config.fetch(request);
-    }
     if (commentsPublicApi && brainPublicApiFamilyOf(path) === 'comments')
       return brainPublicApiBoundary(request, commentsPublicApi);
     if (brainPublicApi && brainPublicApiFamilyOf(path) === 'brain')
       return brainPublicApiBoundary(request, brainPublicApi);
     const family = brainPublicApiFamilyOf(path);
-    if (family === 'uploads' || family === 'assets' || family === 'documents')
+    if (
+      family === 'bootstrap' ||
+      family === 'uploads' ||
+      family === 'assets' ||
+      family === 'documents'
+    )
       return publicApi.httpApi(request);
     return options.runtime.httpApi(request);
   }
 }
 
-const APP_ORIGIN_GRANTED_API_PATHS: ReadonlySet<string> = new Set(configApiPaths);
-
 export function isAppOriginGrantedPath(path: string): boolean {
-  return isPublicApiPath(path) || APP_ORIGIN_GRANTED_API_PATHS.has(path);
+  return isPublicApiPath(path);
 }
 
 function appOriginPreflight(): Response {

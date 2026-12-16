@@ -191,6 +191,7 @@ describe('public API contract', () => {
       'brains_assets_versions_restore',
       'brains_audience_get',
       'brains_audience_update',
+      'brains_bootstrap_get',
       'brains_comments_create',
       'brains_comments_delete',
       'brains_comments_get',

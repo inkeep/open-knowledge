@@ -24,7 +24,7 @@ import {
 
 const AGENTS_PANEL_MOUNT = '[data-agents-panel-mount]';
 const SESSIONS_HOST_SOURCE = 'src/components/SessionsHost.tsx';
-const CONFIG_RESPONSE_GLOB = '**/api/config';
+const CONFIG_RESPONSE_GLOB = '**/v1/brains/*/bootstrap';
 const AGENTS_ORDER_STORAGE_KEY = 'ok-agent-session-order-v1';
 const SEED_AGENT_ID = 'panel-level-fixture-agent';
 const SEED_AGENT_NAME = 'Panel Level Fixture';

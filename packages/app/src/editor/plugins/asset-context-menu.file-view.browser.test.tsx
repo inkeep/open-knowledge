@@ -73,7 +73,7 @@ function ImageEditor({ access }: { access: FileAccess | null }) {
 beforeEach(() => {
   const passThrough = globalThis.fetch.bind(globalThis);
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
-    String(input) === '/api/config'
+    String(input) === '/v1/brains/local/bootstrap'
       ? Promise.resolve(Response.json({ singleFile: apiConfig.singleFile }))
       : passThrough(input, init),
   );

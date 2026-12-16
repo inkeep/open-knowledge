@@ -124,7 +124,7 @@ async function folderBrain(
   }
   const host = await sandbox.start();
   await host.opening;
-  const config = await fetch(`${host.url}/api/config`, {
+  const config = await fetch(`${host.url}/v1/brains/local/bootstrap`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(config.status).toBe(200);

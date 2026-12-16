@@ -1316,7 +1316,7 @@ describe('worker-server fixture budget guards', () => {
     await expect(
       checkApiConfig(deadURL, PROBE_TIGHT_BOUND_MS),
       'a probe handed a real bound must reach its own network failure, not the missing-bound refusal',
-    ).rejects.toThrow(/\/api\/config did not respond within/);
+    ).rejects.toThrow(/\/v1\/brains\/local\/bootstrap did not respond within/);
 
     await expect(
       checkCollabSync(await getFreePort(), undefined as unknown as number),
@@ -2792,7 +2792,7 @@ describe('worker-server fixture budget wiring', () => {
 
     expect(
       resolved.filter((call) => call.site === API_CONFIG_PROBE_SITE).length,
-      'the /api/config probe inside waitForServerReady was not found, so nothing about its bound was checked',
+      'the /v1/brains/local/bootstrap probe inside waitForServerReady was not found, so nothing about its bound was checked',
     ).toBe(1);
     expect(
       resolved.filter((call) => call.site === COLLAB_SYNC_PROBE_SITE).length,
@@ -2801,11 +2801,11 @@ describe('worker-server fixture budget wiring', () => {
 
     expect(
       findingsAt(findings, API_CONFIG_PROBE_SITE),
-      `the /api/config probe must spend ${DECLARED_RESERVES_EXPORT}.${API_CONFIG_RESERVE_KEY}. Dropping the argument reaches no typecheck — the Playwright runner transforms this file without checking its types and the package program does not include it — so the reserve table would silently over-state what the fixture spends while every other budget assertion stayed green`,
+      `the /v1/brains/local/bootstrap probe must spend ${DECLARED_RESERVES_EXPORT}.${API_CONFIG_RESERVE_KEY}. Dropping the argument reaches no typecheck — the Playwright runner transforms this file without checking its types and the package program does not include it — so the reserve table would silently over-state what the fixture spends while every other budget assertion stayed green`,
     ).toEqual([]);
     expect(
       findingsAt(findings, COLLAB_SYNC_PROBE_SITE),
-      `the collab-sync probe must spend ${DECLARED_RESERVES_EXPORT}.${COLLAB_SYNC_RESERVE_KEY}, for the same reason as the /api/config probe. Its two stress-spec callers pass a bound of their own, so a bound omitted here is invisible to them as well`,
+      `the collab-sync probe must spend ${DECLARED_RESERVES_EXPORT}.${COLLAB_SYNC_RESERVE_KEY}, for the same reason as the /v1/brains/local/bootstrap probe. Its two stress-spec callers pass a bound of their own, so a bound omitted here is invisible to them as well`,
     ).toEqual([]);
   });
 

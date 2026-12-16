@@ -3,16 +3,13 @@ import { getRequestListener, type HttpBindings } from '@hono/node-server';
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { Hono } from 'hono';
 import { honoPath } from '../api-contract.ts';
-import { type ConfigApi, configApiPaths } from '../config-api.ts';
 import { tripsForwardedHeaderTripwire, warnForwardedHeaderRefusalOnce } from '../ingress-policy.ts';
 import type { PinoLogger } from '../logger.ts';
 import { BRAIN_MCP_PATH } from '../mcp/brain/shared/contract.ts';
-import { applyApiRequestBoundary, respondForbidden } from './api-boundary.ts';
-import { withApiRequestTelemetry } from './api-telemetry.ts';
+import { respondForbidden } from './api-boundary.ts';
 import { isUnanswered } from './client-disconnect.ts';
 import { errorResponse } from './error-response.ts';
 import type { McpDispatch } from './mcp-route.ts';
-import { REQUEST_ID_HEADER } from './request-id.ts';
 
 export const HEALTH_PROBE_PATH = '/healthz';
 
@@ -84,8 +81,6 @@ function isApiPath(url: string | undefined): boolean {
 }
 
 export interface CreateHttpAppOptions {
-  configApi?: ConfigApi;
-  ephemeral?: boolean;
   legacyDispatch: (req: IncomingMessage, res: ServerResponse) => void;
   contentDispatch: (req: IncomingMessage, res: ServerResponse) => void;
   nativeApi?: NativeApiHandle;
@@ -159,43 +154,6 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
       brainMcpDispatch(req, res);
       return RESPONSE_ALREADY_SENT;
     });
-  }
-
-  if (opts.configApi !== undefined) {
-    for (const path of configApiPaths) {
-      app.use(path, async (c, next) => {
-        const req = c.env.incoming;
-        const res = c.env.outgoing;
-        if (!admitRequestSurface(req, res, 'native-api-surface', opts.log)) {
-          return RESPONSE_ALREADY_SENT;
-        }
-        const boundary = applyApiRequestBoundary(req, res, {
-          log: opts.log,
-          ephemeral: opts.ephemeral,
-          routeTemplate: path,
-          isApiRequest: true,
-          isMutating: false,
-          allowedMethods: 'GET, HEAD, OPTIONS',
-        });
-        if (boundary.handled) return RESPONSE_ALREADY_SENT;
-        if (boundary.requestId !== undefined) {
-          c.req.raw.headers.set(REQUEST_ID_HEADER, boundary.requestId);
-        }
-        await withApiRequestTelemetry(
-          req,
-          {
-            getStatus: () => c.res.status,
-            response: res,
-            method: boundary.method,
-            requestId: boundary.requestId,
-            routeTemplate: path,
-            url: req.url?.split('?')[0] ?? path,
-          },
-          next,
-        );
-      });
-    }
-    app.route('/', opts.configApi);
   }
 
   const nativeApi = opts.nativeApi;

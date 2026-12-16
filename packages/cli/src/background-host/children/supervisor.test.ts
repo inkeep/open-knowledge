@@ -95,6 +95,7 @@ beforeEach(() => {
   writeFileSync(join(home, '.openknowledge', 'machine-id'), getMachineId());
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
+  if (process.platform !== 'win32') vi.stubEnv('SHELL', '/bin/sh');
   supervisors = [];
   closers = [];
 });
@@ -231,7 +232,7 @@ describe('brain child supervisor', () => {
     expect(spawned).toHaveLength(1);
     expect(spawned[0]).toEqual(expect.arrayContaining(['start']));
     expect(spawned[0]).not.toContain('--sqlite');
-    expect((await fetch(`${first}/api/config`)).status).toBe(200);
+    expect((await fetch(`${first}/v1/brains/local/bootstrap`)).status).toBe(200);
     expect(host.status()).toEqual([
       expect.objectContaining({ alias: 'notes', serving: 'running', owner: 'spawned', url: first }),
     ]);
@@ -1076,7 +1077,7 @@ describe('brain child supervisor', () => {
     const { supervisor: host, spawned } = supervisor({ channel: 'cloud' });
     await expect(host.startFolder(brain)).rejects.toBeInstanceOf(OtherChannelHolderError);
     expect(spawned).toEqual([]);
-    expect((await fetch(`${running.url}/api/config`)).status).toBe(200);
+    expect((await fetch(`${running.url}/v1/brains/local/bootstrap`)).status).toBe(200);
   }, 60_000);
 
   test('holding a brain for deletion asks only a server of that brain to stop, never another brain now served at its old folder', async () => {
@@ -1816,7 +1817,7 @@ describe('brain child supervisor', () => {
     await host.stopAll();
     expect(await starting).toBeInstanceOf(OtherChannelHolderError);
     const lock = readServerLock(brain.lockDir);
-    const response = await fetch(`${running.url}/api/config`).catch(() => null);
+    const response = await fetch(`${running.url}/v1/brains/local/bootstrap`).catch(() => null);
     expect({
       retireRequests,
       lockUrl: lock?.url ?? null,
@@ -2281,7 +2282,7 @@ describe('brain child supervisor', () => {
       const outcome = await stopping;
       expect(await starting).toBeInstanceOf(Error);
       const lock = readServerLock(brain.lockDir);
-      const response = lock?.url ? await fetch(`${lock.url}/api/config`) : undefined;
+      const response = lock?.url ? await fetch(`${lock.url}/v1/brains/local/bootstrap`) : undefined;
       expect({
         outcome,
         childAlive: child?.exitCode === null && child.signalCode === null,
@@ -2360,7 +2361,7 @@ describe('brain child supervisor', () => {
       expect((startError as Error).message).toContain('it is stopping');
       const childLock = readServerLock(brain.lockDir);
       expect(childLock?.pid).toBe(child?.pid);
-      expect((await fetch(`${childLock?.url}/api/config`)).status).toBe(200);
+      expect((await fetch(`${childLock?.url}/v1/brains/local/bootstrap`)).status).toBe(200);
       resume();
       expect(await stopping).toMatchObject({ kind: 'timeout', signalled: true });
       expect(child !== undefined && (child.exitCode !== null || child.signalCode !== null)).toBe(

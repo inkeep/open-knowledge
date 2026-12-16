@@ -26,7 +26,7 @@ function configBody(singleFile: boolean): Response {
 function serveConfig(answer: () => Response | Promise<Response>): { readonly asked: () => number } {
   let asked = 0;
   stubApiRoutes({
-    '/api/config': async () => {
+    '/v1/brains/local/bootstrap': async () => {
       asked += 1;
       return answer();
     },
@@ -108,7 +108,7 @@ describe('local single-file host in a desktop window', () => {
 });
 
 describe('local single-file host in a browser session', () => {
-  test('the browser host appears for React and editor readers once /api/config answers singleFile, not before', async () => {
+  test('the browser host appears for React and editor readers once /v1/brains/local/bootstrap answers singleFile, not before', async () => {
     const config = holdConfig();
 
     renderProbe();
@@ -122,7 +122,7 @@ describe('local single-file host in a browser session', () => {
     expect(readLocalSingleFileHost()).toBe('browser');
   });
 
-  test('the browser host appears when a retried /api/config read answers singleFile after the opening read failed', async () => {
+  test('the browser host appears when a retried /v1/brains/local/bootstrap read answers singleFile after the opening read failed', async () => {
     let answers = 0;
     serveConfig(() => {
       answers += 1;
@@ -141,7 +141,7 @@ describe('local single-file host in a browser session', () => {
     expect(screen.getByTestId('host').getAttribute('data-single-file')).toBe('yes');
   });
 
-  test('a browser brain session stays no single-file host after /api/config answers', async () => {
+  test('a browser brain session stays no single-file host after /v1/brains/local/bootstrap answers', async () => {
     serveConfig(() => configBody(false));
 
     renderProbe();

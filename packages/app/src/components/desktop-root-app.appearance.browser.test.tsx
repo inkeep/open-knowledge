@@ -28,7 +28,7 @@ test('the local editor speaks the browser language and fades with its color sche
   const fetch = vi
     .spyOn(window, 'fetch')
     .mockImplementation((input, init) =>
-      input === '/api/config'
+      input === '/v1/brains/local/bootstrap'
         ? Promise.resolve(Response.json({ collabUrl: null }))
         : realFetch(input, init),
     );

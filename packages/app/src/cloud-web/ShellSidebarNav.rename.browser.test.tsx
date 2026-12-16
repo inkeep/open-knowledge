@@ -1,11 +1,12 @@
 import { act, screen } from '@testing-library/react';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { shownNoticeCards } from '@/components/ui/base-toast.test-helper';
 import { brainScopeFromPath, switchBrainScope } from '@/lib/brain-scope';
 import { queryClient } from '@/lib/data/query-client';
 import { SETTINGS_API_ACCOUNT, type SettingsApiFake } from '@/lib/data/settings-api.test-helper';
 import { agentCredit, threadIdFor } from '@/notifications/notifications-api.test-helper';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { recordDocumentNavigations } from '@/test-utils/document-navigations.test-helper';
 import { presentedBrainAccessAt } from './file-access';
 import { sidebarBrainRowLocator } from './shell-brain-tree.test-helper';
@@ -25,6 +26,10 @@ const BRAIN_PATH = '/acme/roadmap';
 const ADDRESS = '/acme/roadmap/';
 const RENAMED_BRAIN = { name: 'Planning', alias: 'planning' };
 const RENAMED_WORKSPACE = { name: 'Northwind', alias: 'northwind' };
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 afterEach(async () => {
   try {
@@ -191,6 +196,23 @@ test('a comment notice opens within the renamed brain at its original address', 
   onTestFinished(() => history.replaceState(runnerState, '', runnerUrl));
   act(() => switchBrainScope(brainScopeFromPath(ADDRESS)));
   const shell = await openBrainShell();
+  const beneath = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = new URL(input instanceof Request ? input.url : String(input), location.href)
+      .pathname;
+    return pathname.endsWith(`/comments/${threadIdFor('thread-after-brain-rename')}`)
+      ? Promise.resolve(
+          Response.json(
+            {
+              code: 'NOT_FOUND',
+              message: 'Comment thread not found',
+              data: { resource: 'comment-thread' },
+            },
+            { status: 404 },
+          ),
+        )
+      : beneath(input, init);
+  });
   shell.notifications.items.push(mention('after-brain-rename'));
 
   await renameBrain(shell.settings);

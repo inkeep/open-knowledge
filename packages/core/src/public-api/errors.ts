@@ -606,6 +606,8 @@ export function isListingCursorRefused(error: unknown): boolean {
   return source === 'api' && code === 'PRECONDITION_FAILED';
 }
 
+export const PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE = 'Project not found';
+
 export const PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE = 'Route not found';
 
 const ROUTE_NOT_FOUND_PROBLEM_TYPE = problemType('not-found');
@@ -666,7 +668,7 @@ export async function isPublicApiServedWithoutRoute(error: unknown): Promise<boo
 
 const LEGACY_NOT_FOUND_RESOURCES: ReadonlyMap<string, NotFoundResource> = new Map([
   ['Document not found', 'document'],
-  ['Project not found', 'brain'],
+  [PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE, 'brain'],
 ]);
 
 export function scopeNotFoundResource(error: unknown): ScopeNotFound['resource'] | undefined {

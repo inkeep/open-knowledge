@@ -317,7 +317,7 @@ test(${JSON.stringify(required.name)}, async ({ prebuilt }) => {
           birth,
           current: identitySchema.parse(current[index]),
         }));
-        const response = await fetch(`${ready[kind].server.baseURL}/api/config`, {
+        const response = await fetch(`${ready[kind].server.baseURL}/v1/brains/local/bootstrap`, {
           signal: AbortSignal.timeout(1_000),
         }).catch(() => null);
         const identity = await fetch(`${ready[kind].server.baseURL}/__ok-test-server-identity`, {

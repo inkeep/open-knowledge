@@ -9,7 +9,7 @@ export async function runStandaloneLifetimeCase(
 ): Promise<void> {
   const directory = process.env.OK_TEST_LIFETIME_DIR;
   if (directory === undefined) throw new Error('OK_TEST_LIFETIME_DIR is required');
-  const response = await fetch(`${server.baseURL}/api/config`);
+  const response = await fetch(`${server.baseURL}/v1/brains/local/bootstrap`);
   expect(response.status).toBe(200);
   const identity = await fetch(`${server.baseURL}/__ok-test-server-identity`);
   expect(identity.status).toBe(200);

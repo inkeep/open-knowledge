@@ -88,7 +88,7 @@ function desktopWindowWithFolderHosts(hosts: Record<string, FolderHostAnswer>): 
 
 function folderHost(person: () => Principal | Promise<Principal>): FolderHostAnswer {
   return async (url) => {
-    if (url.pathname === '/api/config') {
+    if (/\/v1\/brains\/[^/]+\/bootstrap$/.test(url.pathname)) {
       const { id, displayName, displayEmail, source } = await person();
       return Response.json({
         collabUrl: null,

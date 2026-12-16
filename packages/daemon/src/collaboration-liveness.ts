@@ -8,12 +8,12 @@ import {
   SUBSCRIPTION_QUICK_RETRIES,
   subscriptionRetryDelayMs,
 } from '@inkeep/openknowledge-core/collaboration-reconnect';
-import { ConfigApiResponseSchema } from '@inkeep/openknowledge-server/config-api';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { getDaemonLogger } from './logger.ts';
+import { daemonPublicApi } from './public-api.ts';
 import { DaemonAuthenticationError, type DaemonTransport } from './transport.ts';
 
 const DISCOVERY_TIMEOUT_MS = 5_000;
-const LivenessConfigSchema = ConfigApiResponseSchema.pick({ collabLiveness: true });
 
 const probeOnlyUnsynced = new WeakSet<HocuspocusProvider>();
 
@@ -50,15 +50,9 @@ export async function discoverDaemonLiveness(
   timeout.unref();
   try {
     const discovery = async () => {
-      const response = await (transport?.fetch ?? fetch)(
-        `${serverUrl.replace(/\/$/, '')}/api/config`,
-        { signal: controller.signal, redirect: 'error' },
-      );
-      if (response.status === 401 || response.status === 403) throw new DaemonAuthenticationError();
-      if (response.status >= 500) return undefined;
-      if (!response.ok) return null;
-      const parsed = LivenessConfigSchema.safeParse(await response.json());
-      return parsed.success ? (parsed.data.collabLiveness ?? null) : null;
+      const { client, projectId: brainId } = daemonPublicApi(serverUrl, transport);
+      const server = await client.brains.server.get({ brainId }, { signal: controller.signal });
+      return server?.collaborationKeepAlive === 'ping' ? 'ping' : null;
     };
     const expired = new Promise<undefined>((resolve) => {
       controller.signal.addEventListener('abort', () => resolve(undefined), { once: true });
@@ -69,6 +63,20 @@ export async function discoverDaemonLiveness(
     return true;
   } catch (error) {
     if (error instanceof DaemonAuthenticationError) throw error;
+    const failure = classifyPublicApiError(error);
+    if (failure.status === 401 || failure.status === 403) throw new DaemonAuthenticationError();
+    if (
+      failure.status === 404 ||
+      (failure.kind === 'malformed-response' &&
+        (failure.status === undefined || failure.status === 200))
+    ) {
+      liveness.setMode(null);
+      return true;
+    }
+    getDaemonLogger('collaboration-liveness').warn(
+      { err: error },
+      'Collaboration liveness discovery could not read the server capabilities',
+    );
     return false;
   } finally {
     clearTimeout(timeout);

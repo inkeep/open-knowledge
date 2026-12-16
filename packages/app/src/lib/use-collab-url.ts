@@ -200,7 +200,7 @@ export function runCollabUrlPoll(deps: CollabPollDeps): CollabPollHandle {
     }
     if (gaveUpAfterMs !== null && liveCollabUrl === null) {
       log.warn(
-        `[collab-url] /api/config giving up after ${gaveUpAfterMs}ms without a collab URL (last error ${collabErrorLabel(lastError)})`,
+        `[collab-url] brain bootstrap giving up after ${gaveUpAfterMs}ms without a collab URL (last error ${collabErrorLabel(lastError)})`,
       );
       deps.onStateChange({ collabUrl: null, attempts: attempt, terminal: true, lastError });
       return;
@@ -215,7 +215,7 @@ export function runCollabUrlPoll(deps: CollabPollDeps): CollabPollHandle {
           );
     if (readError !== null)
       log.warn(
-        `[collab-url] /api/config error (${readFailure ?? collabErrorLabel(readError)}) — retrying in ${wait}ms`,
+        `[collab-url] brain bootstrap error (${readFailure ?? collabErrorLabel(readError)}) — retrying in ${wait}ms`,
       );
     deps.onStateChange({
       collabUrl: liveCollabUrl,

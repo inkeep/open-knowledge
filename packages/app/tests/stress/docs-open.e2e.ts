@@ -173,7 +173,7 @@ test('the composed App keeps one socket through hidden grace then resumes its re
 }) => {
   const name = `hidden-${crypto.randomUUID()}`;
   await api.seedDocs([{ name, markdown: '# Hidden grace\n\nExact retained hidden content.' }]);
-  await page.route('**/api/config', async (route) => {
+  await page.route('**/v1/brains/*/bootstrap', async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,

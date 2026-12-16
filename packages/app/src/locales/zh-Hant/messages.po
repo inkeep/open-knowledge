@@ -1696,12 +1696,6 @@ msgstr "/{0} 不是此智慧代理提供的指令 — 將以純文字傳送"
 msgid "// note"
 msgstr "// 註解"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config 傳回的內容格式不正確"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config 傳回了 HTTP {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ 還有 {overflow} 個"
 
@@ -14858,6 +14852,12 @@ msgstr "伺服器仍在關閉並儲存這個大腦。請等它完成後再重新
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "伺服器有回應，但 server.lock 裡還沒有連接埠"
+
+msgid "The server returned HTTP {code}"
+msgstr "伺服器傳回 HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "伺服器傳回的連線資訊無效"
 
 msgid "The server stopped before the import finished."
 msgstr "匯入完成前伺服器已停止。"

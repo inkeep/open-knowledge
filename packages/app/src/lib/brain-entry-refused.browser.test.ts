@@ -1,3 +1,4 @@
+import { PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, expect, test, vi } from 'vitest';
 import { recordDocumentNavigations } from '@/test-utils/document-navigations.test-helper';
 import { getBrainScope, setBrainDataPath, switchBrainScope } from './brain-scope';
@@ -7,6 +8,7 @@ import {
   reportBrainSessionEnded,
 } from './brain-session-ended';
 import { installClientFetchWrapper } from './client-fetch';
+import { publicApiFetch } from './public-api-client';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -41,17 +43,30 @@ test('an expired member request uses the canonical data URL and returns through 
   expect([...destination.searchParams]).toEqual([['next', '/acme/notes/~/meeting-notes']]);
 });
 
-test('a Viewer action denial preserves brain collaboration, but concealed brain loss requests a recheck', async () => {
-  const previousUrl = location.href;
-  history.replaceState(history.state, '', '/acme/notes/');
-  cleanup.push(() => history.replaceState(history.state, '', previousUrl));
-  const refused = vi.fn();
-  let response = Response.json({ code: 'FORBIDDEN', message: 'can_edit' }, { status: 403 });
-  vi.stubGlobal('fetch', async () => response);
-  installClientFetchWrapper({ onBrainAccessRefused: refused });
-  await window.fetch('/api/create-page', { method: 'POST' });
-  expect(refused).not.toHaveBeenCalled();
-  response = new Response('Project not found', { status: 404 });
-  await window.fetch('/api/config');
-  expect(refused).toHaveBeenCalledOnce();
-});
+test.each([
+  '/v1/workspaces/acme/brains/notes/bootstrap',
+  '/acme/notes/v1/brains/11111111-2222-4333-8444-555555555555/bootstrap',
+])(
+  'a Viewer action denial preserves brain collaboration, but concealed brain loss on %s requests a recheck',
+  async (path) => {
+    const previousUrl = location.href;
+    history.replaceState(history.state, '', '/acme/notes/');
+    cleanup.push(() => history.replaceState(history.state, '', previousUrl));
+    const refused = vi.fn();
+    let response = Response.json({ code: 'FORBIDDEN', message: 'can_edit' }, { status: 403 });
+    vi.stubGlobal('fetch', async () => response);
+    installClientFetchWrapper({ onBrainAccessRefused: refused });
+    await window.fetch('/api/create-page', { method: 'POST' });
+    expect(refused).not.toHaveBeenCalled();
+    response = Response.json(
+      {
+        code: 'NOT_FOUND',
+        message: PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
+        data: { type: 'urn:openknowledge:error:not-found' },
+      },
+      { status: 404 },
+    );
+    await publicApiFetch('project')(path, {});
+    expect(refused).toHaveBeenCalledOnce();
+  },
+);

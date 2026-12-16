@@ -103,7 +103,7 @@ beforeAll(async () => {
     skillsHome: join(sandbox, 'home'),
     port: 0,
   });
-  const config = await nativeFetch(`${host.url}/api/config`);
+  const config = await nativeFetch(`${host.url}/v1/brains/local/bootstrap`);
   expect(config.status).toBe(200);
   advertisedProfile = ((await config.json()) as { readonly runtimeProfile?: unknown })
     .runtimeProfile;

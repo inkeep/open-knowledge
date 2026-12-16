@@ -330,12 +330,16 @@ export async function checkApiConfig(baseURL: string, timeoutMs: number): Promis
   requireBoundMs(timeoutMs, 'checkApiConfig');
   let res: Response;
   try {
-    res = await fetch(`${baseURL}/api/config`, { signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetch(`${baseURL}/v1/brains/local/bootstrap`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch (err) {
-    throw new Error(`/api/config did not respond within ${timeoutMs}ms: ${String(err)}`);
+    throw new Error(
+      `/v1/brains/local/bootstrap did not respond within ${timeoutMs}ms: ${String(err)}`,
+    );
   }
   if (res.status !== 200) {
-    throw new Error(`/api/config returned status ${res.status}, expected 200`);
+    throw new Error(`/v1/brains/local/bootstrap returned status ${res.status}, expected 200`);
   }
   let body: {
     collabUrl?: unknown;
@@ -345,14 +349,18 @@ export async function checkApiConfig(baseURL: string, timeoutMs: number): Promis
   try {
     body = (await res.json()) as typeof body;
   } catch (parseErr) {
-    throw new Error(`/api/config returned 200 but body is not valid JSON: ${String(parseErr)}`);
+    throw new Error(
+      `/v1/brains/local/bootstrap returned 200 but body is not valid JSON: ${String(parseErr)}`,
+    );
   }
   if (
     !body ||
     typeof body.port !== 'number' ||
     (typeof body.collabUrl !== 'string' && body.collabUrl !== null)
   ) {
-    throw new Error(`/api/config returned unexpected body shape: ${JSON.stringify(body)}`);
+    throw new Error(
+      `/v1/brains/local/bootstrap returned unexpected body shape: ${JSON.stringify(body)}`,
+    );
   }
 }
 

@@ -325,7 +325,7 @@ test('a local folder host negotiates no folder sync operation variant', async ()
 test('each boot of a folder is a new server instance, never the brain id', async () => {
   const box = await sandbox();
   const first = await boot(box);
-  const config = await fetch(`${first.url}/api/config`, {
+  const config = await fetch(`${first.url}/v1/brains/local/bootstrap`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   }).then((response) => response.json());
   expect(config).toMatchObject({ projectId: expect.any(String), runtimeProfile: 'store-backed' });
@@ -443,7 +443,8 @@ test('a non-loopback host is refused before anything is written', async () => {
 test('a proxied request is refused on /api, the editor shell and the legacy /mcp, and a foreign Host and Origin on /collab upgrades and the legacy /mcp', async () => {
   const host = await boot(await sandbox());
   expect(
-    (await rawGet(`${host.url}/api/config`, { 'x-forwarded-for': '203.0.113.7' })).status,
+    (await rawGet(`${host.url}/v1/brains/local/bootstrap`, { 'x-forwarded-for': '203.0.113.7' }))
+      .status,
   ).toBe(403);
   expect((await rawGet(`${host.url}/`, { 'x-forwarded-for': '203.0.113.7' })).status).toBe(403);
   const external = { host: 'notes.example', origin: 'https://notes.example' };
@@ -506,8 +507,11 @@ test('a second host on the folder, or on a folder inside the content it serves, 
   );
   expect(readServerLock(host.lockDir)).toMatchObject({ url: host.url });
   expect(
-    (await fetch(`${host.url}/api/config`, { headers: { 'openknowledge-connection-type': 'cli' } }))
-      .status,
+    (
+      await fetch(`${host.url}/v1/brains/local/bootstrap`, {
+        headers: { 'openknowledge-connection-type': 'cli' },
+      })
+    ).status,
   ).toBe(200);
 });
 
@@ -522,7 +526,7 @@ test('after close the folder lock, the ownership entry and server.lock are relea
   expect(lock?.draining).not.toBe(true);
   expect(
     (
-      await fetch(`${second.url}/api/config`, {
+      await fetch(`${second.url}/v1/brains/local/bootstrap`, {
         headers: { 'openknowledge-connection-type': 'cli' },
       })
     ).status,
@@ -549,7 +553,7 @@ test('a host that cannot bind its port releases the folder so an immediate retry
   expect(readServerLock(retry.lockDir)).toMatchObject({ url: retry.url });
   expect(
     (
-      await fetch(`${retry.url}/api/config`, {
+      await fetch(`${retry.url}/v1/brains/local/bootstrap`, {
         headers: { 'openknowledge-connection-type': 'cli' },
       })
     ).status,
@@ -955,7 +959,9 @@ test('a secured retire request settles the projection, closes the host and leave
   await expect(readFile(join(host.lockDir, 'retire.secret'))).rejects.toThrow();
   expect(readServerLock(host.lockDir)).toMatchObject({ draining: true });
   await expect(
-    fetch(`${host.url}/api/config`, { headers: { 'openknowledge-connection-type': 'cli' } }),
+    fetch(`${host.url}/v1/brains/local/bootstrap`, {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    }),
   ).rejects.toThrow();
 });
 
@@ -1529,8 +1535,11 @@ test('an agent thread cleanup that never settles is reported and the host still 
   destroy.mockRestore();
   const next = await boot(box);
   expect(
-    (await fetch(`${next.url}/api/config`, { headers: { 'openknowledge-connection-type': 'cli' } }))
-      .status,
+    (
+      await fetch(`${next.url}/v1/brains/local/bootstrap`, {
+        headers: { 'openknowledge-connection-type': 'cli' },
+      })
+    ).status,
   ).toBe(200);
 });
 
@@ -1976,10 +1985,12 @@ test('a single-file host serves only its file, keeps its database in its session
     ).json(),
   ).toMatchObject({ serves: { agentThreads: false } });
   const config = await (
-    await fetch(`${host.url}/api/config`, { headers: { 'openknowledge-connection-type': 'cli' } })
+    await fetch(`${host.url}/v1/brains/local/bootstrap`, {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    })
   ).json();
   expect(config).toMatchObject({ singleFile: true });
-  expect(config).not.toHaveProperty('commentsProvider');
+  expect(config).toHaveProperty('commentsProvider', null);
   for (const [method, family, body] of [
     ['POST', 'comments', { path: 'draft', body: 'A note' }],
   ] as const) {

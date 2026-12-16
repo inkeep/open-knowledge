@@ -13,19 +13,24 @@ afterEach(() => {
 });
 
 test.each([
-  [{ collabLiveness: 'ping' }, true],
+  [{ collaborationKeepAlive: 'ping' }, true],
   [{}, false],
-  [{ collabLiveness: 'unknown' }, false],
+  [{ collaborationKeepAlive: 'unknown' }, false],
   [null, false],
 ])('discovers only the advertised ping capability from %j', async (config, enabled) => {
   const liveness = createDaemonLiveness();
   const fetch = vi.fn(async () => Response.json(config));
-  await discoverDaemonLiveness(liveness, 'https://cloud.test/projects/p/', { fetch });
+  expect(await discoverDaemonLiveness(liveness, 'https://cloud.test/projects/p/', { fetch })).toBe(
+    true,
+  );
   expect(liveness.enabled).toBe(enabled);
-  expect(fetch).toHaveBeenCalledWith('https://cloud.test/projects/p/api/config', {
-    signal: expect.any(AbortSignal),
-    redirect: 'error',
-  });
+  expect(fetch).toHaveBeenCalledWith(
+    'https://cloud.test/brains/p/v1/brains/p/server',
+    expect.objectContaining({
+      signal: expect.any(AbortSignal),
+      redirect: 'error',
+    }),
+  );
 });
 
 test.each([401, 403])('does not downgrade authentication status %i to fallback', async (status) => {
@@ -68,7 +73,7 @@ test('bounds a stalled discovery and ignores a capability that arrives late', as
   await vi.advanceTimersByTimeAsync(5_000);
   await discovery;
   expect(liveness.enabled).toBe(false);
-  response.resolve(Response.json({ collabLiveness: 'ping' }));
+  response.resolve(Response.json({ collaborationKeepAlive: 'ping' }));
   await response.promise;
   expect(liveness.enabled).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
@@ -248,7 +253,7 @@ test('destroying a provider cancels its pending rejoin', () => {
 test('an unreachable or failing config read keeps the known mode and reports it unsettled', async () => {
   const liveness = createDaemonLiveness();
   await discoverDaemonLiveness(liveness, 'https://cloud.test/projects/p', {
-    fetch: async () => Response.json({ collabLiveness: 'ping' }),
+    fetch: async () => Response.json({ collaborationKeepAlive: 'ping' }),
   });
   expect(liveness.enabled).toBe(true);
   for (const fetch of [
@@ -267,5 +272,16 @@ test('an unreachable or failing config read keeps the known mode and reports it 
       fetch: async () => Response.json({}),
     }),
   ).resolves.toBe(true);
+  expect(liveness.enabled).toBe(false);
+});
+
+test('a missing server-facts operation settles discovery and disables a previously enabled mode', async () => {
+  const liveness = createDaemonLiveness();
+  liveness.setMode('ping');
+  expect(
+    await discoverDaemonLiveness(liveness, 'https://cloud.test/projects/p', {
+      fetch: async () => new Response(null, { status: 404 }),
+    }),
+  ).toBe(true);
   expect(liveness.enabled).toBe(false);
 });

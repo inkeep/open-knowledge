@@ -41,16 +41,9 @@ test('a page-owned connection failure survives reading, Escape and swipes, and c
 }) => {
   const api = installSettingsApi();
   onTestFinished(() => api.uninstall());
-  const fetchBefore = window.fetch;
-  let requests = 0;
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    if (input !== '/api/config') return fetchBefore(input, init);
-    requests += 1;
-    return Promise.resolve(new Response(null, { status: 503 }));
-  });
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-  });
+  api.failEvery('brains.bootstrap.get', { status: 503 });
+  const requests = () =>
+    api.requests.filter(({ operation }) => operation === 'brains.bootstrap.get').length;
   vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
   onTestFinished(() => {
     vi.useRealTimers();
@@ -131,7 +124,7 @@ test('a page-owned connection failure survives reading, Escape and swipes, and c
   view.rerender(<View visible />);
   const restored = await screen.findByRole('dialog', { name: /Couldn't reach collab server.*503/ });
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
-  const before = requests;
+  const before = requests();
   field.blur();
   expect(document.activeElement).toBe(document.body);
   const action = within(restored).getByRole('button', { name: 'Try again' });
@@ -140,6 +133,6 @@ test('a page-owned connection failure survives reading, Escape and swipes, and c
   await expect
     .element(page.getByRole('dialog', { name: /Couldn't reach collab server/ }))
     .not.toBeInTheDocument();
-  expect(requests).toBeGreaterThan(before);
+  expect(requests()).toBeGreaterThan(before);
   expect(field).toHaveFocus();
 });

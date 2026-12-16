@@ -75,7 +75,7 @@ test.each(scenarios)(
     expect(principalA).not.toBe(principalB);
     const { projectId: brainId } = z
       .object({ projectId: z.string() })
-      .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/api/config`)).json());
+      .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/v1/brains/local/bootstrap`)).json());
     const suffix = randomUUID();
     const sharedName = `shared-${suffix}.md`;
     const onlyAName = `only-a-${suffix}.md`;

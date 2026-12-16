@@ -1,5 +1,5 @@
 const NO_BRAIN_RUNTIME =
-  'A window with no brain runtime is a Desktop window that shows no brain, or a browser tab before its server answers or after it answers /api/config with 404 or 501.';
+  'A window with no brain runtime is a Desktop window that shows no brain, or a browser tab before its server answers or after it answers the brain bootstrap operation with 404 or 501.';
 
 export const RUNTIME_PROFILE_CAPABILITY_ALLOWLIST = {
   'packages/app/src/hooks/use-skills.ts':

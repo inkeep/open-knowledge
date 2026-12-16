@@ -102,7 +102,7 @@ const HTTP_SURFACES: readonly HttpSurface[] = [
   },
   {
     name: 'brain bootstrap config',
-    path: '/api/config',
+    path: '/v1/brains/local/bootstrap',
     method: 'GET',
     admittedStatus: 200,
     cors: 'app-only',

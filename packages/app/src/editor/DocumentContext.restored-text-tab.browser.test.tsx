@@ -28,6 +28,7 @@ import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { brainStorageScope } from '@/lib/storage-scope';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 const READY_COLLAB_URL = 'ws://localhost:1/collab';
@@ -193,8 +194,18 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  const beneath = globalThis.fetch;
   const me = brainPrincipalFor('editor');
+  serveLocalBrainBootstrap({
+    projectId: RAW_BRAIN_ID,
+    projectName: 'Shared',
+    localIdentity: {
+      id: me.id,
+      displayName: me.display_name,
+      displayEmail: me.display_email,
+      source: 'authenticated',
+    },
+  });
+  const beneath = globalThis.fetch;
   const answers: Record<string, unknown> = {
     '/v1/me': accountAnswerFor(me),
     '/v1/brains/local': brainAnswerFor(RAW_BRAIN_ID, me),

@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { parseProblem, rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
+import { rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
 import { brainListingUrl, docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
 import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-helper.ts';
 
@@ -30,7 +30,7 @@ afterAll(async () => {
 const documentContent = (docName: string) =>
   `${server.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`;
 
-const NATIVE_READ = '/api/config';
+const NATIVE_READ = '/v1/brains/local/bootstrap';
 const NATIVE_WRITE = '/api/create-page';
 
 describe('document reads over the composed listener — served natively', () => {
@@ -44,7 +44,7 @@ describe('document reads over the composed listener — served natively', () => 
     });
     expect(listing.status).toBe(200);
     expect(listing.headers.get('x-request-id')).not.toBeNull();
-    const serverInfo = await fetch(`${server.url}/api/config`, {
+    const serverInfo = await fetch(`${server.url}/v1/brains/local/bootstrap`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(serverInfo.status).toBe(200);
@@ -183,9 +183,9 @@ describe('document reads over the composed listener — served natively', () => 
       headers: { 'X-Forwarded-For': '203.0.113.7' },
     });
     expect(res.status).toBe(403);
-    const body = parseProblem(res.body);
-    expect(body.type).toBe('urn:openknowledge:error:host-not-allowed');
-    expect(body.detail ?? body.title).toContain('Proxied request refused');
+    const body = JSON.parse(res.body);
+    expect(body.code).toBe('HOST_NOT_ALLOWED');
+    expect(body.message).toContain('Proxied request refused');
   });
 
   test('method gate holds on the native mount (GET answers 405 + Allow: POST)', async () => {
@@ -225,7 +225,7 @@ describe('document reads over the composed listener — served natively', () => 
       headers: { Host: 'evil.example' },
     });
     expect(res.status).toBe(403);
-    expect(parseProblem(res.body).type).toBe('urn:openknowledge:error:host-not-allowed');
+    expect(JSON.parse(res.body).code).toBe('HOST_NOT_ALLOWED');
   });
 
   test('ephemeral mode Host-gates the ported reads too', async () => {
@@ -233,7 +233,7 @@ describe('document reads over the composed listener — served natively', () => 
       headers: { Host: 'evil.example' },
     });
     expect(refused.status).toBe(403);
-    expect(parseProblem(refused.body).type).toBe('urn:openknowledge:error:host-not-allowed');
+    expect(JSON.parse(refused.body).code).toBe('HOST_NOT_ALLOWED');
 
     const allowed = await rawRequest(ephemeral.port, NATIVE_READ, {
       headers: { Host: 'localhost' },

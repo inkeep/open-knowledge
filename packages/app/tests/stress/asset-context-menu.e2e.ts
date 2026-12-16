@@ -216,7 +216,7 @@ test('Copy link and Copy relative path put the right-clicked image on the clipbo
   const relPath = `${folder}/photo.png`;
   const origin = new URL(page.url()).origin;
   const { projectId: brainId } = (await (
-    await page.request.get(`${origin}/api/config`)
+    await page.request.get(`${origin}/v1/brains/local/bootstrap`)
   ).json()) as {
     projectId: string;
   };

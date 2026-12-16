@@ -142,7 +142,7 @@ describe('the coverage endpoint', () => {
     const quiet = session([]);
     const middleware = coverageMiddleware('/nowhere', quiet, diskScriptSources());
     expect((await call(middleware, 'GET', `${E2E_COVERAGE_PATH}?op=take`)).passed).toBe(true);
-    expect((await call(middleware, 'POST', '/api/config')).passed).toBe(true);
+    expect((await call(middleware, 'POST', '/v1/brains/local/bootstrap')).passed).toBe(true);
     expect(await call(middleware, 'POST', `${E2E_COVERAGE_PATH}?op=dump`)).toMatchObject({
       status: 400,
     });

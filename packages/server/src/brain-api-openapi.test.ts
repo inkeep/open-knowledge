@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { portableBrainOperations } from './brain-api-contract.ts';
 import { brainApiOperations, createBrainApiOpenApiDocument } from './brain-api-openapi.ts';
 import { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
-import { createConfigApiOpenApiDocument } from './config-api-openapi.ts';
 import { expectValidOpenApi31Document } from './http/api-openapi.test-helper.ts';
 
 const milesOperations = [
@@ -17,7 +16,7 @@ describe('brain API OpenAPI document', () => {
     expect(document.components?.securitySchemes?.ProjectBearer).toMatchObject({
       description: expect.stringContaining('`/v1`'),
     });
-    for (const schema of [document, createConfigApiOpenApiDocument()])
+    for (const schema of [document])
       expect(JSON.stringify(schema)).not.toContain('brain’s resource');
   });
 
@@ -42,33 +41,11 @@ describe('brain API OpenAPI document', () => {
       ProjectBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       ProjectSession: { type: 'apiKey', in: 'cookie', name: '__Secure-ok-okcloud.session_token' },
     });
-    expect(new Set(JSON.stringify(document).match(/[\w-]*workspace[\w-]*/gi))).toEqual(
-      new Set(['workspaceId']),
-    );
+    expect(new Set(JSON.stringify(document).match(/[\w-]*workspace[\w-]*/gi))).toEqual(new Set());
   });
 
-  test('declares the brain credentials for config bootstrap, which the standalone local config document leaves out', () => {
-    const document = createBrainApiOpenApiDocument();
-    for (const method of ['get', 'head'] as const)
-      expect(document.paths?.['/api/config']?.[method]?.security, method).toEqual([
-        { ProjectBearer: [] },
-        { ProjectSession: [] },
-      ]);
-  });
-
-  test('lists the 401 for config bootstrap, as it does for every other brain operation, with no body on HEAD', () => {
-    const config = createBrainApiOpenApiDocument().paths?.['/api/config'];
-    const refusal = 'The account credential was absent, invalid, expired, or revoked.';
-    expect(config?.get?.responses?.['401']).toEqual({
-      description: refusal,
-      content: {
-        'application/problem+json': { schema: { $ref: '#/components/schemas/ProblemDetails' } },
-      },
-    });
-    expect(config?.head?.responses?.['401']).toEqual({ description: refusal });
-    expect(
-      createConfigApiOpenApiDocument().paths?.['/api/config']?.get?.responses?.['401'],
-    ).toBeUndefined();
+  test('the old bootstrap route is absent from the legacy brain document', () => {
+    expect(createBrainApiOpenApiDocument().paths).not.toHaveProperty('/api/config');
   });
 
   test('is a valid OpenAPI 3.1 document', () => {

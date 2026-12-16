@@ -22,6 +22,7 @@ import { hashFromStudioDocName } from '@/lib/doc-hash';
 import { bindPageAccount, resetPageAccountForTests } from '@/lib/page-account';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import { toast } from '@/lib/toast';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { recordPressCounts } from '../gesture-recorder.test-helper';
 import { InteractionLayerView } from '../interaction-layer';
@@ -85,6 +86,7 @@ function listPages(names: readonly string[]): void {
 }
 
 beforeEach(() => {
+  serveLocalBrainBootstrap();
   __resetPageListCacheForTests();
   listPages([NOTE]);
   window.location.hash = NOTE_HASH;

@@ -517,7 +517,7 @@ async function moveScope(
 
 test('the folder host tells the app it serves skill moves itself', async () => {
   const { host } = await boot();
-  const config = await fetch(`${host.url}/api/config`, {
+  const config = await fetch(`${host.url}/v1/brains/local/bootstrap`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(config.status).toBe(200);

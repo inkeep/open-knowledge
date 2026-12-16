@@ -9,8 +9,6 @@ import {
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { honoPath } from '../api-contract.ts';
-import { createConfigApi } from '../config-api.ts';
-import { configApiPaths } from '../config-api-contract.ts';
 import {
   HOST_NOT_ADMITTED_REMEDIATION,
   OPAQUE_ORIGIN_REFUSAL_DETAIL,
@@ -600,15 +598,9 @@ describe('assertSingleRouterOwnership', () => {
 });
 
 describe('createHttpApp mounted paths', () => {
-  test('every path it mounts is a native mount, a config path, a protocol path or the catch-all', () => {
+  test('every path it mounts is a native mount, a protocol path or the catch-all', () => {
     const nativePaths = ['/api/pages', '/api/local-op/*', '/v1/*'];
     const options: Required<CreateHttpAppOptions> = {
-      configApi: createConfigApi({
-        config: () => {
-          throw new Error('not read while mounting');
-        },
-      }),
-      ephemeral: false,
       legacyDispatch: () => {},
       contentDispatch: () => {},
       nativeApi: { paths: nativePaths, endpoints: [], dispatch: async () => false },
@@ -616,21 +608,10 @@ describe('createHttpApp mounted paths', () => {
       log: fakeLog,
     };
     const { mountedPaths } = createHttpApp(options);
-    const accounted = new Set([
-      ...nativePaths.map(honoPath),
-      ...configApiPaths,
-      ...PROTOCOL_PATHS,
-      '/*',
-    ]);
+    const accounted = new Set([...nativePaths.map(honoPath), ...PROTOCOL_PATHS, '/*']);
     expect(mountedPaths.filter((path) => !accounted.has(path))).toEqual([]);
     expect(mountedPaths).toEqual(
-      expect.arrayContaining([
-        HEALTH_PROBE_PATH,
-        BRAIN_MCP_PATH,
-        ...configApiPaths,
-        ...nativePaths,
-        '/*',
-      ]),
+      expect.arrayContaining([HEALTH_PROBE_PATH, BRAIN_MCP_PATH, ...nativePaths, '/*']),
     );
   });
 });

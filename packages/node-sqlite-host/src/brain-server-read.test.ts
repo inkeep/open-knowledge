@@ -40,12 +40,14 @@ async function readFacts(rig: FolderHostRig) {
 describe('the server facts read on local servers', () => {
   test('opening a brain advertises the same agent support as its server facts', async () => {
     for (const rig of [folder, loneFile]) {
-      const config = await fetch(`${rig.url}/api/config`, {
-        headers: { 'openknowledge-connection-type': 'cli' },
+      const api = createPublicApiClient({
+        connection: { connectionType: 'cli' },
+        validation: 'full',
+        origin: rig.url,
       });
-      expect(config.status).toBe(200);
+      const bootstrap = await api.brains.bootstrap.get({ brainId: 'local' });
       const { facts } = await readFacts(rig);
-      expect(await config.json()).toMatchObject({ agentThreads: facts.serves.agentThreads });
+      expect(bootstrap.agentThreads).toBe(facts.serves.agentThreads);
     }
   });
 

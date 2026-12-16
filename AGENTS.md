@@ -61,7 +61,7 @@ pnpm run dev
 
 Cloud naming follows workspace → brain. A brain owns one runtime, storage tenant, HTTP API, MCP endpoint, brain config, membership boundary, alias, and route. Internal storage and authorization layers keep `organization`; editor and package-manager workspaces are a different concept.
 
-`/api/config` is runtime bootstrap. `/v1/brains/{brainId}/settings` is a brain's persisted settings, shared with everyone in it. They are separate contracts.
+`/v1/brains/{brainId}/bootstrap` returns app connection and identity information. `/v1/brains/{brainId}/settings` is a brain's persisted settings, shared with everyone in it. They are separate contracts.
 
 ## Process safety
 

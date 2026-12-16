@@ -1696,12 +1696,6 @@ msgstr "/{0}는 이 에이전트가 제공하는 명령이 아니므로 일반 �
 msgid "// note"
 msgstr "// 참고"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config 반환 본문 형식 오류"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config HTTP {code} 반환"
-
 msgid "+ {overflow} more"
 msgstr "+ {overflow}개 더"
 
@@ -14858,6 +14852,12 @@ msgstr "서버가 아직 종료되면서 이 브레인을 저장하는 중입니
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "서버 응답 완료. server.lock에 포트 없음"
+
+msgid "The server returned HTTP {code}"
+msgstr "서버가 HTTP {code}를 반환했습니다"
+
+msgid "The server returned invalid connection information"
+msgstr "서버가 잘못된 연결 정보를 반환했습니다"
 
 msgid "The server stopped before the import finished."
 msgstr "가져오기가 끝나기 전에 서버가 중지되었습니다."

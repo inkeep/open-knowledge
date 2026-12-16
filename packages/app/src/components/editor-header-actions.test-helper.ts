@@ -1,3 +1,4 @@
+import { isBrainBootstrapPath } from '@inkeep/openknowledge-core/public-api';
 import { DocumentListEntrySchema } from '@inkeep/openknowledge-core/schemas/api';
 import { expect, onTestFinished, vi } from 'vitest';
 import { type Locator, locators, page } from 'vitest/browser';
@@ -128,7 +129,7 @@ export async function openShareableCloudPage({
       const tree = parseNamespaceRequest(url.href, init);
       if (tree !== undefined && tree.query.get('recursive') !== 'true')
         return Promise.resolve(namespaceListingResponse(tree, listed));
-      if (url.pathname.endsWith('/api/config'))
+      if (isBrainBootstrapPath(url.pathname))
         return Promise.resolve(
           Response.json({
             projectId: HANDBOOK_ID,

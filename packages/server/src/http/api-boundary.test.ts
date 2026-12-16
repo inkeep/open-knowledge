@@ -31,7 +31,6 @@ import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
 import { makeCaptureRes, makeSyntheticReq, parseProblem } from '../synthetic-http.test-helper.ts';
 import { shutdownHooks } from '../telemetry-api.ts';
 import { applyApiRequestBoundary } from './api-boundary.ts';
-import { createConfigApiNodeHandler } from './config-api-node.ts';
 import { fetchRequestId } from './fetch-request-id.ts';
 import { createHttpApp } from './http-app.ts';
 import { createBrainMcpDispatch } from './mcp-route.ts';
@@ -105,21 +104,15 @@ describe('a client that leaves before a route answers', () => {
         ),
     },
     {
-      surface: 'the config handler',
-      path: '/api/config',
-      route: '/api/config',
-      listener: (log, arrived, answered, answer) =>
-        createConfigApiNodeHandler(lateAnswerApp('/api/config', answered, arrived, answer), {
-          log,
-        }),
-    },
-    {
-      surface: 'the app config route',
-      path: '/api/config',
-      route: '/api/config',
+      surface: 'the app mounted /v1 route',
+      path: '/v1/mounted-test',
+      route: '/v1/*',
       listener: (log, arrived, answered, answer) => {
         const { requestListener } = createHttpApp({
-          configApi: lateAnswerApp('/api/config', answered, arrived, answer),
+          nativeApi: nativeFetchApp(
+            lateAnswerApp('/v1/mounted-test', answered, arrived, answer),
+            log,
+          ),
           legacyDispatch: (_req, res) => {
             res.writeHead(404);
             res.end();
@@ -572,11 +565,14 @@ describe('a body refused before it is read whole', () => {
         ),
     },
     {
-      adapter: 'the config handler',
-      path: '/api/config',
+      adapter: 'the bootstrap handler',
+      path: '/v1/mounted-test',
       unread: 2 * 1024 * 1024,
       listener: () =>
-        createConfigApiNodeHandler(readsUntilRefused('/api/config') as never, { log: fakeLog }),
+        createPublicApiNodeHandler(
+          { app: readsUntilRefused('/v1/mounted-test'), routeLabel: async () => undefined },
+          { log: fakeLog },
+        ),
     },
     {
       adapter: 'the folder project MCP',
@@ -589,12 +585,12 @@ describe('a body refused before it is read whole', () => {
         ),
     },
     {
-      adapter: 'the app config route',
-      path: '/api/config',
+      adapter: 'the app bootstrap route',
+      path: '/v1/mounted-test',
       unread: 2 * 1024 * 1024,
       listener: () =>
         createHttpApp({
-          configApi: readsUntilRefused('/api/config') as never,
+          nativeApi: nativeFetchApp(readsUntilRefused('/v1/mounted-test'), fakeLog),
           legacyDispatch: notFound,
           contentDispatch: notFound,
           log: fakeLog,
@@ -684,10 +680,13 @@ describe('the request id a mounted Fetch app sees', () => {
 
   test.each([
     {
-      adapter: 'the config handler',
-      path: '/api/config',
+      adapter: 'the bootstrap handler',
+      path: '/v1/mounted-test',
       listener: (log: PinoLogger) =>
-        createConfigApiNodeHandler(echoesItsRequestId('/api/config') as never, { log }),
+        createPublicApiNodeHandler(
+          { app: echoesItsRequestId('/v1/mounted-test'), routeLabel: async () => undefined },
+          { log },
+        ),
     },
     {
       adapter: 'the /v1 handler',
@@ -737,3 +736,11 @@ describe('the request id a mounted Fetch app sees', () => {
     },
   );
 });
+
+function nativeFetchApp(app: Hono, log: PinoLogger) {
+  return {
+    paths: ['/v1/*'],
+    endpoints: [],
+    dispatch: createPublicApiNodeHandler({ app, routeLabel: async () => undefined }, { log }),
+  };
+}

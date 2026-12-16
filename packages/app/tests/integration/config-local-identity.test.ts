@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigApiResponseSchema } from '@inkeep/openknowledge-server/config-api';
+import { BrainBootstrapSchema } from '@inkeep/openknowledge-core/public-api';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { createTestServer, type TestServer } from './test-harness';
@@ -25,9 +25,9 @@ afterAll(async () => {
 });
 
 test('the local config names the person this computer acts as', async () => {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/config`);
+  const res = await fetch(`http://127.0.0.1:${server.port}/v1/brains/local/bootstrap`);
   expect(res.status).toBe(200);
-  const config = ConfigApiResponseSchema.parse(await res.json());
+  const config = BrainBootstrapSchema.parse(await res.json());
   expect(config.localIdentity).toEqual({
     id: expect.stringMatching(
       /^local-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,

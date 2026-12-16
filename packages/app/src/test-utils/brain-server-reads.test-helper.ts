@@ -1,4 +1,9 @@
-import type { BrainServer, BrainServerStatus } from '@inkeep/openknowledge-core/public-api';
+import {
+  BrainBootstrapSchema,
+  type BrainBootstrapSource,
+  type BrainServer,
+  type BrainServerStatus,
+} from '@inkeep/openknowledge-core/public-api';
 import { vi } from 'vitest';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 
@@ -90,4 +95,32 @@ export function serveBrainServerStatus(
 
 export function refusedStatus(status: number, code: string): Response {
   return Response.json({ code, message: 'Refused' }, { status });
+}
+
+export function serveLocalBrainBootstrap(source: Partial<BrainBootstrapSource> = {}): void {
+  const beneath = globalThis.fetch;
+  const answer = BrainBootstrapSchema.parse({
+    collabUrl: null,
+    previewUrl: null,
+    port: 443,
+    singleFile: false,
+    runtimeProfile: 'store-backed',
+    localIdentity: {
+      id: 'fixture-editor',
+      displayName: 'Editor',
+      displayEmail: 'editor@example.com',
+      source: 'authenticated',
+    },
+    ...source,
+  });
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = new URL(
+      input instanceof Request ? input.url : String(input),
+      'http://localhost',
+    ).pathname;
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    return method === 'GET' && pathname === '/v1/brains/local/bootstrap'
+      ? Promise.resolve(Response.json(answer))
+      : beneath(input, init);
+  });
 }

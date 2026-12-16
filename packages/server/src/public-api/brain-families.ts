@@ -19,6 +19,11 @@ import type { BrainSpaceReader } from '../storage/brain-space-reader.ts';
 import type { FolderSyncStore } from '../storage/folder-sync-store.ts';
 import type { CatalogTrash, NamespaceRepository } from '../storage/providers.ts';
 import { createBrainAssetLinksPublicApi } from './asset-links.ts';
+import {
+  type BrainBootstrapReader,
+  brainBootstrapOf,
+  createBrainBootstrapPublicApi,
+} from './bootstrap.ts';
 import { createBrainServerPublicApi } from './brain-server.ts';
 import {
   type BrainSettingsFamilyContext,
@@ -50,6 +55,7 @@ import { createBrainTrashPublicApi } from './trash.ts';
 export interface BrainFamiliesSource {
   readonly application: BrainApplication;
   readonly server: BrainServer;
+  readonly singleFile?: boolean;
   readonly serverStatus: () => Promise<ServedBrainServerStatus>;
   readonly namespace?: NamespaceRepository;
   readonly capacity?: BrainCapacityReader;
@@ -81,6 +87,7 @@ export interface BrainFamiliesSource {
 }
 
 export interface BrainFamiliesHost {
+  readonly bootstrap?: BrainBootstrapReader;
   readonly comments?: Pick<BrainCommentsPublicApiOptions, 'providers'>;
   readonly localBrain?: LocalBrainIdentity;
   readonly uploads?: LocalUploads;
@@ -200,6 +207,16 @@ export function createBrainPublicApiFamilies(
             spaceReader: source.spaceReader,
           }),
         }),
+    bootstrap: createBrainBootstrapPublicApi({
+      ...family,
+      bootstrap:
+        host.bootstrap ??
+        brainBootstrapOf({
+          brainId: family.projectId,
+          server: source.server,
+          singleFile: source.singleFile ?? false,
+        }),
+    }),
     server: createBrainServerPublicApi({
       ...family,
       server: source.server,

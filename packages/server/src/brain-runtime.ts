@@ -1971,6 +1971,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const managesBrainFiles = options.singleFilePreview !== true;
     const familySource: BrainFamiliesSource = {
       application,
+      singleFile: options.singleFilePreview === true,
       keyedChanges,
       ...(options.documentEditIdempotency === undefined
         ? {}

@@ -71,12 +71,6 @@
       "types": "./dist/sync-handshake-span-extension.d.mts",
       "default": "./dist/sync-handshake-span-extension.mjs"
     },
-    "./config-api": {
-      "@inkeep/source": "./src/config-api.ts",
-      "development": "./src/config-api.ts",
-      "types": "./dist/config-api.d.mts",
-      "default": "./dist/config-api.mjs"
-    },
     "./config-file-watcher": {
       "@inkeep/source": "./src/config-file-watcher.ts",
       "development": "./src/config-file-watcher.ts",
@@ -376,6 +370,12 @@
       "development": "./src/legacy-skill-migration.ts",
       "types": "./dist/legacy-skill-migration.d.mts",
       "default": "./dist/legacy-skill-migration.mjs"
+    },
+    "./brain-bootstrap": {
+      "@inkeep/source": "./src/public-api/bootstrap.ts",
+      "development": "./src/public-api/bootstrap.ts",
+      "types": "./dist/brain-bootstrap.d.mts",
+      "default": "./dist/brain-bootstrap.mjs"
     }
   },
   "files": [
@@ -437,7 +437,7 @@
     "@parcel/watcher": "^2.5.6"
   },
   "scripts": {
-    "build": "tsdown && node --import tsx --conditions=development scripts/generate-config-api-openapi.ts && pnpm run build:skill-bundles",
+    "build": "tsdown && node --import tsx --conditions=development scripts/generate-brain-api-openapi.ts && pnpm run build:skill-bundles",
     "build:skill-bundles": "node --import tsx scripts/build-skill-bundles.ts",
     "typecheck": "pnpm run typecheck:bash && pnpm run typecheck:test-helper-callers && tsrs",
     "cloud-contract:check": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts --check --freshness-only",

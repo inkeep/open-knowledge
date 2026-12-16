@@ -501,7 +501,7 @@ test('a brain that is closing answers a folder sync request with the shutdown re
         data: { type: 'urn:openknowledge:error:api-unavailable' },
       },
     });
-    const outside = await fetched('/api/config');
+    const outside = await fetched('/api/create-page');
     expect({ status: outside.status, body: await outside.text() }).toEqual({
       status: 503,
       body: 'Brain is shutting down',

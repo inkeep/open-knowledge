@@ -107,6 +107,7 @@ import {
   listAssetVersions,
   restoreAssetVersion,
 } from './families/asset-versions.ts';
+import { getBrainBootstrap } from './families/bootstrap.ts';
 import {
   findReplaceDocumentContent,
   patchDocumentFrontmatter,
@@ -3172,6 +3173,7 @@ type BrainsContract = {
     documents: { list: typeof listBrainSpaceDocuments; get: typeof getBrainSpaceDocument };
     assets: { list: typeof listBrainSpaceAssets; get: typeof getBrainSpaceAsset };
   };
+  bootstrap: { get: typeof getBrainBootstrap };
   server: { get: typeof getBrainServer; status: { get: typeof getBrainServerStatus } };
   comments: typeof brainCommentsContract;
   documents: typeof brainDocumentsContract;
@@ -3262,6 +3264,7 @@ const brainsContract: BrainsContract = {
     documents: { list: listBrainSpaceDocuments, get: getBrainSpaceDocument },
     assets: { list: listBrainSpaceAssets, get: getBrainSpaceAsset },
   },
+  bootstrap: { get: getBrainBootstrap },
   server: { get: getBrainServer, status: { get: getBrainServerStatus } },
   comments: brainCommentsContract,
   documents: brainDocumentsContract,

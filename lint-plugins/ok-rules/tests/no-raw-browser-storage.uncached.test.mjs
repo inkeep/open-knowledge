@@ -3,12 +3,12 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
+import config, { BROWSER_STORAGE_ACCESSOR_FILES } from '../../../oxlint.config.ts';
 import {
   lintOkRulesFixture,
   readEnabledRuleIds,
   readRegisteredRuleNames,
 } from '../../../test-support/read-ok-rules-config.test-helper.ts';
-import config, { BROWSER_STORAGE_ACCESSOR_FILES } from '../../../oxlint.config.ts';
 import { lintAtProductionPaths } from '../../production-path-lint.test-helper.mjs';
 import {
   ACCESSOR,
@@ -180,7 +180,6 @@ describe(`${RULE} oxlint rule`, () => {
       'packages/app/public/offline-sw.js',
       'packages/core/src/utils/remember.mjs',
       'packages/desktop/src/preload/index.ts',
-      'packages/server/src/http/config-api-node.ts',
     ]) {
       expect(isInScope(RULE, path), path).toBe(false);
     }

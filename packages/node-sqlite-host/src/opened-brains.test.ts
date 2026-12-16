@@ -41,7 +41,7 @@ describe('a visit to a local brain', () => {
   test('is kept in the database of that brain for the person its other operations resolve, one row moved to the later visit', async () => {
     const brainId = folder.host.localBrain.project.projectId;
     const config = (await (
-      await fetch(`${folder.url}/api/config`, {
+      await fetch(`${folder.url}/v1/brains/local/bootstrap`, {
         headers: { 'openknowledge-connection-type': 'cli' },
       })
     ).json()) as {

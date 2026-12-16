@@ -24,5 +24,5 @@ test('a single-file preview opens without recording a brain visit', async () => 
   recordPageBrainOpened();
   expect(await fetchApiConfig()).toMatchObject({ status: 'ok', config: { singleFile: true } });
   expect(getCollaborationBrainId(false)).toBeUndefined();
-  expect(seen).toEqual(['/api/config']);
+  expect(seen).toEqual(['/v1/brains/local/bootstrap']);
 });

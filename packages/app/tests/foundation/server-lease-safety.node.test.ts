@@ -244,7 +244,7 @@ describe('a reused slot that fails readiness after its reset', () => {
 
     expect(lease).toEqual({
       kind: 'fresh',
-      note: 'slot 0: the leased server could not be reset (/api/config returned status 503, expected 200), so it was discarded and this worker starts its own server',
+      note: 'slot 0: the leased server could not be reset (/v1/brains/local/bootstrap returned status 503, expected 200), so it was discarded and this worker starts its own server',
     });
     expect(heldDuringUse).toBeUndefined();
     expect(await serving(slot.baseURL)).toBe(false);
@@ -278,7 +278,7 @@ describe('a discarded slot whose release fails', () => {
 
     expect(lease).toEqual({
       kind: 'fresh',
-      note: `slot 0: the leased server could not be reset (/api/config returned status 503, expected 200), so this worker starts its own server; the supervisor did not confirm discarding the leased server (the supervisor refused the request: ${RELEASE_FAILURE})`,
+      note: `slot 0: the leased server could not be reset (/v1/brains/local/bootstrap returned status 503, expected 200), so this worker starts its own server; the supervisor did not confirm discarding the leased server (the supervisor refused the request: ${RELEASE_FAILURE})`,
     });
     expect(heldDuringUse).toBeUndefined();
     expect(await serving(slot.baseURL)).toBe(false);
@@ -298,7 +298,7 @@ describe('a discarded slot whose lease connection fails as the worker releases i
 
     expect(lease).toEqual({
       kind: 'fresh',
-      note: `slot 0: the leased server could not be reset (/api/config returned status 503, expected 200), so this worker starts its own server; the supervisor did not confirm discarding the leased server (the supervisor at ${dropping} closed the lease connection)`,
+      note: `slot 0: the leased server could not be reset (/v1/brains/local/bootstrap returned status 503, expected 200), so this worker starts its own server; the supervisor did not confirm discarding the leased server (the supervisor at ${dropping} closed the lease connection)`,
     });
     expect(heldDuringUse).toBeUndefined();
     await expect.poll(() => rig.supervisor.status()[0]?.leasedBy).toBeNull();

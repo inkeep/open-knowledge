@@ -3,7 +3,7 @@ import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
 import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { cleanup, waitFor } from '@testing-library/react';
 import { act, createRef, type Ref, useImperativeHandle } from 'react';
-import { afterEach, assert, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   hasCommentDraftFlushers,
   registerCommentDraftFlush,
@@ -23,6 +23,7 @@ import {
 import { fakeCollabSockets } from '@/lib/fake-collab-socket.test-helper';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { setServerSkillMoves } from '@/lib/server-skill-moves';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { useMoveSkillScope } from './use-move-skill-scope';
 import { useReconcileSkillTabs } from './use-reconcile-skill-tabs';
@@ -82,6 +83,10 @@ function EditorCatalogSubscriber() {
   useReconcileSkillTabs();
   return null;
 }
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 afterEach(() => {
   cleanup();

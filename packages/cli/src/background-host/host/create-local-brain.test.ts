@@ -211,7 +211,7 @@ async function importServingFolder(
     .parse(result.answer);
   const url = readServerLock(lockDir)?.url;
   if (!url) throw new Error(`No serving URL for ${folder}`);
-  return { ...brain, folder, config: new URL('/api/config', url) };
+  return { ...brain, folder, config: new URL('/v1/brains/local/bootstrap', url) };
 }
 
 async function servingId(endpoint: URL, signal: AbortSignal) {

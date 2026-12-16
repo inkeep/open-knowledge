@@ -23,7 +23,7 @@ test.each([
   ['/invitations/inv_93kd02', '/invitations/:id'],
   ['/file-invitations/fi_93kd02', '/file-invitations/:id'],
   ['/auth/callback', '/auth/:action'],
-  ['/api/config', '/api/config'],
+  ['/v1/brains/local/bootstrap', '/v1/brains/:id/bootstrap'],
   ['/api/Secret%20plans', '/api'],
   ['/login', '/login'],
   ['/setup', '/setup'],

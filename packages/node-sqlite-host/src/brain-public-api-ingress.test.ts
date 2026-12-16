@@ -4,11 +4,7 @@ import {
   PAGE_NOT_ADMITTED_REMEDIATION,
 } from '../../server/src/ingress-policy.ts';
 import { PinoLogger } from '../../server/src/logger.ts';
-import {
-  parseProblem,
-  type RawResponse,
-  rawRequest,
-} from '../../server/src/synthetic-http.test-helper.ts';
+import { type RawResponse, rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
 import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-helper.ts';
 
 let server: FolderHostRig;
@@ -50,15 +46,15 @@ function forbidden(message: string, code: string) {
 }
 
 describe('Brain API on the folder host', () => {
-  test('a document read under a non-loopback Host is refused, as /api refuses it', async () => {
+  test('a document read and bootstrap under a non-loopback Host are refused', async () => {
     const res = await rawRequest(server.port, FILE_LISTING, { headers: { Host: REBOUND_HOST } });
     expect(refusal(res)).toEqual(forbidden(HOST_REFUSAL, 'HOST_NOT_ALLOWED'));
 
-    const api = await rawRequest(server.port, '/api/config', {
+    const api = await rawRequest(server.port, '/v1/brains/local/bootstrap', {
       headers: { Host: REBOUND_HOST },
     });
     expect(api.status).toBe(403);
-    expect(parseProblem(api.body).type).toBe('urn:openknowledge:error:host-not-allowed');
+    expect(refusal(api)).toEqual(forbidden(HOST_REFUSAL, 'HOST_NOT_ALLOWED'));
   });
 
   test('a foreign Origin is refused on a loopback Host', async () => {
@@ -138,11 +134,11 @@ describe('Brain API on the folder host', () => {
     }
   });
 
-  test('a refused /api/config method is logged under the request ID it answers with', async () => {
+  test('a refused health method is logged under the request ID it answers with', async () => {
     const warn = vi.spyOn(PinoLogger.prototype, 'warn');
     try {
-      const requestId = 'config-method-refused';
-      const res = await rawRequest(server.port, '/api/config', {
+      const requestId = 'health-method-refused';
+      const res = await rawRequest(server.port, '/healthz', {
         method: 'POST',
         headers: { Host: `127.0.0.1:${server.port}`, 'x-request-id': requestId },
       });
@@ -150,7 +146,7 @@ describe('Brain API on the folder host', () => {
       expect(res.headers['x-request-id']).toBe(requestId);
       await vi.waitFor(() =>
         expect(recorded(warn, 'api.error', requestId)).toEqual([
-          expect.objectContaining({ status: 405, handler: 'config' }),
+          expect.objectContaining({ status: 405, handler: 'health' }),
         ]),
       );
     } finally {

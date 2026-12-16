@@ -147,7 +147,7 @@ async function openCloudBrain(surfaces: Surfaces) {
       input instanceof Request ? input.url : String(input),
       location.href,
     );
-    if (method === 'GET' && pathname === '/api/config')
+    if (method === 'GET' && /\/v1\/brains\/[^/]+\/bootstrap$/.test(pathname))
       return Promise.resolve(
         Response.json({
           projectId: RAW_BRAIN_ID,

@@ -58,7 +58,7 @@ function configBody(singleFile: boolean): Response {
 function serveConfig(answer: () => Response | Promise<Response>): { readonly asked: () => number } {
   let asked = 0;
   stubApiRoutes({
-    '/api/config': async () => {
+    '/v1/brains/local/bootstrap': async () => {
       asked += 1;
       return answer();
     },

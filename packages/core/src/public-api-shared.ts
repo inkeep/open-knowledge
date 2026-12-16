@@ -346,6 +346,7 @@ export {
   listedErrorName,
   listedProblemTypeName,
   nameOf,
+  PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
   PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
   PUBLIC_API_UNREADABLE_ANSWER,
   type PublicApiErrorClassification,
@@ -381,6 +382,13 @@ export {
   refusalReasonErrorName,
   scopeNotFoundResource,
 } from './public-api/errors.ts';
+export {
+  type BrainBootstrap,
+  BrainBootstrapSchema,
+  type BrainBootstrapSource,
+  brainBootstrapPath,
+  isBrainBootstrapPath,
+} from './public-api/families/bootstrap.ts';
 export {
   CAPACITY_NOTICE_DESCRIPTION,
   type CapacityNotice,

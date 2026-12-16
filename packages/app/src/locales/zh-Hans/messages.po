@@ -1696,12 +1696,6 @@ msgstr "/{0} 不是此智能体提供的命令 — 将作为纯文本发送"
 msgid "// note"
 msgstr "// 注释"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config 返回的内容格式不正确"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config 返回了 HTTP {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ 还有 {overflow} 个"
 
@@ -14858,6 +14852,12 @@ msgstr "服务器仍在关闭并保存这个大脑。请等它完成后再重新
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "服务器有响应，但 server.lock 中还没有端口"
+
+msgid "The server returned HTTP {code}"
+msgstr "服务器返回了 HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "服务器返回了无效的连接信息"
 
 msgid "The server stopped before the import finished."
 msgstr "导入完成前服务器已停止。"

@@ -471,7 +471,7 @@ ${compiledCli ? '' : 'await waitForActiveProviderSynced(page);'}
   for (const name of ['settle-requested', 'projection-release', 'publication-release'])
     rmSync(join(dir, name), { force: true });
   publishArmed(JSON.stringify({ mode: 'projection', contentDir: workerServer.contentDir }));
-  expect((await page.request.get('/api/config', { headers: { 'openknowledge-guard-debounce-control': '1' } })).ok()).toBe(true);
+  expect((await page.request.get('/v1/brains/local/bootstrap', { headers: { 'openknowledge-guard-debounce-control': '1' } })).ok()).toBe(true);
   await page.locator('.ProseMirror:not(.composer-prosemirror)').fill('Guard pending edit');
   await expect.poll(() => existsSync(join(dir, 'projection-pending'))).toBe(true);
   await expect.poll(() => existsSync(join(dir, 'store-pending'))).toBe(true);

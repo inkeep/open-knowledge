@@ -7,7 +7,7 @@ import type { RenamedDocMapping } from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { registerCommentDraftFlush } from '@/comments/comment-draft-lifecycle';
 import { docNavigationTarget } from '@/components/navigation-targets';
 import { BaseToaster } from '@/components/ui/base-toast';
@@ -27,6 +27,7 @@ import {
   resetTabSessionRestoreSuppression,
 } from '@/lib/tab-session-restore-suppression';
 import { useWithholdEditorMenu } from '@/lib/view-menu-state-store';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   assetTabId,
@@ -99,7 +100,11 @@ const THIRD_TAB_ID = docTabId('Third.md');
 const PREVIEW_TAB_ID = docTabId('Preview.md');
 const LICENSE_TAB_ID = assetTabId('LICENSE');
 const SKILL_TAB_ID = skillFileTabId({ scope: 'project', name: 'example', path: 'SKILL.md' });
-const originalFetch = globalThis.fetch;
+let originalFetch = globalThis.fetch;
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+  originalFetch = globalThis.fetch;
+});
 
 function persistedTabSession(
   openTabs: string[],

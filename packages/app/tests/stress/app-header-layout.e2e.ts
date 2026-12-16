@@ -328,7 +328,9 @@ test('a connection banner shows as a toast before the first session, leaving the
   const name = 'app-header-layout-banner';
   await api.seedDocs([{ name, markdown: `# ${name}\n\nbody\n` }]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.route('**/api/config*', (route) => route.fulfill({ status: 503, body: 'down' }));
+  await page.route('**/v1/brains/*/bootstrap*', (route) =>
+    route.fulfill({ status: 503, body: 'down' }),
+  );
   await page.goto(`/#/${name}.md`);
 
   const banner = page
@@ -340,7 +342,7 @@ test('a connection banner shows as a toast before the first session, leaving the
   const bannerBox = await banner.boundingBox();
   expect(bannerBox?.y ?? 0).toBeGreaterThan(400);
 
-  await page.unroute('**/api/config*');
+  await page.unroute('**/v1/brains/*/bootstrap*');
   await expect(header).toBeVisible({ timeout: 30_000 });
   await expect(banner).toHaveCount(0);
   expect((await header.boundingBox())?.y).toBe(0);

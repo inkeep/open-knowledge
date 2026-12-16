@@ -1,3 +1,4 @@
+import { loneFileDigest } from '@inkeep/openknowledge-core/names';
 import {
   brainCapabilities,
   readBrainCapabilities,
@@ -14,14 +15,18 @@ import {
   setBrowserBrainEntryAccess,
   setBrowserBrainId,
 } from './brain-capabilities';
-import { readCloudBrainPrincipal, refreshBrowserBrainAccess } from './brain-principal';
+import {
+  readCloudBrainPrincipal,
+  readLocalBrainPrincipal,
+  refreshBrowserBrainAccess,
+} from './brain-principal';
 import {
   accountAnswerFor,
   brainAnswerFor,
   brainPrincipalFor,
   brainPrincipalInReadOnlyWorkspace,
 } from './brain-role-principal.test-helper';
-import { getBrainScope, switchBrainScope } from './brain-scope';
+import { enterLoneFile, getBrainScope, switchBrainScope } from './brain-scope';
 import { queryClient } from './data/query-client';
 import { resetPageAccountForTests } from './page-account';
 
@@ -269,3 +274,28 @@ test.each(WITH_AND_WITHOUT_ROLE)(
     expect(getBrowserBrainPrincipal()).not.toHaveProperty('role');
   },
 );
+
+test('a desktop file reads identity from its own server without account cookies', async () => {
+  vi.stubGlobal('okDesktop', { config: {} });
+  const server = 'http://127.0.0.1:45123';
+  const path = '/fixture/note.md';
+  enterLoneFile(
+    { origin: server, documentName: 'note', fileName: 'note.md', path },
+    await loneFileDigest(path),
+  );
+  const requested: { url: string; credentials: RequestCredentials | undefined }[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href).href;
+    requested.push({ url, credentials: init?.credentials });
+    return Response.json({
+      localIdentity: {
+        id: 'file-person',
+        displayName: 'File person',
+        displayEmail: '',
+        source: 'synthesized',
+      },
+    });
+  });
+  expect(await readLocalBrainPrincipal()).toMatchObject({ id: 'file-person' });
+  expect(requested).toEqual([{ url: `${server}/v1/brains/local/bootstrap`, credentials: 'omit' }]);
+});
