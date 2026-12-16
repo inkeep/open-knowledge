@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { currentCliCommandName, currentSetUpCommand } from '@inkeep/openknowledge-core';
 import { brainSettingsFilePath, inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
-import { createContentFilter } from '@inkeep/openknowledge-server';
+import { createContentFilter } from '@inkeep/openknowledge-server/cli-support';
 
 interface PreviewOptions {
   projectDir: string;

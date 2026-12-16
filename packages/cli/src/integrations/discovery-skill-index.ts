@@ -30,7 +30,10 @@ import {
   withSyncedFolders,
 } from '@inkeep/openknowledge-core';
 import { atomicWriteFileSync, backgroundHostPaths } from '@inkeep/openknowledge-core/server';
-import { BUNDLE_SKILL_NAME, resolveBundledSkillDir } from '@inkeep/openknowledge-server';
+import {
+  BUNDLE_SKILL_NAME,
+  resolveBundledSkillDir,
+} from '@inkeep/openknowledge-server/cli-support';
 import { cloudSkillFolderState, cloudSkillRootDir } from './cloud-skill-roots.ts';
 import {
   brainIndexFiles,

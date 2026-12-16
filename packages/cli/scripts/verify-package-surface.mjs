@@ -1,13 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { PLACEHOLDER_VERSION, RELEASE_STAMP } from './write-release-stamp.mjs';
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const REQUIRED_PACK_FILES = [
   'README.md',
+  'dist/cli.mjs',
+  'dist/parse-worker.mjs',
+  'dist/imported-folder-check-worker.mjs',
+  'dist/public/index.html',
   'dist/LICENSE',
   'dist/THIRD_PARTY_NOTICES.md',
   'dist/native/native-config.win32-x64-msvc.node',
@@ -25,10 +31,14 @@ export const FORBIDDEN_PACK_PREFIXES = ['scripts/', 'src/', 'tests/'];
 
 const BRAIN_CLI_ENTRY = 'project/openknowledge.mjs';
 
-export function validatePackageSurface(packageJson, packEntries) {
+export function validatePackageSurface(packageJson, pack) {
   const errors = [];
-  const pack = Array.isArray(packEntries) ? packEntries[0] : undefined;
-  const packedFiles = new Set(pack?.files?.map((file) => file.path) ?? []);
+  const packedFiles = new Set(pack.files.map((file) => file.path));
+
+  if (!isDeepStrictEqual(packageJson.exports, {}))
+    errors.push('packed exports must be an empty object');
+  if (!isDeepStrictEqual(packageJson.publishConfig, { access: 'public' }))
+    errors.push('packed publishConfig must contain only public access');
 
   if (
     !packageJson.bin ||
@@ -38,7 +48,6 @@ export function validatePackageSurface(packageJson, packEntries) {
     errors.push('package bin must expose only openknowledge at dist/cli.mjs');
   }
 
-  if (!pack) errors.push('npm pack returned no package entry');
   if (
     typeof packageJson.version === 'string' &&
     packageJson.version !== PLACEHOLDER_VERSION &&
@@ -51,6 +60,9 @@ export function validatePackageSurface(packageJson, packEntries) {
     if (!packedFiles.has(file)) errors.push(`packed artifact is missing ${file}`);
   }
   for (const file of packedFiles) {
+    if (file === 'dist/index.mjs' || file === 'dist/index.d.mts') {
+      errors.push(`packed artifact must not ship ${file} (workspace library)`);
+    }
     if (basename(file) === '_changelog.md' || file.includes('.private.')) {
       errors.push(`packed artifact must not ship ${file} (editing history or private file)`);
     }
@@ -82,26 +94,36 @@ export function validatePackageSurface(packageJson, packEntries) {
 
 class PackageSurfaceViolation extends Error {}
 
-export function verifyPackageSurface(packageRoot = PACKAGE_ROOT) {
-  const packageJson = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
-  const packEntries = JSON.parse(
-    execFileSync('npm', ['pack', '--json', '--dry-run', '--ignore-scripts'], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-      maxBuffer: 10 * 1024 * 1024,
-    }),
-  );
-  const files = packEntries?.[0]?.files;
-  if (
-    !Array.isArray(packEntries) ||
-    packEntries.length !== 1 ||
-    !Array.isArray(files) ||
-    files.length === 0 ||
-    files.some((file) => typeof file?.path !== 'string' || !file.path)
-  ) {
-    throw new Error('npm pack did not return a valid file inventory for one package');
+function packForInspection(packageRoot) {
+  const scratch = mkdtempSync(join(tmpdir(), 'openknowledge-pack-'));
+  try {
+    const archive = join(scratch, 'package.tgz');
+    const pack = JSON.parse(
+      execFileSync('pnpm', ['pack', '--json', '--out', archive], {
+        cwd: packageRoot,
+        encoding: 'utf8',
+        maxBuffer: 10 * 1024 * 1024,
+      }),
+    );
+    if (
+      !Array.isArray(pack?.files) ||
+      pack.files.length === 0 ||
+      pack.files.some((file) => typeof file?.path !== 'string' || !file.path)
+    ) {
+      throw new Error('pnpm pack did not return a valid file inventory for one package');
+    }
+    const packageJson = JSON.parse(
+      execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }),
+    );
+    return { packageJson, pack };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
-  const errors = validatePackageSurface(packageJson, packEntries);
+}
+
+export function verifyPackageSurface(packageRoot = PACKAGE_ROOT) {
+  const { packageJson, pack } = packForInspection(packageRoot);
+  const errors = validatePackageSurface(packageJson, pack);
 
   if (errors.length > 0) {
     throw new PackageSurfaceViolation(
@@ -109,7 +131,7 @@ export function verifyPackageSurface(packageRoot = PACKAGE_ROOT) {
     );
   }
 
-  console.log(`Package surface verified (${files.length} packed files).`);
+  console.log(`Package surface verified (${pack.files.length} packed files).`);
 }
 
 if (import.meta.main) {

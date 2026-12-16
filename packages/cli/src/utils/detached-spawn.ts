@@ -4,7 +4,7 @@ import {
   spawn as nativeSpawn,
 } from 'node:child_process';
 import { withReceivedProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
-import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server';
+import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server/cli-support';
 import { withoutOwnRelease } from './own-release-env.ts';
 
 function scrubElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

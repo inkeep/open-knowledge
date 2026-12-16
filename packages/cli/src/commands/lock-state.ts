@@ -14,7 +14,7 @@ import {
   type ProcessStartReader,
   recordsLockOwner,
   toProcessLockMetadata,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import { explainUnconfirmedHolder } from './holder-process-start.ts';
 

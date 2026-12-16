@@ -7,6 +7,8 @@ export {
   readServerLock,
 } from './server-lock.ts';
 
+export const ATTACH_PROBE_ROUTE = '/collab/__attach_probe__';
+
 export interface ServerReuseInfo {
   url: string;
   kind?: string | undefined;

@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir as nodeHomedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { isHomeDir, isProjectRoot } from '@inkeep/openknowledge-server';
+import { isHomeDir, isProjectRoot } from '@inkeep/openknowledge-server/cli-support';
 
 export { isHomeDir };
 

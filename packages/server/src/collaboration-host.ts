@@ -35,8 +35,6 @@ const MAX_KEEPALIVE_IDENTITY_LEN = 256;
 
 export const COLLAB_UPGRADE_ROUTES = ['/collab', '/collab/thread', '/collab/keepalive'] as const;
 
-export const ATTACH_PROBE_ROUTE = '/collab/__attach_probe__';
-
 type CollabUpgradeRoute = (typeof COLLAB_UPGRADE_ROUTES)[number];
 
 export interface CollaborationHostOptions {

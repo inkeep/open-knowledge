@@ -48,7 +48,7 @@ import {
   toProcessLockMetadata,
   verdictHoldsLock,
   withHiddenWindowsConsole,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import { ZipFile } from 'yazl';
 import {
   type BundleExtraFile,

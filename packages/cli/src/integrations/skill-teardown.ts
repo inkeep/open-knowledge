@@ -11,7 +11,7 @@ import {
   BUNDLE_SKILL_NAME,
   type BundleId,
   USER_GLOBAL_BUNDLE_IDS,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import {
   assertSkillTargetContained,
   cloudSkillFolderState,

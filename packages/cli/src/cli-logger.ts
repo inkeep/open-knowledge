@@ -1,5 +1,5 @@
 import { cpus } from 'node:os';
-import { createFileLogger } from '@inkeep/openknowledge-server';
+import { createFileLogger } from '@inkeep/openknowledge-server/cli-support';
 import type { Logger as PinoLoggerInstance } from 'pino';
 
 let cliLogger: PinoLoggerInstance | undefined;

@@ -19,7 +19,7 @@ import {
   type SkillRootScope,
   skillRootsReadBy,
 } from '@inkeep/openknowledge-core';
-import { getLogger } from '@inkeep/openknowledge-server';
+import { getLogger } from '@inkeep/openknowledge-server/cli-support';
 import { resolvePiAgentDirPath } from '../commands/editors.ts';
 import { assertAncestorsContainedIn } from './write-brain-skill.ts';
 

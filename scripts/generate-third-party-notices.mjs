@@ -179,6 +179,21 @@ function collectClosure(workspaces = SHIPPING_WORKSPACES) {
       collected.push({ dir: pkgDir, pkg });
     }
 
+    if (pkgDir === join(REPO_ROOT, 'packages/cli')) {
+      for (const name of pkg.bundledBuildInputs ?? []) {
+        if (!Object.hasOwn(pkg.devDependencies ?? {}, name)) {
+          throw new Error(
+            `Bundled build input ${name} is missing from packages/cli devDependencies`,
+          );
+        }
+        const dir = resolvePackageDir(name, pkgDir);
+        if (!dir || readJson(join(dir, 'package.json')).name !== name) {
+          throw new Error(`Cannot resolve bundled build input ${name} from packages/cli`);
+        }
+        queue.push(dir);
+      }
+    }
+
     const deps = {
       ...pkg.dependencies,
       ...pkg.optionalDependencies,
