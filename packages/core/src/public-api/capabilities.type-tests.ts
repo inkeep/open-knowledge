@@ -1,9 +1,18 @@
 import { expectTypeOf } from 'vitest';
+import type { BrainCapabilities } from './brain-permissions.ts';
 import type {
+  BrainMemberCapabilityFacts,
   MemberCapabilityAction,
   MemberChange,
   WorkspaceMemberActionRules,
 } from './capabilities.ts';
+
+expectTypeOf<
+  Pick<BrainMemberCapabilityFacts, 'roster' | 'member'> & {
+    callerRole: 'owner';
+    callerCapabilities: BrainCapabilities;
+  }
+>().not.toExtend<BrainMemberCapabilityFacts>();
 
 expectTypeOf<MemberChange<string>['action']>().toEqualTypeOf<MemberCapabilityAction>();
 expectTypeOf<

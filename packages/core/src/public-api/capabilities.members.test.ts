@@ -269,6 +269,16 @@ const REFUSED_FOR_ROLE = {
 };
 
 describe('what a brain member can do to each person in the brain members list', () => {
+  test('uses the caller role when capabilities are explicitly undefined', () => {
+    const facts = {
+      callerRole: 'owner' as const,
+      callerCapabilities: undefined,
+      roster: BRAIN,
+      member: BRAIN[1],
+    };
+    expect(brainMemberChangeDenial(facts, { action: 'remove' })).toBeUndefined();
+  });
+
   test.each([
     {
       who: 'an Owner, to another Owner while one remains',

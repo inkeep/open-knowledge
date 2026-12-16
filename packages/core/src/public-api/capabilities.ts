@@ -17,6 +17,7 @@ import {
 import {
   BRAIN_ROLES,
   type BrainActionPermission,
+  type BrainCapabilities,
   type BrainPermissionAction,
   type BrainRole,
   BrainRoleSchema,
@@ -883,11 +884,13 @@ export const BrainMemberCapabilitiesSchema = BRAIN_MEMBER_SCHEMAS;
 
 export type BrainMemberCapabilityList = z.output<typeof BrainMemberCapabilitiesSchema>;
 
-export interface BrainMemberCapabilityFacts {
-  readonly callerRole: BrainRole;
+export type BrainMemberCapabilityFacts = {
   readonly roster: readonly BrainAssignment[];
   readonly member: BrainAssignment;
-}
+} & (
+  | { readonly callerCapabilities: BrainCapabilities; readonly callerRole?: never }
+  | { readonly callerRole: BrainRole; readonly callerCapabilities?: never }
+);
 
 export interface BrainMemberCapabilityAnswer {
   readonly capabilities: MemberCapability<BrainRole, KnownBrainMemberCapabilityReason>;
@@ -913,7 +916,8 @@ export function brainMemberChangeDenial(
   const { member, roster } = facts;
   const decided = brainMemberChange(change);
   const permission = brainMemberChangePermission(member.role, decided);
-  if (!grantsBrainPermission(brainRoleCapabilities(facts.callerRole), permission))
+  const capabilities = facts.callerCapabilities ?? brainRoleCapabilities(facts.callerRole);
+  if (!grantsBrainPermission(capabilities, permission))
     return { reason: INSUFFICIENT_ROLE, permission };
   const others = roster.filter((entry) => entry.userId !== member.userId);
   const after =
