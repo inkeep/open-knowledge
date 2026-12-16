@@ -174,6 +174,10 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   ]),
 };
 
+const LONGEST_VALUE_FLAG = Math.max(
+  ...Object.values(VALUE_FLAGS).flatMap((flags) => [...flags].map((flag) => flag.length)),
+);
+
 type ArgRole = 'command' | 'flag' | 'flag-value' | 'attached-value' | 'pattern' | 'path';
 
 export interface ClassifiedArg {
@@ -189,7 +193,7 @@ function attachedValueOf(command: string, arg: string): { flag: string; value: s
   const eq = arg.indexOf('=');
   if (eq > 0) return { flag: arg.slice(0, eq), value: arg.slice(eq + 1) };
   if (arg.startsWith('--')) return null;
-  for (let cut = arg.length - 1; cut >= 2; cut--) {
+  for (let cut = Math.min(arg.length - 1, LONGEST_VALUE_FLAG); cut >= 2; cut--) {
     const flag = arg.slice(0, cut);
     if (takesValue.has(flag)) return { flag, value: arg.slice(cut) };
   }
