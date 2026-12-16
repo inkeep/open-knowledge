@@ -80,18 +80,22 @@ interface OpenerInspection {
   title: string | null;
 }
 
-const OPENER_RE = /^>\s*\[!(\w+)\]([+-])?(?:\s+(.*?))?\s*$/i;
+const OPENER_HEAD_RE = /^>\s*\[!(\w+)\]([+-])?/i;
+
+const LINE_TERMINATOR_RE = /[\n\r\u2028\u2029]/;
 
 function inspectOpenerLine(source: string, offset: number): OpenerInspection | null {
   if (offset < 0 || offset >= source.length) return null;
   const nl = source.indexOf('\n', offset);
   const line = nl === -1 ? source.slice(offset) : source.slice(offset, nl);
-  const m = line.match(OPENER_RE);
-  if (!m) return null;
-  const rawType = m[1];
-  const foldableMarker = m[2] === '+' || m[2] === '-' ? m[2] : null;
-  const title = m[3]?.trim() || null;
-  return { rawType, foldableMarker, title };
+  const head = OPENER_HEAD_RE.exec(line);
+  if (!head) return null;
+  const tail = line.slice(head[0].length);
+  const title = tail.trim();
+  if (title !== '' && (!/^\s/.test(tail) || LINE_TERMINATOR_RE.test(title))) return null;
+  const rawType = head[1];
+  const foldableMarker = head[2] === '+' || head[2] === '-' ? head[2] : null;
+  return { rawType, foldableMarker, title: title || null };
 }
 
 function extractTaggedType(node: Blockquote): string | null {
@@ -213,13 +217,7 @@ export function calloutTransformerPlugin() {
       const foldableMarker: '+' | '-' | null =
         opener && ACCEPTED_TYPES.has(resolvedType) ? opener.foldableMarker : null;
 
-      const sourceAuthoredToken = (() => {
-        if (node.position?.start?.offset !== undefined) {
-          const opener = inspectOpenerLine(source, node.position.start.offset);
-          if (opener?.rawType) return opener.rawType;
-        }
-        return taggedType;
-      })();
+      const sourceAuthoredToken = opener?.rawType ?? taggedType;
       const authoredAsAlias =
         sourceAuthoredToken.toLowerCase() !== resolvedType ? sourceAuthoredToken : null;
 

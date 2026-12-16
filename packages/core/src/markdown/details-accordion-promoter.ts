@@ -6,8 +6,10 @@ import { makePosition, sliceTextWithProvenance } from './promoter-position.ts';
 
 type FlowChildren = MdxJsxFlowElement['children'];
 
-const SINGLE_LINE_DETAILS_RE =
-  /^<details(\s[^>]*)?>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>\s*$/;
+const SINGLE_LINE_DETAILS_HEAD_RE = /^<details(\s[^>]*)?>\s*<summary>/;
+const SUMMARY_CLOSE = '</summary>';
+const DETAILS_CLOSE = '</details>';
+const BLANK_RE = /^\s*$/;
 
 const OPENER_RE = /^<details(\s[^>]*)?>(?:\s*<summary>([\s\S]*?)<\/summary>)?/;
 
@@ -69,15 +71,31 @@ function textValue(paragraph: Paragraph): string {
   return (paragraph.children[0] as Text).value ?? '';
 }
 
+function matchSingleLineDetails(
+  value: string,
+): { rawAttrs: string | undefined; summary: string; body: string } | null {
+  const head = SINGLE_LINE_DETAILS_HEAD_RE.exec(value);
+  if (!head) return null;
+  const summaryEnd = value.indexOf(SUMMARY_CLOSE, head[0].length);
+  const bodyStart = summaryEnd + SUMMARY_CLOSE.length;
+  const bodyEnd = value.lastIndexOf(DETAILS_CLOSE);
+  if (summaryEnd === -1 || bodyEnd < bodyStart) return null;
+  if (!BLANK_RE.test(value.slice(bodyEnd + DETAILS_CLOSE.length))) return null;
+  return {
+    rawAttrs: head[1],
+    summary: value.slice(head[0].length, summaryEnd),
+    body: value.slice(bodyStart, bodyEnd),
+  };
+}
+
 function promoteSingleLineParagraph(paragraph: Paragraph): MdxJsxFlowElement | null {
   if (!isTextOnlyParagraph(paragraph)) return null;
-  const value = textValue(paragraph);
-  const m = value.match(SINGLE_LINE_DETAILS_RE);
+  const m = matchSingleLineDetails(textValue(paragraph));
   if (!m) return null;
 
-  const { defaultOpen, name, id } = parseDetailsAttrs(m[1]);
-  const title = m[2].trim() || null;
-  const bodyText = m[3].trim();
+  const { defaultOpen, name, id } = parseDetailsAttrs(m.rawAttrs);
+  const title = m.summary.trim() || null;
+  const bodyText = m.body.trim();
 
   const children: FlowChildren = bodyText
     ? ([
@@ -144,38 +162,59 @@ function readOpener(
   return { match, compactEligible };
 }
 
-function findOpenerMatch(children: Nodes[], startIdx: number, source: string): OpenerMatch | null {
-  const opener = readOpener(children[startIdx], source);
-  if (!opener) return null;
-  const { match: openerMatch, compactEligible } = opener;
+interface PendingOpener {
+  idx: number;
+  match: RegExpMatchArray;
+}
 
-  const { defaultOpen, name, id } = parseDetailsAttrs(openerMatch[1]);
-  const title = openerMatch[2]?.trim() || null;
+function openerMatch(
+  opener: PendingOpener,
+  closerIdx: number,
+  finalParagraph: Paragraph | null,
+): OpenerMatch {
+  const { defaultOpen, name, id } = parseDetailsAttrs(opener.match[1]);
+  const title = opener.match[2]?.trim() || null;
+  return { closerIdx, finalParagraph, title, defaultOpen, name, id };
+}
 
-  let openInnerCount = 0;
-  for (let j = startIdx + 1; j < children.length; j++) {
+function findOpenerMatches(
+  children: Nodes[],
+  startIdx: number,
+  source: string,
+): Map<number, OpenerMatch> {
+  const matches = new Map<number, OpenerMatch>();
+  const compactOpeners: PendingOpener[] = [];
+  let plainOpeners: PendingOpener[] = [];
+  for (let j = startIdx; j < children.length; j++) {
     const candidate = children[j];
-    if (compactEligible && candidate.type === 'paragraph') {
-      const finalParagraph = bodyBeforeClosingLine(candidate, source);
-      if (finalParagraph && openInnerCount > 0) {
-        openInnerCount--;
-        continue;
+    const innermost = compactOpeners.at(-1);
+    const finalParagraph =
+      innermost && candidate.type === 'paragraph' ? bodyBeforeClosingLine(candidate, source) : null;
+    if (innermost && finalParagraph) {
+      compactOpeners.pop();
+      matches.set(innermost.idx, openerMatch(innermost, j, finalParagraph));
+    }
+    if (isTextOnlyParagraph(candidate) && textValue(candidate).includes('</details>')) {
+      const stopped = finalParagraph
+        ? plainOpeners
+        : [...compactOpeners.splice(0), ...plainOpeners];
+      if (CLOSER_RE.test(textValue(candidate))) {
+        for (const opener of stopped) matches.set(opener.idx, openerMatch(opener, j, null));
       }
-      if (finalParagraph) return { closerIdx: j, finalParagraph, title, defaultOpen, name, id };
+      plainOpeners = [];
+      continue;
     }
-    if (!isTextOnlyParagraph(candidate)) continue;
-    const candidateText = textValue(candidate);
-    if (CLOSER_RE.test(candidateText)) {
-      return { closerIdx: j, finalParagraph: null, title, defaultOpen, name, id };
-    }
-    if (candidateText.includes('</details>')) return null;
-    if (compactEligible && readOpener(candidate, source)?.compactEligible) openInnerCount++;
+    const opener = readOpener(candidate, source);
+    if (opener?.compactEligible) compactOpeners.push({ idx: j, match: opener.match });
+    else if (opener) plainOpeners.push({ idx: j, match: opener.match });
   }
-  return null;
+  return matches;
 }
 
 function promoteInParent(parent: Parent, source: string): void {
   const children = parent.children as Nodes[];
+  let openerMatches: Map<number, OpenerMatch> | undefined;
+  let removedSinceMatching = 0;
   let i = 0;
   while (i < children.length) {
     const child = children[i];
@@ -188,12 +227,16 @@ function promoteInParent(parent: Parent, source: string): void {
         continue;
       }
 
-      const match = findOpenerMatch(children, i, source);
+      if (!openerMatches && readOpener(child, source)) {
+        openerMatches = findOpenerMatches(children, i, source);
+      }
+      const match = openerMatches?.get(i + removedSinceMatching);
       if (match) {
+        const closerIdx = match.closerIdx - removedSinceMatching;
         const opener = child;
-        const closer = children[match.closerIdx];
+        const closer = children[closerIdx];
         const bodyStart = i + 1;
-        const bodyEnd = match.closerIdx;
+        const bodyEnd = closerIdx;
         const body = children.slice(bodyStart, bodyEnd) as FlowChildren;
         if (match.finalParagraph) body.push(match.finalParagraph);
 
@@ -213,8 +256,9 @@ function promoteInParent(parent: Parent, source: string): void {
               : undefined,
         };
 
-        const removeCount = match.closerIdx - i + 1;
+        const removeCount = closerIdx - i + 1;
         (children as unknown[]).splice(i, removeCount, replacement);
+        removedSinceMatching += removeCount - 1;
         i++;
         continue;
       }

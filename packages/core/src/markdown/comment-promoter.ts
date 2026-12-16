@@ -1,3 +1,4 @@
+
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent, Text } from 'mdast';
 import type { Position } from 'unist';
 import type { VFile } from 'vfile';
@@ -9,10 +10,6 @@ import {
   isEscapeDerivedRun,
   sliceTextWithProvenance,
 } from './promoter-position.ts';
-
-const PERCENT_COMMENT_RE = /(?<!%)%%([^\n]*?[^\n%])%%(?!%)/g;
-
-const HTML_COMMENT_INLINE_RE = /<!--([\s\S]*?)-->/g;
 
 export function commentPromoterPlugin() {
   return (tree: Root, file: VFile) => {
@@ -82,45 +79,40 @@ function collectInlineCommentMatches(
 ): InlineCommentMatch[] {
   const out: InlineCommentMatch[] = [];
 
-  PERCENT_COMMENT_RE.lastIndex = 0;
-  let pm: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: idiomatic regex iteration
-  while ((pm = PERCENT_COMMENT_RE.exec(value)) !== null) {
-    if (
-      isEscapeDerivedRun(escaped, pm.index, 2) ||
-      isEscapeDerivedRun(escaped, pm.index + pm[0].length - 2, 2)
-    ) {
-      PERCENT_COMMENT_RE.lastIndex = pm.index + 1;
-      continue;
+  let percentCloser = -1;
+  let lineEnd = -1;
+  for (let start = value.indexOf('%%'); start !== -1; ) {
+    let next = start + 1;
+    if (value[start - 1] !== '%') {
+      if (percentCloser < start + 3) percentCloser = percentCloserFrom(value, start + 3);
+      if (lineEnd < start + 2) lineEnd = lineEndFrom(value, start + 2);
+      if (percentCloser < lineEnd) {
+        const end = percentCloser + 2;
+        const body = value.slice(start + 2, percentCloser);
+        if (
+          !isEscapeDerivedRun(escaped, start, 2) &&
+          !isEscapeDerivedRun(escaped, percentCloser, 2)
+        ) {
+          next = end;
+          if (body.trim().length > 0) out.push({ start, end, body, sourceForm: 'percent' });
+        }
+      }
     }
-    if (pm[1].trim().length === 0) continue;
-    out.push({
-      start: pm.index,
-      end: pm.index + pm[0].length,
-      body: pm[1],
-      sourceForm: 'percent',
-    });
+    start = value.indexOf('%%', next);
   }
 
-  HTML_COMMENT_INLINE_RE.lastIndex = 0;
-  let hm: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: idiomatic regex iteration
-  while ((hm = HTML_COMMENT_INLINE_RE.exec(value)) !== null) {
-    if (
-      isEscapeDerivedRun(escaped, hm.index, 4) ||
-      isEscapeDerivedRun(escaped, hm.index + hm[0].length - 3, 3)
-    ) {
-      HTML_COMMENT_INLINE_RE.lastIndex = hm.index + 1;
-      continue;
+  let htmlCloser = -1;
+  for (let start = value.indexOf('<!--'); start !== -1; ) {
+    if (htmlCloser < start + 4) htmlCloser = value.indexOf('-->', start + 4);
+    if (htmlCloser === -1) break;
+    let next = start + 1;
+    const end = htmlCloser + 3;
+    if (!isEscapeDerivedRun(escaped, start, 4) && !isEscapeDerivedRun(escaped, htmlCloser, 3)) {
+      next = end;
+      const body = value.slice(start + 4, htmlCloser).trim();
+      if (body !== '') out.push({ start, end, body, sourceForm: 'html' });
     }
-    const body = hm[1].trim();
-    if (body === '') continue;
-    out.push({
-      start: hm.index,
-      end: hm.index + hm[0].length,
-      body,
-      sourceForm: 'html',
-    });
+    start = value.indexOf('<!--', next);
   }
 
   out.sort((a, b) => a.start - b.start);
@@ -132,6 +124,19 @@ function collectInlineCommentMatches(
     lastEnd = m.end;
   }
   return deduped;
+}
+
+function percentCloserFrom(value: string, from: number): number {
+  for (let at = value.indexOf('%%', from); at !== -1; at = value.indexOf('%%', at + 1)) {
+    const last = value[at - 1];
+    if (last !== '%' && last !== '\n' && value[at + 2] !== '%') return at;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+function lineEndFrom(value: string, from: number): number {
+  const at = value.indexOf('\n', from);
+  return at === -1 ? Number.POSITIVE_INFINITY : at;
 }
 
 function handleBlockCommentsAtRoot(tree: Root, source: string): void {
