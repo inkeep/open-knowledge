@@ -21,7 +21,7 @@ beforeEach(() => {
   });
   vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test_project');
   vi.stubEnv('VITE_POSTHOG_HOST', undefined);
-  vi.stubGlobal('window', { location: { pathname: '/' } });
+  vi.stubGlobal('window', { location: { pathname: '/', origin: 'https://app.example' } });
   configuration = undefined;
   vi.mocked(posthog.init).mockImplementation((_token, options) => {
     configuration = options;
@@ -72,6 +72,9 @@ test('enables capture for the verified account with the configured project and h
       opt_out_persistence_by_default: true,
       disable_session_recording: true,
       disable_external_dependency_loading: true,
+      advanced_disable_flags: true,
+      save_campaign_params: false,
+      save_referrer: false,
       mask_all_text: true,
       mask_all_element_attributes: true,
     }),
@@ -79,7 +82,7 @@ test('enables capture for the verified account with the configured project and h
   expect(posthog.identify).toHaveBeenCalledWith('account-1');
   expect(posthog.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
   const allowed = pageview('account-1');
-  expect(configuration?.before_send?.(allowed)).toBe(allowed);
+  expect(configuration?.before_send?.(allowed)).toEqual(allowed);
   expect(configuration?.before_send?.(pageview('anonymous'))).toBeNull();
 });
 
@@ -114,7 +117,7 @@ test('accepts only the newly verified account after an account change', async ()
   expect(posthog.identify).toHaveBeenLastCalledWith('account-2');
   expect(configuration?.before_send?.(pageview('account-1'))).toBeNull();
   const allowed = pageview('account-2');
-  expect(configuration?.before_send?.(allowed)).toBe(allowed);
+  expect(configuration?.before_send?.(allowed)).toEqual(allowed);
   expect(posthog.init).toHaveBeenCalledTimes(1);
 });
 
@@ -191,7 +194,7 @@ test("pausing drops this window's events without touching shared consent", async
   expect(posthog.reset).toHaveBeenCalledTimes(1);
   setPostHogCapturePaused(false);
   const allowed = pageview('account-1');
-  expect(configuration?.before_send?.(allowed)).toBe(allowed);
+  expect(configuration?.before_send?.(allowed)).toEqual(allowed);
 });
 
 test.each(['/this-device/3f2504e0-4f89-41d3-9a0c-0305e82c3301/', '/lone_file'])(
@@ -211,7 +214,7 @@ test.each(['/this-device', '/this-device/'])(
     await setPostHogAccount('account-1');
     window.location.pathname = pathname;
     const allowed = pageview('account-1');
-    expect(configuration?.before_send?.(allowed)).toBe(allowed);
+    expect(configuration?.before_send?.(allowed)).toEqual(allowed);
   },
 );
 
@@ -255,4 +258,79 @@ test('does not start the SDK when the download finishes after the window moved t
   downloaded.resolve({ default: posthog });
   await loading;
   expect(posthog.init).not.toHaveBeenCalled();
+});
+
+test('sends route templates and no file path, page title or element text', async () => {
+  const { setPostHogAccount } = await import('./posthog');
+  await setPostHogAccount('account-1');
+  const page =
+    'https://app.example/acme/q4-roadmap/~/plans/q4-roadmap.md?docName=q4-roadmap#Quarterly';
+  const event: CaptureResult = {
+    uuid: 'event-1',
+    event: '$autocapture',
+    properties: {
+      distinct_id: 'account-1',
+      $current_url: page,
+      $pathname: '/acme/q4-roadmap/~/plans/q4-roadmap.md',
+      $host: 'app.example',
+      $referrer: 'https://app.example/acme/q4-roadmap/plans/q4-roadmap.md',
+      $referring_domain: 'app.example',
+      $prev_pageview_pathname: '/acme/q4-roadmap/~/plans/q4-roadmap.md',
+      $session_entry_url: 'https://search.example/results?q=q4-roadmap',
+      title: 'q4-roadmap · Quarterly revenue · Acme',
+      $browser: 'Chrome',
+      $elements: [
+        {
+          tag_name: 'a',
+          nth_child: 1,
+          nth_of_type: 1,
+          classes: ['tree-row'],
+          $el_text: 'Quarterly revenue',
+          href: '/acme/q4-roadmap/~/plans/q4-roadmap.md',
+          attr_id: 'q4-roadmap',
+          attr__href: '/acme/q4-roadmap/~/plans/q4-roadmap.md',
+          attr__aria_label: 'Open q4-roadmap',
+        },
+      ],
+      $elements_chain:
+        'a.tree-row:attr__aria_label="Open q4-roadmap"attr__href="/acme/q4-roadmap/~/plans/q4-roadmap.md"attr_id="q4-roadmap"href="/acme/q4-roadmap/~/plans/q4-roadmap.md"nth-child="1"nth-of-type="1"text="Quarterly \\"revenue\\""',
+      $heatmap_data: {
+        [page]: [{ x: 1, y: 2 }],
+        'https://app.example/acme/q4-roadmap/other.md': [{ x: 3, y: 4 }],
+      },
+    },
+    $set_once: {
+      $initial_current_url: page,
+      $initial_pathname: '/acme/q4-roadmap/~/plans/q4-roadmap.md',
+    },
+    timestamp: new Date('2026-11-11T00:00:00Z'),
+  };
+  const sent = configuration?.before_send?.(event);
+  expect(JSON.stringify(sent)).not.toMatch(/q4-roadmap|Quarterly|docName/);
+  expect(sent).toEqual({
+    uuid: 'event-1',
+    event: '$autocapture',
+    properties: {
+      distinct_id: 'account-1',
+      $current_url: 'https://app.example/:workspace/:brain/~',
+      $pathname: '/:workspace/:brain/~',
+      $host: 'app.example',
+      $referrer: 'https://app.example/:workspace/:brain/:path',
+      $referring_domain: 'app.example',
+      $prev_pageview_pathname: '/:workspace/:brain/~',
+      $session_entry_url: 'https://search.example',
+      $browser: 'Chrome',
+      $elements: [{ tag_name: 'a', nth_child: 1, nth_of_type: 1, classes: ['tree-row'] }],
+      $elements_chain: 'a.tree-row:nth-child="1"nth-of-type="1"',
+      $heatmap_data: {
+        'https://app.example/:workspace/:brain/~': [{ x: 1, y: 2 }],
+        'https://app.example/:workspace/:brain/:path': [{ x: 3, y: 4 }],
+      },
+    },
+    $set_once: {
+      $initial_current_url: 'https://app.example/:workspace/:brain/~',
+      $initial_pathname: '/:workspace/:brain/~',
+    },
+    timestamp: new Date('2026-11-11T00:00:00Z'),
+  });
 });

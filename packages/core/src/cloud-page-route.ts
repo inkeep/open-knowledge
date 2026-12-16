@@ -1,8 +1,5 @@
-import { isCloudBrainRoot } from '@inkeep/openknowledge-core/cloud-brain-url';
-import {
-  isReservedWorkspaceAlias,
-  RESERVED_WORKSPACE_ALIASES,
-} from '@inkeep/openknowledge-core/public-api-alias';
+import { isCloudBrainRoot } from './cloud-brain-url.ts';
+import { isReservedWorkspaceAlias, RESERVED_WORKSPACE_ALIASES } from './public-api/alias-schema.ts';
 
 const STATIC_ROOTS: ReadonlySet<string> = new Set([
   'app-icon-192.png',
@@ -29,17 +26,15 @@ const PUBLIC_API_ROOTS_BEFORE_WORD: ReadonlySet<string> = new Set(['me', 'skill-
 const RESOURCE_WORD = /^[a-z][a-z-]*$/;
 const LISTED_RESERVED_ROOTS: ReadonlySet<string> = new Set(RESERVED_WORKSPACE_ALIASES);
 
-function runtimeApiRoute(base: string, resource: string | undefined): string {
-  return resource !== undefined && RESOURCE_WORD.test(resource)
-    ? `${base}/api/${resource}`
-    : `${base}/api`;
+function runtimeApiRoute(resource: string | undefined): string {
+  return resource !== undefined && RESOURCE_WORD.test(resource) ? `/api/${resource}` : '/api';
 }
 
 function brainTail(base: string, tail: readonly string[]): string {
   const [first, second] = tail;
   if (first === undefined) return base;
   if (first === '~') return second === 'settings' ? `${base}/~/settings` : `${base}/~`;
-  if (first === 'api') return runtimeApiRoute(base, second);
+  if (first === 'api') return `${base}/api`;
   return `${base}/:path`;
 }
 
@@ -77,7 +72,7 @@ export function cloudPageRoute(pathname: string): string {
   const [first, second, third] = parts;
   if (first === undefined) return '/';
   if (STATIC_ROOTS.has(first)) return pathname;
-  if (first === 'api') return runtimeApiRoute('', second);
+  if (first === 'api') return runtimeApiRoute(second);
   if (first === 'invitations' || first === 'file-invitations') return `/${first}/:id`;
   if (first === 'auth') return '/auth/:action';
   if (first === 'v1') return publicApiRoute(parts);
@@ -90,4 +85,13 @@ export function cloudPageRoute(pathname: string): string {
   if (second === undefined) return '/:workspace';
   if (second === '~') return third === 'settings' ? '/:workspace/~/settings' : '/:workspace/~';
   return brainTail('/:workspace/:brain', parts.slice(2));
+}
+
+export function telemetryUrlRoute(value: string, appOrigin: string): string | undefined {
+  if (value.startsWith('/') && !value.startsWith('//')) {
+    return cloudPageRoute(value.replace(/[?#][\s\S]*$/, ''));
+  }
+  const url = URL.parse(value);
+  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return undefined;
+  return url.origin === appOrigin ? `${url.origin}${cloudPageRoute(url.pathname)}` : url.origin;
 }

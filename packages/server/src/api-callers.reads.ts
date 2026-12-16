@@ -73,7 +73,7 @@ export const CLOUD_RUNTIME_API_MODULES = {
   'packages/server/src/brain-http.ts': 'registers the Cloud project runtime /api app',
   'packages/server/src/brain-api-contract.ts': 'declares the Cloud project runtime /api operations',
   'packages/server/src/http/brain-http-boundary.ts': 'labels Cloud project runtime /api routes',
-  'packages/app/src/lib/cloud-page-route.ts':
+  'packages/core/src/cloud-page-route.ts':
     'labels Cloud project runtime /api routes in Sentry events',
   'packages/server/src/brain-retiring-routes.ts':
     'lists the Cloud project runtime /api routes retiring at desktop 1.0',

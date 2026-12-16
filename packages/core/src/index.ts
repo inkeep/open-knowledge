@@ -302,6 +302,7 @@ export {
   cloudBrainAddressOf,
   parseCloudPageLink,
 } from './cloud-desktop-link.ts';
+export { cloudPageRoute, telemetryUrlRoute } from './cloud-page-route.ts';
 export {
   CLOUD_AUTH_ERROR,
   CLOUD_RENDERER_REQUEST_HEADERS,

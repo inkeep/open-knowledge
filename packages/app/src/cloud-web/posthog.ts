@@ -1,4 +1,5 @@
 import type { PostHog } from 'posthog-js/dist/module.no-external';
+import { withoutPagePaths } from './analytics-event';
 import { pathOnThisComputer } from './this-computer-paths';
 
 const projectToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN?.trim();
@@ -63,13 +64,16 @@ export async function setPostHogAccount(accountId: string | null): Promise<void>
     opt_out_persistence_by_default: true,
     disable_session_recording: true,
     disable_external_dependency_loading: true,
+    advanced_disable_flags: true,
+    save_campaign_params: false,
+    save_referrer: false,
     mask_all_text: true,
     mask_all_element_attributes: true,
     before_send: (event) =>
       !captureHeld() &&
       signedInAccountId !== null &&
       event.properties.distinct_id === signedInAccountId
-        ? event
+        ? withoutPagePaths(event, window.location.origin)
         : null,
     loaded: (client) => {
       client.reset();

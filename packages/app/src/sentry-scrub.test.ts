@@ -154,8 +154,8 @@ test('a URL inside breadcrumb text loses its query and fragment, and on the app 
     ],
   });
   expect(scrubbed.breadcrumbs?.[0]).toEqual({
-    message: `GET ${ORIGIN}/:workspace/:brain/api/asset failed with 500, then https://cdn.example.test/fonts/inter.woff2 failed`,
-    data: { from: '/:workspace/:brain/api/asset' },
+    message: `GET ${ORIGIN}/:workspace/:brain/api failed with 500, then https://cdn.example.test/fonts/inter.woff2 failed`,
+    data: { from: '/:workspace/:brain/api' },
   });
 });
 
@@ -173,7 +173,7 @@ test('route labels keep their words when the session opened pages with the same 
     ],
   });
   expect(scrubbed.breadcrumbs?.[0]?.message).toBe(
-    `saving [page] failed at ${ORIGIN}/:workspace/:brain/api/documents`,
+    `saving [page] failed at ${ORIGIN}/:workspace/:brain/api`,
   );
   expect(scrubbed.breadcrumbs?.slice(1).map((breadcrumb) => breadcrumb.data?.url)).toEqual([
     `${ORIGIN}/v1/brains/:id/documents`,
@@ -240,7 +240,7 @@ test('punctuation after a URL in breadcrumb text stays in the sentence and out o
   expect(scrubbed.breadcrumbs?.[1]?.message).toBe(
     "GET https://cdn.example.test/users/O'Brien failed",
   );
-  expect(scrubbed.breadcrumbs?.[2]?.data?.url).toBe(`${ORIGIN}/:workspace/:brain/api/asset`);
+  expect(scrubbed.breadcrumbs?.[2]?.data?.url).toBe(`${ORIGIN}/:workspace/:brain/api`);
 });
 
 test('a page name is redacted in later breadcrumb text after other pages open, including a longer name that starts with a shorter one', () => {

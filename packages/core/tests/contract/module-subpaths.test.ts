@@ -21,6 +21,7 @@ import * as clientVersionSubpath from '@inkeep/openknowledge-core/client-version
 import * as cloudAccountDeletionSubpath from '@inkeep/openknowledge-core/cloud-account-deletion';
 import * as cloudBrainUrlSubpath from '@inkeep/openknowledge-core/cloud-brain-url';
 import * as cloudDesktopLinkSubpath from '@inkeep/openknowledge-core/cloud-desktop-link';
+import * as cloudPageRouteSubpath from '@inkeep/openknowledge-core/cloud-page-route';
 import * as cloudRequestHeadersSubpath from '@inkeep/openknowledge-core/cloud-request-headers';
 import * as collaborationReconnectSubpath from '@inkeep/openknowledge-core/collaboration-reconnect';
 import * as commandsCommandIdentitySubpath from '@inkeep/openknowledge-core/commands/command-identity';
@@ -258,6 +259,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './cloud-account-deletion': cloudAccountDeletionSubpath,
   './cloud-desktop-link': cloudDesktopLinkSubpath,
   './cloud-brain-url': cloudBrainUrlSubpath,
+  './cloud-page-route': cloudPageRouteSubpath,
   './case-fold': caseFoldSubpath,
   './cloud-request-headers': cloudRequestHeadersSubpath,
   './collaboration-reconnect': collaborationReconnectSubpath,

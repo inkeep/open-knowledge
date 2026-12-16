@@ -1,3 +1,4 @@
+import { cloudPageRoute } from '@inkeep/openknowledge-core/cloud-page-route';
 import { type DocRoute, parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
 import { BROWSER_FAMILIES, OS_FAMILIES } from '@inkeep/openknowledge-core/user-agent';
 import type {
@@ -7,7 +8,6 @@ import type {
   Exception,
   Event as SentryEvent,
 } from '@sentry/react';
-import { cloudPageRoute } from '@/lib/cloud-page-route';
 
 const URL_SCHEME = String.raw`\b[a-z][a-z\d+.-]*:\/\/`;
 const URL_STARTS = new RegExp(URL_SCHEME, 'giu');
