@@ -1,16 +1,21 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { parse } from 'yaml';
 import {
   cycleOf,
   highestPublishedBeta,
   highestPublishedStable,
   isPipelineTag,
   objectAgeSeconds,
+  RECENTLY_FINISHED_RUN_SECONDS,
+  releaseRunTag,
   STUCK_DRAFT_MAX_AGE_SECONDS,
   selectStuckDrafts,
+  UNFINISHED_RUN_STATUSES,
 } from './select-stuck-drafts.mjs';
 
 const NOW = Date.parse('2026-09-01T18:00:00Z');
@@ -54,9 +59,12 @@ const published = (tagName) => ({
   updatedAt: OLD,
 });
 
-const select = (releases) => selectStuckDrafts({ releases, nowMs: NOW, maxAgeSeconds: MAX_AGE });
-const swept = (releases) => select(releases).sweep.map((entry) => entry.tagName);
-const kept = (releases) => select(releases).keep.map((entry) => entry.tagName);
+const select = (releases, releaseRuns = []) =>
+  selectStuckDrafts({ releases, nowMs: NOW, maxAgeSeconds: MAX_AGE, releaseRuns });
+const swept = (releases, releaseRuns) =>
+  select(releases, releaseRuns).sweep.map((entry) => entry.tagName);
+const kept = (releases, releaseRuns) =>
+  select(releases, releaseRuns).keep.map((entry) => entry.tagName);
 
 describe('cycleOf', () => {
   test('strips the v prefix and any beta suffix', () => {
@@ -226,6 +234,7 @@ describe('selectStuckDrafts', () => {
       releases,
       nowMs: Date.parse('2026-10-16T22:00:00Z'),
       maxAgeSeconds: MAX_AGE,
+      releaseRuns: [],
     });
     expect(result.sweep.map((entry) => entry.tagName).sort()).toEqual([
       'v0.79.12-beta.0',
@@ -359,14 +368,132 @@ describe('two release lines publishing into one repository', () => {
   });
 });
 
+describe('a draft whose desktop-release.yml run has not completed', () => {
+  const SUPERSEDED = [
+    published('v1.0.0'),
+    betaDraft('v1.0.1-beta.1'),
+    publishedBeta('v1.0.1-beta.2'),
+  ];
+  const LONG_AGO = new Date(NOW - 2 * RECENTLY_FINISHED_RUN_SECONDS * 1000).toISOString();
+  const releaseRun = (id, status, tagName, updatedAt = LONG_AGO) => ({
+    id,
+    status,
+    title: tagName === undefined ? 'Desktop release' : `Desktop release ${tagName}`,
+    updatedAt,
+  });
+
+  test('reads the tag from the title desktop-release.yml writes, and nothing from an older title', () => {
+    expect(releaseRunTag('Desktop release v1.0.0-beta.0')).toBe('v1.0.0-beta.0');
+    expect(releaseRunTag('Desktop release v0.89.23')).toBe('v0.89.23');
+    expect(releaseRunTag('Desktop release ')).toBeNull();
+    expect(releaseRunTag('Desktop release')).toBeNull();
+    expect(releaseRunTag('desktop-release')).toBeNull();
+  });
+
+  test('without the run, the superseded beta draft is swept', () => {
+    expect(swept(SUPERSEDED)).toEqual(['v1.0.1-beta.1']);
+  });
+
+  test.each(UNFINISHED_RUN_STATUSES)('a run that is %s spares its draft', (status) => {
+    const result = select(SUPERSEDED, [releaseRun(7, status, 'v1.0.1-beta.1')]);
+    expect(result.sweep).toEqual([]);
+    expect(result.keep).toContainEqual({
+      tagName: 'v1.0.1-beta.1',
+      cycle: '1.0.1',
+      reason: `its desktop-release.yml run 7 is ${status}`,
+    });
+  });
+
+  test('a run waiting for the release-signing approval spares its draft', () => {
+    expect(swept(SUPERSEDED, [releaseRun(7, 'waiting', 'v1.0.1-beta.1')])).toEqual([]);
+  });
+
+  test('a run that finished within the hour still spares its draft, for the automatic re-run', () => {
+    const justFinished = new Date(NOW - 60 * 1000).toISOString();
+    const result = select(SUPERSEDED, [releaseRun(7, 'completed', 'v1.0.1-beta.1', justFinished)]);
+    expect(result.sweep).toEqual([]);
+    expect(result.keep).toContainEqual({
+      tagName: 'v1.0.1-beta.1',
+      cycle: '1.0.1',
+      reason:
+        'its desktop-release.yml run 7 is finished within the last hour, before any automatic re-run of its failed jobs',
+    });
+  });
+
+  test('a completed run spares nothing once an hour has passed', () => {
+    expect(swept(SUPERSEDED, [releaseRun(7, 'completed', 'v1.0.1-beta.1')])).toEqual([
+      'v1.0.1-beta.1',
+    ]);
+  });
+
+  test('a live run for another tag spares nothing else', () => {
+    expect(swept(SUPERSEDED, [releaseRun(8, 'waiting', 'v1.0.1-beta.3')])).toEqual([
+      'v1.0.1-beta.1',
+    ]);
+  });
+
+  test('when the runs could not be listed, every draft is spared and the reason says so', () => {
+    const result = select(SUPERSEDED, null);
+    expect(result.sweep).toEqual([]);
+    expect(result.keep.map((entry) => entry.reason)).toEqual([
+      'the recent desktop-release.yml runs could not be listed',
+    ]);
+  });
+
+  test('an unfinished run whose title names no tag spares every draft', () => {
+    const result = select(SUPERSEDED, [releaseRun(9, 'in_progress')]);
+    expect(result.sweep).toEqual([]);
+    expect(result.keep.map((entry) => entry.reason)).toEqual([
+      'desktop-release.yml run 9 is in_progress and its title names no release tag',
+    ]);
+  });
+
+  test('a completed run whose title names no tag holds nothing back', () => {
+    expect(swept(SUPERSEDED, [releaseRun(9, 'completed')])).toEqual(['v1.0.1-beta.1']);
+  });
+});
+
 describe('the module CLI contract the workflow depends on', () => {
   const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'select-stuck-drafts.mjs');
 
-  const run = (releases) =>
-    spawnSync(process.execPath, [SCRIPT], {
-      encoding: 'utf8',
-      input: JSON.stringify(releases),
-    });
+  const runWith = (releases, releaseRuns) => {
+    const dir = mkdtempSync(join(tmpdir(), 'select-stuck-drafts-'));
+    try {
+      const env = { ...process.env };
+      delete env.RELEASE_RUNS_FILE;
+      if (releaseRuns !== undefined) {
+        env.RELEASE_RUNS_FILE = join(dir, 'runs.json');
+        writeFileSync(env.RELEASE_RUNS_FILE, JSON.stringify(releaseRuns));
+      }
+      return spawnSync(process.execPath, [SCRIPT], {
+        encoding: 'utf8',
+        input: JSON.stringify(releases),
+        env,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const run = (releases) => runWith(releases, []);
+
+  test('without RELEASE_RUNS_FILE the run lookup counts as failed, so nothing is swept', () => {
+    const r = runWith([published('v0.68.3'), stableDraft('v0.65.0')]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe('');
+    expect(r.stderr).toContain(
+      'Keeping v0.65.0: the recent desktop-release.yml runs could not be listed.',
+    );
+  });
+
+  test('a waiting run named in RELEASE_RUNS_FILE spares its draft', () => {
+    const r = runWith(
+      [published('v0.68.3'), stableDraft('v0.65.0'), stableDraft('v0.66.0')],
+      [{ id: 5, status: 'waiting', title: 'Desktop release v0.66.0', updatedAt: OLD }],
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('v0.65.0\n');
+    expect(r.stderr).toContain('Keeping v0.66.0: its desktop-release.yml run 5 is waiting.');
+  });
 
   test('stdout carries only the sweep tags, one per line', () => {
     const r = run([published('v0.68.3'), stableDraft('v0.65.0'), stableDraft('v0.66.0')]);
@@ -417,6 +544,55 @@ describe('the janitor workflow drives this module', () => {
     ),
     'utf8',
   );
+
+  test('the sweep lists every release run of the last 61 days in one query, unfiltered by status', () => {
+    expect(workflow).toContain("runs_since=$(date -u -d '61 days ago' +%Y-%m-%d)");
+    const urls = [
+      ...workflow.matchAll(
+        /"repos\/\$GITHUB_REPOSITORY\/actions\/workflows\/desktop-release\.yml\/runs[^"]*"/g,
+      ),
+    ].map((match) => match[0]);
+    expect(urls).toEqual([
+      '"repos/$GITHUB_REPOSITORY/actions/workflows/desktop-release.yml/runs?created=%3E%3D${runs_since}&per_page=100"',
+    ]);
+    expect(workflow).not.toContain('status=');
+    expect(workflow).toContain(
+      "--jq '.workflow_runs[] | {id, status, title: .display_title, updatedAt: .updated_at}'",
+    );
+  });
+
+  test('the runs are listed before the releases, so a Release published between the two reads as published', () => {
+    const runsAt = workflow.indexOf('runs_since=');
+    const releasesAt = workflow.indexOf('releases_file=$(mktemp)');
+    if (runsAt === -1 || releasesAt === -1)
+      throw new Error('the janitor no longer lists both runs and releases');
+    expect(runsAt).toBeLessThan(releasesAt);
+  });
+
+  test('RELEASE_RUNS_FILE is exported inside the branch where the listing succeeded, before the selector runs', () => {
+    const listedAt = workflow.indexOf('if gh api --method GET --paginate');
+    const exportAt = workflow.indexOf('export RELEASE_RUNS_FILE=');
+    const failedAt = workflow.indexOf('else', exportAt);
+    const selectAt = workflow.indexOf('sweep=$(');
+    if (listedAt === -1 || exportAt === -1 || failedAt === -1 || selectAt === -1)
+      throw new Error('the janitor no longer gates the runs file on the listing');
+    expect(listedAt).toBeLessThan(exportAt);
+    expect(exportAt).toBeLessThan(failedAt);
+    expect(failedAt).toBeLessThan(selectAt);
+    expect(parse(workflow).permissions).toEqual({ contents: 'write', actions: 'read' });
+  });
+
+  test("desktop-release.yml's run title carries the tag its jobs build", () => {
+    const releaseWorkflow = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'workflows', 'desktop-release.yml'),
+      'utf8',
+    );
+    const runName = parse(releaseWorkflow)['run-name'];
+    const tagExpression = '${{ github.event.client_payload.release_tag || inputs.release_tag }}';
+    expect(runName).toBe(`Desktop release ${tagExpression}`);
+    expect(releaseWorkflow).toContain(`RELEASE_TAG: ${tagExpression}`);
+    expect(releaseRunTag(runName.replace(tagExpression, 'v1.0.0-beta.0'))).toBe('v1.0.0-beta.0');
+  });
 
   test('the sweep step calls the module rather than filtering inline', () => {
     expect(workflow).toContain('node .github/scripts/select-stuck-drafts.mjs');
