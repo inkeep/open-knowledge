@@ -365,7 +365,7 @@ export const workspaceMemberRoleWrite: UnrevisionedSettingsWrite<
     ),
   settings: ({ userId, role }) => [{ path: workspaceMemberRolePath(userId), value: role }],
   settingOf: (page, path) => {
-    const member = page.items.find((item) => workspaceMemberRolePath(item.userId) === path);
+    const member = page.items.find((item) => workspaceMemberRolePath(item.user.userId) === path);
     if (member === undefined) return undefined;
     return holdsOtherWorkspaceRoles(member)
       ? SEVERAL_WORKSPACE_ROLES
@@ -375,7 +375,7 @@ export const workspaceMemberRoleWrite: UnrevisionedSettingsWrite<
     host.accountApi.workspaces.members.update({ workspaceId: scope.workspaceId, userId, role }),
   store: (answer, current) => ({
     ...current,
-    items: current.items.map((item) => (item.userId === answer.userId ? answer : item)),
+    items: current.items.map((item) => (item.user.userId === answer.user.userId ? answer : item)),
   }),
 };
 

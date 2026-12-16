@@ -142,7 +142,7 @@ export const TOOL_TABLE = [
     scope: 'brains',
     resource: ['members'],
     description:
-      'OpenKnowledge Cloud membership: list brain members, get one person’s access, add, change or remove a role, or find workspace members. Brain member rows put `userId`, `name`, `email` and `image` under `user`. Changes need brain sharing permission. Use the direct member’s `roleVersion` from `get` or `list` to change or remove a role. To leave a brain, use `brains` `leave` with just the brain ID. Only an Owner can grant, change or remove an Owner role. To leave a workspace, use `workspaces` `leave`. For access to one document only, use `share`.',
+      'OpenKnowledge Cloud membership: list brain members, get one person’s access, add, change or remove a role, or find workspace members. Brain member rows and the `list_workspace` and `get_workspace` rows put `userId`, `name`, `email` and `image` under `user`; the workspace role stays in `role`. Changes need brain sharing permission. Use the direct member’s `roleVersion` from `get` or `list` to change or remove a role. To leave a brain, use `brains` `leave` with just the brain ID. Only an Owner can grant, change or remove an Owner role. To leave a workspace, use `workspaces` `leave`. For access to one document only, use `share`.',
   },
   {
     name: 'invitations',

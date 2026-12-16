@@ -33,7 +33,7 @@ import { type OwnerCandidate, OwnerPicker } from './OwnerPicker';
 import { useWorkspaceLeave } from './WorkspaceLeaveConfirmation';
 
 type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
-type Person = PublicApiOutputs['workspaces']['members']['list']['items'][number];
+type Person = PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 
 function personLabel(person: Person): string {
   return person.name || person.email;

@@ -290,10 +290,12 @@ describe('brainPreviewQuery', () => {
         return Response.json(cloudBrainAnswer({ brainId, workspaceId, alias: 'notes' }));
       if (url.pathname === `/v1/workspaces/${workspaceId}/members/${mentionedUserId}`)
         return Response.json({
-          userId: mentionedUserId,
-          name: 'Jane Doe',
-          image: null,
-          email: 'jane@example.com',
+          user: {
+            userId: mentionedUserId,
+            name: 'Jane Doe',
+            image: null,
+            email: 'jane@example.com',
+          },
           role: 'member',
           status: 'removed',
           removedAt: '2026-11-01T00:00:00.000Z',

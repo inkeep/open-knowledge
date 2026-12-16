@@ -2216,11 +2216,11 @@ const listWorkspaceMembers = procedure(
     operationId: 'workspaces_members_list',
     summary: 'List workspace members',
     description:
-      'Lists workspace members, profiles, roles and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.',
+      'Lists workspace members with each person’s profile under `user`, their role and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.',
   },
   {
     credentials: 'api-client',
-    defaultOrder: newestFirst('createdAt', 'userId'),
+    defaultOrder: newestFirst('createdAt', 'user.userId'),
     permission: workspaceRequirementByInput(
       workspaceMemberListInput,
       'status',
@@ -2244,7 +2244,7 @@ const listWorkspaceMembers = procedure(
     pagination: page,
     mcp: {
       summary:
-        'List or find the people in a workspace by name or email, with their roles; owners and administrators can also list removed people with `status=removed`, or everyone with `status=all`',
+        'List or find the people in a workspace by name or email. Each row has a profile under `user` and a workspace role. Owners and administrators can also list removed people with `status=removed`, or everyone with `status=all`',
     },
   },
 )
@@ -2258,7 +2258,7 @@ const getWorkspaceMember = procedure(
     operationId: 'workspaces_members_get',
     summary: 'Get a current or former workspace member',
     description:
-      'Returns a current or former member by user ID. Use this to identify the person in a mention such as `<@usr_7km2xp9qa4ls>`. Former members have status `removed`. To search by name, use `workspaces_members_list` with `query`.',
+      'Returns a current or former member by user ID, with their profile under `user`. Use this to identify the person in a mention such as `<@usr_7km2xp9qa4ls>`. Former members have status `removed`. To search by name, use `workspaces_members_list` with `query`.',
   },
   {
     credentials: 'api-client',
@@ -2273,7 +2273,7 @@ const getWorkspaceMember = procedure(
     effect: 'read',
     mcp: {
       summary:
-        "Read one workspace member's row by user ID, including someone who left; their workspace role and removal are changed in workspace settings, not by this tool's update and remove",
+        'Read a current or former member’s profile under `user`, role and status by user ID. Change workspace roles and remove members in workspace settings',
     },
   },
 )

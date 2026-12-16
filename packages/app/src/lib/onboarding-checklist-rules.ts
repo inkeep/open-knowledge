@@ -37,7 +37,7 @@ type KnownInvitation = Exclude<
 
 export interface InviteFacts {
   readonly you: string;
-  readonly members: readonly { readonly userId: string }[];
+  readonly members: readonly { readonly user: { readonly userId: string } }[];
   readonly invitations: readonly (
     | Pick<KnownInvitation, 'kind' | 'status'>
     | Pick<UnknownVariant, 'kind'>
@@ -46,7 +46,7 @@ export interface InviteFacts {
 
 export function someoneInvited({ you, members, invitations }: InviteFacts): boolean {
   return (
-    members.some((member) => member.userId !== you) ||
+    members.some(({ user }) => user.userId !== you) ||
     invitations.some(
       (invitation) => invitation.kind === 'workspace' && invitation.status === 'pending',
     )

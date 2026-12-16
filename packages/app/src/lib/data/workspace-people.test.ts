@@ -13,7 +13,11 @@ const person = (
   userId: string,
   role: 'owner' | 'admin' | 'member' | null,
   capabilities = settled,
-) => ({ userId, role, capabilities });
+) => ({
+  user: { userId, name: userId, email: `${userId}@example.test`, image: null },
+  role,
+  capabilities,
+});
 
 describe('pickableWorkspacePeople', () => {
   test('leaves out people with no role on record', () => {
@@ -22,7 +26,7 @@ describe('pickableWorkspacePeople', () => {
         person('owner', 'owner'),
         person('no-role', null),
         person('member', 'member'),
-      ]).map((row) => row.userId),
+      ]).map((row) => row.user.userId),
     ).toEqual(['owner', 'member']);
   });
 
@@ -32,15 +36,15 @@ describe('pickableWorkspacePeople', () => {
         person('owner', 'owner', anotherChangeApplying),
         person('admin', 'admin', anotherChangeApplying),
         person('member', 'member', anotherChangeApplying),
-      ]).map((row) => row.userId),
+      ]).map((row) => row.user.userId),
     ).toEqual(['owner', 'admin', 'member']);
   });
 });
 
 describe('pickablePeoplePage', () => {
-  test('keeps the page and narrows its people', () => {
+  test('returns the profiles of people with a role', () => {
     expect(
       pickablePeoplePage({ items: [person('a', 'member'), person('b', null)], nextCursor: null }),
-    ).toEqual({ items: [person('a', 'member')], nextCursor: null });
+    ).toEqual({ items: [person('a', 'member').user], nextCursor: null });
   });
 });

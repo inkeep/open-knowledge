@@ -449,12 +449,12 @@ async function listRemovedMember(
   const removedAt = new Date().toISOString();
   await patchCachedReads<WorkspaceMemberPage>(client, membersRead(scope), (listed) => ({
     ...listed,
-    items: listed.items.filter((person) => person.userId !== userId),
+    items: listed.items.filter((person) => person.user.userId !== userId),
   }));
   await patchCachedReads<WorkspaceMemberPage>(client, rosterRead(scope), (listed) => ({
     ...listed,
     items: listed.items.map((person) =>
-      person.userId === userId && person.status === 'active'
+      person.user.userId === userId && person.status === 'active'
         ? { ...person, status: 'removed' as const, removedAt, updatedAt: removedAt }
         : person,
     ),

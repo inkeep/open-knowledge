@@ -33,7 +33,7 @@ export const TOOL_CATALOG = {
     title: 'Members',
     referenceGroup: 'workspaces',
     referenceDescription:
-      'Find members by name or email and manage workspace and brain roles. Each member’s record shows which actions you can take. Only Owners and Admins can see removed workspace members.',
+      'Find members by name or email and manage workspace and brain roles. Workspace member replies put the profile under `user` and keep `role` and `capabilities` on the membership. Only Owners and Admins can list removed workspace members.',
   },
   invitations: {
     prefixes: ['invitations', 'workspaces_invitations', 'brains_invitations', 'me_invitations'],

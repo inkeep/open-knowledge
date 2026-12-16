@@ -138,14 +138,15 @@ type WorkspaceMember = PublicApiOutputs['workspaces']['members']['list']['items'
 type MemberRowDecisions = Pick<WorkspaceMember, 'capabilities'>;
 type SettingsApiMemberSeed = Omit<
   WorkspaceMember,
-  keyof MemberRowDecisions | 'image' | 'createdAt' | 'updatedAt'
-> & {
-  readonly image?: string | null;
-  readonly createdAt?: string;
-  readonly updatedAt?: string | null;
-  readonly decisions?: MemberRowDecisions;
-  readonly ownsAlone?: readonly SoleOwnedBrain[];
-};
+  keyof MemberRowDecisions | 'user' | 'createdAt' | 'updatedAt'
+> &
+  Omit<WorkspaceMember['user'], 'image'> & {
+    readonly image?: string | null;
+    readonly createdAt?: string;
+    readonly updatedAt?: string | null;
+    readonly decisions?: MemberRowDecisions;
+    readonly ownsAlone?: readonly SoleOwnedBrain[];
+  };
 type WorkspaceInvitation = Extract<
   PublicApiOutputs['brains']['invitations']['list']['items'][number],
   { readonly kind: 'workspace' }
@@ -1395,9 +1396,15 @@ function memberRows(
         membershipChangeUnsettled,
       });
       return {
-        ...person,
+        user: {
+          userId: person.userId,
+          name: person.name,
+          email: person.email,
+          image: image ?? null,
+        },
+        status: person.status,
+        removedAt: person.removedAt,
         role: highestWorkspaceRole(rolesOf(person.role)),
-        image: image ?? null,
         createdAt: createdAt ?? FAKE_CREATED_AT,
         updatedAt: updatedAt === undefined ? FAKE_CREATED_AT : updatedAt,
         ...(decisions ?? decided),
@@ -2266,7 +2273,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   };
 
   const memberRowOf = (workspace: Workspace, userId: string): WorkspaceMember => {
-    const row = workspaceMemberRows(workspace).find((candidate) => candidate.userId === userId);
+    const row = workspaceMemberRows(workspace).find(
+      (candidate) => candidate.user.userId === userId,
+    );
     if (row === undefined) throw new Error(`No member row for ${userId}`);
     return row;
   };
@@ -2279,12 +2288,13 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       membersChangeUnsettled.has(workspace.id),
     );
 
-  const workspaceDirectory = (workspaceId: string): WorkspaceMember[] => {
+  const workspaceDirectory = (workspaceId: string): WorkspaceMember['user'][] => {
     const workspace = workspaceByRef(workspaceId);
     return workspace === undefined
       ? []
       : workspaceMemberRows(workspace)
           .filter((person) => person.status !== 'removed')
+          .map(({ user }) => user)
           .sort((a, b) => a.userId.localeCompare(b.userId));
   };
 
@@ -2976,7 +2986,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const workspace = workspaceByRef(params.workspaceId);
         if (workspace === undefined) return workspaceHidden();
         const row = workspaceMemberRows(workspace).find(
-          (candidate) => candidate.userId === params.userId,
+          (candidate) => candidate.user.userId === params.userId,
         );
         if (row === undefined)
           return refusal(operation, 'NOT_FOUND', 'Person not found', { resource: 'member' });

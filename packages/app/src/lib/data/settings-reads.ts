@@ -49,7 +49,7 @@ import {
   settingsScopeKey,
 } from './settings-keys';
 import type { SettingsWriteClients } from './settings-write';
-import { type ListedPerson, pickablePeoplePage } from './workspace-people';
+import { pickablePeoplePage } from './workspace-people';
 
 class StorageUsageUnavailable extends Error {
   override name = 'StorageUsageUnavailable';
@@ -272,7 +272,7 @@ export function workspacePickablePeopleReadOptions(
 ) {
   return {
     ...workspaceActiveMembersReadOptions(connect, scope),
-    select: pickablePeoplePage<ListedPerson>,
+    select: pickablePeoplePage,
   };
 }
 

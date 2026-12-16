@@ -136,7 +136,7 @@ import { unreadableBrainAccess } from './unreadable-brain-access';
 
 type BrainScope = SettingsLayerScope<'project'>;
 type AudienceRead = PublicApiOutputs['brains']['audience']['get'];
-type DirectoryEntry = PublicApiOutputs['workspaces']['members']['list']['items'][number];
+type DirectoryEntry = PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 type KnownAccess = Extract<BrainSettingsAccess, { readonly status: 'known' }>;
 interface KeptPerson {
   readonly role: BrainRole;

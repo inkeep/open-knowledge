@@ -73,7 +73,7 @@ export type InviteRoster =
   | { readonly kind: 'failed'; readonly retry: () => void }
   | {
       readonly kind: 'ready';
-      readonly members: readonly InvitableMember[];
+      readonly members: readonly { readonly user: InvitableMember }[];
       readonly invitations: readonly ListedInvitation[];
     };
 
@@ -185,9 +185,9 @@ export function WorkspaceInviteForm({
       : { kind: 'ready', shareable, openToEveryone };
   const shownBrainIds = new Set(shareable.map((brain) => brain.id));
   const memberByEmail = new Map(
-    (roster.kind === 'ready' ? roster.members : []).map((member) => [
-      inviteeKey(member.email),
-      member,
+    (roster.kind === 'ready' ? roster.members : []).map(({ user }) => [
+      inviteeKey(user.email),
+      user,
     ]),
   );
   const pending = pendingByEmail(roster.kind === 'ready' ? roster.invitations : []);
