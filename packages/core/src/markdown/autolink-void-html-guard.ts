@@ -5,7 +5,12 @@ import {
   isAsciiPunctuation,
 } from './angle-destination-escapes.ts';
 import { BACKSLASH_ESCAPE_PUA_MARK } from './backslash-escape-guard.ts';
-import { findFencedRegions, findInlineCodeRegions, isInsideFence } from './fence-regions.ts';
+import {
+  findFencedRegions,
+  findInlineCodeRegions,
+  isInsideFence,
+  type SortedRegions,
+} from './fence-regions.ts';
 import { visitMdastNodes } from './mdast-visit.ts';
 
 const GUARD_OPEN = '\uE000';
@@ -47,29 +52,30 @@ const LOWERCASE_JSX_CANONICAL_TAGS = new Set(['img', 'video', 'audio']);
 
 const LOWERCASE_PAIRED_JSX_TAGS = new Set(['mark', 'u', 'ins']);
 
-function countOpenersBefore(
+function indexPairedOpeners(
   source: string,
   tag: string,
-  offset: number,
-  codeRegions: Array<[number, number]>,
+  fencedRegions: SortedRegions,
+  inlineCodeRegions: SortedRegions,
   destinations: AngleDestinationIndex,
-): number {
-  let count = 0;
-  let from = 0;
+): number[] {
+  const openers: number[] = [];
   const needle = `<${tag}`;
-  while (from < offset) {
-    const at = source.indexOf(needle, from);
-    if (at === -1 || at >= offset) break;
-    from = at + needle.length;
+  let gt = source.indexOf('>');
+  for (
+    let at = source.indexOf(needle);
+    at !== -1;
+    at = source.indexOf(needle, at + needle.length)
+  ) {
     if (isReservedOpen(destinations, at)) continue;
     const after = source[at + needle.length];
     if (after !== undefined && after !== '>' && after !== '/' && !/\s/.test(after)) continue;
-    if (isInsideFence(at, codeRegions)) continue;
-    const gt = source.indexOf('>', at);
+    if (isInsideFence(at, fencedRegions) || isInsideFence(at, inlineCodeRegions)) continue;
+    if (gt !== -1 && gt < at) gt = source.indexOf('>', at);
     if (gt !== -1 && source[gt - 1] === '/') continue;
-    count++;
+    openers.push(at);
   }
-  return count;
+  return openers;
 }
 
 const UPPERCASE_CLOSE_TAG_INDEX_RE = /<\/([A-Z][A-Za-z0-9.]*)>/g;
@@ -142,7 +148,8 @@ const DEFINITION_LABEL_SIZE_MAX = 999;
 
 const DEFINITION_LINE_START_RE = /(?<![^\n\r]) {0,3}\[/g;
 
-const TABLE_DELIMITER_ROW_RE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const TABLE_DELIMITER_ROW_RE =
+  /^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
 
 interface AngleDestinationIndex {
   readonly opens: ReadonlySet<number>;
@@ -387,19 +394,13 @@ function indexAngleDestinations(source: string): AngleDestinationIndex {
   return { opens, closes, forced };
 }
 
-function hasLiveCloserAfter(
-  source: string,
-  tag: string,
-  offset: number,
-  destinations: AngleDestinationIndex,
-): boolean {
+function lastLiveCloser(source: string, tag: string, destinations: AngleDestinationIndex): number {
   const needle = `</${tag}>`;
-  let at = source.indexOf(needle, offset);
-  while (at !== -1) {
-    if (!isReservedOpen(destinations, at)) return true;
-    at = source.indexOf(needle, at + 1);
+  let last = -1;
+  for (let at = source.indexOf(needle); at !== -1; at = source.indexOf(needle, at + 1)) {
+    if (!isReservedOpen(destinations, at)) last = at;
   }
-  return false;
+  return last;
 }
 
 function guardAngleBrackets(
@@ -614,13 +615,19 @@ export function protectFromMdx(source: string): string {
   });
 
   const exemptedClosers = new Map<string, number>();
-  const codeRegions = [...findFencedRegions(result), ...findInlineCodeRegions(result)];
+  const pairedOpeners = new Map<string, number[]>();
+  const fencedRegions = findFencedRegions(result);
+  const inlineCodeRegions = findInlineCodeRegions(result);
   result = result.replace(HTML_CLOSE_TAG_RE, (match, tag: string, offset: number) => {
     if (angleDestinations.opens.has(offset)) return match;
     if (angleDestinations.forced.has(offset)) return `${GUARD_OPEN}${match.slice(1)}`;
     if (LOWERCASE_PAIRED_JSX_TAGS.has(tag)) {
       const used = exemptedClosers.get(tag) ?? 0;
-      if (used < countOpenersBefore(result, tag, offset, codeRegions, angleDestinations)) {
+      const openers =
+        pairedOpeners.get(tag) ??
+        indexPairedOpeners(result, tag, fencedRegions, inlineCodeRegions, angleDestinations);
+      pairedOpeners.set(tag, openers);
+      if (used < lowerBound(openers, offset)) {
         exemptedClosers.set(tag, used + 1);
         return match;
       }
@@ -659,6 +666,7 @@ export function protectFromMdx(source: string): string {
   const greaterThanOffsets = indexGreaterThan(result);
   const uppercaseTagSpans = indexUppercaseTagSpans(result, greaterThanOffsets);
   let uppercaseSelfClosingTagEnds: Int32Array | undefined;
+  const lastLiveClosers = new Map<string, number>();
 
   result = result.replace(/</g, (match, offset) => {
     if (angleDestinations.opens.has(offset)) return match;
@@ -688,7 +696,11 @@ export function protectFromMdx(source: string): string {
       if (lookahead.startsWith(`<${pairedTagName}/>`)) {
         return match;
       }
-      if (hasLiveCloserAfter(result, pairedTagName, offset, angleDestinations)) {
+      const lastLive =
+        lastLiveClosers.get(pairedTagName) ??
+        lastLiveCloser(result, pairedTagName, angleDestinations);
+      lastLiveClosers.set(pairedTagName, lastLive);
+      if (lastLive >= offset) {
         return match;
       }
       return GUARD_OPEN;

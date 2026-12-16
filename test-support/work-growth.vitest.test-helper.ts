@@ -9,6 +9,58 @@ interface WorkSample<T> {
 
 let recording: Promise<Session> | undefined;
 
+const observedClockSteps = 3;
+const clockStepsPerSample = 20;
+
+function threadCpuMicros(): number {
+  const { user, system } = process.threadCpuUsage();
+  return user + system;
+}
+
+function threadClockStepMicros(): number {
+  let previous = threadCpuMicros();
+  let largestStep = 0;
+  for (let steps = 0; steps < observedClockSteps; ) {
+    const now = threadCpuMicros();
+    if (now !== previous) {
+      largestStep = Math.max(largestStep, now - previous);
+      previous = now;
+      steps++;
+    }
+  }
+  return largestStep;
+}
+
+function cpuMicrosOver(read: () => unknown, reads: number): number {
+  const start = process.threadCpuUsage();
+  for (let i = 0; i < reads; i++) read();
+  const { user, system } = process.threadCpuUsage(start);
+  return user + system;
+}
+
+function medianCpuMicros(read: () => unknown): number {
+  read();
+  const shortestSample = threadClockStepMicros() * clockStepsPerSample;
+  for (let reads = 1; ; reads *= 2) {
+    const samples = Array.from({ length: 5 }, () => cpuMicrosOver(read, reads)).sort(
+      (a, b) => a - b,
+    );
+    if (samples[2] >= shortestSample) return samples[2] / reads;
+  }
+}
+
+export function cpuTimeGrowth(
+  readSmall: () => unknown,
+  readLarge: () => unknown,
+  readsPerSmallSample: number,
+): number {
+  const smallWork =
+    medianCpuMicros(() => {
+      for (let i = 0; i < readsPerSmallSample; i++) readSmall();
+    }) / readsPerSmallSample;
+  return medianCpuMicros(readLarge) / smallWork;
+}
+
 async function startRecording(InspectorSession: typeof Session): Promise<Session> {
   const session = new InspectorSession();
   session.connect();

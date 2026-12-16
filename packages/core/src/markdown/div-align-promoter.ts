@@ -3,7 +3,9 @@ import type { MdxJsxFlowElement } from 'mdast-util-mdx';
 import { findHtmlAttribute } from './html-attribute.ts';
 import { visitMdastNodes } from './mdast-visit.ts';
 
-const OPENER_RE = /^<(div|center)(\s[^>]*?)?\s*>$/i;
+const OPENER_HEAD_RE = /^<(div|center)/i;
+
+const LEADING_WHITESPACE_RE = /^\s/;
 
 const ALIGN_VALUES = new Set(['center', 'left', 'right', 'justify']);
 
@@ -31,10 +33,14 @@ interface OpenerInfo {
 
 function openerInfo(node: Nodes): OpenerInfo | null {
   if (!isTextOnlyParagraph(node)) return null;
-  const m = textValue(node).trim().match(OPENER_RE);
-  if (!m) return null;
-  const tag = m[1].toLowerCase() as 'div' | 'center';
-  const sourceAttrs = m[2] ?? '';
+  const trimmed = textValue(node).trim();
+  const head = OPENER_HEAD_RE.exec(trimmed);
+  if (!head || !trimmed.endsWith('>')) return null;
+  const between = trimmed.slice(head[0].length, -1);
+  if (between.includes('>')) return null;
+  if (between !== '' && !LEADING_WHITESPACE_RE.test(between)) return null;
+  const tag = head[1].toLowerCase() as 'div' | 'center';
+  const sourceAttrs = between.trimEnd() || between.slice(0, 1);
   const align = extractAlign(sourceAttrs) ?? (tag === 'center' ? 'center' : null);
   return { tag, align, sourceAttrs };
 }

@@ -6,7 +6,8 @@ import { remarkUserMention } from '../markdown/user-mention-micromark.ts';
 import { createCodeFenceTracker } from './code-fence-tracker.ts';
 import { getHeadingSlug, type HeadingEntry } from './slug.ts';
 
-const ATX_HEADING_RE = /^(#{1,6})\s+(.+)$/;
+const ATX_HEADING_HEAD_RE = /^(#{1,6})\s+/;
+const LINE_TERMINATOR_RE = /[\n\r\u2028\u2029]/;
 const mentionProcessor = unified().use(remarkParse).use(remarkUserMention);
 
 export function resolveHeadingMentions(
@@ -33,12 +34,16 @@ export function scanHeadingLine(
   slugCounts: Map<string, number>,
 ): HeadingEntry | null {
   const stripped = line.endsWith('\r') ? line.slice(0, -1) : line;
-  const match = stripped.match(ATX_HEADING_RE);
-  if (!match) return null;
-  const text = match[2].trim();
+  const head = stripped.match(ATX_HEADING_HEAD_RE);
+  if (!head) return null;
+  const level = head[1].length;
+  const textStart = Math.min(head[0].length, stripped.length - 1);
+  const rawText = stripped.slice(textStart);
+  if (textStart === level || LINE_TERMINATOR_RE.test(rawText)) return null;
+  const text = rawText.trim();
   const slug = getHeadingSlug(text, slugCounts);
   if (!slug) return null;
-  return { level: match[1].length, text, slug };
+  return { level, text, slug };
 }
 
 export function extractHeadings(content: string): HeadingEntry[] {

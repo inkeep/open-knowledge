@@ -55,10 +55,12 @@ export function carriedEdgeEmpties(source: string): DocEdgeEmpties {
   const afterBom = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
   const leadingRun = LEADING_LINE_BREAKS_RE.exec(afterBom)?.[0] ?? '';
   const afterHead = afterBom.slice(leadingRun.length);
-  if (afterHead.replace(/\n+$/, '').length === 0) return { leading: 0, trailing: 0 };
+  if (afterHead.replace(/(?<!\n)\n+$/, '').length === 0) return { leading: 0, trailing: 0 };
   return {
     leading: carriedLeadingEmpties(leadingRun),
-    trailing: carriedTrailingEmpties(afterHead.length - afterHead.replace(/\n+$/, '').length - 1),
+    trailing: carriedTrailingEmpties(
+      afterHead.length - afterHead.replace(/(?<!\n)\n+$/, '').length - 1,
+    ),
   };
 }
 

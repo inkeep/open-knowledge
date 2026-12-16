@@ -25,11 +25,13 @@ export function createCodeFenceTracker(): (line: string) => boolean {
 
 function parseCodeFenceLine(line: string): { char: string; len: number; hasInfo: boolean } | null {
   const stripped = line.endsWith('\r') ? line.slice(0, -1) : line;
-  const m = stripped.match(/^ {0,3}([`~])(\1{2,})(.*)$/);
+  const m = stripped.match(/^ {0,3}([`~])(\1{2,})/);
   if (!m) return null;
+  const info = stripped.slice(m[0].length);
+  if (/[\n\r\u2028\u2029]/.test(info)) return null;
   return {
     char: m[1] as string,
     len: 1 + (m[2] as string).length,
-    hasInfo: (m[3] as string).trim() !== '',
+    hasInfo: info.trim() !== '',
   };
 }

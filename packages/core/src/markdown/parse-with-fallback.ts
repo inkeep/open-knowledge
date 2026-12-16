@@ -11,7 +11,7 @@ import {
   splitUncarriedDocHead,
   type UncarriedDocHead,
 } from './doc-edge-blank-runs.ts';
-import { findFencedRegions, isInsideFence } from './fence-regions.ts';
+import { findFencedRegions, isInsideFence, type SortedRegions } from './fence-regions.ts';
 import { blankLineParagraphCount } from './interior-blank-runs.ts';
 import { hoistRefDefs } from './ref-def-hoist.ts';
 
@@ -140,7 +140,7 @@ function recoverFromParseError(
     const brokenSrc = source.slice(region.start, region.end);
     const beforeRaw = source.slice(0, region.start);
     const afterRaw = source.slice(region.end);
-    const beforeSrc = beforeRaw.replace(/\n+$/, '');
+    const beforeSrc = beforeRaw.replace(/(?<!\n)\n+$/, '');
     const afterSrc = afterRaw.replace(/^(?:\r?\n)+/, '');
 
     const beforeContent = beforeSrc.trim()
@@ -249,22 +249,33 @@ interface Region {
   end: number;
 }
 
-function nearestBlankLineBefore(src: string, offset: number): number | null {
+function blankLineSpans(src: string): Region[] {
   const BLANK_RE = /\n\s*\n/g;
-  let best: number | null = null;
-  for (const match of src.matchAll(BLANK_RE)) {
-    if (match.index >= offset) break;
-    best = match.index + match[0].length;
-  }
-  return best;
+  return Array.from(src.matchAll(BLANK_RE), (match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
 }
 
-function nearestBlankLineAfter(src: string, offset: number): number | null {
-  const BLANK_RE = /\n\s*\n/g;
-  for (const match of src.matchAll(BLANK_RE)) {
-    if (match.index >= offset) return match.index;
+function firstSpanFrom(spans: Region[], offset: number): number {
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (spans[mid].start >= offset) hi = mid;
+    else lo = mid + 1;
   }
-  return null;
+  return lo;
+}
+
+function nearestBlankLineBefore(spans: Region[], offset: number): number | null {
+  const next = firstSpanFrom(spans, offset);
+  return next > 0 ? spans[next - 1].end : null;
+}
+
+function nearestBlankLineAfter(spans: Region[], offset: number): number | null {
+  const next = firstSpanFrom(spans, offset);
+  return next < spans.length ? spans[next].start : null;
 }
 
 export interface TagEvent {
@@ -282,7 +293,7 @@ interface FallbackRegion {
 
 const MAX_TAG_SCAN_SPAN = 32 * 1024;
 
-export function scanTagEvents(src: string, fences: Array<[number, number]>): TagEvent[] {
+export function scanTagEvents(src: string, fences: SortedRegions): TagEvent[] {
   const events: TagEvent[] = [];
   const TAG_START_RE = /<(\/?)([A-Z][A-Za-z0-9.]*)/g;
 
@@ -343,6 +354,10 @@ export function scanTagEvents(src: string, fences: Array<[number, number]>): Tag
 }
 
 export function enumerateFallbackRegions(src: string): FallbackRegion[] {
+  return fallbackRegionsOver(src, blankLineSpans(src));
+}
+
+function fallbackRegionsOver(src: string, blankLines: Region[]): FallbackRegion[] {
   const fences = findFencedRegions(src);
   const events = scanTagEvents(src, fences);
   const stack: TagEvent[] = [];
@@ -368,7 +383,7 @@ export function enumerateFallbackRegions(src: string): FallbackRegion[] {
 
     for (let i = stack.length - 1; i > matchIdx; i--) {
       const open = stack[i];
-      const blankCap = nearestBlankLineAfter(src, open.start) ?? src.length;
+      const blankCap = nearestBlankLineAfter(blankLines, open.start) ?? src.length;
       regions.push({
         start: open.start,
         end: Math.min(ev.start, blankCap),
@@ -386,7 +401,7 @@ export function enumerateFallbackRegions(src: string): FallbackRegion[] {
   }
 
   for (const open of stack) {
-    const blankCap = nearestBlankLineAfter(src, open.start) ?? src.length;
+    const blankCap = nearestBlankLineAfter(blankLines, open.start) ?? src.length;
     regions.push({
       start: open.start,
       end: Math.min(src.length, blankCap),
@@ -398,7 +413,8 @@ export function enumerateFallbackRegions(src: string): FallbackRegion[] {
 }
 
 function findFallbackRegion(src: string, errorOffset: number): Region {
-  const regions = enumerateFallbackRegions(src);
+  const blankLines = blankLineSpans(src);
+  const regions = fallbackRegionsOver(src, blankLines);
 
   let best: FallbackRegion | null = null;
   for (const r of regions) {
@@ -408,8 +424,8 @@ function findFallbackRegion(src: string, errorOffset: number): Region {
   }
   if (best) return { start: best.start, end: best.end };
 
-  const blockStart = nearestBlankLineBefore(src, errorOffset) ?? 0;
-  const blockEnd = nearestBlankLineAfter(src, errorOffset) ?? src.length;
+  const blockStart = nearestBlankLineBefore(blankLines, errorOffset) ?? 0;
+  const blockEnd = nearestBlankLineAfter(blankLines, errorOffset) ?? src.length;
   return { start: blockStart, end: blockEnd };
 }
 
