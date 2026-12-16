@@ -716,12 +716,12 @@ Homepage: https://github.com/Chevrotain/chevrotain
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@chevrotain/types@11.1.2`
+### `@chevrotain/types@11.0.3`
 Homepage: https://chevrotain.io/documentation/
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@chevrotain/types@11.0.3`
+### `@chevrotain/types@11.1.2`
 Homepage: https://chevrotain.io/documentation/
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
@@ -734,7 +734,7 @@ _(LICENSE template present but no copyright line filled in; refer to the package
 ### `@iconify-json/carbon@1.2.28`
 Homepage: https://icon-sets.iconify.design/carbon/
 
-_(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
+_(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_
 
 ### `@json-render/core@0.19.0`
 Homepage: https://json-render.dev
@@ -841,12 +841,12 @@ Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/experimen
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/resources@2.9.0`
+### `@opentelemetry/resources@2.1.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-resources
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/resources@2.1.0`
+### `@opentelemetry/resources@2.9.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-resources
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
@@ -856,12 +856,12 @@ Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/experimen
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/sdk-metrics@2.9.0`
+### `@opentelemetry/sdk-metrics@2.1.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-metrics
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/sdk-metrics@2.1.0`
+### `@opentelemetry/sdk-metrics@2.9.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-metrics
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
@@ -871,22 +871,22 @@ Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/sdk-trace-base@2.9.0`
-Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-base
-
-_(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
-
 ### `@opentelemetry/sdk-trace-base@2.1.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-base
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/sdk-trace-web@2.9.0`
-Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-web
+### `@opentelemetry/sdk-trace-base@2.9.0`
+Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-base
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
 ### `@opentelemetry/sdk-trace-web@2.1.0`
+Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-web
+
+_(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
+
+### `@opentelemetry/sdk-trace-web@2.9.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-web
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
@@ -1040,6 +1040,16 @@ Homepage: https://github.com/cure53/DOMPurify
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
+### `drizzle-orm@0.45.3`
+Homepage: https://orm.drizzle.team
+
+_(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_
+
+### `drizzle-zod@0.8.3`
+Homepage: https://github.com/drizzle-team/drizzle-orm
+
+_(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_
+
 ### `fuse.js@7.5.0`
 Homepage: http://fusejs.io
 
@@ -1050,15 +1060,15 @@ Homepage: https://github.com/vercel-labs/guarded-fetch
 
 Copyright 2017 Vercel, Inc.
 
-### `human-signals@8.0.1`
-Homepage: https://www.github.com/ehmicky/human-signals
-
-Copyright 2025 ehmicky <ehmicky@gmail.com>
-
 ### `human-signals@2.1.0`
 Homepage: https://git.io/JeluP
 
 Copyright 2019 ehmicky <ehmicky@gmail.com>
+
+### `human-signals@8.0.1`
+Homepage: https://www.github.com/ehmicky/human-signals
+
+Copyright 2025 ehmicky <ehmicky@gmail.com>
 
 ### `import-in-the-middle@1.15.0`
 Homepage: https://github.com/nodejs/import-in-the-middle#readme
@@ -1259,12 +1269,12 @@ Homepage: https://www.typescriptlang.org/
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `web-vitals@6.2.3`
+### `web-vitals@6.2.1`
 Homepage: https://github.com/GoogleChrome/web-vitals
 
 Copyright 2020 Google LLC
 
-### `web-vitals@6.2.1`
+### `web-vitals@6.2.3`
 Homepage: https://github.com/GoogleChrome/web-vitals
 
 Copyright 2020 Google LLC
@@ -10344,12 +10354,12 @@ Homepage: https://babel.dev/docs/en/next/babel-helpers
 
 Copyright (c) 2014-present Sebastian McKenzie and other contributors Copyright (c) 2014-present, Facebook, Inc. (ONLY ./src/helpers/regenerator* files)
 
-### `@babel/parser@7.29.9`
+### `@babel/parser@7.29.7`
 Homepage: https://babel.dev/docs/en/next/babel-parser
 
 Copyright (C) 2012-2014 by various contributors (see AUTHORS)
 
-### `@babel/parser@7.29.7`
+### `@babel/parser@7.29.9`
 Homepage: https://babel.dev/docs/en/next/babel-parser
 
 Copyright (C) 2012-2014 by various contributors (see AUTHORS)
@@ -10394,12 +10404,12 @@ Homepage: https://babel.dev/docs/en/next/babel-traverse
 
 Copyright (c) 2014-present Sebastian McKenzie and other contributors
 
-### `@babel/types@7.29.8`
+### `@babel/types@7.29.7`
 Homepage: https://babel.dev/docs/en/next/babel-types
 
 Copyright (c) 2014-present Sebastian McKenzie and other contributors
 
-### `@babel/types@7.29.7`
+### `@babel/types@7.29.8`
 Homepage: https://babel.dev/docs/en/next/babel-types
 
 Copyright (c) 2014-present Sebastian McKenzie and other contributors
@@ -10419,12 +10429,12 @@ Homepage: https://github.com/Borewit/text-codec
 
 Copyright © 2025 Borewit
 
-### `@braintree/sanitize-url@7.1.2`
+### `@braintree/sanitize-url@6.0.2`
 Homepage: https://github.com/braintree/sanitize-url#readme
 
 Copyright (c) 2017 Braintree
 
-### `@braintree/sanitize-url@6.0.2`
+### `@braintree/sanitize-url@7.1.2`
 Homepage: https://github.com/braintree/sanitize-url#readme
 
 Copyright (c) 2017 Braintree
@@ -10647,12 +10657,12 @@ Homepage: https://hocuspocus.dev
 
 Copyright (c) 2023, Tiptap GmbH
 
-### `@hono/node-server@2.1.11`
+### `@hono/node-server@1.19.19`
 Homepage: https://github.com/honojs/node-server
 
 Copyright (c) 2022 - present, Yusuke Wada and Hono contributors
 
-### `@hono/node-server@1.19.19`
+### `@hono/node-server@2.1.11`
 Homepage: https://github.com/honojs/node-server
 
 Copyright (c) 2022 - present, Yusuke Wada and Hono contributors
@@ -10872,12 +10882,12 @@ Homepage: https://github.com/mdit-vue
 
 Copyright (c) 2022-present, mdit-vue Contributors
 
-### `@mermaid-js/parser@1.2.0`
+### `@mermaid-js/parser@0.6.3`
 Homepage: https://github.com/mermaid-js/mermaid/tree/develop/packages/mermaid/parser/#readme
 
 Copyright (c) 2023 Yokozuna59
 
-### `@mermaid-js/parser@0.6.3`
+### `@mermaid-js/parser@1.2.0`
 Homepage: https://github.com/mermaid-js/mermaid/tree/develop/packages/mermaid/parser/#readme
 
 Copyright (c) 2023 Yokozuna59
@@ -10987,12 +10997,12 @@ Homepage: https://orpc.dev
 
 Copyright (c) 2023 oRPC
 
-### `@oxc-project/types@0.156.0`
+### `@oxc-project/types@0.150.0`
 Homepage: https://oxc.rs
 
 Copyright (c) 2024-present VoidZero Inc. & Contributors Copyright (c) 2023 Boshen
 
-### `@oxc-project/types@0.150.0`
+### `@oxc-project/types@0.156.0`
 Homepage: https://oxc.rs
 
 Copyright (c) 2024-present VoidZero Inc. & Contributors Copyright (c) 2023 Boshen
@@ -11548,15 +11558,15 @@ Homepage: https://sli.dev
 
 Copyright (c) 2021 Slidev.js Team
 
-### `@slidev/types@53.0.0`
-Homepage: https://sli.dev
-
-Copyright (c) 2020-PRESENT Anthony Fu
-
 ### `@slidev/types@0.47.5`
 Homepage: https://sli.dev
 
 Copyright (c) 2020-2021 Anthony Fu
+
+### `@slidev/types@53.0.0`
+Homepage: https://sli.dev
+
+Copyright (c) 2020-PRESENT Anthony Fu
 
 ### `@standard-schema/spec@1.1.0`
 Homepage: https://standardschema.dev
@@ -12107,12 +12117,12 @@ Homepage: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/t
 
 Copyright (c) Microsoft Corporation.
 
-### `@types/unist@3.0.3`
+### `@types/unist@2.0.11`
 Homepage: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist
 
 Copyright (c) Microsoft Corporation.
 
-### `@types/unist@2.0.11`
+### `@types/unist@3.0.3`
 Homepage: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist
 
 Copyright (c) Microsoft Corporation.
@@ -12437,12 +12447,12 @@ Homepage: https://github.com/vuejs/core/tree/main/packages/shared#readme
 
 Copyright (c) 2018-present, Yuxi (Evan) You
 
-### `@vueuse/core@14.4.0`
+### `@vueuse/core@13.9.0`
 Homepage: https://github.com/vueuse/vueuse#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
 
-### `@vueuse/core@13.9.0`
+### `@vueuse/core@14.4.0`
 Homepage: https://github.com/vueuse/vueuse#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
@@ -12452,12 +12462,12 @@ Homepage: https://github.com/vueuse/vueuse/tree/main/packages/math#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
 
-### `@vueuse/metadata@14.4.0`
+### `@vueuse/metadata@13.9.0`
 Homepage: https://github.com/vueuse/vueuse/tree/main/packages/metadata#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
 
-### `@vueuse/metadata@13.9.0`
+### `@vueuse/metadata@14.4.0`
 Homepage: https://github.com/vueuse/vueuse/tree/main/packages/metadata#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
@@ -12467,12 +12477,12 @@ Homepage: https://github.com/vueuse/motion#readme
 
 Copyright (c) 2021 Yaël GUILLOUX <yael.guilloux@gmail.com>
 
-### `@vueuse/shared@14.4.0`
+### `@vueuse/shared@13.9.0`
 Homepage: https://github.com/vueuse/vueuse/tree/main/packages/shared#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
 
-### `@vueuse/shared@13.9.0`
+### `@vueuse/shared@14.4.0`
 Homepage: https://github.com/vueuse/vueuse/tree/main/packages/shared#readme
 
 Copyright (c) 2019-PRESENT Anthony Fu<https://github.com/antfu>
@@ -12527,12 +12537,12 @@ Homepage: https://ajv.js.org
 
 Copyright (c) 2015-2021 Evgeny Poberezkin
 
-### `ajv-formats@3.0.1`
+### `ajv-formats@2.1.1`
 Homepage: https://github.com/ajv-validator/ajv-formats#readme
 
 Copyright (c) 2020 Evgeny Poberezkin
 
-### `ajv-formats@2.1.1`
+### `ajv-formats@3.0.1`
 Homepage: https://github.com/ajv-validator/ajv-formats#readme
 
 Copyright (c) 2020 Evgeny Poberezkin
@@ -12547,18 +12557,13 @@ Homepage: https://github.com/doowb/ansi-colors
 
 Copyright (c) 2015-present, Brian Woodward.
 
-### `ansi-regex@6.2.2`
-Homepage: https://github.com/chalk/ansi-regex
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `ansi-regex@5.0.1`
 Homepage: https://github.com/chalk/ansi-regex
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 
-### `ansi-styles@6.2.3`
-Homepage: https://github.com/chalk/ansi-styles
+### `ansi-regex@6.2.2`
+Homepage: https://github.com/chalk/ansi-regex
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
@@ -12571,6 +12576,11 @@ Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 Homepage: https://github.com/chalk/ansi-styles
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `ansi-styles@6.2.3`
+Homepage: https://github.com/chalk/ansi-styles
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `anynum@1.0.1`
 Homepage: https://github.com/NaturalIntelligence/anynum
@@ -12647,12 +12657,12 @@ Homepage: https://github.com/sindresorhus/binary-extensions
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) Copyright (c) Paul Miller (https://paulmillr.com)
 
-### `birpc@4.2.0`
+### `birpc@2.9.0`
 Homepage: https://github.com/antfu-collective/birpc#readme
 
 Copyright (c) 2021 Anthony Fu <https://github.com/antfu>
 
-### `birpc@2.9.0`
+### `birpc@4.2.0`
 Homepage: https://github.com/antfu-collective/birpc#readme
 
 Copyright (c) 2021 Anthony Fu <https://github.com/antfu>
@@ -12757,15 +12767,15 @@ Homepage: https://github.com/wooorm/ccount
 
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
-### `chalk@5.6.2`
-Homepage: https://github.com/chalk/chalk
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `chalk@4.1.2`
 Homepage: https://github.com/chalk/chalk
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `chalk@5.6.2`
+Homepage: https://github.com/chalk/chalk
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `character-entities@2.0.2`
 Homepage: https://github.com/wooorm/character-entities
@@ -12792,26 +12802,26 @@ Homepage: https://github.com/langium/chevrotain-allstar
 
 Copyright 2022 TypeFox GmbH
 
-### `chokidar@5.0.0`
-Homepage: https://github.com/paulmillr/chokidar
-
-Copyright (c) 2012 Paul Miller (https://paulmillr.com), Elan Shanker
-
 ### `chokidar@3.6.0`
 Homepage: https://github.com/paulmillr/chokidar
 
 Copyright (c) 2012-2019 Paul Miller (https://paulmillr.com), Elan Shanker
 
-### `citty@0.2.2`
-Homepage: https://github.com/unjs/citty
+### `chokidar@5.0.0`
+Homepage: https://github.com/paulmillr/chokidar
 
-Copyright (c) Pooya Parsa <pooya@pi0.io>
+Copyright (c) 2012 Paul Miller (https://paulmillr.com), Elan Shanker
 
 ### `citty@0.1.6`
 Homepage: https://github.com/unjs/citty
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
 Copyright (c) Luke Edwards luke.edwards05@gmail.com (lukeed.com)
+
+### `citty@0.2.2`
+Homepage: https://github.com/unjs/citty
+
+Copyright (c) Pooya Parsa <pooya@pi0.io>
 
 ### `cjs-module-lexer@1.4.3`
 Homepage: https://github.com/nodejs/cjs-module-lexer#readme
@@ -12843,12 +12853,12 @@ Homepage: https://github.com/sindresorhus/clone-regexp
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `clsx@2.1.1`
+### `clsx@1.1.1`
 Homepage: https://github.com/lukeed/clsx
 
 Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
 
-### `clsx@1.1.1`
+### `clsx@2.1.1`
 Homepage: https://github.com/lukeed/clsx
 
 Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
@@ -12903,6 +12913,11 @@ Homepage: https://github.com/wooorm/comma-separated-tokens
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
+### `commander@11.1.0`
+Homepage: https://github.com/tj/commander.js
+
+Copyright (c) 2011 TJ Holowaychuk <tj@vision-media.ca>
+
 ### `commander@14.0.3`
 Homepage: https://github.com/tj/commander.js
 
@@ -12918,11 +12933,6 @@ Homepage: https://github.com/tj/commander.js
 
 Copyright (c) 2011 TJ Holowaychuk <tj@vision-media.ca>
 
-### `commander@11.1.0`
-Homepage: https://github.com/tj/commander.js
-
-Copyright (c) 2011 TJ Holowaychuk <tj@vision-media.ca>
-
 ### `commander@7.2.0`
 Homepage: https://github.com/tj/commander.js
 
@@ -12933,6 +12943,14 @@ Homepage: https://github.com/sindresorhus/conf
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
+### `confbox@0.1.8`
+Homepage: https://github.com/unjs/confbox
+
+Copyright (c) Pooya Parsa <pooya@pi0.io>
+Copyright (C) 2011-2015 by Vitaly Puzrin
+Copyright (c) Squirrel Chat et al., All rights reserved.
+Copyright (c) Microsoft
+
 ### `confbox@0.2.4`
 Homepage: https://github.com/unjs/confbox
 
@@ -12942,14 +12960,6 @@ Copyright (c) Pooya Parsa <pooya@pi0.io>
 Homepage: https://github.com/unjs/confbox
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
-
-### `confbox@0.1.8`
-Homepage: https://github.com/unjs/confbox
-
-Copyright (c) Pooya Parsa <pooya@pi0.io>
-Copyright (C) 2011-2015 by Vitaly Puzrin
-Copyright (c) Squirrel Chat et al., All rights reserved.
-Copyright (c) Microsoft
 
 ### `connect@3.7.0`
 Homepage: https://github.com/senchalabs/connect
@@ -12973,12 +12983,12 @@ Homepage: https://github.com/jshttp/content-type
 
 Copyright (c) 2015 Douglas Christopher Wilson
 
-### `content-type@2.1.0`
+### `content-type@2.0.0`
 Homepage: https://github.com/jshttp/content-type
 
 Copyright (c) 2015 Douglas Christopher Wilson
 
-### `content-type@2.0.0`
+### `content-type@2.1.0`
 Homepage: https://github.com/jshttp/content-type
 
 Copyright (c) 2015 Douglas Christopher Wilson
@@ -12993,12 +13003,12 @@ Homepage: https://github.com/thlorenz/convert-source-map
 
 Copyright 2013 Thorsten Lorenz.
 
-### `cookie@2.0.1`
+### `cookie@0.7.2`
 Homepage: https://github.com/jshttp/cookie
 
 Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com> Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-### `cookie@0.7.2`
+### `cookie@2.0.1`
 Homepage: https://github.com/jshttp/cookie
 
 Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com> Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
@@ -13136,15 +13146,15 @@ Homepage: https://github.com/sindresorhus/debounce-fn
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `debug@4.4.3`
-Homepage: https://github.com/debug-js/debug
-
-Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> Copyright (c) 2018-2021 Josh Junon
-
 ### `debug@2.6.9`
 Homepage: https://github.com/visionmedia/debug
 
 Copyright (c) 2014 TJ Holowaychuk <tj@vision-media.ca>
+
+### `debug@4.4.3`
+Homepage: https://github.com/debug-js/debug
+
+Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> Copyright (c) 2018-2021 Josh Junon
 
 ### `decode-named-character-reference@1.3.0`
 Homepage: https://github.com/wooorm/decode-named-character-reference
@@ -13171,12 +13181,12 @@ Homepage: https://github.com/TehShrike/deepmerge
 
 Copyright (c) 2012 James Halliday, Josh Duff, and other contributors
 
-### `default-browser@5.5.1`
+### `default-browser@5.5.0`
 Homepage: https://github.com/sindresorhus/default-browser
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `default-browser@5.5.0`
+### `default-browser@5.5.1`
 Homepage: https://github.com/sindresorhus/default-browser
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -13186,15 +13196,15 @@ Homepage: https://github.com/sindresorhus/default-browser-id
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `define-lazy-prop@3.0.0`
-Homepage: https://github.com/sindresorhus/define-lazy-prop
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `define-lazy-prop@2.0.0`
 Homepage: https://github.com/sindresorhus/define-lazy-prop
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `define-lazy-prop@3.0.0`
+Homepage: https://github.com/sindresorhus/define-lazy-prop
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `defu@6.1.7`
 Homepage: https://github.com/unjs/defu
@@ -13286,12 +13296,12 @@ Homepage: https://mths.be/emoji-regex
 
 _(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_
 
-### `encodeurl@2.0.0`
+### `encodeurl@1.0.2`
 Homepage: https://github.com/pillarjs/encodeurl
 
 Copyright (c) 2016 Douglas Christopher Wilson
 
-### `encodeurl@1.0.2`
+### `encodeurl@2.0.0`
 Homepage: https://github.com/pillarjs/encodeurl
 
 Copyright (c) 2016 Douglas Christopher Wilson
@@ -13396,12 +13406,12 @@ Homepage: https://github.com/rexxars/eventsource-parser#readme
 
 Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
 
-### `execa@9.6.1`
+### `execa@5.1.1`
 Homepage: https://github.com/sindresorhus/execa
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `execa@5.1.1`
+### `execa@9.6.1`
 Homepage: https://github.com/sindresorhus/execa
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -13515,12 +13525,12 @@ Homepage: https://github.com/eligrey/FileSaver.js#readme
 
 Copyright © 2016 [Eli Grey][1].
 
-### `file-type@22.0.1`
+### `file-type@21.3.4`
 Homepage: https://github.com/sindresorhus/file-type
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `file-type@21.3.4`
+### `file-type@22.0.1`
 Homepage: https://github.com/sindresorhus/file-type
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -13530,15 +13540,15 @@ Homepage: https://github.com/jonschlinkert/fill-range
 
 Copyright (c) 2014-present, Jon Schlinkert.
 
-### `finalhandler@2.1.1`
-Homepage: https://github.com/pillarjs/finalhandler
-
-Copyright (c) 2014-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
-
 ### `finalhandler@1.1.2`
 Homepage: https://github.com/pillarjs/finalhandler
 
 Copyright (c) 2014-2017 Douglas Christopher Wilson <doug@somethingdoug.com>
+
+### `finalhandler@2.1.1`
+Homepage: https://github.com/pillarjs/finalhandler
+
+Copyright (c) 2014-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
 
 ### `find-up@3.0.0`
 Homepage: https://github.com/sindresorhus/find-up
@@ -13600,15 +13610,15 @@ Homepage: https://github.com/mafintosh/fs-constants
 
 Copyright (c) 2018 Mathias Buus
 
-### `fs-extra@11.3.6`
-Homepage: https://github.com/jprichardson/node-fs-extra
-
-Copyright (c) 2011-2024 JP Richardson
-
 ### `fs-extra@10.1.0`
 Homepage: https://github.com/jprichardson/node-fs-extra
 
 Copyright (c) 2011-2017 JP Richardson
+
+### `fs-extra@11.3.6`
+Homepage: https://github.com/jprichardson/node-fs-extra
+
+Copyright (c) 2011-2024 JP Richardson
 
 ### `function-bind@1.1.2`
 Homepage: https://github.com/Raynos/function-bind
@@ -13665,12 +13675,12 @@ Homepage: https://github.com/ljharb/get-proto#readme
 
 Copyright (c) 2025 Jordan Harband
 
-### `get-stream@9.0.1`
+### `get-stream@6.0.1`
 Homepage: https://github.com/sindresorhus/get-stream
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `get-stream@6.0.1`
+### `get-stream@9.0.1`
 Homepage: https://github.com/sindresorhus/get-stream
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -13688,12 +13698,12 @@ Homepage: https://github.com/substack/github-from-package
 
 _(LICENSE file present but no auto-extractable copyright line; refer to the package source for canonical attribution.)_
 
-### `global-directory@5.0.0`
+### `global-directory@4.0.1`
 Homepage: https://github.com/sindresorhus/global-directory
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `global-directory@4.0.1`
+### `global-directory@5.0.0`
 Homepage: https://github.com/sindresorhus/global-directory
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -13853,12 +13863,12 @@ Homepage: https://hono.dev
 
 Copyright (c) 2021 - present, Yusuke Wada and Hono contributors
 
-### `hookable@6.1.1`
+### `hookable@5.5.3`
 Homepage: https://github.com/unjs/hookable
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
 
-### `hookable@5.5.3`
+### `hookable@6.1.1`
 Homepage: https://github.com/unjs/hookable
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
@@ -13883,13 +13893,13 @@ Homepage: https://github.com/jshttp/http-errors
 
 Copyright (c) 2014 Jonathan Ong me@jongleberry.com Copyright (c) 2016 Douglas Christopher Wilson doug@somethingdoug.com
 
-### `iconv-lite@0.7.3`
-Homepage: https://github.com/pillarjs/iconv-lite
+### `iconv-lite@0.6.3`
+Homepage: https://github.com/ashtuchkin/iconv-lite
 
 Copyright (c) 2011 Alexander Shtuchkin
 
-### `iconv-lite@0.6.3`
-Homepage: https://github.com/ashtuchkin/iconv-lite
+### `iconv-lite@0.7.3`
+Homepage: https://github.com/pillarjs/iconv-lite
 
 Copyright (c) 2011 Alexander Shtuchkin
 
@@ -13950,7 +13960,7 @@ Homepage: https://github.com/sindresorhus/ip-regex
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `ipaddr.js@2.4.0`
+### `ipaddr.js@1.9.1`
 Homepage: https://github.com/whitequark/ipaddr.js
 
 Copyright (C) 2011-2017 whitequark <whitequark@whitequark.org>
@@ -13960,7 +13970,7 @@ Homepage: https://github.com/whitequark/ipaddr.js
 
 Copyright (C) 2011-2017 whitequark <whitequark@whitequark.org>
 
-### `ipaddr.js@1.9.1`
+### `ipaddr.js@2.4.0`
 Homepage: https://github.com/whitequark/ipaddr.js
 
 Copyright (C) 2011-2017 whitequark <whitequark@whitequark.org>
@@ -14055,15 +14065,15 @@ Homepage: https://github.com/jonschlinkert/is-number
 
 Copyright (c) 2014-present, Jon Schlinkert.
 
-### `is-obj@3.0.0`
-Homepage: https://github.com/sindresorhus/is-obj
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `is-obj@2.0.0`
 Homepage: https://github.com/sindresorhus/is-obj
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `is-obj@3.0.0`
+Homepage: https://github.com/sindresorhus/is-obj
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `is-path-inside@4.0.0`
 Homepage: https://github.com/sindresorhus/is-path-inside
@@ -14085,22 +14095,22 @@ Homepage: https://github.com/sindresorhus/is-regexp
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `is-stream@4.0.1`
-Homepage: https://github.com/sindresorhus/is-stream
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `is-stream@2.0.1`
 Homepage: https://github.com/sindresorhus/is-stream
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `is-unicode-supported@2.1.0`
-Homepage: https://github.com/sindresorhus/is-unicode-supported
+### `is-stream@4.0.1`
+Homepage: https://github.com/sindresorhus/is-stream
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `is-unicode-supported@1.3.0`
+Homepage: https://github.com/sindresorhus/is-unicode-supported
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
+
+### `is-unicode-supported@2.1.0`
 Homepage: https://github.com/sindresorhus/is-unicode-supported
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -14175,12 +14185,12 @@ Homepage: https://github.com/lydell/js-tokens
 
 Copyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell
 
-### `js-yaml@4.3.2`
+### `js-yaml@3.15.2`
 Homepage: https://github.com/nodeca/js-yaml
 
 Copyright (C) 2011-2015 by Vitaly Puzrin
 
-### `js-yaml@3.15.2`
+### `js-yaml@4.3.2`
 Homepage: https://github.com/nodeca/js-yaml
 
 Copyright (C) 2011-2015 by Vitaly Puzrin
@@ -14235,12 +14245,12 @@ Homepage: https://github.com/jonschlinkert/kind-of
 
 Copyright (c) 2014-2017, Jon Schlinkert.
 
-### `kleur@4.1.5`
+### `kleur@3.0.3`
 Homepage: https://github.com/lukeed/kleur
 
 Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
 
-### `kleur@3.0.3`
+### `kleur@4.1.5`
 Homepage: https://github.com/lukeed/kleur
 
 Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
@@ -14385,12 +14395,12 @@ Homepage: https://github.com/unjs/magic-regexp
 
 Copyright (c) 2022 Daniel Roe
 
-### `magic-string@1.4.2`
+### `magic-string@0.30.21`
 Homepage: https://github.com/Rich-Harris/magic-string
 
 Copyright 2018 Rich Harris
 
-### `magic-string@0.30.21`
+### `magic-string@1.4.2`
 Homepage: https://github.com/Rich-Harris/magic-string
 
 Copyright 2018 Rich Harris
@@ -14435,6 +14445,12 @@ Homepage: https://github.com/wooorm/markdown-table
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
+### `marked@14.0.0`
+Homepage: https://marked.js.org
+
+Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
+Copyright © 2004, John Gruber
+
 ### `marked@16.4.2`
 Homepage: https://marked.js.org
 
@@ -14442,12 +14458,6 @@ Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) Copyright (c) 2011-
 Copyright © 2004, John Gruber
 
 ### `marked@17.0.6`
-Homepage: https://marked.js.org
-
-Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
-Copyright © 2004, John Gruber
-
-### `marked@14.0.0`
 Homepage: https://marked.js.org
 
 Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
@@ -14774,12 +14784,12 @@ Homepage: https://github.com/jshttp/mime-types
 
 Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-### `mimic-fn@3.1.0`
+### `mimic-fn@2.1.0`
 Homepage: https://github.com/sindresorhus/mimic-fn
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 
-### `mimic-fn@2.1.0`
+### `mimic-fn@3.1.0`
 Homepage: https://github.com/sindresorhus/mimic-fn
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
@@ -14829,15 +14839,15 @@ Homepage: https://github.com/lukeed/mrmime
 
 Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (https://lukeed.com)
 
-### `ms@2.1.3`
-Homepage: https://github.com/vercel/ms
-
-Copyright (c) 2020 Vercel, Inc.
-
 ### `ms@2.0.0`
 Homepage: https://github.com/zeit/ms
 
 Copyright (c) 2016 Zeit, Inc.
+
+### `ms@2.1.3`
+Homepage: https://github.com/vercel/ms
+
+Copyright (c) 2020 Vercel, Inc.
 
 ### `muggle-string@0.4.1`
 Homepage: https://github.com/johnsoncodehk/muggle-string
@@ -14889,12 +14899,12 @@ Homepage: https://github.com/electron/node-abi#readme
 
 Copyright (c) 2016 Lukas Geiger
 
-### `node-addon-api@8.9.0`
+### `node-addon-api@7.1.1`
 Homepage: https://github.com/nodejs/node-addon-api
 
 Copyright (c) 2017 [Node.js API collaborators](https://github.com/nodejs/node-addon-api#collaborators)
 
-### `node-addon-api@7.1.1`
+### `node-addon-api@8.9.0`
 Homepage: https://github.com/nodejs/node-addon-api
 
 Copyright (c) 2017 [Node.js API collaborators](https://github.com/nodejs/node-addon-api#collaborators)
@@ -14934,15 +14944,15 @@ Homepage: https://github.com/vercel-labs/nostics#readme
 
 Copyright (c) 2026-present Vercel Inc.
 
-### `npm-run-path@6.0.0`
-Homepage: https://github.com/sindresorhus/npm-run-path
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `npm-run-path@4.0.1`
 Homepage: https://github.com/sindresorhus/npm-run-path
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `npm-run-path@6.0.0`
+Homepage: https://github.com/sindresorhus/npm-run-path
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `nypm@0.6.10`
 Homepage: https://github.com/unjs/nypm
@@ -14964,7 +14974,7 @@ Homepage: https://github.com/blackflux/object-treeify#readme
 
 Copyright (c) 2019 Lukas Siemon
 
-### `obug@3.0.0`
+### `obug@2.1.4`
 Homepage: https://github.com/sxzz/obug#readme
 
 Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz) Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> Copyright (c) 2018-2021 Josh Junon
@@ -14974,7 +14984,7 @@ Homepage: https://github.com/sxzz/obug#readme
 
 Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz) Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> Copyright (c) 2018-2021 Josh Junon
 
-### `obug@2.1.4`
+### `obug@3.0.0`
 Homepage: https://github.com/sxzz/obug#readme
 
 Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz) Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> Copyright (c) 2018-2021 Josh Junon
@@ -14994,12 +15004,12 @@ Homepage: https://github.com/mcollina/on-exit-or-gc#readme
 
 Copyright (c) 2021 Matteo Collina
 
-### `on-finished@2.4.1`
+### `on-finished@2.3.0`
 Homepage: https://github.com/jshttp/on-finished
 
 Copyright (c) 2013 Jonathan Ong <me@jongleberry.com> Copyright (c) 2014 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-### `on-finished@2.3.0`
+### `on-finished@2.4.1`
 Homepage: https://github.com/jshttp/on-finished
 
 Copyright (c) 2013 Jonathan Ong <me@jongleberry.com> Copyright (c) 2014 Douglas Christopher Wilson <doug@somethingdoug.com>
@@ -15024,17 +15034,17 @@ Homepage: https://github.com/slevithan/oniguruma-to-es
 
 Copyright (c) 2024-2026 Steven Levithan
 
+### `open@11.0.0`
+Homepage: https://github.com/sindresorhus/open
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
+
 ### `open@11.0.4`
 Homepage: https://github.com/sindresorhus/open
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `open@8.4.2`
-Homepage: https://github.com/sindresorhus/open
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
-### `open@11.0.0`
 Homepage: https://github.com/sindresorhus/open
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -15084,22 +15094,22 @@ Homepage: https://github.com/sindresorhus/p-try
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 
-### `package-manager-detector@1.8.0`
-Homepage: https://github.com/antfu-collective/package-manager-detector#readme
-
-Copyright (c) 2020-PRESENT Anthony Fu <https://github.com/antfu>
-
 ### `package-manager-detector@1.7.0`
 Homepage: https://github.com/antfu-collective/package-manager-detector#readme
 
 Copyright (c) 2020-PRESENT Anthony Fu <https://github.com/antfu>
 
-### `pako@2.0.3`
+### `package-manager-detector@1.8.0`
+Homepage: https://github.com/antfu-collective/package-manager-detector#readme
+
+Copyright (c) 2020-PRESENT Anthony Fu <https://github.com/antfu>
+
+### `pako@1.0.11`
 Homepage: https://github.com/nodeca/pako
 
 Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn
 
-### `pako@1.0.11`
+### `pako@2.0.3`
 Homepage: https://github.com/nodeca/pako
 
 Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn
@@ -15196,12 +15206,12 @@ Homepage: https://github.com/nodeca/pica
 
 Copyright (C) 2014-2017 by Vitaly Puzrin
 
-### `picomatch@4.0.7`
+### `picomatch@2.3.2`
 Homepage: https://github.com/micromatch/picomatch
 
 Copyright (c) 2017-present, Jon Schlinkert.
 
-### `picomatch@2.3.2`
+### `picomatch@4.0.7`
 Homepage: https://github.com/micromatch/picomatch
 
 Copyright (c) 2017-present, Jon Schlinkert.
@@ -15231,13 +15241,13 @@ Homepage: https://github.com/crouchcd/pkce-challenge#readme
 
 Copyright (c) 2019
 
-### `pkg-types@2.3.3`
+### `pkg-types@1.3.1`
 Homepage: https://github.com/unjs/pkg-types
 
 Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>
 Copyright Joyent, Inc. and other Node contributors.
 
-### `pkg-types@1.3.1`
+### `pkg-types@2.3.3`
 Homepage: https://github.com/unjs/pkg-types
 
 Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>
@@ -15268,12 +15278,12 @@ Homepage: https://github.com/hughsk/png-chunks-extract
 
 Copyright (c) 2015 Hugh Kennedy
 
-### `points-on-curve@1.0.1`
+### `points-on-curve@0.2.0`
 Homepage: https://github.com/pshihn/bezier-points#readme
 
 Copyright (c) 2020 Preet Shihn
 
-### `points-on-curve@0.2.0`
+### `points-on-curve@1.0.1`
 Homepage: https://github.com/pshihn/bezier-points#readme
 
 Copyright (c) 2020 Preet Shihn
@@ -15303,12 +15313,12 @@ Homepage: https://github.com/postcss/postcss-selector-parser
 
 Copyright (c) Ben Briggs <beneb.info@gmail.com> (http://beneb.info)
 
-### `powershell-utils@0.2.1`
+### `powershell-utils@0.1.0`
 Homepage: https://github.com/sindresorhus/powershell-utils
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `powershell-utils@0.1.0`
+### `powershell-utils@0.2.1`
 Homepage: https://github.com/sindresorhus/powershell-utils
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -15318,12 +15328,12 @@ Homepage: https://gitbrent.github.io/PptxGenJS/
 
 Copyright (c) 2015-2022 Brent Ely
 
-### `preact@11.0.0-beta.0`
+### `preact@10.29.7`
 Homepage: https://preactjs.com
 
 Copyright (c) 2015-present Jason Miller
 
-### `preact@10.29.7`
+### `preact@11.0.0-beta.0`
 Homepage: https://preactjs.com
 
 Copyright (c) 2015-present Jason Miller
@@ -15611,12 +15621,12 @@ Homepage: https://github.com/nodejs/readable-stream
 Copyright Node.js contributors. All rights reserved.
 Copyright Joyent, Inc. and other Node contributors. All rights reserved.
 
-### `readdirp@5.0.0`
+### `readdirp@3.6.0`
 Homepage: https://github.com/paulmillr/readdirp
 
 Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com)
 
-### `readdirp@3.6.0`
+### `readdirp@5.0.0`
 Homepage: https://github.com/paulmillr/readdirp
 
 Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com)
@@ -15796,12 +15806,12 @@ Homepage: https://github.com/h3js/rou3#readme
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
 
-### `roughjs@4.6.6`
+### `roughjs@4.6.4`
 Homepage: https://roughjs.com
 
 Copyright (c) 2019 Preet Shihn
 
-### `roughjs@4.6.4`
+### `roughjs@4.6.6`
 Homepage: https://roughjs.com
 
 Copyright (c) 2019 Preet Shihn
@@ -15821,12 +15831,12 @@ Homepage: https://github.com/feross/run-parallel
 
 Copyright (c) Feross Aboukhadijeh
 
-### `safe-buffer@5.2.1`
+### `safe-buffer@5.1.2`
 Homepage: https://github.com/feross/safe-buffer
 
 Copyright (c) Feross Aboukhadijeh
 
-### `safe-buffer@5.1.2`
+### `safe-buffer@5.2.1`
 Homepage: https://github.com/feross/safe-buffer
 
 Copyright (c) Feross Aboukhadijeh
@@ -16002,12 +16012,12 @@ Homepage: https://srvx.h3.dev
 
 Copyright (c) Pooya Parsa <pooya@pi0.io>
 
-### `statuses@2.0.2`
+### `statuses@1.5.0`
 Homepage: https://github.com/jshttp/statuses
 
 Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> Copyright (c) 2016 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-### `statuses@1.5.0`
+### `statuses@2.0.2`
 Homepage: https://github.com/jshttp/statuses
 
 Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> Copyright (c) 2016 Douglas Christopher Wilson <doug@somethingdoug.com>
@@ -16022,15 +16032,15 @@ Homepage: http://github.com/mscdex/streamsearch
 
 Copyright Brian White. All rights reserved.
 
-### `string-width@7.2.0`
-Homepage: https://github.com/sindresorhus/string-width
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `string-width@4.2.3`
 Homepage: https://github.com/sindresorhus/string-width
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `string-width@7.2.0`
+Homepage: https://github.com/sindresorhus/string-width
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `string-width@8.2.2`
 Homepage: https://github.com/sindresorhus/string-width
@@ -16054,15 +16064,15 @@ Homepage: https://github.com/wooorm/stringify-entities
 
 Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
 
-### `strip-ansi@7.2.0`
-Homepage: https://github.com/chalk/strip-ansi
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `strip-ansi@6.0.1`
 Homepage: https://github.com/chalk/strip-ansi
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `strip-ansi@7.2.0`
+Homepage: https://github.com/chalk/strip-ansi
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `strip-bom@3.0.0`
 Homepage: https://github.com/sindresorhus/strip-bom
@@ -16074,18 +16084,13 @@ Homepage: https://github.com/jonschlinkert/strip-bom-string
 
 Copyright (c) 2015, 2017, Jon Schlinkert
 
-### `strip-final-newline@4.0.0`
-Homepage: https://github.com/sindresorhus/strip-final-newline
-
-Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
-
 ### `strip-final-newline@2.0.0`
 Homepage: https://github.com/sindresorhus/strip-final-newline
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 
-### `strip-json-comments@5.0.3`
-Homepage: https://github.com/sindresorhus/strip-json-comments
+### `strip-final-newline@4.0.0`
+Homepage: https://github.com/sindresorhus/strip-final-newline
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
@@ -16093,6 +16098,11 @@ Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 Homepage: https://github.com/sindresorhus/strip-json-comments
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+
+### `strip-json-comments@5.0.3`
+Homepage: https://github.com/sindresorhus/strip-json-comments
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `strnum@2.5.1`
 Homepage: https://github.com/NaturalIntelligence/strnum
@@ -16289,12 +16299,12 @@ Homepage: https://github.com/twoslashes/twoslash#readme
 
 Copyright (c) 2024-PRESENT Anthony Fu <https://github.com/antfu>
 
-### `type-fest@5.10.0`
+### `type-fest@4.41.0`
 Homepage: https://github.com/sindresorhus/type-fest
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `type-fest@4.41.0`
+### `type-fest@5.10.0`
 Homepage: https://github.com/sindresorhus/type-fest
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -16424,12 +16434,12 @@ Homepage: https://github.com/stream-utils/unpipe
 
 Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-### `unplugin@3.4.0`
+### `unplugin@2.3.11`
 Homepage: https://unplugin.unjs.io
 
 Copyright (c) 2021-PRESENT Nuxt Contrib
 
-### `unplugin@2.3.11`
+### `unplugin@3.4.0`
 Homepage: https://unplugin.unjs.io
 
 Copyright (c) 2021-PRESENT Nuxt Contrib
@@ -16487,13 +16497,13 @@ Homepage: https://github.com/theKashey/use-sidecar
 
 Copyright (c) 2017 Anton Korzunov
 
-### `use-sync-external-store@1.7.0`
-Homepage: https://github.com/react/react
+### `use-sync-external-store@1.6.0`
+Homepage: https://github.com/facebook/react
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
-### `use-sync-external-store@1.6.0`
-Homepage: https://github.com/facebook/react
+### `use-sync-external-store@1.7.0`
+Homepage: https://github.com/react/react
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
 
@@ -16652,12 +16662,12 @@ Homepage: https://github.com/websockets/ws
 
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com> Copyright (c) 2013 Arnout Kazemier and contributors Copyright (c) 2016 Luigi Pinca and contributors
 
-### `wsl-utils@1.0.1`
+### `wsl-utils@0.3.1`
 Homepage: https://github.com/sindresorhus/wsl-utils
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-### `wsl-utils@0.3.1`
+### `wsl-utils@1.0.1`
 Homepage: https://github.com/sindresorhus/wsl-utils
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -16780,12 +16790,12 @@ Homepage: https://github.com/ungap/structured-clone#readme
 
 Copyright (c) 2021, Andrea Giammarchi, @WebReflection
 
-### `ansis@4.4.0`
+### `ansis@4.3.1`
 Homepage: https://github.com/webdiscus/ansis
 
 Copyright (c) 2026, webdiscus
 
-### `ansis@4.3.1`
+### `ansis@4.4.0`
 Homepage: https://github.com/webdiscus/ansis
 
 Copyright (c) 2026, webdiscus
@@ -17006,8 +17016,8 @@ Homepage: https://github.com/isaacs/inherits
 
 Copyright (c) Isaac Z. Schlueter
 
-### `ini@6.0.0`
-Homepage: https://github.com/npm/ini
+### `ini@1.3.8`
+Homepage: https://github.com/isaacs/ini
 
 Copyright (c) Isaac Z. Schlueter and Contributors
 
@@ -17016,17 +17026,17 @@ Homepage: https://github.com/npm/ini
 
 Copyright (c) Isaac Z. Schlueter and Contributors
 
-### `ini@1.3.8`
-Homepage: https://github.com/isaacs/ini
+### `ini@6.0.0`
+Homepage: https://github.com/npm/ini
 
 Copyright (c) Isaac Z. Schlueter and Contributors
 
-### `internmap@2.0.3`
+### `internmap@1.0.1`
 Homepage: https://github.com/mbostock/internmap/
 
 Copyright 2021 Mike Bostock
 
-### `internmap@1.0.1`
+### `internmap@2.0.3`
 Homepage: https://github.com/mbostock/internmap/
 
 Copyright 2021 Mike Bostock
@@ -17062,12 +17072,12 @@ Homepage: https://github.com/alexeyraspopov/picocolors
 
 Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov
 
-### `semver@7.8.6`
+### `semver@6.3.2`
 Homepage: https://github.com/npm/node-semver
 
 Copyright (c) Isaac Z. Schlueter and Contributors
 
-### `semver@6.3.2`
+### `semver@7.8.6`
 Homepage: https://github.com/npm/node-semver
 
 Copyright (c) Isaac Z. Schlueter and Contributors
@@ -17323,15 +17333,15 @@ Homepage: https://github.com/7rulnik/source-map-js
 
 Copyright (c) 2009-2011, Mozilla Foundation and contributors
 
-### `sprintf-js@1.1.3`
-Homepage: https://github.com/alexei/sprintf.js
-
-Copyright (c) 2007-present, Alexandru Mărășteanu <hello@alexei.ro>
-
 ### `sprintf-js@1.0.3`
 Homepage: https://github.com/alexei/sprintf.js
 
 Copyright (c) 2007-2014, Alexandru Marasteanu <hello [at) alexei (dot] ro>
+
+### `sprintf-js@1.1.3`
+Homepage: https://github.com/alexei/sprintf.js
+
+Copyright (c) 2007-present, Alexandru Mărășteanu <hello@alexei.ro>
 
 ---
 
@@ -17390,12 +17400,7 @@ Homepage: https://github.com/motdotla/dotenv#readme
 
 Copyright (c) 2015, Scott Motte
 
-### `entities@7.0.1`
-Homepage: https://github.com/fb55/entities
-
-Copyright (c) Felix Böhm
-
-### `entities@8.0.0`
+### `entities@4.5.0`
 Homepage: https://github.com/fb55/entities
 
 Copyright (c) Felix Böhm
@@ -17405,7 +17410,12 @@ Homepage: https://github.com/fb55/entities
 
 Copyright (c) Felix Böhm
 
-### `entities@4.5.0`
+### `entities@7.0.1`
+Homepage: https://github.com/fb55/entities
+
+Copyright (c) Felix Böhm
+
+### `entities@8.0.0`
 Homepage: https://github.com/fb55/entities
 
 Copyright (c) Felix Böhm
@@ -17420,15 +17430,15 @@ Homepage: http://esprima.org
 
 _(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_
 
-### `json-schema-typed@8.0.2`
-Homepage: https://github.com/RemyRylan/json-schema-typed/tree/main/dist/node
-
-_(LICENSE file present but no auto-extractable copyright line; refer to the package source for canonical attribution.)_
-
 ### `json-schema-typed@7.0.3`
 Homepage: https://github.com/typeslick/json-schema-typed
 
 Copyright (c) 2018 IETF Trust, Austin Wright, Henry Andrews, Geraint Luff,
+
+### `json-schema-typed@8.0.2`
+Homepage: https://github.com/RemyRylan/json-schema-typed/tree/main/dist/node
+
+_(LICENSE file present but no auto-extractable copyright line; refer to the package source for canonical attribution.)_
 
 ### `stringify-object@5.0.0`
 Homepage: https://github.com/yeoman/stringify-object
@@ -17835,9 +17845,9 @@ The following packages are under licenses that do not require attribution (BlueO
 - `minimatch@11.0.12` — BlueOak-1.0.0
 - `robust-predicates@3.0.3` — Unlicense
 - `sax@1.6.0` — BlueOak-1.0.0
-- `tslib@2.8.1` — 0BSD
 - `tslib@1.14.1` — 0BSD
 - `tslib@2.4.0` — 0BSD
+- `tslib@2.8.1` — 0BSD
 
 ---
 
@@ -17952,4 +17962,4 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 
 ---
 
-_Regenerate with `pnpm run notices`. The generator at `scripts/generate-third-party-notices.mjs` walks the production-dep closure of `packages/{cli,server,core,app,desktop,slidev-toolchain}` and emits attribution for every package that ends up bundled into a shipped artifact. `packages/slidev-toolchain` stays in that list because the desktop bundle inlines its `@slidev/parser`, and the desktop Slidev plugin installs its pinned packages from the npm registry when a user turns the plugin on._
+_Regenerate with `pnpm run notices`. The generator at `scripts/generate-third-party-notices.mjs` follows runtime dependencies from the CLI and desktop app, including the workspaces and build inputs bundled by the CLI. It also covers `packages/slidev-toolchain` because the desktop bundle inlines its `@slidev/parser`, and the desktop Slidev plugin installs its pinned packages from the npm registry when a user turns the plugin on._
