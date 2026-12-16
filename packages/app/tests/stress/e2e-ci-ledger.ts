@@ -22,4 +22,5 @@ export type E2eCiLedgerEntry =
       exit?: never;
     });
 
-export const E2E_CI_EXCLUSIONS: readonly E2eCiLedgerEntry[] = [];
+export const E2E_CI_EXCLUSIONS: readonly E2eCiLedgerEntry[] = [
+];
