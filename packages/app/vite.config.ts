@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import {
@@ -6,6 +7,7 @@ import {
   defineConfig,
   loadEnv,
   mergeConfig,
+  type Plugin,
   type PluginOption,
   type UserConfig,
 } from 'vite';
@@ -205,11 +207,37 @@ const baseConfig = (rendererPlugins: PluginOption[]): UserConfig => ({
   },
 });
 
-export function createAppViteConfig({ mode, command }: ConfigEnv, rendererPlugins: PluginOption[]) {
-  const appConfig = baseConfig(rendererPlugins);
+function stageBrowserSourceMaps(directory: string): Plugin {
+  return {
+    name: 'ok:stage-sentry-browser-maps',
+    writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk' || !chunk.code.includes('//# debugId=')) continue;
+        const source = join(dir, chunk.fileName);
+        const target = join(directory, chunk.fileName);
+        try {
+          mkdirSync(dirname(target), { recursive: true });
+          copyFileSync(`${source}.map`, `${target}.map`);
+          copyFileSync(source, target);
+        } catch (error) {
+          const failure: NodeJS.ErrnoException | undefined =
+            error instanceof Error ? error : undefined;
+          const missingMap = failure?.code === 'ENOENT' && failure.path === `${source}.map`;
+          const action = missingMap ? 'Skipping missing' : 'Failed to stage';
+          const cause = failure?.code ? `${failure.syscall} ${failure.code}` : 'unknown I/O error';
+          console.log(`::warning::${action} Sentry source map for ${chunk.fileName} (${cause}).`);
+        }
+      }
+    },
+  };
+}
+
+export function browserSentryConfig({ mode, command }: ConfigEnv): UserConfig {
   const environment = loadEnv(mode, import.meta.dirname, '');
   const dsn = environment.VITE_SENTRY_DSN?.trim();
-  if (!dsn) return appConfig;
+  if (!dsn) return {};
+  const mapsDirectory = command === 'build' && process.env.OK_SENTRY_BROWSER_MAPS_DIR;
   const authToken = environment.SENTRY_AUTH_TOKEN?.trim();
   const org = environment.SENTRY_ORG?.trim();
   const release = environment.VITE_SENTRY_RELEASE;
@@ -217,35 +245,50 @@ export function createAppViteConfig({ mode, command }: ConfigEnv, rendererPlugin
   const sentryEnvironment = optionalSentryEnvironmentSchema.parse(
     environment.SENTRY_ENVIRONMENT ?? (command === 'serve' ? 'local' : undefined),
   );
-  return mergeConfig(appConfig, {
-    plugins:
-      authToken && org
-        ? [
-            sentryVitePlugin({
-              org,
-              project: new URL(dsn).pathname.split('/').at(-1),
-              authToken,
-              release: { name: release },
-              sourcemaps: {
-                filesToDeleteAfterUpload: [
-                  join(import.meta.dirname, 'dist/**/*.map'),
-                  join(import.meta.dirname, 'dist-dev/**/*.map'),
-                  ...(environment[PREBUILT_OUT_DIR_ENV]
-                    ? [join(environment[PREBUILT_OUT_DIR_ENV], '**/*.map')]
-                    : []),
-                ],
-              },
-            }),
-          ]
-        : [],
+  const plugins: PluginOption[] = [];
+  if (mapsDirectory) {
+    plugins.push(
+      sentryVitePlugin({
+        telemetry: false,
+        silent: true,
+        release: { name: release, create: false, finalize: false, setCommits: false },
+        sourcemaps: { disable: 'disable-upload' },
+      }),
+      stageBrowserSourceMaps(mapsDirectory),
+    );
+  } else if (authToken && org) {
+    plugins.push(
+      sentryVitePlugin({
+        org,
+        project: new URL(dsn).pathname.split('/').at(-1),
+        authToken,
+        release: { name: release },
+        sourcemaps: {
+          filesToDeleteAfterUpload: [
+            join(import.meta.dirname, 'dist/**/*.map'),
+            join(import.meta.dirname, 'dist-dev/**/*.map'),
+            ...(environment[PREBUILT_OUT_DIR_ENV]
+              ? [join(environment[PREBUILT_OUT_DIR_ENV], '**/*.map')]
+              : []),
+          ],
+        },
+      }),
+    );
+  }
+  return {
+    plugins,
     define: {
       ...(release && { 'import.meta.env.VITE_SENTRY_RELEASE': JSON.stringify(release) }),
       ...(sentryEnvironment && {
         'import.meta.env.VITE_SENTRY_ENVIRONMENT': JSON.stringify(sentryEnvironment),
       }),
     },
-    build: { sourcemap: authToken && org ? 'hidden' : false },
-  });
+    build: { sourcemap: plugins.length ? 'hidden' : false },
+  };
+}
+
+export function createAppViteConfig(env: ConfigEnv, rendererPlugins: PluginOption[]) {
+  return mergeConfig(baseConfig(rendererPlugins), browserSentryConfig(env));
 }
 
 export default defineConfig((env) =>
