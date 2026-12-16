@@ -135,7 +135,7 @@ function passageFor(
 
 const log = getLogger('comments.passages');
 
-function exceedsCommentLimits(operation: CommentOperation): boolean {
+export function exceedsCommentLimits(operation: CommentOperation): boolean {
   if (operation.payload.body.length > COMMENT_BODY_MAX_LENGTH) return true;
   if (operation.kind !== 'create' || operation.payload.target.kind !== 'text') return false;
   const { quote = '', prefix = '', suffix = '' } = operation.payload.target;
