@@ -19,6 +19,7 @@ import { type PoolEntrySnapshot, useDocumentContext } from '@/editor/DocumentCon
 import { DOCUMENT_SCROLL_HOST_CLASS } from '@/editor/document-scrollports';
 import { evictTiptapView, peekRenameSnapshot, setActivityMountList } from '@/editor/editor-cache';
 import { isSystemDoc } from '@/editor/is-system-doc';
+import type { LandingHandle } from '@/editor/landing-controller';
 import { clearMountId, getMountId, setMountId } from '@/editor/mount-id-registry';
 import { PendingBrainPresence } from '@/editor/PendingBrainPresence';
 import type { ServerRestartRecoveryState } from '@/editor/provider-pool';
@@ -28,6 +29,7 @@ import {
   consumeAnchorPreservingTopScroll,
   forgetDocScrollState,
   getDocScrollState,
+  isScrollRestoreSuppressed,
   rememberDocScrollState,
   scrollFraction,
   scrollSuppressionHolder,
@@ -37,6 +39,11 @@ import { loadSourceEditorModule } from '@/editor/source-editor-module';
 import { rememberPendingSourceNavigation } from '@/editor/source-editor-navigation';
 import { TiptapEditor } from '@/editor/TiptapEditor';
 import type { EditorModeValue } from '@/editor/use-editor-mode';
+import {
+  captureViewportAnchor,
+  landOnViewportAnchor,
+  type ViewportAnchor,
+} from '@/editor/viewport-anchor';
 import { useDocConflict } from '@/hooks/use-conflicts';
 import { ParkingActivity } from '@/lib/activity-park';
 import { brainCapabilities } from '@/lib/brain-capabilities';
@@ -511,6 +518,8 @@ export function ScrollPreservingContainer({
   const ref = useRef<HTMLDivElement>(null);
   const savedScrollTop = useRef<number>(initialScrollTop ?? 0);
   const savedAnchorPos = useRef<number | null>(null);
+  const viewportAnchor = useRef<ViewportAnchor | null>(null);
+  const observedWidth = useRef(0);
 
   const isActiveRef = useRef(isActive);
   const isRestoringRef = useRef(false);
@@ -526,7 +535,16 @@ export function ScrollPreservingContainer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const recordViewportAnchor = () => {
+      if (el.clientWidth !== observedWidth.current) return;
+      const viewIsAnchorable =
+        isActiveRef.current && modeRef.current === 'wysiwyg' && el.scrollTop > 0;
+      viewportAnchor.current = viewIsAnchorable
+        ? captureViewportAnchor(docName, el, viewportAnchor.current)
+        : null;
+    };
     const recordScrollPosition = (event?: Event) => {
+      recordViewportAnchor();
       const { scrollTop } = el;
       const trustedScroll = event?.isTrusted === true;
       const preserveAnchor =
@@ -758,6 +776,33 @@ export function ScrollPreservingContainer({
 
     return finish;
   }, [isActive, bodyAnchorRef, docName]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!isActive || !el) return;
+    observedWidth.current = el.clientWidth;
+    let landing: LandingHandle | null = null;
+    const observer = new ResizeObserver(() => {
+      const previousWidth = observedWidth.current;
+      const width = el.clientWidth;
+      observedWidth.current = width;
+      const anchor = viewportAnchor.current;
+      if (previousWidth === 0 || width === 0 || width === previousWidth || anchor === null) return;
+      if (
+        modeRef.current !== 'wysiwyg' ||
+        isRestoringRef.current ||
+        isScrollRestoreSuppressed(docName)
+      ) {
+        return;
+      }
+      landing = landOnViewportAnchor(docName, el, anchor);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      landing?.cancel('superseded');
+    };
+  }, [isActive, docName]);
 
   return (
     <div

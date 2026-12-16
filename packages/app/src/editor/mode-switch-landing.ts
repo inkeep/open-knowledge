@@ -180,7 +180,7 @@ export function findScrollContainer(): HTMLElement | null {
   return visibleEditorScrollContainer();
 }
 
-function topmostVisiblePos(view: ProseMirrorView, container: HTMLElement): number | null {
+export function topmostVisiblePos(view: ProseMirrorView, container: HTMLElement): number | null {
   const rect = container.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
   for (const dy of [1, 12, 40]) {
