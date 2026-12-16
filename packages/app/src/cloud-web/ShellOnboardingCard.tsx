@@ -2,6 +2,7 @@ import { STORAGE_MEASURE_IDS } from '@inkeep/openknowledge-core/public-api';
 import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useEarlierVersionContent } from '@/components/home/upgrade/use-earlier-version';
 import { OnboardingCard } from '@/components/OnboardingCard';
 import { SidebarMenu, SidebarMenuItem } from '@/components/ui/base-sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
@@ -201,6 +202,7 @@ export function ThisDeviceOnboardingCard({
   store?: OnboardingCardStore;
 }) {
   const state = useOnboardingCardState(store);
+  const migrating = useEarlierVersionContent();
   const watching = !isOnboardingChecklistSettled(state) && !state.steps.file;
   const { brains } = useThisComputerBrains();
   const brainCount = brains === null || 'tryAgain' in brains ? null : brains.length;
@@ -211,5 +213,6 @@ export function ThisDeviceOnboardingCard({
     file: (openBrainFiles ?? 0) > 0,
     noFiles: deviceChecklistStarts({ brainCount, brainOpen, openBrainFiles }),
   });
+  if (migrating !== false) return null;
   return <ShellOnboardingChecklist store={store} agentsStore={store} />;
 }
