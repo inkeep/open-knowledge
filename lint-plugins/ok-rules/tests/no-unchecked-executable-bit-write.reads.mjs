@@ -3,7 +3,6 @@ const RULE = 'no-unchecked-executable-bit-write';
 export const SANCTIONED_WRITERS = [
   'packages/server/src/folder-sync/admission.ts',
   'packages/sqlite-storage/src/registry/catalog/statements.ts',
-  'packages/sqlite-storage/src/registry/uploads/upload-statements.ts',
   'packages/sqlite-storage/src/registry/catalog/plan.ts',
   'packages/sqlite-storage/src/registry/registry.ts',
   'packages/sqlite-storage/src/brain-import/assets.ts',

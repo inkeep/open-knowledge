@@ -3523,7 +3523,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         declaredSize: answer.size,
         declaredContentType: 'text/markdown',
         declaredExt: 'text',
-        executable: null,
         demotedFromDocId: null,
         admittedExt: null,
         admittedContentType: null,
@@ -3554,7 +3553,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         partToken: null,
         supersededPartTokenHash: null,
       };
-      // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a page answer's upload record carries no bit
       await this.withUploadTransaction((conn) => sqlInsertUpload(conn, this.brainId, upload));
       return { kind: 'recorded', upload };
     });
@@ -3656,7 +3654,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       declaredSize: request.declaredSize,
       declaredContentType: request.declaredContentType,
       declaredExt: request.declaredExt,
-      executable: null,
       admittedExt: null,
       admittedContentType: null,
       storedKey: null,
@@ -3702,7 +3699,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           ...upload,
           demotedFromDocId: this.demotedPageIn(conn, target, this.folderIdFor(parentPath), leaf),
         });
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a reserved upload's record carries no bit
         if (admission.kind === 'fits') sqlInsertUpload(conn, this.brainId, admission.upload);
         return admission;
       });
@@ -3731,7 +3727,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       const admitted = await this.withUploadTransaction((conn) => {
         request.assertCurrent();
         const admission = this.admitInTx(conn, request, upload);
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a reserved upload's record carries no bit
         if (admission.kind === 'fits') sqlInsertUpload(conn, this.brainId, admission.upload);
         return admission;
       });
@@ -3808,7 +3803,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         if (admission.kind !== 'fits') return admission;
         if (staleReceipt !== undefined) sqlRetireUploadKey(conn, this.brainId, staleReceipt);
         insertFolderRows(this.catalog, conn, ancestors.missingFolders);
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a reserved upload's record carries no bit
         sqlInsertUpload(conn, this.brainId, admission.upload);
         return admission;
       });
@@ -3858,7 +3852,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       sha256Claim: asset.sha256Claim,
       demotedFromDocId: null,
     };
-    // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a deduplicated attempt's record carries no bit
     await this.withUploadTransaction((conn) => sqlInsertUpload(conn, this.brainId, upload));
   }
 
@@ -4171,7 +4164,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     };
     const path = this.replica.pathOf(placement);
     const fileFields = {
-      executable: before.executable ?? replaced?.executable ?? NEW_ASSET_FILE_FIELDS.executable,
+      executable: replaced?.executable ?? NEW_ASSET_FILE_FIELDS.executable,
       scanVerdict: NEW_ASSET_SCAN_VERDICT,
     };
     const record: AssetRecordRef = {
@@ -4207,7 +4200,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       if (ownCopy !== undefined && !sqlStoredObjectRecorded(conn, this.brainId, request.storedKey))
         return 'share-lost';
       if (replaced === undefined) {
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- upload completion takes the bit from the upload record, the replaced file or false
+        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- upload completion takes the bit from the replaced file or false
         sqlCreateAsset(this.catalog, conn, {
           assetId: before.assetId,
           parentFolderId: before.parentFolderId,
@@ -4221,7 +4214,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           timestamp: request.now,
         });
       } else if (
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- upload completion takes the bit from the upload record, the replaced file or false
+        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- upload completion takes the bit from the replaced file or false
         !sqlReplaceAssetContent(this.catalog, conn, {
           assetId: before.assetId,
           expected: replaced,
@@ -4303,14 +4296,10 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     )
       return { kind: 'not-staged' };
     const attribution = { ...request.attribution, summary: undefined };
-    const requested = request.executable?.executable ?? before.executable;
-    const placement = this.folderSyncPlacement(request, before.assetId, requested);
+    const placement = this.folderSyncPlacement(request, before.assetId);
     if (placement.kind !== 'ready') return placement;
     const { record, created, replacing } = placement;
-    const content = folderSyncAssetContent(
-      request,
-      requested ?? replacing?.executable ?? NEW_ASSET_FILE_FIELDS.executable,
-    );
+    const content = folderSyncAssetContent(request, record.executable);
     const after: UploadRecord = {
       ...before,
       state: 'complete',
@@ -4335,7 +4324,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
             toName: created.folderPaths.get(folder.folderId) ?? folder.name,
             attribution,
           });
-        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- folder sync publication takes the bit its operation carried with the bound folder identity, else the staged upload's, the replaced file's or false
+        // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- folder sync publication takes the bit its operation carried with the bound folder identity, else the replaced file's or false
         sqlCreateAsset(this.catalog, conn, {
           assetId: before.assetId,
           parentFolderId: created.parentFolderId,
@@ -4351,7 +4340,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         const current = sqlLiveAssetContent(this.catalog, conn, before.assetId);
         if (
           current === undefined ||
-          // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- folder sync publication takes the bit its operation carried with the bound folder identity, else the staged upload's, the replaced file's or false
+          // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- folder sync publication takes the bit its operation carried with the bound folder identity, else the replaced file's or false
           !sqlReplaceAssetContent(this.catalog, conn, {
             assetId: before.assetId,
             expected: current,
@@ -4425,7 +4414,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private folderSyncPlacement(
     request: FolderSyncUploadPublication,
     assetId: string,
-    executable: boolean | null,
   ):
     | {
         readonly kind: 'ready';
@@ -4442,6 +4430,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         FolderSyncUploadPublicationResult,
         { kind: 'name-refused' | 'destination-taken' | 'target-missing' }
       > {
+    const executable = request.executable?.executable;
     if (request.target.kind === 'update') {
       const replacing = this.replica.assetByIdentity(request.target.assetId);
       if (replacing === undefined) return { kind: 'target-missing' };
