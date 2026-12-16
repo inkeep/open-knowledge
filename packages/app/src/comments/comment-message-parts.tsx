@@ -7,7 +7,7 @@ import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { JSONContent } from '@tiptap/core';
 import { LockKeyhole } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { NamedAgentIcon } from '@/components/icons/AgentIcon';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { PersonAvatar } from '@/components/PersonAvatar';
@@ -20,6 +20,7 @@ import { useMentionNames } from '@/hooks/use-mention-name';
 import { useActivityClock } from '@/lib/acp/activity-clock';
 import { routeHref } from '@/lib/app-route';
 import { hashFromDocPath, hashIfListed } from '@/lib/doc-hash';
+import { getPointerPositionVersion } from '@/lib/input-modality';
 import { cn } from '@/lib/utils';
 import { CommentMarkdown } from './CommentMarkdown';
 import { commentAudience } from './comment-audience';
@@ -255,13 +256,31 @@ function fileAnchor({ hash, label }: FileLinkProps) {
 
 function CommentFileLink(props: FileLinkProps) {
   const [open, setOpen] = useState(false);
+  const dismissedAtPointerVersion = useRef<number | null>(null);
   const preview = useInternalDocPreview({
     docName: props.docName,
     anchor: props.anchor,
     enabled: open,
   });
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip
+      open={open}
+      onOpenChange={(nextOpen, details) => {
+        if (nextOpen) {
+          if (
+            details.reason === 'trigger-hover' &&
+            dismissedAtPointerVersion.current === getPointerPositionVersion()
+          ) {
+            details.cancel();
+            return;
+          }
+          dismissedAtPointerVersion.current = null;
+        } else if (details.reason === 'escape-key') {
+          dismissedAtPointerVersion.current = getPointerPositionVersion();
+        }
+        setOpen(nextOpen);
+      }}
+    >
       <TooltipTrigger render={fileAnchor(props)} />
       {preview ? <InternalDocPreviewTooltipContent preview={preview} /> : null}
     </Tooltip>
