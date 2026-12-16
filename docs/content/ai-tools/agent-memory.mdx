@@ -1,0 +1,38 @@
+---
+title: Use a brain as agent memory
+icon: LuBrain
+description: Have your AI tool read, save and search what it learns in a shared brain.
+---
+
+A brain works as long-term memory for an AI tool: it reads what's there before it starts, saves what it learns, and finds it again later. Teammates with access can use the same pages.
+
+## Before you start
+
+- An account and a brain. See [Sign up and create a brain](/docs/get-started/sign-up).
+- Your AI tool connected to the MCP server. See [Connect over MCP](/docs/ai-tools/connect-mcp).
+
+## Ask your AI tool to use the brain
+
+Name the brain in your request. These examples use a brain called `example-brain`:
+
+| You ask | The tool calls |
+| --- | --- |
+| "List my OpenKnowledge brains." | `brains`, which shows `example-brain` |
+| "Read notes/about.md in example-brain and summarize it." | `exec` with `cat notes/about.md` |
+| "Save what we decided today to decisions/2026-11-10.md in example-brain." | `exec`, which writes a new page |
+| "Search example-brain for anything about onboarding." | `search` |
+| "What links to decisions/2026-11-10.md?" | `links` |
+
+## Make it a habit
+
+Most AI tools let you give standing instructions, such as a project's `CLAUDE.md` or `AGENTS.md`, or custom instructions in Claude and ChatGPT. Add a line like this so the tool uses the brain without being asked:
+
+```text
+Our team's notes live in the OpenKnowledge brain example-brain. Check it before answering questions about our work, and save decisions and findings there.
+```
+
+To have it write pages that people can scan, also point it at the [Guide for AI agents](/docs/ai-tools/agent-guide).
+
+## See what the agent changed
+
+Open the page's [version history](/docs/app/version-history) to review changes. If you can edit the page, you can restore an earlier version.

@@ -24,6 +24,7 @@ test('only established docs destinations are permanent during the migration', ()
 });
 
 test.each([
+  ['features/share', 'teams/share-a-page'],
   ['features/cloud-projects', 'features/cloud-brains'],
   ['features/skills/cloud-projects', 'features/skills/cloud-brains'],
   ['reference/what-open-knowledge-writes', 'reference/what-openknowledge-writes'],
@@ -65,33 +66,43 @@ test.each([
   'get-started/sign-up',
   'help/security-and-privacy',
   'help/troubleshooting',
-  'index',
+  'errors',
+  'warnings',
   'migrate/notion',
   'migrate/v0-to-v1',
   'teams/plans-and-billing',
   'teams/share-a-page',
   'teams/workspaces-and-members',
-])('temporarily forwards the HTML and Markdown versions of %s', (slug) => {
-  const htmlPath = slug === 'index' ? '' : slug;
+])('serves %s and its Markdown versions without redirects', (slug) => {
   for (const suffix of pageSuffixes) {
     const source = `/docs/${slug}${suffix}`;
-    const path = suffix.startsWith('.') ? slug + suffix : htmlPath;
-    expect(bySource.get(source), source).toMatchObject({
-      destination: `https://docs.openknowledge.com/${path}`,
-      permanent: false,
-    });
+    expect(bySource.has(source), source).toBe(false);
   }
 });
 
-test.each(['errors', 'warnings'])(
-  'serves %s and its Markdown versions without redirects',
-  (slug) => {
-    for (const suffix of pageSuffixes) {
-      const source = `/docs/${slug}${suffix}`;
-      expect(bySource.has(source), source).toBe(false);
-    }
-  },
-);
+test('only HTML index aliases redirect to Overview', () => {
+  for (const source of ['/docs', '/docs/']) {
+    expect(bySource.get(source), source).toMatchObject({
+      destination: '/docs/get-started/overview',
+      permanent: false,
+    });
+  }
+  for (const suffix of pageSuffixes) {
+    const source = `/docs/index${suffix}`;
+    if (suffix.startsWith('.')) expect(bySource.has(source), source).toBe(false);
+    else
+      expect(bySource.get(source), source).toMatchObject({
+        destination: '/docs/get-started/overview',
+        permanent: false,
+      });
+  }
+});
+
+test('no redirects send readers back to the Cloud docs host', () => {
+  expect(redirects.map(({ destination }) => destination)).not.toContainEqual(
+    expect.stringContaining('docs.openknowledge.com'),
+  );
+});
 
 test.each([
   ['self-hosting/methods/npm', 'reference/cli'],

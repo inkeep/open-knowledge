@@ -1,5 +1,5 @@
 {
   "title": "Migrate",
   "icon": "LuArrowRightLeft",
-  "pages": ["obsidian"]
+  "pages": ["v0-to-v1", "obsidian", "notion"]
 }

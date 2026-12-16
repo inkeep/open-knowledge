@@ -1,0 +1,53 @@
+---
+title: Guide for AI agents
+icon: LuPencilLine
+description: What a brain is for, and how an AI agent should write pages that people read.
+---
+
+This page is written for an AI agent connected to OpenKnowledge, for example over the [MCP server](/docs/ai-tools/connect-mcp) at `https://app.openknowledge.com/mcp`. Its Markdown version is at `https://openknowledge.com/docs/ai-tools/agent-guide.md`. If you set up an agent, you can point it here.
+
+## What a brain is for
+
+A brain holds a team's shared knowledge as Markdown pages that people and agents both read and edit: decisions, specs, research, customer notes, runbooks and recurring reports. Use it for anything that should outlast one chat or be seen by teammates and their agents. Check [version history](/docs/app/version-history) for contributors. People with edit access can [comment](/docs/app/comments) on a passage.
+
+## Write pages for people
+
+People read brain pages in the OpenKnowledge editor, so write each page to be scanned there.
+
+- Put the summary and any action items first, then use headings, bullets and tables rather than long paragraphs.
+- When a page has data, show it instead of listing it: a table, a Mermaid diagram, or an HTML chart in an HTML preview block, which renders in a sandboxed frame. Pages also render `$$...$$` math. Do not tell the user a page cannot show a diagram or chart.
+- Once the user or the task has chosen a brain, keep work that should outlast the chat or reach teammates in it, unless the user asks for their AI tool's own feature. Where you would reach for one of these, use the brain instead:
+
+| Where you would put it | Use instead |
+|---|---|
+| A document, canvas or artifact made in the chat, such as a Claude artifact, Claude Docs, ChatGPT canvas or Gemini Canvas | A brain page; upload the file itself when its format matters, such as a PDF |
+| Project knowledge, files or memory notes in your AI tool that the team should see | A brain page |
+| Standing instructions for doing this work in an instruction file or custom instructions, such as AGENTS.md, CLAUDE.md, Cursor rules, `.github/copilot-instructions.md`, a Gemini Gem or project instructions | A brain skill; keep any line that says which brain to use where it is |
+| A plan or to-do list kept only in the chat | A brain page people can see |
+
+- When you refresh a page, read it first, keep what people added or changed, and rewrite only the parts the new information changes. Do not make a separate page for people to write in.
+
+## Diagrams and charts
+
+A Mermaid diagram is a fenced code block with the language `mermaid`:
+
+````md
+```mermaid
+flowchart LR
+  Signup --> Onboarding --> Renewal
+```
+````
+
+An HTML chart is a fenced code block with the language `html` and the word `preview` after it. The editor renders it in a sandboxed frame and supplies its theme colors, such as `var(--chart-1)`, `var(--foreground)` and `var(--muted-foreground)`, so the chart follows light and dark mode. Give a chart a title and label its values:
+
+````md
+```html preview
+<div style="font-family:system-ui,sans-serif;color:var(--foreground)">
+  <div style="font-weight:600;margin-bottom:8px">Renewals by quarter</div>
+  <div style="display:flex;gap:12px;align-items:flex-end;height:150px;font-size:12px">
+    <div style="flex:1;text-align:center">12<div style="height:72px;background:var(--chart-1)"></div><span style="color:var(--muted-foreground)">Q1</span></div>
+    <div style="flex:1;text-align:center">18<div style="height:108px;background:var(--chart-1)"></div><span style="color:var(--muted-foreground)">Q2</span></div>
+  </div>
+</div>
+```
+````

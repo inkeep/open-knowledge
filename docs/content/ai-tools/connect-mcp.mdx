@@ -1,0 +1,103 @@
+---
+title: Connect an AI tool over MCP
+icon: LuPlug
+description: Add the OpenKnowledge MCP server to Claude, Claude Code, ChatGPT, Codex or Cursor.
+---
+
+## The MCP server URL
+
+```text
+https://app.openknowledge.com/mcp
+```
+
+This address reaches every cloud brain your account can open.
+
+You can also copy it from the app:
+
+- **In the browser:** open **Settings** from the account menu, then **Agent connections**. Click **Copy MCP address**.
+- **In the desktop app:** open **Settings**, then **Agent connections**. Under **Connect an AI tool**, click **Copy Cloud MCP address**.
+
+## Sign-in
+
+You sign in with your OpenKnowledge account through OAuth. You don't need an API key or a client ID.
+
+1. Add the MCP server URL to your AI tool, as described below.
+2. The tool opens an OpenKnowledge sign-in page in your browser. Sign in, and approve the tool's access.
+3. The tool can now access every cloud brain you can open, with your role in each one.
+
+The server supports OAuth dynamic client registration and client ID metadata documents, so each AI tool registers itself. It accepts only the `openid`, `profile`, `email` and `offline_access` scopes.
+
+There is no read-only sign-in. The tool gets the same access you have; see [What the connector can do](/docs/ai-tools/mcp-tools).
+
+## Claude (claude.ai and Claude Desktop)
+
+Connectors you add on claude.ai also work in Claude Desktop and the Claude mobile apps.
+
+**On a Free, Pro or Max plan:**
+
+1. In Claude, go to **Customize > Connectors**.
+2. Click **Add custom connector**.
+3. Enter a name, such as `OpenKnowledge`, and the URL `https://app.openknowledge.com/mcp`. Leave the OAuth settings empty.
+4. Click **Add**, then **Connect**, and sign in to OpenKnowledge.
+
+**On a Team or Enterprise plan,** an Owner adds the connector once:
+
+1. Go to **Organization settings > Connectors**.
+2. Select **Add**, then **Custom**. If asked for a type, choose **Web**.
+3. Enter the URL `https://app.openknowledge.com/mcp` and click **Add**.
+
+Each member then goes to **Customize > Connectors**, finds the connector with the **Custom** label, and clicks **Connect** to sign in with their own OpenKnowledge account.
+
+In a chat, turn the connector on or off from the **+** button, under **Connectors**.
+
+## Claude Code
+
+```bash
+claude mcp add --transport http openknowledge https://app.openknowledge.com/mcp
+```
+
+Then start Claude Code, run `/mcp`, choose `openknowledge`, and sign in.
+
+## ChatGPT
+
+In ChatGPT on the web, open **Plugins** and choose **Add custom MCP server** (or follow [OpenAI's custom MCP setup guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt); on Business plans, workspace admins or owners control plugin creation). Enter the URL `https://app.openknowledge.com/mcp` with OAuth authentication, sign in to OpenKnowledge, and enable the plugin in a new chat.
+
+## Codex
+
+```bash
+codex mcp add openknowledge --url https://app.openknowledge.com/mcp
+codex mcp login openknowledge
+```
+
+`codex mcp login` opens the OpenKnowledge sign-in in your browser. The first command writes this to `~/.codex/config.toml`, which you can also add by hand:
+
+```toml
+[mcp_servers.openknowledge]
+url = "https://app.openknowledge.com/mcp"
+```
+
+The Codex IDE extension and the Codex app read the same configuration.
+
+## Cursor
+
+Add the server to `~/.cursor/mcp.json` for every project, or to `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "openknowledge": {
+      "url": "https://app.openknowledge.com/mcp"
+    }
+  }
+}
+```
+
+In Cursor, select the `openknowledge` server and sign in to OpenKnowledge.
+
+## From the OpenKnowledge desktop app
+
+The [desktop app](/docs/get-started/desktop-app#download) can set up Claude Code, Codex and Cursor on your computer for you. Open **Settings**, then **Agent connections**. Under **MCP and Skill**, click **Connect** next to the tool, and the app adds OpenKnowledge to that tool's configuration.
+
+## Check the connection
+
+Ask your AI tool: "List my OpenKnowledge brains." It should call the `brains` tool and list each brain you can access. If it can't, see [Troubleshooting](/docs/help/troubleshooting).

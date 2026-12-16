@@ -1,0 +1,66 @@
+---
+title: Troubleshooting
+icon: LuLifeBuoy
+description: Fix sign-in issues, missing-brain errors, permission refusals and write conflicts.
+---
+
+## Signed out or sign-in expired
+
+If your AI tool goes 30 days without refreshing its sign-in, or you sign out, the MCP server can return `401 Authentication required`.
+
+Reconnect the connector in your AI tool and sign in again. In Claude Code, run `/mcp` and choose the OpenKnowledge server to authenticate.
+
+A tool call that fails with [`connection-unauthorized`](/docs/errors#connection-unauthorized), or [`brain-action-credential`](/docs/errors#brain-action-credential) ("Sign in again or re-authorize your client to access this brain."), needs the same fix.
+
+A client that asks for scopes other than `openid`, `profile`, `email` and `offline_access` gets `invalid_scope`. Remove the extra scopes from the client's configuration and connect again.
+
+## "Unknown brain"
+
+```text
+No reachable brain is named `example-brain`. Call `brains` for the names you can use.
+```
+
+The error code is [`unknown-brain`](/docs/errors#unknown-brain). The name you passed as `brain` does not match any brain your account can open. Ask your AI tool to call the `brains` tool, then use a `name` or `qualifiedName` (`scope/name`) from its list. If the one you want is missing, check that you signed in with the right account and that someone added you to it.
+
+[`ambiguous-brain`](/docs/errors#ambiguous-brain) means two brains share that name. Use the `qualifiedName` instead.
+
+## Permission refused
+
+```text
+This action needs edit access. Ask a brain Owner or Editor to grant it.
+```
+
+The error code is [`brain-action-permission`](/docs/errors#brain-action-permission). Your role in that brain does not allow the change; for example, a Viewer cannot edit files. Nothing was changed. The message names the access you need (view, comment, edit or share). Ask an Owner or Editor of the brain to give it to you.
+
+If the message is "Only a brain Owner can do this.", the change is one only an Owner can make, such as managing Owners. Ask an Owner of the brain.
+
+If the workspace is read-only because its trial or subscription ended, a workspace Owner can subscribe in **Billing**.
+
+## Version conflict when writing
+
+For [`overwrite-unread`](/docs/errors#overwrite-unread), pass the `version` from the earlier read in `base`, keyed by path, such as `{ "notes/plan.md": "<id>.<n>" }`. This lets OpenKnowledge merge later edits. A read in the same `exec` command takes precedence over `base` and can authorize replacing newer edits. After an append, reread the file in that command before replacing it.
+
+Other conflict codes:
+
+- [`brain-changed`](/docs/errors#brain-changed): someone else changed the file while the command ran. Run it again.
+- [`base-unreadable`](/docs/errors#base-unreadable): the `base` version passed could not be read. Read the file again and use its current `version`.
+- `duplicateOf` in the result: the connection just ran this exact command, so it did not run again. Pass `rerun: true` only if you meant to apply it twice.
+
+## Busy or unavailable
+
+For [`brain-busy`](/docs/errors#brain-busy), retry shortly if the response says nothing ran; otherwise check the folder or destination first. For [`api-unavailable`](/docs/errors#api-unavailable), [`rate-limited`](/docs/errors#rate-limited) or other errors, follow the retry advice. If a change may have gone through, check the current state before trying again.
+
+## After updating from an older app
+
+See [Recovery steps after updating](/docs/migrate/v0-to-v1#after-updating-from-an-older-app).
+
+## Report a bug
+
+- **In the desktop app:** choose **Help > Report a bug…** (`Cmd+Shift+D` or `Ctrl+Shift+D`), or run **Report a bug** from the command palette. The report goes to the OpenKnowledge team.
+- **By email:** write to [support@inkeep.com](mailto:support@inkeep.com).
+
+Say which AI tool you used, what you asked it to do, and the error code and message it showed. [Errors](/docs/errors) lists common error codes. If you call the MCP server yourself, include the `x-request-id` header from the response: OpenKnowledge uses it to find the call in its records.
+
+## Earlier error names
+
+See [Earlier error names in the migration guide](/docs/migrate/v0-to-v1#http-api-and-custom-client-changes).

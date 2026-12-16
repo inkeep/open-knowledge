@@ -18,6 +18,10 @@ export function unrenditionedSubtree(slug: readonly string[]): string | null {
   return noMarkdownPrefixFor(`${DOCS_ROUTE}/${slug.join('/')}`);
 }
 
+export function pageSlugsFromMarkdownRoute(slug: string[]): string[] {
+  return slug.length === 1 && slug[0] === 'index' ? ['get-started', 'overview'] : slug;
+}
+
 interface RewriteRule {
   source: string;
   destination: string;

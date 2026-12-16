@@ -12,7 +12,6 @@ const NO_MARKDOWN: Record<string, string> = {
   '/continue': 'temporary first-run return screen for v0 Desktop with no durable content',
   '/d/[encoded]':
     'tells people an old share link no longer opens; carries no durable content and is unlisted',
-  '/docs': 'redirects to the overview page rather than rendering content of its own',
   '/docs/changelog':
     "built from the CLI's own CHANGELOG.md through a source adapter the Markdown handler cannot read",
   '/docs/changelog/[tag]':
