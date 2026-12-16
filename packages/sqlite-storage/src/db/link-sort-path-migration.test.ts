@@ -67,7 +67,11 @@ test('the path migration follows page IDs and preserves unresolved or colliding 
         [name, id, created],
       );
     }
-    await applyMigrationBundle(db, migrations);
+    const assetCopiesDrop = migrations.findIndex(({ sql }) =>
+      sql.some((statement) => statement.includes('DROP TABLE `asset_link`')),
+    );
+    expect(assetCopiesDrop).toBeGreaterThan(step);
+    await applyMigrationBundle(db, migrations.slice(0, assetCopiesDrop));
     const links = await db.query<{ doc_name: string; fix_to: string }>(
       'SELECT doc_name, fix_to FROM asset_link ORDER BY created_at',
     );

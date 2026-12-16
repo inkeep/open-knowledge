@@ -27,10 +27,7 @@ import {
 } from './storage-limits.ts';
 
 export {
-  assetAlias,
   assetCustody,
-  assetDivergence,
-  assetLink,
   baseContent,
   conflictRecord,
   docMapping,
@@ -38,7 +35,6 @@ export {
   echoMarker,
   incidentHistory,
   notice,
-  pageDemotion,
   pendingOp,
   quarantine,
   recoveryVersion,

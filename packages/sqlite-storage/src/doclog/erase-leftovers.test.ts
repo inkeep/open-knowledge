@@ -158,7 +158,6 @@ describe('the erase leftover oracle', () => {
         'quarantine',
         'assets.demoted_from_doc_id',
         'uploads.demoted_from_doc_id',
-        'asset_link.page_id',
         'brain_feed.doc',
         'removed_docs_journal.doc_name:notes/plan',
         'lg_doc.id',
@@ -172,13 +171,7 @@ describe('the erase leftover oracle', () => {
     expect(pageStores).not.toContain('local_displaced_versions');
     expect(pageStores).not.toContain('recent_writes');
     expect(assetStores).toEqual(
-      expect.arrayContaining([
-        'assets',
-        'asset_custody',
-        'asset_divergence',
-        'asset_versions',
-        'brain_feed.asset',
-      ]),
+      expect.arrayContaining(['assets', 'asset_custody', 'asset_versions', 'brain_feed.asset']),
     );
     expect(folderStores).toEqual(
       expect.arrayContaining([

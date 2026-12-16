@@ -126,8 +126,11 @@ function rejectsUnknownLinkForm(db: DatabaseSync): readonly boolean[] {
 }
 
 const DAEMON_ONLY_TABLES = [
+  'asset_alias',
+  'asset_divergence',
   'asset_drain_mark',
   'asset_hold',
+  'asset_link',
   'asset_owed_end',
   'asset_upload',
   'asset_upload_limits',
@@ -142,6 +145,7 @@ const DAEMON_ONLY_TABLES = [
   'folder_sync_batch',
   'folder_sync_binding',
   'folder_sync_operation',
+  'page_demotion',
   'recovery_episode',
   'recovery_operation',
   'staging_copy',
@@ -184,7 +188,7 @@ describe('custody.db and the brain database', () => {
     const shared = tablesOf(custodyFacts).intersection(tablesOf(brainFacts));
 
     expect([...tablesOf(custodyFacts).difference(shared)].sort()).toEqual(DAEMON_ONLY_TABLES);
-    expect(shared.size).toBe(18);
+    expect(shared.size).toBe(14);
     expect(
       [
         ...schemaDifferences(factsAbout(shared, brainFacts), factsAbout(shared, custodyFacts)),
@@ -201,6 +205,11 @@ describe('custody.db and the brain database', () => {
       rejectsUnknownLinkForm,
       [false, false, false, false, true, true],
     ],
+  ])('a new folder, an upgraded folder and a brain all refuse %s', (_, rejects, expected) => {
+    expect([created, upgraded, brain].map(rejects)).toEqual([expected, expected, expected]);
+  });
+
+  test.each([
     [
       'a link fix with a target but no trigger, a trigger but no target, or a removal flag that is not 0 or 1',
       rejectsHalfALinkFix,
@@ -211,11 +220,6 @@ describe('custody.db and the brain database', () => {
       rejectsPartialLinkStat,
       [false, false, true, true, true],
     ],
-  ])('a new folder, an upgraded folder and a brain all refuse %s', (_, rejects, expected) => {
-    expect([created, upgraded, brain].map(rejects)).toEqual([expected, expected, expected]);
-  });
-
-  test.each([
     [
       'an owed end whose mode is neither abandon nor discard',
       rejectsUnknownEndMode,

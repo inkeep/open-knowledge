@@ -62,9 +62,12 @@ async function seedEveryColumn(db: NodeBrainDb): Promise<void> {
   }
 }
 
-async function storedRows(db: NodeBrainDb): Promise<Record<string, Record<string, unknown>[]>> {
+async function storedRows(
+  db: NodeBrainDb,
+  tables: readonly string[] = RENAMED_TABLES,
+): Promise<Record<string, Record<string, unknown>[]>> {
   const rows: Record<string, Record<string, unknown>[]> = {};
-  for (const table of RENAMED_TABLES)
+  for (const table of tables)
     rows[table] = (
       await db.query(`SELECT rowid AS stored_rowid, * FROM ${table} ORDER BY rowid`)
     ).rows;
@@ -94,16 +97,15 @@ test('a brain with folder custody keeps every row and value when its time column
   expect(await storedRows(db)).toEqual(renamed);
 
   const upgraded = {
-    ...renamed,
-    asset_link: renamed.asset_link.map((row) => ({
-      ...row,
-      doc_name: `//unresolved/${row.doc_name}`,
-    })),
+    asset_custody: renamed.asset_custody,
+    doc_mapping: renamed.doc_mapping,
+    doc_status: renamed.doc_status,
+    incident_history: renamed.incident_history,
   };
   await applyLocalBrainMigrations(db);
-  expect(await storedRows(db)).toEqual(upgraded);
+  expect(await storedRows(db, Object.keys(upgraded))).toEqual(upgraded);
   await applyLocalBrainMigrations(db);
-  expect(await storedRows(db)).toEqual(upgraded);
+  expect(await storedRows(db, Object.keys(upgraded))).toEqual(upgraded);
 });
 
 test('the rename leaves no millisecond suffix on a folder custody column and drops no table', async () => {
