@@ -1511,7 +1511,7 @@
     "remark-rehype": "^11.1.2",
     "remark-stringify": "^11.0.0",
     "remend": "1.3.0",
-    "undici": "~7.30.2",
+    "undici": "~7.30.5",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.2.0",
     "vfile": "^6.0.0",

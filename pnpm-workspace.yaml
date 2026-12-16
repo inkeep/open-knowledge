@@ -164,9 +164,9 @@ overrides:
   'sharp@0.34': ~0.35.0
   'systeminformation@5': ~5.33.33
   'tar@8': ~8.1.6
-  'undici@6': ~6.29.1
-  'undici@7': ~7.30.2
-  'undici@8': ~8.12.4
+  'undici@6': ~6.29.2
+  'undici@7': ~7.30.5
+  'undici@8': ~8.14.1
   'ws@8': ~8.23.2
   # CodeMirror is the source-mode editor core. Freezing `view` is the point of
   # this pair, for the same reason the `@tiptap/*` + `prosemirror-*` pins below
