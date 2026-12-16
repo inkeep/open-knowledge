@@ -5731,10 +5731,6 @@ msgstr "готово"
 msgid "Done"
 msgstr "Готово"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "Готово"
-
 msgid "Done."
 msgstr "Готово."
 
@@ -8218,9 +8214,6 @@ msgstr "Последнее использование: вчера"
 msgid "Later"
 msgstr "Позже"
 
-msgid "Latest agent request: {word}"
-msgstr "Последний запрос к агенту: {word}"
-
 msgid "Layout"
 msgstr "Макет"
 
@@ -10074,7 +10067,7 @@ msgstr "Снять эту страницу с публикации могут т
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "Восстанавливать версии могут только редакторы. Запросите доступ на редактирование у владельца или редактора мозга."
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "Только я"
 
 msgid "Only on this computer"
@@ -14154,9 +14147,6 @@ msgstr "Тестирование"
 
 msgid "Text"
 msgstr "Текст"
-
-msgid "Text repeated"
-msgstr "Текст повторяется"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "Спасибо, что попробовали OpenKnowledge."

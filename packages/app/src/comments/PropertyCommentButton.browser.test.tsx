@@ -15,7 +15,9 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { storedDraftsForAccount, storeUnreadableDraft } from './stored-comment-draft.test-helper';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'property-author' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'property-author', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},
@@ -95,7 +97,7 @@ test('a Cloud property draft restores its text and audience after remount', asyn
   onTestFinished(() => setBrowserBrainEntryAccess(null));
   const first = renderWithI18n(<PropertyCommentButton propertyKey="title" />);
   await userEvent.type(await openTitleComposer(), 'unfinished property feedback');
-  await userEvent.click(screen.getByRole('radio', { name: 'Only Me' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'Only me' }));
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
 
@@ -103,7 +105,7 @@ test('a Cloud property draft restores its text and audience after remount', asyn
   renderWithI18n(<PropertyCommentButton propertyKey="title" />);
   const restored = await openTitleComposer();
   await waitFor(() => expect(restored.value).toBe('unfinished property feedback'));
-  expect(screen.getByRole('radio', { name: 'Only Me', checked: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Only me', checked: true })).toBeTruthy();
   expect(await queuedOperations()).toEqual([]);
 });
 
@@ -221,7 +223,7 @@ test('posting a restored shared property draft in a local brain queues it privat
   const first = renderWithI18n(<PropertyCommentButton propertyKey="title" />);
   const input = await openTitleComposer();
   expect(screen.queryByRole('radio', { name: 'Everyone' })).toBeNull();
-  expect(screen.queryByRole('radio', { name: 'Only Me' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Only me' })).toBeNull();
   await waitFor(() => expect(input.value).toBe(body));
   await userEvent.click(screen.getByRole('button', { name: 'Add Comment' }));
 
@@ -286,7 +288,7 @@ const labels = {
   en: {
     trigger: 'Comment on tags',
     everyone: 'Everyone',
-    onlyMe: 'Only Me',
+    onlyMe: 'Only me',
     cancel: 'Cancel',
     add: 'Add Comment',
   },

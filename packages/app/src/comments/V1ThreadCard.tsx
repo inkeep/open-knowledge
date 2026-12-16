@@ -6,8 +6,9 @@ import {
   serializeCommentDraft,
 } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowUp, CheckCheck, Copy, MapPin, Pencil, RotateCcw, Trash2, Unlink } from 'lucide-react';
+import { ArrowUp, CheckCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   HeldTooltipLabel,
   heldControlProps,
@@ -15,14 +16,13 @@ import {
   type WriteHoldNotice,
 } from '@/components/BrainOpenStatus';
 import { useFailureToast } from '@/components/failure-toast';
-import { Badge } from '@/components/ui/base-badge';
 import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { useAgentChatHost } from '@/lib/acp/thread-client';
 import { cn } from '@/lib/utils';
 import { CommentAccountWait, useCommentAccountWait } from './CommentAccountWait';
 import {
-  CommentAgentStatusBadge,
+  type CommentAgentStatus,
   CommentAgentStatusLine,
   commentAgentStatus,
 } from './CommentAgentStatus';
@@ -37,13 +37,19 @@ import { confirmCommentDraftNavigation } from './comment-draft-lifecycle';
 import { commentDraftStorageFailure } from './comment-draft-repository';
 import { commentAgentLabel, draftFromCommentMessage } from './comment-mention-draft';
 import {
+  COMMENT_ANCHOR_RULE_CLASS,
+  COMMENT_CARD_CLASS,
+  COMMENT_MESSAGE_BODY_CLASS,
   COMMENT_MESSAGE_ITEM_CLASS,
-  COMMENT_OWN_BUBBLE_CLASS,
   CommentAuthorAvatar,
+  CommentCardTopRow,
+  CommentCornerLabel,
+  CommentHoverToolbar,
   CommentMessageHeader,
   CommentMessageMark,
   CommentMessageText,
-  CommentVisibilityBadge,
+  CommentVisibilityLabel,
+  showsPrivateLabel,
 } from './comment-message-parts';
 import { commentTextContent, contentFromCommentDraft } from './comment-rich-text';
 import type { CommentAnchorStatus } from './machines/anchor-status';
@@ -97,6 +103,10 @@ function MessageBody({
   );
 }
 
+type EditToolPlacement =
+  | { kind: 'message-toolbar' }
+  | { kind: 'thread-toolbar'; slot: HTMLElement | null };
+
 function MessageView({
   message,
   bodyId,
@@ -111,6 +121,7 @@ function MessageView({
   deleteAction,
   hold,
   pendingEdit,
+  editToolPlacement,
 }: {
   message: CommentMessage;
   bodyId?: string;
@@ -125,6 +136,7 @@ function MessageView({
   deleteAction: { deletes: 'message' | 'thread'; control: CardControl; run: () => void };
   hold: WriteHoldNotice | null;
   pendingEdit: PendingMessageEdit | undefined;
+  editToolPlacement: EditToolPlacement;
 }) {
   'use no memo';
   const { t } = useLingui();
@@ -252,18 +264,58 @@ function MessageView({
 
   const authorName = commentAuthorLabel(message);
   const writtenByYou = own && message.actor === null;
+  const editButton = cardControlShown(editControl) && !editing && (
+    <Tooltip>
+      <TooltipTrigger
+        onFocus={(event) => {
+          if (quietEditTooltip.current) event.preventBaseUIHandler();
+        }}
+        render={
+          <Button
+            ref={editButtonRef}
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t`Edit message`}
+            {...heldControlProps(hold)}
+            disabled={cardControlDisabled(editControl)}
+            onClick={() => {
+              if (hold !== null) return;
+              if (!recovery.restored && (recovery.revision === 0 || draft.length === 0)) {
+                recovery.setValue(shownDraft);
+              }
+              composer.dismiss();
+              setEditing(true);
+            }}
+            className="shrink-0 aria-disabled:opacity-50"
+          />
+        }
+      >
+        <Pencil className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipContent>
+        <HeldTooltipLabel hold={hold}>
+          <Trans>Edit message</Trans>
+        </HeldTooltipLabel>
+      </TooltipContent>
+    </Tooltip>
+  );
+  const editTool =
+    editToolPlacement.kind === 'thread-toolbar'
+      ? editToolPlacement.slot !== null &&
+        editButton &&
+        createPortal(editButton, editToolPlacement.slot)
+      : editButton && <CommentHoverToolbar on="message">{editButton}</CommentHoverToolbar>;
+
   const header = (
     <CommentMessageHeader
       metaId={metaId}
-      own={writtenByYou}
       avatar={
-        writtenByYou ? undefined : (
-          <CommentAuthorAvatar
-            actor={message.actor}
-            seed={message.createdBy?.userId ?? ''}
-            name={authorName ?? t`Unknown`}
-          />
-        )
+        <CommentAuthorAvatar
+          actor={message.actor}
+          seed={message.createdBy?.userId ?? ''}
+          name={authorName ?? t`Unknown`}
+        />
       }
       author={
         writtenByYou ? (
@@ -279,6 +331,7 @@ function MessageView({
         )
       }
       at={message.createdAt}
+      tools={editTool}
       marks={
         <>
           {message.updatedAt !== null && (
@@ -292,45 +345,6 @@ function MessageView({
             </CommentMessageMark>
           )}
         </>
-      }
-      control={
-        cardControlShown(editControl) &&
-        !editing && (
-          <Tooltip>
-            <TooltipTrigger
-              onFocus={(event) => {
-                if (quietEditTooltip.current) event.preventBaseUIHandler();
-              }}
-              render={
-                <Button
-                  ref={editButtonRef}
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t`Edit message`}
-                  {...heldControlProps(hold)}
-                  disabled={cardControlDisabled(editControl)}
-                  onClick={() => {
-                    if (hold !== null) return;
-                    if (!recovery.restored && (recovery.revision === 0 || draft.length === 0)) {
-                      recovery.setValue(shownDraft);
-                    }
-                    composer.dismiss();
-                    setEditing(true);
-                  }}
-                  className="shrink-0 aria-disabled:opacity-50"
-                />
-              }
-            >
-              <Pencil className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipContent>
-              <HeldTooltipLabel hold={hold}>
-                <Trans>Edit message</Trans>
-              </HeldTooltipLabel>
-            </TooltipContent>
-          </Tooltip>
-        )
       }
     />
   );
@@ -349,139 +363,160 @@ function MessageView({
           {commentTextContent(contentFromCommentDraft(shownDraft))}
         </span>
       )}
-      {!writtenByYou && header}
-      {editing ? (
-        <div className="flex flex-col gap-2">
-          <CommentMentionInput
-            inputRef={editFieldRef}
-            focusOnMount="end"
-            ariaLabel={t`Edit message`}
-            placeholder={t`Edit message`}
-            value={draft}
-            mentions={draftMentions}
-            audience={visibility}
-            onChange={(next) => {
-              recovery.setValue(next);
-            }}
-            onSubmit={() => void save()}
-            minHeight={48}
-            className="text-sm"
-          />
-          {recovery.setAside ? (
-            <UnreadableCommentDraft onSetAside={recovery.setAside} inputRef={editFieldRef} />
-          ) : (
-            (recovery.error || recovery.acknowledged) && (
+      <div className={COMMENT_MESSAGE_BODY_CLASS}>
+        {header}
+        {editing ? (
+          <div className="flex flex-col gap-2">
+            <CommentMentionInput
+              inputRef={editFieldRef}
+              focusOnMount="end"
+              ariaLabel={t`Edit message`}
+              placeholder={t`Edit message`}
+              value={draft}
+              mentions={draftMentions}
+              audience={visibility}
+              onChange={(next) => {
+                recovery.setValue(next);
+              }}
+              onSubmit={() => void save()}
+              minHeight={48}
+              className="text-sm"
+            />
+            {recovery.setAside ? (
+              <UnreadableCommentDraft onSetAside={recovery.setAside} inputRef={editFieldRef} />
+            ) : (
+              (recovery.error || recovery.acknowledged) && (
+                <p role="alert" className="text-xs text-destructive">
+                  {composer.state.kind === 'queued' || recovery.acknowledged ? (
+                    <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
+                  ) : (
+                    <Trans>
+                      Unfinished text could not be saved on this device. Keep this window open and
+                      try again.
+                    </Trans>
+                  )}
+                </p>
+              )
+            )}
+            {editError && (
               <p role="alert" className="text-xs text-destructive">
-                {composer.state.kind === 'queued' || recovery.acknowledged ? (
-                  <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
-                ) : (
-                  <Trans>
-                    Unfinished text could not be saved on this device. Keep this window open and try
-                    again.
-                  </Trans>
-                )}
+                <Trans>Check the latest message before saving your changes again.</Trans>
               </p>
-            )
-          )}
-          {editError && (
-            <p role="alert" className="text-xs text-destructive">
-              <Trans>Check the latest message before saving your changes again.</Trans>
-            </p>
-          )}
-          {replaceWait !== null && (
-            <p
-              key={refusedWhileReplacing ? `refused-${replaceRefusals}` : 'waiting'}
-              id={replaceWait.reasonId}
-              role={refusedWhileReplacing ? 'alert' : 'status'}
-              className="text-xs text-muted-foreground"
-            >
-              {replaceWait.reason}
-            </p>
-          )}
-          {latestMessage && (
-            <MessageBody message={latestMessage} active={active} localAgents={localAgents} />
-          )}
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-2">
-              {cardControlShown(deleteAction.control) && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={
-                          deleteAction.deletes === 'thread' ? t`Delete thread` : t`Delete message`
-                        }
-                        {...heldControlProps(hold)}
-                        disabled={cardControlDisabled(deleteAction.control)}
-                        aria-busy={deleteAction.control.kind === 'busy'}
-                        onClick={() => {
-                          if (hold === null) deleteAction.run();
-                        }}
-                        className="hover:text-destructive aria-disabled:opacity-50"
-                      />
-                    }
-                  >
-                    <Trash2 className="size-3.5" />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <HeldTooltipLabel hold={hold}>
-                      {deleteAction.deletes === 'thread' ? (
-                        <Trans>Delete thread</Trans>
-                      ) : (
-                        <Trans>Delete message</Trans>
-                      )}
-                    </HeldTooltipLabel>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-              <CommentEmojiButton inputRef={editFieldRef} />
-            </div>
-            <div className="flex gap-1.5">
-              <Button type="button" size="sm" variant="ghost" onClick={() => void closeEdit()}>
-                <Trans>Cancel</Trans>
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                {...heldControlProps(hold ?? replaceWait)}
-                className="aria-disabled:opacity-50"
-                disabled={
-                  cardControlDisabled(editControl) ||
-                  composer.inFlight ||
-                  draft.trim().length === 0 ||
-                  composer.state.kind === 'queued' ||
-                  Boolean(recovery.setAside) ||
-                  recovery.acknowledged
-                }
-                onClick={() => void save()}
+            )}
+            {replaceWait !== null && (
+              <p
+                key={refusedWhileReplacing ? `refused-${replaceRefusals}` : 'waiting'}
+                id={replaceWait.reasonId}
+                role={refusedWhileReplacing ? 'alert' : 'status'}
+                className="text-xs text-muted-foreground"
               >
-                <Trans>Save</Trans>
-              </Button>
+                {replaceWait.reason}
+              </p>
+            )}
+            {latestMessage && (
+              <MessageBody message={latestMessage} active={active} localAgents={localAgents} />
+            )}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-0.5">
+                {cardControlShown(deleteAction.control) && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={
+                            deleteAction.deletes === 'thread' ? t`Delete thread` : t`Delete message`
+                          }
+                          {...heldControlProps(hold)}
+                          disabled={cardControlDisabled(deleteAction.control)}
+                          aria-busy={deleteAction.control.kind === 'busy'}
+                          onClick={() => {
+                            if (hold === null) deleteAction.run();
+                          }}
+                          className="hover:text-destructive aria-disabled:opacity-50"
+                        />
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <HeldTooltipLabel hold={hold}>
+                        {deleteAction.deletes === 'thread' ? (
+                          <Trans>Delete thread</Trans>
+                        ) : (
+                          <Trans>Delete message</Trans>
+                        )}
+                      </HeldTooltipLabel>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                <CommentEmojiButton inputRef={editFieldRef} />
+              </div>
+              <div className="flex gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost-mono"
+                  onClick={() => void closeEdit()}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  {...heldControlProps(hold ?? replaceWait)}
+                  className="aria-disabled:opacity-50"
+                  disabled={
+                    cardControlDisabled(editControl) ||
+                    composer.inFlight ||
+                    draft.trim().length === 0 ||
+                    composer.state.kind === 'queued' ||
+                    Boolean(recovery.setAside) ||
+                    recovery.acknowledged
+                  }
+                  onClick={() => void save()}
+                >
+                  <Trans>Save</Trans>
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div
-          data-comment-message-id={message.id}
-          className={writtenByYou ? COMMENT_OWN_BUBBLE_CLASS : undefined}
-        >
-          <CommentMessageText
-            id={textId}
-            draft={shownDraft}
-            resolvedMentions={message.resolvedMentions}
-            resolvedDocuments={message.resolvedDocuments}
-            pending={pending !== null}
-            active={active}
-          />
-        </div>
-      )}
-      {writtenByYou && header}
+        ) : (
+          <div data-comment-message-id={message.id}>
+            <CommentMessageText
+              id={textId}
+              draft={shownDraft}
+              resolvedMentions={message.resolvedMentions}
+              resolvedDocuments={message.resolvedDocuments}
+              pending={pending !== null}
+              active={active}
+            />
+          </div>
+        )}
+      </div>
       {!editing && pendingEdit?.renderStatus(textId)}
       {agentStatus}
     </li>
+  );
+}
+
+function agentRows(
+  rows: readonly { readonly status: CommentAgentStatus; readonly line: ReactNode }[],
+): ReactNode {
+  return (
+    rows.length > 0 && (
+      <div
+        className={
+          rows.some((row) => row.status !== 'ready')
+            ? 'mt-3 flex min-w-0 flex-col gap-4'
+            : 'sr-only'
+        }
+      >
+        {rows.map((row) => row.line)}
+      </div>
+    )
   );
 }
 
@@ -538,6 +573,7 @@ export function V1ThreadCard({
   const threadRef = useRef<HTMLElement | null>(null);
   const replyFieldRef = useRef<CommentMentionInputHandle>(null);
   const rootMessageId = useId();
+  const [threadToolSlot, setThreadToolSlot] = useState<HTMLSpanElement | null>(null);
   const reply = replyRecovery.value.body;
   const replyMentions = replyRecovery.value.mentions;
   const agents = useMentionableAgents();
@@ -552,7 +588,6 @@ export function V1ThreadCard({
           isCommentAuthor(message, principalId),
       ),
   );
-  const latestRequest = agentRequests.at(-1);
   const hold = useWriteHoldNotice('comment');
   const action = useCardAction();
   const replyComposer = useCommentComposer(replyRecovery.revision);
@@ -579,9 +614,6 @@ export function V1ThreadCard({
   const controlsState = useReportedThreadCardControls(controls.state);
   const pending = useThreadOutbox(thread, {
     focusFallback: threadRef,
-    reservesEditControl:
-      principalId !== null &&
-      cardControlShown(deriveMessageControls(controlInputs, () => true).edit),
   });
   const pointedThreadId = thread.id;
   useEffect(
@@ -633,18 +665,17 @@ export function V1ThreadCard({
       <div className="flex flex-col items-start">
         <Button
           type="button"
-          size="sm"
-          variant="outline"
+          size="xs"
+          variant="link-muted"
           {...heldControlProps(hold)}
           disabled={cardControlDisabled(controls.reattach)}
-          className="aria-disabled:opacity-50"
+          className="h-auto px-0 underline underline-offset-3 aria-disabled:opacity-50"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.stopPropagation();
             if (hold === null) action.run('reattach', onReattach);
           }}
         >
-          <MapPin className="size-3.5" />
           <Trans>Re-place on selected text</Trans>
         </Button>
         <p role="status" className="text-xs text-muted-foreground not-empty:mt-1.5">
@@ -657,6 +688,74 @@ export function V1ThreadCard({
       </div>
     );
 
+  const threadTools = (
+    <CommentHoverToolbar on="thread">
+      <span ref={setThreadToolSlot} className="contents" />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={status === 'open' ? t`Resolve` : t`Reopen`}
+              {...heldControlProps(hold)}
+              disabled={cardControlDisabled(controls.resolve)}
+              aria-busy={controls.resolve.kind === 'busy'}
+              className="aria-disabled:opacity-50"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (hold !== null) return;
+                const next = status === 'open' ? 'resolved' : 'open';
+                action.run(next === 'resolved' ? 'resolve' : 'reopen', () => onStatus(next));
+              }}
+            />
+          }
+        >
+          {status === 'open' ? (
+            <CheckCheck className="size-3.5" />
+          ) : (
+            <RotateCcw className="size-3.5" />
+          )}
+        </TooltipTrigger>
+        <TooltipContent>
+          <HeldTooltipLabel hold={hold}>
+            {status === 'open' ? <Trans>Resolve</Trans> : <Trans>Reopen</Trans>}
+          </HeldTooltipLabel>
+        </TooltipContent>
+      </Tooltip>
+      {cardControlShown(controls.deleteThread) && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t`Delete thread`}
+                {...heldControlProps(hold)}
+                disabled={cardControlDisabled(controls.deleteThread)}
+                aria-busy={controls.deleteThread.kind === 'busy'}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (hold === null) action.run('delete-thread', onDeleteThread);
+                }}
+                className="hover:text-destructive aria-disabled:opacity-50"
+              />
+            }
+          >
+            <Trash2 className="size-3.5" />
+          </TooltipTrigger>
+          <TooltipContent>
+            <HeldTooltipLabel hold={hold}>
+              <Trans>Delete thread</Trans>
+            </HeldTooltipLabel>
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </CommentHoverToolbar>
+  );
+
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the card keeps its nested controls as the keyboard interaction points; this click only connects card whitespace and message text to the editor anchor.
     <article
@@ -667,7 +766,8 @@ export function V1ThreadCard({
       tabIndex={-1}
       aria-labelledby={thread.messages.length > 0 ? rootMessageId : undefined}
       className={cn(
-        'flex cursor-pointer flex-col gap-3 rounded-lg border p-3 outline-none transition-[box-shadow,border-color,background-color] focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+        COMMENT_CARD_CLASS,
+        'flex cursor-pointer flex-col gap-3 p-3 outline-none transition-[box-shadow,border-color,background-color] focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
         active && 'border-primary',
         focused && 'ring-2 ring-primary',
         status === 'resolved' && 'opacity-75',
@@ -678,6 +778,8 @@ export function V1ThreadCard({
         anchorState === 'loading'
       }
       data-comments-card-state={controlsState}
+      data-selected={active ? 'true' : undefined}
+      data-unopened-edit={allowUnopenedEdit ? 'true' : undefined}
       onPointerEnter={() => pointAtThread('hover', thread.id)}
       onPointerLeave={() => releaseThread('hover', thread.id)}
       onFocusCapture={() => pointAtThread('focus', thread.id)}
@@ -708,133 +810,6 @@ export function V1ThreadCard({
           {hold.reason}
         </span>
       )}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <CommentVisibilityBadge visibility={thread.visibility} />
-          {status === 'open' && latestRequest !== undefined && (
-            <CommentAgentStatusBadge status={commentAgentStatus(latestRequest.state, false)} />
-          )}
-          {status === 'resolved' && (
-            <Badge variant="outline" className="gap-1">
-              <CheckCheck className="size-3" />
-              <Trans>Resolved</Trans>
-            </Badge>
-          )}
-          {anchorState === 'context-lost' && (
-            <Badge variant="destructive" className="gap-1">
-              <Unlink className="size-3" />
-              <Trans>Context lost</Trans>
-            </Badge>
-          )}
-          {anchorState === 'ambiguous' && (
-            <Badge variant="outline" className="gap-1">
-              <Copy className="size-3" />
-              <Trans>Text repeated</Trans>
-            </Badge>
-          )}
-          {anchorState === 'loading' && (
-            <Badge variant="outline">
-              <Trans>Loading</Trans>
-            </Badge>
-          )}
-        </div>
-        <div className="flex shrink-0 gap-0.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={status === 'open' ? t`Resolve` : t`Reopen`}
-                  {...heldControlProps(hold)}
-                  disabled={cardControlDisabled(controls.resolve)}
-                  aria-busy={controls.resolve.kind === 'busy'}
-                  className="aria-disabled:opacity-50"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (hold !== null) return;
-                    const next = status === 'open' ? 'resolved' : 'open';
-                    action.run(next === 'resolved' ? 'resolve' : 'reopen', () => onStatus(next));
-                  }}
-                />
-              }
-            >
-              {status === 'open' ? (
-                <CheckCheck className="size-3.5" />
-              ) : (
-                <RotateCcw className="size-3.5" />
-              )}
-            </TooltipTrigger>
-            <TooltipContent>
-              <HeldTooltipLabel hold={hold}>
-                {status === 'open' ? <Trans>Resolve</Trans> : <Trans>Reopen</Trans>}
-              </HeldTooltipLabel>
-            </TooltipContent>
-          </Tooltip>
-          {cardControlShown(controls.deleteThread) && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t`Delete thread`}
-                    {...heldControlProps(hold)}
-                    disabled={cardControlDisabled(controls.deleteThread)}
-                    aria-busy={controls.deleteThread.kind === 'busy'}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (hold === null) action.run('delete-thread', onDeleteThread);
-                    }}
-                    className="hover:text-destructive aria-disabled:opacity-50"
-                  />
-                }
-              >
-                <Trash2 className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipContent>
-                <HeldTooltipLabel hold={hold}>
-                  <Trans>Delete thread</Trans>
-                </HeldTooltipLabel>
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      </div>
-      {anchorState === 'context-lost' && (
-        <div className="flex w-full flex-col items-start gap-1.5">
-          {lostQuote !== null ? (
-            <>
-              <p className="text-xs text-muted-foreground">
-                <Trans>This text is no longer in the page.</Trans>
-              </p>
-              <blockquote className="w-full whitespace-pre-wrap break-words rounded border-l-2 border-muted-foreground/30 bg-muted/40 px-2 py-1 text-xs text-muted-foreground line-through decoration-muted-foreground/50">
-                “{lostQuote}”
-              </blockquote>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              <Trans>The original text is no longer available.</Trans>
-            </p>
-          )}
-          {reattachButton}
-        </div>
-      )}
-      {anchorState === 'ambiguous' && (
-        <div className="flex w-full flex-col items-start gap-1.5">
-          <p className="text-xs text-muted-foreground">
-            <Trans>This text now appears more than once in the page.</Trans>
-          </p>
-          {storedQuote !== null && (
-            <blockquote className="w-full whitespace-pre-wrap break-words rounded border-l-2 border-muted-foreground/30 bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
-              “{storedQuote}”
-            </blockquote>
-          )}
-          {reattachButton}
-        </div>
-      )}
       {anchorState === 'unsupported' && (
         <p className="text-muted-foreground text-xs">
           <Trans>This version of OpenKnowledge can't locate this comment.</Trans>
@@ -860,35 +835,80 @@ export function V1ThreadCard({
           )}
         </div>
       )}
-      {thread.target.kind === 'property' ? (
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-auto w-full min-w-0 justify-start gap-1.5 rounded-none border-0 border-s-2 border-s-info/50 bg-transparent px-2.5 py-0.5 text-start font-normal text-1sm text-muted-foreground hover:bg-muted/60"
-          onClick={(event) => {
-            event.stopPropagation();
-            onAnchorSelect?.();
-          }}
-        >
-          <MapPin className="size-3.5 shrink-0" />
-          <span className="truncate font-mono">
-            {propertyAddress(thread.target.key, thread.target.path)}
-          </span>
-        </Button>
-      ) : anchorText !== null ? (
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-auto w-full justify-start whitespace-normal rounded-none border-0 border-s-2 border-s-info/50 bg-transparent px-2.5 py-0.5 text-start font-normal text-1sm text-muted-foreground hover:bg-muted/60"
-          disabled={anchorState === 'loading' || anchorState === 'unavailable'}
-          onClick={(event) => {
-            event.stopPropagation();
-            onAnchorSelect?.();
-          }}
-        >
-          <span className="line-clamp-2">“{anchorText}”</span>
-        </Button>
-      ) : null}
+      <CommentCardTopRow
+        tools={threadTools}
+        corner={
+          (showsPrivateLabel(thread.visibility) || status === 'resolved') && (
+            <>
+              <CommentVisibilityLabel visibility={thread.visibility} />
+              {status === 'resolved' && (
+                <CommentCornerLabel>
+                  <CheckCheck aria-hidden="true" />
+                  <Trans>Resolved</Trans>
+                </CommentCornerLabel>
+              )}
+            </>
+          )
+        }
+        anchor={
+          thread.target.kind === 'property' ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className={cn(
+                'h-auto w-full min-w-0 justify-start gap-1.5 rounded-none border-0 bg-transparent px-2.5 py-0.5 text-start font-normal text-1sm text-muted-foreground hover:bg-muted/60',
+                COMMENT_ANCHOR_RULE_CLASS,
+              )}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAnchorSelect?.();
+              }}
+            >
+              <span className="truncate font-mono">
+                {propertyAddress(thread.target.key, thread.target.path)}
+              </span>
+            </Button>
+          ) : anchorState === 'context-lost' || anchorState === 'ambiguous' ? (
+            storedQuote !== null && (
+              <blockquote
+                className={cn(
+                  'w-full whitespace-pre-wrap break-words px-2.5 py-0.5 text-1sm text-muted-foreground',
+                  COMMENT_ANCHOR_RULE_CLASS,
+                  lostQuote !== null && 'line-through decoration-muted-foreground/50',
+                )}
+              >
+                “{storedQuote}”
+              </blockquote>
+            )
+          ) : anchorText !== null ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className={cn(
+                'h-auto w-full justify-start whitespace-normal rounded-none border-0 bg-transparent px-2.5 py-0.5 text-start font-normal text-1sm text-muted-foreground hover:bg-muted/60',
+                COMMENT_ANCHOR_RULE_CLASS,
+              )}
+              disabled={anchorState === 'loading' || anchorState === 'unavailable'}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAnchorSelect?.();
+              }}
+            >
+              <span className="line-clamp-2">“{anchorText}”</span>
+            </Button>
+          ) : anchorState === 'loading' ? (
+            <div className={cn('w-full px-2.5 py-1', COMMENT_ANCHOR_RULE_CLASS)}>
+              <span
+                aria-hidden="true"
+                className="block h-3 w-3/4 rounded-sm bg-muted motion-safe:animate-pulse"
+              />
+              <span className="sr-only">
+                <Trans>Loading</Trans>
+              </span>
+            </div>
+          ) : null
+        }
+      />
       <ol ref={pending.trackFocus} className="flex flex-col gap-4">
         {thread.messages.map((message, index) => {
           const soleMessage = thread.messages.length === 1;
@@ -905,6 +925,11 @@ export function V1ThreadCard({
               key={message.id}
               message={message}
               bodyId={index === 0 ? rootMessageId : undefined}
+              editToolPlacement={
+                index === 0
+                  ? { kind: 'thread-toolbar', slot: threadToolSlot }
+                  : { kind: 'message-toolbar' }
+              }
               docId={thread.documentId}
               own={own}
               localAgents={localAgents}
@@ -912,34 +937,41 @@ export function V1ThreadCard({
               active={active}
               editControl={messageControls.edit}
               threadRef={threadRef}
-              agentStatus={requests.map((request) => {
-                const agentStatus = commentAgentStatus(request.state, status === 'resolved');
-                const retry =
-                  agentStatus === 'stopped' &&
-                  onRetryAgentRequest !== undefined &&
-                  localAgents.some((agent) => agent.id === request.agentId)
-                    ? () =>
-                        action.run('retry-agent', async () => {
-                          await onRetryAgentRequest(request.requestMessageId, request.agentId);
-                          return CARD_ACTION_APPLIED;
-                        })
-                    : null;
-                const { chatId } = request;
-                return (
-                  <CommentAgentStatusLine
-                    key={request.key}
-                    label={commentAgentLabel(message, request.agentId, localAgents)}
-                    status={agentStatus}
-                    disabled={cardControlDisabled(controls.retryAgent)}
-                    onRetry={retry}
-                    onOpenChat={
-                      chatId === null || agentStatus === 'done' || chatHost === null
-                        ? null
-                        : () => requestOpenAgentChat(chatId, chatHost)
-                    }
-                  />
-                );
-              })}
+              agentStatus={agentRows(
+                requests.flatMap((request) => {
+                  const agentStatus = commentAgentStatus(request.state, status === 'resolved');
+                  if (agentStatus === null) return [];
+                  const retry =
+                    agentStatus === 'stopped' &&
+                    onRetryAgentRequest !== undefined &&
+                    localAgents.some((agent) => agent.id === request.agentId)
+                      ? () =>
+                          action.run('retry-agent', async () => {
+                            await onRetryAgentRequest(request.requestMessageId, request.agentId);
+                            return CARD_ACTION_APPLIED;
+                          })
+                      : null;
+                  const { chatId } = request;
+                  return {
+                    status: agentStatus,
+                    line: (
+                      <CommentAgentStatusLine
+                        key={request.key}
+                        label={commentAgentLabel(message, request.agentId, localAgents)}
+                        agentName={request.agentId}
+                        status={agentStatus}
+                        disabled={cardControlDisabled(controls.retryAgent)}
+                        onRetry={retry}
+                        onOpenChat={
+                          chatId === null || chatHost === null
+                            ? null
+                            : () => requestOpenAgentChat(chatId, chatHost)
+                        }
+                      />
+                    ),
+                  };
+                }),
+              )}
               hold={hold}
               pendingEdit={pending.edit(message.id)}
               deleteAction={
@@ -960,6 +992,26 @@ export function V1ThreadCard({
         })}
         {pending.replies}
       </ol>
+      {anchorState === 'context-lost' && (
+        <div className="flex flex-col items-start gap-0.5">
+          <p className="text-xs text-muted-foreground">
+            {lostQuote !== null ? (
+              <Trans>This text is no longer in the page.</Trans>
+            ) : (
+              <Trans>The original text is no longer available.</Trans>
+            )}
+          </p>
+          {reattachButton}
+        </div>
+      )}
+      {anchorState === 'ambiguous' && (
+        <div className="flex flex-col items-start gap-0.5">
+          <p className="text-xs text-muted-foreground">
+            <Trans>This text now appears more than once in the page.</Trans>
+          </p>
+          {reattachButton}
+        </div>
+      )}
       {pending.alert}
       {replyRecovery.setAside ? (
         <UnreadableCommentDraft

@@ -6,14 +6,14 @@ import {
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { JSONContent } from '@tiptap/core';
-import { Globe2, LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { NamedAgentIcon } from '@/components/icons/AgentIcon';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { PersonAvatar } from '@/components/PersonAvatar';
-import { Badge } from '@/components/ui/base-badge';
 import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipTrigger } from '@/components/ui/base-tooltip';
+import { useOptionalDocumentContext } from '@/editor/DocumentContext';
 import { InternalDocPreviewTooltipContent } from '@/editor/link-preview/InternalDocPreviewCard';
 import { useInternalDocPreview } from '@/editor/link-preview/use-internal-doc-preview';
 import { useMentionNames } from '@/hooks/use-mention-name';
@@ -35,10 +35,51 @@ import { formatCommentTimestamp } from './comment-timestamp';
 
 export const UNDO_WINDOW_MS = 10_000;
 
-export const COMMENT_MESSAGE_ITEM_CLASS = 'group/comment-message flex min-w-0 flex-col gap-1';
+export const COMMENT_MESSAGE_ITEM_CLASS = 'flex min-w-0 flex-col gap-1';
 
-export const COMMENT_OWN_BUBBLE_CLASS =
-  'min-w-0 max-w-[85%] self-end rounded-2xl rounded-ee-xs bg-muted px-3 py-1.5 has-[pre]:w-full';
+export const COMMENT_MESSAGE_BODY_CLASS =
+  'group/comment-message relative flex min-w-0 flex-col gap-1';
+
+export const COMMENT_CARD_CLASS =
+  'group/thread-card relative rounded-lg border border-transparent bg-card';
+
+export const COMMENT_ANCHOR_RULE_CLASS = 'border-s-2 border-s-muted-foreground/30';
+
+const HOVER_TOOLBAR_PLACEMENT = {
+  thread: 'end-1.5 top-1.5 group-hover/thread-card:opacity-100',
+  message: '-top-1 end-0 group-hover/comment-message:opacity-100',
+  agent: '-top-1 end-0 group-hover/comment-agent:opacity-100',
+} as const;
+
+export function CommentHoverToolbar({
+  on,
+  children,
+}: {
+  on: keyof typeof HOVER_TOOLBAR_PLACEMENT;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        'absolute z-10 flex items-center gap-0.5 rounded-md bg-card p-0.5 opacity-0 shadow-[-16px_0_10px_-4px_var(--color-card)] transition-opacity focus-within:opacity-100 motion-reduce:transition-none',
+        '[@media(hover:none)]:static [@media(hover:none)]:order-last [@media(hover:none)]:-my-1 [@media(hover:none)]:ms-auto [@media(hover:none)]:shrink-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:p-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none [@media(hover:none)]:not-group-data-selected/thread-card:not-group-data-unopened-edit/thread-card:not-focus-within:sr-only',
+        HOVER_TOOLBAR_PLACEMENT[on],
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function OwnCommentAvatar() {
+  const principal = useOptionalDocumentContext()?.principal;
+  if (!principal) return null;
+  return (
+    <span aria-hidden="true" className="flex shrink-0">
+      <PersonAvatar seed={principal.id} name={principal.displayName} image={null} />
+    </span>
+  );
+}
 
 export function CommentAuthorAvatar({
   actor,
@@ -70,20 +111,16 @@ export function CommentMessageHeader({
   metaId,
   author,
   avatar,
-  own = false,
   at,
   marks,
-  control,
-  reservesControl = false,
+  tools,
 }: {
   metaId?: string;
   author: ReactNode;
   avatar?: ReactNode;
-  own?: boolean;
   at: string | number | undefined;
   marks?: ReactNode;
-  control?: ReactNode;
-  reservesControl?: boolean;
+  tools?: ReactNode;
 }) {
   const { i18n } = useLingui();
   const now = useActivityClock();
@@ -92,65 +129,97 @@ export function CommentMessageHeader({
       {formatCommentTimestamp(at, i18n.locale, now)}
     </time>
   );
-  if (own) {
-    return (
-      <div
-        className={cn(
-          'flex items-center justify-end gap-1 text-muted-foreground',
-          reservesControl && 'min-h-6',
-        )}
-      >
-        {control ? (
-          <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/comment-message:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none">
-            {control}
-          </div>
-        ) : null}
-        <div id={metaId} className="relative min-w-0 text-xs">
-          <span className="sr-only">{author}</span> {time}
-          {marks}
-        </div>
-      </div>
-    );
-  }
   return (
-    <div className="flex min-h-6 items-start justify-between gap-2">
-      <div className="flex min-w-0 items-start gap-2">
-        {avatar ? <span className="flex h-6 shrink-0 items-center">{avatar}</span> : null}
-        <div
-          id={metaId}
-          className="min-w-0 wrap-anywhere py-0.75 text-xs leading-4.5 text-muted-foreground [&>time]:inline-block [&>time]:max-w-full"
-        >
-          <span className="font-medium text-1sm text-foreground">{author}</span> {time}
-          {marks}
-        </div>
+    <div className="flex min-h-6 min-w-0 items-start gap-2">
+      {avatar ? <span className="flex h-6 shrink-0 items-center">{avatar}</span> : null}
+      <div
+        id={metaId}
+        className="min-w-0 wrap-anywhere py-0.75 text-xs leading-4.5 text-muted-foreground [&>time]:inline-block [&>time]:max-w-full"
+      >
+        <span className="font-medium text-1sm text-foreground">{author}</span>
+        {time && (
+          <>
+            <MetaDot />
+            {time}
+          </>
+        )}
+        {marks}
       </div>
-      {control}
+      {tools}
     </div>
   );
 }
 
-export function CommentVisibilityBadge({
+function MetaDot() {
+  return (
+    <>
+      {' '}
+      <span aria-hidden="true">·</span>{' '}
+    </>
+  );
+}
+
+export function CommentCornerLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground [&_svg]:size-3">
+      {children}
+    </span>
+  );
+}
+
+export function showsPrivateLabel(visibility: CommentThread['visibility'] | undefined): boolean {
+  return commentAudience().canChoose && visibility === 'private';
+}
+
+export function CommentVisibilityLabel({
   visibility,
 }: {
-  visibility: CommentThread['visibility'];
+  visibility: CommentThread['visibility'] | undefined;
 }) {
-  if (!commentAudience().canChoose || (visibility !== 'shared' && visibility !== 'private'))
-    return null;
+  if (!showsPrivateLabel(visibility)) return null;
   return (
-    <Badge variant="secondary" className="h-6 gap-1.5 px-2 text-[11px]">
-      {visibility === 'shared' ? (
-        <Globe2 aria-hidden="true" className="size-3 text-info" />
-      ) : (
-        <LockKeyhole aria-hidden="true" className="size-3 text-muted-foreground" />
-      )}
-      <span>{visibility === 'shared' ? <Trans>Everyone</Trans> : <Trans>Only Me</Trans>}</span>
-    </Badge>
+    <CommentCornerLabel>
+      <LockKeyhole aria-hidden="true" />
+      <Trans>Only me</Trans>
+    </CommentCornerLabel>
+  );
+}
+
+export function CommentCardTopRow({
+  anchor,
+  corner,
+  tools,
+}: {
+  anchor: ReactNode;
+  corner: ReactNode;
+  tools?: ReactNode;
+}) {
+  if (!anchor && !corner) {
+    return (
+      tools && (
+        <div className="contents [@media(hover:none)]:group-data-selected/thread-card:flex [@media(hover:none)]:group-data-unopened-edit/thread-card:flex [@media(hover:none)]:focus-within:flex">
+          {tools}
+        </div>
+      )
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      {tools}
+      <div className="flex min-w-0 flex-1">{anchor}</div>
+      {corner}
+    </div>
   );
 }
 
 export function CommentAnchorQuote({ text }: { text: string }) {
   return (
-    <div className="w-full border-info/50 border-s-2 px-2.5 py-0.5 text-1sm text-muted-foreground">
+    <div
+      className={cn(
+        'w-full px-2.5 py-0.5 text-1sm text-muted-foreground',
+        COMMENT_ANCHOR_RULE_CLASS,
+      )}
+    >
       <span className="line-clamp-2">“{text}”</span>
     </div>
   );
@@ -159,7 +228,7 @@ export function CommentAnchorQuote({ text }: { text: string }) {
 export function CommentMessageMark({ children }: { children: ReactNode }) {
   return (
     <>
-      {' '}
+      <MetaDot />
       <span>{children}</span>
     </>
   );

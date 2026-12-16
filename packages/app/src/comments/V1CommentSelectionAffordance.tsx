@@ -422,7 +422,7 @@ function SelectionComposer({
                 else publicOptionRef.current?.focus();
               }}
             >
-              <Trans>Only Me</Trans>
+              <Trans>Only me</Trans>
             </SegmentedRadioItem>
           </SegmentedRadioGroup>
         )}

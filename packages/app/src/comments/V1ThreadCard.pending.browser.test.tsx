@@ -42,7 +42,9 @@ vi.mock('@/lib/acp/thread-client', async (importOriginal) => ({
   }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'principal-me' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'principal-me', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},
@@ -631,7 +633,7 @@ test.each([
     await waitFor(() => expect(timesDrawn('Ship it on Thursday.', lastMessage())).toBe(1));
     if (mark !== null) expect(within(lastMessage()).getByText(mark)).toBeTruthy();
 
-    await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
     const field = screen.getByRole('textbox', { name: 'Edit message' });
     await waitFor(() => expect(field.textContent).toBe('Ship it on Thursday.'));
     await userEvent.fill(field, 'Ship it on Wednesday.');
@@ -649,9 +651,7 @@ test.each([
     expect(timesShown('Ship it on Thursday.')).toBe(0);
     expect(timesShown('Ship it on Friday.')).toBe(0);
     expect(new Set(replacedShown())).toEqual(new Set([0]));
-    expect(document.activeElement).toBe(
-      within(lastMessage()).getByRole('button', { name: 'Edit message' }),
-    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit message' }));
     expect(screen.queryByRole('tooltip')).toBeNull();
   },
 );
@@ -790,7 +790,7 @@ test('Save on a message whose edit is being sent says why it waits and saves onc
   await waitFor(() => expect(fixture.apply).toHaveBeenCalledTimes(1));
   expect(await listCommentOutbox(await session())).toMatchObject([{ status: 'attempting' }]);
 
-  await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
   const field = screen.getByRole('textbox', { name: 'Edit message' });
   await waitFor(() => expect(field.textContent).toBe('Ship it on Thursday.'));
   await userEvent.fill(field, 'Ship it on Wednesday.');
@@ -849,7 +849,7 @@ test('reopening the editor while the earlier edit is still saving shows that it 
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(fixture.apply).toHaveBeenCalledTimes(1));
 
-  await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
   const field = screen.getByRole('textbox', { name: 'Edit message' });
   await waitFor(() => expect(field.textContent).toBe('Ship it on Thursday.'));
   await userEvent.fill(field, 'Ship it on Wednesday.');
@@ -858,7 +858,7 @@ test('reopening the editor while the earlier edit is still saving shows that it 
 
   await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull());
-  await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
 
   const wait = await screen.findByText(EARLIER_EDIT_SENDING);
   expect(wait).toHaveAttribute('role', 'status');
@@ -873,7 +873,7 @@ test('Save that finds the earlier edit just taken for sending says that edit is 
   const first = await queue(edit('Ship it on Thursday.'), 'edit');
   renderThread({ coordinator: false });
   await waitFor(() => expect(timesDrawn('Ship it on Thursday.', lastMessage())).toBe(1));
-  await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
   const field = screen.getByRole('textbox', { name: 'Edit message' });
   await waitFor(() => expect(field.textContent).toBe('Ship it on Thursday.'));
   await userEvent.fill(field, 'Ship it on Wednesday.');
@@ -931,7 +931,7 @@ test('Undo of a removed edit goes away once a newer edit of the message is saved
   await screen.findByTestId(`comment-outbox-removed-${first}`);
   await waitFor(async () => expect(await liveEditsOfRoot()).toEqual([]));
 
-  await userEvent.click(within(lastMessage()).getByRole('button', { name: 'Edit message' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
   const field = screen.getByRole('textbox', { name: 'Edit message' });
   await waitFor(() => expect(field.textContent).toBe('Ship it on Friday.'));
   await userEvent.fill(field, 'Ship it on Wednesday.');

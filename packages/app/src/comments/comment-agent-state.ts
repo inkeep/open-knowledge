@@ -70,7 +70,7 @@ function turnsSince(chat: ThreadState, sinceSeq: number): readonly Turn[] {
 }
 
 function endedState(ending: StopReason | null): CommentAgentRunState {
-  return ending === 'cancelled' ? 'stopped' : 'ready';
+  return ending === 'end_turn' ? 'ready' : 'stopped';
 }
 
 function tabRunState(info: ThreadInfo): CommentAgentRunState {

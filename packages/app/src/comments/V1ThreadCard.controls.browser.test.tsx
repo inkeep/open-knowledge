@@ -18,7 +18,9 @@ vi.mock('@/lib/acp/thread-client', async (importOriginal) => ({
   }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'principal-me' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'principal-me', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},

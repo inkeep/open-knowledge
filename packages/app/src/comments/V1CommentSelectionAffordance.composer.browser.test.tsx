@@ -206,7 +206,7 @@ test('in Cloud, arrow keys select visibility and move to and from the submit but
   await enterComment('A comment');
   expect(screen.getByRole('textbox', { name: 'Add a comment' }).style.minHeight).toBe('64px');
   const publicOption = screen.getByRole('radio', { name: 'Everyone' });
-  const privateOption = screen.getByRole('radio', { name: 'Only Me' });
+  const privateOption = screen.getByRole('radio', { name: 'Only me' });
   const submit = screen.getByRole('button', { name: 'Add Comment (Enter)' });
 
   const press = async (target: HTMLElement, key: string) => {
@@ -253,7 +253,7 @@ test('posting on a local brain queues a private comment and collapses the select
   await act(async () => captured.startComment?.());
   await enterComment('A comment');
   expect(screen.queryByRole('radio', { name: 'Everyone' })).toBeNull();
-  expect(screen.queryByRole('radio', { name: 'Only Me' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Only me' })).toBeNull();
 
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Comment (Enter)' }));
@@ -354,7 +354,7 @@ test('in the Cloud desktop app, a new private comment can ask one of your agents
     });
     fireEvent.click(await screen.findByRole('option', { name: 'Mention your agent Codex' }));
     await enterComment('Codex tighten this');
-    fireEvent.click(screen.getByRole('radio', { name: 'Only Me' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Only me' }));
     expect(field.querySelector('[data-comment-agent]')?.textContent).toBe('Codex');
 
     await act(async () => {

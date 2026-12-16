@@ -7,7 +7,7 @@ import {
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
-import { CheckCheck, ChevronRight, FileText, RefreshCw } from 'lucide-react';
+import { CheckCheck, ChevronRight, RefreshCw } from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -22,7 +22,6 @@ import { useWriteHoldNotice } from '@/components/BrainOpenStatus';
 import { useFailureToast } from '@/components/failure-toast';
 import { LiveAnnouncement, useAnnouncement } from '@/components/LiveAnnouncement';
 import type { PanelScope } from '@/components/PanelScopeHeader';
-import { Badge } from '@/components/ui/base-badge';
 import { Button } from '@/components/ui/base-button';
 import {
   Collapsible,
@@ -792,16 +791,12 @@ export function V1CommentsPanel({
                       title={group.docName}
                       aria-label={group.docName}
                       onClick={(event) => event.stopPropagation()}
-                      className="group flex min-w-0 items-center gap-1.5 rounded text-left text-[11px] text-muted-foreground hover:text-foreground"
+                      className="group flex min-w-0 items-center gap-1.5 rounded text-left text-xs text-muted-foreground hover:text-foreground"
                     >
-                      <FileText className="size-3 shrink-0" />
                       <span className="truncate">{group.docName}</span>
-                      <Badge
-                        variant="outline"
-                        className="shrink-0 px-1 py-0 text-[10px] tabular-nums"
-                      >
+                      <span className="shrink-0 rounded-md bg-muted-foreground/5 px-1.5 font-mono text-[11px] tabular-nums">
                         {group.threads.length}
-                      </Badge>
+                      </span>
                       <ChevronRight
                         aria-hidden="true"
                         className="size-3 shrink-0 transition-transform group-data-[panel-open]:rotate-90 motion-reduce:transition-none"

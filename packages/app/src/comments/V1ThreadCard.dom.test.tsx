@@ -31,7 +31,9 @@ vi.mock('@/lib/acp/thread-client', async (importOriginal) => ({
   }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'principal-me' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'principal-me', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/editor/extensions/wiki-link-suggestion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/extensions/wiki-link-suggestion')>()),
@@ -788,7 +790,6 @@ describe('agent status lines', () => {
   test.each([
     ['running', 'Working'],
     ['awaiting_permission', 'Needs approval'],
-    ['ready', 'Ready'],
     ['exited', 'Stopped'],
   ] as const)('a %s chat reads as %s', async (status, word) => {
     runAgentsOnThisComputer();
@@ -797,21 +798,6 @@ describe('agent status lines', () => {
     renderCard({ thread: requestThread() });
 
     await waitFor(() => expect(statusLines()).toEqual([`Codex · ${word}`]));
-  });
-
-  test('the agent reads as Done while the thread is resolved, and as its chat’s state once reopened', async () => {
-    runAgentsOnThisComputer();
-    liveChat('chat-1', 'exited');
-    await ranHere('chat-1');
-    const { view, props } = renderCard({ thread: requestThread({ status: 'resolved' }) });
-    await waitFor(() => expect(statusLines()).toEqual(['Codex · Done']));
-
-    view.rerender(
-      <TooltipProvider>
-        <V1ThreadCard {...props} thread={requestThread()} />
-      </TooltipProvider>,
-    );
-    expect(statusLines()).toEqual(['Codex · Stopped']);
   });
 
   test('a request whose chat is gone or never started reads as Stopped and can be retried', async () => {
@@ -844,7 +830,6 @@ describe('agent status lines', () => {
     });
 
     expect(statusLines()).toEqual([]);
-    expect(screen.queryByText(/Latest agent request/)).toBeNull();
   });
 
   test('the card shows the latest request’s state', async () => {
@@ -872,7 +857,7 @@ describe('agent status lines', () => {
     await waitFor(() =>
       expect(statusLines()).toEqual(['Codex · Ready', "Sheila's Claude · Needs approval"]),
     );
-    expect(screen.getByText('Latest agent request: Needs approval')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open chat with Codex' })).toBeNull();
   });
 
   test('Retry is offered only on a stopped agent this desktop can run, while the thread is open', async () => {
@@ -892,14 +877,29 @@ describe('agent status lines', () => {
     cleanup();
 
     agentHost.chats.clear();
-    renderCard({ thread: requestThread({ status: 'resolved' }), onRetryAgentRequest });
-    await waitFor(() => expect(statusLines()).toEqual(['Codex · Done', "Sheila's Claude · Done"]));
+    const { view, props } = renderCard({ thread: requestThread(), onRetryAgentRequest });
+    await waitFor(() => expect(statusLines().length).toBeGreaterThan(0));
+    const open = statusLines();
+
+    view.rerender(
+      <TooltipProvider>
+        <V1ThreadCard {...props} thread={requestThread({ status: 'resolved' })} />
+      </TooltipProvider>,
+    );
+    expect(statusLines()).toEqual([]);
     expect(retries()).toBe(0);
+
+    view.rerender(
+      <TooltipProvider>
+        <V1ThreadCard {...props} thread={requestThread()} />
+      </TooltipProvider>,
+    );
+    expect(statusLines()).toEqual(open);
   });
 
   test('your agent’s chat opens from the comment, even after it finished, until the thread is resolved', async () => {
     runAgentsOnThisComputer();
-    liveChat('chat-7', 'ready');
+    liveChat('chat-7', 'exited');
     await ranHere('chat-7');
     const opened: string[] = [];
     const stop = subscribeToOpenAgentChatRequests(

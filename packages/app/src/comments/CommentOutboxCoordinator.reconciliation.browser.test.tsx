@@ -126,7 +126,7 @@ function thread(withReply: boolean): CommentThread {
 
 function ThreadView({ item }: { item: CommentThread }) {
   const card = useRef<HTMLElement>(null);
-  const pending = useThreadOutbox(item, { focusFallback: card, reservesEditControl: false });
+  const pending = useThreadOutbox(item, { focusFallback: card });
   return (
     <article ref={card}>
       <ol ref={pending.trackFocus}>

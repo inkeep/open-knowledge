@@ -5729,10 +5729,6 @@ msgstr "terminé"
 msgid "Done"
 msgstr "Terminé"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "Terminé"
-
 msgid "Done."
 msgstr "Terminé."
 
@@ -8216,9 +8212,6 @@ msgstr "Dernière utilisation : hier"
 msgid "Later"
 msgstr "Plus tard"
 
-msgid "Latest agent request: {word}"
-msgstr "Dernière demande à l’agent : {word}"
-
 msgid "Layout"
 msgstr "Mise en page"
 
@@ -10072,7 +10065,7 @@ msgstr "Seuls les propriétaires du cerveau peuvent dépublier cette page."
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "Seuls les éditeurs peuvent restaurer une version. Demandez le droit de modification à un propriétaire ou un éditeur du cerveau."
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "Moi uniquement"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "Test en cours"
 
 msgid "Text"
 msgstr "Texte"
-
-msgid "Text repeated"
-msgstr "Texte répété"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "Merci d'avoir essayé OpenKnowledge."

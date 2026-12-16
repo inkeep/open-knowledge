@@ -13,7 +13,9 @@ const fixtures = vi.hoisted(() => ({
   readThread: vi.fn(),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: fixtures.principal } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: fixtures.principal, displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/server-instance-store', () => ({ useServerInstanceId: () => 'workspace' }));
 vi.mock('@/lib/current-branch-store', () => ({

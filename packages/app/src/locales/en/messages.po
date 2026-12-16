@@ -5729,10 +5729,6 @@ msgstr "done"
 msgid "Done"
 msgstr "Done"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "Done"
-
 msgid "Done."
 msgstr "Done."
 
@@ -8216,9 +8212,6 @@ msgstr "Last used yesterday"
 msgid "Later"
 msgstr "Later"
 
-msgid "Latest agent request: {word}"
-msgstr "Latest agent request: {word}"
-
 msgid "Layout"
 msgstr "Layout"
 
@@ -10072,8 +10065,8 @@ msgstr "Only brain owners can unpublish this page."
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 
-msgid "Only Me"
-msgstr "Only Me"
+msgid "Only me"
+msgstr "Only me"
 
 msgid "Only on this computer"
 msgstr "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "Testing"
 
 msgid "Text"
 msgstr "Text"
-
-msgid "Text repeated"
-msgstr "Text repeated"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "Thanks for giving OpenKnowledge a try."

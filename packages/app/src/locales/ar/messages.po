@@ -5729,10 +5729,6 @@ msgstr "تم"
 msgid "Done"
 msgstr "تم"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "تم"
-
 msgid "Done."
 msgstr "تم."
 
@@ -8216,9 +8212,6 @@ msgstr "آخر استخدام: أمس"
 msgid "Later"
 msgstr "لاحقًا"
 
-msgid "Latest agent request: {word}"
-msgstr "آخر طلب إلى الوكيل: {word}"
-
 msgid "Layout"
 msgstr "التخطيط"
 
@@ -10072,7 +10065,7 @@ msgstr "يمكن لمالكي الدماغ فقط إلغاء نشر هذه ال�
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "يمكن للمحررين فقط استعادة نسخة. اطلب صلاحية التعديل من مالك الدماغ أو محرره."
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "أنا فقط"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "يجري الاختبار"
 
 msgid "Text"
 msgstr "نص"
-
-msgid "Text repeated"
-msgstr "نص مكرر"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "شكرًا لتجربتك OpenKnowledge."

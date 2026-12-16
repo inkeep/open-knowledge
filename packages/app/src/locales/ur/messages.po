@@ -5729,10 +5729,6 @@ msgstr "مکمل"
 msgid "Done"
 msgstr "مکمل"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "مکمل"
-
 msgid "Done."
 msgstr "مکمل۔"
 
@@ -8216,9 +8212,6 @@ msgstr "آخری استعمال: کل"
 msgid "Later"
 msgstr "بعد میں"
 
-msgid "Latest agent request: {word}"
-msgstr "ایجنٹ سے تازہ ترین درخواست: {word}"
-
 msgid "Layout"
 msgstr "خاکہ بندی"
 
@@ -10072,7 +10065,7 @@ msgstr "صرف دماغ کے مالکان ہی اس صفحے کی اشاعت م�
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "صرف ایڈیٹرز کسی ورژن کو بحال کر سکتے ہیں۔ دماغ کے مالک یا ایڈیٹر سے ترمیم کی اجازت مانگیں۔"
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "صرف میں"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "جانچا جا رہا ہے"
 
 msgid "Text"
 msgstr "متن"
-
-msgid "Text repeated"
-msgstr "دہرایا گیا متن"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "OpenKnowledge آزمانے کا شکریہ۔"
