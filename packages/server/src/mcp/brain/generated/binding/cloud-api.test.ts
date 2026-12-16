@@ -498,7 +498,7 @@ describe('federated API tools', () => {
     const member = {
       user: { userId, name: 'Member', email: 'member@example.test', image: null },
       role: 'editor',
-      roleVersion: '4',
+      etag: '"role-4"',
       inheritedFrom: 'brain',
       createdAt: null,
       updatedAt: null,
@@ -514,19 +514,19 @@ describe('federated API tools', () => {
     const tools = await client.listTools();
     const members = tools.tools.find((tool) => tool.name === 'members');
     expect(Object.keys(branch(members, 'remove')?.properties ?? {}).sort()).toEqual([
+      'ifMatch',
       'kind',
-      'roleVersion',
       'userId',
     ]);
     const removed = await client.callTool({
       name: 'members',
-      arguments: { brain: 'acme/wine', op: { kind: 'remove', userId, roleVersion: '3' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'remove', userId, ifMatch: '"role-3"' } },
     });
     const updated = await client.callTool({
       name: 'members',
       arguments: {
         brain: 'acme/wine',
-        op: { kind: 'update', userId, role: 'editor', roleVersion: '3' },
+        op: { kind: 'update', userId, role: 'editor', ifMatch: '"role-3"' },
       },
     });
 
@@ -535,14 +535,14 @@ describe('federated API tools', () => {
     expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
       {
         path: ['brains', 'members', 'remove'],
-        input: { params: { brainId: wine.id, userId }, query: { roleVersion: '3' } },
+        input: { params: { brainId: wine.id, userId }, query: { ifMatch: '"role-3"' } },
       },
       {
         path: ['brains', 'members', 'update'],
         input: {
           params: { brainId: wine.id, userId },
           query: {},
-          body: { role: 'editor', roleVersion: '3' },
+          body: { role: 'editor', ifMatch: '"role-3"' },
         },
       },
     ]);
@@ -1513,7 +1513,7 @@ test('a relayed share removal preserves the removed entry', async () => {
       kind: 'guest',
       user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
-      direct: { role: 'viewer', grantVersion: '3' },
+      direct: { role: 'viewer', etag: '"3"' },
       inheritedFrom: 'document',
     },
   };
@@ -1539,7 +1539,7 @@ test('a relayed share removal preserves the removed entry', async () => {
         kind: 'remove',
         documentId: '22222222-2222-4222-8222-222222222222',
         userId: 'guest-a',
-        grantVersion: '3',
+        ifMatch: '"3"',
       },
     },
   });
@@ -1557,7 +1557,7 @@ test('file access uses the same typed API operations and grant version as HTTP',
       kind: 'guest',
       user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
-      direct: { role: 'viewer', grantVersion: '3' },
+      direct: { role: 'viewer', etag: '"3"' },
       inheritedFrom: 'document',
     },
   }));
@@ -1566,7 +1566,7 @@ test('file access uses the same typed API operations and grant version as HTTP',
     name: 'share',
     arguments: {
       brain: 'acme/wine',
-      op: { kind: 'remove', documentId, userId: 'guest-a', grantVersion: '3' },
+      op: { kind: 'remove', documentId, userId: 'guest-a', ifMatch: '"3"' },
     },
   });
   expect(result.isError).not.toBe(true);
@@ -1575,7 +1575,7 @@ test('file access uses the same typed API operations and grant version as HTTP',
       path: ['brains', 'documents', 'access', 'remove'],
       input: {
         params: { brainId: wine.id, documentId, userId: 'guest-a' },
-        query: { grantVersion: '3' },
+        query: { ifMatch: '"3"' },
       },
     },
   ]);
@@ -1645,7 +1645,7 @@ function guestAsset(fields: Record<string, unknown> = {}): Record<string, unknow
     assetClass: 'png',
     mediaKind: 'image',
     sha256: null,
-    etag: 'etag',
+    etag: '"etag"',
     executable: false,
     status: 'complete',
     assetReason: null,

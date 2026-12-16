@@ -24,11 +24,11 @@ it('a fully validating client keeps file access values this version does not kno
         kind: 'guest',
         user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         role: 'commenter',
-        direct: { role: 'commenter', grantVersion: 'direct' },
+        direct: { role: 'commenter', etag: '"direct"' },
         inheritedFrom: 'group',
       },
     ],
-    generalAccessVersion: 'general',
+    etag: '"general"',
     nextCursor: null,
   });
 
@@ -48,7 +48,7 @@ it('a fully validating client keeps file access values this version does not kno
       kind: 'guest',
       user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
       role: 'commenter',
-      direct: { role: 'commenter', grantVersion: 'direct' },
+      direct: { role: 'commenter', etag: '"direct"' },
       inheritedFrom: 'group',
     },
   });
@@ -115,7 +115,7 @@ it('a fully validating client keeps a document share role this version does not 
           user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         },
         role: 'commenter',
-        grantVersion: 'direct',
+        etag: '"direct"',
         sharedBy: null,
         sharedAt: '2026-12-01T00:00:00.000Z',
         createdAt: '2026-12-01T00:00:00.000Z',

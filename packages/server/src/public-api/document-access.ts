@@ -1,4 +1,5 @@
 import {
+  AccessCurrentEtagSchema,
   DOCUMENT_ACCESS_NOT_FOUND_MESSAGE,
   type DocumentAccessServiceChangeInput,
   listPublicApiProcedures,
@@ -49,8 +50,11 @@ async function refusingChanges<T>(
   try {
     return await work();
   } catch (cause) {
-    if (cause instanceof ORPCError && !cause.defined && cause.code === 'PRECONDITION_FAILED')
-      throw errors.PRECONDITION_FAILED({ message: cause.message, cause });
+    if (cause instanceof ORPCError && !cause.defined && cause.code === 'PRECONDITION_FAILED') {
+      const current = AccessCurrentEtagSchema.safeParse(cause.data);
+      if (current.success)
+        throw errors.PRECONDITION_FAILED({ message: cause.message, data: current.data, cause });
+    }
     throw cause;
   }
 }
@@ -205,7 +209,7 @@ export function createDocumentAccessPublicApi(
               const change = {
                 kind: 'general' as const,
                 documentId: input.documentId,
-                generalAccessVersion: input.generalAccessVersion,
+                ifMatch: input.ifMatch,
                 generalAccess: input.generalAccess,
               };
               const { access, targetMissing } = service(
@@ -225,7 +229,7 @@ export function createDocumentAccessPublicApi(
                 kind: 'remove' as const,
                 documentId: input.params.documentId,
                 userId: input.params.userId,
-                grantVersion: input.query.grantVersion,
+                ifMatch: input.query.ifMatch,
                 targetMissing: !target(input.params.documentId),
               };
               await checkWriteAvailability(context, request);

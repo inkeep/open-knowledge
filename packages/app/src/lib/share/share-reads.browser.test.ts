@@ -158,7 +158,7 @@ describe('the file access the share dialog shows', () => {
             generalAccess,
             brain: { audience, inheritedCount: 0 },
             items: [],
-            generalAccessVersion: 'setting_1',
+            etag: '"setting-1"',
             nextCursor: null,
           });
         return Response.json(brain('editor'));
@@ -167,7 +167,7 @@ describe('the file access the share dialog shows', () => {
       expect(await loadResource(documentAccess, {}, DOCUMENT_ID)).toEqual({
         audience: shownAudience,
         generalAccess: shownGeneralAccess,
-        generalAccessVersion: 'setting_1',
+        generalAccessEtag: '"setting-1"',
         people: [],
       });
     },

@@ -575,7 +575,7 @@ describe('createBrainPublicApiHandler', () => {
         body: JSON.stringify({ grants: [{ userId: 'recipient', role: 'viewer' }] }),
       }),
       new Request(`${path}/recipient`, { headers: CLI }),
-      new Request(`${path}/recipient?grantVersion=grant`, { method: 'DELETE', headers: CLI }),
+      new Request(`${path}/recipient?ifMatch=%22grant%22`, { method: 'DELETE', headers: CLI }),
     ];
     for (const request of requests) {
       const response = await serve(request);

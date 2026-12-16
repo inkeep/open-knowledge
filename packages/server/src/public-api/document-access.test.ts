@@ -36,14 +36,14 @@ function fixture(
     user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
     role: 'viewer',
     via: 'document',
-    direct: { role: 'viewer', grantVersion: 'guest-share' },
+    direct: { role: 'viewer', etag: '"guest-share"' },
   } as const;
   const list = vi.fn<DocumentAccessService['list']>(async () => ({
     documentId,
     generalAccess: 'restricted',
     project: { audience: 'restricted', inheritedCount: 1 },
     items: [owner],
-    generalAccessVersion: 'setting',
+    etag: '"setting"',
     nextCursor: null,
   }));
   const get = vi.fn<DocumentAccessService['get']>(async (input) => {
@@ -74,7 +74,9 @@ function fixture(
     deliveries: [
       { deliveryId: '66666666-6666-4666-8666-666666666666', projectId, status: 'pending' },
     ],
+    documentId: input.documentId,
     generalAccess: input.generalAccess,
+    etag: '"setting-2"',
   }));
   const serve = createDocumentAccessPublicApi({
     projectId,
@@ -176,7 +178,7 @@ it('answers a file guest the missing-brain body for sharing of a file it does no
   };
   expect(await read(guest.serve, `${otherId}/access`)).toEqual(missingBrain);
   expect(await read(guest.serve, `${otherId}/access/owner`)).toEqual(missingBrain);
-  expect(await read(guest.serve, `${otherId}/access/stranger?grantVersion=old`, 'DELETE')).toEqual(
+  expect(await read(guest.serve, `${otherId}/access/stranger?ifMatch=%22old%22`, 'DELETE')).toEqual(
     missingBrain,
   );
   const entryMissing = {
@@ -189,10 +191,10 @@ it('answers a file guest the missing-brain body for sharing of a file it does no
   };
   expect(await read(guest.serve, `${documentId}/access/stranger`)).toEqual(entryMissing);
   expect(
-    await read(guest.serve, `${documentId}/access/stranger?grantVersion=old`, 'DELETE'),
+    await read(guest.serve, `${documentId}/access/stranger?ifMatch=%22old%22`, 'DELETE'),
   ).toEqual(entryMissing);
   expect(
-    await read(member.serve, `${documentId}/access/stranger?grantVersion=old`, 'DELETE'),
+    await read(member.serve, `${documentId}/access/stranger?ifMatch=%22old%22`, 'DELETE'),
   ).toEqual(entryMissing);
   guest.remove();
   expect(await read(guest.serve, `${documentId}/access/stranger`)).toEqual(missingBrain);
@@ -232,7 +234,7 @@ it('serves typed list and both grant mutation shapes through the same document I
     kind: 'guest',
     user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
     role: 'viewer',
-    direct: { role: 'viewer', grantVersion: 'guest-share' },
+    direct: { role: 'viewer', etag: '"guest-share"' },
     inheritedFrom: 'document',
   };
   expect(added).toEqual({ items: [publicGuest] });
@@ -243,7 +245,7 @@ it('serves typed list and both grant mutation shapes through the same document I
   });
   const removed = await f.api.brains.documents.access.remove({
     params: { brainId: projectId, documentId, userId: 'guest-a' },
-    query: { grantVersion: 'guest-share' },
+    query: { ifMatch: '"guest-share"' },
   });
   expect(removed).toEqual({ entry: publicGuest });
   expect(f.removeAccess).toHaveBeenLastCalledWith({
@@ -251,20 +253,20 @@ it('serves typed list and both grant mutation shapes through the same document I
     targetMissing: false,
     documentId,
     userId: 'guest-a',
-    grantVersion: 'guest-share',
+    ifMatch: '"guest-share"',
   });
   expect(
     await f.api.brains.documents.access.update({
       brainId: projectId,
       documentId,
-      generalAccessVersion: 'setting',
+      ifMatch: '"setting"',
       generalAccess: 'workspace',
     }),
-  ).toEqual({ brainId: projectId, generalAccess: 'workspace' });
+  ).toEqual({ brainId: projectId, documentId, generalAccess: 'workspace', etag: '"setting-2"' });
   expect(f.setGeneralAccess).toHaveBeenLastCalledWith({
     kind: 'general',
     documentId,
-    generalAccessVersion: 'setting',
+    ifMatch: '"setting"',
     generalAccess: 'workspace',
   });
 });
@@ -288,7 +290,7 @@ it('keeps stable-ID sharing after rename and refuses deleted or foreign files be
     f.api.brains.documents.access.update({
       brainId: projectId,
       documentId,
-      generalAccessVersion: 'setting',
+      ifMatch: '"setting"',
       generalAccess: 'workspace',
     }),
   ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -296,13 +298,13 @@ it('keeps stable-ID sharing after rename and refuses deleted or foreign files be
   await f.api.brains.documents.access.update({
     brainId: projectId,
     documentId,
-    generalAccessVersion: 'setting',
+    ifMatch: '"setting"',
     generalAccess: 'restricted',
   });
   expect(f.setGeneralAccess).toHaveBeenLastCalledWith({
     kind: 'general',
     documentId,
-    generalAccessVersion: 'setting',
+    ifMatch: '"setting"',
     generalAccess: 'restricted',
     targetMissing: true,
   });
@@ -316,7 +318,7 @@ it('lets a sharing manager request retained access on a deleted file for cleanup
     documentId,
     includeDeleted: true,
   });
-  expect(page.generalAccessVersion).toBe('setting');
+  expect(page.etag).toBe('"setting"');
   expect(f.list).toHaveBeenCalledWith(expect.objectContaining({ documentId, targetMissing: true }));
   const person = await f.api.brains.documents.access.get({
     brainId: projectId,
@@ -410,19 +412,50 @@ it.each([
   },
 );
 
-it('returns a typed 412 without a replacement version for a stale share removal', async () => {
+it('serializes a stale share removal as a typed 412 with the current etag', async () => {
   const f = fixture();
   const message = 'The share changed.';
-  f.removeAccess.mockRejectedValue(new ORPCError('PRECONDITION_FAILED', { message }));
+  f.removeAccess.mockRejectedValue(
+    new ORPCError('PRECONDITION_FAILED', { message, data: { etag: '"current"' } }),
+  );
   const response = await f.serve(
     new Request(
-      `https://cloud.example.test/v1/brains/${projectId}/documents/${documentId}/access/guest-a?grantVersion=stale`,
+      `https://cloud.example.test/v1/brains/${projectId}/documents/${documentId}/access/guest-a?ifMatch=%22stale%22`,
       { method: 'DELETE', headers: { 'openknowledge-connection-type': 'cli' } },
     ),
   );
   expect(response.status).toBe(412);
+  expect(await response.json()).toMatchObject({
+    code: 'PRECONDITION_FAILED',
+    message,
+    data: { etag: '"current"' },
+  });
+  expect(f.removeAccess).toHaveBeenCalledWith(expect.objectContaining({ ifMatch: '"stale"' }));
+});
+
+it('serializes a stale general access change as a typed 412 with the current etag', async () => {
+  const f = fixture();
+  const message = 'The setting changed.';
+  f.setGeneralAccess.mockRejectedValue(
+    new ORPCError('PRECONDITION_FAILED', { message, data: { etag: '"current"' } }),
+  );
+  const response = await f.serve(
+    new Request(
+      `https://cloud.example.test/v1/brains/${projectId}/documents/${documentId}/access`,
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+        body: JSON.stringify({ ifMatch: '"stale"', generalAccess: 'workspace' }),
+      },
+    ),
+  );
+  expect(response.status).toBe(412);
   const body = await response.json();
-  expect(body).toMatchObject({ code: 'PRECONDITION_FAILED', message });
+  expect(body).toMatchObject({
+    code: 'PRECONDITION_FAILED',
+    message,
+    data: { etag: '"current"' },
+  });
   expect(body).not.toHaveProperty('data.currentRevision');
 });
 
@@ -446,13 +479,13 @@ it('forwards a missing target only for authorized orphan grant removal', async (
   f.remove();
   await f.api.brains.documents.access.remove({
     params: { brainId: projectId, documentId, userId: 'guest-a' },
-    query: { grantVersion: 'guest-share' },
+    query: { ifMatch: '"guest-share"' },
   });
   expect(f.removeAccess).toHaveBeenCalledWith({
     kind: 'remove',
     documentId,
     userId: 'guest-a',
-    grantVersion: 'guest-share',
+    ifMatch: '"guest-share"',
     targetMissing: true,
   });
   await expect(

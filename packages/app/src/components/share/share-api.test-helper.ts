@@ -161,14 +161,15 @@ export function fakeShareApi({
   brainMembers?: readonly DirectBrainMemberSeed[];
   invitationEmailSent?: boolean | ((email: string) => boolean);
 }): FakeShareApi {
-  let generalAccessVersion = 1;
+  let generalAccessRevision = 1;
+  const generalAccessEtag = () => `"general-${generalAccessRevision}"`;
   let nextGrant = 1;
-  const grantVersions = new Map<string, string>();
-  const grantVersion = (userId: string) => {
-    const current = grantVersions.get(userId);
+  const grantEtags = new Map<string, string>();
+  const grantEtag = (userId: string) => {
+    const current = grantEtags.get(userId);
     if (current !== undefined) return current;
-    const issued = String(nextGrant++);
-    grantVersions.set(userId, issued);
+    const issued = `"grant-${nextGrant++}"`;
+    grantEtags.set(userId, issued);
     return issued;
   };
   const wireEntry = (
@@ -180,7 +181,7 @@ export function fakeShareApi({
     inheritedFrom: entry.inheritedFrom,
     direct:
       (entry.direct ?? entry.inheritedFrom === 'document')
-        ? { role: entry.directRole ?? 'viewer', grantVersion: grantVersion(entry.userId) }
+        ? { role: entry.directRole ?? 'viewer', etag: grantEtag(entry.userId) }
         : null,
   });
   let currentRole = role;
@@ -223,7 +224,7 @@ export function fakeShareApi({
       staleCursor = true;
     },
     changeGeneralAccessElsewhere: () => {
-      generalAccessVersion += 1;
+      generalAccessRevision += 1;
     },
     setRole: (next) => {
       currentRole = next;
@@ -299,7 +300,7 @@ export function fakeShareApi({
         const end = start + size;
         return json({
           documentId: DOCUMENT_ID,
-          generalAccessVersion: String(generalAccessVersion),
+          etag: generalAccessEtag(),
           generalAccess:
             audience === 'team' && fileGeneralAccess === 'restricted'
               ? 'workspace'
@@ -328,30 +329,36 @@ export function fakeShareApi({
       }
       if (path === accessBase && method === 'PATCH') {
         const body = (await request.json()) as {
-          generalAccessVersion: string;
+          ifMatch: string;
           generalAccess: 'restricted' | 'workspace';
         };
-        if (body.generalAccessVersion !== String(generalAccessVersion))
-          return publicApiError(412, 'PRECONDITION_FAILED', 'Stale setting');
+        if (body.ifMatch !== generalAccessEtag())
+          return publicApiError(412, 'PRECONDITION_FAILED', 'Stale setting', {
+            etag: generalAccessEtag(),
+          });
         if (audience === 'team' && body.generalAccess === 'workspace') return sharingConflict();
         fileGeneralAccess = body.generalAccess;
-        generalAccessVersion += 1;
+        generalAccessRevision += 1;
         return json({
           brainId: BRAIN_ID,
+          documentId: DOCUMENT_ID,
           generalAccess: audience === 'team' ? 'workspace' : fileGeneralAccess,
+          etag: generalAccessEtag(),
         } satisfies PublicApiOutputs['brains']['documents']['access']['update']);
       }
       if (path.startsWith(`${accessBase}/`) && method === 'DELETE') {
         const userId = decodeURIComponent(path.slice(accessBase.length + 1));
-        const sent = url.searchParams.get('grantVersion');
-        if (sent !== grantVersions.get(userId))
-          return publicApiError(412, 'PRECONDITION_FAILED', 'Stale grant');
+        const sent = url.searchParams.get('ifMatch');
         const index = state.access.findIndex((entry) => entry.userId === userId);
         const removed = state.access[index];
         if (removed === undefined) return publicApiError(404, 'NOT_FOUND', 'Share not found');
+        if (sent !== grantEtags.get(userId))
+          return publicApiError(412, 'PRECONDITION_FAILED', 'Stale grant', {
+            etag: grantEtag(userId),
+          });
         const entry = wireEntry(removed);
         state.access.splice(index, 1);
-        grantVersions.delete(userId);
+        grantEtags.delete(userId);
         return json({
           entry,
         } satisfies PublicApiOutputs['brains']['documents']['access']['remove']);

@@ -582,7 +582,7 @@ describe('recovering an ownership handover', () => {
     await writing.reached;
     const brain = h.fake.brains.get(HANDBOOK.brainId);
     if (brain === undefined) throw new Error('The seeded brain must exist');
-    brain.roleVersions.set('user_other', 42);
+    brain.roleRevisions.set('user_other', 42);
     writing.release();
     expect(await screen.findByText(exactTextContent('You left Acme'))).toBeTruthy();
     expect(brain.people.find((person) => person.userId === 'user_priya')?.role).toBe('owner');

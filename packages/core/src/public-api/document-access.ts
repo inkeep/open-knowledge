@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ResourceIdSchemas } from '../resource-ids.ts';
+import { accessEtagSchema } from './access-etag.ts';
 import { BrainAudienceSchema, BrainRoleSchema } from './brain-permissions.ts';
 import { BrainRefusalReasonsSchema } from './capabilities.ts';
 import { problemTypeField } from './errors/problem-type-field.ts';
@@ -140,14 +141,18 @@ export const PublicDocumentDirectRoleSchema = responseEnum(['viewer'], {
 const effectiveRoleDescription =
   'Document role including inherited access. For deleted files, this describes sharing settings only. Check `direct` for a retained share.';
 const directGrantDescription = 'Direct Viewer access, or `null` if the person has no direct role.';
-export const DocumentGrantVersionSchema = z.string().min(1).max(128).meta({
-  description:
-    'Identifies this direct share. Send it as `grantVersion` when removing the share. If the person regains access, the new share has a different version.',
-});
-const generalAccessVersionSchema = z.string().min(1).max(128).meta({
-  description:
-    'Version of this document’s general access setting. Send it with a change to that setting.',
-});
+export const DocumentGrantEtagSchema = accessEtagSchema(
+  'Identifies this direct share. Send it as `ifMatch` when removing the share. If the person regains access, the new share has a different `etag`.',
+);
+export const DocumentGrantIfMatchSchema = accessEtagSchema(
+  'The `etag` of the direct share, including the double quotes. A share that changed or was granted again returns `412` with the current `etag`.',
+);
+const generalAccessEtagSchema = accessEtagSchema(
+  'Identifies this document’s general access setting. Send it as `ifMatch` to change the setting. Direct roles have their own `etag`.',
+);
+export const DocumentGeneralAccessIfMatchSchema = accessEtagSchema(
+  'The general access `etag` from `brains_documents_access_list`, including the double quotes. A changed setting returns `412` with the current `etag`.',
+);
 export const GuestUserSchema = UserSchema.extend({
   email: nullableEmailSchema(
     'The Guest’s current email if they accepted an invitation sent to that address for a document in this brain, otherwise `null`.',
@@ -161,7 +166,7 @@ export type GuestUser = z.infer<typeof GuestUserSchema>;
 const documentAccessEntryFields = {
   role: BrainRoleSchema.meta({ description: effectiveRoleDescription }),
   direct: z
-    .strictObject({ role: DocumentDirectRoleSchema, grantVersion: DocumentGrantVersionSchema })
+    .strictObject({ role: DocumentDirectRoleSchema, etag: DocumentGrantEtagSchema })
     .nullable()
     .meta({ description: directGrantDescription }),
   via: z.enum(['workspace', 'project', 'document']),
@@ -176,7 +181,7 @@ const publicDocumentAccessEntryFields = {
   direct: z
     .strictObject({
       role: PublicDocumentDirectRoleSchema,
-      grantVersion: DocumentGrantVersionSchema,
+      etag: DocumentGrantEtagSchema,
     })
     .meta({
       id: 'DocumentDirectGrant',
@@ -250,7 +255,7 @@ export const DocumentAccessListSchema = z.strictObject({
   generalAccess: DocumentGeneralAccessSchema,
   project: documentAccessAudienceSchema,
   items: z.array(DocumentAccessEntrySchema),
-  generalAccessVersion: generalAccessVersionSchema,
+  etag: generalAccessEtagSchema,
   nextCursor: NextCursorSchema,
   totalCount: ListTotalCountSchema,
 });
@@ -262,7 +267,7 @@ export const PublicDocumentAccessListSchema = z
     items: z
       .array(PublicDocumentAccessEntrySchema)
       .meta({ description: documentAccessItemsDescription }),
-    generalAccessVersion: generalAccessVersionSchema,
+    etag: generalAccessEtagSchema,
     nextCursor: NextCursorSchema,
     totalCount: ListTotalCountSchema,
   })
@@ -296,16 +301,20 @@ export const PublicDocumentAccessRemovedSchema = z
     description: 'The direct share that was removed.',
   });
 export const DocumentGeneralAccessChangeSchema = BrainMembershipChangeSchema.extend({
+  documentId: DocumentIdSchema,
   generalAccess: DocumentGeneralAccessSchema,
+  etag: generalAccessEtagSchema,
 });
 export const PublicDocumentGeneralAccessChangeSchema = PublicBrainMembershipChangeSchema.extend({
+  documentId: DocumentIdSchema,
+  etag: generalAccessEtagSchema,
   generalAccess: responseEnum(['restricted', 'workspace'], {
     description:
       'Effective document access after the change. In a Team brain this stays `workspace` even if you clear the document setting with `restricted`. Access changes can take a moment to apply.',
   }),
 }).meta({
   id: 'DocumentGeneralAccessChange',
-  description: 'The change to a document’s general access.',
+  description: 'A document’s saved general access setting and its `etag` for the next change.',
 });
 
 function publicInheritedFrom(
@@ -347,7 +356,7 @@ export function publicDocumentGeneralAccessChange(
 export const SetDocumentGeneralAccessInputSchema = z.strictObject({
   kind: z.literal('general'),
   documentId: DocumentIdSchema,
-  generalAccessVersion: generalAccessVersionSchema,
+  ifMatch: DocumentGeneralAccessIfMatchSchema,
   generalAccess: DocumentGeneralAccessSchema,
 });
 export const DocumentAccessListInputSchema = z.strictObject({
@@ -377,7 +386,7 @@ export const AddDocumentAccessInputSchema = z.strictObject({
 export const RemoveDocumentAccessInputSchema = z.strictObject({
   kind: z.literal('remove'),
   documentId: DocumentIdSchema,
-  grantVersion: DocumentGrantVersionSchema,
+  ifMatch: DocumentGrantIfMatchSchema,
   userId: UserIdSchema,
 });
 export const DocumentAccessServiceChangeInputSchema = z.discriminatedUnion('kind', [

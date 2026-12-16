@@ -23842,6 +23842,10 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "ifMatch": {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "type": "string"
+                  },
                   "kind": {
                     "const": "update",
                     "type": "string"
@@ -23854,11 +23858,6 @@
                     ],
                     "type": "string"
                   },
-                  "roleVersion": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
                   "userId": {
                     "maxLength": 200,
                     "minLength": 1,
@@ -23869,20 +23868,19 @@
                   "kind",
                   "userId",
                   "role",
-                  "roleVersion"
+                  "ifMatch"
                 ],
                 "type": "object"
               },
               {
                 "additionalProperties": false,
                 "properties": {
-                  "kind": {
-                    "const": "remove",
+                  "ifMatch": {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                     "type": "string"
                   },
-                  "roleVersion": {
-                    "maxLength": 200,
-                    "minLength": 1,
+                  "kind": {
+                    "const": "remove",
                     "type": "string"
                   },
                   "userId": {
@@ -23894,7 +23892,7 @@
                 "required": [
                   "kind",
                   "userId",
-                  "roleVersion"
+                  "ifMatch"
                 ],
                 "type": "object"
               }
@@ -24364,6 +24362,17 @@
                         }
                       ]
                     },
+                    "etag": {
+                      "anyOf": [
+                        {
+                          "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "inheritedFrom": {
                       "examples": [
                         "brain",
@@ -24386,18 +24395,6 @@
                         "owner",
                         "editor",
                         "viewer"
-                      ]
-                    },
-                    "roleVersion": {
-                      "anyOf": [
-                        {
-                          "maxLength": 200,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
                       ]
                     },
                     "updatedAt": {
@@ -24450,7 +24447,7 @@
                   "required": [
                     "user",
                     "role",
-                    "roleVersion",
+                    "etag",
                     "inheritedFrom",
                     "createdAt",
                     "updatedAt",
@@ -24561,6 +24558,17 @@
                   }
                 ]
               },
+              "etag": {
+                "anyOf": [
+                  {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -24583,18 +24591,6 @@
                   "owner",
                   "editor",
                   "viewer"
-                ]
-              },
-              "roleVersion": {
-                "anyOf": [
-                  {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
                 ]
               },
               "updatedAt": {
@@ -24647,7 +24643,7 @@
             "required": [
               "user",
               "role",
-              "roleVersion",
+              "etag",
               "inheritedFrom",
               "createdAt",
               "updatedAt",
@@ -24737,6 +24733,17 @@
                         }
                       ]
                     },
+                    "etag": {
+                      "anyOf": [
+                        {
+                          "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "inheritedFrom": {
                       "examples": [
                         "brain",
@@ -24759,18 +24766,6 @@
                         "owner",
                         "editor",
                         "viewer"
-                      ]
-                    },
-                    "roleVersion": {
-                      "anyOf": [
-                        {
-                          "maxLength": 200,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
                       ]
                     },
                     "updatedAt": {
@@ -24823,7 +24818,7 @@
                   "required": [
                     "user",
                     "role",
-                    "roleVersion",
+                    "etag",
                     "inheritedFrom",
                     "createdAt",
                     "updatedAt",
@@ -24918,6 +24913,17 @@
                   }
                 ]
               },
+              "etag": {
+                "anyOf": [
+                  {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -24940,18 +24946,6 @@
                   "owner",
                   "editor",
                   "viewer"
-                ]
-              },
-              "roleVersion": {
-                "anyOf": [
-                  {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
                 ]
               },
               "updatedAt": {
@@ -25004,7 +24998,7 @@
             "required": [
               "user",
               "role",
-              "roleVersion",
+              "etag",
               "inheritedFrom",
               "createdAt",
               "updatedAt",
@@ -25091,6 +25085,17 @@
                   }
                 ]
               },
+              "etag": {
+                "anyOf": [
+                  {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -25113,18 +25118,6 @@
                   "owner",
                   "editor",
                   "viewer"
-                ]
-              },
-              "roleVersion": {
-                "anyOf": [
-                  {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
                 ]
               },
               "updatedAt": {
@@ -25177,7 +25170,7 @@
             "required": [
               "user",
               "role",
-              "roleVersion",
+              "etag",
               "inheritedFrom",
               "createdAt",
               "updatedAt",
@@ -25726,6 +25719,17 @@
                       }
                     ]
                   },
+                  "etag": {
+                    "anyOf": [
+                      {
+                        "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "inheritedFrom": {
                     "examples": [
                       "brain",
@@ -25748,18 +25752,6 @@
                       "owner",
                       "editor",
                       "viewer"
-                    ]
-                  },
-                  "roleVersion": {
-                    "anyOf": [
-                      {
-                        "maxLength": 200,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
                     ]
                   },
                   "updatedAt": {
@@ -25812,7 +25804,7 @@
                 "required": [
                   "user",
                   "role",
-                  "roleVersion",
+                  "etag",
                   "inheritedFrom",
                   "createdAt",
                   "updatedAt",
@@ -25923,6 +25915,17 @@
                 }
               ]
             },
+            "etag": {
+              "anyOf": [
+                {
+                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -25945,18 +25948,6 @@
                 "owner",
                 "editor",
                 "viewer"
-              ]
-            },
-            "roleVersion": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
               ]
             },
             "updatedAt": {
@@ -26009,7 +26000,7 @@
           "required": [
             "user",
             "role",
-            "roleVersion",
+            "etag",
             "inheritedFrom",
             "createdAt",
             "updatedAt",
@@ -26099,6 +26090,17 @@
                       }
                     ]
                   },
+                  "etag": {
+                    "anyOf": [
+                      {
+                        "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "inheritedFrom": {
                     "examples": [
                       "brain",
@@ -26121,18 +26123,6 @@
                       "owner",
                       "editor",
                       "viewer"
-                    ]
-                  },
-                  "roleVersion": {
-                    "anyOf": [
-                      {
-                        "maxLength": 200,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
                     ]
                   },
                   "updatedAt": {
@@ -26185,7 +26175,7 @@
                 "required": [
                   "user",
                   "role",
-                  "roleVersion",
+                  "etag",
                   "inheritedFrom",
                   "createdAt",
                   "updatedAt",
@@ -26280,6 +26270,17 @@
                 }
               ]
             },
+            "etag": {
+              "anyOf": [
+                {
+                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -26302,18 +26303,6 @@
                 "owner",
                 "editor",
                 "viewer"
-              ]
-            },
-            "roleVersion": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
               ]
             },
             "updatedAt": {
@@ -26366,7 +26355,7 @@
           "required": [
             "user",
             "role",
-            "roleVersion",
+            "etag",
             "inheritedFrom",
             "createdAt",
             "updatedAt",
@@ -26453,6 +26442,17 @@
                 }
               ]
             },
+            "etag": {
+              "anyOf": [
+                {
+                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -26475,18 +26475,6 @@
                 "owner",
                 "editor",
                 "viewer"
-              ]
-            },
-            "roleVersion": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
               ]
             },
             "updatedAt": {
@@ -26539,7 +26527,7 @@
           "required": [
             "user",
             "role",
-            "roleVersion",
+            "etag",
             "inheritedFrom",
             "createdAt",
             "updatedAt",
@@ -31343,9 +31331,8 @@
                     ],
                     "type": "string"
                   },
-                  "generalAccessVersion": {
-                    "maxLength": 128,
-                    "minLength": 1,
+                  "ifMatch": {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                     "type": "string"
                   },
                   "kind": {
@@ -31356,7 +31343,7 @@
                 "required": [
                   "kind",
                   "documentId",
-                  "generalAccessVersion",
+                  "ifMatch",
                   "generalAccess"
                 ],
                 "type": "object"
@@ -31367,9 +31354,8 @@
                   "documentId": {
                     "type": "string"
                   },
-                  "grantVersion": {
-                    "maxLength": 128,
-                    "minLength": 1,
+                  "ifMatch": {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                     "type": "string"
                   },
                   "kind": {
@@ -31386,7 +31372,7 @@
                   "kind",
                   "documentId",
                   "userId",
-                  "grantVersion"
+                  "ifMatch"
                 ],
                 "type": "object"
               },
@@ -31450,6 +31436,10 @@
               "documentId": {
                 "type": "string"
               },
+              "etag": {
+                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                "type": "string"
+              },
               "generalAccess": {
                 "examples": [
                   "restricted",
@@ -31461,11 +31451,6 @@
                   "workspace"
                 ]
               },
-              "generalAccessVersion": {
-                "maxLength": 128,
-                "minLength": 1,
-                "type": "string"
-              },
               "items": {
                 "items": {
                   "oneOf": [
@@ -31475,9 +31460,8 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "grantVersion": {
-                                  "maxLength": 128,
-                                  "minLength": 1,
+                                "etag": {
+                                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                   "type": "string"
                                 },
                                 "role": {
@@ -31492,7 +31476,7 @@
                               },
                               "required": [
                                 "role",
-                                "grantVersion"
+                                "etag"
                               ],
                               "type": "object"
                             },
@@ -31581,9 +31565,8 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "grantVersion": {
-                                  "maxLength": 128,
-                                  "minLength": 1,
+                                "etag": {
+                                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                   "type": "string"
                                 },
                                 "role": {
@@ -31598,7 +31581,7 @@
                               },
                               "required": [
                                 "role",
-                                "grantVersion"
+                                "etag"
                               ],
                               "type": "object"
                             },
@@ -31718,7 +31701,7 @@
               "generalAccess",
               "brain",
               "items",
-              "generalAccessVersion",
+              "etag",
               "nextCursor"
             ],
             "type": "object"
@@ -31731,9 +31714,8 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "grantVersion": {
-                            "maxLength": 128,
-                            "minLength": 1,
+                          "etag": {
+                            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                             "type": "string"
                           },
                           "role": {
@@ -31748,7 +31730,7 @@
                         },
                         "required": [
                           "role",
-                          "grantVersion"
+                          "etag"
                         ],
                         "type": "object"
                       },
@@ -31837,9 +31819,8 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "grantVersion": {
-                            "maxLength": 128,
-                            "minLength": 1,
+                          "etag": {
+                            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                             "type": "string"
                           },
                           "role": {
@@ -31854,7 +31835,7 @@
                         },
                         "required": [
                           "role",
-                          "grantVersion"
+                          "etag"
                         ],
                         "type": "object"
                       },
@@ -31962,9 +31943,8 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "grantVersion": {
-                                  "maxLength": 128,
-                                  "minLength": 1,
+                                "etag": {
+                                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                   "type": "string"
                                 },
                                 "role": {
@@ -31979,7 +31959,7 @@
                               },
                               "required": [
                                 "role",
-                                "grantVersion"
+                                "etag"
                               ],
                               "type": "object"
                             },
@@ -32068,9 +32048,8 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "grantVersion": {
-                                  "maxLength": 128,
-                                  "minLength": 1,
+                                "etag": {
+                                  "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                   "type": "string"
                                 },
                                 "role": {
@@ -32085,7 +32064,7 @@
                               },
                               "required": [
                                 "role",
-                                "grantVersion"
+                                "etag"
                               ],
                               "type": "object"
                             },
@@ -32347,6 +32326,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "documentId": {
+                "type": "string"
+              },
+              "etag": {
+                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                "type": "string"
+              },
               "generalAccess": {
                 "examples": [
                   "restricted",
@@ -32511,6 +32497,8 @@
             },
             "required": [
               "brainId",
+              "documentId",
+              "etag",
               "generalAccess"
             ],
             "type": "object"
@@ -32525,9 +32513,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -32542,7 +32529,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -32631,9 +32618,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -32648,7 +32634,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -33154,6 +33140,10 @@
             "documentId": {
               "type": "string"
             },
+            "etag": {
+              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+              "type": "string"
+            },
             "generalAccess": {
               "examples": [
                 "restricted",
@@ -33165,11 +33155,6 @@
                 "workspace"
               ]
             },
-            "generalAccessVersion": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            },
             "items": {
               "items": {
                 "oneOf": [
@@ -33179,9 +33164,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -33196,7 +33180,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -33285,9 +33269,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -33302,7 +33285,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -33422,7 +33405,7 @@
             "generalAccess",
             "brain",
             "items",
-            "generalAccessVersion",
+            "etag",
             "nextCursor"
           ],
           "type": "object"
@@ -33435,9 +33418,8 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "grantVersion": {
-                          "maxLength": 128,
-                          "minLength": 1,
+                        "etag": {
+                          "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                           "type": "string"
                         },
                         "role": {
@@ -33452,7 +33434,7 @@
                       },
                       "required": [
                         "role",
-                        "grantVersion"
+                        "etag"
                       ],
                       "type": "object"
                     },
@@ -33541,9 +33523,8 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "grantVersion": {
-                          "maxLength": 128,
-                          "minLength": 1,
+                        "etag": {
+                          "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                           "type": "string"
                         },
                         "role": {
@@ -33558,7 +33539,7 @@
                       },
                       "required": [
                         "role",
-                        "grantVersion"
+                        "etag"
                       ],
                       "type": "object"
                     },
@@ -33666,9 +33647,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -33683,7 +33663,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -33772,9 +33752,8 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "grantVersion": {
-                                "maxLength": 128,
-                                "minLength": 1,
+                              "etag": {
+                                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                                 "type": "string"
                               },
                               "role": {
@@ -33789,7 +33768,7 @@
                             },
                             "required": [
                               "role",
-                              "grantVersion"
+                              "etag"
                             ],
                             "type": "object"
                           },
@@ -34051,6 +34030,13 @@
               "minLength": 1,
               "type": "string"
             },
+            "documentId": {
+              "type": "string"
+            },
+            "etag": {
+              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+              "type": "string"
+            },
             "generalAccess": {
               "examples": [
                 "restricted",
@@ -34215,6 +34201,8 @@
           },
           "required": [
             "brainId",
+            "documentId",
+            "etag",
             "generalAccess"
           ],
           "type": "object"
@@ -34229,9 +34217,8 @@
                       "anyOf": [
                         {
                           "properties": {
-                            "grantVersion": {
-                              "maxLength": 128,
-                              "minLength": 1,
+                            "etag": {
+                              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                               "type": "string"
                             },
                             "role": {
@@ -34246,7 +34233,7 @@
                           },
                           "required": [
                             "role",
-                            "grantVersion"
+                            "etag"
                           ],
                           "type": "object"
                         },
@@ -34335,9 +34322,8 @@
                       "anyOf": [
                         {
                           "properties": {
-                            "grantVersion": {
-                              "maxLength": 128,
-                              "minLength": 1,
+                            "etag": {
+                              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                               "type": "string"
                             },
                             "role": {
@@ -34352,7 +34338,7 @@
                           },
                           "required": [
                             "role",
-                            "grantVersion"
+                            "etag"
                           ],
                           "type": "object"
                         },
@@ -35034,9 +35020,8 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
-                    "grantVersion": {
-                      "maxLength": 128,
-                      "minLength": 1,
+                    "etag": {
+                      "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                       "type": "string"
                     },
                     "id": {
@@ -35126,7 +35111,7 @@
                   },
                   "required": [
                     "id",
-                    "grantVersion",
+                    "etag",
                     "brainId",
                     "title",
                     "sharedBy",
@@ -37627,9 +37612,8 @@
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                     "type": "string"
                   },
-                  "grantVersion": {
-                    "maxLength": 128,
-                    "minLength": 1,
+                  "etag": {
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
                     "type": "string"
                   },
                   "id": {
@@ -37719,7 +37703,7 @@
                 },
                 "required": [
                   "id",
-                  "grantVersion",
+                  "etag",
                   "brainId",
                   "title",
                   "sharedBy",

@@ -225,10 +225,10 @@ export type BrainRoleChange = BrainMemberAssignment & BrainMemberTarget;
 export const brainMemberRoleChange: BrainActionDefinition<BrainRoleChange> = {
   ...MEMBER_WRITE,
   action: 'brains.members.update',
-  send: (host, scope, { userId, role, roleVersion }) =>
+  send: (host, scope, { userId, role, memberEtag }) =>
     host.accountApi.brains.members.update({
       params: { brainId: scope.brainId, userId },
-      body: { role, roleVersion },
+      body: { role, ifMatch: memberEtag },
     }),
   landed: async (reads, { userId, role }) => (await listedRoles(reads)).get(userId) === role,
   notFoundMayNameInput: true,
@@ -264,7 +264,7 @@ export const brainOwnerAssignment: BrainActionDefinition<OwnerHandover, boolean>
     if (member !== undefined)
       await host.accountApi.brains.members.update({
         params: { brainId: scope.brainId, userId: owner },
-        body: { role: 'owner', roleVersion: member.roleVersion },
+        body: { role: 'owner', ifMatch: member.etag },
       });
     else
       await host.accountApi.brains.members.add({
@@ -282,24 +282,24 @@ export const brainOwnerAssignment: BrainActionDefinition<OwnerHandover, boolean>
 
 export interface BrainMemberTarget {
   readonly userId: string;
-  readonly roleVersion: string;
+  readonly memberEtag: string;
 }
 
 export const brainMemberRemoval: BrainActionDefinition<BrainMemberTarget> = {
   ...MEMBER_WRITE,
   action: 'brains.members.remove',
-  send: (host, scope, { userId, roleVersion }) =>
+  send: (host, scope, { userId, memberEtag }) =>
     host.accountApi.brains.members.remove({
       params: { brainId: scope.brainId, userId },
-      query: { roleVersion },
+      query: { ifMatch: memberEtag },
     }),
   landed: async (reads, { userId }) => !(await listedRoles(reads)).has(userId),
   notFoundMayNameInput: true,
-  storeLanded: (client, scope, { userId, roleVersion }) =>
+  storeLanded: (client, scope, { userId, memberEtag }) =>
     unlistMember(
       client,
       scope,
-      (member) => member.user.userId === userId && member.roleVersion === roleVersion,
+      (member) => member.user.userId === userId && member.etag === memberEtag,
     ),
 };
 
@@ -319,12 +319,12 @@ export const brainLeave: BrainActionDefinition<BrainLeave> = {
 export type BrainAudienceChange =
   | {
       readonly audience: 'team';
-      readonly preview: string;
+      readonly audienceEtag: string;
       readonly keep?: never;
     }
   | {
       readonly audience: 'restricted';
-      readonly preview: string;
+      readonly audienceEtag: string;
       readonly keep: readonly BrainMemberAssignment[];
     };
 
@@ -334,7 +334,7 @@ export const brainAudienceChange: BrainActionDefinition<BrainAudienceChange> = {
     host.accountApi.brains.audience.update({
       brainId: scope.brainId,
       audience: change.audience,
-      preview: change.preview,
+      ifMatch: change.audienceEtag,
       keep: change.audience === 'restricted' ? [...change.keep] : [],
     }),
   ...PEOPLE_ACTION,
@@ -744,7 +744,7 @@ export function brainRemovalFilters(scope: BrainScope): MutationFilters {
 }
 
 export interface BrainMakePrivate {
-  readonly preview: string;
+  readonly audienceEtag: string;
   readonly keep: readonly BrainMemberAssignment[];
 }
 
@@ -764,12 +764,12 @@ export function brainMakePrivateOptions(
           ? [...settingsAccessReads(scope), ...staleReads]
           : [],
     },
-    mutationFn: ({ preview, keep }, { client }) =>
+    mutationFn: ({ audienceEtag, keep }, { client }) =>
       runBrainAction(
         host,
         brainAudienceChange,
         scope,
-        { audience: 'restricted', preview, keep },
+        { audience: 'restricted', audienceEtag, keep },
         client,
       ),
   };

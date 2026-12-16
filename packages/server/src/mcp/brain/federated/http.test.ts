@@ -1647,7 +1647,7 @@ describe('federated MCP API tools', () => {
       read: { api: (api: RelayedApi) => api.brains.members.list, op: { kind: 'list' } },
       write: {
         api: (api: RelayedApi) => api.brains.members.update,
-        op: { kind: 'update', userId: 'user_2', role: 'editor', roleVersion: '3' },
+        op: { kind: 'update', userId: 'user_2', role: 'editor', ifMatch: '"role-3"' },
       },
     },
   } as const;

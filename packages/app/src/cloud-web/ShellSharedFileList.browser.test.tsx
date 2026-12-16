@@ -19,7 +19,7 @@ const LAUNCH_PLAN: SharedFile = {
   brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
   title: 'Launch plan',
   sharedBy: { userId: 'user-sharer', name: 'Dima', image: null, email: 'sharer@example.test' },
-  grantVersion: 'grant_1',
+  etag: '"grant_1"',
   sharedAt: '2026-11-03T14:29:52.642Z',
   createdAt: '2026-11-03T14:29:52.642Z',
   workspace: { workspaceId: 'ws_review', alias: 'review-crew', name: 'Review Crew' },

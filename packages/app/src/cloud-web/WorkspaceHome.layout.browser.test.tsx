@@ -53,7 +53,7 @@ function sharedGuides(owner: typeof workspace, count: number) {
     title: `Guide ${index + 1}`,
     url: `https://example.com/${owner.alias}/handbook/~/guide-${index + 1}`,
     sharedBy: { userId: 'user-sharer', name: 'Lee', image: null, email: 'sharer@example.test' },
-    grantVersion: 'grant_1',
+    etag: '"grant_1"',
     sharedAt: '2026-11-03T14:29:52Z',
     createdAt: '2026-11-03T14:29:52Z',
   }));

@@ -874,7 +874,7 @@ describe('public API OpenAPI snapshot', () => {
     }
   });
 
-  it('keeps per-recipient updates in a strict body and removals in the roleVersion query', async () => {
+  it('keeps per-recipient updates in a strict body and removals in the ifMatch query', async () => {
     const document = await buildPublicApiDocument();
     const operations = document.paths?.['/v1/brains/{brainId}/members/{userId}'];
     const parameters = [
@@ -897,10 +897,10 @@ describe('public API OpenAPI snapshot', () => {
           schema: {
             type: 'object',
             additionalProperties: false,
-            required: ['role', 'roleVersion'],
+            required: ['role', 'ifMatch'],
             properties: {
               role: { enum: ['owner', 'editor', 'viewer'] },
-              roleVersion: { type: 'string' },
+              ifMatch: { type: 'string' },
             },
           },
         },
@@ -908,7 +908,7 @@ describe('public API OpenAPI snapshot', () => {
     });
     expect(operations?.delete?.parameters).toMatchObject([
       ...parameters,
-      { in: 'query', name: 'roleVersion', required: true, schema: { type: 'string' } },
+      { in: 'query', name: 'ifMatch', required: true, schema: { type: 'string' } },
       ...headers,
     ]);
     expect(operations?.delete).not.toHaveProperty('requestBody');

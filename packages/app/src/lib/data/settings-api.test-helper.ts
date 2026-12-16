@@ -370,7 +370,7 @@ interface SettingsApiBrainState {
   brain: Brain;
   role: BrainRole;
   accountNamed: boolean;
-  readonly roleVersions: Map<string, number>;
+  readonly roleRevisions: Map<string, number>;
   people: SettingsApiBrainPerson[];
   usage: StorageUsage;
   storedBytes: StoredBytes;
@@ -1606,7 +1606,7 @@ function brainState(seed: SettingsApiBrainSeed): SettingsApiBrainState {
     },
     role: seed.role ?? 'editor',
     accountNamed: true,
-    roleVersions: new Map(),
+    roleRevisions: new Map(),
     people: [...(seed.people ?? [])],
     usage: { usedBytes: 0, reservedBytes: 0, limitBytes: 100e9, warnAtBytes: 90e9, ...seed.usage },
     storedBytes: storedBytesOf(seed.storedBytes),
@@ -1660,21 +1660,21 @@ function inputSchemaOf(operation: ContractOperation): StandardSchema {
   return schema;
 }
 
-function roleVersionOf(state: SettingsApiBrainState, userId: string): string {
-  return String(state.roleVersions.get(userId) ?? 1);
+function memberEtagOf(state: SettingsApiBrainState, userId: string): string {
+  return `"role-${state.roleRevisions.get(userId) ?? 1}"`;
 }
 
-function changeRoleVersion(state: SettingsApiBrainState, userId: string): void {
-  state.roleVersions.set(userId, (state.roleVersions.get(userId) ?? 1) + 1);
+function changeRoleRevision(state: SettingsApiBrainState, userId: string): void {
+  state.roleRevisions.set(userId, (state.roleRevisions.get(userId) ?? 1) + 1);
 }
 
-function audiencePreview(state: SettingsApiBrainState): string {
-  return previewToken([
+function audienceEtag(state: SettingsApiBrainState): string {
+  return `"${previewToken([
     state.brain.workspaceId,
     state.brain.audience,
-    [...state.roleVersions],
+    [...state.roleRevisions],
     inheritedMemberIds(state),
-  ]);
+  ])}"`;
 }
 
 function savedAudience(state: SettingsApiBrainState) {
@@ -1683,7 +1683,7 @@ function savedAudience(state: SettingsApiBrainState) {
     brainId: state.brain.id,
     workspaceId: state.brain.workspaceId,
     audience,
-    preview: audiencePreview(state),
+    etag: audienceEtag(state),
     inheritedMembers:
       audience === 'team' ? inheritedMemberIds(state).map((userId) => ({ userId })) : [],
   };
@@ -1978,7 +1978,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       brainId: state.brain.id,
       workspaceId: target.id,
       audience,
-      preview: previewToken([target.id, audience, effects, [...state.roleVersions]]),
+      preview: previewToken([target.id, audience, effects, [...state.roleRevisions]]),
       affected: TRANSFER_EFFECT_ORDER.filter((effect) => present.has(effect)),
     };
   };
@@ -2329,7 +2329,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   ) => {
     const directory = workspaceDirectory(state.brain.workspaceId);
     for (const { userId, role } of assignments) {
-      changeRoleVersion(state, userId);
+      changeRoleRevision(state, userId);
       const existing = state.people.find((person) => person.userId === userId);
       if (existing !== undefined) {
         state.people = state.people.map((person) =>
@@ -2363,7 +2363,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           user,
           role,
           inheritedFrom: 'brain' as const,
-          roleVersion: roleVersionOf(state, userId),
+          etag: memberEtagOf(state, userId),
           createdAt: FAKE_CREATED_AT,
           updatedAt: FAKE_CREATED_AT,
           ...brainMemberCapabilities({ callerRole: state.role, roster, member }),
@@ -3639,14 +3639,16 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           `${operation} input`,
         )) as PublicApiInputs['brains']['members']['update'];
         const { userId } = input.params;
-        const { role, roleVersion } = input.body;
+        const { role, ifMatch } = input.body;
         const held = brainRoleOf(state, userId);
         const updateRefused = memberMutationRefused(state, { kind: 'update', userId, role });
         if (updateRefused)
           return refusal(operation, 'FORBIDDEN', updateRefused.message, updateRefused.data);
-        if (roleVersion !== roleVersionOf(state, userId))
-          return refusal(operation, 'PRECONDITION_FAILED', 'Role changed');
         if (held === null) return refusal(operation, 'NOT_FOUND', 'Project member not found');
+        if (ifMatch !== memberEtagOf(state, userId))
+          return refusal(operation, 'PRECONDITION_FAILED', 'Role changed', {
+            etag: memberEtagOf(state, userId),
+          });
         if (!workspaceDirectory(state.brain.workspaceId).some((person) => person.userId === userId))
           return refusal(operation, 'MEMBERS_INELIGIBLE', 'Members ineligible', {
             userIds: [userId],
@@ -3655,7 +3657,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'LAST_OWNER', 'Last owner');
         if (userId === signedIn().userId) {
           state.role = role;
-          if (held !== role) changeRoleVersion(state, userId);
+          if (held !== role) changeRoleRevision(state, userId);
         } else assignBrainRoles(state, held === role ? [] : [{ userId, role }]);
         return ok(brainMemberRows(state, [userId])[0]);
       }
@@ -3675,13 +3677,15 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const removeRefused = memberMutationRefused(state, { kind: 'remove', userId });
         if (removeRefused)
           return refusal(operation, 'FORBIDDEN', removeRefused.message, removeRefused.data);
-        if (input.query.roleVersion !== roleVersionOf(state, userId))
-          return refusal(operation, 'PRECONDITION_FAILED', 'Role changed');
         if (held === null) return refusal(operation, 'NOT_FOUND', 'Project member not found');
+        if (input.query.ifMatch !== memberEtagOf(state, userId))
+          return refusal(operation, 'PRECONDITION_FAILED', 'Role changed', {
+            etag: memberEtagOf(state, userId),
+          });
         if (held === 'owner' && brainOwnerCount(state) === 1)
           return refusal(operation, 'LAST_OWNER', 'Last owner');
         const [removed] = brainMemberRows(state, [userId]);
-        changeRoleVersion(state, userId);
+        changeRoleRevision(state, userId);
         if (userId === signedIn().userId) dropAccount(state);
         else setPersonRole(state, userId, null);
         return ok(removed);
@@ -3693,7 +3697,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         await validated(inputSchemaOf(operation), params, `${operation} input`);
         if (state.role === 'owner' && brainOwnerCount(state) === 1)
           return refusal(operation, 'LAST_OWNER', 'Last owner');
-        changeRoleVersion(state, signedIn().userId);
+        changeRoleRevision(state, signedIn().userId);
         dropAccount(state);
         return ok({ brainId: state.brain.id });
       }
@@ -3713,8 +3717,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const audienceRefused = brainActionRefused(state, ['manageOwners'], 'can_manage_owners');
         if (audienceRefused)
           return refusal(operation, 'FORBIDDEN', audienceRefused.message, audienceRefused.data);
-        if (input.preview !== audiencePreview(state))
-          return refusal(operation, 'PRECONDITION_FAILED', 'Audience changed');
+        if (input.ifMatch !== audienceEtag(state))
+          return refusal(operation, 'PRECONDITION_FAILED', 'Audience changed', {
+            etag: audienceEtag(state),
+          });
         if (
           input.keep.length > 0 &&
           (input.audience !== 'restricted' || (state.brain.audience ?? 'team') !== 'team')
@@ -3729,7 +3735,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             userIds: departed,
           });
         for (const { userId, role } of input.keep) {
-          changeRoleVersion(state, userId);
+          changeRoleRevision(state, userId);
           setPersonRole(state, userId, role);
         }
         state.brain = { ...state.brain, audience: input.audience };
@@ -3983,8 +3989,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             share.person.user.userId === input.params.userId,
         );
         if (selected === undefined) return refusal(operation, 'NOT_FOUND', 'File access not found');
-        if (selected.grantVersion !== input.query.grantVersion)
-          return refusal(operation, 'PRECONDITION_FAILED', 'Share changed');
+        if (selected.etag !== input.query.ifMatch)
+          return refusal(operation, 'PRECONDITION_FAILED', 'Share changed', {
+            etag: selected.etag,
+          });
         fake.documentShares.set(
           state.brain.id,
           shares.filter((share) => share !== selected),
@@ -3994,7 +4002,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             kind: selected.person.kind,
             user: selected.person.user,
             role: selected.role,
-            direct: { role: selected.role, grantVersion: selected.grantVersion },
+            direct: { role: selected.role, etag: selected.etag },
             inheritedFrom: 'document',
           },
         });

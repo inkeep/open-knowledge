@@ -2865,11 +2865,10 @@
             "type": "string",
             "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
-          "grantVersion": {
+          "etag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Identifies this direct share. Send it as `grantVersion` when removing the share. If the person regains access, the new share has a different version."
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies your direct share of this document, not its content. To leave, send it as `ifMatch` to `brains_documents_access_remove` with your own user ID."
           },
           "brainId": {
             "type": "string",
@@ -2932,7 +2931,7 @@
         },
         "required": [
           "id",
-          "grantVersion",
+          "etag",
           "brainId",
           "title",
           "sharedBy",
@@ -6876,11 +6875,10 @@
             "x-extensible-enum": ["viewer"],
             "examples": ["viewer"]
           },
-          "grantVersion": {
+          "etag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Identifies this direct share. Send it as `grantVersion` when removing the share. If the person regains access, the new share has a different version."
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this direct share. Send it as `ifMatch` when removing the share. If the person regains access, the new share has a different `etag`."
           },
           "sharedBy": {
             "anyOf": [
@@ -6904,15 +6902,7 @@
             "description": "Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active. An ISO 8601 UTC timestamp."
           }
         },
-        "required": [
-          "document",
-          "person",
-          "role",
-          "grantVersion",
-          "sharedBy",
-          "sharedAt",
-          "createdAt"
-        ],
+        "required": ["document", "person", "role", "etag", "sharedBy", "sharedAt", "createdAt"],
         "description": "A document shared directly with one person."
       },
       "Document": {
@@ -7109,19 +7099,17 @@
             "x-extensible-enum": ["owner", "editor", "viewer"],
             "examples": ["owner", "editor", "viewer"]
           },
-          "roleVersion": {
+          "etag": {
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200,
-                "description": "Use the `roleVersion` from the direct member row. A changed or re-granted role returns `412`. Review the new role before trying again."
+                "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Identifies this assignment of the direct role. Send it to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role."
+            "description": "Identifies this assignment of the direct role. Send it as `ifMatch` to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role."
           },
           "inheritedFrom": {
             "type": "string",
@@ -7161,7 +7149,7 @@
         "required": [
           "user",
           "role",
-          "roleVersion",
+          "etag",
           "inheritedFrom",
           "createdAt",
           "updatedAt",
@@ -7345,13 +7333,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The workspace this preview applies to. Check it before changing who can open the brain."
+            "description": "The workspace this audience applies to. Check it before changing who can open the brain."
           },
-          "preview": {
+          "etag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again."
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies the reviewed audience, including the workspace and the members who inherit access. Send it as `ifMatch` to change the audience."
           },
           "inheritedMembers": {
             "maxItems": 1000,
@@ -7371,7 +7358,7 @@
             "description": "Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted."
           }
         },
-        "required": ["brainId", "audience", "workspaceId", "preview", "inheritedMembers"],
+        "required": ["brainId", "audience", "workspaceId", "etag", "inheritedMembers"],
         "description": "The saved audience of a brain and the workspace members who inherit access under it."
       },
       "RenameIncomplete": {
@@ -8900,11 +8887,10 @@
             },
             "description": "Members and Guests with direct or inherited access, with any direct role; in a Restricted brain, not those with only workspace-wide document access."
           },
-          "generalAccessVersion": {
+          "etag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Version of this document’s general access setting. Send it with a change to that setting."
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this document’s general access setting. Send it as `ifMatch` to change the setting. Direct roles have their own `etag`."
           },
           "nextCursor": {
             "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
@@ -8917,14 +8903,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "documentId",
-          "generalAccess",
-          "brain",
-          "items",
-          "generalAccessVersion",
-          "nextCursor"
-        ],
+        "required": ["documentId", "generalAccess", "brain", "items", "etag", "nextCursor"],
         "description": "A page of document access records and the document’s general access setting."
       },
       "DocumentAccessEntry": {
@@ -8986,14 +8965,13 @@
             "x-extensible-enum": ["viewer"],
             "examples": ["viewer"]
           },
-          "grantVersion": {
+          "etag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Identifies this direct share. Send it as `grantVersion` when removing the share. If the person regains access, the new share has a different version."
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this direct share. Send it as `ifMatch` when removing the share. If the person regains access, the new share has a different `etag`."
           }
         },
-        "required": ["role", "grantVersion"],
+        "required": ["role", "etag"],
         "description": "Viewer access assigned directly on the document."
       },
       "GuestDocumentAccessEntry": {
@@ -9093,6 +9071,15 @@
             "maxLength": 200,
             "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
+          "documentId": {
+            "type": "string",
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Use the `id` from `brains_documents_lookup` or the `documentId` from a comment thread. Paths are invalid here."
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this document’s general access setting. Send it as `ifMatch` to change the setting. Direct roles have their own `etag`."
+          },
           "generalAccess": {
             "type": "string",
             "description": "Effective document access after the change. In a Team brain this stays `workspace` even if you clear the document setting with `restricted`. Access changes can take a moment to apply.",
@@ -9103,8 +9090,8 @@
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["brainId", "generalAccess"],
-        "description": "The change to a document’s general access."
+        "required": ["brainId", "documentId", "etag", "generalAccess"],
+        "description": "A document’s saved general access setting and its `etag` for the next change."
       },
       "DocumentAccessRemoved": {
         "type": "object",
@@ -25575,6 +25562,67 @@
                           "type": "object",
                           "properties": {
                             "etag": {
+                              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                              "description": "Current `etag` of the access you tried to change. Reread it and check that the change still applies before sending this `etag` as `ifMatch`."
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["etag"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "The access changed since you read it. Review the current access before retrying with its `etag`."
+                        }
+                      },
+                      "required": ["data"]
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PreconditionFailed3": {
+        "description": "412",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PreconditionFailed"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "etag": {
                               "minLength": 1,
                               "maxLength": 128,
                               "description": "Current `etag`. Reread the document, check that the edit still applies and send the latest `etag` as `ifMatch`."
@@ -25619,7 +25667,7 @@
           }
         }
       },
-      "PreconditionFailed3": {
+      "PreconditionFailed4": {
         "description": "412",
         "content": {
           "application/json": {
@@ -25680,7 +25728,7 @@
           }
         }
       },
-      "PreconditionFailed4": {
+      "PreconditionFailed5": {
         "description": "412",
         "content": {
           "application/json": {
@@ -33781,7 +33829,7 @@
             "$ref": "#/components/responses/SettingsUnreadableOrPrincipalMismatchOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed3"
+            "$ref": "#/components/responses/PreconditionFailed4"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -33949,7 +33997,7 @@
             "$ref": "#/components/responses/SettingsUnreadableOrPrincipalMismatchOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed3"
+            "$ref": "#/components/responses/PreconditionFailed4"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -40427,7 +40475,7 @@
       "get": {
         "operationId": "brains_documentShares_list",
         "summary": "List direct document shares",
-        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `grantVersion` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `person.user.userId` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
+        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `etag` as `ifMatch` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `person.user.userId` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
         "tags": ["brains"],
         "parameters": [
           {
@@ -40956,7 +41004,7 @@
       "patch": {
         "operationId": "brains_members_update",
         "summary": "Change a brain member’s role",
-        "description": "Changes a member’s direct role to Viewer, Editor or Owner. At least one Owner must remain. Returns the member with the saved role. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. An outdated `roleVersion` returns `412`.\n\nCheck `changeRole` in the member’s `capabilities` from `brains_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`.",
+        "description": "Changes a member’s direct role to Viewer, Editor or Owner. At least one Owner must remain. Returns the member with the saved role. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s `etag` as `ifMatch`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the role before retrying.\n\nCheck `changeRole` in the member’s `capabilities` from `brains_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -41011,7 +41059,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrMembersIneligibleOrBrainAccessBlockedOrLastOwnerOrMemberLimitOrConcurrentOperationOrConflictOrPrincipalMismatch"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -41053,14 +41101,13 @@
                     "enum": ["owner", "editor", "viewer"],
                     "description": "Viewers read content, with thread anchors in synced documents but no comments, counts or notifications. Editors also comment, edit and share with active members. Owners also change access, manage Owners and delete the brain."
                   },
-                  "roleVersion": {
+                  "ifMatch": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200,
-                    "description": "Use the `roleVersion` from the direct member row. A changed or re-granted role returns `412`. Review the new role before trying again."
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "description": "The `etag` of the direct member row, including the double quotes. A changed or re-granted role returns `412` with the current `etag`. Review the new role before trying again."
                   }
                 },
-                "required": ["role", "roleVersion"],
+                "required": ["role", "ifMatch"],
                 "additionalProperties": false
               }
             }
@@ -41095,7 +41142,7 @@
                 }
               }
             },
-            "text": "Requires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. An outdated `roleVersion` returns `412`.\n\nCheck `changeRole` in the member’s `capabilities` from `brains_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`."
+            "text": "Requires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s `etag` as `ifMatch`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the role before retrying.\n\nCheck `changeRole` in the member’s `capabilities` from `brains_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`."
           },
           "idempotent": false
         }
@@ -41103,7 +41150,7 @@
       "delete": {
         "operationId": "brains_members_remove",
         "summary": "Remove a member’s direct brain access",
-        "description": "Removes a member’s direct role. Other roles and content stay intact. At least one Owner must remain. Pass the direct member’s `roleVersion` as a query parameter. To remove your own role without sharing permission, use `brains_leave`. Returns the direct role as it was before removal. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. An outdated `roleVersion` returns `412`.\n\nCheck `remove` in the member’s `capabilities` from `brains_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`.",
+        "description": "Removes a member’s direct role. Other roles and content stay intact. At least one Owner must remain. Pass the direct member’s `etag` as the `ifMatch` query parameter. To remove your own role without sharing permission, use `brains_leave`. Returns the direct role as it was before removal. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s `etag` as `ifMatch`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the role before retrying.\n\nCheck `remove` in the member’s `capabilities` from `brains_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -41114,12 +41161,11 @@
           },
           {
             "in": "query",
-            "name": "roleVersion",
+            "name": "ifMatch",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "Use the `roleVersion` from the direct member row. A changed or re-granted role returns `412`. Review the new role before trying again."
+              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+              "description": "The `etag` of the direct member row, including the double quotes. A changed or re-granted role returns `412` with the current `etag`. Review the new role before trying again."
             },
             "allowEmptyValue": true,
             "allowReserved": true,
@@ -41171,7 +41217,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrMembersIneligibleOrBrainAccessBlockedOrLastOwnerOrMemberLimitOrConcurrentOperationOrConflictOrPrincipalMismatch"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -41231,7 +41277,7 @@
                 }
               }
             },
-            "text": "Requires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. An outdated `roleVersion` returns `412`.\n\nCheck `remove` in the member’s `capabilities` from `brains_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`."
+            "text": "Requires `can_discover` on the workspace and `can_share` on the brain (Owners and Editors). Changes involving an Owner also require `can_manage_owners` (Owners only). Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s `etag` as `ifMatch`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the role before retrying.\n\nCheck `remove` in the member’s `capabilities` from `brains_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons. A `403` response identifies the missing permission in `data.permission`.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`LAST_OWNER`)\n- `404` if you lack `can_view`."
           },
           "idempotent": false
         }
@@ -42742,7 +42788,7 @@
       "put": {
         "operationId": "brains_audience_update",
         "summary": "Change brain audience",
-        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` or a previous update reply (stale: `412`). Returns the audience in the same format as `brains_audience_get`, with the `preview` for the next change. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
+        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -42895,7 +42941,7 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -42937,11 +42983,10 @@
                     "enum": ["team", "restricted"],
                     "description": "Team gives active workspace members Editor access. Restricted uses assigned roles."
                   },
-                  "preview": {
+                  "ifMatch": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200,
-                    "description": "Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again."
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "description": "The `etag` from `brains_audience_get`, or from the last `brains_audience_update` reply, including the double quotes. If access changed, review the audience again before trying again."
                   },
                   "keep": {
                     "maxItems": 1000,
@@ -42967,7 +43012,7 @@
                     "description": "Members to keep when switching to Restricted, each once with a `role`, assigned without notifications; empty removes all inherited access. Leave it empty for other changes."
                   }
                 },
-                "required": ["audience", "preview", "keep"],
+                "required": ["audience", "ifMatch", "keep"],
                 "additionalProperties": false
               }
             }
@@ -46965,7 +47010,7 @@
       "get": {
         "operationId": "brains_documents_access_list",
         "summary": "List who can access a document",
-        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Read `direct.grantVersion` to remove a direct share or `generalAccessVersion` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `user.userId` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Send `direct.etag` as `ifMatch` to remove a direct share or the top-level `etag` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `user.userId` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -47447,7 +47492,7 @@
       "patch": {
         "operationId": "brains_documents_access_update",
         "summary": "Set a document's general access",
-        "description": "Use `workspace` to let all workspace members except Guests view the document without joining the brain. Use `restricted` to limit access to people with direct or inherited access. Send `generalAccessVersion` from `brains_documents_access_list`. A stale setting returns `412`. For a deleted file, list with `includeDeleted=true` and use the returned version to set `restricted`.\n\nSetting `workspace` returns `409` in a Team brain (`SHARING_CONFLICT`) or Personal workspace (`PERSONAL_WORKSPACE`). A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_share` on the document (capability `share`) through a brain role. A document share alone is insufficient. The workspace must allow writes. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. Unavailable on local servers. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Use `workspace` to let all workspace members except Guests view the document without joining the brain. Use `restricted` to limit access to people with direct or inherited access. Send the list's top-level `etag` as `ifMatch`; a stale one returns `412` with the current `etag` in `data`. For a deleted file, list with `includeDeleted=true`.\n\nSetting `workspace` returns `409` in a Team brain (`SHARING_CONFLICT`) or Personal workspace (`PERSONAL_WORKSPACE`). A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_share` on the document (capability `share`) through a brain role. A document share alone is insufficient. The workspace must allow writes. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. Unavailable on local servers. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -47508,7 +47553,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrPersonalWorkspaceOrBrainAccessBlockedOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -47545,11 +47590,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "generalAccessVersion": {
+                  "ifMatch": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "description": "Version of this document’s general access setting. Send it with a change to that setting."
+                    "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                    "description": "The general access `etag` from `brains_documents_access_list`, including the double quotes. A changed setting returns `412` with the current `etag`."
                   },
                   "generalAccess": {
                     "type": "string",
@@ -47557,7 +47601,7 @@
                     "description": "In a Restricted brain, `restricted` keeps direct and inherited access only, and `workspace` lets every signed-in workspace member, now or later, view the document; Guests gain nothing. Team brains always allow workspace access."
                   }
                 },
-                "required": ["generalAccessVersion", "generalAccess"],
+                "required": ["ifMatch", "generalAccess"],
                 "additionalProperties": false
               }
             }
@@ -47792,7 +47836,7 @@
       "delete": {
         "operationId": "brains_documents_access_remove",
         "summary": "Remove a direct document role",
-        "description": "Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass `direct.grantVersion` from `brains_documents_access_list` as the `grantVersion` query parameter. List deleted files with `includeDeleted=true`. To leave this document, use `userId` from `me_get` and `grantVersion` from `me_sharedDocuments_list`. On `412`, review the changed share before retrying. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass `direct.etag` from `brains_documents_access_list` as the `ifMatch` query parameter. List deleted files with `includeDeleted=true`. To leave this document, use `userId` from `me_get` and the `etag` from `me_sharedDocuments_list`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the share before retrying. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -47806,12 +47850,11 @@
           },
           {
             "in": "query",
-            "name": "grantVersion",
+            "name": "ifMatch",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "description": "Identifies this direct share. Send it as `grantVersion` when removing the share. If the person regains access, the new share has a different version."
+              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+              "description": "The `etag` of the direct share, including the double quotes. A share that changed or was granted again returns `412` with the current `etag`."
             },
             "allowEmptyValue": true,
             "allowReserved": true,
@@ -47869,7 +47912,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrPersonalWorkspaceOrBrainAccessBlockedOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -48737,7 +48780,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrIdempotencyKeyReusedOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed2"
+            "$ref": "#/components/responses/PreconditionFailed3"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge4"
@@ -49235,7 +49278,7 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed2"
+            "$ref": "#/components/responses/PreconditionFailed3"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge4"
@@ -49596,7 +49639,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrIdempotencyKeyReusedOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed2"
+            "$ref": "#/components/responses/PreconditionFailed3"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge4"
@@ -57048,7 +57091,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUploadStateConflictOrConcurrentOperationOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrIdempotencyKeyReusedOrAssetUploadingOrSyncNotActiveOrPrincipalMismatchOrAssetNotReadyOrAssetNameRefusedOrNameCollisionOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed4"
+            "$ref": "#/components/responses/PreconditionFailed5"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -57613,7 +57656,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUploadStateConflictOrConcurrentOperationOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrIdempotencyKeyReusedOrAssetUploadingOrSyncNotActiveOrPrincipalMismatchOrAssetNotReadyOrAssetNameRefusedOrNameCollisionOrConflict"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed4"
+            "$ref": "#/components/responses/PreconditionFailed5"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"

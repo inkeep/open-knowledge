@@ -122,19 +122,21 @@ describe('a brain answer that carries only id', () => {
   });
 });
 
-describe('brain member role versions', () => {
+describe('brain member etags', () => {
   it.each([
-    ['brain', 'role-1', true],
+    ['brain', '"sha256-1"', true],
+    ['brain', 'sha256-1', false],
+    ['brain', 'W/"sha256-1"', false],
     ['brain', null, false],
     ['workspace', null, true],
-    ['workspace', 'role-1', false],
+    ['workspace', '"sha256-1"', false],
     ['future-source', null, true],
-  ] as const)('checks version %s / %s', (inheritedFrom, roleVersion, valid) => {
+  ] as const)('checks etag %s / %s', (inheritedFrom, etag, valid) => {
     const result = BrainMemberSchema.safeParse({
       user: { userId: 'user-1', name: 'Kai', email: 'kai@example.com', image: null },
       role: 'editor',
       inheritedFrom,
-      roleVersion,
+      etag,
       createdAt: null,
       updatedAt: null,
       ...brainMemberWithoutNamedRoleCapabilities(),

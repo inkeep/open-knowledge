@@ -44,7 +44,7 @@ export type GeneralAccess = DocumentGeneralAccess;
 export interface DocumentAccess {
   readonly audience: BrainAudience;
   readonly generalAccess: GeneralAccess | 'unrecognized';
-  readonly generalAccessVersion: string;
+  readonly generalAccessEtag: string;
   readonly people: readonly DocumentAccessPerson[];
 }
 
@@ -149,7 +149,7 @@ async function readAllAccess(
         knownAudience(first.brain.audience) ??
         (generalAccess === 'workspace' ? 'team' : 'restricted'),
       generalAccess,
-      generalAccessVersion: first.generalAccessVersion,
+      generalAccessEtag: first.etag,
       people,
     };
   } catch (error) {

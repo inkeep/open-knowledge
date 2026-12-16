@@ -213,7 +213,7 @@ describe('Brain Danger zone in General', () => {
     const dialog = await openDialog(h);
     const state = h.fake.brains.get(DOCS.brainId);
     if (state === undefined) throw new Error('Docs is missing from the fake');
-    state.roleVersions.set(SETTINGS_API_ACCOUNT.userId, 2);
+    state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
 
     await submitName(h, dialog);
 

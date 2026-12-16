@@ -18,7 +18,7 @@ function person(userId: string, overrides: PersonOverrides = {}): DocumentAccess
   const fields = {
     role: 'viewer',
     inheritedFrom: 'document',
-    direct: { role: 'viewer', grantVersion: 'grant_1' },
+    direct: { role: 'viewer', etag: '"grant_1"' },
     ...rest,
   } as const;
   const user = { userId, name: userId, image: null };
@@ -36,7 +36,7 @@ function access(
   people: readonly DocumentAccessPerson[],
   generalAccess: DocumentAccess['generalAccess'] = audience === 'team' ? 'workspace' : 'restricted',
 ): DocumentAccess {
-  return { audience, generalAccess, generalAccessVersion: 'setting_1', people };
+  return { audience, generalAccess, generalAccessEtag: '"setting-1"', people };
 }
 
 function invitation(email: string): PendingFileInvitation {
@@ -214,7 +214,7 @@ describe('shareRows', () => {
         person('kai', { inheritedFrom: 'service', kind: 'guest', role: 'viewer' }),
         person('noa', {
           inheritedFrom: 'document',
-          direct: { role: 'commenter', grantVersion: 'grant_1' },
+          direct: { role: 'commenter', etag: '"grant_1"' },
         }),
         person('rio', { inheritedFrom: 'service', role: 'editor' }),
       ]),
@@ -223,7 +223,7 @@ describe('shareRows', () => {
     expect(rows).toEqual([
       {
         kind: 'added',
-        grantVersion: 'grant_1',
+        grantEtag: '"grant_1"',
         userId: 'kai',
         name: 'kai',
         email: 'kai@example.test',
@@ -234,7 +234,7 @@ describe('shareRows', () => {
       },
       {
         kind: 'added',
-        grantVersion: 'grant_1',
+        grantEtag: '"grant_1"',
         userId: 'noa',
         name: 'noa',
         email: 'noa@example.test',
@@ -245,7 +245,7 @@ describe('shareRows', () => {
       },
       {
         kind: 'added',
-        grantVersion: 'grant_1',
+        grantEtag: '"grant_1"',
         userId: 'rio',
         name: 'rio',
         email: 'rio@example.test',

@@ -311,7 +311,7 @@ describe('account Workspaces', () => {
                 image: null,
                 email: 'sharer@example.test',
               },
-              grantVersion: 'grant_1',
+              etag: '"grant_1"',
               sharedAt: '2026-11-03T14:29:52.642Z',
               createdAt: '2026-11-03T14:29:52.642Z',
               workspace: guest,

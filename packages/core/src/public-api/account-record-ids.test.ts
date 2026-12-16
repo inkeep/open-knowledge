@@ -85,7 +85,7 @@ const records: readonly {
       id: DOCUMENT_ID,
       brainId: BRAIN_ID,
       title: 'shared',
-      grantVersion: 'shared-grant',
+      etag: '"shared-grant"',
       sharedBy: null,
       sharedAt: '2026-12-01T00:00:00.000Z',
       createdAt: '2026-12-01T00:00:00.000Z',

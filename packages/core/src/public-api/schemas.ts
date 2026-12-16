@@ -18,7 +18,9 @@ import {
   WORKSPACE_ROLES,
 } from '../public-api-values.ts';
 import { InvitationIdSchema, ResourceIdSchemas, WorkspaceIdSchema } from '../resource-ids.ts';
+import { StrongEtagSchema } from '../schemas/api/etag.ts';
 import { refuseRepeatedEntries } from '../schemas/collection-changes.ts';
+import { accessEtagSchema } from './access-etag.ts';
 import { isPublicApiAnswerObject } from './answer.ts';
 import {
   BRAIN_AUDIENCES,
@@ -2034,10 +2036,9 @@ export const BrainMemberAccessSourceSchema = z.enum(BRAIN_MEMBER_ACCESS_SOURCES)
   description: `${brainMemberAccessSourceMeanings}`,
 });
 
-export const BrainRoleVersionSchema = z.string().min(1).max(200).meta({
-  description:
-    'Use the `roleVersion` from the direct member row. A changed or re-granted role returns `412`. Review the new role before trying again.',
-});
+export const BrainMemberIfMatchSchema = accessEtagSchema(
+  'The `etag` of the direct member row, including the double quotes. A changed or re-granted role returns `412` with the current `etag`. Review the new role before trying again.',
+);
 
 export const BrainMemberSchema = z
   .object({
@@ -2046,9 +2047,9 @@ export const BrainMemberSchema = z
       description:
         'Direct role or inherited Editor access, all requiring active workspace membership. Viewers read content, with thread anchors but no comments; Editors also comment, edit and share; Owners also manage Owners and delete the brain.',
     }),
-    roleVersion: BrainRoleVersionSchema.nullable().meta({
+    etag: StrongEtagSchema.nullable().meta({
       description:
-        'Identifies this assignment of the direct role. Send it to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role.',
+        'Identifies this assignment of the direct role. Send it as `ifMatch` to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role.',
     }),
     inheritedFrom: responseEnum(BRAIN_MEMBER_ACCESS_SOURCES, {
       description: `${brainMemberAccessSourceMeanings} When both apply, only the direct role appears by default. Use \`inheritedFrom=workspace\` to see inherited access.`,
@@ -2068,9 +2069,9 @@ export const BrainMemberSchema = z
   })
   .refine(
     (member) =>
-      (member.inheritedFrom !== 'brain' || member.roleVersion !== null) &&
-      (member.inheritedFrom !== 'workspace' || member.roleVersion === null),
-    { path: ['roleVersion'], message: 'Only a direct role has a role version.' },
+      (member.inheritedFrom !== 'brain' || member.etag !== null) &&
+      (member.inheritedFrom !== 'workspace' || member.etag === null),
+    { path: ['etag'], message: 'Only a direct role has an etag.' },
   )
   .meta({
     id: 'BrainMember',

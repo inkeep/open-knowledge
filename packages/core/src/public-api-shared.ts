@@ -1,4 +1,8 @@
 export {
+  type AccessCurrentEtag,
+  AccessCurrentEtagSchema,
+} from './public-api/access-etag.ts';
+export {
   actionRefusalDetails,
   brainAccessCause,
   workspaceReadOnlyMessage,

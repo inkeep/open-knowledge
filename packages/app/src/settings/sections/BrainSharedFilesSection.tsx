@@ -395,7 +395,7 @@ function StopSharingDialog({
       (share) =>
         share.person.user.userId === person.user.userId &&
         share.document.id === file.documentId &&
-        share.grantVersion === file.grantVersion,
+        share.etag === file.grantEtag,
     );
   const failure = stop.isError ? shareFailureOf(stop.error).kind : null;
   const failureMessage = () => {
@@ -418,7 +418,7 @@ function StopSharingDialog({
   };
   const confirm = () => {
     stop.mutate(
-      { userId: person.user.userId, documentId: file.documentId, grantVersion: file.grantVersion },
+      { userId: person.user.userId, documentId: file.documentId, grantEtag: file.grantEtag },
       {
         onSuccess: () => {
           toast.show({
