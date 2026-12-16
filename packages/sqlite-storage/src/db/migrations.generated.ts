@@ -292,4 +292,14 @@ export const migrations: readonly BrainMigration[] = [
     hash: 'a322e738570eaf3af218e50b3f06e6cd474a981a370eab1e11e7795d4a61bb91',
     folderMillis: 1797346954769,
   },
+  {
+    sql: [
+      'DROP TABLE `asset_alias`;',
+      '\nDROP TABLE `asset_divergence`;',
+      '\nDROP TABLE `asset_link`;',
+      '\nDROP TABLE `page_demotion`;',
+    ],
+    hash: 'f7dbd4e82736d2e1561a6c5660c2958cb9d1a7ddfe518ad908b37ef55304c296',
+    folderMillis: 1797404929028,
+  },
 ];

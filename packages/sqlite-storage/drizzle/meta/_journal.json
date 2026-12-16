@@ -29,6 +29,13 @@
       "when": 1797346954769,
       "tag": "0003_document_path_names",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797404929028,
+      "tag": "0004_drop_brain_asset_custody_copies",
+      "breakpoints": true
     }
   ]
 }

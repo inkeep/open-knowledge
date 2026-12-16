@@ -19,13 +19,10 @@ const PAGE_TRACE_TABLES = [
   'search_documents',
 ] as const;
 
-const ASSET_TRACE_TABLES = ['asset_custody', 'asset_divergence', 'asset_alias'] as const;
-
 const PAGE_TRACE_STATEMENTS: readonly string[] = [
   ...PAGE_TRACE_TABLES.map((table) => `DELETE FROM ${table} WHERE doc_id = ?`),
   'UPDATE assets SET demoted_from_doc_id = NULL WHERE demoted_from_doc_id = ?',
   'UPDATE uploads SET demoted_from_doc_id = NULL WHERE demoted_from_doc_id = ?',
-  'UPDATE asset_link SET page_id = NULL WHERE page_id = ?',
   "DELETE FROM brain_feed WHERE kind = 'doc' AND entity_id = ?",
 ];
 
@@ -36,7 +33,6 @@ export function eraseLocalPageTraces(tx: BrainTransaction, docId: string): numbe
 }
 
 export function eraseLocalAssetTraces(tx: BrainTransaction, assetId: string): void {
-  for (const table of ASSET_TRACE_TABLES)
-    tx.query(`DELETE FROM ${table} WHERE asset_id = ?`, [assetId]);
+  tx.query('DELETE FROM asset_custody WHERE asset_id = ?', [assetId]);
   tx.query("DELETE FROM brain_feed WHERE kind = 'asset' AND entity_id = ?", [assetId]);
 }

@@ -49,7 +49,6 @@ export const SUBJECT_COLUMNS: Readonly<
     named: [
       ['assets', 'demoted_from_doc_id'],
       ['uploads', 'demoted_from_doc_id'],
-      ['asset_link', 'page_id'],
     ],
   },
   asset: {
