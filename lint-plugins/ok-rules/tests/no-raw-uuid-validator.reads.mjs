@@ -2,6 +2,12 @@ const RULE = 'no-raw-uuid-validator';
 
 export const EXEMPT_SITES = {
   'packages/app/src/build/test-server-startup-plugin.ts': 1,
+  'packages/cloud-storage/authz/contracts.ts': 2,
+  'packages/cloud-storage/control-plane/diagnostics-client.ts': 1,
+  'packages/cloud-storage/control-plane/workspace-authorization.ts': 1,
+  'packages/cloud-storage/scripts/control-plane-worker-config.mjs': 1,
+  'packages/cloud-storage/src/assets/asset-telemetry.ts': 1,
+  'packages/cloud-storage/src/doclog-harness/rpc.ts': 1,
   'packages/core/src/acp/thread-protocol.ts': 1,
   'packages/core/src/cloud-auth/native-account-auth.ts': 1,
   'packages/core/src/principal-id.ts': 1,

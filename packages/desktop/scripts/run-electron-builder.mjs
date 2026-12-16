@@ -24,12 +24,27 @@ import {
 import { buildMenuBarApp, withMenuBar } from './menubar.mjs';
 import { UPDATE_MANIFEST_FAILURE_MARKER } from './packaging-diagnostics.mjs';
 import { buildCloudProjectCli, withCloudProjectCli } from './project-cli.mjs';
-import { buildTargetPlatform } from './sqlite-build-targets.mjs';
+import { buildTargetPlatform, resolveBuilderArgs } from './sqlite-build-targets.mjs';
 import { stageCloudSqliteDrivers, withCloudSqliteDriver } from './sqlite-driver.mjs';
 
 const variantName = parseDesktopVariantName(process.env.OK_DESKTOP_VARIANT);
 const variant = DESKTOP_VARIANTS[variantName];
-const args = process.argv.slice(2);
+const requested = process.argv.slice(2);
+const args = resolveBuilderArgs(requested);
+if (requested[0] === '--local') {
+  const packageManager = process.env.npm_execpath;
+  if (!packageManager) {
+    throw new Error(
+      '--local needs npm_execpath to start build:desktop; run it through a package script such as `pnpm run build:win` or `pnpm run build:linux`.',
+    );
+  }
+  const [command, ...entry] = /\.[cm]?js$/i.test(packageManager)
+    ? [process.execPath, packageManager]
+    : [packageManager];
+  execFileSync(command, [...entry, 'run', 'build:desktop'], { stdio: 'inherit' });
+  execFileSync(process.execPath, ['scripts/prepare-platform-natives.mjs'], { stdio: 'inherit' });
+  execFileSync(process.execPath, ['scripts/stage-parcel-watcher.mjs'], { stdio: 'inherit' });
+}
 execFileSync(process.execPath, ['scripts/prepare-sqlite.mjs', ...args], { stdio: 'inherit' });
 const buildDir = join(process.cwd(), '.variant-build');
 const profilePath = join(process.cwd(), `build/embedded.${variant.name}.provisionprofile`);

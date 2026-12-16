@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { listAsarHeaderPaths, readAsarHeader } from './lib/asar-header.mjs';
+import { BUILDER_ARCH_NAMES } from './sqlite-build-targets.mjs';
 
 export const FORBIDDEN_BUNDLE_PATHS = [
   {
@@ -71,11 +72,6 @@ export const REQUIRED_BUNDLE_PATHS = [
     reason: "the workspace consumers' native-config manifest, unpacked",
   },
   {
-    pattern:
-      /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge-native-config\/native-config\.[^/]+\.node$/,
-    reason: "the workspace consumers' native-config addon, unpacked",
-  },
-  {
     pattern: /^app\.asar\/package\.json$/,
     reason: 'app.asar with its package.json',
   },
@@ -93,17 +89,8 @@ export const REQUIRED_BUNDLE_PATHS = [
     reason: "the main process's native-config loader, unpacked",
   },
   {
-    pattern:
-      /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge\/dist\/native\/[^/]+\.node$/,
-    reason: "the main process's native-config addon, unpacked",
-  },
-  {
     pattern: /^cli\/dist\/native\/index\.js$/,
     reason: "the bundled CLI's native-config loader",
-  },
-  {
-    pattern: /^cli\/dist\/native\/[^/]+\.node$/,
-    reason: "the bundled CLI's native-config addon",
   },
   {
     pattern: /^cli\/dist\/imported-folder-check-worker\.mjs$/,
@@ -182,12 +169,52 @@ export function findForbiddenBundlePaths(paths) {
   });
 }
 
-function missingRequiredPaths(paths) {
-  return REQUIRED_BUNDLE_PATHS.filter(({ pattern }) => !paths.some((p) => pattern.test(p)));
+const NATIVE_CONFIG_LOCATIONS = [
+  [
+    'app.asar.unpacked/node_modules/@inkeep/openknowledge-native-config',
+    "the workspace consumers' native-config addon, unpacked",
+  ],
+  [
+    'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/native',
+    "the main process's native-config addon, unpacked",
+  ],
+  ['cli/dist/native', "the bundled CLI's native-config addon"],
+  [
+    'cli/node_modules/@inkeep/openknowledge-native-config',
+    "the bundled CLI's native-config package addon",
+  ],
+];
+
+function nativeConfigBinaries({ electronPlatformName: platform, arch }) {
+  const cpu = BUILDER_ARCH_NAMES[arch];
+  const suffix = { darwin: '', linux: '-gnu', win32: '-msvc' };
+  const cpus = platform === 'darwin' && cpu === 'universal' ? ['x64', 'arm64'] : [cpu];
+  if (
+    !Object.hasOwn(suffix, platform) ||
+    !cpus.every((name) => name === 'arm64' || name === 'x64')
+  ) {
+    throw new Error(
+      `[afterPack] unsupported native-config target platform=${platform} arch=${arch}`,
+    );
+  }
+  return cpus.map((name) => `native-config.${platform}-${name}${suffix[platform]}.node`);
 }
 
-export function findMissingBundlePaths(paths) {
-  return missingRequiredPaths(paths).map(({ reason }) => reason);
+function missingRequiredPaths(paths, context) {
+  const missing = REQUIRED_BUNDLE_PATHS.filter(
+    ({ pattern }) => !paths.some((p) => pattern.test(p)),
+  );
+  for (const binary of nativeConfigBinaries(context)) {
+    for (const [dir, reason] of NATIVE_CONFIG_LOCATIONS) {
+      const path = `${dir}/${binary}`;
+      if (!paths.includes(path)) missing.push({ reason: `${reason} at Resources/${path}` });
+    }
+  }
+  return missing;
+}
+
+export function findMissingBundlePaths(paths, context) {
+  return missingRequiredPaths(paths, context).map(({ reason }) => reason);
 }
 
 function walk(dir, root, out) {
@@ -212,10 +239,10 @@ function withRemedy(line, remedy) {
   return remedy === undefined ? line : `${line}\n    ${remedy}`;
 }
 
-export function assertPackagedBundle(resourcesDir) {
+export function assertPackagedBundle(resourcesDir, context) {
   const paths = listBundlePaths(resourcesDir);
   const forbidden = findForbiddenBundlePaths(paths);
-  const missing = missingRequiredPaths(paths);
+  const missing = missingRequiredPaths(paths, context);
   const relativeBase = findRelativePageAddresses(resourcesDir);
   const problems = [
     ...forbidden.map((v) =>
