@@ -107,14 +107,17 @@ const exactBrainRead = readingOwnIdFrom(
     kind: true,
   }),
 );
-const uploaderDiscard = z.object({
+const endedAfterChange = z.object({
   error: z.object({
     code: z.literal('upload-not-found'),
     status: z.literal(404),
-    data: z.object({
-      uploadEnd: UploadEndReasonSchema.extract(['discarded']),
-      discardCause: UploadDiscardCauseSchema.extract(['uploader_discard']),
-    }),
+    data: z.union([
+      z.object({
+        uploadEnd: UploadEndReasonSchema.extract(['discarded']),
+        discardCause: UploadDiscardCauseSchema.extract(['uploader_discard']),
+      }),
+      z.object({ uploadEnd: UploadEndReasonSchema.extract(['expired']) }),
+    ]),
   }),
 });
 
@@ -1041,7 +1044,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         if (
           report?.changedPart !== undefined &&
           report.brainId === brain.projectId &&
-          uploaderDiscard.safeParse(result.structuredContent).success
+          endedAfterChange.safeParse(result.structuredContent).success
         )
           return toolError(
             report.changedPart,
