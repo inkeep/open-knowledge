@@ -47,7 +47,6 @@ import {
   createUploadClient,
   internalNameReason,
   isChangedWhileSent,
-  isRetryableUploadProblem,
   landedFileName,
   NewUploadTargetSchema,
   type RunUploadOutcome,
@@ -78,7 +77,6 @@ import {
   uploadToolError,
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import { z } from 'zod';
-import { asSentence } from '../utils/as-sentence.ts';
 import {
   AttachmentFolderUnansweredError,
   brainAttachmentFolder,
@@ -93,9 +91,12 @@ import {
   watchingCompletion,
 } from './upload-ending.ts';
 import {
+  BRAIN_ACTION_PERMISSION,
+  nothingUploaded,
   numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
+  uploadFailureRetryable,
   uploadForbiddenMessage,
 } from './upload-failure-code.ts';
 import {
@@ -574,28 +575,31 @@ const TARGET_FIELD_ARGUMENTS: ReadonlyMap<string, keyof LocalUploadArgs> = new M
   } satisfies Readonly<Record<string, keyof LocalUploadArgs>>),
 );
 
-function signInRefused(status: number, code: ErrorName): CallToolResult {
+function signInRefused(status: number, code: ErrorName, retryable: boolean): CallToolResult {
   return toolError(
     code,
     `${CLOUD} refused this computer's sign-in for the brain (HTTP ${status}). Tell the user to open ${brainCliProduct().productName} and sign in, then retry.`,
-    true,
+    retryable,
   );
 }
 
 function failureResult(failure: UploadCallFailure, fileName: string): CallToolResult {
   const code = uploadFailureCode(failure);
+  const retryable = uploadFailureRetryable(failure);
   switch (failure.kind) {
     case 'problem': {
       const { type } = failure.problem;
-      if (failure.status === 401) return signInRefused(failure.status, code);
+      if (failure.status === 401) return signInRefused(failure.status, code, retryable);
       if (!isLifecycleProblemType(type))
         return toolError(
           code,
-          failure.status === 403
-            ? `${asSentence(failure.problem.title)} Nothing was uploaded.`
+          failure.status === 403 || type === BRAIN_ACTION_PERMISSION
+            ? nothingUploaded(failure.problem)
             : failure.problem.title,
-          isRetryableUploadProblem(type),
+          retryable,
         );
+      if (type === 'urn:openknowledge:error:forbidden')
+        return toolError(code, nothingUploaded(failure.problem), retryable);
       const { concurrencyReason, field, nameReason, ...problem } = failure.problem;
       const knownReason = UploadConcurrencyReasonSchema.safeParse(concurrencyReason);
       const knownNameReason = internalNameReason(nameReason);
@@ -605,6 +609,7 @@ function failureResult(failure: UploadCallFailure, fileName: string): CallToolRe
             {
               kind: 'refused',
               ...problem,
+              retryable,
               ...(field === undefined ? {} : { field: TARGET_FIELD_ARGUMENTS.get(field) ?? field }),
               type,
               ...(knownReason.success ? { concurrencyReason: knownReason.data } : {}),
@@ -621,18 +626,17 @@ function failureResult(failure: UploadCallFailure, fileName: string): CallToolRe
       });
     }
     case 'network':
-      return cloudUnavailable(`${CLOUD} could not be reached.`, true, code);
+      return cloudUnavailable(`${CLOUD} could not be reached.`, retryable, code);
     case 'unserved':
       return cloudUnavailable(
         `${CLOUD} runs an older version than this app, so it does not take uploads from it yet, and nothing was uploaded. Tell the user that uploads work again once ${CLOUD} is updated.`,
-        false,
+        retryable,
         code,
       );
     case 'unexpected': {
       if (failure.clientOutdated !== undefined) return clientOutdated(failure.clientOutdated);
-      if (failure.status === 401) return signInRefused(failure.status, code);
-      if (failure.status === 403) return toolError(code, uploadForbiddenMessage(), false);
-      const retryable = failure.status >= 500;
+      if (failure.status === 401) return signInRefused(failure.status, code, retryable);
+      if (failure.status === 403) return toolError(code, uploadForbiddenMessage(), retryable);
       return cloudUnavailable(
         retryable
           ? `${CLOUD} answered HTTP ${failure.status}.`
@@ -832,13 +836,14 @@ function cloudRefusal(
     return toolError(
       agentErrorCode(failure),
       error instanceof Error ? error.message : String(error),
+      relayedApiRetryable(error, false),
     );
   }
   if (failure.kind === 'unauthorized' || failure.kind === 'forbidden')
     return toolError(
       'cloud-sign-in-refused',
       `${CLOUD} refused this computer's sign-in for the brain, so '${escapeNameForDisplay(fileName)}' was not uploaded. Tell the user to open ${brainCliProduct().productName} and sign in, then retry.`,
-      true,
+      false,
     );
   return undefined;
 }

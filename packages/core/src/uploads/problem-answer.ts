@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { PUBLIC_API_COMMON_ERROR_STATUSES } from '../public-api/error-codes.ts';
 import { BRAIN_ACCESS_CAUSE_CODES, BRAIN_CAUSES } from '../public-api/errors/causes/brain.ts';
 import { FOLDER_SYNC_CAUSES } from '../public-api/errors/causes/folder-sync.ts';
-import type { CauseCode } from '../public-api/errors/causes/index.ts';
+import { type CauseCode, isRetryableCause } from '../public-api/errors/causes/index.ts';
 import { ROOT_CAUSES } from '../public-api/errors/causes/root.ts';
 import { TRANSFER_CAUSES } from '../public-api/errors/causes/transfer.ts';
 import type { ErrorName } from '../public-api/errors/names.ts';
@@ -203,8 +203,8 @@ export function uploadProblemOfAnswer(
     ...fields,
     ...(uploadEnd === undefined ? {} : { reason: uploadEnd }),
     ...(type === 'urn:openknowledge:error:brain-action-stale' ? { retryable: true } : {}),
-    ...(type === PERMISSION_TYPE ||
-    type === 'urn:openknowledge:error:brain-action-superseded' ||
+    ...(type === PERMISSION_TYPE ? { retryable: isRetryableCause(code) } : {}),
+    ...(type === 'urn:openknowledge:error:brain-action-superseded' ||
     type === 'urn:openknowledge:error:brain-action-credential'
       ? { retryable: false }
       : {}),
