@@ -2991,7 +2991,8 @@ button:active:not(:disabled) {
   transform: none;
 }
 
-.subtle-scrollbar {
+.subtle-scrollbar,
+[data-streamdown="code-block-body"] {
   @apply scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 dark:scrollbar-thumb-muted-foreground/50;
 }
 
