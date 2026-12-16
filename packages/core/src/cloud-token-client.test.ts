@@ -10,6 +10,7 @@ import {
   requestAgentUploadFolders,
   requestAppUpdate,
   requestCloudTokenResult,
+  unsafeSignInSocketMessage,
 } from './cloud-token-client.ts';
 import { serveCloudTokens } from './cloud-token-socket.ts';
 
@@ -357,3 +358,24 @@ test.skipIf(process.platform === 'win32').each([
 ] as const)('a sign-in path that is %s is ignored', async (_, make) => {
   expect(readCloudSignInFile(await make(await home()), RESOURCE)).toBeUndefined();
 });
+
+test.for([
+  ['ran', 'nothing ran'],
+  ['sent', 'nothing was sent'],
+] as const)(
+  "on Windows, a refused reply's message (%s) says its answer went unused and %s, since the caller's own command was never sent",
+  ([outcome, nothing], { onTestFinished }) => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    if (platform === undefined) throw new Error('process.platform has no descriptor');
+    onTestFinished(() => {
+      Object.defineProperty(process, 'platform', platform);
+    });
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+
+    const message = unsafeSignInSocketMessage(outcome);
+
+    expect(message).toContain(`Its answer was not used, so ${nothing}.`);
+    expect(message).not.toContain('may already have acted');
+    expect(message).toContain('Use Check for Updates in the app');
+  },
+);

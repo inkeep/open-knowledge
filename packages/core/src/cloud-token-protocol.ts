@@ -81,11 +81,6 @@ export function agentUploadFoldersReply(folders: AgentUploadFolders) {
 
 export const AGENT_UPLOAD_FOLDERS_TOO_LONG = { agentUploadFolders: { tooLong: true } } as const;
 
-export function agentUploadFoldersFit(folders: AgentUploadFolders): boolean {
-  const frame = `${JSON.stringify(agentUploadFoldersReply(folders))}\n`;
-  return Buffer.byteLength(frame) <= CLOUD_TOKEN_MAX_FRAME_BYTES;
-}
-
 export function isAgentUploadFoldersTooLong(value: unknown): boolean {
   return recordOf(value) && value.tooLong === true;
 }

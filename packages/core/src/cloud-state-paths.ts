@@ -17,6 +17,10 @@ export function cloudFederatedMcpPointerPath(home: string): string {
   return join(cloudStateRoot(home), 'federated-mcp.json');
 }
 
+export function cloudTokenKeyPath(home: string): string {
+  return join(cloudStateRoot(home), 'run', 'cloud-token.key');
+}
+
 export function cloudTokenSocketPath(home: string, platform = process.platform): string {
   const id = createHash('sha256').update(cloudStateRoot(home)).digest('hex').slice(0, 16);
   if (platform === 'win32') return `\\\\.\\pipe\\openknowledge-cloud-token-${id}`;

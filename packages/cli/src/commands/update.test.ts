@@ -170,6 +170,25 @@ test.each([
   },
 );
 
+test('on Windows, a permission-denied answer warns that an earlier app may already have acted on the update request, which reached it before its proof was checked', async ({
+  onTestFinished,
+}) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  if (platform === undefined) throw new Error('process.platform has no descriptor');
+  onTestFinished(() => {
+    Object.defineProperty(process, 'platform', platform);
+  });
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+
+  const result = await run(async () => 'app', { kind: 'permission-denied' });
+
+  expect(result.exit).toBe(69);
+  expect(result.err).toContain(
+    'Its answer was not used, though an earlier version of the app may already have acted on the request.',
+  );
+  expect(result.err).not.toMatch(/nothing (ran|was sent)/);
+});
+
 async function runSequence(
   answers: Awaited<ReturnType<NonNullable<Parameters<typeof cloudUpdateCommand>[0]['request']>>>[],
 ) {
