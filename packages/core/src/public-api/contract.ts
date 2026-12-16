@@ -284,6 +284,7 @@ import {
   PublicBrainMembershipChangeSchema,
   PAGE_PAGINATION as page,
   ReceivedInvitationPageSchema,
+  SentInvitationPageSchema,
   SentInvitationSchema,
   UserIdSchema,
   WorkspaceCompanyDomainPageSchema,
@@ -2342,58 +2343,95 @@ const listInvitations = procedure(
   },
 )
   .input(invitationListInput)
-  .output(InvitationPageSchema);
+  .output(SentInvitationPageSchema);
+
+const invitationUpdateTerms = {
+  workspace: {
+    kind: z.literal('workspace').meta({
+      description: 'Whether the invitation offers workspace membership or document access.',
+    }),
+    workspaceRole: InvitationCreationInputShape.workspaceRole.unwrap().optional().meta({
+      description: 'New workspace role to grant on acceptance. Omit to keep the current offer.',
+    }),
+    brains: InvitationCreationInputShape.brains.unwrap().optional().meta({
+      id: 'InvitationUpdateBrains',
+      description:
+        'Replaces all brain selections. Omit to keep them, send `[]` to clear them or use `brainChanges` for individual changes.',
+    }),
+    brainChanges: InvitationBrainChangesSchema.optional().meta({
+      id: 'InvitationUpdateBrainChanges',
+    }),
+  },
+  document: {
+    kind: z.literal('document').meta({
+      description: 'Whether the invitation offers workspace membership or document access.',
+    }),
+    role: z.enum(['viewer']).meta({ description: 'Document role granted on acceptance.' }),
+  },
+};
+
+function refineWorkspaceInvitationUpdate(
+  input: {
+    readonly workspaceRole?: unknown;
+    readonly role?: unknown;
+    readonly brains?: unknown;
+    readonly brainChanges?: unknown;
+  },
+  context: z.RefinementCtx,
+) {
+  if (
+    input.workspaceRole === undefined &&
+    input.role === undefined &&
+    input.brains === undefined &&
+    input.brainChanges === undefined
+  )
+    context.addIssue({
+      code: 'custom',
+      message: 'Provide a workspace role, brains or brainChanges',
+    });
+  if (input.brains !== undefined && input.brainChanges !== undefined)
+    context.addIssue({
+      code: 'custom',
+      path: ['brainChanges'],
+      message: 'Send brains or brainChanges, not both',
+    });
+}
 
 const InvitationUpdateInputSchema = z.discriminatedUnion('kind', [
   z
-    .strictObject({
-      invitationId: InvitationIdSchema,
-      kind: z.literal('workspace').meta({
-        description: 'Whether the invitation offers workspace membership or document access.',
-      }),
-      workspaceRole: InvitationCreationInputShape.workspaceRole.unwrap().optional().meta({
-        description: 'New workspace role to grant on acceptance. Omit to keep the current offer.',
-      }),
-      brains: InvitationCreationInputShape.brains.unwrap().optional().meta({
-        description:
-          'Replaces all brain selections. Omit to keep them, send `[]` to clear them or use `brainChanges` for individual changes.',
-      }),
-      brainChanges: InvitationBrainChangesSchema.optional(),
-    })
-    .superRefine((input, context) => {
-      if (
-        input.workspaceRole === undefined &&
-        input.brains === undefined &&
-        input.brainChanges === undefined
-      )
-        context.addIssue({
-          code: 'custom',
-          message: 'Provide a workspace role, brains or brainChanges',
-        });
-      if (input.brains !== undefined && input.brainChanges !== undefined)
-        context.addIssue({
-          code: 'custom',
-          path: ['brainChanges'],
-          message: 'Send brains or brainChanges, not both',
-        });
-    })
+    .strictObject({ invitationId: InvitationIdSchema, ...invitationUpdateTerms.workspace })
+    .superRefine(refineWorkspaceInvitationUpdate)
     .meta({
       id: 'WorkspaceInvitationUpdate',
       description: 'Replacement terms for a pending workspace invitation.',
     }),
-  z
-    .strictObject({
-      invitationId: InvitationIdSchema,
-      kind: z.literal('document').meta({
-        description: 'Whether the invitation offers workspace membership or document access.',
-      }),
-      role: z.enum(['viewer']).meta({ description: 'Document role granted on acceptance.' }),
-    })
-    .meta({
-      id: 'DocumentInvitationUpdate',
-      description: 'Replacement terms for a pending document invitation.',
-    }),
+  z.strictObject({ invitationId: InvitationIdSchema, ...invitationUpdateTerms.document }).meta({
+    id: 'DocumentInvitationUpdate',
+    description: 'Replacement terms for a pending document invitation.',
+  }),
 ]);
+
+function invitationUpdatePermission(unknownInvitation: string) {
+  return invitationKinds(
+    workspaceAction(
+      manageMembers,
+      'You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.',
+      { workspaceFrom: 'invitation.workspaceId', eachSelectedBrain: true },
+    ),
+    {
+      requires: fileInvitationMutation,
+      text: 'Requires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.',
+    },
+    unknownInvitation,
+  );
+}
+
+const invitationUpdateErrors = {
+  FORBIDDEN: {},
+  ...BRAIN_ACCESS_CAUSES,
+  SERVICE_UNAVAILABLE: {},
+  ...causes('PERSONAL_WORKSPACE', 'INVITATION_UNUSABLE', 'MEMBER_LIMIT', 'CONCURRENT_OPERATION'),
+};
 
 const updateInvitation = procedure(
   {
@@ -2406,30 +2444,14 @@ const updateInvitation = procedure(
   },
   {
     credentials: 'api-client',
-    permission: invitationKinds(
-      workspaceAction(
-        manageMembers,
-        'You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.',
-        { workspaceFrom: 'invitation.workspaceId', eachSelectedBrain: true },
-      ),
-      {
-        requires: fileInvitationMutation,
-        text: 'Requires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.',
-      },
-      'A mismatched invitation kind returns `404`.',
-    ),
+    permission: invitationUpdatePermission('A mismatched invitation kind returns `404`.'),
     stability: 'beta',
     effect: 'update',
     idempotent: true,
     mcp: { fixed: { kind: 'workspace' } },
   },
 )
-  .errors({
-    FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
-    SERVICE_UNAVAILABLE: {},
-    ...causes('PERSONAL_WORKSPACE', 'INVITATION_UNUSABLE', 'MEMBER_LIMIT', 'CONCURRENT_OPERATION'),
-  })
+  .errors(invitationUpdateErrors)
   .input(InvitationUpdateInputSchema)
   .output(InvitationSchema);
 
@@ -2497,6 +2519,47 @@ const deleteSentInvitation = procedure(
     SERVICE_UNAVAILABLE: {},
   })
   .input(sentInvitationInput)
+  .output(SentInvitationSchema);
+
+const updateSentInvitation = procedure(
+  {
+    method: 'PATCH',
+    path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
+    operationId: 'workspaces_invitations_update',
+    summary: 'Update a pending invitation the workspace sent',
+    description: `Changes the offered access and makes you the sender. The recipient and target stay the same. Resend separately to email the recipient and renew the expiry. ${INVITATION_IN_WORKSPACE}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: invitationUpdatePermission(
+      'Unknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`.',
+    ),
+    stability: 'beta',
+    effect: 'update',
+    idempotent: true,
+  },
+)
+  .errors(invitationUpdateErrors)
+  .input(
+    z.discriminatedUnion('kind', [
+      sentInvitationInput
+        .extend({
+          kind: invitationUpdateTerms.workspace.kind,
+          role: invitationUpdateTerms.workspace.workspaceRole,
+          brains: invitationUpdateTerms.workspace.brains,
+          brainChanges: invitationUpdateTerms.workspace.brainChanges,
+        })
+        .superRefine(refineWorkspaceInvitationUpdate)
+        .meta({
+          id: 'SentWorkspaceInvitationUpdate',
+          description: 'Replacement terms for a pending workspace invitation.',
+        }),
+      sentInvitationInput.extend(invitationUpdateTerms.document).meta({
+        id: 'SentDocumentInvitationUpdate',
+        description: 'Replacement terms for a pending document invitation.',
+      }),
+    ]),
+  )
   .output(SentInvitationSchema);
 
 const resendSentInvitation = procedure(
@@ -2953,6 +3016,7 @@ const workspacesContract = {
     create: createInvitation,
     list: listInvitations,
     get: getSentInvitation,
+    update: updateSentInvitation,
     delete: deleteSentInvitation,
     resend: resendSentInvitation,
   },

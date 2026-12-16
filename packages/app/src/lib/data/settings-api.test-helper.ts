@@ -147,7 +147,7 @@ type SettingsApiMemberSeed = Omit<
   readonly ownsAlone?: readonly SoleOwnedBrain[];
 };
 type WorkspaceInvitation = Extract<
-  PublicApiOutputs['workspaces']['invitations']['list']['items'][number],
+  PublicApiOutputs['brains']['invitations']['list']['items'][number],
   { readonly kind: 'workspace' }
 >;
 type SavedTheme = PublicApiOutputs['me']['settings']['themes']['create'];
@@ -1910,7 +1910,23 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       (seed) => [seed.workspaceId, new Set(seed.memberSentInvitationIds ?? [])] as const,
     ),
   );
-  const invitationSenders = new Map<string, string>();
+  const invitationSenders = new Map<string, Pick<Me, 'userId' | 'name' | 'image' | 'email'>>();
+  const rememberSender = (id: string) => {
+    const { userId, name, email, image } = signedIn();
+    invitationSenders.set(id, { userId, name, email, image });
+  };
+  const sentInvitation = (workspaceId: string, invitation: WorkspaceInvitation) => ({
+    ...invitation,
+    workspaceId,
+    role: invitation.workspaceRole,
+    updatedAt: invitation.createdAt,
+    invitedBy: invitationSenders.get(invitation.id) ?? {
+      userId: 'user_invitation_sender',
+      name: 'Morgan',
+      email: 'morgan@example.test',
+      image: null,
+    },
+  });
   type TransferPreviewAnswer = PublicApiHandlerOutputs['brains']['transfers']['preview'];
   type TransferEffect = TransferPreviewAnswer['affected'][number];
   const TRANSFER_EFFECT_ORDER: readonly TransferEffect[] = [
@@ -3042,11 +3058,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             items: (fake.invitations.get(workspace.id) ?? [])
               .filter(
                 (invitation) =>
-                  invitationSenders.get(invitation.id) === sender &&
+                  invitationSenders.get(invitation.id)?.userId === sender &&
                   (params.status !== 'pending' ||
                     (invitation.status === 'pending' &&
                       Date.parse(invitation.expiresAt) > fake.serverNow())),
               )
+              .map((invitation) => sentInvitation(workspace.id, invitation))
               .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
             nextCursor: null,
           });
@@ -3055,9 +3072,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (workspace === undefined)
           return refusal(operation, 'FORBIDDEN', 'Workspace administrator access required');
         return ok({
-          items: (fake.invitations.get(workspace.id) ?? []).toSorted((left, right) =>
-            left.id < right.id ? -1 : 1,
-          ),
+          items: (fake.invitations.get(workspace.id) ?? [])
+            .map((invitation) => sentInvitation(workspace.id, invitation))
+            .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
           nextCursor: null,
         });
       }
@@ -3134,7 +3151,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             brains: [...(input.brains ?? [])],
           },
         ]);
-        invitationSenders.set(invitationId, signedIn().userId);
+        rememberSender(invitationId);
         return ok({
           kind: 'workspace',
           id: invitationId,
@@ -3157,7 +3174,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'NOT_FOUND', 'Invitation not found');
         const cancelsOwn =
           operation === 'invitations.revoke' &&
-          invitationSenders.get(found.id) === signedIn().userId;
+          invitationSenders.get(found.id)?.userId === signedIn().userId;
         const workspace =
           memberManagedWorkspace(workspaceId) ??
           (cancelsOwn ? workspaceByRef(workspaceId) : undefined);
@@ -3192,7 +3209,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             candidate === found ? { ...found, status: 'pending', expiresAt } : candidate,
           ),
         );
-        invitationSenders.set(found.id, signedIn().userId);
+        rememberSender(found.id);
         return ok({
           kind: 'workspace',
           id: found.id,

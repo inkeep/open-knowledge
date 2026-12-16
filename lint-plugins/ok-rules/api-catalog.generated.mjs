@@ -248,6 +248,7 @@ export const API_OPERATION_IDS = [
   'workspaces_invitations_get',
   'workspaces_invitations_list',
   'workspaces_invitations_resend',
+  'workspaces_invitations_update',
   'workspaces_join',
   'workspaces_leave',
   'workspaces_list',

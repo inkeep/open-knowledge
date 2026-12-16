@@ -51,7 +51,9 @@ type BrainInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>
 
 const OPEN_STATUSES: readonly string[] = ['pending', 'expired'];
 
-function isWorkspaceInvitation(invitation: ListedInvitation): invitation is BrainInvitation {
+function isWorkspaceInvitation<T extends ListedInvitation>(
+  invitation: T,
+): invitation is Extract<T, { kind: 'workspace' }> {
   return invitation.kind === 'workspace';
 }
 
