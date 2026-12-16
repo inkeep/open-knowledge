@@ -181,20 +181,23 @@ function serverLockPath(brainDir: string, home: string): string {
   return join(brainLocalDir(brainDir, home), 'server.lock');
 }
 
-function readServerLockFile(brainDir: string, home: string): ServerLockReading | undefined {
-  const lockPath = serverLockPath(brainDir, home);
+function ephemeralServerLockPath(ownedTempDir: string, apiOrigin: string): string {
+  const brainDir = findEphemeralTestBrain(ownedTempDir, apiOrigin);
+  return join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'server.lock');
+}
+
+function readServerLockFile(lockPath: string): ServerLockReading | undefined {
   if (!existsSync(lockPath)) return undefined;
   const parsed = lockSchema.safeParse(JSON.parse(readFileSync(lockPath, 'utf8')));
   return parsed.success ? parsed.data : undefined;
 }
 
-async function expectStoreBackedHost(brainDir: string, home: string): Promise<ServerLockReading> {
-  const lockPath = serverLockPath(brainDir, home);
+async function expectStoreBackedHost(lockPath: string): Promise<ServerLockReading> {
   let lock: ServerLockReading | undefined;
   await expect
     .poll(
       () => {
-        lock = readServerLockFile(brainDir, home);
+        lock = readServerLockFile(lockPath);
         return lock !== undefined;
       },
       { timeout: 30_000, message: `no readable server lock appeared at ${lockPath}` },
@@ -257,10 +260,11 @@ async function openNotesOnStoreBackedHost(
 ): Promise<NotesOnHost> {
   const editor = await waitForWindowByMode(app, 'main');
   const opened = await openFolderInWindow(editor, brainDir);
-  const host = await expectStoreBackedHost(brainDir, home);
+  const lockPath = serverLockPath(brainDir, home);
+  const host = await expectStoreBackedHost(lockPath);
   expect(
     new URL(opened.origin).port,
-    `the window opened a brain on another server than the one the lock at ${serverLockPath(brainDir, home)} names`,
+    `the window opened a brain on another server than the one the lock at ${lockPath} names`,
   ).toBe(String(host.port));
   await openBrainDocument(editor, storedDocumentPath('note.md'));
   return { editor, brainId: opened.brainId, host };
@@ -412,7 +416,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       throw new Error(`creating the brain answered ${JSON.stringify(created)}`);
     }
 
-    await expectStoreBackedHost(brainDir, sandbox.home);
+    await expectStoreBackedHost(serverLockPath(brainDir, sandbox.home));
     expect(await readBrainId(brainDir, sandbox.home)).toBe(created.brainId);
     expect(existsSync(brainDatabase(sandbox.home, created.brainId))).toBe(true);
   });
@@ -434,7 +438,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       throw new Error(`opening the folder answered ${JSON.stringify(opened)}`);
     }
 
-    await expectStoreBackedHost(folder, sandbox.home);
+    await expectStoreBackedHost(serverLockPath(folder, sandbox.home));
     expect(await readBrainId(folder, sandbox.home)).toBe(opened.brainId);
     expect(existsSync(brainDatabase(sandbox.home, opened.brainId))).toBe(true);
     expect(await readServedDocument(opened.origin, 'welcome')).toContain('Imported prose.');
@@ -492,12 +496,15 @@ test.describe('the packaged app on the store-backed local host', () => {
     register(captureStderrFor, second, sandbox.home);
     const secondEditor = await restoredNotes(second, brainId);
     await expect
-      .poll(() => readServerLockFile(brainDir, sandbox.home)?.pid ?? firstHost.pid, {
-        timeout: 30_000,
-        message: `the relaunched app never wrote a lock naming a host other than pid ${firstHost.pid}`,
-      })
+      .poll(
+        () => readServerLockFile(serverLockPath(brainDir, sandbox.home))?.pid ?? firstHost.pid,
+        {
+          timeout: 30_000,
+          message: `the relaunched app never wrote a lock naming a host other than pid ${firstHost.pid}`,
+        },
+      )
       .not.toBe(firstHost.pid);
-    await expectStoreBackedHost(brainDir, sandbox.home);
+    await expectStoreBackedHost(serverLockPath(brainDir, sandbox.home));
     await expect(editorBody(secondEditor)).toContainText(typed.trim(), { timeout: 30_000 });
   });
 
@@ -535,7 +542,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       register(captureStderrFor, second, sandbox.home);
       const secondEditor = await restoredNotes(second, brainId);
       expect(
-        readServerLockFile(brainDir, sandbox.home)?.pid,
+        readServerLockFile(serverLockPath(brainDir, sandbox.home))?.pid,
         'the relaunched app replaced the host instead of attaching to it',
       ).toBe(host.pid);
       await expect(editorBody(secondEditor)).toContainText(typed.trim(), { timeout: 30_000 });
@@ -572,7 +579,7 @@ test.describe('the packaged app on the store-backed local host', () => {
     if (opened.kind !== 'ready') {
       throw new Error(`opening the folder answered ${JSON.stringify(opened)}`);
     }
-    const before = await expectStoreBackedHost(brainDir, sandbox.home);
+    const before = await expectStoreBackedHost(serverLockPath(brainDir, sandbox.home));
 
     const { command, args } = await okMcpCommand(app);
     const env = { ...process.env, ...homeEnv(sandbox.home) };
@@ -602,7 +609,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       await client.close().catch(() => {});
     }
 
-    const after = readServerLockFile(brainDir, sandbox.home);
+    const after = readServerLockFile(serverLockPath(brainDir, sandbox.home));
     expect({ pid: after?.pid, port: after?.port }).toEqual({ pid: before.pid, port: before.port });
   });
 
@@ -629,7 +636,7 @@ test.describe('the packaged app on the store-backed local host', () => {
 
       const editor = await waitForWindowByMode(app, 'lone-file', { capMs: 45_000 });
       const session = await loneFileSessionOf(editor);
-      await expectStoreBackedHost(findEphemeralTestBrain(home, session.origin), home);
+      await expectStoreBackedHost(ephemeralServerLockPath(home, session.origin));
       await expect(editor.getByRole('heading', { name: 'Standalone note' })).toBeVisible({
         timeout: 30_000,
       });
@@ -718,7 +725,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       );
       const editor = await waitForWindowByMode(app, 'lone-file', { capMs: 45_000 });
       const session = await loneFileSessionOf(editor);
-      await expectStoreBackedHost(findEphemeralTestBrain(home, session.origin), home);
+      await expectStoreBackedHost(ephemeralServerLockPath(home, session.origin));
       await expect(editor.getByRole('heading', { name: 'Trip notes' })).toBeVisible({
         timeout: 30_000,
       });
@@ -774,7 +781,7 @@ test.describe('the packaged app on the store-backed local host', () => {
       );
       const editor = await waitForWindowByMode(app, 'lone-file', { capMs: 45_000 });
       const session = await loneFileSessionOf(editor);
-      await expectStoreBackedHost(findEphemeralTestBrain(home, session.origin), home);
+      await expectStoreBackedHost(ephemeralServerLockPath(home, session.origin));
       await expect(editor.getByRole('heading', { name: 'Trip notes' })).toBeVisible({
         timeout: 30_000,
       });
