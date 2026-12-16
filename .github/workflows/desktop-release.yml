@@ -48,7 +48,8 @@ run-name: Desktop release ${{ github.event.client_payload.release_tag || inputs.
 #     APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
 #       OR APPLE_API_KEY + APPLE_API_KEY_ID [+ APPLE_API_ISSUER]
 #   Windows (Azure Trusted Signing — same names as desktop-build-win-linux.yml):
-#     secrets: AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET
+#     secrets: AZURE_TENANT_ID / AZURE_CLIENT_ID (no client secret: azure/login
+#       signs in through the app's GitHub OIDC federated credential)
 #     repo variables: AZURE_SIGNING_ENDPOINT / AZURE_SIGNING_ACCOUNT /
 #       AZURE_SIGNING_PROFILE / AZURE_SIGNING_PUBLISHER (the certificate
 #       subject CN, e.g. "Inkeep, Inc." — azureSignOptions.publisherName is
@@ -1205,6 +1206,7 @@ jobs:
     permissions:
       # See build-macos — packaging jobs are read-only by design.
       contents: read
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -1296,15 +1298,54 @@ jobs:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
+      - name: Require the Azure Trusted Signing config
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${AZURE_TENANT_ID:-}" ]] || missing+=(AZURE_TENANT_ID)
+          [[ -n "${AZURE_CLIENT_ID:-}" ]] || missing+=(AZURE_CLIENT_ID)
+          [[ -n "${AZURE_SIGNING_ENDPOINT:-}" ]] || missing+=(AZURE_SIGNING_ENDPOINT)
+          [[ -n "${AZURE_SIGNING_ACCOUNT:-}" ]] || missing+=(AZURE_SIGNING_ACCOUNT)
+          [[ -n "${AZURE_SIGNING_PROFILE:-}" ]] || missing+=(AZURE_SIGNING_PROFILE)
+          [[ -n "${AZURE_SIGNING_PUBLISHER:-}" ]] || missing+=(AZURE_SIGNING_PUBLISHER)
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Cannot publish unsigned Windows installers — missing Azure Trusted Signing config: ${missing[*]}. Set AZURE_TENANT_ID and AZURE_CLIENT_ID in the release-signing environment and the AZURE_SIGNING_* repo variables (RELEASES.md, Signing credentials), or use desktop-build-win-linux.yml for unsigned internal-QA builds."
+            exit 1
+          fi
+          echo "::notice::Azure Trusted Signing config present — building SIGNED installers."
+
+      - name: Sign in to Azure through the GitHub OIDC federated credential
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Fetch the Trusted Signing token while the OIDC assertion is fresh
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          az account get-access-token --resource https://codesigning.azure.net --output none
+          if ($LASTEXITCODE -ne 0) {
+            throw "Signed in to Azure, but the Azure CLI could not get a Trusted Signing token: the GitHub OIDC assertion may have expired since the sign-in, or the Azure CLI failed. Re-run the job (RELEASES.md, Signing credentials)."
+          }
+
       # Signing is REQUIRED here, unlike desktop-build-win-linux.yml's
       # optional-signing QA builds — see the workflow header for why unsigned
       # Windows installers are never published. Secrets: AZURE_TENANT_ID /
-      # AZURE_CLIENT_ID / AZURE_CLIENT_SECRET; repo variables:
+      # AZURE_CLIENT_ID; repo variables:
       # AZURE_SIGNING_ENDPOINT / AZURE_SIGNING_ACCOUNT / AZURE_SIGNING_PROFILE
       # / AZURE_SIGNING_PUBLISHER (Azure Trusted Signing endpoint URL,
       # code-signing account name, certificate profile name, certificate
-      # subject CN — procurement outputs). electron-builder's Azure path reads
-      # the three AZURE_* env vars via @azure/identity's EnvironmentCredential;
+      # subject CN — procurement outputs). electron-builder's Azure path signs
+      # through the Azure CLI session azure/login opened over GitHub OIDC;
       # the four azureSignOptions fields address the signing account. All FOUR
       # fields are schema-required (app-builder-lib scheme.json,
       # WindowsAzureSigningConfiguration.required) — omit one and
@@ -1319,9 +1360,6 @@ jobs:
       - name: Package NSIS installers (x64 + arm64, signed)
         working-directory: packages/desktop
         env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
@@ -1332,19 +1370,6 @@ jobs:
           PKG_CMD: 'rm -rf dist-desktop && pnpm exec node "$DESKTOP_PACKAGER" --win --publish never --config.extraMetadata.version="${BUILD_VERSION}" --config.win.azureSignOptions.endpoint="${AZURE_SIGNING_ENDPOINT}" --config.win.azureSignOptions.codeSigningAccountName="${AZURE_SIGNING_ACCOUNT}" --config.win.azureSignOptions.certificateProfileName="${AZURE_SIGNING_PROFILE}" --config.win.azureSignOptions.publisherName="${AZURE_SIGNING_PUBLISHER}"'
         run: |
           set -euo pipefail
-          missing=()
-          [[ -n "${AZURE_TENANT_ID:-}" ]] || missing+=(AZURE_TENANT_ID)
-          [[ -n "${AZURE_CLIENT_ID:-}" ]] || missing+=(AZURE_CLIENT_ID)
-          [[ -n "${AZURE_CLIENT_SECRET:-}" ]] || missing+=(AZURE_CLIENT_SECRET)
-          [[ -n "${AZURE_SIGNING_ENDPOINT:-}" ]] || missing+=(AZURE_SIGNING_ENDPOINT)
-          [[ -n "${AZURE_SIGNING_ACCOUNT:-}" ]] || missing+=(AZURE_SIGNING_ACCOUNT)
-          [[ -n "${AZURE_SIGNING_PROFILE:-}" ]] || missing+=(AZURE_SIGNING_PROFILE)
-          [[ -n "${AZURE_SIGNING_PUBLISHER:-}" ]] || missing+=(AZURE_SIGNING_PUBLISHER)
-          if [[ ${#missing[@]} -gt 0 ]]; then
-            echo "::error::Cannot publish unsigned Windows installers — missing Azure Trusted Signing config: ${missing[*]}. Set the AZURE_* secrets in the release-signing environment and the AZURE_SIGNING_* repo variables (see the workflow header), or use desktop-build-win-linux.yml for unsigned internal-QA builds."
-            exit 1
-          fi
-          echo "::notice::Azure Trusted Signing credentials present — building SIGNED installers."
           WRAPPER="${RUNNER_TEMP}/retry-transient.mjs"
           WRAPPER_TMP="${WRAPPER}.tmp.$$"
           export DESKTOP_PACKAGER="${RUNNER_TEMP}/package-desktop.mjs"

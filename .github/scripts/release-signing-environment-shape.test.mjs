@@ -14,7 +14,6 @@ const RELEASE_SIGNING_SECRETS = [
   'APPLE_ID',
   'APPLE_TEAM_ID',
   'AZURE_CLIENT_ID',
-  'AZURE_CLIENT_SECRET',
   'AZURE_TENANT_ID',
   'CSC_KEY_PASSWORD',
   'CSC_LINK',
@@ -162,6 +161,11 @@ describe('release-signing environment', () => {
       'jobs reading',
     ],
     ['an unclassified secret', withJob(step('${{ secrets.NEW_SIGNING_KEY }}')), 'classify it'],
+    [
+      'the retired Azure client secret',
+      withJob(step('${{ secrets.AZURE_CLIENT_SECRET }}')),
+      'reads secret AZURE_CLIENT_SECRET',
+    ],
     [
       'a retired import app ID',
       withJob(step('${{ secrets.OSS_SYNC_APP_ID }}')),

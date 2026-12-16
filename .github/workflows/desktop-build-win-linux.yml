@@ -180,6 +180,10 @@ jobs:
     cache-mode: none
     environment: ${{ github.ref == 'refs/heads/main' && 'release-signing' || '' }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -258,8 +262,44 @@ jobs:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
+      - name: Check for the Azure Trusted Signing config
+        id: azure-signing
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${AZURE_TENANT_ID:-}" && -n "${AZURE_CLIENT_ID:-}" && -n "${AZURE_SIGNING_ENDPOINT:-}" && -n "${AZURE_SIGNING_ACCOUNT:-}" && -n "${AZURE_SIGNING_PROFILE:-}" && -n "${AZURE_SIGNING_PUBLISHER:-}" ]]; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign in to Azure through the GitHub OIDC federated credential
+        if: steps.azure-signing.outputs.requested == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Fetch the Trusted Signing token while the OIDC assertion is fresh
+        if: steps.azure-signing.outputs.requested == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          az account get-access-token --resource https://codesigning.azure.net --output none
+          if ($LASTEXITCODE -ne 0) {
+            throw "Signed in to Azure, but the Azure CLI could not get a Trusted Signing token: the GitHub OIDC assertion may have expired since the sign-in, or the Azure CLI failed. Re-run the job (RELEASES.md, Signing credentials)."
+          }
+
       # Signing is optional (see header). Secrets: AZURE_TENANT_ID /
-      # AZURE_CLIENT_ID / AZURE_CLIENT_SECRET; repo variables:
+      # AZURE_CLIENT_ID, which azure/login trades for a session over GitHub
+      # OIDC; repo variables:
       # AZURE_SIGNING_ENDPOINT / AZURE_SIGNING_ACCOUNT / AZURE_SIGNING_PROFILE
       # / AZURE_SIGNING_PUBLISHER (Azure Trusted Signing endpoint URL,
       # code-signing account name, certificate profile name, certificate
@@ -272,9 +312,7 @@ jobs:
         id: package-windows
         working-directory: packages/desktop
         env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGNING_REQUESTED: ${{ steps.azure-signing.outputs.requested }}
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
@@ -282,8 +320,8 @@ jobs:
         run: |
           set -euo pipefail
           extra=()
-          if [[ -n "${AZURE_TENANT_ID:-}" && -n "${AZURE_CLIENT_ID:-}" && -n "${AZURE_CLIENT_SECRET:-}" && -n "${AZURE_SIGNING_ENDPOINT:-}" && -n "${AZURE_SIGNING_ACCOUNT:-}" && -n "${AZURE_SIGNING_PROFILE:-}" && -n "${AZURE_SIGNING_PUBLISHER:-}" ]]; then
-            echo "::notice::Azure Trusted Signing credentials present — building SIGNED installers."
+          if [[ "${SIGNING_REQUESTED}" == true ]]; then
+            echo "::notice::Azure Trusted Signing config present — building SIGNED installers."
             echo "signing_requested=true" >> "$GITHUB_OUTPUT"
             extra+=(
               "--config.win.azureSignOptions.endpoint=${AZURE_SIGNING_ENDPOINT}"
