@@ -111,6 +111,7 @@ import {
 } from '@/lib/dock-session-persistence';
 import {
   isEditableShortcutTarget,
+  matchesKeyboardShortcut,
   matchesPrimaryModifier,
   type ShortcutPlatform,
 } from '@/lib/keyboard-shortcuts';
@@ -123,6 +124,7 @@ import { markSessionTabsHost } from '@/lib/session-tabs-host';
 import { useChatHistorySide } from '@/lib/sidebar-side-store';
 import { usePreferBareTerminal, writePreferBareTerminal } from '@/lib/terminal-new-tab-store';
 import { timeAgo } from '@/lib/time-display';
+import { hasActiveNotices } from '@/lib/toast';
 import {
   parseStickyCliId,
   saveStickyAgent,
@@ -258,9 +260,9 @@ function focusTerminalSession(id: string): boolean {
   return terminal != null && document.activeElement === terminal;
 }
 
-function threadTabFocusElement(id: string): HTMLElement | null {
+function threadTabFocusElement(id: string, root: ParentNode = document): HTMLElement | null {
   const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
-  return document.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${safeId}"]`);
+  return root.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${safeId}"]`);
 }
 
 function focusThreadComposer(id: string, root: ParentNode = document): boolean {
@@ -434,6 +436,23 @@ function focusRemainsUsable(element: Element | null): boolean {
     element.closest('[inert]') == null &&
     element.getClientRects().length > 0
   );
+}
+
+const TERMINAL_SESSION_CONTROL_SELECTOR = 'button, a[href], input, select, textarea, [tabindex]';
+
+function terminalSessionControl(id: string, root: ParentNode = document): HTMLElement | null {
+  const session = root.querySelector<HTMLElement>(
+    `[data-terminal-session="${escapeSelector(id)}"]`,
+  );
+  if (session == null) return null;
+  for (const candidate of session.querySelectorAll<HTMLElement>(
+    TERMINAL_SESSION_CONTROL_SELECTOR,
+  )) {
+    if (candidate.closest('.xterm') != null) continue;
+    if (candidate.tabIndex < 0 || candidate.matches(':disabled')) continue;
+    if (focusRemainsUsable(candidate)) return candidate;
+  }
+  return null;
 }
 
 function focusAvailableButton(candidate: HTMLButtonElement | null): HTMLButtonElement | null {
@@ -2334,6 +2353,31 @@ export function SessionsHost({
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [hostEl, hostThreads, isWindow, shortcutPlatform]);
+
+  useEffect(() => {
+    if (!hostTerminals || hostEl == null) return;
+    const host = hostEl;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!matchesKeyboardShortcut(event, 'move-terminal-focus')) return;
+      if (!focusInsideHost(host) || isOverlayLayerOpen()) return;
+      const active = sessionsRef.current.find((s) => s.id === activeSessionIdRef.current);
+      if (active?.kind !== 'terminal') return;
+      const terminalInput = host.querySelector<HTMLElement>(
+        terminalSessionFocusSelector(active.id),
+      );
+      const leavingTerminal = document.activeElement === terminalInput;
+      if (!leavingTerminal && !event.shiftKey && hasActiveNotices()) return;
+      const target = leavingTerminal
+        ? (terminalSessionControl(active.id, host) ?? threadTabFocusElement(active.id, host))
+        : terminalInput;
+      if (target == null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      target.focus();
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [hostEl, hostTerminals]);
 
   useEffect(() => {
     let reorderAnnounceTimer: number | null = null;

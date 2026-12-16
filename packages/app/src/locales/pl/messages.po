@@ -8866,6 +8866,12 @@ msgstr "Przenieś edytor do prawej krawędzi okna"
 msgid "Move Editor to the top edge of the window"
 msgstr "Przenieś edytor do górnej krawędzi okna"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Przenieś fokus między Terminalem a jego elementami sterującymi"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Przejdź z Terminala do jego powiadomień lub karty i z powrotem, bez ukrywania go."
+
 msgid "Move it here"
 msgstr "Przenieś tutaj"
 

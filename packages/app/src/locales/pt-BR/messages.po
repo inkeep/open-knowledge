@@ -8866,6 +8866,12 @@ msgstr "Mover o Editor para a borda direita da janela"
 msgid "Move Editor to the top edge of the window"
 msgstr "Mover o Editor para a borda superior da janela"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Mover o foco entre o Terminal e seus controles"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Vá do Terminal para os avisos ou a aba dele e volte, sem ocultá-lo."
+
 msgid "Move it here"
 msgstr "Mover para cá"
 

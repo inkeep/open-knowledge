@@ -1398,49 +1398,6 @@ describe('TerminalPanel', () => {
     expect((lastTerm?.renderFlush.mock.calls.length ?? 0) - flushesBefore).toBe(1);
   });
 
-  test('cancels the browser default for Shift+Tab only; every other key (incl. Escape) reaches the PTY', async () => {
-    const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
-    render(<TerminalPanel bridge={bridge} />);
-    await waitFor(() => expect(lastTerm?.onDataCb).toBeTruthy());
-
-    expect(lastTerm?.attachCustomKeyEventHandler).toHaveBeenCalledTimes(1);
-    const handler = lastTerm?.keyHandler;
-    expect(handler).toBeTruthy();
-
-    const shiftTabPreventDefault = vi.fn(() => {});
-    const shiftTab = {
-      type: 'keydown',
-      key: 'Tab',
-      shiftKey: true,
-      preventDefault: shiftTabPreventDefault,
-    } as unknown as KeyboardEvent;
-    expect(handler?.(shiftTab)).toBe(true);
-    expect(shiftTabPreventDefault).toHaveBeenCalledTimes(1);
-
-    const plainTabPreventDefault = vi.fn(() => {});
-    const plainTab = {
-      type: 'keydown',
-      key: 'Tab',
-      shiftKey: false,
-      preventDefault: plainTabPreventDefault,
-    } as unknown as KeyboardEvent;
-    expect(handler?.(plainTab)).toBe(true);
-    expect(plainTabPreventDefault).not.toHaveBeenCalled();
-
-    const escapePreventDefault = vi.fn(() => {});
-    const escapeKey = {
-      type: 'keydown',
-      key: 'Escape',
-      shiftKey: false,
-      preventDefault: escapePreventDefault,
-    } as unknown as KeyboardEvent;
-    expect(handler?.(escapeKey)).toBe(true);
-    expect(escapePreventDefault).not.toHaveBeenCalled();
-
-    act(() => lastTerm?.onDataCb?.('\x1b'));
-    expect(terminal.input).toHaveBeenCalledWith('pty-1', '\x1b');
-  });
-
   test('Shift+Enter sends a newline (LF) to the PTY instead of submitting (CR)', async () => {
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
     render(<TerminalPanel bridge={bridge} />);

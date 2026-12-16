@@ -8866,6 +8866,12 @@ msgstr "ایڈیٹر کو ونڈو کے دائیں کنارے پر منتقل ک
 msgid "Move Editor to the top edge of the window"
 msgstr "ایڈیٹر کو ونڈو کے اوپری کنارے پر منتقل کریں"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Terminal اور اس کے کنٹرولز کے درمیان فوکس منتقل کریں"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Terminal سے اس کی اطلاعات یا ٹیب پر جائیں اور واپس آئیں، اسے چھپائے بغیر۔"
+
 msgid "Move it here"
 msgstr "اسے یہاں منتقل کریں"
 

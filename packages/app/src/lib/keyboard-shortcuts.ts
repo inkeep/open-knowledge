@@ -351,6 +351,17 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     bindings: [{ mac: '⌘ 1-9', windowsLinux: 'Ctrl 1-9' }],
   },
   {
+    id: 'move-terminal-focus',
+    category: 'navigation',
+    title: msg`Move focus between Terminal and its controls`,
+    description: msg`Move from Terminal to its notices or tab, and back, without hiding it.`,
+    scope: msg`Terminal`,
+    bindings: [
+      { mac: 'F6', windowsLinux: 'F6', match: { key: 'F6' } },
+      { mac: 'Shift F6', windowsLinux: 'Shift F6', match: { key: 'F6', shiftKey: true } },
+    ],
+  },
+  {
     id: 'tab-reopen-closed',
     category: 'navigation',
     title: msg`Reopen closed tab`,

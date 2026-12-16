@@ -8866,6 +8866,12 @@ msgstr "نقل المحرر إلى الحافة اليمنى للنافذة"
 msgid "Move Editor to the top edge of the window"
 msgstr "نقل المحرر إلى الحافة العلوية للنافذة"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "نقل التركيز بين Terminal وعناصر التحكم الخاصة به"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "انتقل من Terminal إلى إشعاراته أو تبويبه ثم ارجع، دون إخفائه."
+
 msgid "Move it here"
 msgstr "انقلها إلى هنا"
 

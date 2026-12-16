@@ -8866,6 +8866,12 @@ msgstr "将编辑器移到窗口右边缘"
 msgid "Move Editor to the top edge of the window"
 msgstr "将编辑器移到窗口顶部边缘"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "在 Terminal 与其控件之间移动焦点"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "从 Terminal 移到它的提示或标签页，再移回来，无需隐藏它。"
+
 msgid "Move it here"
 msgstr "移到这里"
 

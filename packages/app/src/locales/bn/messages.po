@@ -8866,6 +8866,12 @@ msgstr "সম্পাদক উইন্ডোর ডান প্রান্
 msgid "Move Editor to the top edge of the window"
 msgstr "সম্পাদক উইন্ডোর উপরের প্রান্তে সরান"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Terminal ও তার নিয়ন্ত্রণগুলোর মধ্যে ফোকাস সরান"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Terminal থেকে তার বিজ্ঞপ্তি বা ট্যাবে যান এবং ফিরে আসুন, সেটি লুকানো ছাড়াই।"
+
 msgid "Move it here"
 msgstr "এখানে সরান"
 
