@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { localEndpointContract } from '@inkeep/openknowledge-core/local-api';
+import { createContractClient } from '@inkeep/openknowledge-core/public-api/contract-client';
 import {
   accountSettingsCopyPath,
   backgroundHostPaths,
@@ -242,6 +244,76 @@ test('a lost write reply holds Off until a fresh read from the replacement endpo
   await recovered.promise;
   expect(settings.canChangeSpelling()).toBe(true);
   expect(settings.read('spelling.checkWhileTyping').value).toBe(false);
+});
+
+test('a spelling change answered 503 under a code this build does not know is unconfirmed, not refused', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'main-spelling-later-outage-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home);
+  mkdirSync(paths.stateRoot, { recursive: true });
+  const service = createDeviceSettings({
+    settings: DEVICE_SETTINGS,
+    store: settingsFileStore(thisComputersSettingsFile(paths)),
+    changed() {},
+  });
+  await service.change({ set: { 'spelling.checkWhileTyping': false } });
+  const account = {
+    read: async () => ({ kind: 'settings' as const, settings: { settings: {} } }),
+    change: async () => {
+      throw new Error('unexpected account write');
+    },
+  };
+  const answering = await startAnsweringEndpoint(async () => SIGNED_OUT, account, service);
+  const laterOutage = await createContractClient(
+    { device: localEndpointContract.device },
+    {
+      validation: 'except-outputs',
+      origin: 'https://endpoint.test',
+      connection: { connectionType: 'desktop' },
+      fetch: async () =>
+        Response.json(
+          { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+          { status: 503 },
+        ),
+    },
+  )
+    .device.settings.update({ set: { 'spelling.checkWhileTyping': true } })
+    .then(
+      () => expect.unreachable('the change resolved'),
+      (error: unknown) => error,
+    );
+  const real = createMainSettingsClient(() => answering.endpoint.value);
+  const settings = createDesktopPersonalSettings({
+    paths,
+    hasDeviceAuthority: true,
+    translate: (text) => text,
+    refreshMenu() {},
+    applyLanguage() {},
+    applyTheme() {},
+    applySpelling() {},
+  });
+  settings.start();
+  const stop = settings.follow({
+    endpoint: { current: () => answering.endpoint.value, subscribe: () => () => {} },
+    client: {
+      me: real.me,
+      device: {
+        settings: {
+          get: real.device.settings.get,
+          update: async () => {
+            throw laterOutage;
+          },
+        },
+        startAtLogin: real.device.startAtLogin,
+        brains: real.device.brains,
+        skills: real.device.skills,
+      },
+    },
+    changes: { onPersonalSettingsChanged: () => () => {} },
+  });
+  onTestFinished(stop);
+  await expect.poll(() => settings.canChangeSpelling()).toBe(true);
+  expect(await settings.setSpelling(true)).toMatchObject({ status: 'unconfirmed' });
 });
 
 test('an endpoint replacement applies its device answer while the previous read is held', async () => {

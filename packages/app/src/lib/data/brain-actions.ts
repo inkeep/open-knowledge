@@ -247,12 +247,24 @@ function ownedByAnotherThan(
   return false;
 }
 
+class LookupBeforeWriteError extends Error {
+  override name = 'LookupBeforeWriteError';
+}
+
+async function lookupBeforeWrite<T>(lookup: Promise<T>): Promise<T> {
+  try {
+    return await lookup;
+  } catch (error) {
+    throw new LookupBeforeWriteError('The lookup before the write failed.', { cause: error });
+  }
+}
+
 export const brainOwnerAssignment: BrainActionDefinition<OwnerHandover, boolean> = {
   ...MEMBER_WRITE,
   action: 'brains.members.update',
   mutationName: 'brains.members.update.owner',
   send: async (host, scope, { owner, leaver }) => {
-    const { items } = await readBrainMembers(host, scope.brainId);
+    const { items } = await lookupBeforeWrite(readBrainMembers(host, scope.brainId));
     if (
       ownedByAnotherThan(
         items.map(({ user, role }) => [user.userId, role] as const),
@@ -383,7 +395,7 @@ export const sitePageUnpublish: BrainActionDefinition<string, SitePages['unpubli
       try {
         return await readPageAfterUnpublish(host, scope, client, pageId);
       } catch (error) {
-        if (classifyActionFailure(error).kind === 'superseded') throw error;
+        if (classifyActionFailure(error, 'read').kind === 'superseded') throw error;
         return undefined;
       }
     },
@@ -502,7 +514,7 @@ export const pathDeleteForGood: BrainActionDefinition<PathDeleteAction> = {
 };
 
 function isHidden(error: unknown): boolean {
-  return classifyActionFailure(error).kind === 'hidden';
+  return classifyActionFailure(error, 'read').kind === 'hidden';
 }
 
 async function readBrain(
@@ -555,7 +567,7 @@ async function settleNotFound<TInput, TResult>(
   try {
     read = await readBrain(host, scope);
   } catch (error) {
-    if (classifyActionFailure(error).kind === 'superseded')
+    if (classifyActionFailure(error, 'read').kind === 'superseded')
       throw new BrainActionError(definition.action, SUPERSEDED, error);
     throw new BrainActionError(definition.action, UNCONFIRMED, cause);
   }
@@ -574,7 +586,7 @@ async function settleUnanswered<TInput, TResult>(
   try {
     landed = await definition.landed(actionReads(host, scope, client), input);
   } catch (error) {
-    if (classifyActionFailure(error).kind === 'superseded')
+    if (classifyActionFailure(error, 'read').kind === 'superseded')
       throw new BrainActionError(definition.action, SUPERSEDED, error);
     throw new BrainActionError(definition.action, UNANSWERED, cause);
   }
@@ -630,8 +642,10 @@ async function settleBrainAction<TInput, TResult>(
 ): Promise<TResult | undefined> {
   try {
     return await definition.send(host, scope, input, client);
-  } catch (error) {
-    const failure = classifyActionFailure(error);
+  } catch (thrown) {
+    const lookupFailed = thrown instanceof LookupBeforeWriteError;
+    const error = lookupFailed ? thrown.cause : thrown;
+    const failure = classifyActionFailure(error, lookupFailed ? 'read' : 'write');
     const classified = classifyPublicApiError(error);
     if (
       failure.kind === 'unanswered' ||

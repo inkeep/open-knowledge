@@ -1787,6 +1787,31 @@ describe('brainApiFetch', () => {
     },
   );
 
+  it('leaves a restore answered 503 under a code this build does not know unconfirmed', async () => {
+    const client = createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      validation: 'except-outputs',
+      origin: 'https://project.example',
+      fetch: async () =>
+        Response.json(
+          { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+          { status: 503 },
+        ),
+    });
+    brains.documents.versions.restore.mockRejectedValue(
+      await client.brains.documents.versions
+        .restore({ brainId: 'p1', documentId: PLAN_ID, version: 'v1' })
+        .then(
+          () => expect.unreachable('the restore resolved'),
+          (error: unknown) => error,
+        ),
+    );
+    const response = await callBrainFiles('restoreVersion', {
+      body: { docName: 'plan.md', version: 'v1' },
+    });
+    expect(await restoreOutcomeOf({ response })).toEqual({ kind: 'unconfirmed' });
+  });
+
   it('keeps the type a 503 refusal carries rather than the one its reason implies', async () => {
     const type = 'urn:openknowledge:error:brain-open-failed';
     brains.documents.move.mockRejectedValue(

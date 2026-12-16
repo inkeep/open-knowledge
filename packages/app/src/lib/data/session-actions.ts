@@ -1,5 +1,9 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
+import {
+  classifyPublicApiError,
+  type PublicApiOutputs,
+} from '@inkeep/openknowledge-core/public-api';
 import { mutationOptions } from '@tanstack/react-query';
+import { answeredUnknownServerFault } from '@/lib/public-api-failure';
 import { classifyActionFailure } from './action-failure';
 import { isPublicApiResourceMissing } from './public-api-resource';
 import { settingsKeys } from './settings-keys';
@@ -23,10 +27,14 @@ export function endAccountSessionsOptions(
           try {
             await clients.accountApi.me.sessions.end({ sessionId: session.id });
           } catch (error) {
-            const failure = classifyActionFailure(error);
+            const failure = classifyActionFailure(error, 'write');
             const alreadyEnded = isPublicApiResourceMissing(error);
             if (!alreadyEnded) {
-              if (failure.kind !== 'unanswered') throw error;
+              if (
+                failure.kind !== 'unanswered' ||
+                answeredUnknownServerFault(classifyPublicApiError(error))
+              )
+                throw error;
               try {
                 await clients.accountApi.me.sessions.end({ sessionId: session.id });
               } catch (retryError) {

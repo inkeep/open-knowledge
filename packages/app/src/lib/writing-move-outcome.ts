@@ -1,7 +1,7 @@
 import {
   classifyPublicApiError,
   type PublicApiErrorKind,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
 import { type DocumentImportRefusal, documentImportRefusal } from './document-import-refusal';
 import {
@@ -68,7 +68,7 @@ export function writingMoveFailureOf(error: unknown): WritingMoveFailure {
   if (refusal !== null) return FAILURE_BY_REFUSAL[refusal.reason];
   const failure = classifyPublicApiError(error);
   if (failure.source === 'client' && failure.kind === 'invalid-request') return 'refused';
-  if (publicApiCallMayHaveApplied(failure) || failure.source !== 'api') return 'transient';
+  if (publicApiChangeMayHaveApplied(failure) || failure.source !== 'api') return 'transient';
   return FAILURE_BY_KIND.get(failure.kind) ?? 'refused';
 }
 

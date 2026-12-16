@@ -2,8 +2,8 @@ import {
   classifyPublicApiError,
   isPrincipalMismatchRefusal,
   type PublicApiErrorClassification,
-  publicApiCallMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
+import { failureMayHaveApplied, type PublicApiCallEffect } from '@/lib/public-api-failure';
 
 export interface ActionRefusal {
   readonly reason: string;
@@ -41,10 +41,10 @@ function declinedOr(
   return refusal === undefined ? otherwise : { kind: 'declined', refusal };
 }
 
-export function classifyActionFailure(error: unknown): ActionFailure {
+export function classifyActionFailure(error: unknown, effect: PublicApiCallEffect): ActionFailure {
   if (isPrincipalMismatchRefusal(error)) return SUPERSEDED;
   const classified = classifyPublicApiError(error);
-  if (publicApiCallMayHaveApplied(classified)) return UNANSWERED;
+  if (failureMayHaveApplied(classified, effect)) return UNANSWERED;
   if (classified.source !== 'api') return FAILED;
   switch (classified.code) {
     case 'UNAUTHORIZED':

@@ -219,6 +219,24 @@ describe('a signed-in browser of a deleted account', () => {
     await inTheApp();
   });
 
+  test('a reactivation answered 503 under a code this build does not know is unconfirmed', async () => {
+    const { fake } = renderCloudWebAt('/', { ...WITH_WORKSPACES, account: DELETED_JANE });
+    await deletedHeading();
+    fake.failNext('me.deletion.reactivate', {
+      status: 503,
+      code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW',
+      uncheckedData: undefined,
+    });
+
+    await userEvent.click(reactivateButton());
+
+    expect(
+      await screen.findByText(
+        'OpenKnowledge did not confirm whether your account was reactivated. Trying again is safe.',
+      ),
+    ).toBeTruthy();
+  });
+
   test('a refused reactivation says to try again, without blaming the connection', async () => {
     const { fake } = renderCloudWebAt('/', { ...WITH_WORKSPACES, account: DELETED_JANE });
     await deletedHeading();

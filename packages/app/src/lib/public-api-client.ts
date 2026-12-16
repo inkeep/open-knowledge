@@ -8,8 +8,8 @@ import {
   PUBLIC_API_CLIENT_TIMEOUT_MS,
   type PublicApiClient,
   type PublicApiClientOptions,
-  publicApiCallMayHaveApplied,
   publicApiCallNotSent,
+  publicApiChangeMayHaveApplied,
   publicApiScopeEnded,
 } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
@@ -234,7 +234,7 @@ export type ScopeCut = 'not-sent' | 'in-flight';
 
 export function scopeCutOf(error: unknown): ScopeCut | null {
   if (!isPublicApiScopeEnded(error)) return null;
-  return publicApiCallMayHaveApplied(classifyPublicApiError(error)) ? 'in-flight' : 'not-sent';
+  return publicApiChangeMayHaveApplied(classifyPublicApiError(error)) ? 'in-flight' : 'not-sent';
 }
 
 export function cutInFlight(error: unknown): boolean {

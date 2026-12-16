@@ -10,6 +10,7 @@ import {
   type PublicApiErrorClassification,
   type PublicApiErrorKind,
   type PublicApiErrorSource,
+  publicApiCallMayHaveApplied,
   publicApiChangeMayHaveApplied,
   publicApiContract,
   publicApiRefusalSavedChanges,
@@ -29,7 +30,7 @@ export type SharedPublicApiFailureReason =
   | 'gateway'
   | 'unconfirmed';
 
-type PublicApiCallEffect = 'read' | 'write';
+export type PublicApiCallEffect = 'read' | 'write';
 
 declare const fromContract: unique symbol;
 
@@ -85,6 +86,21 @@ export function publicApiFailureReason<Verdict extends string>(
   if (call.effect === 'write' && publicApiChangeMayHaveApplied(failure)) return 'unconfirmed';
   if (failure.source === 'gateway') return 'gateway';
   return SHARED_REASONS.get(failure.kind) ?? verdicts.get(failure.kind) ?? 'request-failed';
+}
+
+export function failureMayHaveApplied(
+  failure: Parameters<typeof publicApiChangeMayHaveApplied>[0],
+  effect: PublicApiCallEffect,
+): boolean {
+  return effect === 'write'
+    ? publicApiChangeMayHaveApplied(failure)
+    : publicApiCallMayHaveApplied(failure);
+}
+
+export function answeredUnknownServerFault(
+  failure: Parameters<typeof publicApiChangeMayHaveApplied>[0],
+): boolean {
+  return publicApiChangeMayHaveApplied(failure) && !publicApiCallMayHaveApplied(failure);
 }
 
 export function writeOutcomeUnknown(answer: { readonly status: number }): boolean {

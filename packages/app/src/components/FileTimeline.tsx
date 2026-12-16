@@ -260,7 +260,7 @@ function writerKindOf({
 }
 
 function refusalBeforeRestoreSent(error: unknown): FileRestoreRefusal {
-  const refusal = fileRestoreRefusalOf(error);
+  const refusal = fileRestoreRefusalOf(error, 'read');
   return refusal === 'unconfirmed' ? 'failed' : refusal;
 }
 
@@ -585,7 +585,7 @@ export function FileTimeline({ path, onScreen, onPreviewShown }: FileTimelinePro
         answer: { outcome: { kind: restored ? 'restored' : 'unchanged' }, relists: true },
       });
     } catch (error) {
-      const refusal = fileRestoreRefusalOf(error);
+      const refusal = fileRestoreRefusalOf(error, 'write');
       console.error('[file-history] restore failed', { refusal, error });
       refuseRestore(refusal, assetId, entry);
     }

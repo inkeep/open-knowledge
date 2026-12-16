@@ -1,14 +1,17 @@
 import {
   classifyPublicApiError,
   isPublicApiAnswerObject,
-  publicApiCallMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
 import type { ProblemType } from '@inkeep/openknowledge-core/schemas/api';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { AssetNotReadyError } from '@/lib/asset-read';
 import { historyRefusalMessage } from '@/lib/history-refusal';
-import { refusedAfterFailedOpen } from '@/lib/public-api-failure';
+import {
+  failureMayHaveApplied,
+  type PublicApiCallEffect,
+  refusedAfterFailedOpen,
+} from '@/lib/public-api-failure';
 import { REASON_COPY } from '@/lib/reason-copy';
 
 export type FileRestoreRefusal =
@@ -29,11 +32,14 @@ const INVALID_REQUEST = 'urn:openknowledge:error:invalid-request' satisfies Prob
 const ASSET_NOT_READY = 'urn:openknowledge:error:asset-not-ready' satisfies ProblemType;
 const VERSION_UNREADABLE = 'urn:openknowledge:error:version-unreadable' satisfies ProblemType;
 
-export function fileRestoreRefusalOf(error: unknown): FileRestoreRefusal {
+export function fileRestoreRefusalOf(
+  error: unknown,
+  effect: PublicApiCallEffect,
+): FileRestoreRefusal {
   if (error instanceof AssetNotReadyError)
     return error.status === 'incomplete' ? 'upload-unfinished' : 'uploading';
   const failure = classifyPublicApiError(error);
-  if (publicApiCallMayHaveApplied(failure)) return 'unconfirmed';
+  if (failureMayHaveApplied(failure, effect)) return 'unconfirmed';
   if (failure.source !== 'api') return 'failed';
   if (failure.cause === 'WORKSPACE_READ_ONLY') return 'workspace-read-only';
   const data = failure.defined && isPublicApiAnswerObject(failure.data) ? failure.data : undefined;

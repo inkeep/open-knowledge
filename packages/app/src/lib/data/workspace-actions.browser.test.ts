@@ -10,7 +10,11 @@ import {
 } from './settings-api.test-helper';
 import { type SettingsLayerScope, settingsKeys } from './settings-keys';
 import { createSameOriginSettingsWriteHost } from './settings-write-host.test-helper';
-import { WorkspaceDeletionSupersededError, workspaceDeletionOptions } from './workspace-actions';
+import {
+  classifyWorkspaceDeletionFailure,
+  WorkspaceDeletionSupersededError,
+  workspaceDeletionOptions,
+} from './workspace-actions';
 
 const ACCOUNT_ID = SETTINGS_API_ACCOUNT.userId;
 const WORKSPACE_ID = 'ws_acme';
@@ -107,6 +111,15 @@ describe('workspace deletion account scope', () => {
   test.each([
     { label: 'a 404', failure: { status: 404, applied: true } },
     { label: 'a lost answer', failure: { answer: 'none' as const, applied: true } },
+    {
+      label: 'a 503 under a code this build does not know',
+      failure: {
+        status: 503,
+        code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW',
+        uncheckedData: undefined,
+        applied: true,
+      },
+    },
   ])('a gone workspace settles cleanly after $label', async ({ failure }) => {
     const mutation = await prepare();
     queryClient.setQueryData(keys.brain(BRAIN_ID), 'cached');
@@ -138,6 +151,27 @@ describe('workspace deletion account scope', () => {
     });
     expect(fake.requests.filter(({ operation }) => operation === 'workspaces.list')).toHaveLength(
       2,
+    );
+  });
+
+  test('a 503 under a code this build does not know stays unconfirmed when the follow-up read fails', async () => {
+    const mutation = await prepare();
+    fake.failNext('workspaces.delete', {
+      status: 503,
+      code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW',
+      uncheckedData: undefined,
+      applied: true,
+    });
+    fake.failNext('workspaces.list', { answer: 'none', applied: false });
+
+    const error = await mutation.mutate('Acme').then(
+      () => expect.unreachable('the deletion resolved'),
+      (failure: unknown) => failure,
+    );
+
+    expect(classifyWorkspaceDeletionFailure(error)).toEqual({ kind: 'unanswered' });
+    expect(fake.requests.filter(({ operation }) => operation === 'workspaces.delete')).toHaveLength(
+      1,
     );
   });
 

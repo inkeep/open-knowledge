@@ -1,8 +1,9 @@
 import { CONTROL_PLANE_CLIENT_TIMEOUT_MS } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   classifyPublicApiError,
+  isPublicApiAnswerObject,
   PUBLIC_API_ERROR_STATUS_MAP,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiErrorKindForStatus,
 } from '@inkeep/openknowledge-core/public-api';
 import { t } from '@lingui/core/macro';
@@ -33,30 +34,35 @@ type AnsweredOutcome = Exclude<RestoreOutcome, { kind: 'busy' }>;
 
 type RestoreRequestResult = { readonly response: Response } | { readonly error: unknown };
 
-function answerMayHaveApplied(status: number): boolean {
+function answerMayHaveApplied(status: number, body: unknown): boolean {
+  const laterCause =
+    isPublicApiAnswerObject(body) && typeof body.laterCause === 'string'
+      ? body.laterCause
+      : undefined;
   return (
     status !== PUBLIC_API_ERROR_STATUS_MAP.NOT_IMPLEMENTED &&
-    publicApiCallMayHaveApplied({ source: 'api', kind: publicApiErrorKindForStatus(status) })
+    publicApiChangeMayHaveApplied({
+      source: 'api',
+      kind: publicApiErrorKindForStatus(status),
+      status,
+      laterCause,
+    })
   );
 }
 
 export async function restoreOutcomeOf(result: RestoreRequestResult): Promise<AnsweredOutcome> {
   if ('error' in result)
-    return publicApiCallMayHaveApplied(classifyPublicApiError(result.error))
+    return publicApiChangeMayHaveApplied(classifyPublicApiError(result.error))
       ? { kind: 'unconfirmed' }
       : { kind: 'not-sent' };
   const { response } = result;
   if (response.ok) return { kind: 'restored' };
-  if (answerMayHaveApplied(response.status)) return { kind: 'unconfirmed' };
-  if (
-    appliedBeforeFailing(
-      await response
-        .clone()
-        .json()
-        .catch(() => undefined),
-    )
-  )
-    return { kind: 'restored' };
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  if (answerMayHaveApplied(response.status, body)) return { kind: 'unconfirmed' };
+  if (appliedBeforeFailing(body)) return { kind: 'restored' };
   const { detail, refusal } = await restoreFailureOf(response);
   return { kind: 'refused', detail, refusal };
 }

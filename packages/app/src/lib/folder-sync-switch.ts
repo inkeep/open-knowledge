@@ -4,7 +4,7 @@ import {
 } from '@inkeep/openknowledge-core/local-api';
 import {
   classifyPublicApiError,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
 import {
   FOLDER_SYNC_ACTIONS,
@@ -125,7 +125,7 @@ export async function requestFolderSyncSwitch(
     const refused = refusedAnswer(error);
     if (refused !== undefined) return refused;
     console.warn('[folder-sync] switching the brain to the checked-out branch failed', { error });
-    return publicApiCallMayHaveApplied(classifyPublicApiError(error))
+    return publicApiChangeMayHaveApplied(classifyPublicApiError(error))
       ? { kind: 'may-have-applied' }
       : { kind: 'failed' };
   }

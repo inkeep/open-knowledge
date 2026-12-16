@@ -1719,6 +1719,21 @@ describe('marking notifications read', () => {
     expect(await entrySummaries()).toEqual(['Unread: Alex replied in Roadmap, Notes']);
   });
 
+  test('a mark-read answered 503 under a code this build does not know may have applied, so the row is not offered again', async () => {
+    api.items = inboxRow({ subject: { kind: 'comment_thread', id: THREAD_A.threadId } });
+    await openBell();
+    await entryRows();
+    api.failMarkRead = true;
+    api.markReadFailureCode = 'A_CODE_THIS_BUILD_DOES_NOT_KNOW';
+    api.failList = true;
+    await clickMarkRead(markReadButtons()[0]);
+    await screen.findByText("Couldn't refresh notifications.", {}, { timeout: 5_000 });
+    await settleRequests();
+    expect(
+      within(screen.getByTestId('inbox-popover')).queryByRole('button', { name: 'Mark as read' }),
+    ).toBeNull();
+  });
+
   test('a lost mark-read reply requires a fresh notification before the row can be marked again', async () => {
     const subject = { kind: 'comment_thread', id: THREAD_A.threadId } as const;
     api.items = inboxRow({ subject });

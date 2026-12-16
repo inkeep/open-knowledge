@@ -5,7 +5,7 @@ import {
   notificationSubject,
   onlyCloudBrain,
   paginate,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
 import {
   type InfiniteData,
@@ -694,7 +694,7 @@ export function markReadMutationOptions(
         attempt.unconfirmedScope = coveredBy(read);
       } catch (error) {
         const failure = classifyPublicApiError(error);
-        if (publicApiCallMayHaveApplied(failure))
+        if (publicApiChangeMayHaveApplied(failure))
           for (const id of pendingIds) attempt.unconfirmed.add(id);
         if (read.threadId === undefined) throw error;
         if (

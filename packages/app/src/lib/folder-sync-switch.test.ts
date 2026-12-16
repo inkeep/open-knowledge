@@ -1,5 +1,7 @@
+import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import type { FolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
 import { afterEach, expect, test, vi } from 'vitest';
+import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { switchBrainScope } from './brain-scope';
 import { getFolderSync, setFolderSync } from './folder-sync-store';
 import { folderSyncWayOut, requestFolderSyncSwitch } from './folder-sync-switch';
@@ -67,6 +69,31 @@ test('a switch that runs out of time after it was sent may have been applied', a
   rig.switch.mockRejectedValue(
     Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }),
   );
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  const answer = await requestFolderSyncSwitch({
+    action: 'switch',
+    branches: ['feature'],
+    expected: 'feature',
+    confirmed: [{ path: '', branch: 'feature' }],
+  });
+
+  expect(answer).toEqual({ kind: 'may-have-applied' });
+});
+
+test('a switch answered 503 under a code this build does not know may have been applied', async () => {
+  const laterOutage = await createLocalApiClient({
+    origin: 'http://127.0.0.1:4321',
+    validation: 'full',
+    fetch: async () =>
+      publicApiError(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'),
+  })
+    .folderSync.switch({ branch: 'feature' })
+    .then(
+      () => expect.unreachable('the switch resolved'),
+      (error: unknown) => error,
+    );
+  rig.switch.mockRejectedValue(laterOutage);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const answer = await requestFolderSyncSwitch({

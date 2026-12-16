@@ -258,6 +258,27 @@ describe('account Workspaces', () => {
     );
   });
 
+  test('a leave answered 503 under a code this build does not know, after it applied, says you left', async () => {
+    const { user, fake } = mountWorkspaces();
+    await user.click(
+      within(await screen.findByRole('group', { name: 'Member team' })).getByRole('button', {
+        name: 'Leave Member team',
+      }),
+    );
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave Member team?' });
+    fake.failNext('workspaces.leave', {
+      status: 503,
+      code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW',
+      uncheckedData: undefined,
+      applied: true,
+    });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Leave', exact: true }));
+
+    expect(await screen.findByText(exactTextContent('You left Member team'))).toBeVisible();
+    expect(leaveRequests(fake)).toHaveLength(1);
+  });
+
   test('a leave whose answer is lost stays uncertain when the workspace list cannot be read back', async () => {
     const { user, fake, left } = mountWorkspaces();
     await user.click(await screen.findByRole('button', { name: 'Leave Member team' }));

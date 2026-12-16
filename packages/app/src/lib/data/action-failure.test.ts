@@ -40,11 +40,14 @@ function leave(api: PublicApiClient): Promise<unknown> {
   return api.brains.leave({ brainId: BRAIN_ID });
 }
 
-async function failureOf(call: Promise<unknown>): Promise<ActionFailure> {
+async function failureOf(
+  call: Promise<unknown>,
+  effect: 'read' | 'write' = 'write',
+): Promise<ActionFailure> {
   try {
     await call;
   } catch (error) {
-    return classifyActionFailure(error);
+    return classifyActionFailure(error, effect);
   }
   throw new Error('The call was answered, so nothing failed.');
 }
@@ -148,6 +151,14 @@ test('a call whose answer never arrived ends unanswered, and one that was never 
 test('a lookup answered with a 503 under a code this build does not know ends busy', async () => {
   const api = apiAnswering(errorAnswer(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'));
   expect(
-    await failureOf(api.brains.documents.lookup({ brainId: BRAIN_ID, path: 'notes/plan.md' })),
+    await failureOf(
+      api.brains.documents.lookup({ brainId: BRAIN_ID, path: 'notes/plan.md' }),
+      'read',
+    ),
   ).toMatchObject({ kind: 'busy' });
+});
+
+test('a write answered with a 503 under a code this build does not know ends unanswered', async () => {
+  const api = apiAnswering(errorAnswer(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'));
+  expect(await failureOf(restore(api))).toEqual({ kind: 'unanswered' });
 });

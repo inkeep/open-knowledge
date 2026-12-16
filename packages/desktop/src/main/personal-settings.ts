@@ -5,7 +5,7 @@ import {
   classifyPublicApiError,
   type PublicApiErrorKind,
   type PublicApiErrorSource,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
 import { type BackgroundHostPaths, readSettingsAtStart } from '@inkeep/openknowledge-core/server';
 import {
@@ -217,7 +217,7 @@ export function createMainPersonalSettings(deps: {
         await rereadDevice?.();
       } catch (error) {
         const failure = classifyPublicApiError(error);
-        const known = !publicApiCallMayHaveApplied(failure);
+        const known = !publicApiChangeMayHaveApplied(failure);
         if (attempt === writeSignal) {
           deviceGeneration += 1;
           publish(() => {

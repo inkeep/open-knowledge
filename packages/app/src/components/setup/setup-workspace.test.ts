@@ -2,6 +2,7 @@ import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import {
+  createSetupWorkspace,
   type InviteOutcome,
   inviteNeedsRetry,
   sendWorkspaceInvitations,
@@ -66,6 +67,8 @@ const ANSWERS = {
   outsideDomains: () => publicApiError(403, 'OUTSIDE_COMPANY_DOMAINS', 'OUTSIDE_COMPANY_DOMAINS'),
   signedOut: () => publicApiError(401, 'UNAUTHORIZED', 'UNAUTHORIZED'),
   unavailable: () => publicApiError(503, 'SERVICE_UNAVAILABLE', 'SERVICE_UNAVAILABLE'),
+  laterOutage: () =>
+    publicApiError(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'),
   dropped: () => {
     throw new TypeError('Failed to fetch');
   },
@@ -113,6 +116,7 @@ describe('sending a batch of invitations', () => {
     ['alreadyMember', { status: 'already-member' }],
     ['outsideDomains', { status: 'refused', reason: 'outside_company_domains' }],
     ['unavailable', { status: 'failed', reason: 'unavailable' }],
+    ['laterOutage', { status: 'unconfirmed' }],
     ['laterConflict', { status: 'busy' }],
   ])('keeps going after %s', async (answer, outcome) => {
     const { asked, outcomes } = await send([answer, 'sent']);
@@ -192,6 +196,54 @@ describe('the name suggested for a person', () => {
     ['  ', 'ada@example.test', 'Ada'],
   ])('%j at %s is suggested as %s', (name, email, suggested) => {
     expect(suggestPersonName({ name, email })).toBe(suggested);
+  });
+});
+
+describe('creating a workspace answered 503 under a code this build does not know', () => {
+  const laterOutage = () =>
+    publicApiError(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', 'A_CODE_THIS_BUILD_DOES_NOT_KNOW');
+
+  function setupApi(answer: (path: string) => Response) {
+    return createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      origin: 'https://cloud.example.test',
+      validation: 'except-outputs',
+      fetch: async (input) =>
+        answer(new URL(input instanceof Request ? input.url : String(input)).pathname),
+    });
+  }
+
+  test('leaves the creation unconfirmed', async () => {
+    expect(
+      await createSetupWorkspace(setupApi(laterOutage), {
+        kind: 'team',
+        teamName: 'Acme',
+        companyAccessDomain: null,
+      }),
+    ).toEqual({ ok: false, reason: 'unconfirmed' });
+  });
+
+  test('leaves the company access approval unconfirmed', async () => {
+    const api = setupApi((path) =>
+      path.includes('/company-domains')
+        ? laterOutage()
+        : Response.json(
+            {
+              workspace: { id: 'w-1', kind: 'team', name: 'Acme', alias: 'acme' },
+              membershipState: 'applied',
+            },
+            { status: 201 },
+          ),
+    );
+    const created = await createSetupWorkspace(api, {
+      kind: 'team',
+      teamName: 'Acme',
+      companyAccessDomain: 'acme.test',
+    });
+    expect(created).toMatchObject({
+      ok: true,
+      workspace: { companyAccess: { kind: 'unconfirmed', domain: 'acme.test' } },
+    });
   });
 });
 
