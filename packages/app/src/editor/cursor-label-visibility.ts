@@ -1,5 +1,6 @@
 import type { AwarenessUser } from '@inkeep/openknowledge-core/types/awareness';
 import * as Y from 'yjs';
+import { readRelativePosition } from './peer-relative-position';
 
 export const CARET_LABEL_VISIBLE_MS = 3_000;
 
@@ -98,12 +99,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function hasRangeSelection(state: Record<string, unknown>): boolean {
   if (!isRecord(state.cursor)) return false;
-  const { anchor, head } = state.cursor;
-  if (!isRecord(anchor) || !isRecord(head)) return false;
-  return !Y.compareRelativePositions(
-    anchor as unknown as Y.RelativePosition,
-    head as unknown as Y.RelativePosition,
-  );
+  const anchor = readRelativePosition(state.cursor.anchor);
+  const head = readRelativePosition(state.cursor.head);
+  if (anchor === null || head === null) return false;
+  return !Y.compareRelativePositions(anchor, head);
 }
 
 export function bindTemporaryCaretLabels(awareness: AwarenessLike): () => void {

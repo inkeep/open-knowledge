@@ -24,6 +24,7 @@ import {
 import { yRemoteSelectionsTheme } from 'y-codemirror.next';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { readRelativePosition } from '@/editor/peer-relative-position';
 
 type SourceFormat = 'text' | 'markdown';
 
@@ -561,11 +562,9 @@ function cursorOf(state: Record<string, unknown> | null | undefined): AwarenessC
   const cursor: unknown = state?.cursor;
   if (typeof cursor !== 'object' || cursor === null) return null;
   if (!('anchor' in cursor) || !('head' in cursor)) return null;
-  if (cursor.anchor == null || cursor.head == null) return null;
-  return {
-    anchor: Y.createRelativePositionFromJSON(cursor.anchor),
-    head: Y.createRelativePositionFromJSON(cursor.head),
-  };
+  const anchor = readRelativePosition(cursor.anchor);
+  const head = readRelativePosition(cursor.head);
+  return anchor && head ? { anchor, head } : null;
 }
 
 function userOf(state: Record<string, unknown>): {

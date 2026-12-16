@@ -4,6 +4,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { setMeta, ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { readRelativePosition } from './peer-relative-position';
 import { toAbsolutePosition, toRelativePosition, ySyncPositions } from './ysync-positions';
 
 const LAYER_CLASS = 'collaboration-cursor__label-layer';
@@ -117,24 +118,6 @@ function normalizeCursorUser(
 
 function userIdentityKey(user: RemoteCursorUser): string {
   return `${user.name}\0${user.color}\0${user.principalId ?? ''}`;
-}
-
-function validPositionId(id: Y.ID): boolean {
-  return (
-    Number.isSafeInteger(id.client) &&
-    id.client >= 0 &&
-    Number.isSafeInteger(id.clock) &&
-    id.clock >= 0
-  );
-}
-
-function readRelativePosition(raw: unknown): Y.RelativePosition | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const position = raw instanceof Y.RelativePosition ? raw : Y.createRelativePositionFromJSON(raw);
-  if (!Number.isSafeInteger(position.assoc)) return null;
-  if (position.item !== null) return validPositionId(position.item) ? position : null;
-  if (position.tname !== null) return typeof position.tname === 'string' ? position : null;
-  return position.type !== null && validPositionId(position.type) ? position : null;
 }
 
 function computeCursorState(
