@@ -54,6 +54,25 @@ function children(def: Def): unknown[] {
   ];
 }
 
+export function mapValuesOnRead<Input, Output>(
+  source: Readonly<Record<string, Input>>,
+  transform: (value: Input) => Output,
+): Readonly<Record<string, Output>> {
+  const result: Record<string, Output> = {};
+  for (const [key, value] of Object.entries(source)) {
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const child = transform(value);
+        Object.defineProperty(result, key, { value: child, enumerable: true, writable: true });
+        return child;
+      },
+    });
+  }
+  return result;
+}
+
 export interface SchemaRewrite<Selected> {
   readonly select: (schema: z.ZodType) => Selected | undefined;
   readonly replace: (
@@ -88,22 +107,6 @@ export function schemaRewriter<Selected>({
     return schema instanceof z.ZodType ? rewritten(schema) : schema;
   }
 
-  function deferredShape(def: Def): Record<string, unknown> {
-    const shape: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(shapeOf(def))) {
-      Object.defineProperty(shape, key, {
-        enumerable: true,
-        configurable: true,
-        get: () => {
-          const child = rewrittenChild(value);
-          Object.defineProperty(shape, key, { value: child, enumerable: true, writable: true });
-          return child;
-        },
-      });
-    }
-    return shape;
-  }
-
   function rewrittenDef(def: Def): Def {
     const changes: Record<string, unknown> = {};
     for (const key of CHILD_SLOTS[def.type] ?? []) {
@@ -112,7 +115,7 @@ export function schemaRewriter<Selected>({
     }
     const listKey = LIST_SLOTS[def.type];
     if (listKey !== undefined) changes[listKey] = listOf(def).map(rewrittenChild);
-    if (def.type === 'object') changes.shape = deferredShape(def);
+    if (def.type === 'object') changes.shape = mapValuesOnRead(shapeOf(def), rewrittenChild);
     const target = lazyTarget(def);
     if (target !== undefined) {
       changes.getter = () => rewrittenChild(target());
