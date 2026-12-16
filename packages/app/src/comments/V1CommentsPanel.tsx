@@ -183,6 +183,7 @@ type V1CommentsPanelProps = V1CommentsListScope & {
   scopeSwitch?: ReactNode;
   onDestinationComplete?: (target: HTMLElement) => void;
   awaiting?: ReactNode;
+  awaitingShown?: boolean;
 };
 
 export function V1CommentsPanel({
@@ -197,6 +198,7 @@ export function V1CommentsPanel({
   scopeSwitch,
   onDestinationComplete,
   awaiting,
+  awaitingShown = false,
 }: V1CommentsPanelProps) {
   const { t } = useLingui();
   const controlPlane = useControlPlane();
@@ -722,6 +724,19 @@ export function V1CommentsPanel({
                   !collapsedGroups.has(commentDocName(thread) ?? thread.documentId),
               )
               .map(({ thread }) => thread)}
+            emptyState={
+              snapshot.status === 'ready' &&
+              visible.length === 0 &&
+              !awaitingShown && (
+                <PanelEmpty>
+                  {showResolved ? (
+                    <Trans>No resolved comments.</Trans>
+                  ) : (
+                    <Trans>No comments yet. Select text in the document to add one.</Trans>
+                  )}
+                </PanelEmpty>
+              )
+            }
           />
           <CommentAnchorCleanupStatus docId={view === 'doc' ? docId : null} editor={editor} />
           {(snapshot.status === 'idle' ||
@@ -753,15 +768,6 @@ export function V1CommentsPanel({
                 <Trans>Dismiss</Trans>
               </Button>
             </div>
-          )}
-          {snapshot.status === 'ready' && visible.length === 0 && (
-            <PanelEmpty>
-              {showResolved ? (
-                <Trans>No resolved comments.</Trans>
-              ) : (
-                <Trans>No comments yet. Select text in the document to add one.</Trans>
-              )}
-            </PanelEmpty>
           )}
           {view === 'project'
             ? brainGroups.map((group) => (

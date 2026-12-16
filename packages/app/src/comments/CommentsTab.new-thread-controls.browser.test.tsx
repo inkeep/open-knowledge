@@ -126,6 +126,7 @@ import {
   enqueueCommentOperation,
   listCommentOutbox,
   openCommentDraftSession,
+  queueCommentAwaitingDocument,
   saveCommentDraft,
 } from './comment-draft-repository';
 import { resolveCommentDraftBackendId } from './comment-draft-scope';
@@ -320,6 +321,8 @@ afterEach(() => {
   switchBrainScope({ brainPath: null });
 });
 
+const NO_COMMENTS_YET = 'No comments yet. Select text in the document to add one.';
+
 async function postNewThreadWithListReadsSlow(): Promise<string> {
   renderWithI18n(
     <TooltipProvider>
@@ -335,9 +338,7 @@ async function postNewThreadWithListReadsSlow(): Promise<string> {
   settlePrincipal(known);
   await waitFor(() => expect(fixture.listReads).toHaveLength(1));
   settleListRead(0, []);
-  expect(
-    await screen.findByText('No comments yet. Select text in the document to add one.'),
-  ).toBeTruthy();
+  expect(await screen.findByText(NO_COMMENTS_YET)).toBeTruthy();
 
   const operationId = await submitNewThread();
   await waitFor(() => expect(fixture.posts).toHaveLength(1));
@@ -396,6 +397,45 @@ test('a post answer that does not carry the whole thread keeps the posted commen
   settleListRead(1, [createdThread()]);
   await waitFor(() => expect(newCardControls()).toEqual(['Resolve']));
   expect(screen.queryByTestId(`comment-outbox-${operationId}`)).toBeNull();
+});
+
+test('the panel does not say there are no comments while a first comment is posting or waiting to be listed', async () => {
+  const operationId = await postNewThreadWithListReadsSlow();
+  expect(screen.queryByText(NO_COMMENTS_YET)).toBeNull();
+
+  fixture.posts[0]?.resolve({ id: postedThreadId() });
+  await waitFor(async () =>
+    expect(await listCommentOutbox(await draftSession())).toMatchObject([
+      { status: 'confirmed', threadId: postedThreadId() },
+    ]),
+  );
+  expect(screen.getByTestId(`comment-outbox-${operationId}`)).toBeTruthy();
+  expect(screen.queryByText(NO_COMMENTS_YET)).toBeNull();
+});
+
+test('the panel does not say there are no comments beside a comment waiting for its page', async () => {
+  renderWithI18n(
+    <TooltipProvider>
+      <CommentOutboxCoordinator />
+      <CommentsTab docName="notes" />
+    </TooltipProvider>,
+  );
+  settlePrincipal(known);
+  await waitFor(() => expect(fixture.listReads).toHaveLength(1));
+  settleListRead(0, []);
+  expect(await screen.findByText(NO_COMMENTS_YET)).toBeTruthy();
+
+  const operationId = crypto.randomUUID();
+  await queueCommentAwaitingDocument(await draftSession(), {
+    docName: 'notes',
+    draftId: crypto.randomUUID(),
+    operationId,
+    clientCreatedAt: Date.now(),
+    displayDraft: { body: BODY, mentions: [], visibility: 'shared' },
+  });
+
+  expect(await screen.findByTestId(`comment-awaiting-${operationId}`)).toBeTruthy();
+  expect(screen.queryByText(NO_COMMENTS_YET)).toBeNull();
 });
 
 test('a new thread deleted before the list read shows it stays gone, without its posted copy coming back', async () => {

@@ -884,6 +884,7 @@ type CommentOutboxProps = {
   threadIds?: readonly string[];
   threadsDrawnInPlace?: readonly CommentThread[];
   threads?: readonly CommentThread[];
+  emptyState?: ReactNode;
 };
 
 type ShownEntry =
@@ -1191,6 +1192,7 @@ export function CommentOutboxStatus({
   threadsDrawnInPlace = [],
   threads = [],
   focusFallback,
+  emptyState,
 }: CommentOutboxProps) {
   const listsThread = (ids: readonly string[], threadId: string) =>
     ids.some((id) => id === threadId);
@@ -1219,7 +1221,7 @@ export function CommentOutboxStatus({
     unreadableHere: (entry) => docId === null || entry.docId === null || entry.docId === docId,
     focusFallback,
   });
-  if (outbox === null || outbox.empty) return null;
+  if (outbox === null || outbox.empty) return emptyState;
   const { shown, unreadable, alert, trackFocus, bindCard, undo, discard, retry, removeUnreadable } =
     outbox;
 
