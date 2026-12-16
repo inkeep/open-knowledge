@@ -583,7 +583,7 @@ function BillingPage({
   const { i18n } = useLingui();
   const now = useMinuteClock();
   const sessions = useStripeSessions(host, scope);
-  const leaveTrial = useMutation(billingTrialChangeOptions(host, scope, 'left'));
+  const leaveTrial = useMutation(billingTrialChangeOptions(host, scope, 'ended_early'));
   const rejoinTrial = useMutation(billingTrialChangeOptions(host, scope, 'active'));
   const [action, send] = useReducer(transitionBillingAction, IDLE_BILLING_ACTION);
   const busy = billingActionBusy(action);

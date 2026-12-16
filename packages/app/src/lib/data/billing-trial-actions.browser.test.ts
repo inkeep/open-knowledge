@@ -36,7 +36,7 @@ const CREATOR_LEFT = {
   id: PLAN_IDS.creator,
   name: 'Creator',
   basePlanId: PLAN_IDS.creator,
-  trial: { status: 'left', endsAt: LAUNCH_TRIAL_ENDS_AT },
+  trial: { status: 'ended_early', endsAt: LAUNCH_TRIAL_ENDS_AT },
 };
 const BRAIN_ID = '2a6d9e1c-7b3f-4c8a-9e5d-0f1b2c3d4e5a';
 
@@ -133,7 +133,7 @@ function changeTrial(client: QueryClient, change: BillingTrialChange) {
 describe('leaving and rejoining the launch trial from the app', () => {
   test.each([
     {
-      change: 'left' as const,
+      change: 'ended_early' as const,
       label: 'leaving the trial',
       before: MAX_TRIAL,
       plan: CREATOR_LEFT,
@@ -175,7 +175,7 @@ describe('leaving and rejoining the launch trial from the app', () => {
     const listRefresh = fake.hold('workspaces.list');
     const storageRefresh = fake.hold('workspaces.get');
 
-    const changing = changeTrial(client, 'left');
+    const changing = changeTrial(client, 'ended_early');
     await Promise.all([listRefresh.reached, storageRefresh.reached]);
 
     expect(reads.listedPlan()).toMatchObject(planRead(MAX_TRIAL));
@@ -203,7 +203,7 @@ describe('leaving and rejoining the launch trial from the app', () => {
       data: { ...refusalData({ reason: 'trial_ended' }), reasons: ['trial_ended'] },
     });
 
-    await expect(changeTrial(client, 'left')).rejects.toThrow();
+    await expect(changeTrial(client, 'ended_early')).rejects.toThrow();
 
     await vi.waitFor(() => {
       expect(reads.listedPlan()).toMatchObject(planRead(creator));
@@ -221,7 +221,7 @@ describe('leaving and rejoining the launch trial from the app', () => {
     await reads.loaded('list');
     fake.setUsageLimits(WORKSPACE_ID, CREATOR_STORAGE);
 
-    await changeTrial(client, 'left');
+    await changeTrial(client, 'ended_early');
 
     expect(reads.storage()).toEqual(CREATOR_STORAGE);
     expect(readCounts(fake).storage).toBe(2);

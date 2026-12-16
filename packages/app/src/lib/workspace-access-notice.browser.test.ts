@@ -179,7 +179,7 @@ describe('useWorkspaceAccess', () => {
   it.each([
     {
       case: 'a trial that was left',
-      trial: { status: 'left' },
+      trial: { status: 'ended_early' },
       billing: null,
     },
     {

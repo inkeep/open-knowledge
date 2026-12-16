@@ -4052,9 +4052,9 @@
         "properties": {
           "status": {
             "type": "string",
-            "description": "`active` means the trial is running, even with a subscription. Billing starts after the trial. `left` means an Owner ended it early. The workspace can resume it until `endsAt`.",
-            "x-extensible-enum": ["active", "left"],
-            "examples": ["active", "left"]
+            "description": "`active` means the trial is running, even with a subscription. Billing starts after the trial. `ended_early` means an Owner ended it early. The workspace can resume it until `endsAt`.",
+            "x-extensible-enum": ["active", "ended_early"],
+            "examples": ["active", "ended_early"]
           },
           "planId": {
             "type": "string",
@@ -34546,7 +34546,7 @@
       "get": {
         "operationId": "workspaces_trial_get",
         "summary": "Get free trial status",
-        "description": "Returns the trial’s `status`, `endsAt` and `planId`. An Owner can resume a trial with `status: left` until `endsAt`. Returns `404` if the workspace has no active trial or trial it can resume. A `500` will not succeed on retry; give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owners, Admins and Members).\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
+        "description": "Returns the trial’s `status`, `endsAt` and `planId`. An Owner can resume a trial with `status: ended_early` until `endsAt`. Returns `404` if the workspace has no active trial or trial it can resume. A `500` will not succeed on retry; give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owners, Admins and Members).\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
         "tags": ["billing"],
         "parameters": [
           {
@@ -34795,8 +34795,8 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": ["active", "left"],
-                    "description": "Use `left` to switch to the free plan or `active` to rejoin an unexpired trial."
+                    "enum": ["active", "ended_early"],
+                    "description": "Use `ended_early` to switch to the free plan or `active` to rejoin an unexpired trial."
                   }
                 },
                 "required": ["status"],

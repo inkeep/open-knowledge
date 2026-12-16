@@ -625,7 +625,7 @@ describe('Settings > Storage refreshes', () => {
       billingTrialChangeOptions(
         createSameOriginSettingsWriteHost(),
         { layer: 'workspace', accountId: ACCOUNT_ID, workspaceId: WORKSPACE_ID },
-        'left',
+        'ended_early',
       ),
     ).mutate();
 

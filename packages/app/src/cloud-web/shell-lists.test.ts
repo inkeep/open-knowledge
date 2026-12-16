@@ -97,7 +97,7 @@ test('a workspace is listed as read-only exactly when its brain creation is refu
 
 test('a workspace is read-only from the end of a trial no subscription covers, and from no other date', () => {
   const at = '2027-01-31T12:00:00.000Z';
-  const trialOf = (status: 'active' | 'left') => ({
+  const trialOf = (status: 'active' | 'ended_early') => ({
     status,
     planId: TEAMS_PRO_PLAN.id,
     endsAt: at,
@@ -111,7 +111,7 @@ test('a workspace is read-only from the end of a trial no subscription covers, a
           trial: trialOf('active'),
           billing: { status: 'subscribed', endsAt: null },
         },
-        { ...entry('left', 'team'), trial: trialOf('left') },
+        { ...entry('left', 'team'), trial: trialOf('ended_early') },
         entry('none', 'team'),
       ],
       nextCursor: null,

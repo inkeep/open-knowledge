@@ -124,7 +124,11 @@ const TEAM_YEARLY = {
 } satisfies BillingSeed;
 
 const LEFT_EARLY = {
-  plan: { id: PLAN_IDS.creator, name: 'Creator', trial: { status: 'left', endsAt: TRIAL_END } },
+  plan: {
+    id: PLAN_IDS.creator,
+    name: 'Creator',
+    trial: { status: 'ended_early', endsAt: TRIAL_END },
+  },
   billing: null,
 } satisfies BillingSeed;
 
@@ -1064,7 +1068,7 @@ describe('Workspace Billing', () => {
           id: teamsFree.id,
           name: teamsFree.name,
           basePlanId: teamsFree.id,
-          trial: { status: 'left', endsAt: TRIAL_END },
+          trial: { status: 'ended_early', endsAt: TRIAL_END },
         },
         billing: null,
       },
@@ -1092,7 +1096,7 @@ describe('Workspace Billing', () => {
           id: teamsFree.id,
           name: teamsFree.name,
           basePlanId: teamsFree.id,
-          trial: { status: 'left', endsAt: TRIAL_END },
+          trial: { status: 'ended_early', endsAt: TRIAL_END },
         },
         billing: null,
       },

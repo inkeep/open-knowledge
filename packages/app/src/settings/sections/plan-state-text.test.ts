@@ -154,7 +154,7 @@ describe('the plan on Workspace General', () => {
   test('names a personal workspace that left its trial by its free plan', () => {
     expect(
       planState(
-        entry({ status: 'left', endsAt: TRIAL_END, planId: TEAMS_PRO_PLAN.id }, null, {
+        entry({ status: 'ended_early', endsAt: TRIAL_END, planId: TEAMS_PRO_PLAN.id }, null, {
           kind: 'personal',
           plan: CREATOR_PLAN,
         }),

@@ -88,7 +88,7 @@ describe('the Billing page state', () => {
 
   test('reads a trial left early as over, on the free plan the workspace moved to', () => {
     const left = withCreatorFreePlan(
-      details({ trial: { status: 'left', endsAt: TRIAL_END, planId: TEAMS_PRO_PLAN.id } }),
+      details({ trial: { status: 'ended_early', endsAt: TRIAL_END, planId: TEAMS_PRO_PLAN.id } }),
     );
     expect(billingState(left, FULL, NOW)).toBe('free');
   });

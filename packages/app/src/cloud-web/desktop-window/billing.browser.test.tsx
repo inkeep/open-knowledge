@@ -110,7 +110,7 @@ test('desktop paid owners open web Billing without starting Checkout', async () 
 });
 
 test.each([
-  { trial: { status: 'left', endsAt: TRIAL_END }, action: 'Back to Max trial' },
+  { trial: { status: 'ended_early', endsAt: TRIAL_END }, action: 'Back to Max trial' },
   { trial: null, action: 'Upgrade to Max' },
 ])('desktop free-plan owners can open web Billing to $action', async ({ trial, action }) => {
   await openBilling('owner', { plan: { id: PLAN_IDS.creator, name: 'Creator', trial } });

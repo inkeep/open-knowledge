@@ -291,7 +291,7 @@ export const WorkspaceTrialSchema = z
   .object({
     status: responseEnum(PUBLIC_TRIAL_STATUSES, {
       description:
-        '`active` means the trial is running, even with a subscription. Billing starts after the trial. `left` means an Owner ended it early. The workspace can resume it until `endsAt`.',
+        '`active` means the trial is running, even with a subscription. Billing starts after the trial. `ended_early` means an Owner ended it early. The workspace can resume it until `endsAt`.',
     }),
     planId: PlanIdSchema.meta({ description: 'The plan this trial grants or restores.' }),
     endsAt: z.iso.datetime().meta({
