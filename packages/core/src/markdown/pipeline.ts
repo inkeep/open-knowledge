@@ -12,7 +12,7 @@ import remarkGithubAlerts from 'remark-github-alerts';
 import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 import remarkStringify from 'remark-stringify';
-import { type Processor, unified } from 'unified';
+import { type Pluggable, type Processor, unified } from 'unified';
 import { VFile } from 'vfile';
 import { VFileMessage } from 'vfile-message';
 
@@ -125,28 +125,17 @@ export const ACTIVE_MDAST_PLUGINS = [
   { name: 'ensure-non-empty-doc', plugin: () => ensureNonEmptyDoc },
 ] as const;
 
+function createMdastProcessor(): Processor {
+  const plugins = ACTIVE_MDAST_PLUGINS.map<Pluggable>((entry) =>
+    'options' in entry ? [entry.plugin, entry.options] : entry.plugin,
+  );
+  return unified().use(plugins);
+}
+
 export function createParseProcessor(opts: PipelineOptions): Processor {
-  let processor = unified() as unknown as Processor;
-  for (const entry of ACTIVE_MDAST_PLUGINS) {
-    const hasOptions = 'options' in entry && entry.options !== undefined;
-    processor = (
-      hasOptions
-        ? // biome-ignore lint/suspicious/noExplicitAny: heterogeneous plugin entries can't be narrowed in iteration
-          (processor as any).use(entry.plugin, entry.options)
-        : // biome-ignore lint/suspicious/noExplicitAny: same
-          (processor as any).use(entry.plugin)
-    ) as Processor;
-  }
-  processor = (
-    processor as unknown as {
-      use(plugin: typeof remarkProseMirror, opts: RemarkProseMirrorOptions): Processor;
-    }
-  ).use(remarkProseMirror, {
-    schema: opts.schema,
-    handlers: opts.handlers,
-  } as RemarkProseMirrorOptions);
-  processor.freeze();
-  return processor;
+  const processor = createMdastProcessor();
+  processor.use(remarkProseMirror, { schema: opts.schema, handlers: opts.handlers });
+  return processor.freeze();
 }
 
 export function createSerializeProcessor(
@@ -232,7 +221,15 @@ export function parseMd(rawSource: string, processor: Processor): PmNode {
   return doc.type.create({ ...doc.attrs, sourceDocBoundary: boundary }, doc.content, doc.marks);
 }
 
+let standaloneProcessor: Processor | undefined;
+
+export function parseMarkdownToMdast(source: string): MdastRoot {
+  standaloneProcessor ??= createMdastProcessor().freeze();
+  return parseMdToMdast(source, standaloneProcessor);
+}
+
 export function parseMdToMdast(rawSource: string, processor: Processor): MdastRoot {
+  if (!rawSource.trim()) return { type: 'root', children: [] };
   return parseToMdast(rawSource, processor, false);
 }
 

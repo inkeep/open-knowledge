@@ -56,7 +56,6 @@ import {
   type StructuralFreshnessChecker,
 } from '../bridge/structural-freshness.ts';
 import type { LinkStyle } from '../extensions/link-fidelity.ts';
-import { isValidSourceLiteralRaw } from '../extensions/source-literal-mark.ts';
 import {
   createRegistry,
   jsxAttributeValue,
@@ -90,10 +89,10 @@ import {
   readRespelledMarkup,
   serializeMd,
 } from './pipeline.ts';
-
 import { authoredImageUrl, normalizeDocRelativeAssetUrl } from './resolve-image-url.ts';
 import type { SerializeBlockMemo } from './serialize-block-memo.ts';
 import { emitMdxJsxTextFromNode } from './serialize-helpers.ts';
+import { isValidSourceLiteralRaw } from './source-literal.ts';
 import { flattenCellBlocks } from './table-cell-flatten.ts';
 import { toMarkdownHandlers } from './to-markdown-handlers.ts';
 import {
@@ -118,9 +117,11 @@ interface UnknownComponentParse {
   asSource: boolean;
 }
 
+export type { Nodes as MdastNode } from 'mdast';
 export { markdownSourcePositions } from './block-positions.ts';
 export { splitDocumentHeadBom } from './doc-edge-blank-runs.ts';
 export { parseMarkdownReferences } from './parse-markdown-references.ts';
+export { parseMarkdownToMdast } from './pipeline.ts';
 export type { ParserContextLayers };
 export { parseWithFallback };
 
@@ -220,9 +221,6 @@ export class MarkdownManager {
   }
 
   parseToMdast(markdown: string): MdastRoot {
-    if (!markdown.trim()) {
-      return { type: 'root', children: [] };
-    }
     return parseMdToMdast(markdown, this.parseProcessor);
   }
 

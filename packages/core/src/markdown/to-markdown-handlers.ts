@@ -2,7 +2,6 @@ import type { Definition, Image, Link, Nodes, Parents } from 'mdast';
 import type { MdxJsxAttribute, MdxJsxExpressionAttribute, MdxJsxFlowElement } from 'mdast-util-mdx';
 import type { Handle, Info, State } from 'mdast-util-to-markdown';
 import { classifyCharacter } from 'micromark-util-classify-character';
-import { isValidSourceLiteralRaw } from '../extensions/source-literal-mark.ts';
 import {
   formatAngleDestination,
   formatLinkUrl,
@@ -17,6 +16,7 @@ import {
 } from './mdast-augmentation.ts';
 import { TO_MARKDOWN_EXT } from './remark-mdx-agnostic.ts';
 import { memoizedRootHandler } from './serialize-block-memo.ts';
+import { isValidSourceLiteralRaw } from './source-literal.ts';
 import { isInlineWhitespaceNumericCharRef } from './whitespace-char-ref.ts';
 import { escapeDecodedTableCellPipes } from './wiki-escape.ts';
 
