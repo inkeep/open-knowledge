@@ -7501,6 +7501,9 @@ msgstr "이미지, 동영상, PDF 및 기타 업로드"
 msgid "Import"
 msgstr "가져오기"
 
+msgid "Import a base16 theme"
+msgstr "base16 테마 가져오기"
+
 msgid "Import again"
 msgstr "다시 가져오기"
 
@@ -10951,9 +10954,6 @@ msgstr "이 폴더의 일부를 읽을 수 없습니다."
 msgid "Paste"
 msgstr "붙여넣기"
 
-msgid "Paste a base16 theme"
-msgstr "base16 테마 붙여넣기"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "AI 도구의 커넥터 설정에 MCP 주소를 붙여넣으세요."
 
@@ -10980,6 +10980,9 @@ msgstr "이 MCP 주소를 AI 도구의 MCP 또는 커넥터 설정에 붙여넣�
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "붙여넣기가 완료되지 않았습니다. {chunksCompleted}/{totalChunks}개 청크가 적용되었습니다.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "이 테마를 덮어쓰려면 base16 레이아웃 중 하나로 된 YAML 또는 JSON을 붙여넣으세요. 내보내려면 “YAML로 복사”를 사용하세요."
 
 msgid "Path"
 msgstr "경로"
@@ -16037,6 +16040,9 @@ msgstr "이 텍스트는 더 이상 페이지에 없습니다."
 msgid "This text now appears more than once in the page."
 msgstr "이 텍스트가 이제 페이지에 두 번 이상 나타납니다."
 
+msgid "This theme as YAML"
+msgstr "YAML 형식의 이 테마"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "이 테마는 수정되기 전까지 사용할 수 없습니다."
 
@@ -17613,9 +17619,6 @@ msgstr "채팅 기록에 쓰지 못했습니다."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge 확장을 기록했지만 폴더를 신뢰할 수 있는 폴더로 표시하지 못해 로드되지 않습니다. 이 스레드에는 OpenKnowledge 도구가 없습니다."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "base16 레이아웃에서 YAML 또는 JSON"
 
 msgid "Yearly"
 msgstr "연간"

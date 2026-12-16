@@ -7501,6 +7501,9 @@ msgstr "Obrazy, filmy, pliki PDF i inne przesłane pliki"
 msgid "Import"
 msgstr "Importuj"
 
+msgid "Import a base16 theme"
+msgstr "Importuj motyw base16"
+
 msgid "Import again"
 msgstr "Importuj ponownie"
 
@@ -10951,9 +10954,6 @@ msgstr "Części tego folderu nie można odczytać."
 msgid "Paste"
 msgstr "Wklej"
 
-msgid "Paste a base16 theme"
-msgstr "Wklej motyw base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Wklej adres MCP w ustawieniach łączników swojego narzędzia AI."
 
@@ -10980,6 +10980,9 @@ msgstr "Wklej ten adres MCP w ustawieniach MCP lub konektorów swojego narzędzi
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "Wklejenie było niekompletne — dotarło {chunksCompleted} z {totalChunks} fragmentów.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Wklej YAML lub JSON w dowolnym układzie base16, aby nadpisać ten motyw. Użyj opcji „Kopiuj jako YAML”, aby go wyeksportować."
 
 msgid "Path"
 msgstr "Ścieżka"
@@ -16037,6 +16040,9 @@ msgstr "Tego tekstu nie ma już na stronie."
 msgid "This text now appears more than once in the page."
 msgstr "Ten tekst występuje teraz na stronie więcej niż raz."
 
+msgid "This theme as YAML"
+msgstr "Ten motyw jako YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Tego motywu nie można używać, dopóki nie zostanie poprawiony."
 
@@ -17613,9 +17619,6 @@ msgstr "Nie udało się zapisać w historii czatu."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "Zapisano rozszerzenie OpenKnowledge, ale nie udało się oznaczyć folderu jako zaufanego, więc nie zostanie ono wczytane. Ten wątek nie ma narzędzi OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML lub JSON, w dowolnym układzie base16."
 
 msgid "Yearly"
 msgstr "Rocznie"

@@ -7501,6 +7501,9 @@ msgstr "ছবি, ভিডিও, PDF ও অন্যান্য আপল�
 msgid "Import"
 msgstr "আমদানি করুন"
 
+msgid "Import a base16 theme"
+msgstr "একটি base16 থিম আমদানি করুন"
+
 msgid "Import again"
 msgstr "আবার আমদানি করুন"
 
@@ -10951,9 +10954,6 @@ msgstr "এই ফোল্ডারের একটি অংশ পড়া �
 msgid "Paste"
 msgstr "পেস্ট করুন"
 
-msgid "Paste a base16 theme"
-msgstr "একটি base16 থিম পেস্ট করুন"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "আপনার AI টুলের কানেক্টর সেটিংসে একটি MCP ঠিকানা পেস্ট করুন।"
 
@@ -10980,6 +10980,9 @@ msgstr "এই MCP ঠিকানাটি আপনার AI টুলের M
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "পেস্ট অসম্পূর্ণ ছিল — {totalChunks}টি খণ্ডের মধ্যে {chunksCompleted}টি পৌঁছেছে।{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "এই থিমটি ওভাররাইট করতে যেকোনো base16 বিন্যাসে YAML বা JSON পেস্ট করুন। এটি রপ্তানি করতে “YAML হিসেবে কপি করুন” ব্যবহার করুন।"
 
 msgid "Path"
 msgstr "পথ"
@@ -16037,6 +16040,9 @@ msgstr "এই লেখাটি আর পাতায় নেই।"
 msgid "This text now appears more than once in the page."
 msgstr "এই লেখাটি এখন পাতায় একাধিকবার আছে।"
 
+msgid "This theme as YAML"
+msgstr "YAML হিসেবে এই থিম"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "ঠিক না করা পর্যন্ত এই থিম ব্যবহার করা যাবে না।"
 
@@ -17613,9 +17619,6 @@ msgstr "চ্যাটের ইতিহাসে লেখা যায়ন
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge এক্সটেনশন লেখা হয়েছে, কিন্তু ফোল্ডারটিকে বিশ্বস্ত হিসেবে চিহ্নিত করা যায়নি, তাই সেটি লোড হবে না। এই থ্রেডে OpenKnowledge টুল নেই।"
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML বা JSON, যেকোনো base16 বিন্যাসে।"
 
 msgid "Yearly"
 msgstr "বার্ষিক"

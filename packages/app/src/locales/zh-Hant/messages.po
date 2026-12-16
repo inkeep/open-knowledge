@@ -7501,6 +7501,9 @@ msgstr "圖片、影片、PDF 及其他上傳內容"
 msgid "Import"
 msgstr "匯入"
 
+msgid "Import a base16 theme"
+msgstr "匯入 base16 主題"
+
 msgid "Import again"
 msgstr "重新匯入"
 
@@ -10951,9 +10954,6 @@ msgstr "這個資料夾的部分內容無法讀取。"
 msgid "Paste"
 msgstr "貼上"
 
-msgid "Paste a base16 theme"
-msgstr "貼上 base16 主題"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "將 MCP 位址貼到 AI 工具的連接器設定中。"
 
@@ -10980,6 +10980,9 @@ msgstr "將此 MCP 位址貼到你的 AI 工具的 MCP 或連接器設定中，�
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "貼上不完整——{totalChunks} 個區塊中只完成了 {chunksCompleted} 個。{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "貼上 YAML 或 JSON（兩種 base16 排版都可以）以覆寫此主題。如需匯出，請使用「複製為 YAML」。"
 
 msgid "Path"
 msgstr "路徑"
@@ -16037,6 +16040,9 @@ msgstr "此文字已不在頁面中。"
 msgid "This text now appears more than once in the page."
 msgstr "此文字現在在頁面中出現了不只一次。"
 
+msgid "This theme as YAML"
+msgstr "此主題的 YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "這個主題修正之前無法使用。"
 
@@ -17613,9 +17619,6 @@ msgstr "寫入聊天記錄失敗。"
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "已寫入 OpenKnowledge 擴充功能，但無法將該資料夾標記為受信任，因此不會載入。此執行緒沒有 OpenKnowledge 工具。"
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML 或 JSON，兩種 base16 排版都可以。"
 
 msgid "Yearly"
 msgstr "按年"

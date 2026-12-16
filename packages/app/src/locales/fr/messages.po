@@ -7501,6 +7501,9 @@ msgstr "Images, vidéos, PDF et autres fichiers envoyés"
 msgid "Import"
 msgstr "Importer"
 
+msgid "Import a base16 theme"
+msgstr "Importez un thème base16"
+
 msgid "Import again"
 msgstr "Importer à nouveau"
 
@@ -10951,9 +10954,6 @@ msgstr "Une partie de ce dossier ne peut pas être lue."
 msgid "Paste"
 msgstr "Coller"
 
-msgid "Paste a base16 theme"
-msgstr "Collez un thème base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Collez une adresse MCP dans les paramètres de connecteur de votre outil d’IA."
 
@@ -10980,6 +10980,9 @@ msgstr "Collez cette adresse MCP dans les paramètres MCP ou de connecteurs de v
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "Le collage était incomplet — {chunksCompleted} morceaux sur {totalChunks} sont arrivés.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Collez du YAML ou du JSON, dans l’une ou l’autre disposition base16, pour écraser ce thème. Utilisez « Copier au format YAML » pour l’exporter."
 
 msgid "Path"
 msgstr "Chemin"
@@ -16037,6 +16040,9 @@ msgstr "Ce texte n’est plus dans la page."
 msgid "This text now appears more than once in the page."
 msgstr "Ce texte apparaît maintenant plusieurs fois dans la page."
 
+msgid "This theme as YAML"
+msgstr "Ce thème au format YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Ce thème ne peut pas être utilisé tant qu'il n'est pas corrigé."
 
@@ -17613,9 +17619,6 @@ msgstr "L'écriture dans l'historique des discussions a échoué."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "L'extension OpenKnowledge a été écrite, mais le dossier n'a pas pu être marqué comme approuvé, donc elle ne se chargera pas. Ce fil n'a pas les outils OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML ou JSON, dans l'une ou l'autre disposition base16."
 
 msgid "Yearly"
 msgstr "Annuel"

@@ -7501,6 +7501,9 @@ msgstr "Images, videos, PDFs and other uploads"
 msgid "Import"
 msgstr "Import"
 
+msgid "Import a base16 theme"
+msgstr "Import a base16 theme"
+
 msgid "Import again"
 msgstr "Import again"
 
@@ -10951,9 +10954,6 @@ msgstr "Part of this folder can't be read."
 msgid "Paste"
 msgstr "Paste"
 
-msgid "Paste a base16 theme"
-msgstr "Paste a base16 theme"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Paste an MCP address into your AI tool's connector settings."
 
@@ -10980,6 +10980,9 @@ msgstr "Paste this MCP address into your AI tool's MCP or connector settings and
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
 
 msgid "Path"
 msgstr "Path"
@@ -16037,6 +16040,9 @@ msgstr "This text is no longer in the page."
 msgid "This text now appears more than once in the page."
 msgstr "This text now appears more than once in the page."
 
+msgid "This theme as YAML"
+msgstr "This theme as YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "This theme can’t be used until it is fixed."
 
@@ -17613,9 +17619,6 @@ msgstr "Writing to the chat history failed."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML or JSON, in either base16 layout."
 
 msgid "Yearly"
 msgstr "Yearly"

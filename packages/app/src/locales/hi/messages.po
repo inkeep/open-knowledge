@@ -7501,6 +7501,9 @@ msgstr "इमेज, वीडियो, PDF और अन्य अपलो�
 msgid "Import"
 msgstr "आयात करें"
 
+msgid "Import a base16 theme"
+msgstr "base16 थीम आयात करें"
+
 msgid "Import again"
 msgstr "फिर से आयात करें"
 
@@ -10951,9 +10954,6 @@ msgstr "इस फ़ोल्डर का कुछ हिस्सा पढ�
 msgid "Paste"
 msgstr "चिपकाएँ"
 
-msgid "Paste a base16 theme"
-msgstr "base16 थीम पेस्ट करें"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "अपने AI टूल की कनेक्टर सेटिंग में MCP पता पेस्ट करें।"
 
@@ -10980,6 +10980,9 @@ msgstr "यह MCP पता अपने AI टूल की MCP या कन�
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "चिपकाना अधूरा रहा — {totalChunks} में से {chunksCompleted} खंड ही पहुँचे।{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "इस थीम को ओवरराइट करने के लिए किसी भी base16 विन्यास में YAML या JSON पेस्ट करें। इसे निर्यात करने के लिए “YAML के रूप में कॉपी करें” का उपयोग करें।"
 
 msgid "Path"
 msgstr "पथ"
@@ -16037,6 +16040,9 @@ msgstr "यह टेक्स्ट अब पेज में नहीं ह
 msgid "This text now appears more than once in the page."
 msgstr "यह टेक्स्ट अब पेज में एक से ज़्यादा बार है।"
 
+msgid "This theme as YAML"
+msgstr "YAML के रूप में यह थीम"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "ठीक किए जाने तक यह थीम इस्तेमाल नहीं की जा सकती।"
 
@@ -17613,9 +17619,6 @@ msgstr "चैट इतिहास में लिखना विफल र�
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge एक्सटेंशन लिख दिया गया, लेकिन फ़ोल्डर को विश्वसनीय चिह्नित नहीं किया जा सका, इसलिए वह लोड नहीं होगा। इस थ्रेड में OpenKnowledge टूल नहीं हैं।"
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML या JSON, दोनों में से किसी भी base16 विन्यास में।"
 
 msgid "Yearly"
 msgstr "वार्षिक"

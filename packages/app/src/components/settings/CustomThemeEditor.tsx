@@ -36,6 +36,7 @@ import { ThemePreviewCanvas } from './ThemePreviewCanvas';
 
 const SCHEMES_URL = 'https://github.com/tinted-theming/schemes';
 const PASTE_BOX_ID = 'custom-theme-import';
+const YAML_BOX_ID = 'custom-theme-yaml';
 
 function focusEditToggle(done: HTMLElement, themeId: string): void {
   for (const toggle of done.ownerDocument.querySelectorAll<HTMLElement>(
@@ -126,13 +127,14 @@ function SavedThemeEditorBody({
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [pasteAnnouncement, setPasteAnnouncement] = useState('');
   const yaml = base16ToYaml(scheme);
+  const yamlCopyKey = `${editorStateKey}:${yaml}`;
+  const [refusedYamlCopyKey, setRefusedYamlCopyKey] = useState<string | null>(null);
+  if (refusedYamlCopyKey !== null && refusedYamlCopyKey !== yamlCopyKey) {
+    setRefusedYamlCopyKey(null);
+  }
   const yamlCopy = useCopyAction(yaml, {
-    valueId: PASTE_BOX_ID,
-    onFailed: () =>
-      flushSync(() => {
-        setPaste(yaml);
-        setPasteError(null);
-      }),
+    valueId: YAML_BOX_ID,
+    onFailed: () => flushSync(() => setRefusedYamlCopyKey(yamlCopyKey)),
   });
   const [autoSaveStatuses, setAutoSaveStatuses] = useState<
     Record<string, 'saving' | 'saved' | 'problem'>
@@ -360,9 +362,26 @@ function SavedThemeEditorBody({
         invalidHint={t`Enter a 6-digit hex like #1A2B3C`}
       />
 
+      {refusedYamlCopyKey === yamlCopyKey ? (
+        <Field className="space-y-1.5 border-t pt-3">
+          <FieldLabel htmlFor={YAML_BOX_ID} className="text-1sm text-muted-foreground">
+            {t`This theme as YAML`}
+          </FieldLabel>
+          <Textarea
+            id={YAML_BOX_ID}
+            value={yaml}
+            readOnly
+            spellCheck={false}
+            rows={3}
+            className="font-mono text-1sm"
+          />
+          <CopyFailureLine action={yamlCopy} />
+        </Field>
+      ) : null}
+
       <Field invalid={pasteError !== null} className="space-y-1.5 border-t pt-3">
         <FieldLabel htmlFor={PASTE_BOX_ID} className="text-1sm text-muted-foreground">
-          {t`Paste a base16 theme`}
+          {t`Import a base16 theme`}
         </FieldLabel>
         <Textarea
           id={PASTE_BOX_ID}
@@ -390,7 +409,6 @@ function SavedThemeEditorBody({
           className="font-mono text-1sm"
           data-testid="custom-theme-import"
         />
-        <CopyFailureLine action={yamlCopy} />
         {pasteError ? (
           <FieldError match id="custom-theme-import-error" data-testid="custom-theme-import-error">
             {pasteError}
@@ -398,7 +416,7 @@ function SavedThemeEditorBody({
         ) : null}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span id="custom-theme-import-help" className="text-xs text-muted-foreground">
-            {t`YAML or JSON, in either base16 layout.`}{' '}
+            {t`Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it.`}{' '}
             <TextLink href={SCHEMES_URL} external>
               {t`Browse hundreds of themes`}
             </TextLink>

@@ -7503,6 +7503,9 @@ msgstr "Изображения, видео, PDF и другие загружен
 msgid "Import"
 msgstr "Импортировать"
 
+msgid "Import a base16 theme"
+msgstr "Импортируйте тему base16"
+
 msgid "Import again"
 msgstr "Импортировать снова"
 
@@ -10953,9 +10956,6 @@ msgstr "Часть этой папки не удаётся прочитать."
 msgid "Paste"
 msgstr "Вставить"
 
-msgid "Paste a base16 theme"
-msgstr "Вставьте тему base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Вставьте адрес MCP в настройки коннекторов вашего ИИ-инструмента."
 
@@ -10982,6 +10982,9 @@ msgstr "Вставьте этот адрес MCP в настройки MCP ил�
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "Вставка выполнена не полностью: вставлено фрагментов — {chunksCompleted} из {totalChunks}.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Вставьте YAML или JSON в любом из двух форматов base16, чтобы перезаписать эту тему. Чтобы экспортировать её, используйте «Скопировать как YAML»."
 
 msgid "Path"
 msgstr "Путь"
@@ -16039,6 +16042,9 @@ msgstr "Этого текста больше нет на странице."
 msgid "This text now appears more than once in the page."
 msgstr "Теперь этот текст встречается на странице несколько раз."
 
+msgid "This theme as YAML"
+msgstr "Эта тема в формате YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Эту тему нельзя использовать, пока она не будет исправлена."
 
@@ -17615,9 +17621,6 @@ msgstr "Не удалось выполнить запись в историю ч
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "Расширение OpenKnowledge записано, но папку не удалось отметить как доверенную, поэтому оно не загрузится. В этом диалоге нет инструментов OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML или JSON, в любом из двух форматов base16."
 
 msgid "Yearly"
 msgstr "Ежегодно"
