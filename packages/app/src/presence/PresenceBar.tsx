@@ -46,6 +46,7 @@ import {
   useFollowedAgent,
 } from './follow-target-store';
 import type { AwarenessUser } from './identity.ts';
+import { PresenceStack } from './PresenceStack';
 import { type FollowTarget, useCollaboratorFollow } from './use-collaborator-follow';
 import type { AgentParticipant, HumanParticipant, Participant, usePresence } from './use-presence';
 
@@ -137,6 +138,7 @@ function HumanAvatar({
           <button
             type="button"
             data-presence-badge="human"
+            data-presence-key={humanParticipantKey(participant)}
             data-presence-current-doc={participant.currentDoc ?? undefined}
             data-presence-following={following ? 'true' : undefined}
             aria-label={
@@ -259,6 +261,7 @@ function AgentAvatar({
           <button
             type="button"
             data-presence-badge="agent"
+            data-presence-key={participant.agentId}
             data-presence-mode={presence.mode}
             data-presence-crossdoc={crossDoc ? 'true' : undefined}
             data-presence-following={following ? 'true' : undefined}
@@ -318,6 +321,7 @@ function OverflowChip({
           <button
             type="button"
             data-slot="presence-overflow"
+            data-presence-key="overflow"
             className={cn(
               'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-muted font-medium text-foreground text-xs ring-2',
               AVATAR_RING,
@@ -404,8 +408,6 @@ export function PresenceBar({ current, crossDoc }: ReturnType<typeof usePresence
   const toggleAgentFollow: ToggleAgentFollow = (participant, name) =>
     toggleAgentAvatarFollow(participant, name, agentTarget, ownPrincipalId, stopFollowing);
 
-  if (current.length === 0 && crossDoc.length === 0) return null;
-
   const participants: PlacedParticipant[] = [
     ...current.map((participant) => ({ participant, crossDoc: false })),
     ...crossDoc.map((participant) => ({ participant, crossDoc: true })),
@@ -413,30 +415,28 @@ export function PresenceBar({ current, crossDoc }: ReturnType<typeof usePresence
   const { visible, remainder } = splitVisibleParticipants(participants);
 
   return (
-    <div data-slot="presence-bar" className="flex items-center px-1 py-1.5">
-      <div className="presence-stack flex items-center -space-x-1.5">
-        {visible.map(({ participant, crossDoc: isCrossDoc }) =>
-          renderParticipant(
-            participant,
-            isCrossDoc,
-            followTarget,
-            togglePersonFollow,
-            agentTarget,
-            ownPrincipalId,
-            toggleAgentFollow,
-          ),
-        )}
-        {remainder.length > 0 ? (
-          <OverflowChip
-            remainder={remainder}
-            followTarget={followTarget}
-            onToggleFollow={togglePersonFollow}
-            agentTarget={agentTarget}
-            ownPrincipalId={ownPrincipalId}
-            onToggleAgentFollow={toggleAgentFollow}
-          />
-        ) : null}
-      </div>
-    </div>
+    <PresenceStack empty={participants.length === 0}>
+      {visible.map(({ participant, crossDoc: isCrossDoc }) =>
+        renderParticipant(
+          participant,
+          isCrossDoc,
+          followTarget,
+          togglePersonFollow,
+          agentTarget,
+          ownPrincipalId,
+          toggleAgentFollow,
+        ),
+      )}
+      {remainder.length > 0 ? (
+        <OverflowChip
+          remainder={remainder}
+          followTarget={followTarget}
+          onToggleFollow={togglePersonFollow}
+          agentTarget={agentTarget}
+          ownPrincipalId={ownPrincipalId}
+          onToggleAgentFollow={toggleAgentFollow}
+        />
+      ) : null}
+    </PresenceStack>
   );
 }
