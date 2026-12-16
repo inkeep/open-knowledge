@@ -209,6 +209,22 @@ describe('skills import replies that do not confirm an import', () => {
     });
   });
 
+  test('a 503 under a code this build does not know says the import may have been saved', async () => {
+    answering({});
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+        { status: 503 },
+      ),
+    );
+    await skillsCommand().parseAsync(['import', 'owner/repo'], { from: 'user' });
+    expect({ ...output(), exitCode: process.exitCode }).toEqual({
+      stdout: '',
+      stderr: expect.stringContaining('The skill may already have been saved.'),
+      exitCode: 1,
+    });
+  });
+
   test('a --skill value the import contract refuses names the argument and sends nothing', async () => {
     const sent = answering({});
     await skillsCommand().parseAsync(['import', 'owner/repo', '--skill', 'x'.repeat(201)], {

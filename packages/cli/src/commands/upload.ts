@@ -31,7 +31,7 @@ import {
   type PublicApiErrorKind,
   type PublicApiOutputs,
   problemTypeName,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   readingOwnIdFrom,
   retryAfterMs,
 } from '@inkeep/openknowledge-core/public-api';
@@ -684,7 +684,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
   } catch (error) {
     if (
       markdown.signal?.aborted &&
-      (!sending || !publicApiCallMayHaveApplied(classifyPublicApiError(error)))
+      (!sending || !publicApiChangeMayHaveApplied(classifyPublicApiError(error)))
     )
       return interruptedBeforeStart(markdown.file, io);
     return importFailureExit(error, name, io);

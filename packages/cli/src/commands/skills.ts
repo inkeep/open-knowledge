@@ -5,7 +5,7 @@ import {
   BRAIN_ID_HEADER,
   classifyPublicApiError,
   createPublicApiClient,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiFailureDetail,
 } from '@inkeep/openknowledge-core/public-api';
 import { resolveBrainIdentity } from '@inkeep/openknowledge-core/shadow-repo-layout';
@@ -113,7 +113,7 @@ export function skillsCommand(): Command {
         process.stderr.write(
           failure.kind === 'network'
             ? `${errorColor('Error:')} could not reach the server: ${message}\n`
-            : publicApiCallMayHaveApplied(failure)
+            : publicApiChangeMayHaveApplied(failure)
               ? importOutcomeUnknown(message)
               : `${errorColor('Import failed:')} ${message}\n`,
         );
