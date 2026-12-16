@@ -336,6 +336,8 @@ export function CommentsTab({
               onDestinationComplete={onDestinationComplete}
               awaiting={awaiting}
               awaitingInBrain={awaitingInBrain}
+              waitingHere={waitingHere.length > 0}
+              waitingInBrain={waitingInBrain.length > 0}
             />
           )}
         />
@@ -440,6 +442,8 @@ function OpenCommentsPanel({
   onDestinationComplete,
   awaiting,
   awaitingInBrain,
+  waitingHere,
+  waitingInBrain,
 }: {
   listScope: OpenListScope;
   docName: string;
@@ -452,6 +456,8 @@ function OpenCommentsPanel({
   onDestinationComplete?: (target: HTMLElement) => void;
   awaiting: ReactNode;
   awaitingInBrain: ReactNode;
+  waitingHere: boolean;
+  waitingInBrain: boolean;
 }) {
   const editor = useVisibleEditorForDoc(docName);
   const [LazyV1CommentsPanel, setLazyV1CommentsPanel] = useState(() => latestV1CommentsPanel);
@@ -488,6 +494,7 @@ function OpenCommentsPanel({
           scopeSwitch={scopeSwitch}
           onDestinationComplete={onDestinationComplete}
           awaiting={scope === 'doc' ? awaiting : awaitingInBrain}
+          awaitingShown={scope === 'doc' ? waitingHere : waitingInBrain}
         />
       </Suspense>
     </CommentsPanelBoundary>
