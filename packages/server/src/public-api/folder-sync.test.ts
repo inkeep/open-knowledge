@@ -1,6 +1,11 @@
-import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import {
+  createPublicApiClient,
+  earlierSpelledFolderSyncOperation,
+  FOLDER_SYNC_LIMITS,
+} from '@inkeep/openknowledge-core/public-api';
 import { ORPCError } from '@orpc/server';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { canonicalJson } from '../folder-sync/digest.ts';
 import type { FolderSyncOperations } from '../folder-sync/operations.ts';
 import type { FolderSyncService } from '../folder-sync/service.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
@@ -240,4 +245,85 @@ test.for([
   expect(refusal).toMatchObject({ code: 'STORAGE_FULL' });
   expect((refusal as ORPCError<string, unknown>).data).toEqual({});
   expect(api.response()?.status).toBe(507);
+});
+
+function withUnknownDependencies(index: number) {
+  return {
+    ...DELETION,
+    operationId: `delete-${index}`,
+    path: `${index}.md`,
+    dependsOn: Array.from(
+      { length: FOLDER_SYNC_LIMITS.dependenciesPerOperation },
+      (_, slot) => `missing-${index}-${slot}`,
+    ),
+  };
+}
+
+const OVER_LIMIT = Array.from(
+  {
+    length:
+      Math.ceil(FOLDER_SYNC_LIMITS.manifestProblems / FOLDER_SYNC_LIMITS.dependenciesPerOperation) +
+      1,
+  },
+  (_, index) => withUnknownDependencies(index),
+);
+
+test('a batch register over the problem limit answers 400 with at most the limit', async () => {
+  const api = folderSyncClient({
+    store: {} as FolderSyncStore,
+    executable: new Set(['document_delete']),
+    execute: async () => {
+      throw new Error('not executed');
+    },
+  });
+  const refusal = await api.batches
+    .register({ ...BOUND, ...REVIEW, idempotencyKey: 'register-1', operations: OVER_LIMIT })
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  expect(refusal).toMatchObject({ defined: true, code: 'FOLDER_SYNC_MANIFEST_INVALID' });
+  expect(api.response()?.status).toBe(400);
+  const { problems } = (refusal as ORPCError<string, { problems: unknown[] }>).data;
+  expect(problems).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
+});
+
+test('a staged batch over the problem limit answers 400 with at most the limit and stays staged', async () => {
+  const finalizeBatch = vi.fn<FolderSyncStore['finalizeBatch']>();
+  const store: Partial<FolderSyncStore> = {
+    readStagedPages: async () => ({
+      ok: true,
+      batch: {
+        batchId: BATCH.batchId,
+        bindingId: BATCH.bindingId,
+        incarnationId: BATCH.incarnationId,
+        sequence: 1,
+        manifestHash: DIGEST,
+        compacted: false,
+        reviewId: REVIEW.reviewId,
+        status: 'staging',
+        operationCount: OVER_LIMIT.length,
+        pagesReceived: 1,
+        operationsReceived: OVER_LIMIT.length,
+      },
+      pages: [canonicalJson(OVER_LIMIT.map(earlierSpelledFolderSyncOperation))],
+    }),
+    finalizeBatch,
+  };
+  const api = folderSyncClient({
+    store: store as FolderSyncStore,
+    executable: new Set(['document_delete']),
+    execute: async () => {
+      throw new Error('not executed');
+    },
+  });
+  const refusal = await api.batches.finalize({ ...BATCH, manifestHash: DIGEST }).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(refusal).toMatchObject({ defined: true, code: 'FOLDER_SYNC_MANIFEST_INVALID' });
+  expect(api.response()?.status).toBe(400);
+  const { problems } = (refusal as ORPCError<string, { problems: unknown[] }>).data;
+  expect(problems).toHaveLength(FOLDER_SYNC_LIMITS.manifestProblems);
+  expect(finalizeBatch).not.toHaveBeenCalled();
 });

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   earlierSpelledFolderSyncOperation,
+  FOLDER_SYNC_LIMITS,
   type FolderSyncGuardResource,
   type FolderSyncManifestRule,
   type FolderSyncOperation,
@@ -146,78 +147,77 @@ function targetPathOf(operation: FolderSyncOperation): string {
   return 'toPath' in operation ? operation.toPath : operation.path;
 }
 
-function structuralProblems(operation: FolderSyncOperation): FolderSyncManifestProblem[] {
+function* structuralProblems(operation: FolderSyncOperation): Generator<FolderSyncManifestProblem> {
   const { operationId } = operation;
-  const problems: FolderSyncManifestProblem[] = [];
   if ('item' in operation && operation.item.resource.kind !== itemKindOf(operation))
-    problems.push({
+    yield {
       rule: 'item_kind_mismatch',
       operationId,
       detail: `A ${operation.kind} operation must guard a ${itemKindOf(operation)}, not a ${operation.item.resource.kind}.`,
-    });
+    };
   if ('destination' in operation) {
     const destination = operation.destination.resource;
     const target = targetPathOf(operation);
     if (destination.path !== target)
-      problems.push({
+      yield {
         rule: 'path_mismatch',
         operationId,
         detail: `The destination guard names ${destination.path}, not the target path ${target}.`,
-      });
+      };
     const parent = parentPathOf(destination.path);
     if (destination.parent.kind === 'root' && parent !== undefined)
-      problems.push({
+      yield {
         rule: 'path_mismatch',
         operationId,
         detail: `${destination.path} is not at the brain root.`,
-      });
+      };
     if (destination.parent.kind !== 'root' && parent === undefined)
-      problems.push({
+      yield {
         rule: 'path_mismatch',
         operationId,
         detail: `${destination.path} is at the brain root, so its parent must be the root.`,
-      });
+      };
     if (destination.parent.kind === 'new_folder' && destination.parent.path !== parent)
-      problems.push({
+      yield {
         rule: 'path_mismatch',
         operationId,
         detail: `The new parent folder ${destination.parent.path} does not hold ${destination.path}.`,
-      });
+      };
     const createdHere =
       'effects' in operation && operation.effects.createsFolders.includes(parent ?? '');
     const guardedParent = operation.guards.some(
       ({ resource }) => resource.kind === 'path' && resource.path === parent,
     );
     if (destination.parent.kind === 'new_folder' && !createdHere && !guardedParent)
-      problems.push({
+      yield {
         rule: 'missing_parent_guard',
         operationId,
         detail: `The new parent folder ${destination.parent.path} is created elsewhere, so the operation must guard its path.`,
-      });
+      };
   }
   const removed = removedGuardOf(operation);
   if (removed !== undefined && removed.resource.path !== targetPathOf(operation))
-    problems.push({
+    yield {
       rule: 'path_mismatch',
       operationId,
       detail: `The guard names ${removed.resource.path}, not the removed path ${targetPathOf(operation)}.`,
-    });
+    };
   if ('fromPath' in operation && operation.fromPath === operation.toPath)
-    problems.push({
+    yield {
       rule: 'path_mismatch',
       operationId,
       detail: 'A rename must change the path.',
-    });
+    };
   if ('effects' in operation) {
     const target = targetPathOf(operation);
     const seen = new Set<string>();
     for (const folder of operation.effects.createsFolders) {
       if (!isProperAncestor(folder, target) || seen.has(folder))
-        problems.push({
+        yield {
           rule: 'folder_not_ancestor',
           operationId,
           detail: `${folder} is not a distinct ancestor folder of ${target}.`,
-        });
+        };
       seen.add(folder);
     }
   }
@@ -225,14 +225,13 @@ function structuralProblems(operation: FolderSyncOperation): FolderSyncManifestP
   for (const guard of guardsOf(operation)) {
     const key = folderSyncResourceKey(guard.resource);
     if (keys.has(key))
-      problems.push({
+      yield {
         rule: 'duplicate_guard',
         operationId,
         detail: `More than one guard names ${key}.`,
-      });
+      };
     keys.add(key);
   }
-  return problems;
 }
 
 interface DependencyGraph {
@@ -322,62 +321,58 @@ function cyclicComponents(graph: DependencyGraph, size: number): Int32Array {
   return component;
 }
 
-function dependencyProblems(
+function* dependencyProblems(
   operations: readonly FolderSyncOperation[],
   positions: ReadonlyMap<string, number>,
-): FolderSyncManifestProblem[] {
-  const problems: FolderSyncManifestProblem[] = [];
-  operations.forEach((operation, index) => {
+): Generator<FolderSyncManifestProblem> {
+  for (const [index, operation] of operations.entries()) {
     const seen = new Set<string>();
     for (const dependency of operation.dependsOn) {
       const { operationId } = operation;
       if (seen.has(dependency))
-        problems.push({
+        yield {
           rule: 'duplicate_dependency',
           operationId,
           detail: `${dependency} is listed more than once.`,
-        });
+        };
       seen.add(dependency);
       const position = positions.get(dependency);
       if (position === undefined)
-        problems.push({
+        yield {
           rule: 'unknown_dependency',
           operationId,
           detail: `${dependency} is not an operation of this manifest.`,
-        });
+        };
       else if (position === index)
-        problems.push({
+        yield {
           rule: 'dependency_cycle',
           operationId,
           detail: 'An operation cannot depend on itself.',
-        });
+        };
     }
-  });
+  }
   const component = cyclicComponents(
     dependencyGraph(operations, positions, (from, to) => from !== to),
     operations.length,
   );
-  operations.forEach((operation, index) => {
+  for (const [index, operation] of operations.entries()) {
     for (const dependency of new Set(operation.dependsOn)) {
       const position = positions.get(dependency);
       if (position === undefined || position <= index) continue;
       const cyclic = (component[index] ?? -1) >= 0 && component[index] === component[position];
-      problems.push(
-        cyclic
-          ? {
-              rule: 'dependency_cycle',
-              operationId: operation.operationId,
-              detail: `${dependency} depends back on ${operation.operationId}.`,
-            }
-          : {
-              rule: 'forward_dependency',
-              operationId: operation.operationId,
-              detail: `${dependency} comes later in the manifest.`,
-            },
-      );
+      yield cyclic
+        ? {
+            rule: 'dependency_cycle',
+            operationId: operation.operationId,
+            detail: `${dependency} depends back on ${operation.operationId}.`,
+          }
+        : {
+            rule: 'forward_dependency',
+            operationId: operation.operationId,
+            detail: `${dependency} comes later in the manifest.`,
+          };
     }
-  });
-  return problems;
+  }
 }
 
 const FOLDER_SYNC_REACHABILITY_BUDGET = 4_000_000;
@@ -437,12 +432,11 @@ interface Producer {
   readonly index: number;
 }
 
-function guardProblems(
+function* guardProblems(
   operations: readonly FolderSyncOperation[],
   positions: ReadonlyMap<string, number>,
   reachabilityBudget: number,
-): FolderSyncManifestProblem[] {
-  const problems: FolderSyncManifestProblem[] = [];
+): Generator<FolderSyncManifestProblem> {
   const lastProducer = new Map<string, Producer>();
   const producedBy = new Map<string, PostState>();
   const producedKey = (operationId: string, key: string): string => `${operationId}\u0000${key}`;
@@ -455,80 +449,98 @@ function guardProblems(
       const last = lastProducer.get(key);
       if (guard.expected.kind === 'snapshot') {
         if (last !== undefined)
-          problems.push({
+          yield {
             rule: 'stale_guard',
             operationId,
             detail: `${last.operationId} changes ${key} first, so this guard must expect its post-state.`,
-          });
+          };
         continue;
       }
       const predecessor = guard.expected.operationId;
       const position = positions.get(predecessor);
       if (position === undefined) {
-        problems.push({
+        yield {
           rule: 'unknown_dependency',
           operationId,
           detail: `${predecessor} is not an operation of this manifest.`,
-        });
+        };
         continue;
       }
       if (position >= index) {
-        problems.push({
+        yield {
           rule: position === index ? 'dependency_cycle' : 'forward_dependency',
           operationId,
           detail: `The guard on ${key} names ${predecessor}, which is not an earlier operation.`,
-        });
+        };
         continue;
       }
       if (!declared.has(predecessor))
-        problems.push({
+        yield {
           rule: 'undeclared_predecessor',
           operationId,
           detail: `The guard on ${key} names ${predecessor}, which is not in dependsOn.`,
-        });
+        };
       const produced = producedBy.get(producedKey(predecessor, key));
       if (produced === undefined) {
-        problems.push({
+        yield {
           rule: 'predecessor_not_producer',
           operationId,
           detail: `${predecessor} does not produce ${key}.`,
-        });
+        };
         continue;
       }
       if (last !== undefined && last.operationId !== predecessor)
-        problems.push({
+        yield {
           rule: 'stale_guard',
           operationId,
           detail: `${last.operationId}, not ${predecessor}, last changes ${key} before this operation.`,
-        });
+        };
       const contradicted =
         (guard.role === 'destination' && produced !== 'absent') ||
         (guard.role === 'removed' && produced === 'absent') ||
         (guard.role === 'item' && produced === 'tombstone');
       if (contradicted)
-        problems.push({
+        yield {
           rule: 'overlapping_writes',
           operationId,
           detail: `${predecessor} leaves ${key} ${produced}, which this operation cannot follow.`,
-        });
+        };
     }
     for (const production of productionsOf(operation)) {
       const key = folderSyncResourceKey(production.resource);
       const last = lastProducer.get(key);
       const reach = last === undefined ? undefined : reaches(index, last.index);
       if (last !== undefined && reach !== 'reached')
-        problems.push({
+        yield {
           rule: 'overlapping_writes',
           operationId,
           detail:
             reach === 'exhausted'
               ? `${last.operationId} also changes ${key}, and the manifest's dependency paths are too long to check that this operation depends on it. List ${last.operationId} in dependsOn.`
               : `${last.operationId} also changes ${key}, and this operation does not depend on it.`,
-        });
+        };
       const entry = producedKey(operationId, key);
       if (!producedBy.has(entry)) producedBy.set(entry, production.state);
       lastProducer.set(key, { operationId, index });
     }
+  }
+}
+
+function* manifestProblems(
+  operations: readonly FolderSyncOperation[],
+  positions: ReadonlyMap<string, number>,
+  reachabilityBudget: number,
+): Generator<FolderSyncManifestProblem> {
+  for (const operation of operations) yield* structuralProblems(operation);
+  yield* dependencyProblems(operations, positions);
+  yield* guardProblems(operations, positions, reachabilityBudget);
+}
+
+function firstProblems(found: Iterable<FolderSyncManifestProblem>): FolderSyncManifestProblem[] {
+  const problems: FolderSyncManifestProblem[] = [];
+  for (const problem of found) {
+    problems.push(problem);
+    if (problems.length === FOLDER_SYNC_LIMITS.manifestProblems) break;
   }
   return problems;
 }
@@ -538,21 +550,19 @@ export function prepareFolderSyncManifest(
   options: { readonly reachabilityBudget?: number } = {},
 ): FolderSyncManifestPreparation {
   const positions = new Map<string, number>();
-  const problems: FolderSyncManifestProblem[] = [];
+  const duplicates: FolderSyncManifestProblem[] = [];
   operations.forEach((operation, index) => {
     if (positions.has(operation.operationId))
-      problems.push({
+      duplicates.push({
         rule: 'duplicate_operation',
         operationId: operation.operationId,
         detail: 'Another operation of the manifest has the same operationId.',
       });
     else positions.set(operation.operationId, index);
   });
-  if (problems.length > 0) return { ok: false, problems };
-  for (const operation of operations) problems.push(...structuralProblems(operation));
-  problems.push(...dependencyProblems(operations, positions));
-  problems.push(
-    ...guardProblems(
+  if (duplicates.length > 0) return { ok: false, problems: firstProblems(duplicates) };
+  const problems = firstProblems(
+    manifestProblems(
       operations,
       positions,
       options.reachabilityBudget ?? FOLDER_SYNC_REACHABILITY_BUDGET,
