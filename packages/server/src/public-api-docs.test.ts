@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { SCALAR } from './api-docs-layout.ts';
 import {
   createLocalApiDocs,
   createPublicApiDocs,
@@ -41,6 +42,14 @@ test('opening the API reference page leaves both specifications unloaded until r
 test('every public docs path answers', async () => {
   const api = createPublicApiDocs();
   for (const path of PUBLIC_API_DOC_PATHS) expect((await api.request(path)).status, path).toBe(200);
+});
+
+test('the reference page allows the pinned Scalar script and requires its integrity', async () => {
+  const response = await createPublicApiDocs().request('/v1/docs');
+  expect(response.headers.get('content-security-policy')).toContain(`script-src ${SCALAR.script};`);
+  expect(await response.text()).toContain(
+    `<script src="${SCALAR.script}" integrity="${SCALAR.integrity}" crossorigin="anonymous"></script>`,
+  );
 });
 
 test('the reference page reads the docs view of the API and offers no download, while /v1/openapi.json stays the published document', async () => {

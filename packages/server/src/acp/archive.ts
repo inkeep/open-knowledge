@@ -316,26 +316,3 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
-
-export async function fetchText(
-  url: string,
-  opts: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
-): Promise<string> {
-  const fetchImpl = opts.fetchImpl ?? fetch;
-  const res = await fetchImpl(url, { signal: opts.signal });
-  if (!res.ok) throw new Error(`fetch failed: HTTP ${res.status} for ${url}`);
-  return res.text();
-}
-
-export function shaForFile(checksums: string, filename: string): string | null {
-  for (const line of checksums.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed === '') continue;
-    const match = /^([a-fA-F0-9]{64})\s+\*?(.+)$/.exec(trimmed);
-    if (match === null) continue;
-    const [, sha, name] = match;
-    const base = name.trim().split(/[\\/]/).pop();
-    if (base === filename) return sha.toLowerCase();
-  }
-  return null;
-}

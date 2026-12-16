@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { API_DOCS_LAYOUT_CSS } from './api-docs-layout.ts';
+import { API_DOCS_LAYOUT_CSS, SCALAR } from './api-docs-layout.ts';
 
 const PUBLIC_OPENAPI_PATH = '/v1/openapi.json';
 const PUBLIC_SWAGGER_PATH = '/v1/docs';
@@ -12,9 +12,6 @@ export const PUBLIC_API_DOC_PATHS = [
   PUBLIC_REFERENCE_OPENAPI_PATH,
 ] as const;
 
-const SCALAR_SCRIPT =
-  'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.75.0/dist/browser/standalone.js';
-const SCALAR_INTEGRITY = 'sha384-xgelKlDcc+BYp0O+ZYzFesLnWCgGpEbXVVZWNQT6WyZYygN01tbEMygnjPXb5OPI';
 const configuration = JSON.stringify({
   withDefaultFonts: false,
   showDeveloperTools: 'never',
@@ -32,13 +29,13 @@ const page = `<!doctype html>
 </head>
 <body>
 <script id="api-reference" data-url="${PUBLIC_REFERENCE_OPENAPI_PATH}" data-configuration='${configuration}'></script>
-<script src="${SCALAR_SCRIPT}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
+<script src="${SCALAR.script}" integrity="${SCALAR.integrity}" crossorigin="anonymous"></script>
 </body>
 </html>
 `;
 const contentSecurityPolicy = [
   "default-src 'none'",
-  `script-src ${SCALAR_SCRIPT}`,
+  `script-src ${SCALAR.script}`,
   "style-src 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self' data:",

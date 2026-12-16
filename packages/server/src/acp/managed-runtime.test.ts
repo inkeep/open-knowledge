@@ -15,7 +15,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { getLogger } from '../logger.ts';
-import { shaForFile } from './archive.ts';
 import {
   expectTunnelledThrough,
   recordingDispatchers,
@@ -31,6 +30,8 @@ import {
   RuntimeInstallError,
   runtimeForInterpreter,
 } from './managed-runtime.ts';
+import { pinRuntimeFixture } from './runtime-pins.test-helper.ts';
+import { runtimePins } from './runtime-pins.ts';
 
 const log = getLogger('managed-runtime-test');
 const MANAGED_NODE_VERSION = describeRuntime('node').version;
@@ -66,31 +67,13 @@ function buildTarball(
   return { bytes, sha: createHash('sha256').update(bytes).digest('hex') };
 }
 
-const NODE_NAMES = [
-  'darwin-arm64.tar.gz',
-  'darwin-x64.tar.gz',
-  'linux-arm64.tar.gz',
-  'linux-x64.tar.gz',
-  'win-x64.zip',
-  'win-arm64.zip',
-];
-
-function makeFetch(bytes: Buffer, sha: string): typeof fetch {
-  return (async (url: string | URL | Request) => {
-    const u = String(url);
-    if (u.endsWith('SHASUMS256.txt')) {
-      const body = `${NODE_NAMES.map((n) => `${sha}  node-${MANAGED_NODE_VERSION}-${n}`).join('\n')}\n`;
-      return new Response(body, { status: 200 });
-    }
-    if (u.endsWith('.sha256')) {
-      const base = u.slice(u.lastIndexOf('/') + 1, -'.sha256'.length);
-      return new Response(`${sha}  ${base}\n`, { status: 200 });
-    }
-    return new Response(new Uint8Array(bytes), {
+function makeFetch(bytes: Buffer, sha: string, kind: 'node' | 'uv' = 'node'): typeof fetch {
+  pinRuntimeFixture(kind, sha);
+  return async () =>
+    new Response(new Uint8Array(bytes), {
       status: 200,
       headers: { 'content-length': String(bytes.length) },
     });
-  }) as unknown as typeof fetch;
 }
 
 function heldArchiveFetch(bytes: Buffer, sha: string) {
@@ -101,7 +84,6 @@ function heldArchiveFetch(bytes: Buffer, sha: string) {
   }>();
   let archiveRequests = 0;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith('SHASUMS256.txt')) return published(input, init);
     archiveRequests += 1;
     if (archiveRequests > 1) return published(input, init);
     const signal = init?.signal ?? undefined;
@@ -119,30 +101,25 @@ function heldArchiveFetch(bytes: Buffer, sha: string) {
   return { fetchImpl, firstArchive: firstArchive.promise, archiveRequests: () => archiveRequests };
 }
 
-describe('shaForFile', () => {
-  test('parses a multi-line SHASUMS body by basename', () => {
-    const body = [
-      'aaaa  node-v1-darwin-arm64.tar.gz',
-      `${'b'.repeat(64)}  node-v1-linux-x64.tar.gz`,
-    ].join('\n');
-    expect(shaForFile(body, 'node-v1-linux-x64.tar.gz')).toBe('b'.repeat(64));
-  });
-
-  test('handles a binary-mode marker and a path prefix on the name', () => {
-    const body = `${'c'.repeat(64)}  *dist/uv-x86_64-apple-darwin.tar.gz`;
-    expect(shaForFile(body, 'uv-x86_64-apple-darwin.tar.gz')).toBe('c'.repeat(64));
-  });
-
-  test('returns null when the file is absent', () => {
-    expect(shaForFile(`${'d'.repeat(64)}  other.tar.gz`, 'missing.tar.gz')).toBeNull();
-  });
-
-  test('ignores lines that are not a valid checksum', () => {
-    expect(shaForFile('not-a-checksum  node.tar.gz', 'node.tar.gz')).toBeNull();
-  });
-});
-
 describe('descriptors', () => {
+  test.each([
+    ['darwin-arm64', 'darwin-arm64.tar.gz', 'aarch64-apple-darwin.tar.gz'],
+    ['darwin-x64', 'darwin-x64.tar.gz', 'x86_64-apple-darwin.tar.gz'],
+    ['linux-arm64', 'linux-arm64.tar.gz', 'aarch64-unknown-linux-gnu.tar.gz'],
+    ['linux-x64', 'linux-x64.tar.gz', 'x86_64-unknown-linux-gnu.tar.gz'],
+    ['win32-arm64', 'win-arm64.zip', 'aarch64-pc-windows-msvc.zip'],
+    ['win32-x64', 'win-x64.zip', 'x86_64-pc-windows-msvc.zip'],
+  ] as const)('pins Node and uv archives for %s', (target, node, uv) => {
+    expect(runtimePins.node.targets[target]).toEqual({
+      filename: `node-${MANAGED_NODE_VERSION}-${node}`,
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(runtimePins.uv.targets[target]).toEqual({
+      filename: `uv-${uv}`,
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
   test('runtimeForInterpreter maps npx→node, uvx→uv', () => {
     expect(runtimeForInterpreter('npx')).toBe('node');
     expect(runtimeForInterpreter('uvx')).toBe('uv');
@@ -170,6 +147,29 @@ describe('findManagedRuntime', () => {
 });
 
 describe('ensureManagedRuntime', () => {
+  test('rejects a different uv archive before extracting it, even when the host publishes its matching checksum', async () => {
+    const root = tmp();
+    const bytes = Buffer.from('these bytes are not an archive the extractor can read');
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const requested: string[] = [];
+    await expect(
+      ensureManagedRuntime('uv', log, {
+        root,
+        fetchImpl: async (input) => {
+          const url = String(input);
+          requested.push(url);
+          if (url.endsWith('.sha256')) {
+            const filename = url.slice(url.lastIndexOf('/') + 1, -'.sha256'.length);
+            return new Response(`${sha}  ${filename}\n`);
+          }
+          return new Response(new Uint8Array(bytes));
+        },
+      }),
+    ).rejects.toThrow(/checksum mismatch for uv-/);
+    expect(requested).toEqual([expect.stringMatching(/\/uv-[^/]+\.(tar\.gz|zip)$/)]);
+    expect(await findManagedRuntime('uv', root)).toBeNull();
+  });
+
   test('downloads the security release instead of reusing a vulnerable cached Node', async () => {
     const stage = tmp();
     const root = tmp();
@@ -191,13 +191,13 @@ describe('ensureManagedRuntime', () => {
       },
     });
 
-    expect(describeRuntime('node').version).toBe('v24.24.0');
-    expect(requested).toContain('https://nodejs.org/dist/v24.24.0/SHASUMS256.txt');
-    expect(
-      requested.some((url) => url.startsWith('https://nodejs.org/dist/v24.24.0/node-v24.24.0-')),
-    ).toBe(true);
+    const os = process.platform === 'win32' ? 'win' : process.platform;
+    const extension = process.platform === 'win32' ? 'zip' : 'tar.gz';
+    expect(requested).toEqual([
+      `https://nodejs.org/dist/${MANAGED_NODE_VERSION}/node-${MANAGED_NODE_VERSION}-${os}-${process.arch}.${extension}`,
+    ]);
     if (runtime.kind !== 'node') throw new Error('unreachable');
-    expect(runtime.npxBin.startsWith(join(root, 'node', 'v24.24.0'))).toBe(true);
+    expect(runtime.npxBin.startsWith(join(root, 'node', MANAGED_NODE_VERSION))).toBe(true);
     expect((await findManagedRuntime('node', root))?.npxBin).toBe(runtime.npxBin);
     expect(readFileSync(join(legacyBin, 'npx'), 'utf8')).toBe(legacyLauncher);
   });
@@ -219,7 +219,7 @@ describe('ensureManagedRuntime', () => {
     expect(found?.npxBin).toBe(runtime.npxBin);
   });
 
-  test('downloads the runtime archive and its checksums through the proxy the environment names', async () => {
+  test('downloads the runtime archive through the proxy the environment names', async () => {
     const proxy = await startTunnelRecorder();
     stubProxyEnv(proxy.url);
     const { bytes, sha } = buildTarball(tmp(), 'node-vTEST', ['bin/node', 'bin/npx']);
@@ -228,8 +228,7 @@ describe('ensureManagedRuntime', () => {
     await ensureManagedRuntime('node', log, { root: tmp(), fetchImpl: recorded.fetchImpl });
 
     const dispatchers = [...recorded.dispatchers.values()];
-    expect(dispatchers).toHaveLength(2);
-    expect(dispatchers[0]).toBe(dispatchers[1]);
+    expect(dispatchers).toHaveLength(1);
     await expectTunnelledThrough(dispatchers[0], proxy);
   });
 
@@ -330,7 +329,6 @@ describe('ensureManagedRuntime', () => {
     let archivePublished = false;
     let archiveRequests = 0;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith('SHASUMS256.txt')) return published(input, init);
       archiveRequests += 1;
       return archivePublished ? published(input, init) : new Response('gone', { status: 404 });
     }) as typeof fetch;
@@ -454,14 +452,24 @@ describe('ensureManagedRuntime', () => {
     expect(error).toHaveProperty('message', expect.stringContaining('Could not acquire file lock'));
   });
 
-  test('downloads and installs uv via its per-asset .sha256', async () => {
+  test('downloads and installs uv using only the pinned archive', async () => {
     const stage = tmp();
     const root = tmp();
     const { bytes, sha } = buildTarball(stage, 'uv-TEST', ['uv', 'uvx']);
+    const serve = makeFetch(bytes, sha, 'uv');
+    const requested: string[] = [];
     const runtime = await ensureManagedRuntime('uv', log, {
       root,
-      fetchImpl: makeFetch(bytes, sha),
+      fetchImpl: async (input, init) => {
+        requested.push(String(input));
+        return serve(input, init);
+      },
     });
+    expect(requested).toEqual([
+      expect.stringMatching(
+        /^https:\/\/github\.com\/astral-sh\/uv\/releases\/download\/[^/]+\/uv-[^/]+\.(tar\.gz|zip)$/,
+      ),
+    ]);
     expect(runtime.kind).toBe('uv');
     if (runtime.kind !== 'uv') throw new Error('unreachable');
     expect(existsSync(runtime.uvxBin)).toBe(true);
@@ -495,33 +503,6 @@ describe('ensureManagedRuntime', () => {
     expect(await findManagedRuntime('node', root)).toBeNull();
   });
 
-  test('stops the archive download when the checksum list cannot be fetched', async () => {
-    const root = tmp();
-    let archiveSignal: AbortSignal | undefined;
-    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
-      if (String(url).includes('SHASUMS256') || String(url).endsWith('.sha256')) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        return new Response('missing', { status: 404 });
-      }
-      archiveSignal = init?.signal ?? undefined;
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new Uint8Array(64));
-          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
-        },
-      });
-      return new Response(body, { status: 200, headers: { 'content-length': '1048576' } });
-    }) as unknown as typeof fetch;
-
-    const error = await ensureManagedRuntime('node', log, { root, fetchImpl }).catch(
-      (err: unknown) => err,
-    );
-
-    expect(error).toBeInstanceOf(RuntimeInstallError);
-    expect((error as Error).message).toMatch(/HTTP 404/);
-    expect(archiveSignal?.aborted).toBe(true);
-  });
-
   test('preserves the underlying failure as the error cause', async () => {
     const root = tmp();
     const failure = new Error('network unreachable');
@@ -532,6 +513,7 @@ describe('ensureManagedRuntime', () => {
     const error = await ensureManagedRuntime('node', log, {
       root,
       fetchImpl: failingFetch,
+      downloadTiming: { retryDelayMs: 0 },
     }).catch((err: unknown) => err);
 
     expect(error).toBeInstanceOf(RuntimeInstallError);
