@@ -93,4 +93,13 @@ export const OS_LAUNCHED_FILE_TYPES = [
   'mau',
   'mav',
   'maw',
+  'rdp',
+  'm3u',
+  'wpl',
+  'dqy',
+  'ppa',
+  'wax',
+  'wvx',
+  'wmx',
+  'm3u8',
 ] as const;
