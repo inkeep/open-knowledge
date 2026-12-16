@@ -7,7 +7,7 @@ import {
   STABLE_WINDOWS_SETUP_ARM64_URL,
   STABLE_WINDOWS_SETUP_X64_URL,
 } from './download-links';
-import { type DownloadCta, downloadRouteForCta } from './site';
+import { type DownloadCta, downloadRouteForCta, SITE_URL } from './site';
 
 export type DetectedOs = 'macos' | 'windows' | 'linux' | 'unknown';
 
@@ -94,9 +94,7 @@ export const DOWNLOAD_TARGETS: readonly DownloadTarget[] = [
   },
 ] as const;
 
-const DOWNLOAD_PAGE_ORIGIN = 'https://openknowledge.ai';
-
-export const DOWNLOAD_PAGE_HREF = `${DOWNLOAD_PAGE_ORIGIN}/download`;
+export const DOWNLOAD_PAGE_HREF = `${SITE_URL}/download`;
 
 function downloadPageHrefForCta(cta: DownloadCta): string {
   return `${DOWNLOAD_PAGE_HREF}?utm_content=${encodeURIComponent(cta)}`;

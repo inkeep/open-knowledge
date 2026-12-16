@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   classifyDownloadOs,
   type DetectedOs,
@@ -97,6 +97,23 @@ describe('downloadAction', () => {
     );
     expect(downloadAction('docs-sidebar', 'unknown', 'compact').href).toBe(
       'https://openknowledge.ai/download?utm_content=docs-sidebar',
+    );
+  });
+
+  test('derives the download picker origin from NEXT_PUBLIC_SITE_URL', async ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://openknowledge.com');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+    vi.resetModules();
+
+    const mod = await import('./download-targets.ts');
+    expect(mod.DOWNLOAD_PAGE_HREF).toBe('https://openknowledge.com/download');
+    expect(mod.downloadAction('docs-sidebar', 'windows', 'compact').href).toBe(
+      'https://openknowledge.com/download?utm_content=docs-sidebar',
     );
   });
 });
