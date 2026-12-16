@@ -65,3 +65,15 @@ export function isLocalSkillSource(source: string): boolean {
     source.startsWith('\\\\')
   );
 }
+
+const USERNAME_MAY_BE_TOKEN = new Set(['http:', 'https:']);
+
+export function sourceWithoutCredentials(source: string): string {
+  const url = URL.parse(source);
+  if (url === null) return source;
+  const username = USERNAME_MAY_BE_TOKEN.has(url.protocol) ? '' : url.username;
+  if (url.username === username && url.password === '') return source;
+  url.username = username;
+  url.password = '';
+  return url.href;
+}

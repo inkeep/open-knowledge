@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon';
 import { acquireServerLock, releaseServerLock } from '@inkeep/openknowledge-server';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -1132,4 +1133,197 @@ test('a folder brain holding links and an imported skill moves its links, the sk
   } finally {
     custody.close();
   }
+});
+
+test('a skill imported from a private git repository moves to Cloud with its record naming the repository address alone', async () => {
+  await mkdir(join(folder, '.agents/skills/pdf'), { recursive: true });
+  await writeFile(
+    join(folder, '.agents/skills/pdf/SKILL.md'),
+    '---\nname: pdf\ndescription: Reads PDFs.\n---\n\n# PDF\n',
+  );
+  const secret = 'synthetic-secret';
+  const active = await startRuntime();
+  await active.storage.skillImports.change(
+    () => ({
+      pdf: {
+        source: `https://fixture:${secret}@git.example.com/acme/skills.git`,
+        skill: 'pdf',
+        contentHash: 'c'.repeat(64),
+        importedAt: '2026-11-01T00:00:00.000Z',
+        importedBy: OWNER,
+      },
+    }),
+    undefined,
+  );
+  await stopRuntime();
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: false, settings: false },
+  });
+
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.skills).toEqual([
+    {
+      name: 'pdf',
+      entry: expect.objectContaining({
+        source: 'https://git.example.com/acme/skills.git',
+        importedBy: OWNER_SUBJECT,
+      }),
+    },
+  ]);
+  expect(JSON.stringify(exported.batches)).not.toContain(secret);
+});
+
+async function appendSummarizedUpdates(
+  brainId: string,
+  relPath: string,
+  summaries: Readonly<Record<string, string>>,
+): Promise<void> {
+  const db = openNodeSqliteDb(join(stateRoot, 'brains', brainId, 'project.sqlite'), {
+    fileMustExist: true,
+  });
+  const empty = new Y.Doc();
+  try {
+    const docId = (await documentIdsByName(db)).get(relPath);
+    const epoch = (
+      await db.query<{ current_epoch: string }>('SELECT current_epoch FROM docs WHERE doc_id = ?', [
+        docId,
+      ])
+    ).rows[0]?.current_epoch;
+    if (docId === undefined || epoch === undefined) throw new Error(`${relPath} was not imported`);
+    const bytes = Y.encodeStateAsUpdate(empty);
+    await db.transaction((tx) => {
+      for (const [session, summary] of Object.entries(summaries))
+        appendLogUpdate(tx, {
+          docId: parseDocId(docId),
+          epoch,
+          bytes,
+          principal: OWNER,
+          session,
+          brainId,
+          actorTimestamp: 1_700_000_000_000,
+          summary,
+        });
+    });
+  } finally {
+    empty.destroy();
+    db.close();
+  }
+}
+
+test('a brain moved to Cloud with its history names a private git repository by its address alone in version summaries', async () => {
+  await mkdir(join(folder, '.agents/skills/pdf'), { recursive: true });
+  await writeFile(
+    join(folder, '.agents/skills/pdf/SKILL.md'),
+    '---\nname: pdf\ndescription: Reads PDFs.\n---\n\n# PDF\n',
+  );
+  const secret = 'synthetic-secret';
+  const brainId = (await startRuntime()).project.projectId;
+  await stopRuntime();
+  const unchanged = 'Tightened the steps for https://git.example.com/acme/skills.git';
+  await appendSummarizedUpdates(brainId, '.agents/skills/pdf/SKILL.md', {
+    'skill-reimport': `skill-reimport: https://fixture:${secret}@git.example.com/acme/skills.git -> .agents/skills/pdf`,
+    'skill-import': `skill-import: https://fixture:${secret}@git.example.com/acme/skills.git -> .agents/skills/pdf/SKILL.md`,
+    'agent-edit': unchanged,
+  });
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: false, attachments: false, settings: false },
+  });
+
+  const summaries = Object.fromEntries(
+    exported.batches
+      .filter((batch) => batch.table === 'doc_updates')
+      .flatMap((batch) => batch.rows)
+      .filter((row) =>
+        ['skill-reimport', 'skill-import', 'agent-edit'].includes(String(row.session)),
+      )
+      .map((row) => [row.session, row.summary]),
+  );
+  expect(summaries).toEqual({
+    'skill-reimport':
+      'skill-reimport: https://git.example.com/acme/skills.git -> .agents/skills/pdf',
+    'skill-import':
+      'skill-import: https://git.example.com/acme/skills.git -> .agents/skills/pdf/SKILL.md',
+    'agent-edit': unchanged,
+  });
+  expect(JSON.stringify(exported.batches)).not.toContain(secret);
+  await applyIntoScratch(exported.manifest, exported.batches);
+});
+
+test('a brain moved to Cloud without its history names a private git repository by its address alone in the summaries of the pages it created', async () => {
+  await mkdir(join(folder, '.agents/skills/pdf'), { recursive: true });
+  await writeFile(
+    join(folder, '.agents/skills/pdf/SKILL.md'),
+    '---\nname: pdf\ndescription: Reads PDFs.\n---\n\n# PDF\n',
+  );
+  const secret = 'synthetic-secret';
+  const unchanged = 'Tightened the steps for https://git.example.com/acme/skills.git';
+  const active = await startRuntime();
+  const created = {
+    'skill-reimport': {
+      path: '.agents/skills/pdf/reference.md',
+      summary: `skill-reimport: https://fixture:${secret}@git.example.com/acme/skills.git -> .agents/skills/pdf`,
+    },
+    'agent-edit': { path: 'guides/steps.md', summary: unchanged },
+  };
+  for (const [session, { path, summary }] of Object.entries(created))
+    expect(
+      await active.storage.docRegistry.create(storedDocumentPath(path), {
+        actor: OWNER,
+        session,
+        summary,
+      }),
+    ).toMatchObject({ ok: true });
+  await active.files.reconcile();
+  await stopRuntime();
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: false, settings: false },
+  });
+
+  const summaries = Object.fromEntries(
+    exported.batches
+      .filter((batch) => batch.table === 'catalog_events')
+      .flatMap((batch) => batch.rows)
+      .filter((row) => row.op === 'create' && String(row.session) in created)
+      .map((row) => [row.session, row.summary]),
+  );
+  expect(summaries).toEqual({
+    'skill-reimport':
+      'skill-reimport: https://git.example.com/acme/skills.git -> .agents/skills/pdf',
+    'agent-edit': unchanged,
+  });
+  expect(JSON.stringify(exported.batches)).not.toContain(secret);
+  await applyIntoScratch(exported.manifest, exported.batches);
 });

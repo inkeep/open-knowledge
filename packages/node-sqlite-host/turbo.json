@@ -13,6 +13,7 @@
         "../../oxlint.config.ts",
         "../../lint-plugins/**",
         "$TURBO_ROOT$/packages/desktop/src/main/menu.ts",
+        "$TURBO_ROOT$/packages/cli/src/brain/skill-git.test-helper.ts",
         "../daemon/src/**",
         "../daemon/package.json"
       ]
@@ -24,7 +25,12 @@
         "//#typecheck:lint-plugins",
         "@inkeep/openknowledge-native-config#types"
       ],
-      "inputs": ["$TURBO_DEFAULT$", "../daemon/src/**", "../daemon/package.json"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/cli/src/brain/skill-git.test-helper.ts",
+        "../daemon/src/**",
+        "../daemon/package.json"
+      ]
     }
   }
 }

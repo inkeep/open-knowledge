@@ -1,6 +1,7 @@
 import type { SkillLockEntry } from '@inkeep/openknowledge-core';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { skillBundleContentHash } from '@inkeep/openknowledge-core/skills-catalog/bundle-hash';
+import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import { withRecordedFolder } from '../skill-reimport-plan.ts';
 import type {
   SkillBaselineHistory,
@@ -101,7 +102,7 @@ export function storedSkillProvenanceHost(options: {
         imported: async (record, folder) => {
           const entry: SkillLockEntry = withLocalHash(
             {
-              source: record.source,
+              source: sourceWithoutCredentials(record.source),
               contentHash: record.contentHash,
               files: [...record.files],
               ...(record.ref === undefined ? {} : { ref: record.ref }),
@@ -184,7 +185,7 @@ export function storedSkillProvenanceHost(options: {
             entry.baselineRef !== undefined && (await revertableOf(all)).has(skill.name);
           return {
             origin: {
-              source: entry.source,
+              source: sourceWithoutCredentials(entry.source),
               publisher: entry.publisher ?? null,
               skill: entry.skill ?? null,
               importedAt: entry.importedAt,

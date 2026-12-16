@@ -3,8 +3,10 @@ import {
   carryLocalPrincipalId,
   documentSourceBytes,
   isReservedConfigSegment,
+  SkillLockEntrySchema,
 } from '@inkeep/openknowledge-core';
 import type { CloudConvertInclude } from '@inkeep/openknowledge-core/desktop-bridge';
+import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import { seedEmptyFragment, stageFileContentInto } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContentInto } from '@inkeep/openknowledge-server/text-only-write';
@@ -584,6 +586,22 @@ function text(row: BrainImportRow, column: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+function skillImportWithoutCredentials(row: ProjectImportRow): ProjectImportRow {
+  const entry = SkillLockEntrySchema.safeParse(JSON.parse(text(row, 'entry_json') ?? 'null'));
+  if (!entry.success) return row;
+  const source = sourceWithoutCredentials(entry.data.source);
+  return source === entry.data.source
+    ? row
+    : { ...row, entry_json: JSON.stringify({ ...entry.data, source }) };
+}
+
+function summaryWithoutCredentials(row: ProjectImportRow): ProjectImportRow {
+  const summary = text(row, 'summary');
+  if (summary === null) return row;
+  const cleaned = summary.split(' ').map(sourceWithoutCredentials).join(' ');
+  return cleaned === summary ? row : { ...row, summary: cleaned };
+}
+
 function excludeRows(
   batches: readonly BrainImportBatch[],
   exclusions: CloudExclusions,
@@ -614,19 +632,21 @@ function excludeRows(
           exclusions.folderIds.has(text(row, 'folder_id') ?? '') ||
           excludedLinks.has(text(row, 'symlink_id') ?? '')
           ? null
-          : row;
+          : summaryWithoutCredentials(row);
       case 'docs':
-      case 'doc_updates':
       case 'doc_update_chunks':
         return docExcluded(row) ? null : row;
+      case 'doc_updates':
+        return docExcluded(row) ? null : summaryWithoutCredentials(row);
       case 'comment_threads':
         if (!docExcluded(row)) return row;
         excludedThreads.add(text(row, 'thread_id') ?? '');
         return null;
       case 'comment_messages':
         return excludedThreads.has(text(row, 'thread_id') ?? '') ? null : row;
-      case 'principals':
       case 'skill_imports':
+        return skillImportWithoutCredentials(row);
+      case 'principals':
       case 'skill_baselines':
       case 'skill_baseline_chunks':
         return row;
