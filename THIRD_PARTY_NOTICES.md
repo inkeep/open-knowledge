@@ -14473,7 +14473,7 @@ Homepage: https://github.com/syntax-tree/mdast-util-find-and-replace
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
-### `mdast-util-from-markdown@2.0.3`
+### `mdast-util-from-markdown@2.1.0`
 Homepage: https://github.com/syntax-tree/mdast-util-from-markdown
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -17953,7 +17953,6 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0013-search-compile-trace-event.patch` |
 | `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0014-refresh-xml-parser.patch` |
 | `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0015-omit-cpython-emscripten-vendor.patch` |
-| `mdast-util-from-markdown@2.0.3` | `patches/mdast-util-from-markdown@2.0.3.patch` |
 | `micromark@4.0.2` | `patches/micromark@4.0.2.patch` |
 | `next-validate-link@1.6.6` | `patches/next-validate-link@1.6.6.patch` |
 | `node-liblzma@2.2.0` | `patches/node-liblzma@2.2.0.patch` |

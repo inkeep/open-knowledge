@@ -155,7 +155,7 @@ function listItemSpliceInserts(calls: ReadonlyArray<ReadonlyArray<unknown>>): nu
   return calls.flatMap((args) => args.slice(2)).filter(isListItemEvent).length;
 }
 
-describe.each(BUILDS)('the patched mdast-util-from-markdown list preparation in %s', (build) => {
+describe.each(BUILDS)('mdast-util-from-markdown list preparation in %s', (build) => {
   test.each(LIST_CASES)(
     '%s keeps its list items, spread and positions',
     async (_name, source, shapes) => {

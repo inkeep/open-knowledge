@@ -194,7 +194,6 @@ patchedDependencies:
   cmdk@1.1.1: b06bc76a3813cc8142d7f75f85020a8ebff65a0ee84fac816da25986da6aa2a1
   electron-updater@6.8.4: 7d749ab1443aad770e1f679e2a81544c9a25e5e8ddad8bfcc0e60417088a4289
   force-graph@1.51.4: 34bcd3665678eb2fa97282609722c2fb064d862482345935513a5b5fd5385240
-  mdast-util-from-markdown@2.0.3: 26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2
   micromark@4.0.2: c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849
   next-validate-link@1.6.6: 74039de54759626e6366f9125eee767e987d242eaeb5a2ed9a14d71f3372368a
   node-liblzma@2.2.0: a27a622da94585da501345b6f56485a222878c2ac441c9facff6778d75559cc0
@@ -1114,8 +1113,8 @@ importers:
         specifier: ^2.3.0
         version: 2.4.0
       mdast-util-from-markdown:
-        specifier: ^2.0.3
-        version: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@7.2.0)
       mdast-util-math:
         specifier: ^3.0.0
         version: 3.0.0(supports-color@7.2.0)
@@ -13773,8 +13772,8 @@ packages:
   mdast-util-find-and-replace@3.0.2:
     resolution: {integrity: sha512-Tmd1Vg/m3Xz43afeNxDIhWRtFZgM2VLyaf4vSTYwudTyeuTneoL3qtWMA5jeLyz/O1vDJmmV4QuScFCA2tBPwg==}
 
-  mdast-util-from-markdown@2.0.3:
-    resolution: {integrity: sha512-W4mAWTvSlKvf8L6J+VN9yLSqQ9AOAAvHuoDAmPkz4dHf553m5gVj2ejadHJhoJmcmxEnOv6Pa8XJhpxE93kb8Q==}
+  mdast-util-from-markdown@2.1.0:
+    resolution: {integrity: sha512-KRLgmPaP2H1ul2bpoJkOS+9pAcDAAj9Nu1mqLnh8NLeJG5tlvj42TH80PIGBpROWlRXLk0lDrWNuZCFy/tsB4A==}
 
   mdast-util-frontmatter@2.0.1:
     resolution: {integrity: sha512-LRqI9+wdgC25P0URIJY9vwocIzCcksduHQ9OF2joxQoyTNVduwLAFUzjoopuRJbJAReaKrNQKAZKL3uCMugWJA==}
@@ -23465,7 +23464,7 @@ snapshots:
       lz-string-es: 1.0.0
       magic-string: 1.4.2
       markdown-it: 15.0.3
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-gfm: 3.1.0(supports-color@7.2.0)
       mdast-util-to-hast: 13.2.1
       ohash: 2.0.12
@@ -29682,7 +29681,7 @@ snapshots:
       unist-util-is: 6.0.1
       unist-util-visit-parents: 6.1.0(patch_hash=0283373f722f2cccbb985d875b1e60b05c75f6a426a86bdd0a187bae159cbc62)
 
-  mdast-util-from-markdown@2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@10.2.2):
+  mdast-util-from-markdown@2.1.0(supports-color@10.2.2):
     dependencies:
       '@types/mdast': 4.0.4
       '@types/unist': 3.0.3
@@ -29699,7 +29698,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-from-markdown@2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0):
+  mdast-util-from-markdown@2.1.0(supports-color@7.2.0):
     dependencies:
       '@types/mdast': 4.0.4
       '@types/unist': 3.0.3
@@ -29721,7 +29720,7 @@ snapshots:
       '@types/mdast': 4.0.4
       devlop: 1.1.0
       escape-string-regexp: 5.0.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
       micromark-extension-frontmatter: 2.0.0
     transitivePeerDependencies:
@@ -29739,7 +29738,7 @@ snapshots:
     dependencies:
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
       micromark-util-normalize-identifier: 2.0.1
     transitivePeerDependencies:
@@ -29748,7 +29747,7 @@ snapshots:
   mdast-util-gfm-strikethrough@2.0.0(supports-color@7.2.0):
     dependencies:
       '@types/mdast': 4.0.4
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
@@ -29758,7 +29757,7 @@ snapshots:
       '@types/mdast': 4.0.4
       devlop: 1.1.0
       markdown-table: 3.0.4
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
@@ -29767,14 +29766,14 @@ snapshots:
     dependencies:
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
 
   mdast-util-gfm@3.1.0(supports-color@7.2.0):
     dependencies:
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-gfm-autolink-literal: 2.0.1
       mdast-util-gfm-footnote: 2.1.0(supports-color@7.2.0)
       mdast-util-gfm-strikethrough: 2.0.0(supports-color@7.2.0)
@@ -29790,7 +29789,7 @@ snapshots:
       '@types/mdast': 4.0.4
       devlop: 1.1.0
       longest-streak: 3.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
       unist-util-remove-position: 5.0.0
     transitivePeerDependencies:
@@ -29802,7 +29801,7 @@ snapshots:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
@@ -29815,7 +29814,7 @@ snapshots:
       '@types/unist': 3.0.3
       ccount: 2.0.1
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
       parse-entities: 4.0.2
       stringify-entities: 4.0.4
@@ -29826,7 +29825,7 @@ snapshots:
 
   mdast-util-mdx@3.0.0(supports-color@7.2.0):
     dependencies:
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-mdx-expression: 2.0.1(supports-color@7.2.0)
       mdast-util-mdx-jsx: 3.2.0(supports-color@7.2.0)
       mdast-util-mdxjs-esm: 2.0.1(supports-color@7.2.0)
@@ -29840,7 +29839,7 @@ snapshots:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
@@ -32129,7 +32128,7 @@ snapshots:
   remark-parse@11.0.0(supports-color@7.2.0):
     dependencies:
       '@types/mdast': 4.0.4
-      mdast-util-from-markdown: 2.0.3(patch_hash=26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2)(supports-color@7.2.0)
+      mdast-util-from-markdown: 2.1.0(supports-color@7.2.0)
       micromark-util-types: 2.0.2
       unified: 11.0.5
     transitivePeerDependencies:
