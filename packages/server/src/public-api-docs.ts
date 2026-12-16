@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { API_DOCS_LAYOUT_CSS } from './api-docs-layout.ts';
 
 const PUBLIC_OPENAPI_PATH = '/v1/openapi.json';
 const PUBLIC_SWAGGER_PATH = '/v1/docs';
@@ -20,8 +21,7 @@ const configuration = JSON.stringify({
   documentDownloadType: 'none',
   agent: { disabled: true },
   mcp: { disabled: true },
-  customCss:
-    '.scalar-app .generate-sdk-button, .scalar-app .selected-client-action { display: none; }',
+  customCss: `.scalar-app .generate-sdk-button, .scalar-app .selected-client-action { display: none; }${API_DOCS_LAYOUT_CSS}`,
 });
 const page = `<!doctype html>
 <html lang="en">

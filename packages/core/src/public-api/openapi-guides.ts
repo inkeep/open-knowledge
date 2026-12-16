@@ -24,6 +24,8 @@ import { BRAIN_SEARCH_EXAMPLE_BODY } from './openapi-examples.ts';
 import { listPublicApiProcedures } from './procedures.ts';
 import { REQUEST_HEADERS_GUIDE } from './request-headers.ts';
 
+const oneLine = (text: string): string => text.replaceAll(' ', '\u00a0');
+
 export const PUBLIC_API_OVERVIEW = [
   'Use an [access token](#tag/authentication) to make your first requests to this server.',
   [
@@ -134,8 +136,10 @@ export const GUIDES = {
         [
           '| Response | Meaning | What to do |',
           '| --- | --- | --- |',
-          '| `429` with `Retry-After` | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |',
-          '| `429` with `data.agentHolds` | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |',
+          `| ${oneLine('`429` with `Retry-After`')}` +
+            ' | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |',
+          `| ${oneLine('`429` with `data.agentHolds`')}` +
+            ' | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |',
           '| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |',
           '| `504 GATEWAY_TIMEOUT` or `WRITE_OUTCOME_UNKNOWN` | A read timed out, or the server could not confirm a write. | Check the current state before retrying a write. |',
           '| `507` | The workspace or brain is out of storage (`STORAGE_LIMIT_REACHED`, `STORAGE_FULL` or `STORAGE_QUOTA_EXCEEDED`). | Free up space. |',
@@ -174,18 +178,18 @@ export const GUIDES = {
         [
           '| Action | Limit | Response |',
           '| --- | --- | --- |',
-          '| Management and brain operations per account | Separate limits set by the service | `429` with `Retry-After` |',
-          '| Concurrent requests per brain and per account within a brain | Set by the service | `429` with `Retry-After` |',
-          `| Skill registry reads across all four operations | ${SKILL_REGISTRY_CREDITS_PER_MINUTE} credits per ${SKILL_REGISTRY_WINDOW_SECONDS} seconds per account. A get with \`includeContent\` costs ${SKILL_REGISTRY_PREVIEW_COST} credits. Other reads cost ${SKILL_REGISTRY_READ_COST} each. | \`429\` with \`Retry-After\` |`,
-          `| Bug reports (\`me_bugReports_create\`) | ${BUG_REPORTS_PER_WINDOW} every ${BUG_REPORT_WINDOW_SECONDS / 60} minutes per account | \`429\` with \`Retry-After\` |`,
-          `| Invitations from one workspace | ${INVITATIONS_PER_WORKSPACE_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Invitations to one email address from one workspace | ${INVITATIONS_PER_EMAIL_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Invitations you send across all workspaces | ${INVITATIONS_PER_INVITER_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Document invitations from one workspace | ${INVITATIONS_PER_WORKSPACE_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Document invitations to one email address from one workspace | ${INVITATIONS_PER_EMAIL_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Document invitations you send across all workspaces | ${INVITATIONS_PER_INVITER_PER_DAY} in any 24 hours | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Invitation resends per email address in one workspace | ${INVITATION_RESENDS_PER_EMAIL_PER_HOUR} per hour | \`409\` \`INVITATION_LIMIT\` |`,
-          `| Invitation resends across all workspaces | ${INVITATION_RESENDS_PER_INVITER_PER_HOUR} per hour per sender | \`409\` \`INVITATION_LIMIT\` |`,
+          `| Management and brain operations per account | Separate limits set by the service | ${oneLine('`429` with `Retry-After`')} |`,
+          `| Concurrent requests per brain and per account within a brain | Set by the service | ${oneLine('`429` with `Retry-After`')} |`,
+          `| Skill registry reads across all four operations | ${SKILL_REGISTRY_CREDITS_PER_MINUTE} credits per ${SKILL_REGISTRY_WINDOW_SECONDS} seconds per account. A get with \`includeContent\` costs ${SKILL_REGISTRY_PREVIEW_COST} credits. Other reads cost ${SKILL_REGISTRY_READ_COST} each. | ${oneLine('`429` with `Retry-After`')} |`,
+          `| Bug reports (\`me_bugReports_create\`) | ${BUG_REPORTS_PER_WINDOW} every ${BUG_REPORT_WINDOW_SECONDS / 60} minutes per account | ${oneLine('`429` with `Retry-After`')} |`,
+          `| Invitations from one workspace | ${INVITATIONS_PER_WORKSPACE_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Invitations to one email address from one workspace | ${INVITATIONS_PER_EMAIL_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Invitations you send across all workspaces | ${INVITATIONS_PER_INVITER_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Document invitations from one workspace | ${INVITATIONS_PER_WORKSPACE_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Document invitations to one email address from one workspace | ${INVITATIONS_PER_EMAIL_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Document invitations you send across all workspaces | ${INVITATIONS_PER_INVITER_PER_DAY} in any 24 hours | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Invitation resends per email address in one workspace | ${INVITATION_RESENDS_PER_EMAIL_PER_HOUR} per hour | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
+          `| Invitation resends across all workspaces | ${INVITATION_RESENDS_PER_INVITER_PER_HOUR} per hour per sender | ${oneLine('`409` `INVITATION_LIMIT`')} |`,
         ].join('\n'),
         [
           '- Document and workspace invitations count separately. Revoking an invitation does not reset the count. The first resend starts the one-hour window.',

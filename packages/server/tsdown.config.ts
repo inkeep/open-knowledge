@@ -81,6 +81,7 @@ export default defineConfig({
     'config-api': 'src/config-api.ts',
     'config-file-watcher': 'src/config-file-watcher.ts',
     'comments-api': 'src/comments-api.ts',
+    'api-docs-layout': 'src/api-docs-layout.ts',
     'skill-registry-api': 'src/skill-registry-api.ts',
   },
   unbundle: false,
