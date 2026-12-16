@@ -8,15 +8,18 @@ import {
   sliceLastSpawnAttempt,
 } from '@inkeep/openknowledge-core';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
-import { brainSpawnErrorLogPath, openSpawnErrorLog } from '@inkeep/openknowledge-core/server';
 import {
+  brainSpawnErrorLogPath,
   isProcessAlive as defaultIsProcessAlive,
+  openSpawnErrorLog,
+} from '@inkeep/openknowledge-core/server';
+import type { ServerLockMetadata } from '@inkeep/openknowledge-server';
+import { prepareSpawnBrainLogsDir } from '@inkeep/openknowledge-server/brain-spawn-diagnostics';
+import {
   lockBaseUrl,
   lockServesV1BrainFamilies,
-  prepareSpawnBrainLogsDir,
   readServerLock,
-  type ServerLockMetadata,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/server-discovery';
 import { resolveSelfSpawn } from '../../commands/self-spawn.ts';
 import { START_OWNER_BUSY_EXIT_CODE } from '../../constants.ts';
 

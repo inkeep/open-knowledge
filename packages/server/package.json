@@ -269,6 +269,12 @@
       "types": "./dist/server-discovery.d.mts",
       "default": "./dist/server-discovery.mjs"
     },
+    "./brain-spawn-diagnostics": {
+      "@inkeep/source": "./src/brain-spawn-diagnostics.ts",
+      "development": "./src/brain-spawn-diagnostics.ts",
+      "types": "./dist/brain-spawn-diagnostics.d.mts",
+      "default": "./dist/brain-spawn-diagnostics.mjs"
+    },
     "./global-skill-import": {
       "@inkeep/source": "./src/global-skill-import.ts",
       "development": "./src/global-skill-import.ts",
