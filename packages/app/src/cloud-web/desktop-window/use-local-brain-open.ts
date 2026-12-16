@@ -1,13 +1,18 @@
 import type { DeviceBrainId } from '@inkeep/openknowledge-core/names';
 import type { BrainOpenAnswer, BrainOpenFailure } from '@inkeep/openknowledge-core/shell-bridge';
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
-import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
+import { createContext, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
+import { getBrainScope, getBrainScopeSignal, switchBrainScope } from '@/lib/brain-scope';
 import {
   LOCAL_BRAIN_OPENING,
   type LocalBrainOpenState,
   transitionLocalBrainOpen,
 } from './local-brain-open-state';
 import { landingBridge, localBrainsBridge, newWaiterId } from './window-bridge';
+
+type ReopenDecision = 'resume' | 'deleted';
+export type ReleaseReopen = (result: ReopenDecision) => void;
+type HoldReopen = () => ReleaseReopen;
+export const LocalBrainDeletionHold = createContext<HoldReopen | null>(null);
 
 interface OpenAttempt {
   readonly resetScope: boolean;
@@ -27,6 +32,7 @@ export interface LocalBrainReopen {
 export interface LocalBrainOpen {
   readonly state: LocalBrainOpenState;
   readonly reopening: LocalBrainReopen;
+  readonly holdReopen: HoldReopen;
   tryAgain(stopHolder?: boolean): void;
   cancel(): void;
 }
@@ -39,6 +45,7 @@ export function useLocalBrainOpen(
   const [attempt, setAttempt] = useState<OpenAttempt>({ resetScope: false, stopHolder: false });
   const [switching, setSwitching] = useState<ServerSwitch | null>(null);
   const waiting = useRef<string | null>(null);
+  const deletionHold = useRef<Promise<ReopenDecision> | null>(null);
   const reopens = useRef(new Set<string>());
   const enterReady = useEffectEvent(enter);
 
@@ -128,8 +135,21 @@ export function useLocalBrainOpen(
 
   return {
     state: switching === null ? opened : LOCAL_BRAIN_OPENING,
+    holdReopen: () => {
+      const { promise, resolve } = Promise.withResolvers<ReopenDecision>();
+      deletionHold.current = promise;
+      return (result) => {
+        if (result === 'resume' && deletionHold.current === promise) deletionHold.current = null;
+        resolve(result);
+      };
+    },
     reopening: {
-      reopen: () => {
+      reopen: async () => {
+        if (deletionHold.current !== null) {
+          const scope = getBrainScopeSignal();
+          const result = await deletionHold.current;
+          if (scope.aborted || result === 'deleted') return { kind: 'stopped-waiting' };
+        }
         const waiterId = newWaiterId();
         reopens.current.add(waiterId);
         const settled = () => {

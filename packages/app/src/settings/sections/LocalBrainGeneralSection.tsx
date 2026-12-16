@@ -1,9 +1,14 @@
 import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { LocalBrainDelete } from '@/cloud-web/desktop-window/LocalBrainDelete';
 import type { SettingsWritePlace } from '@/lib/data/settings-write-notice';
 import { useSettingsWriteRun } from '@/lib/data/use-settings-write';
-import { SettingsActionGroup } from '@/settings/kit/settings-action-row';
+import {
+  SettingsActionGroup,
+  SettingsActionRow,
+  SettingsRowLabel,
+} from '@/settings/kit/settings-action-row';
 import { SettingsSectionLayout } from '@/settings/kit/settings-section-layout';
 import { SettingsTextEditRowBody } from '@/settings/kit/settings-text-edit-row';
 import {
@@ -37,7 +42,29 @@ export function LocalBrainGeneralSection({
       <BrainGeneralPlaceholder local />
     );
   }
-  return <LocalBrainDetails place={place} brain={brain.data} location={location} open={open} />;
+  return (
+    <>
+      <LocalBrainDetails place={place} brain={brain.data} location={location} open={open} />
+      {place.brain.host === 'device' && window.okDesktop?.localBrains ? (
+        <SettingsSectionLayout entry="brainGeneral.dangerZone">
+          <SettingsActionGroup>
+            <SettingsActionRow
+              entry="brainGeneral.delete"
+              action={
+                <LocalBrainDelete
+                  brainId={place.brain.brainId}
+                  name={brain.data.name}
+                  folder={brain.data.folder}
+                />
+              }
+            >
+              <SettingsRowLabel />
+            </SettingsActionRow>
+          </SettingsActionGroup>
+        </SettingsSectionLayout>
+      ) : null}
+    </>
+  );
 }
 
 type RowWrite = (entry: 'brainGeneral.name' | 'brainGeneral.description') => SettingsWritePlace;

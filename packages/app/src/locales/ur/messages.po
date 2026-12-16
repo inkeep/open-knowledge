@@ -1012,6 +1012,9 @@ msgstr "{name} حذف کر دیا گیا"
 msgid "{name} deleted. OpenKnowledge couldn't confirm whether your folder moved to the {trash}. Check its location and the {trash}."
 msgstr "{name} حذف کر دیا گیا۔ OpenKnowledge اس بات کی تصدیق نہیں کر سکا کہ آپ کا فولڈر {trash} میں منتقل ہوا یا نہیں۔ فولڈر کی جگہ اور {trash} دیکھیں۔"
 
+msgid "{name} deleted. OpenKnowledge couldn't verify the folder. Check its location."
+msgstr "{name} حذف ہو گیا۔ OpenKnowledge فولڈر کی تصدیق نہیں کر سکا۔ اس کا مقام چیک کریں۔"
+
 msgid "{name} deleted. Your folder couldn't be moved to the {trash}, so it's still on this computer."
 msgstr "{name} حذف کر دیا گیا۔ آپ کا فولڈر {trash} میں منتقل نہیں ہو سکا، اس لیے وہ اب بھی اس کمپیوٹر پر ہے۔"
 
@@ -3437,6 +3440,9 @@ msgstr "یقینی بنائیں کہ آپ نے دعوتی ای میل کا پو�
 msgid "Check the latest message before saving your changes again."
 msgstr "اپنی تبدیلیاں دوبارہ محفوظ کرنے سے پہلے تازہ ترین پیغام دیکھیں۔"
 
+msgid "Check the move to the cloud before deleting this brain."
+msgstr "اس دماغ کو حذف کرنے سے پہلے کلاؤڈ میں منتقلی کی صورت حال دیکھیں۔"
+
 msgid "Check the name and address, then tap Add."
 msgstr "نام اور پتہ چیک کریں، پھر شامل کریں پر ٹیپ کریں۔"
 
@@ -4750,6 +4756,9 @@ msgstr "ایک فائل کو {path} پر منتقل نہیں کیا جا سکا 
 msgid "Couldn't move skill: {0}"
 msgstr "مہارت منتقل نہیں ہو سکی: {0}"
 
+msgid "Couldn't move the folder to the {trash}. The brain wasn't deleted. Check the folder or choose to keep it and try again."
+msgstr "فولڈر کو {trash} میں منتقل نہیں کیا جا سکا۔ دماغ حذف نہیں ہوا۔ فولڈر چیک کریں یا اسے رکھنے کا انتخاب کریں اور دوبارہ کوشش کریں۔"
+
 msgid "Couldn’t move to the Trash"
 msgstr "ردی میں منتقل نہیں کیا جا سکا"
 
@@ -5108,6 +5117,9 @@ msgstr "فولڈر کی مطابقت پذیری اور AI ٹولز کی تصدی
 
 msgid "Couldn't verify that {displayName} ({bin}) is available, so this is a plain shell. You can still run {bin} yourself."
 msgstr "تصدیق نہیں ہو سکی کہ {displayName} ({bin}) دستیاب ہے، اس لیے یہ ایک سادہ شیل ہے۔ آپ پھر بھی خود {bin} چلا سکتے ہیں۔"
+
+msgid "Couldn't verify this brain's folder. Nothing was moved or deleted."
+msgstr "اس دماغ کے فولڈر کی تصدیق نہیں ہو سکی۔ کچھ بھی منتقل یا حذف نہیں ہوا۔"
 
 msgid "Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge ایکسٹینشن نہیں لکھی جا سکی۔ اس تھریڈ میں OpenKnowledge ٹولز نہیں ہیں۔"
@@ -6688,6 +6700,9 @@ msgstr "سیٹ اپ مکمل کریں"
 msgid "Finish signing in using your browser."
 msgstr "اپنے براؤزر میں سائن اِن مکمل کریں۔"
 
+msgid "Finish the Git operation in this folder before deleting the brain."
+msgstr "دماغ حذف کرنے سے پہلے اس فولڈر میں Git کی کارروائی مکمل کریں۔"
+
 msgid "Finishing opening. You can edit in a few seconds."
 msgstr "کھولنا مکمل ہو رہا ہے۔ آپ چند سیکنڈ میں ترمیم کر سکیں گے۔"
 
@@ -8081,6 +8096,9 @@ msgstr "سبسکرپشن برقرار رکھیں"
 
 msgid "Keep the description to {maximum} characters or fewer."
 msgstr "تفصیل کو {maximum} حروف یا اس سے کم رکھیں۔"
+
+msgid "Keep the folder on this device"
+msgstr "فولڈر اس ڈیوائس پر رکھیں"
 
 msgid "Keep the name to {maximum} characters or fewer."
 msgstr "نام کو {maximum} حروف یا اس سے کم رکھیں۔"
@@ -13505,6 +13523,9 @@ msgstr "اس فولڈر میں اس نام کی کوئی اور چیز پہلے 
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "آپ کا اکاؤنٹ حذف کیے جانے سے پہلے کچھ اور بدلنا ہوگا۔ جس ای میل پتے سے آپ سائن ان کرتے ہیں اسی سے {cancelEmail} پر ای میل کریں۔"
 
+msgid "Something else is at this folder's location. Nothing was moved or deleted. Choose to keep the folder and try again."
+msgstr "اس فولڈر کے مقام پر کچھ اور ہے۔ کچھ بھی منتقل یا حذف نہیں ہوا۔ فولڈر رکھنے کا انتخاب کریں اور دوبارہ کوشش کریں۔"
+
 msgid "Something else named {name} is already in {root}."
 msgstr "{root} میں {name} نام کی کوئی اور چیز پہلے سے موجود ہے۔"
 
@@ -14279,6 +14300,9 @@ msgstr "{offered} ٹرائل ختم ہو چکا ہے۔"
 msgid "The {sourceName} plugin serves these skills from its cache — OpenKnowledge never edits or updates them."
 msgstr "{sourceName} پلگ اِن یہ مہارتیں اپنے کیش سے فراہم کرتا ہے — OpenKnowledge انہیں کبھی ترمیم یا اپڈیٹ نہیں کرتا۔"
 
+msgid "The {trash} is unavailable. Nothing was deleted. Choose to keep the folder and try again."
+msgstr "{trash} دستیاب نہیں ہے۔ کچھ بھی حذف نہیں ہوا۔ فولڈر رکھنے کا انتخاب کریں اور دوبارہ کوشش کریں۔"
+
 msgid "The <0>{plan}</0> subscription of {workspace} ends today and won't renew. Any refund follows §7 of the <1>Self-Serve Terms</1>."
 msgstr "{workspace} کی <0>{plan}</0> سبسکرپشن آج ختم ہو جائے گی اور تجدید نہیں ہوگی۔ رقم کی کوئی بھی واپسی <1>Self-Serve Terms</1> کی §7 کے مطابق ہوگی۔"
 
@@ -14592,6 +14616,9 @@ msgstr "فائل محفوظ ہو گئی ہے۔ دوبارہ اپ لوڈ کرنے
 msgid "The folder"
 msgstr "فولڈر"
 
+msgid "The folder and its files stay where they are."
+msgstr "فولڈر اور اس کی فائلیں اپنی جگہ پر رہیں گی۔"
+
 msgid "The folder at <0>{folder}</0> isn't the one this brain was linked to. Using it links this brain to it instead."
 msgstr "<0>{folder}</0> پر موجود فولڈر وہ نہیں ہے جس سے یہ دماغ لنک تھا۔ اسے استعمال کرنے سے یہ دماغ اس کے بجائے اس سے لنک ہو جائے گا۔"
 
@@ -14669,6 +14696,9 @@ msgstr "فولڈر کو کلاؤڈ جیسا واپس کر دیا گیا۔ ہٹا
 
 msgid "The folder was replaced."
 msgstr "فولڈر بدل دیا گیا۔"
+
+msgid "The folder wasn't found. If it's on a disconnected drive, connect the drive first."
+msgstr "فولڈر نہیں ملا۔ اگر یہ کسی ایسی ڈرائیو پر ہے جو منسلک نہیں ہے تو پہلے ڈرائیو منسلک کریں۔"
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "فارمولا <0>c = √(a² + b²)</0> اِن لائن رینڈر ہوتا ہے۔"
@@ -15870,6 +15900,9 @@ msgstr "یہ PC"
 
 msgid "This permanently deletes {folder} and any identical copies in other AI tool folders."
 msgstr "اس سے {folder} اور دیگر AI ٹول فولڈرز میں موجود ہو بہو کاپیاں مستقل طور پر حذف ہو جاتی ہیں۔"
+
+msgid "This permanently deletes this brain's history, comments and trash. Existing backups are kept."
+msgstr "اس دماغ کی سرگزشت، تبصرے اور کوڑے دان کا مواد مستقل طور پر حذف ہو جائے گا۔ موجودہ بیک اپ برقرار رہیں گے۔"
 
 msgid "This permanently removes {names}. Agents that invoke these skills by name will fail until they're recreated."
 msgstr "یہ {names} کو مستقل طور پر حذف کر دیتا ہے۔ ان مہارتوں کو نام سے استعمال کرنے والے ایجنٹس اس وقت تک ناکام رہیں گے جب تک انہیں دوبارہ نہ بنایا جائے۔"
@@ -18167,6 +18200,9 @@ msgstr "آپ کا فولڈر اس کمپیوٹر پر رکھا گیا ہے۔"
 
 msgid "Your folder was moved to the {trash}."
 msgstr "آپ کا فولڈر {trash} میں منتقل کر دیا گیا۔"
+
+msgid "Your folder was moved to the {trash}. Try again to finish deleting the brain."
+msgstr "فولڈر {trash} میں منتقل ہو گیا۔ دماغ کو مکمل طور پر حذف کرنے کے لیے دوبارہ کوشش کریں۔"
 
 msgid "Your GitHub account has no verified primary email address. Verify your email in GitHub settings, then try again."
 msgstr "آپ کے GitHub اکاؤنٹ میں کوئی تصدیق شدہ بنیادی ای میل پتا نہیں ہے۔ GitHub کی ترتیبات میں اپنی ای میل کی تصدیق کریں، پھر دوبارہ کوشش کریں۔"

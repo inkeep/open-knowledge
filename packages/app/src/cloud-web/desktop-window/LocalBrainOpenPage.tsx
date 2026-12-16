@@ -20,9 +20,10 @@ import { LocalBrainFirstImport } from '../LocalBrainFirstImport';
 import { LocalBrainFolderMissing } from '../LocalBrainFolderMissing';
 import { LocalBrainSettingsOpener } from '../LocalBrainSettingsOpener';
 import { FollowLocalBrainServer } from './FollowLocalBrainServer';
+import { LocalBrainDelete } from './LocalBrainDelete';
 import { LocalBrainOpenFailed } from './LocalBrainOpenFailed';
 import { goToThisComputerHome } from './local-brain-navigation';
-import { useLocalBrainOpen } from './use-local-brain-open';
+import { LocalBrainDeletionHold, useLocalBrainOpen } from './use-local-brain-open';
 
 export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
   const { t } = useLingui();
@@ -91,7 +92,9 @@ export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
               <MoveStartAcceptedContext value={setAcceptedAttemptId}>
                 <EditorActivityRoute editorShown={editorShown} />
                 <Outlet />
-                <LazyLocalBrainSettingsDialog brainId={brainId} />
+                <LocalBrainDeletionHold value={open.holdReopen}>
+                  <LazyLocalBrainSettingsDialog brainId={brainId} />
+                </LocalBrainDeletionHold>
               </MoveStartAcceptedContext>
             </LocalBrainSettingsOpener>
           </BrainProviders>
@@ -102,6 +105,9 @@ export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
         <LocalBrainFolderMissing
           brainName={brainName}
           folder={state.failure.folder}
+          deleteAction={
+            listed && <LocalBrainDelete brainId={brainId} name={listed.name} folder={null} />
+          }
           tryAgain={() => open.tryAgain()}
           goHome={goHome}
         />

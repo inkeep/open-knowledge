@@ -16,6 +16,7 @@ export function LocalBrainFolderMissing({
   brainName,
   folder,
   findFolder,
+  deleteAction,
   tryAgain,
   retryPending = false,
   goHome,
@@ -95,6 +96,7 @@ export function LocalBrainFolderMissing({
         >
           <Trans>Go to Home</Trans>
         </Link>
+        {deleteAction}
       </div>
       {refused ? (
         <p role="alert" className="text-destructive wrap-anywhere">
