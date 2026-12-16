@@ -98,26 +98,72 @@ function isHtmlSpace(char: string | undefined): boolean {
   return char === ' ' || char === '\t' || char === '\r' || char === '\n' || char === '\f';
 }
 
-function findHtmlTagEnd(line: string, start: number): number | null {
-  let quote: '"' | "'" | null = null;
-  for (let i = start; i < line.length; i++) {
+function htmlTagEndsFrom(line: string): Int32Array {
+  const ends = new Int32Array(line.length + 1).fill(-1);
+  const nextQuote = { '"': -1, "'": -1 };
+  for (let i = line.length - 1; i >= 0; i--) {
     const char = line[i];
-    if (quote !== null) {
-      if (char === quote) quote = null;
-      continue;
+    if (char === '>') {
+      ends[i] = i;
+    } else if (char === '"' || char === "'") {
+      const close = nextQuote[char];
+      ends[i] = close === -1 ? -1 : (ends[close + 1] ?? -1);
+      nextQuote[char] = i;
+    } else {
+      ends[i] = ends[i + 1] ?? -1;
     }
-    if (char === '"' || char === "'") {
-      quote = char;
-      continue;
-    }
-    if (char === '>') return i;
   }
-  return null;
+  return ends;
 }
 
-function readImgSrcAttribute(line: string, attributesStart: number, tagEnd: number): string | null {
+const TAG_ENDS_PER_POSITION = 3;
+
+interface ImgSrcWalks {
+  readonly walksAt: Int32Array[];
+  readonly tagEnds: number[];
+  readonly srcs: (string | null)[];
+}
+
+function earlierWalkOrMark(
+  walks: ImgSrcWalks,
+  lineLength: number,
+  cursor: number,
+  walk: number,
+): number {
+  const tagEnd = walks.tagEnds[walk];
+  for (let way = 0; way < TAG_ENDS_PER_POSITION; way++) {
+    let walkAt = walks.walksAt[way];
+    if (walkAt === undefined) {
+      walkAt = new Int32Array(lineLength);
+      walks.walksAt.push(walkAt);
+    }
+    const earlier = (walkAt[cursor] ?? 0) - 1;
+    if (earlier < 0) {
+      walkAt[cursor] = walk + 1;
+      return -1;
+    }
+    if (walks.tagEnds[earlier] === tagEnd) return earlier;
+  }
+  return -1;
+}
+
+function readImgSrcAttribute(
+  line: string,
+  attributesStart: number,
+  tagEnd: number,
+  walks: ImgSrcWalks,
+): string | null {
+  const walk = walks.srcs.length;
+  walks.tagEnds.push(tagEnd);
+  walks.srcs.push(null);
+  const settle = (src: string | null): string | null => {
+    walks.srcs[walk] = src;
+    return src;
+  };
   let cursor = attributesStart;
   while (cursor < tagEnd) {
+    const earlier = earlierWalkOrMark(walks, line.length, cursor, walk);
+    if (earlier >= 0) return settle(walks.srcs[earlier] ?? null);
     while (isHtmlSpace(line[cursor]) || line[cursor] === '/') cursor += 1;
     if (cursor >= tagEnd) break;
 
@@ -140,14 +186,14 @@ function readImgSrcAttribute(line: string, attributesStart: number, tagEnd: numb
     if (line[cursor] !== '=') continue;
     cursor += 1;
     while (isHtmlSpace(line[cursor])) cursor += 1;
-    if (cursor >= tagEnd) return null;
+    if (cursor >= tagEnd) return settle(null);
 
     const quote = line[cursor];
     let value: string;
     if (quote === '"' || quote === "'") {
       const valueStart = cursor + 1;
       const valueEnd = line.indexOf(quote, valueStart);
-      if (valueEnd < 0 || valueEnd > tagEnd) return null;
+      if (valueEnd < 0 || valueEnd > tagEnd) return settle(null);
       value = line.slice(valueStart, valueEnd);
       cursor = valueEnd + 1;
     } else {
@@ -155,36 +201,47 @@ function readImgSrcAttribute(line: string, attributesStart: number, tagEnd: numb
       while (cursor < tagEnd && !isHtmlSpace(line[cursor]) && line[cursor] !== '>') cursor += 1;
       value = line.slice(valueStart, cursor);
     }
-    if (name === 'src') return value;
+    if (name === 'src') return settle(value);
   }
-  return null;
+  return settle(null);
+}
+
+export function htmlImgScanner(line: string): (start: number) => HtmlImgMatch | null {
+  let tagEnds: Int32Array | undefined;
+  let walks: ImgSrcWalks | undefined;
+  return (start) => {
+    if (line.slice(start, start + 4).toLowerCase() !== '<img') return null;
+    const boundary = line[start + 4];
+    if (boundary !== '>' && boundary !== '/' && !isHtmlSpace(boundary)) return null;
+    tagEnds ??= htmlTagEndsFrom(line);
+    const tagEnd = tagEnds[start + 4] ?? -1;
+    if (tagEnd === -1) return null;
+    walks ??= { walksAt: [], tagEnds: [], srcs: [] };
+    const src = readImgSrcAttribute(line, start + 4, tagEnd, walks);
+    if (src === null) return null;
+    let beforeClose = tagEnd - 1;
+    while (beforeClose >= start && isHtmlSpace(line[beforeClose])) beforeClose -= 1;
+    return {
+      src,
+      selfClosing: line[beforeClose] === '/',
+      start,
+      end: tagEnd + 1,
+    };
+  };
 }
 
 export function readHtmlImgAt(line: string, start: number): HtmlImgMatch | null {
-  if (line.slice(start, start + 4).toLowerCase() !== '<img') return null;
-  const boundary = line[start + 4];
-  if (boundary !== '>' && boundary !== '/' && !isHtmlSpace(boundary)) return null;
-  const tagEnd = findHtmlTagEnd(line, start + 4);
-  if (tagEnd === null) return null;
-  const src = readImgSrcAttribute(line, start + 4, tagEnd);
-  if (src === null) return null;
-  let beforeClose = tagEnd - 1;
-  while (beforeClose >= start && isHtmlSpace(line[beforeClose])) beforeClose -= 1;
-  return {
-    src,
-    selfClosing: line[beforeClose] === '/',
-    start,
-    end: tagEnd + 1,
-  };
+  return htmlImgScanner(line)(start);
 }
 
 export function matchHtmlImgs(line: string): HtmlImgMatch[] {
   const matches: HtmlImgMatch[] = [];
   const lower = line.toLowerCase();
+  const htmlImgAt = htmlImgScanner(line);
   for (let cursor = 0; cursor < line.length; ) {
     const start = lower.indexOf('<img', cursor);
     if (start < 0) break;
-    const match = readHtmlImgAt(line, start);
+    const match = htmlImgAt(start);
     if (match) {
       matches.push(match);
       cursor = match.end;

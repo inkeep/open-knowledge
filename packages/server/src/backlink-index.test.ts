@@ -2547,6 +2547,15 @@ describe('extractJsxSrcRefsFromMarkdown', () => {
     ).toEqual([expect.objectContaining({ target: 'real' })]);
   });
 
+  test('reads a src-ref tag that follows ordinary inline HTML on the same line', () => {
+    const md =
+      '<b>x</b> <Mirror src="api-spec" anchor="x" /> <i>y</i> <Excalidraw src="board.excalidraw" />\n';
+    expect(extractJsxSrcRefsFromMarkdown(md, 'notes/index').map((r) => r.target)).toEqual([
+      'api-spec',
+      'notes/board.excalidraw',
+    ]);
+  });
+
   test('applies the frontmatter line offset', () => {
     const refs = extractJsxSrcRefsFromMarkdown(
       '<Mirror src="api-spec" anchor="x" />\n',

@@ -16,15 +16,26 @@ export interface JsxSrcRefTagMatch {
   readonly matchLength: number;
 }
 
+export function jsxSrcRefTagScanner(line: string): (idx: number) => JsxSrcRefTagMatch | null {
+  let searchedFrom = Number.POSITIVE_INFINITY;
+  let close = -1;
+  return (idx) => {
+    if (idx < searchedFrom || (close !== -1 && close < idx)) {
+      close = line.indexOf('>', idx);
+      searchedFrom = idx;
+    }
+    if (close === -1 || line[close - 1] !== '/') return null;
+    JSX_SRC_REF_TAG_AT_RE.lastIndex = idx;
+    const match = JSX_SRC_REF_TAG_AT_RE.exec(line);
+    if (!match) return null;
+    const spec = JSX_SRC_REF_TAGS.find((tag) => tag.tagName === match[1]);
+    if (!spec) return null;
+    return { spec, attrs: match[2] ?? '', matchLength: match[0].length };
+  };
+}
+
 export function readJsxSrcRefTagAt(line: string, idx: number): JsxSrcRefTagMatch | null {
-  const close = line.indexOf('>', idx);
-  if (close === -1 || line[close - 1] !== '/') return null;
-  JSX_SRC_REF_TAG_AT_RE.lastIndex = idx;
-  const match = JSX_SRC_REF_TAG_AT_RE.exec(line);
-  if (!match) return null;
-  const spec = JSX_SRC_REF_TAGS.find((tag) => tag.tagName === match[1]);
-  if (!spec) return null;
-  return { spec, attrs: match[2] ?? '', matchLength: match[0].length };
+  return jsxSrcRefTagScanner(line)(idx);
 }
 
 export function createJsxSrcAttrRe(attrName: string): RegExp {

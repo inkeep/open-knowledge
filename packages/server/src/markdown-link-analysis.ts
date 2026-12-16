@@ -21,7 +21,7 @@ import { buildBrainWikiLinkLookup } from './brain-wiki-link-lookup.ts';
 import { linkNamesDocumentFile } from './doc-extensions.ts';
 import {
   createJsxSrcAttrRe,
-  readJsxSrcRefTagAt,
+  jsxSrcRefTagScanner,
   resolveJsxSrcRefTarget,
 } from './jsx-src-ref-tags.ts';
 import { markdownLinkScanner, type ReferenceUses, readWikiLinkAt } from './link-syntax.ts';
@@ -504,6 +504,7 @@ export function extractJsxSrcOccurrencesFromMarkdown(
       continue;
     }
     let idx = 0;
+    const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
     while (idx < line.length) {
       if (line[idx] === '\\' && idx + 1 < line.length) {
         idx += 2;
@@ -517,7 +518,7 @@ export function extractJsxSrcOccurrencesFromMarkdown(
         }
       }
       if (line[idx] === '<') {
-        const tag = readJsxSrcRefTagAt(line, idx);
+        const tag = jsxSrcRefTagAt(idx);
         if (tag) {
           for (const attrMatch of tag.attrs.matchAll(createJsxSrcAttrRe(tag.spec.attrName))) {
             const value = attrMatch[3] ?? '';
@@ -1056,6 +1057,7 @@ export function computeBrokenOutboundLinks(
 
     let idx = leadingMarkdownPrefixLength(line);
     const markdownLinkAt = markdownLinkScanner(line, { referenceUses });
+    const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
     while (idx < line.length) {
       if (line[idx] === '\\' && idx + 1 < line.length) {
         idx += 2;
@@ -1069,7 +1071,7 @@ export function computeBrokenOutboundLinks(
         }
       }
       if (line[idx] === '<') {
-        const tag = readJsxSrcRefTagAt(line, idx);
+        const tag = jsxSrcRefTagAt(idx);
         if (tag) {
           for (const attrMatch of tag.attrs.matchAll(createJsxSrcAttrRe(tag.spec.attrName))) {
             recordJsxSrcRef(tag.spec, attrMatch[3] ?? '');
