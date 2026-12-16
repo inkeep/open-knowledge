@@ -13758,10 +13758,10 @@ Homepage: https://github.com/syntax-tree/hast-util-embedded
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
-### `hast-util-from-html@2.0.3`
+### `hast-util-from-html@2.1.0`
 Homepage: https://github.com/syntax-tree/hast-util-from-html
 
-Copyright (c) 2022 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 ### `hast-util-from-html-isomorphic@2.0.0`
 Homepage: https://github.com/syntax-tree/hast-util-from-html-isomorphic
@@ -14624,7 +14624,7 @@ Homepage: https://github.com/micromark/micromark-extension-gfm-strikethrough
 
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
-### `micromark-extension-gfm-table@2.1.1`
+### `micromark-extension-gfm-table@2.1.2`
 Homepage: https://github.com/micromark/micromark-extension-gfm-table
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -15130,6 +15130,11 @@ Homepage: https://github.com/sindresorhus/parse-ms
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 ### `parse5@7.3.0`
+Homepage: https://parse5.js.org
+
+Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
+
+### `parse5@8.1.1`
 Homepage: https://parse5.js.org
 
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
@@ -17421,6 +17426,11 @@ Homepage: https://github.com/fb55/entities
 Copyright (c) Felix Böhm
 
 ### `entities@8.1.0`
+Homepage: https://github.com/fb55/entities
+
+Copyright (c) Felix Böhm
+
+### `entities@9.0.0`
 Homepage: https://github.com/fb55/entities
 
 Copyright (c) Felix Böhm
