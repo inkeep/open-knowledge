@@ -314,13 +314,14 @@ export function workspaceSentInvitationsReadOptions(
 
 export function brainInvitationsReadOptions(
   clients: AccountClients,
-  scope: Pick<SettingsLayerScope<'project'>, 'accountId' | 'brainId'>,
+  scope: Pick<SettingsLayerScope<'project'>, 'accountId' | 'workspaceId' | 'brainId'>,
 ) {
   return queryOptions({
     queryKey: settingsKeys(scope.accountId).brainInvitations(scope.brainId),
     queryFn: ({ signal }) =>
       readAllPages(
-        paginate((input) => clients.accountApi.brains.invitations.list(input, { signal }), {
+        paginate((input) => clients.accountApi.workspaces.invitations.list(input, { signal }), {
+          workspaceId: scope.workspaceId,
           brainId: scope.brainId,
           kind: 'workspace' as const,
         }),

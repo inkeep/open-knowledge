@@ -39,18 +39,25 @@ async function refused(code: Code): Promise<never> {
     validation: 'except-outputs',
     fetch: async () => publicApiError(STATUS[code], code, code),
   });
-  throw await failing.invitations.get({ invitationId: ID }).then(
+  throw await failing.me.invitations.get({ invitationId: ID }).then(
     () => new Error('expected the call to fail'),
     (error: unknown) => error,
   );
 }
 
 type PreviewAnswer = PublicApiOutputs['invitations']['preview'];
-type DetailAnswer = PublicApiOutputs['invitations']['get'];
+type DetailAnswer = PublicApiOutputs['me']['invitations']['get'];
 type AccountAnswer = PublicApiOutputs['me']['get'];
 type WorkspacePreview = Extract<PreviewAnswer, { kind: 'workspace' }>;
 type WorkspaceDetail = Extract<DetailAnswer, { kind: 'workspace' }>;
 type Read<T> = T | Code;
+
+const INVITER = {
+  userId: 'user-inviter',
+  name: 'Grace',
+  image: null,
+  email: 'inviter@example.test',
+};
 
 function preview(overrides: Partial<WorkspacePreview> = {}): WorkspacePreview {
   return {
@@ -71,14 +78,11 @@ function detail(overrides: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     kind: 'workspace',
     id: ID,
     workspaceId: 'w1',
+    workspaceAlias: 'acme',
     workspaceName: 'Acme',
-    invitedBy: {
-      userId: 'user-inviter',
-      name: 'Grace',
-      image: null,
-      email: 'inviter@example.test',
-    },
-    workspaceRole: 'member',
+    email: 'ana@example.test',
+    invitedBy: INVITER,
+    role: 'member',
     status: 'pending',
     createdAt: PAST,
     expiresAt: FUTURE,
@@ -93,24 +97,31 @@ const FILE_PREVIEW: Extract<PreviewAnswer, { kind: 'document' }> = {
   kind: 'document',
   id: ID,
   email: 'ana@example.test',
+  viewer: 'recipient',
   status: 'pending',
   expiresAt: FUTURE,
-  inviterName: 'Grace',
   documentTitle: 'Plan',
-  viewer: 'recipient',
+  inviterName: 'Grace',
 };
 
 const FILE_DETAIL: Extract<DetailAnswer, { kind: 'document' }> = {
   kind: 'document',
   id: ID,
   workspaceId: 'w1',
+  workspaceAlias: 'acme',
+  workspaceName: 'Acme',
   brainId: 'b1',
+  brainAlias: 'plans',
   documentId: 'd1',
   email: 'ana@example.test',
   role: 'viewer',
   status: 'pending',
+  invitedBy: INVITER,
   createdAt: PAST,
   expiresAt: FUTURE,
+  documentTitle: 'Plan',
+  path: 'Plan.md',
+  acceptedByYou: false,
 };
 
 const ME: AccountAnswer = {
@@ -135,8 +146,8 @@ function client(reads: {
     async (): Promise<T> =>
       typeof read === 'string' ? refused(read) : read;
   return {
-    invitations: { preview: answer(reads.preview), get: answer(reads.get) },
-    me: { get: answer(reads.me) },
+    invitations: { preview: answer(reads.preview) },
+    me: { get: answer(reads.me), invitations: { get: answer(reads.get) } },
     workspaces: { list: answer(reads.workspaces ?? { items: [] }) },
   } as unknown as PublicApiClient;
 }

@@ -263,13 +263,13 @@ async function sendWorkspaceJoin(api: PublicApiClient, accountId: string, join: 
     networkMode: 'offlineFirst',
     retry: false,
     mutationFn: async ({ id, sentOffline }: WorkspaceJoin) => {
-      const accepted = await api.invitations
+      const accepted = await api.me.invitations
         .accept({ invitationId: id })
         .catch(async (error: unknown) => {
           const failure = await answerFailure(error, sentOffline);
           throw new WorkspaceJoinError(failure.reason, failure.classified);
         });
-      if (accepted.kind === 'document') {
+      if (accepted.kind !== 'workspace') {
         refreshAfterAnswer(accountId);
         throw new WorkspaceJoinError('failed');
       }
@@ -312,7 +312,7 @@ export async function declineInvitationForYou(
 ): Promise<InvitationAnswerResult> {
   const offlineBeforeCall = isOffline();
   try {
-    await api.invitations.decline({ invitationId });
+    await api.me.invitations.decline({ invitationId });
     await forgetAnsweredInvitation(accountId, invitationId);
     refreshAfterAnswer(accountId);
     return { ok: true };
@@ -338,7 +338,7 @@ export async function acceptFileInvitationForYou(
       queryKey: settingsKeys(accountId).fileInvitationsForYou(),
     });
   try {
-    const accepted = await api.invitations.accept({ invitationId });
+    const accepted = await api.me.invitations.accept({ invitationId });
     refresh();
     if (accepted.kind !== 'document') return { ok: false, reason: 'failed' };
     return { ok: true, address: siteAddress(accepted.url) };

@@ -3578,6 +3578,44 @@
       "outputSchema": null,
       "annotations": {}
     },
+    "cli invitations accept_my": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.invitationId": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
     "cli invitations create": {
       "inputSchema": {
         "properties": {
@@ -3663,6 +3701,85 @@
       "outputSchema": null,
       "annotations": {}
     },
+    "cli invitations decline_my": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.invitationId": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
+    "cli invitations delete": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.invitationId": {
+            "type": "string"
+          },
+          "--op.workspaceId": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
     "cli invitations get": {
       "inputSchema": {
         "properties": {
@@ -3689,6 +3806,44 @@
             "type": "string"
           },
           "--op.token": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
+    "cli invitations get_my": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.invitationId": {
             "type": "string"
           },
           "--output-schema": {
@@ -27191,6 +27346,63 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "invitationId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "get_my",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "invitationId"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "invitationId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "accept_my",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "invitationId"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "invitationId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "decline_my",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "invitationId"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
                   "brains": {
                     "default": [],
                     "items": {
@@ -27292,6 +27504,31 @@
                 "required": [
                   "kind",
                   "workspaceId"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "invitationId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "delete",
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workspaceId",
+                  "invitationId"
                 ],
                 "type": "object"
               },
@@ -27545,6 +27782,9 @@
                   "oneOf": [
                     {
                       "properties": {
+                        "acceptedByYou": {
+                          "type": "boolean"
+                        },
                         "brains": {
                           "items": {
                             "properties": {
@@ -27587,6 +27827,13 @@
                         "createdAt": {
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "type": "string"
+                        },
+                        "email": {
+                          "examples": [
+                            "jordan@acme.com"
+                          ],
+                          "format": "email",
                           "type": "string"
                         },
                         "expiresAt": {
@@ -27640,6 +27887,20 @@
                         "member": {
                           "type": "boolean"
                         },
+                        "role": {
+                          "examples": [
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "admin",
+                            "member"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
                         "workspaceAlias": {
                           "type": "string"
                         },
@@ -27669,17 +27930,24 @@
                         "workspaceId",
                         "workspaceAlias",
                         "workspaceName",
+                        "email",
+                        "role",
+                        "status",
                         "invitedBy",
-                        "workspaceRole",
+                        "createdAt",
+                        "expiresAt",
                         "brains",
                         "member",
-                        "createdAt",
-                        "expiresAt"
+                        "acceptedByYou",
+                        "workspaceRole"
                       ],
                       "type": "object"
                     },
                     {
                       "properties": {
+                        "acceptedByYou": {
+                          "type": "boolean"
+                        },
                         "brainAlias": {
                           "type": "string"
                         },
@@ -27693,7 +27961,17 @@
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                           "type": "string"
                         },
+                        "documentId": {
+                          "type": "string"
+                        },
                         "documentTitle": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "examples": [
+                            "jordan@acme.com"
+                          ],
+                          "format": "email",
                           "type": "string"
                         },
                         "expiresAt": {
@@ -27748,6 +28026,18 @@
                           "minLength": 1,
                           "type": "string"
                         },
+                        "role": {
+                          "examples": [
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "viewer"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
                         "workspaceAlias": {
                           "type": "string"
                         },
@@ -27765,14 +28055,19 @@
                         "id",
                         "workspaceId",
                         "workspaceAlias",
+                        "workspaceName",
                         "brainId",
                         "brainAlias",
-                        "workspaceName",
+                        "documentId",
+                        "email",
+                        "role",
+                        "status",
                         "invitedBy",
+                        "createdAt",
+                        "expiresAt",
                         "documentTitle",
                         "path",
-                        "createdAt",
-                        "expiresAt"
+                        "acceptedByYou"
                       ],
                       "type": "object"
                     }
@@ -27802,6 +28097,929 @@
               "nextCursor"
             ],
             "type": "object"
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brains": {
+                    "items": {
+                      "properties": {
+                        "brainId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "role": {
+                          "examples": [
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "editor",
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "brainId",
+                        "role",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "workspace",
+                    "type": "string"
+                  },
+                  "member": {
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "examples": [
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "admin",
+                      "member"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "brains",
+                  "member",
+                  "acceptedByYou"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brainAlias": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "brainId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "documentTitle": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "document",
+                    "type": "string"
+                  },
+                  "path": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "role": {
+                    "examples": [
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "viewer"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "brainId",
+                  "brainAlias",
+                  "documentId",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "documentTitle",
+                  "path",
+                  "acceptedByYou"
+                ],
+                "type": "object"
+              }
+            ],
+            "x-openknowledge-open-union": true
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brains": {
+                    "items": {
+                      "properties": {
+                        "brainId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "role": {
+                          "examples": [
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "editor",
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "brainId",
+                        "role",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "workspace",
+                    "type": "string"
+                  },
+                  "member": {
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "examples": [
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "admin",
+                      "member"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "brains",
+                  "member",
+                  "acceptedByYou"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brainAlias": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "brainId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "documentTitle": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "document",
+                    "type": "string"
+                  },
+                  "path": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "role": {
+                    "examples": [
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "viewer"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "examples": [
+                      "https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md"
+                    ],
+                    "format": "uri",
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "brainId",
+                  "brainAlias",
+                  "documentId",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "documentTitle",
+                  "path",
+                  "acceptedByYou",
+                  "url"
+                ],
+                "type": "object"
+              }
+            ],
+            "x-openknowledge-open-union": true
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brains": {
+                    "items": {
+                      "properties": {
+                        "brainId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "role": {
+                          "examples": [
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "editor",
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "brainId",
+                        "role",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "workspace",
+                    "type": "string"
+                  },
+                  "member": {
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "examples": [
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "admin",
+                      "member"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "brains",
+                  "member",
+                  "acceptedByYou"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "acceptedByYou": {
+                    "type": "boolean"
+                  },
+                  "brainAlias": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "brainId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "documentTitle": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "document",
+                    "type": "string"
+                  },
+                  "path": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "role": {
+                    "examples": [
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "viewer"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "workspaceAlias": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "workspaceAlias",
+                  "workspaceName",
+                  "brainId",
+                  "brainAlias",
+                  "documentId",
+                  "email",
+                  "role",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "expiresAt",
+                  "documentTitle",
+                  "path",
+                  "acceptedByYou"
+                ],
+                "type": "object"
+              }
+            ],
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -27953,6 +29171,262 @@
               "nextCursor"
             ],
             "type": "object"
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "brains": {
+                    "items": {
+                      "properties": {
+                        "brainId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "role": {
+                          "examples": [
+                            "editor",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "editor",
+                            "viewer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "brainId",
+                        "role"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "workspace",
+                    "type": "string"
+                  },
+                  "role": {
+                    "examples": [
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "admin",
+                      "member"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "workspaceRole": {
+                    "examples": [
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "admin",
+                      "member"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "email",
+                  "role",
+                  "workspaceRole",
+                  "status",
+                  "invitedBy",
+                  "createdAt",
+                  "updatedAt",
+                  "expiresAt",
+                  "brains"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "brainId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "examples": [
+                      "jordan@acme.com"
+                    ],
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "invitedBy": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "document",
+                    "type": "string"
+                  },
+                  "role": {
+                    "examples": [
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "viewer"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "workspaceId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "workspaceId",
+                  "brainId",
+                  "documentId",
+                  "email",
+                  "role",
+                  "status",
+                  "createdAt",
+                  "expiresAt",
+                  "updatedAt",
+                  "invitedBy"
+                ],
+                "type": "object"
+              }
+            ],
+            "x-openknowledge-open-union": true
           },
           {
             "oneOf": [
@@ -28649,6 +30123,9 @@
                 "oneOf": [
                   {
                     "properties": {
+                      "acceptedByYou": {
+                        "type": "boolean"
+                      },
                       "brains": {
                         "items": {
                           "properties": {
@@ -28691,6 +30168,13 @@
                       "createdAt": {
                         "format": "date-time",
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      "email": {
+                        "examples": [
+                          "jordan@acme.com"
+                        ],
+                        "format": "email",
                         "type": "string"
                       },
                       "expiresAt": {
@@ -28744,6 +30228,20 @@
                       "member": {
                         "type": "boolean"
                       },
+                      "role": {
+                        "examples": [
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "admin",
+                          "member"
+                        ]
+                      },
+                      "status": {
+                        "type": "string"
+                      },
                       "workspaceAlias": {
                         "type": "string"
                       },
@@ -28773,17 +30271,24 @@
                       "workspaceId",
                       "workspaceAlias",
                       "workspaceName",
+                      "email",
+                      "role",
+                      "status",
                       "invitedBy",
-                      "workspaceRole",
+                      "createdAt",
+                      "expiresAt",
                       "brains",
                       "member",
-                      "createdAt",
-                      "expiresAt"
+                      "acceptedByYou",
+                      "workspaceRole"
                     ],
                     "type": "object"
                   },
                   {
                     "properties": {
+                      "acceptedByYou": {
+                        "type": "boolean"
+                      },
                       "brainAlias": {
                         "type": "string"
                       },
@@ -28797,7 +30302,17 @@
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                         "type": "string"
                       },
+                      "documentId": {
+                        "type": "string"
+                      },
                       "documentTitle": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "examples": [
+                          "jordan@acme.com"
+                        ],
+                        "format": "email",
                         "type": "string"
                       },
                       "expiresAt": {
@@ -28852,6 +30367,18 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "role": {
+                        "examples": [
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "viewer"
+                        ]
+                      },
+                      "status": {
+                        "type": "string"
+                      },
                       "workspaceAlias": {
                         "type": "string"
                       },
@@ -28869,14 +30396,19 @@
                       "id",
                       "workspaceId",
                       "workspaceAlias",
+                      "workspaceName",
                       "brainId",
                       "brainAlias",
-                      "workspaceName",
+                      "documentId",
+                      "email",
+                      "role",
+                      "status",
                       "invitedBy",
+                      "createdAt",
+                      "expiresAt",
                       "documentTitle",
                       "path",
-                      "createdAt",
-                      "expiresAt"
+                      "acceptedByYou"
                     ],
                     "type": "object"
                   }
@@ -28906,6 +30438,929 @@
             "nextCursor"
           ],
           "type": "object"
+        },
+        "get_my": {
+          "oneOf": [
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brains": {
+                  "items": {
+                    "properties": {
+                      "brainId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "role": {
+                        "examples": [
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "editor",
+                          "viewer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "brainId",
+                      "role",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "workspace",
+                  "type": "string"
+                },
+                "member": {
+                  "type": "boolean"
+                },
+                "role": {
+                  "examples": [
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "admin",
+                    "member"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "brains",
+                "member",
+                "acceptedByYou"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brainAlias": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "brainId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "documentTitle": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "document",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "role": {
+                  "examples": [
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "viewer"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "brainId",
+                "brainAlias",
+                "documentId",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "documentTitle",
+                "path",
+                "acceptedByYou"
+              ],
+              "type": "object"
+            }
+          ],
+          "x-openknowledge-open-union": true
+        },
+        "accept_my": {
+          "oneOf": [
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brains": {
+                  "items": {
+                    "properties": {
+                      "brainId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "role": {
+                        "examples": [
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "editor",
+                          "viewer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "brainId",
+                      "role",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "workspace",
+                  "type": "string"
+                },
+                "member": {
+                  "type": "boolean"
+                },
+                "role": {
+                  "examples": [
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "admin",
+                    "member"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "brains",
+                "member",
+                "acceptedByYou"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brainAlias": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "brainId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "documentTitle": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "document",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "role": {
+                  "examples": [
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "viewer"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "url": {
+                  "examples": [
+                    "https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md"
+                  ],
+                  "format": "uri",
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "brainId",
+                "brainAlias",
+                "documentId",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "documentTitle",
+                "path",
+                "acceptedByYou",
+                "url"
+              ],
+              "type": "object"
+            }
+          ],
+          "x-openknowledge-open-union": true
+        },
+        "decline_my": {
+          "oneOf": [
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brains": {
+                  "items": {
+                    "properties": {
+                      "brainId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "role": {
+                        "examples": [
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "editor",
+                          "viewer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "brainId",
+                      "role",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "workspace",
+                  "type": "string"
+                },
+                "member": {
+                  "type": "boolean"
+                },
+                "role": {
+                  "examples": [
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "admin",
+                    "member"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "brains",
+                "member",
+                "acceptedByYou"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "acceptedByYou": {
+                  "type": "boolean"
+                },
+                "brainAlias": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "brainId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "documentTitle": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "document",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "role": {
+                  "examples": [
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "viewer"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "workspaceAlias": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "workspaceAlias",
+                "workspaceName",
+                "brainId",
+                "brainAlias",
+                "documentId",
+                "email",
+                "role",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "expiresAt",
+                "documentTitle",
+                "path",
+                "acceptedByYou"
+              ],
+              "type": "object"
+            }
+          ],
+          "x-openknowledge-open-union": true
         },
         "create": {
           "properties": {
@@ -29057,6 +31512,262 @@
             "nextCursor"
           ],
           "type": "object"
+        },
+        "delete": {
+          "oneOf": [
+            {
+              "properties": {
+                "brains": {
+                  "items": {
+                    "properties": {
+                      "brainId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "role": {
+                        "examples": [
+                          "editor",
+                          "viewer"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "editor",
+                          "viewer"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "brainId",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "workspace",
+                  "type": "string"
+                },
+                "role": {
+                  "examples": [
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "admin",
+                    "member"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "workspaceRole": {
+                  "examples": [
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "admin",
+                    "member"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "email",
+                "role",
+                "workspaceRole",
+                "status",
+                "invitedBy",
+                "createdAt",
+                "updatedAt",
+                "expiresAt",
+                "brains"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "brainId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "email": {
+                  "examples": [
+                    "jordan@acme.com"
+                  ],
+                  "format": "email",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "invitedBy": {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "image",
+                    "email"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "const": "document",
+                  "type": "string"
+                },
+                "role": {
+                  "examples": [
+                    "viewer"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "viewer"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "workspaceId",
+                "brainId",
+                "documentId",
+                "email",
+                "role",
+                "status",
+                "createdAt",
+                "expiresAt",
+                "updatedAt",
+                "invitedBy"
+              ],
+              "type": "object"
+            }
+          ],
+          "x-openknowledge-open-union": true
         },
         "get": {
           "oneOf": [
@@ -74637,11 +77348,15 @@
     "cli folder-sync review show": "00370416ff9306f8",
     "cli folder-sync review status": "bdc539414c8c603d",
     "cli folder-sync status": "4d0d9d742c08d354",
-    "cli invitations": "5e97a8eb618da646",
+    "cli invitations": "4de4a75a55ffffe4",
     "cli invitations accept": "495fbb03e0f8b0dd",
+    "cli invitations accept_my": "5f1f0881acf19345",
     "cli invitations create": "d848e5e663fa6704",
     "cli invitations decline": "905794d2541f5312",
+    "cli invitations decline_my": "754f06993d6a31fb",
+    "cli invitations delete": "e814f9cd00b95967",
     "cli invitations get": "671e148563a94a1d",
+    "cli invitations get_my": "ffa0eb90f129ff9e",
     "cli invitations list": "5dbc332b3b045df0",
     "cli invitations list_brain": "a89e5ecee2d5a10c",
     "cli invitations list_my": "09de158c9a494774",
@@ -74753,7 +77468,7 @@
     "mcp bug_report": "60b521c1ef7a461e",
     "mcp comments": "be37f1823c1bd7ae",
     "mcp exec": "d4a33beacf59f94a",
-    "mcp invitations": "8f70c56c29f03139",
+    "mcp invitations": "d7928382c9b0bc8f",
     "mcp links": "dac75c0d27692885",
     "mcp members": "27fca8e5953135fb",
     "mcp properties": "434c884e94d98dd9",
@@ -74917,48 +77632,64 @@
       "output": "7592000734dd636b"
     },
     "cli invitations": {
-      "input": "56f630838df25180",
-      "output": "f123c0e6782ef3e0"
+      "input": "dac92af89d606a7e",
+      "output": "7d868898e22eb396"
     },
     "cli invitations accept": {
       "input": "6270c4fb91b17168",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
+    },
+    "cli invitations accept_my": {
+      "input": "f53216116f5572aa",
+      "output": "7d868898e22eb396"
     },
     "cli invitations create": {
       "input": "b8e9b8d09fc6d87b",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations decline": {
       "input": "4cfa31eb94d6f1ef",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
+    },
+    "cli invitations decline_my": {
+      "input": "210f53244ee1557d",
+      "output": "7d868898e22eb396"
+    },
+    "cli invitations delete": {
+      "input": "02c94240455f737b",
+      "output": "7d868898e22eb396"
     },
     "cli invitations get": {
       "input": "35345b50684e238c",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
+    },
+    "cli invitations get_my": {
+      "input": "16235d64b366330e",
+      "output": "7d868898e22eb396"
     },
     "cli invitations list": {
       "input": "88d79fc7770d8350",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations list_brain": {
       "input": "e9033c797ae47371",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations list_my": {
       "input": "2faf88dc46e0872c",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations resend": {
       "input": "bff908d195c74d3b",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations revoke": {
       "input": "5a9e8f328bcf8be3",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli invitations update": {
       "input": "3e1e7b1a071768ef",
-      "output": "f123c0e6782ef3e0"
+      "output": "7d868898e22eb396"
     },
     "cli links": {
       "input": "d662cde9e0984fbc",

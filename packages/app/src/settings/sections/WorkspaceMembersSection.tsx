@@ -207,7 +207,7 @@ export function WorkspaceMembersSection({
   });
   const brains = useQuery({
     ...workspaceBrainsReadOptions(host, scope),
-    enabled: access.allowsAction('invitations.resend'),
+    enabled: access.allowsAction('workspaces.invitations.resend'),
   });
   if (members.data === undefined || invitations.data === undefined)
     return members.isError || invitations.isError ? (
@@ -223,8 +223,8 @@ export function WorkspaceMembersSection({
   if (canManageCompanyAccess && !domains.isFetched) return <WorkspaceMembersPlaceholder />;
   const roster = members.data.items;
   const canInvite = access.allowsAction('workspaces.invitations.create');
-  const canResend = access.allowsAction('invitations.resend');
-  const canRevoke = access.allowsAction('invitations.revoke');
+  const canResend = access.allowsAction('workspaces.invitations.resend');
+  const canRevoke = access.allowsAction('workspaces.invitations.delete');
   const controls: MemberControls = {
     host,
     scope,

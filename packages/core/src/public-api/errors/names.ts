@@ -158,6 +158,7 @@ export const ERROR_NAMES = {
   'doc-not-open': 'The document is not open on this server.',
   'doc-removed': 'The document was deleted while the write ran.',
   'document-busy': 'The document is busy with another change; try again shortly.',
+  'document-invitation-decline-unsupported': 'Document invitations cannot be declined.',
   'document-share-only': 'A document share gives view access only.',
   'document-too-large': 'The document is over the size limit.',
   'document-type-unsupported': 'The brain stores this file type as an asset.',

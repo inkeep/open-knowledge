@@ -32,7 +32,7 @@ const STATUS: Record<string, number> = {
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
-  CONFLICT: 409,
+  INVITATION_UNUSABLE: 409,
   SERVICE_UNAVAILABLE: 503,
 };
 
@@ -43,7 +43,7 @@ async function refusal(code: string): Promise<never> {
     validation: 'except-outputs',
     fetch: async () => publicApiError(STATUS[code] ?? 500, code, code),
   });
-  throw await failing.invitations.get({ invitationId: LINK.invitationId }).then(
+  throw await failing.me.invitations.get({ invitationId: LINK.invitationId }).then(
     () => new Error('expected the call to fail'),
     (error: unknown) => error,
   );
@@ -56,15 +56,46 @@ function preview(overrides: Record<string, unknown> = {}) {
     email: 'jamie@acme.test',
     status: 'pending',
     expiresAt: FUTURE,
-    inviterName: 'Priya Shah',
     documentTitle: 'Q4 roadmap',
+    inviterName: 'Priya Shah',
     viewer: 'signed-out',
     ...overrides,
   };
 }
 
+function invitationForYou(overrides: Record<string, unknown> = {}) {
+  return {
+    kind: 'document',
+    id: LINK.invitationId,
+    workspaceId: 'ws_acme',
+    workspaceAlias: 'acme',
+    workspaceName: 'Acme',
+    brainId: '12345678-1234-4312-8111-123456789abc',
+    brainAlias: 'roadmaps',
+    documentId: '12345678-1234-4312-8111-123456789abd',
+    email: 'jamie@acme.test',
+    role: 'viewer',
+    status: 'pending',
+    invitedBy: { userId: 'user_priya', name: 'Priya Shah', email: 'priya@acme.test', image: null },
+    createdAt: '2026-11-01T00:00:00.000Z',
+    expiresAt: FUTURE,
+    documentTitle: 'Q4 roadmap',
+    path: 'Q4 roadmap.md',
+    acceptedByYou: false,
+    ...overrides,
+  };
+}
+
+type Viewer = 'signed-out' | 'recipient' | 'other-account';
+
+function readAs(viewer: Viewer): (input: unknown) => Promise<unknown> {
+  if (viewer === 'recipient') return vi.fn(async () => invitationForYou());
+  return vi.fn(() => refusal(viewer === 'signed-out' ? 'UNAUTHORIZED' : 'NOT_FOUND'));
+}
+
 interface FakeApi {
   preview: (input: unknown) => Promise<unknown>;
+  mine: (input: unknown) => Promise<unknown>;
   me: () => Promise<unknown>;
   accept: (input: unknown) => Promise<unknown>;
 }
@@ -75,11 +106,14 @@ const replace = vi.fn<(href: string) => void>();
 
 function client(): PublicApiClient {
   return {
-    invitations: {
-      preview: (input: unknown) => api.preview(input),
-      accept: (input: unknown) => api.accept(input),
+    invitations: { preview: (input: unknown) => api.preview(input) },
+    me: {
+      get: () => api.me(),
+      invitations: {
+        get: (input: unknown) => api.mine(input),
+        accept: (input: unknown) => api.accept(input),
+      },
     },
-    me: { get: () => api.me() },
   } as unknown as PublicApiClient;
 }
 
@@ -94,7 +128,7 @@ function renderPage(link = LINK, apiClient = client()) {
 }
 
 function renderRecipientInvitation(accept: () => Response) {
-  const invitationPath = `/v1/invitations/${RECIPIENT_LINK.invitationId}`;
+  const { invitationId } = RECIPIENT_LINK;
   const apiClient = createPublicApiClient({
     connection: { connectionType: 'cli' },
     origin: 'https://cloud.example.test',
@@ -102,14 +136,16 @@ function renderRecipientInvitation(accept: () => Response) {
     fetch: async (input, init) => {
       const request = new Request(input, init);
       const url = new URL(request.url);
-      if (request.method === 'GET' && url.pathname === `${invitationPath}/preview`) {
+      if (request.method === 'GET' && url.pathname === `/v1/invitations/${invitationId}/preview`) {
         expect(url.searchParams.get('token')).toBe(RECIPIENT_LINK.token);
-        return Response.json(preview({ id: RECIPIENT_LINK.invitationId, viewer: 'recipient' }));
+        return Response.json(preview({ id: invitationId, viewer: 'recipient' }));
       }
-      if (request.method === 'POST' && url.pathname === `${invitationPath}/accept`) {
-        expect(await request.json()).toEqual({ token: RECIPIENT_LINK.token });
+      expect(url.searchParams.has('token')).toBe(false);
+      expect(await request.text()).not.toContain(RECIPIENT_LINK.token);
+      if (request.method === 'GET' && url.pathname === `/v1/me/invitations/${invitationId}`)
+        return Response.json(invitationForYou({ id: invitationId }));
+      if (request.method === 'POST' && url.pathname === `/v1/me/invitations/${invitationId}/accept`)
         return accept();
-      }
       throw new Error(`Unexpected invitation request: ${request.method} ${url.pathname}`);
     },
   });
@@ -132,13 +168,15 @@ function linkQuery(href: string) {
 beforeEach(() => {
   api = {
     preview: vi.fn(async () => preview()),
+    mine: readAs('signed-out'),
     me: vi.fn(async () => ({ email: 'jamie.lee@gmail.test', deactivatedAt: null })),
-    accept: vi.fn(async () => ({
-      kind: 'document',
-      projectId: 'p1',
-      documentId: 'd1',
-      url: 'https://cloud.example.test/acme/roadmaps/~/Q4%20roadmap.md',
-    })),
+    accept: vi.fn(async () =>
+      invitationForYou({
+        status: 'accepted',
+        acceptedByYou: true,
+        url: 'https://cloud.example.test/acme/roadmaps/~/Q4%20roadmap.md',
+      }),
+    ),
   };
 });
 
@@ -151,10 +189,17 @@ afterEach(() => {
 });
 
 describe('FileInvitationApp', () => {
+  test('an unfamiliar signed-in invitation cannot be accepted automatically', async () => {
+    api.mine = vi.fn(async () => ({ kind: 'unknown', raw: { kind: 'collection' } }));
+    renderPage();
+    expect(await screen.findByTestId('file-invitation-unsupported')).toBeVisible();
+    expect(api.accept).not.toHaveBeenCalled();
+  });
+
   test('an unsupported invitation cannot be accepted automatically', async () => {
     api.preview = vi.fn(async () => ({
       kind: 'unknown',
-      raw: { kind: 'collection', viewer: 'recipient' },
+      raw: { kind: 'collection' },
     }));
     renderPage();
     expect(await screen.findByTestId('file-invitation-unsupported')).toBeVisible();
@@ -194,15 +239,16 @@ describe('FileInvitationApp', () => {
   });
 
   test('the invited account accepts and lands on the file', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'recipient' }));
+    api.mine = readAs('recipient');
     renderPage();
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/acme/roadmaps/~/Q4%20roadmap.md'));
     expect(assign).not.toHaveBeenCalled();
-    expect(api.accept).toHaveBeenCalledWith(LINK);
+    expect(api.mine).toHaveBeenCalledWith({ invitationId: LINK.invitationId });
+    expect(api.accept).toHaveBeenCalledWith({ invitationId: LINK.invitationId });
   });
 
   test('another account is told whose invitation it is, and switching returns to the link with the invited address prefilled', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'other-account' }));
+    api.mine = readAs('other-account');
     signOutBrowser.mockResolvedValue('/');
     renderPage();
     const card = await screen.findByTestId('file-invitation-wrong-account');
@@ -219,7 +265,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('a failed sign-out keeps the visitor on the page with an alert', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'other-account' }));
+    api.mine = readAs('other-account');
     signOutBrowser.mockResolvedValue(null);
     renderPage();
     await userEvent.click(await screen.findByTestId('file-invitation-switch-account'));
@@ -229,7 +275,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('an ended session while checking the account ends the account session', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'other-account' }));
+    api.mine = readAs('other-account');
     api.me = vi.fn(() => refusal('UNAUTHORIZED'));
     renderPage();
     expect(await screen.findByTestId('file-invitation-signed-out')).toBeTruthy();
@@ -237,7 +283,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('an expired invitation asks the sharer for a new one', async () => {
-    api.preview = vi.fn(async () => preview({ status: 'expired', viewer: 'recipient' }));
+    api.preview = vi.fn(async () => preview({ status: 'expired' }));
     renderPage();
     const card = await screen.findByTestId('file-invitation-ended-expired');
     expect(card.textContent).toContain('This invitation has expired');
@@ -246,9 +292,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('a canceled invitation asks the sharer for a new one', async () => {
-    api.preview = vi.fn(async () =>
-      preview({ status: 'canceled', viewer: 'recipient', documentTitle: null }),
-    );
+    api.preview = vi.fn(async () => preview({ status: 'canceled', documentTitle: null }));
     const rendered = renderPage();
     const heading = await screen.findByRole('heading', {
       name: 'This invitation is no longer valid',
@@ -283,9 +327,11 @@ describe('FileInvitationApp', () => {
       readOnly
         ? readOnlyRefusal()
         : Response.json({
-            kind: 'document',
-            brainId: '12345678-1234-4312-8111-123456789abc',
-            documentId: '12345678-1234-4312-8111-123456789abd',
+            ...invitationForYou({
+              id: RECIPIENT_LINK.invitationId,
+              status: 'accepted',
+              acceptedByYou: true,
+            }),
             url: `https://cloud.example.test${destination}`,
           }),
     );
@@ -322,8 +368,8 @@ describe('FileInvitationApp', () => {
   });
 
   test('a refused acceptance shows the invitation is no longer valid', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'recipient' }));
-    api.accept = vi.fn(() => refusal('CONFLICT'));
+    api.mine = readAs('recipient');
+    api.accept = vi.fn(() => refusal('INVITATION_UNUSABLE'));
     renderPage();
     expect(await screen.findByTestId('file-invitation-ended-invalid')).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
@@ -332,9 +378,12 @@ describe('FileInvitationApp', () => {
   test.each(['NOT_FOUND', 'BAD_REQUEST'])(
     'a link the server refuses with %s is not found, not an outage',
     async (code) => {
+      api.mine = readAs('recipient');
       api.preview = vi.fn(() => refusal(code));
       renderPage();
       expect(await screen.findByTestId('file-invitation-not-found')).toBeTruthy();
+      expect(api.mine).not.toHaveBeenCalled();
+      expect(api.accept).not.toHaveBeenCalled();
     },
   );
 
@@ -345,6 +394,18 @@ describe('FileInvitationApp', () => {
     renderPage({ invitationId: LINK.invitationId, token });
     expect(await screen.findByTestId('file-invitation-not-found')).toBeTruthy();
     expect(api.preview).not.toHaveBeenCalled();
+  });
+
+  test('an outage while reading the invitation for the signed-in account can be retried', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    api.mine = vi.fn(() => refusal('SERVICE_UNAVAILABLE'));
+    renderPage();
+    const retry = await screen.findByTestId('file-invitation-retry');
+    expect(api.accept).not.toHaveBeenCalled();
+    api.mine = readAs('recipient');
+    await userEvent.click(retry);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/acme/roadmaps/~/Q4%20roadmap.md'));
   });
 
   test('an outage can be retried', async () => {
@@ -406,12 +467,12 @@ function deletedAccountRefusal(): Promise<never> {
       publicApiError(403, 'FORBIDDEN', 'This account was deleted.', {
         reason: 'account-deactivated',
       }),
-  }).invitations.accept(LINK) as Promise<never>;
+  }).me.invitations.accept({ invitationId: LINK.invitationId }) as Promise<never>;
 }
 
 describe('a file invitation opened by a deleted account', () => {
   test('the invited account sees the deleted-account screen instead of a refused invitation', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'recipient' }));
+    api.mine = readAs('recipient');
     api.accept = vi.fn(deletedAccountRefusal);
     api.me = vi.fn(async () => DELETED_JAMIE);
     renderPageInShell();
@@ -429,7 +490,7 @@ describe('a file invitation opened by a deleted account', () => {
   test('an accept refused as deleted for an account that reads as active is unavailable and logs the refusal', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
-    api.preview = vi.fn(async () => preview({ viewer: 'recipient' }));
+    api.mine = readAs('recipient');
     api.accept = vi.fn(deletedAccountRefusal);
     api.me = vi.fn(async () => ({ email: 'jamie@acme.test', deactivatedAt: null }));
     renderPage();
@@ -442,7 +503,21 @@ describe('a file invitation opened by a deleted account', () => {
   });
 
   test('another deleted account sees the deleted-account screen instead of being told whose invitation it is', async () => {
-    api.preview = vi.fn(async () => preview({ viewer: 'other-account' }));
+    api.mine = readAs('other-account');
+    api.me = vi.fn(async () => DELETED_JAMIE);
+    renderPageInShell();
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'This account was deleted on November 13, 2026',
+      }),
+    ).toBeTruthy();
+    expect(api.accept).not.toHaveBeenCalled();
+  });
+
+  test('a deleted account whose invitation read is refused as deleted sees the deleted-account screen', async () => {
+    api.mine = vi.fn(deletedAccountRefusal);
     api.me = vi.fn(async () => DELETED_JAMIE);
     renderPageInShell();
 

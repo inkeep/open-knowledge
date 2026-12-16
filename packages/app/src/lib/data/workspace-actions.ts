@@ -333,27 +333,25 @@ export const invitationCreation: WorkspaceActionDefinition<
 
 export const invitationResend: WorkspaceActionDefinition<
   SentInvitationTarget,
-  'invitations.resend',
+  'workspaces.invitations.resend',
   InvitationEmail
 > = {
-  action: 'invitations.resend',
+  action: 'workspaces.invitations.resend',
   staleReads: (scope) => invitationReads(scope),
-  send: async (host, _scope, { invitationId }) =>
-    classifyInvitationEmail(
-      await host.accountApi.invitations.resend({
-        invitationId,
-        kind: 'workspace',
-      }),
-    ),
+  send: async (host, scope, { invitationId }) => {
+    const resent = await host.accountApi.workspaces.invitations.resend({
+      workspaceId: scope.workspaceId,
+      invitationId,
+    });
+    return resent.kind === 'unknown' ? { kind: 'unknown' } : classifyInvitationEmail(resent);
+  },
 };
 
 type ListedPages<TList extends { readonly items: readonly unknown[] }> = Awaited<
   ReturnType<typeof readAllPages<TList['items'][number]>>
 >;
 
-type InvitationListItem =
-  | PublicApiOutputs['workspaces']['invitations']['list']['items'][number]
-  | PublicApiOutputs['brains']['invitations']['list']['items'][number];
+type InvitationListItem = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 
 function unlistInvitation<TList extends { readonly items: readonly InvitationListItem[] }>(
   client: QueryClient,
@@ -370,12 +368,13 @@ function unlistInvitation<TList extends { readonly items: readonly InvitationLis
 
 export const invitationRevocation: WorkspaceActionDefinition<
   SentInvitationTarget,
-  'invitations.revoke'
+  'workspaces.invitations.delete'
 > = {
-  action: 'invitations.revoke',
+  action: 'workspaces.invitations.delete',
   staleReads: (scope) => invitationReads(scope),
-  send: (host, _scope, { invitationId }) =>
-    host.accountApi.invitations.revoke({
+  send: (host, scope, { invitationId }) =>
+    host.accountApi.workspaces.invitations.delete({
+      workspaceId: scope.workspaceId,
       invitationId,
     }),
   storeLanded: async (client, scope, { invitationId }) => {
@@ -582,7 +581,9 @@ function invitationLists(scope: WorkspaceScope): readonly InvitationList[] {
     invitationList<PublicApiOutputs['workspaces']['invitations']['list']>(
       keys.workspaceSentInvitations(scope.workspaceId),
     ),
-    invitationList<PublicApiOutputs['brains']['invitations']['list']>(keys.brainInvitationLists()),
+    invitationList<PublicApiOutputs['workspaces']['invitations']['list']>(
+      keys.brainInvitationLists(),
+    ),
   ];
 }
 

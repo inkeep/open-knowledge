@@ -7,10 +7,16 @@ import {
 
 function invitation(workspaceId: string, member: boolean): InvitationForYou {
   return {
+    kind: 'workspace',
+    workspaceAlias: workspaceId,
     id: `i-${workspaceId}`,
     workspaceId,
     workspaceName: `Workspace ${workspaceId}`,
     invitedBy: { userId: 'user-inviter', name: 'Ada', image: null, email: 'inviter@example.test' },
+    email: 'sam@example.com',
+    role: 'member',
+    status: 'pending',
+    acceptedByYou: false,
     workspaceRole: 'member',
     brains: [],
     member,

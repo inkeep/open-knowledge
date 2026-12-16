@@ -166,6 +166,10 @@ async function acceptDocsInvitation(source: 'email' | 'setup' = 'email', workspa
           image: null,
           email: 'inviter@example.test',
         },
+        email: 'sam@example.com',
+        role: 'member',
+        status: 'pending',
+        acceptedByYou: false,
         workspaceRole: 'member',
         brains: [],
         member: false,
@@ -244,7 +248,7 @@ describe('a workspace opened by its id', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await vi.waitFor(() => expect(router.state.location.href).toBe('/docs'));
     expect(
-      fake.requests.filter((request) => request.operation === 'invitations.accept'),
+      fake.requests.filter((request) => request.operation === 'me.invitations.accept'),
     ).toHaveLength(1);
   });
 

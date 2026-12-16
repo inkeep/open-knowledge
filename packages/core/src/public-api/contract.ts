@@ -234,6 +234,7 @@ import {
 import { getPlan, getTrialOffer, listPlans, listTrialOffers } from './plan-procedures.ts';
 import { responseUnion } from './response-union.ts';
 import {
+  AcceptedInvitationForYouSchema,
   AccountReactivationSchema,
   AliasSchema,
   BRAIN_ID_DESCRIPTION,
@@ -259,6 +260,8 @@ import {
   InvitationCreationInputShape,
   InvitationDeclineSchema,
   InvitationDetailSchema,
+  InvitationForYouPageSchema,
+  InvitationForYouSchema,
   InvitationIdSchema,
   InvitationKindSchema,
   InvitationListFilterShape,
@@ -283,7 +286,6 @@ import {
   OpenedBrainSchema,
   PublicBrainMembershipChangeSchema,
   PAGE_PAGINATION as page,
-  ReceivedInvitationPageSchema,
   SentInvitationPageSchema,
   SentInvitationSchema,
   UserIdSchema,
@@ -779,7 +781,7 @@ const listMyInvitations = procedure(
     operationId: 'me_invitations_list',
     summary: 'List your pending invitations',
     description:
-      'Lists pending invitations to your verified email address. Use `invitations_accept` for either kind. Only workspace invitations support `invitations_decline`.',
+      'Lists pending invitations to your verified email address. Use `me_invitations_accept` for either kind. Only workspace invitations support `me_invitations_decline`.',
   },
   {
     credentials: 'api-client',
@@ -811,7 +813,7 @@ const listMyInvitations = procedure(
       includeTotalCount: IncludeTotalCountSchema,
     }),
   )
-  .output(ReceivedInvitationPageSchema);
+  .output(InvitationForYouPageSchema);
 
 const WORKSPACE_USAGE_DISCLOSURE =
   'With `includeUsage`, storage totals and `brainCount` include every brain in the workspace, even those you can’t open.';
@@ -2308,7 +2310,7 @@ const listInvitations = procedure(
     operationId: 'workspaces_invitations_list',
     summary: 'List invitations in a workspace',
     description:
-      'Lists workspace invitations by default. Filter by `sender`, `status`, `brainId` or `documentId`. To use `documentId`, set `kind=document` or `kind=all`. Pending invitations past their expiration date appear as expired.',
+      'Lists workspace invitations by default. Filter by `sender`, `status`, `brainId` or `documentId`. To use `documentId`, set `kind=document` or `kind=all`. With `brainId` and `kind=all`, it lists the invitations affecting that brain: its document invitations and the workspace invitations that select it. Pending invitations past their expiration date appear as expired.',
   },
   {
     credentials: 'api-client',
@@ -2335,6 +2337,10 @@ const listInvitations = procedure(
         },
       },
       'Document invitations are listed only for brains where you hold `can_share`.',
+      {
+        brainSharerAdmittedBecause:
+          'a brain’s sharers manage the invitations that affect it, so without `sender`, Owners and Admins or anyone who can share the brain can list them.',
+      },
     ),
     stability: 'beta',
     effect: 'read',
@@ -2342,6 +2348,10 @@ const listInvitations = procedure(
     mcp: { fixed: { kind: 'workspace' }, omit: ['brainId', 'documentId'] },
   },
 )
+  .errors({
+    ...BRAIN_ACCESS_CAUSES,
+    ...causes('CURSOR_STALE', 'CONCURRENT_OPERATION'),
+  })
   .input(invitationListInput)
   .output(SentInvitationPageSchema);
 
@@ -2665,6 +2675,47 @@ const getInvitation = procedure(
   .input(InvitationRecipientInputSchema)
   .output(InvitationDetailSchema);
 
+function invitationAcceptancePermission(token: 'optional' | 'none'): PublicApiPermission {
+  return {
+    requires: {
+      kind: 'invitation-acceptance',
+      recipient: 'verified-email-match',
+      workspace: {
+        inviterWhenPending: { object: 'workspace', relation: 'can_manage_members' },
+        memberInvitationInviterWhenPending: {
+          object: 'workspace',
+          relation: 'can_invite_members',
+        },
+        eachSelectedBrain: { object: 'brain', relation: 'can_share' },
+      },
+      document: {
+        token,
+        inviterWhenPending: { object: 'document', relation: 'can_share' },
+      },
+    },
+    text: 'Sign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice.',
+  };
+}
+
+const INVITATION_ACCEPTANCE_ERRORS = {
+  NOT_FOUND: {},
+  ...BRAIN_ACCESS_CAUSES,
+  SERVICE_UNAVAILABLE: {},
+  ...causes(
+    'INVITATION_UNUSABLE',
+    'ADMINISTRATOR_REQUIRED',
+    'BRAIN_ACCESS_BLOCKED',
+    'BRAIN_SETTING_UP',
+    'CONCURRENT_OPERATION',
+    'SEAT_BILLING_REFUSED',
+    'BILLING_UNAVAILABLE',
+    'WORKSPACE_MEMBERSHIP_LIMIT',
+    'MEMBER_LIMIT',
+    'MEMBERS_INELIGIBLE',
+    'PERSONAL_WORKSPACE',
+  ),
+};
+
 const acceptInvitation = procedure(
   {
     method: 'POST',
@@ -2676,48 +2727,13 @@ const acceptInvitation = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: {
-        kind: 'invitation-acceptance',
-        recipient: 'verified-email-match',
-        workspace: {
-          inviterWhenPending: { object: 'workspace', relation: 'can_manage_members' },
-          memberInvitationInviterWhenPending: {
-            object: 'workspace',
-            relation: 'can_invite_members',
-          },
-          eachSelectedBrain: { object: 'brain', relation: 'can_share' },
-        },
-        document: {
-          token: 'optional',
-          inviterWhenPending: { object: 'document', relation: 'can_share' },
-        },
-      },
-      text: 'Sign in with the invited, verified email address or the API returns `404`. The inviter must still have permission to share each selected brain or document.\n\n- For expired or canceled invitations, or if the inviter lost access (`INVITATION_UNUSABLE`), ask for a new invitation.\n- For `BRAIN_SETTING_UP`, retry shortly. For `WORKSPACE_MEMBERSHIP_LIMIT`, you’ve reached your membership limit.\n- If the workspace has a per-seat subscription, joining takes a paid seat or buys one first, with no charge during its trial. `SEAT_BILLING_REFUSED` means a failed payment or a billing issue requiring support. For `BILLING_UNAVAILABLE`, follow `Retry-After`. Retrying won’t charge you twice.',
-    },
+    permission: invitationAcceptancePermission('optional'),
     stability: 'beta',
     effect: 'action',
     idempotent: true,
   },
 )
-  .errors({
-    NOT_FOUND: {},
-    ...BRAIN_ACCESS_CAUSES,
-    SERVICE_UNAVAILABLE: {},
-    ...causes(
-      'INVITATION_UNUSABLE',
-      'ADMINISTRATOR_REQUIRED',
-      'BRAIN_ACCESS_BLOCKED',
-      'BRAIN_SETTING_UP',
-      'CONCURRENT_OPERATION',
-      'SEAT_BILLING_REFUSED',
-      'BILLING_UNAVAILABLE',
-      'WORKSPACE_MEMBERSHIP_LIMIT',
-      'MEMBER_LIMIT',
-      'MEMBERS_INELIGIBLE',
-      'PERSONAL_WORKSPACE',
-    ),
-  })
+  .errors(INVITATION_ACCEPTANCE_ERRORS)
   .input(InvitationRecipientInputSchema)
   .output(InvitationAcceptanceSchema);
 
@@ -2771,6 +2787,82 @@ const declineInvitation = procedure(
   .errors({ NOT_FOUND: {}, ...causes('INVITATION_UNUSABLE') })
   .input(z.strictObject({ invitationId: InvitationIdSchema }))
   .output(InvitationDeclineSchema);
+
+const invitationForYouInput = z.strictObject({ invitationId: InvitationIdSchema });
+
+const RECIPIENT_ONLY =
+  'Sign in with the invited, verified email address. An invitation to another address returns `404`, as an unknown one does.';
+
+const getInvitationForYou = procedure(
+  {
+    method: 'GET',
+    path: '/v1/me/invitations/{invitationId}',
+    operationId: 'me_invitations_get',
+    summary: 'Get an invitation sent to you',
+    description:
+      'Returns a workspace or document invitation addressed to your verified email, in any state, without accepting it. Pending invitations past their expiration date appear as expired. A document invitation needs no email token here.',
+  },
+  {
+    credentials: 'api-client',
+    permission: {
+      requires: { kind: 'invitation-recipient', email: 'verified-match' },
+      text: `${RECIPIENT_ONLY} The API returns \`503\` if it can’t locate an invited document.`,
+    },
+    stability: 'beta',
+    effect: 'read',
+  },
+)
+  .errors({ NOT_FOUND: {}, SERVICE_UNAVAILABLE: {} })
+  .input(invitationForYouInput)
+  .output(InvitationForYouSchema);
+
+const acceptInvitationForYou = procedure(
+  {
+    method: 'POST',
+    path: '/v1/me/invitations/{invitationId}/accept',
+    operationId: 'me_invitations_accept',
+    summary: 'Accept an invitation sent to you',
+    description:
+      'Accepts an invitation addressed to your verified email and returns it as you see it, with status `accepted`. A workspace invitation grants membership with the offered role and brain access; `workspaceId` names the workspace you joined. A document invitation grants access only to that document; `url` opens it. Send no request body.\n\nAccess can take a moment to apply. Retrying returns the accepted invitation and does not reinstate revoked access.',
+  },
+  {
+    credentials: 'api-client',
+    permission: invitationAcceptancePermission('none'),
+    stability: 'beta',
+    effect: 'action',
+    idempotent: true,
+  },
+)
+  .errors(INVITATION_ACCEPTANCE_ERRORS)
+  .input(invitationForYouInput)
+  .output(AcceptedInvitationForYouSchema);
+
+const declineInvitationForYou = procedure(
+  {
+    method: 'POST',
+    path: '/v1/me/invitations/{invitationId}/decline',
+    operationId: 'me_invitations_decline',
+    summary: 'Decline a workspace invitation sent to you',
+    description:
+      'Declines a workspace invitation addressed to your verified email, disables its link and returns it as you see it, with status `declined`. The sender must create a new invitation to invite you again. Document invitations cannot be declined. Send no request body.',
+  },
+  {
+    credentials: 'api-client',
+    permission: {
+      requires: { kind: 'invitation-recipient', email: 'verified-match' },
+      text: `${RECIPIENT_ONLY} Declining twice succeeds. A pending document invitation returns \`DOCUMENT_INVITATION_DECLINE_UNSUPPORTED\`. Leave it unanswered or ask the sender to cancel it. Other invitations that are no longer pending return \`INVITATION_UNUSABLE\`.`,
+    },
+    stability: 'beta',
+    effect: 'action',
+    idempotent: true,
+  },
+)
+  .errors({
+    NOT_FOUND: {},
+    ...causes('INVITATION_UNUSABLE', 'DOCUMENT_INVITATION_DECLINE_UNSUPPORTED'),
+  })
+  .input(invitationForYouInput)
+  .output(InvitationForYouSchema);
 
 const BRAIN_RENAME_DESCRIPTION =
   'Updates the display name, alias or description. The latest update wins. A new alias changes `scope/name` and links. Old aliases still work until another brain claims them. An alias in use returns `ALIAS_TAKEN`.\n\nLocal descriptions stay on this computer. If a local request returns `RENAME_INCOMPLETE` with `data.applied.alias`, only the alias changed. Retry without `alias`.';
@@ -2969,7 +3061,12 @@ const meContract = {
     markRead: markMyNotificationsRead,
   },
   joinableWorkspaces: { list: listJoinableWorkspaces },
-  invitations: { list: listMyInvitations },
+  invitations: {
+    list: listMyInvitations,
+    get: getInvitationForYou,
+    accept: acceptInvitationForYou,
+    decline: declineInvitationForYou,
+  },
   sharedDocuments: { list: listMySharedDocuments },
   sessions: { list: listMySessions, get: getMySession, end: endMySession },
   bugReports: { create: createMyBugReport },

@@ -79,7 +79,6 @@ import { useInvitationFailure } from './invitation-failure';
 type DirectoryEntry = PublicApiOutputs['workspaces']['members']['list']['items'][number];
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 type PendingInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
-type BrainInvitation = PublicApiOutputs['brains']['invitations']['list']['items'][number];
 
 const ROLES: readonly BrainRole[] = ['viewer', 'editor', 'owner'];
 
@@ -109,7 +108,7 @@ type EmailStanding =
   | { readonly kind: 'invitable' }
   | { readonly kind: 'blocked'; readonly reason: ReactNode };
 
-function pendingEmails(invitations: readonly BrainInvitation[]): ReadonlySet<string> {
+function pendingEmails(invitations: readonly ListedInvitation[]): ReadonlySet<string> {
   return new Set(
     invitations.flatMap((invitation) =>
       invitation.kind === 'workspace' && invitation.status === 'pending'

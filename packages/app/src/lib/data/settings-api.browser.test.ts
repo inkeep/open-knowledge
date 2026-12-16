@@ -327,6 +327,63 @@ describe('the settings API fake', () => {
     },
   );
 
+  test('mixed invitation pages keep newest-first order and counts after a refused document decline', async () => {
+    const shared = {
+      workspaceId: 'ws_acme',
+      workspaceName: 'Acme',
+      workspaceAlias: 'acme',
+      invitedBy: { userId: 'user-ada', name: 'Ada', image: null, email: 'ada@example.test' },
+      email: SETTINGS_API_ACCOUNT.email,
+      status: 'pending',
+      acceptedByYou: false,
+      expiresAt: '2027-01-01T00:00:00.000Z',
+    };
+    install({
+      invitationsForYou: [
+        {
+          ...shared,
+          kind: 'workspace',
+          id: 'inv-acme',
+          role: 'member',
+          workspaceRole: 'member',
+          brains: [],
+          member: false,
+          createdAt: '2026-12-01T12:00:00.000Z',
+        },
+      ],
+      fileInvitationsForYou: [
+        {
+          ...shared,
+          kind: 'document',
+          id: 'finv-roadmap',
+          role: 'viewer',
+          brainId: BRAIN_ID,
+          brainAlias: 'docs',
+          documentId: '3f6b8d21-9c4e-4a7b-b2d5-1e8f0c6a9d34',
+          documentTitle: 'Roadmap',
+          path: 'Roadmap.md',
+          createdAt: '2026-12-02T12:00:00.000Z',
+        },
+      ],
+    });
+    const api = accountApi();
+    const options = { kind: 'all', limit: 1, includeTotalCount: true } as const;
+    const first = await api.me.invitations.list(options);
+    expect(first).toMatchObject({ items: [{ kind: 'document', role: 'viewer' }], totalCount: 2 });
+    if (first.nextCursor === null) throw new Error('expected a second invitation page');
+    const declined = await failureOf(api.me.invitations.decline({ invitationId: 'finv-roadmap' }));
+    expect(classifyPublicApiError(declined)).toMatchObject({
+      cause: 'DOCUMENT_INVITATION_DECLINE_UNSUPPORTED',
+      status: 409,
+    });
+    const second = await api.me.invitations.list({ ...options, cursor: first.nextCursor });
+    expect(second).toMatchObject({
+      items: [{ kind: 'workspace', role: 'member' }],
+      totalCount: 2,
+      nextCursor: null,
+    });
+  });
+
   test('the invitations you sent are the pending ones this account sent or last resent', async () => {
     const fake = install({
       workspaces: [
@@ -368,10 +425,14 @@ describe('the settings API fake', () => {
       brains: [],
     });
     const afterSending = await sent();
-    const resent = await api.invitations.resend({ invitationId: 'inv_olu', kind: 'workspace' });
+    const resent = await api.workspaces.invitations.resend({
+      workspaceId: 'ws_acme',
+      invitationId: 'inv_olu',
+    });
     const afterResending = await sent();
-    await api.invitations.revoke({ invitationId });
+    await api.workspaces.invitations.delete({ workspaceId: 'ws_acme', invitationId });
     const afterCanceling = await sent();
+    if (resent.kind === 'unknown') throw new Error('the resend answered an unknown invitation');
     fake.serverNow = () => Date.parse(resent.expiresAt);
     const onceExpired = await sent();
 
@@ -431,11 +492,16 @@ describe('the settings API fake', () => {
       brains: [],
     });
 
-    const resend = await failureOf(api.invitations.resend({ invitationId, kind: 'workspace' }));
-    const othersCancel = await failureOf(
-      api.invitations.revoke({ invitationId: 'inv_from_owner' }),
+    const resend = await failureOf(
+      api.workspaces.invitations.resend({ workspaceId: 'ws_acme', invitationId }),
     );
-    const canceled = await api.invitations.revoke({ invitationId });
+    const othersCancel = await failureOf(
+      api.workspaces.invitations.delete({ workspaceId: 'ws_acme', invitationId: 'inv_from_owner' }),
+    );
+    const canceled = await api.workspaces.invitations.delete({
+      workspaceId: 'ws_acme',
+      invitationId,
+    });
     const sent = await api.workspaces.invitations.list({
       workspaceId: 'ws_acme',
       sender: 'me',

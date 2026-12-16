@@ -55,7 +55,7 @@ async function refusal(code: string): Promise<never> {
     validation: 'except-outputs',
     fetch: async () => publicApiError(STATUS[code] ?? 500, code, code),
   });
-  throw await failing.invitations.get({ invitationId: ID }).then(
+  throw await failing.me.invitations.get({ invitationId: ID }).then(
     () => new Error('expected the call to fail'),
     (error: unknown) => error,
   );
@@ -87,7 +87,7 @@ function detail(overrides: Record<string, unknown> = {}) {
       image: null,
       email: 'inviter@example.test',
     },
-    workspaceRole: 'member',
+    role: 'member',
     status: 'pending',
     expiresAt: FUTURE,
     projects: [{ projectId: 'p1', name: 'Handbook', role: 'viewer' }],
@@ -119,13 +119,13 @@ function client(): PublicApiClient {
     return api[name](input);
   };
   return {
-    invitations: {
-      preview: record('preview'),
-      get: record('get'),
-      accept: record('accept'),
-      decline: record('decline'),
-    },
+    invitations: { preview: record('preview') },
     me: {
+      invitations: {
+        get: record('get'),
+        accept: record('accept'),
+        decline: record('decline'),
+      },
       get: record('me'),
       update: record('updateMe'),
       settings: { get: record('settings'), update: record('updateSettings') },
@@ -149,7 +149,7 @@ function seatRefusal(reason: string): Promise<unknown> {
     origin: 'https://cloud.example.test',
     validation: 'except-outputs',
     fetch: async () => publicApiError(status, code, code, data),
-  }).invitations.accept({ invitationId: ID });
+  }).me.invitations.accept({ invitationId: ID });
 }
 
 function acceptRefusal(status: number, code: string, data: Record<string, unknown>) {
@@ -158,7 +158,7 @@ function acceptRefusal(status: number, code: string, data: Record<string, unknow
     origin: 'https://cloud.example.test',
     validation: 'except-outputs',
     fetch: async () => publicApiError(status, code, code, data),
-  }).invitations.accept({ invitationId: ID });
+  }).me.invitations.accept({ invitationId: ID });
 }
 
 function renderInvitation() {
@@ -179,8 +179,8 @@ beforeEach(() => {
     preview: async () => preview(),
     me: async () => ({ userId: 'u1', name: 'Ada', email: 'ada@example.test', deactivatedAt: null }),
     get: async () => detail(),
-    accept: async () => ({ kind: 'workspace', workspaceId: 'w1' }),
-    decline: async () => ({ id: ID, status: 'declined' }),
+    accept: async () => detail({ status: 'accepted', member: true, acceptedByYou: true }),
+    decline: async () => detail({ status: 'declined' }),
     workspaces: async () => ({ items: [{ id: 'w1' }], nextCursor: null }),
     updateMe: async () => ({}),
     settings: async () => ({ settings: {} }),
@@ -416,7 +416,7 @@ describe('a pending invitation for the signed-in recipient', () => {
     },
   );
   test('tells an existing member they already belong, without promising project access', async () => {
-    api.get = async () => detail({ member: true, workspaceRole: 'admin' });
+    api.get = async () => detail({ member: true, role: 'admin' });
     renderInvitation();
     const card = await screen.findByTestId('invitation-pending');
     expect(card.textContent).toContain('as an admin');
@@ -426,7 +426,7 @@ describe('a pending invitation for the signed-in recipient', () => {
   });
 
   test('names no role when the invitation carries a workspace role this version does not know', async () => {
-    api.get = async () => detail({ workspaceRole: 'billing' });
+    api.get = async () => detail({ role: 'billing' });
     renderInvitation();
     const card = await screen.findByTestId('invitation-pending');
     expect(card.textContent).toContain('Join Acme');

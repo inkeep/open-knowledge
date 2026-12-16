@@ -124,7 +124,7 @@ function signedIn({
   join = async (input) => ({ workspaceId: input.workspaceId }),
   invitationsList = servedInvitations([]),
   fileInvitationsList = servedFileInvitations([]),
-  accept = async () => ({ workspaceId: 'w-accepted' }),
+  accept = async () => ({ kind: 'workspace', workspaceId: 'w-accepted' }),
   decline = async () => ({ id: 'i', status: 'declined' }),
   plansList = servedPlans(OFFERED_PLANS),
   trialOffersList = servedTrialOffers(SIGN_UP_TRIALS),
@@ -218,11 +218,12 @@ function signedIn({
           input.kind === 'document'
             ? calls.fileInvitationsList(input)
             : calls.invitationsList(input),
+        accept: calls.accept,
+        decline: calls.decline,
       },
     },
     plans: { list: plansList },
     trialOffers: { list: trialOffersList },
-    invitations: { accept: calls.accept, decline: calls.decline },
     workspaces: {
       list:
         workspacesList ??
@@ -303,6 +304,10 @@ function invitationForYou(
       image: null,
       email: 'inviter@example.test',
     },
+    email: 'ana@example.test',
+    role: 'member',
+    status: 'pending',
+    acceptedByYou: false,
     workspaceRole: 'member',
     brains: [],
     member: false,
@@ -357,18 +362,24 @@ function servedFileAcceptance(path: string): Call {
       validation: 'full',
       fetch: async () =>
         Response.json({
-          kind: 'document',
-          brainId: '7a1c0e44-2b9d-4f3e-8c51-6d2e9b0a4f17',
-          documentId: '3f6b8d21-9c4e-4a7b-b2d5-1e8f0c6a9d34',
+          ...fileInvitationForYou(),
+          id: String(input.invitationId),
+          status: 'accepted',
+          acceptedByYou: true,
           url: `https://cloud.example.test${path}`,
         }),
-    }).invitations.accept(input);
+    }).me.invitations.accept({ invitationId: String(input.invitationId) });
 }
 
 function fileInvitationForYou(fields: Partial<FileInvitationForYou> = {}): FileInvitationForYou {
   return {
     kind: 'document',
     id: 'finv-roadmap',
+    documentId: '3f6b8d21-9c4e-4a7b-b2d5-1e8f0c6a9d34',
+    email: 'ana@example.test',
+    role: 'viewer',
+    status: 'pending',
+    acceptedByYou: false,
     workspaceId: 'w-northwind',
     workspaceAlias: 'northwind',
     brainId: '7a1c0e44-2b9d-4f3e-8c51-6d2e9b0a4f17',
@@ -394,8 +405,29 @@ function servedAcceptance(workspaceId: string): Call {
       connection: { connectionType: 'cli' },
       origin: 'https://cloud.example.test',
       validation: 'full',
-      fetch: async () => Response.json({ kind: 'workspace', workspaceId }),
-    }).invitations.accept({ invitationId: String(input.invitationId) });
+      fetch: async () =>
+        Response.json({
+          kind: 'workspace',
+          id: String(input.invitationId),
+          workspaceId,
+          workspaceAlias: workspaceId,
+          workspaceName: 'Beta',
+          email: 'ana@example.test',
+          role: 'member',
+          status: 'accepted',
+          invitedBy: {
+            userId: 'user-inviter',
+            name: 'Ada Park',
+            image: null,
+            email: 'inviter@example.test',
+          },
+          createdAt: '2026-12-01T12:00:00.000Z',
+          expiresAt: '2027-01-01T12:00:00.000Z',
+          brains: [],
+          member: true,
+          acceptedByYou: true,
+        }),
+    }).me.invitations.accept({ invitationId: String(input.invitationId) });
 }
 
 function realClient(answer: () => Promise<Response>) {
@@ -1237,7 +1269,7 @@ describe('SetupWorkspaceApp', () => {
           throw await caught(
             realClient(async () =>
               publicApiError(404, 'NOT_FOUND', 'NOT_FOUND'),
-            ).invitations.accept({
+            ).me.invitations.accept({
               invitationId: String(input.invitationId),
             }),
           );
@@ -1604,7 +1636,11 @@ describe('SetupWorkspaceApp', () => {
         },
       ],
       invitationsList: servedInvitations([
-        invitationForYou('w-beta', { workspaceName: 'Beta', workspaceRole: 'admin' }),
+        invitationForYou('w-beta', {
+          workspaceName: 'Beta',
+          workspaceRole: 'admin',
+          role: 'admin',
+        }),
         invitationForYou('w-acme', {
           workspaceName: 'Acme',
           invitedBy: {
@@ -1681,7 +1717,7 @@ describe('SetupWorkspaceApp', () => {
         throw await caught(
           realClient(async () =>
             publicApiError(409, 'INVITATION_UNUSABLE', 'Document invitation cannot be accepted'),
-          ).invitations.accept({ invitationId: String(input.invitationId) }),
+          ).me.invitations.accept({ invitationId: String(input.invitationId) }),
         );
       },
     });
@@ -2074,7 +2110,7 @@ describe('SetupWorkspaceApp', () => {
         throw await caught(
           realClient(async () =>
             publicApiError(409, 'INVITATION_UNUSABLE', 'CONFLICT'),
-          ).invitations.accept({ invitationId: String(input.invitationId) }),
+          ).me.invitations.accept({ invitationId: String(input.invitationId) }),
         );
       },
     });
@@ -2094,7 +2130,7 @@ describe('SetupWorkspaceApp', () => {
       invitationsList: servedInvitations([invitationForYou('w-beta', { workspaceName: 'Beta' })]),
       accept: () =>
         new Promise((resolve) => {
-          release = () => resolve({ workspaceId: 'w-beta' });
+          release = () => resolve({ kind: 'workspace', workspaceId: 'w-beta' });
         }),
     });
     renderSetup();
@@ -2128,7 +2164,7 @@ describe('SetupWorkspaceApp', () => {
         invitationsList: servedInvitations([invitationForYou('w-beta', { workspaceName: 'Beta' })]),
         accept: async (input) => {
           throw await caught(
-            realClient(async () => seatRefusal(reason)).invitations.accept({
+            realClient(async () => seatRefusal(reason)).me.invitations.accept({
               invitationId: String(input.invitationId),
             }),
           );
@@ -2171,7 +2207,7 @@ describe('SetupWorkspaceApp', () => {
         invitationsList: servedInvitations([invitationForYou('w-beta', { workspaceName: 'Beta' })]),
         accept: async (input) => {
           throw await caught(
-            realClient(async () => publicApiError(status, code, code, data)).invitations.accept({
+            realClient(async () => publicApiError(status, code, code, data)).me.invitations.accept({
               invitationId: String(input.invitationId),
             }),
           );
@@ -3613,7 +3649,7 @@ describe('SetupWorkspaceApp', () => {
         throw await caught(
           realClient(async () =>
             publicApiError(409, 'INVITATION_UNUSABLE', 'Document invitation cannot be accepted'),
-          ).invitations.accept({ invitationId: String(input.invitationId) }),
+          ).me.invitations.accept({ invitationId: String(input.invitationId) }),
         );
       },
     });
@@ -3746,7 +3782,7 @@ describe('invite teammates step', () => {
       caught(
         realClient(async () => {
           throw new TypeError('Failed to fetch');
-        }).invitations.revoke({ invitationId: 'i' }),
+        }).workspaces.invitations.delete({ workspaceId: 'w', invitationId: 'i' }),
       );
     let sends = 0;
     await reachInvites({

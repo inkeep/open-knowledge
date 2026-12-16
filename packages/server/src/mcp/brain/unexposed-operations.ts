@@ -62,7 +62,7 @@ const LINK_INDEX: UnexposedOperation = {
 const SENT_INVITATION_ITEM: UnexposedOperation = {
   exposure: 'own-tool-shape',
   reason:
-    'the invitations tool still updates, cancels and resends through the flat invitationId operations, and has no sender read or document resend yet; it moves to these routes when the flat ones retire',
+    'the invitations tool reserves get, update and resend for the flat routes until they retire',
 };
 
 // oxlint-disable-next-line ok/no-hand-kept-operation-list -- MCP exposure exceptions, each with its reason; no route metadata field declares this yet
@@ -113,7 +113,6 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   invitations_preview: appOnly('read by the invitation page before anyone signs in'),
   workspaces_invitations_get: SENT_INVITATION_ITEM,
   workspaces_invitations_update: SENT_INVITATION_ITEM,
-  workspaces_invitations_delete: SENT_INVITATION_ITEM,
   workspaces_invitations_resend: SENT_INVITATION_ITEM,
   brains_server_get: {
     ...appOnly('the app reads the facts about the server behind the brain it shows'),

@@ -1863,9 +1863,9 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
     expect(
       await screen.findByRole('dialog', { name: 'Invite resent to lee@acme.test' }),
     ).toBeTruthy();
-    expect(requestsFor(h.fake, 'invitations.resend').map((r) => r.params.invitationId)).toEqual([
-      'inv_from_owner',
-    ]);
+    expect(
+      requestsFor(h.fake, 'workspaces.invitations.resend').map((r) => r.params.invitationId),
+    ).toEqual(['inv_from_owner']);
     await vi.waitFor(() =>
       expect(memberRow('lee@acme.test').textContent).toContain('Resent just now'),
     );
@@ -1887,7 +1887,7 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
     'a resend over the %s hourly limit says when it can be resent',
     async (limit, maximum, shown) => {
       const h = mountMembers();
-      h.fake.failNext('invitations.resend', {
+      h.fake.failNext('workspaces.invitations.resend', {
         status: 409,
         data: {
           reason: 'invitation_limit',
@@ -1906,7 +1906,7 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
 
   test('a resend answered with a bare conflict names the resend and says an answered invitation leaves the list', async () => {
     const h = mountMembers();
-    h.fake.failNext('invitations.resend', { status: 409 });
+    h.fake.failNext('workspaces.invitations.resend', { status: 409 });
 
     await openRowAction(h, 'lee@acme.test', 'Resend invite');
 
@@ -1979,7 +1979,7 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
     );
     await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await vi.waitFor(() => expect(document.activeElement).toBe(actions));
-    expect(requestsFor(h.fake, 'invitations.revoke')).toEqual([]);
+    expect(requestsFor(h.fake, 'workspaces.invitations.delete')).toEqual([]);
 
     await openRowAction(h, 'lee@acme.test', 'Cancel invitation');
     await h.user.click(
@@ -2012,7 +2012,7 @@ describe("WorkspaceMembersSection: a pending invitation's menu", () => {
 
   test('a cancel refused for lack of authority says so inside the open confirmation', async () => {
     const h = mountMembers();
-    h.fake.failNext('invitations.revoke', { status: 403 });
+    h.fake.failNext('workspaces.invitations.delete', { status: 403 });
 
     await openRowAction(h, 'lee@acme.test', 'Cancel invitation');
     const dialog = await screen.findByRole('alertdialog');
@@ -2071,7 +2071,7 @@ const CONFIRMATIONS: readonly ConfirmationCase[] = [
     description: 'The invitation link stops working.',
     action: 'Cancel invitation',
     pending: 'Canceling',
-    operation: 'invitations.revoke',
+    operation: 'workspaces.invitations.delete',
     done: 'Invitation for lee@acme.test canceled',
     unanswered:
       "It isn't clear whether the invitation for lee@acme.test was canceled. Reload the page to check.",

@@ -237,6 +237,6 @@ export function removeViewer(
 
 export async function revokeInvitation(target: ShareTarget, invitationId: string): Promise<void> {
   await runFor('account', target.documentId, 'write-response', (api) =>
-    api.invitations.revoke({ invitationId }),
+    api.workspaces.invitations.delete({ workspaceId: target.workspaceId, invitationId }),
   );
 }

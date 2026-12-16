@@ -12,11 +12,10 @@ import type { InvitationHoldUp } from '@/lib/invitation-hold-up';
 import { msUntil } from '@/lib/time';
 import { workspaceArrivalPath } from '@/lib/workspace-arrival';
 
-export type InvitationPreview = Extract<
-  PublicApiOutputs['invitations']['preview'],
-  { kind: 'workspace' }
->;
-type InvitationDetail = Extract<PublicApiOutputs['invitations']['get'], { kind: 'workspace' }>;
+type PublicInvitationPreview = PublicApiOutputs['invitations']['preview'];
+type InvitationForYou = PublicApiOutputs['me']['invitations']['get'];
+export type InvitationPreview = Extract<PublicInvitationPreview, { kind: 'workspace' }>;
+type InvitationDetail = Extract<InvitationForYou, { kind: 'workspace' }>;
 type SignedInAccount = PublicApiOutputs['me']['get'];
 export type InvitationAccount = Pick<SignedInAccount, 'email' | 'image'>;
 export type InvitationPerson = Pick<SignedInAccount, 'name'>;
@@ -87,9 +86,9 @@ function endingOf(
 }
 
 export interface InvitationReads {
-  readonly preview: PromiseSettledResult<PublicApiOutputs['invitations']['preview']>;
+  readonly preview: PromiseSettledResult<PublicInvitationPreview>;
   readonly account: PromiseSettledResult<SignedInAccount>;
-  readonly detail: PromiseSettledResult<PublicApiOutputs['invitations']['get']>;
+  readonly detail: PromiseSettledResult<InvitationForYou>;
   readonly workspaces: PromiseSettledResult<PublicApiOutputs['workspaces']['list']>;
 }
 
@@ -204,7 +203,7 @@ export async function loadInvitation(
   const [preview, account, detail, workspaces] = await Promise.allSettled([
     api.invitations.preview({ invitationId }, { signal }),
     api.me.get(undefined, { signal }),
-    api.invitations.get({ invitationId }, { signal }),
+    api.me.invitations.get({ invitationId }, { signal }),
     api.workspaces.list({ limit: 1 }, { signal }),
   ]);
   signal.throwIfAborted();
@@ -270,14 +269,15 @@ export async function acceptInvitation(
   invitationId: string,
 ): Promise<InvitationActionResult> {
   try {
-    const accepted = await api.invitations.accept({ invitationId });
-    return {
-      ok: true,
-      href:
-        accepted.kind === 'document'
-          ? siteAddress(accepted.url)
-          : workspaceArrivalPath(accepted.workspaceId, 'invited'),
-    };
+    const accepted = await api.me.invitations.accept({ invitationId });
+    switch (accepted.kind) {
+      case 'document':
+        return { ok: true, href: siteAddress(accepted.url) };
+      case 'workspace':
+        return { ok: true, href: workspaceArrivalPath(accepted.workspaceId, 'invited') };
+      case 'unknown':
+        return { ok: false, reason: 'unknown' };
+    }
   } catch (error) {
     return { ok: false, ...(await actionFailure(error)) };
   }
@@ -293,7 +293,7 @@ export async function declineInvitation(
   invitationId: string,
 ): Promise<InvitationActionResult> {
   try {
-    await api.invitations.decline({ invitationId });
+    await api.me.invitations.decline({ invitationId });
   } catch (error) {
     return { ok: false, ...(await actionFailure(error)) };
   }

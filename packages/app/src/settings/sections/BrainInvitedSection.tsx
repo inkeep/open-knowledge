@@ -46,7 +46,7 @@ interface InvitationToCancel extends SentInvitationTarget {
   readonly brainIds: readonly string[] | null;
 }
 
-type ListedInvitation = PublicApiOutputs['brains']['invitations']['list']['items'][number];
+type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 type BrainInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
 
 const OPEN_STATUSES: readonly string[] = ['pending', 'expired'];
@@ -86,8 +86,8 @@ export function BrainInvitedSection({
   const access = workspace === undefined ? null : workspaceSettingsAccess(workspace);
   const canInvite =
     workspace?.kind === 'team' && access?.allowsAction('workspaces.invitations.create') === true;
-  const canResend = access?.allowsAction('invitations.resend') === true;
-  const canRevoke = access?.allowsAction('invitations.revoke') === true;
+  const canResend = access?.allowsAction('workspaces.invitations.resend') === true;
+  const canRevoke = access?.allowsAction('workspaces.invitations.delete') === true;
   const shown = (invitations.data?.items ?? [])
     .filter(isWorkspaceInvitation)
     .filter((invitation) => OPEN_STATUSES.includes(invitation.status))

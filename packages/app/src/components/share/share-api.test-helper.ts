@@ -368,7 +368,11 @@ export function fakeShareApi({
           remainingAccess: [{ userId, access: null }],
         } satisfies PublicApiOutputs['brains']['documents']['access']['remove']);
       }
-      if (path === `/v1/brains/${BRAIN_ID}/invitations` && method === 'GET') {
+      if (
+        path === `/v1/workspaces/${WORKSPACE_ID}/invitations` &&
+        method === 'GET' &&
+        url.searchParams.get('brainId') === BRAIN_ID
+      ) {
         const kind = url.searchParams.get('kind');
         const status = url.searchParams.get('status');
         const documentId = url.searchParams.get('documentId');
@@ -389,11 +393,18 @@ export function fakeShareApi({
               email: invitation.email,
               role: invitation.role ?? 'viewer',
               status: invitation.status ?? 'pending',
+              invitedBy: {
+                userId: SARAH.userId,
+                name: SARAH.name,
+                email: 'sarah@example.test',
+                image: null,
+              },
+              updatedAt: '2026-10-30T00:00:00.000Z',
               createdAt: '2026-10-30T00:00:00.000Z',
               expiresAt: '2026-11-13T00:00:00.000Z',
             })),
           nextCursor: null,
-        } satisfies PublicApiOutputs['brains']['invitations']['list']);
+        } satisfies PublicApiOutputs['workspaces']['invitations']['list']);
       }
       if (path === `/v1/workspaces/${WORKSPACE_ID}/invitations` && method === 'POST') {
         const body = (await request.json()) as { email: string };
@@ -421,16 +432,33 @@ export function fakeShareApi({
           201,
         );
       }
-      const revokePrefix = '/v1/invitations/';
+      const revokePrefix = `/v1/workspaces/${WORKSPACE_ID}/invitations/`;
       if (path.startsWith(revokePrefix) && method === 'DELETE') {
         const invitationId = decodeURIComponent(path.slice(revokePrefix.length));
         const index = state.invitations.findIndex(
           (invitation) => invitation.invitationId === invitationId,
         );
-        if (index >= 0) state.invitations.splice(index, 1);
+        if (index === -1) return publicApiError(404, 'NOT_FOUND', 'Invitation not found');
+        const [revoked] = state.invitations.splice(index, 1);
         return json({
+          kind: 'document',
           id: invitationId,
-        } satisfies PublicApiOutputs['invitations']['revoke']);
+          workspaceId: WORKSPACE_ID,
+          brainId: BRAIN_ID,
+          documentId: revoked.documentId ?? DOCUMENT_ID,
+          email: revoked.email,
+          role: 'viewer',
+          status: 'canceled',
+          invitedBy: {
+            userId: SARAH.userId,
+            name: SARAH.name,
+            email: 'sarah@example.test',
+            image: null,
+          },
+          updatedAt: '2026-10-31T00:00:00.000Z',
+          createdAt: '2026-10-30T00:00:00.000Z',
+          expiresAt: '2026-11-13T00:00:00.000Z',
+        } satisfies PublicApiOutputs['workspaces']['invitations']['delete']);
       }
       if (path === '/v1/workspaces' && method === 'GET' && readFailures.has('workspaces'))
         return failedRead('workspaces') ?? json({});

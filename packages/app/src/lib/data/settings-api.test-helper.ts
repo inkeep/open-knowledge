@@ -182,8 +182,8 @@ export type SettingsApiOperation =
   | 'me.invitations.list'
   | 'me.sharedDocuments.list'
   | 'me.brains.markOpened'
-  | 'invitations.accept'
-  | 'invitations.decline'
+  | 'me.invitations.accept'
+  | 'me.invitations.decline'
   | 'workspaces.list'
   | 'workspaces.get'
   | 'workspaces.create'
@@ -196,8 +196,8 @@ export type SettingsApiOperation =
   | 'workspaces.leave'
   | 'workspaces.invitations.list'
   | 'workspaces.invitations.create'
-  | 'invitations.resend'
-  | 'invitations.revoke'
+  | 'workspaces.invitations.resend'
+  | 'workspaces.invitations.delete'
   | 'workspaces.companyDomains.list'
   | 'workspaces.companyDomains.approve'
   | 'workspaces.companyDomains.remove'
@@ -219,7 +219,6 @@ export type SettingsApiOperation =
   | 'brains.members.update'
   | 'brains.members.remove'
   | 'brains.leave'
-  | 'brains.invitations.list'
   | 'brains.audience.get'
   | 'brains.audience.update'
   | 'brains.settings.get'
@@ -647,15 +646,15 @@ const ROUTES = {
     method: 'POST',
     path: /^(?<at>.*)\/v1\/me\/brains\/(?<brainId>[^/]+)\/mark-opened$/,
   },
-  'invitations.accept': {
-    procedure: publicApiContract.invitations.accept,
+  'me.invitations.accept': {
+    procedure: publicApiContract.me.invitations.accept,
     method: 'POST',
-    path: /^(?<at>.*)\/v1\/invitations\/(?<invitationId>[^/]+)\/accept$/,
+    path: /^(?<at>.*)\/v1\/me\/invitations\/(?<invitationId>[^/]+)\/accept$/,
   },
-  'invitations.decline': {
-    procedure: publicApiContract.invitations.decline,
+  'me.invitations.decline': {
+    procedure: publicApiContract.me.invitations.decline,
     method: 'POST',
-    path: /^(?<at>.*)\/v1\/invitations\/(?<invitationId>[^/]+)\/decline$/,
+    path: /^(?<at>.*)\/v1\/me\/invitations\/(?<invitationId>[^/]+)\/decline$/,
   },
   'workspaces.list': {
     procedure: publicApiContract.workspaces.list,
@@ -717,15 +716,15 @@ const ROUTES = {
     method: 'POST',
     path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/invitations$/,
   },
-  'invitations.resend': {
-    procedure: publicApiContract.invitations.resend,
+  'workspaces.invitations.resend': {
+    procedure: publicApiContract.workspaces.invitations.resend,
     method: 'POST',
-    path: /^(?<at>.*)\/v1\/invitations\/(?<invitationId>[^/]+)\/resend$/,
+    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/invitations\/(?<invitationId>[^/]+)\/resend$/,
   },
-  'invitations.revoke': {
-    procedure: publicApiContract.invitations.revoke,
+  'workspaces.invitations.delete': {
+    procedure: publicApiContract.workspaces.invitations.delete,
     method: 'DELETE',
-    path: /^(?<at>.*)\/v1\/invitations\/(?<invitationId>[^/]+)$/,
+    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/invitations\/(?<invitationId>[^/]+)$/,
   },
   'workspaces.companyDomains.list': {
     procedure: publicApiContract.workspaces.companyDomains.list,
@@ -816,11 +815,6 @@ const ROUTES = {
     procedure: publicApiContract.brains.leave,
     method: 'POST',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/leave$`),
-  },
-  'brains.invitations.list': {
-    procedure: publicApiContract.brains.invitations.list,
-    method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/invitations$`),
   },
   'brains.members.add': {
     procedure: publicApiContract.brains.members.add,
@@ -2731,7 +2725,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           input.kind === 'document'
             ? fake.fileInvitationsForYou
             : input.kind === 'all'
-              ? [...fake.invitationsForYou, ...fake.fileInvitationsForYou]
+              ? [...fake.invitationsForYou, ...fake.fileInvitationsForYou].sort(
+                  (a, b) =>
+                    Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
+                )
               : fake.invitationsForYou;
         const start = Number(input.cursor ?? '0');
         const end = start + input.limit;
@@ -2748,19 +2745,25 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           nextCursor: at + 1 < fake.sharedFilePages.length ? String(at + 1) : null,
         });
       }
-      case 'invitations.accept':
-      case 'invitations.decline': {
+      case 'me.invitations.accept':
+      case 'me.invitations.decline': {
         const fileInvitation = fake.fileInvitationsForYou.find(
           (candidate) => candidate.id === params.invitationId,
         );
-        if (fileInvitation !== undefined && operation === 'invitations.accept') {
+        if (fileInvitation !== undefined) {
+          if (operation === 'me.invitations.decline')
+            return refusal(
+              operation,
+              'DOCUMENT_INVITATION_DECLINE_UNSUPPORTED',
+              'Document invitations cannot be declined',
+            );
           fake.fileInvitationsForYou = fake.fileInvitationsForYou.filter(
             (candidate) => candidate.id !== fileInvitation.id,
           );
           return ok({
-            kind: 'document',
-            brainId: '7a1c0e44-2b9d-4f3e-8c51-6d2e9b0a4f17',
-            documentId: '3f6b8d21-9c4e-4a7b-b2d5-1e8f0c6a9d34',
+            ...fileInvitation,
+            status: 'accepted',
+            acceptedByYou: true,
             url: new URL(
               cloudPageAddress(
                 options.fileInvitationBrainPath ?? '/shared/brain',
@@ -2778,8 +2781,26 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         fake.invitationsForYou = fake.invitationsForYou.filter(
           (candidate) => candidate.id !== invitation.id,
         );
-        if (operation === 'invitations.decline')
-          return ok({ id: invitation.id, status: 'declined' });
+        const answered = {
+          kind: 'workspace',
+          id: invitation.id,
+          workspaceId: invitation.workspaceId,
+          workspaceAlias: invitation.workspaceAlias,
+          workspaceName: invitation.workspaceName,
+          email: signedIn().email,
+          role: invitation.role,
+          invitedBy: invitation.invitedBy,
+          createdAt: invitation.createdAt,
+          expiresAt: invitation.expiresAt,
+          brains: invitation.brains,
+        } as const;
+        if (operation === 'me.invitations.decline')
+          return ok({
+            ...answered,
+            status: 'declined',
+            member: invitation.member,
+            acceptedByYou: false,
+          });
         fake.companyWorkspaces = fake.companyWorkspaces.filter(
           (candidate) => candidate.id !== invitation.workspaceId,
         );
@@ -2791,12 +2812,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
                 workspaceId: invitation.workspaceId,
                 name: invitation.workspaceName,
                 alias: invitation.workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-                role: invitation.workspaceRole,
+                role: invitation.role,
               },
               fake.plans,
             ),
           ];
-        return ok({ kind: 'workspace', workspaceId: invitation.workspaceId });
+        return ok({ ...answered, status: 'accepted', member: true, acceptedByYou: true });
       }
       case 'workspaces.list': {
         const input = (await validated(
@@ -3050,6 +3071,42 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         return ok({ workspaceId: workspace.id });
       }
       case 'workspaces.invitations.list': {
+        if (params.brainId !== undefined && params.sender === undefined) {
+          const state = fake.brains.get(params.brainId);
+          if (
+            state === undefined ||
+            workspaceByRef(params.workspaceId)?.id !== state.brain.workspaceId
+          )
+            return refusal(operation, 'NOT_FOUND', 'Project not found');
+          const shareRefused = brainServerRefused(state.brain.id, 'can_share');
+          if (shareRefused !== undefined)
+            return refusal(operation, 'FORBIDDEN', shareRefused.message, shareRefused.data);
+          const brainId = state.brain.id;
+          return ok({
+            items: (fake.invitations.get(state.brain.workspaceId) ?? [])
+              .flatMap((invitation) => {
+                if (invitation.kind !== 'workspace') return [];
+                const selected = invitation.brains.filter((brain) => brain.brainId === brainId);
+                if (selected.length === 0) return [];
+                const status =
+                  invitation.status === 'pending' &&
+                  Date.parse(invitation.expiresAt) <= fake.serverNow()
+                    ? 'expired'
+                    : invitation.status;
+                return params.status === undefined || params.status === status
+                  ? [
+                      {
+                        ...sentInvitation(state.brain.workspaceId, invitation),
+                        status,
+                        brains: selected,
+                      },
+                    ]
+                  : [];
+              })
+              .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
+            nextCursor: null,
+          });
+        }
         if (params.sender === 'me') {
           const workspace = workspaceByRef(params.workspaceId);
           if (workspace === undefined) return workspaceHidden();
@@ -3160,8 +3217,8 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           emailDelivery: fake.invitationEmail,
         });
       }
-      case 'invitations.resend':
-      case 'invitations.revoke': {
+      case 'workspaces.invitations.resend':
+      case 'workspaces.invitations.delete': {
         const [workspaceId, invitations] = [...fake.invitations].find(([, stored]) =>
           stored.some(
             (candidate) => candidate.kind === 'workspace' && candidate.id === params.invitationId,
@@ -3170,10 +3227,15 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const found = invitations.find(
           (candidate) => candidate.kind === 'workspace' && candidate.id === params.invitationId,
         );
-        if (workspaceId === undefined || found === undefined || found.kind !== 'workspace')
+        if (
+          workspaceId === undefined ||
+          found === undefined ||
+          found.kind !== 'workspace' ||
+          workspaceByRef(params.workspaceId)?.id !== workspaceId
+        )
           return refusal(operation, 'NOT_FOUND', 'Invitation not found');
         const cancelsOwn =
-          operation === 'invitations.revoke' &&
+          operation === 'workspaces.invitations.delete' &&
           invitationSenders.get(found.id)?.userId === signedIn().userId;
         const workspace =
           memberManagedWorkspace(workspaceId) ??
@@ -3181,40 +3243,36 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (workspace === undefined)
           return refusal(operation, 'FORBIDDEN', 'Workspace administrator access required');
         const settled =
-          operation === 'invitations.revoke'
+          operation === 'workspaces.invitations.delete'
             ? !['pending', 'expired', 'canceled'].includes(found.status)
             : !['pending', 'expired'].includes(found.status);
-        if (settled && operation === 'invitations.revoke')
+        if (settled && operation === 'workspaces.invitations.delete')
           return refusal(
             operation,
             'INVITATION_ANSWERED',
             'Invitation was already accepted or declined; list the invitations again to see its current state',
           );
         if (settled) return refusal(operation, 'INVITATION_UNUSABLE', 'Invitation is not pending');
-        if (operation === 'invitations.revoke') {
+        if (operation === 'workspaces.invitations.delete') {
+          const canceled = { ...found, status: 'canceled' };
           fake.invitations.set(
             workspace.id,
-            invitations.map((candidate) =>
-              candidate === found ? { ...found, status: 'canceled' } : candidate,
-            ),
+            invitations.map((candidate) => (candidate === found ? canceled : candidate)),
           );
-          return ok({ id: found.id });
+          return ok(sentInvitation(workspaceId, canceled));
         }
         const expiresAt = new Date(
           fake.serverNow() + INVITATION_LIFETIME_DAYS * 86_400_000,
         ).toISOString();
+        const resent = { ...found, status: 'pending', expiresAt };
         fake.invitations.set(
           workspace.id,
-          invitations.map((candidate) =>
-            candidate === found ? { ...found, status: 'pending', expiresAt } : candidate,
-          ),
+          invitations.map((candidate) => (candidate === found ? resent : candidate)),
         );
         rememberSender(found.id);
         return ok({
-          kind: 'workspace',
-          id: found.id,
+          ...sentInvitation(workspaceId, resent),
           invitationUrl: `https://cloud.test/invitations/${found.id}`,
-          expiresAt,
           emailDelivery: fake.invitationEmail,
         });
       }
@@ -3527,32 +3585,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             state,
             brainRoster(state).map((member) => member.userId),
           ),
-          nextCursor: null,
-        });
-      }
-      case 'brains.invitations.list': {
-        const state = fake.brains.get(params.brainId ?? '');
-        if (state === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
-        const shareRefused = brainServerRefused(state.brain.id, 'can_share');
-        if (shareRefused !== undefined)
-          return refusal(operation, 'FORBIDDEN', shareRefused.message, shareRefused.data);
-        const brainId = state.brain.id;
-        return ok({
-          items: (fake.invitations.get(state.brain.workspaceId) ?? [])
-            .flatMap((invitation) => {
-              if (invitation.kind !== 'workspace') return [];
-              const selected = invitation.brains.filter((brain) => brain.brainId === brainId);
-              if (selected.length === 0) return [];
-              const status =
-                invitation.status === 'pending' &&
-                Date.parse(invitation.expiresAt) <= fake.serverNow()
-                  ? 'expired'
-                  : invitation.status;
-              return params.status === undefined || params.status === status
-                ? [{ ...invitation, status, brains: selected }]
-                : [];
-            })
-            .toSorted((left, right) => (left.id < right.id ? -1 : 1)),
           nextCursor: null,
         });
       }

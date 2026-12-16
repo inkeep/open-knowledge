@@ -312,7 +312,14 @@ describe('a route declares its scope through its required permission', () => {
 
   it("reads the caller's own account, an invitation's recipient, and each deliberate exception as a named audience", () => {
     expect(scopeOf('me_get')).toEqual({ kind: 'account' });
-    for (const operationId of ['invitations_get', 'invitations_accept', 'invitations_decline'])
+    for (const operationId of [
+      'invitations_get',
+      'invitations_accept',
+      'invitations_decline',
+      'me_invitations_get',
+      'me_invitations_accept',
+      'me_invitations_decline',
+    ])
       expect(scopeOf(operationId), operationId).toEqual({
         kind: 'invitation-recipient',
         from: 'invitationId',
