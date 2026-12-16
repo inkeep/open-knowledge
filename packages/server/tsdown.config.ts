@@ -38,6 +38,7 @@ export default defineConfig({
     'brain-forwarding': 'src/brain-forwarding.ts',
     'cli-support': 'src/cli-support.ts',
     'server-discovery': 'src/server-discovery.ts',
+    'brain-spawn-diagnostics': 'src/brain-spawn-diagnostics.ts',
     'brain-tool-definitions': 'src/mcp/brain/definitions.ts',
     'brain-mcp-request-body': 'src/mcp/brain/shared/request-body.ts',
     'brain-cloud-api-tools': 'src/mcp/brain/generated/definitions.ts',

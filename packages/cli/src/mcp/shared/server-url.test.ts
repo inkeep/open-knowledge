@@ -100,23 +100,22 @@ describe('MCP stdio shim server resolution', () => {
         process.stderr.write('RESULT=' + JSON.stringify({ message: error.message }) + String.fromCharCode(10));
       }
     `;
-      const child = spawnSync(
-        process.execPath,
-        ['--import', 'tsx', '--input-type=module', '-e', code],
-        {
-          cwd: fileURLToPath(new URL('../..', import.meta.url)),
-          env: {
-            ...process.env,
-            LOG_LEVEL: 'info',
-            OK_CONSOLE_LEVEL: 'info',
-            NODE_ENV: 'production',
-          },
-          encoding: 'utf8',
-          timeout: 15_000,
-          windowsHide: true,
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+        cwd: fileURLToPath(new URL('../..', import.meta.url)),
+        env: {
+          ...process.env,
+          LOG_LEVEL: 'info',
+          OK_CONSOLE_LEVEL: 'info',
+          NODE_ENV: 'production',
         },
-      );
-      expect(child.status, child.stderr).toBe(0);
+        encoding: 'utf8',
+        timeout: 15_000,
+        windowsHide: true,
+      });
+      expect(
+        child.status,
+        [child.error?.message, child.signal, child.stderr].filter(Boolean).join('\n'),
+      ).toBe(0);
       const line = child.stderr.split('\n').find((value) => value.startsWith('RESULT='));
       expect(line).toBeDefined();
       const result = JSON.parse(line?.slice('RESULT='.length) ?? '{}') as { message: string };
