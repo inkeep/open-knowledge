@@ -30,14 +30,21 @@ export async function hasEarlierVersionContent(): Promise<boolean> {
   return states.includes('exists-nonempty');
 }
 
-export function useHasEarlierVersionContent(): boolean {
+export function useEarlierVersionContent(): boolean | 'checking' {
+  const desktop = window.okDesktop !== undefined;
   const found = useQuery({
     queryKey: [DEVICE_ROOT, 'earlier-version-content'],
     queryFn: hasEarlierVersionContent,
+    networkMode: 'always',
     staleTime: Number.POSITIVE_INFINITY,
-    enabled: window.okDesktop !== undefined,
+    enabled: desktop,
   });
+  if (desktop && found.status === 'pending') return 'checking';
   return found.data === true;
+}
+
+export function useHasEarlierVersionContent(): boolean {
+  return useEarlierVersionContent() === true;
 }
 
 export function useMigrationPrompt(): string {

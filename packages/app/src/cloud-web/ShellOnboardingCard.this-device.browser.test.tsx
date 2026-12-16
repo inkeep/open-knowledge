@@ -1,9 +1,10 @@
 import type { LocalListedBrain } from '@inkeep/openknowledge-core/local-api';
 import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { useHasEarlierVersionContent } from '@/components/home/upgrade/use-earlier-version';
 import { ShellSidebarProvider } from '@/components/ui/shell-sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
@@ -22,6 +23,8 @@ beforeEach(() => page.viewport(1280, 800));
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
   switchBrainScope({ brainPath: null });
   queryClient.clear();
   __resetPageListCacheForTests();
@@ -67,6 +70,18 @@ function openNotes(...docNames: readonly string[]) {
   listFiles(...docNames);
 }
 
+function onDesktop(folderState: (path: string) => Promise<string>) {
+  vi.stubGlobal('okDesktop', {
+    platform: 'darwin',
+    config: { homeDirectory: '/Users/synthetic' },
+    fs: { folderState },
+  });
+}
+
+function EarlierVersionFound() {
+  return useHasEarlierVersionContent() ? <p>Earlier OpenKnowledge found</p> : null;
+}
+
 function renderCard() {
   const store = createOnboardingCardStore(undefined);
   renderWithI18n(
@@ -74,6 +89,7 @@ function renderCard() {
       <TooltipProvider>
         <ShellSidebarProvider>
           <ThisDeviceOnboardingCard store={store} />
+          <EarlierVersionFound />
         </ShellSidebarProvider>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -124,5 +140,44 @@ test('waits for a list the server has confirmed before opening in an empty-looki
   expect(store.getSnapshot().initialized).toBe(false);
 
   listFiles();
+  await expect.element(checklist()).toBeVisible();
+});
+
+test('stays hidden for someone moving over from an earlier OpenKnowledge', async () => {
+  onDesktop(async (path) => (path.endsWith('-beta') ? 'exists-nonempty' : 'free'));
+  brainsHere();
+  const store = renderCard();
+  await expect.poll(() => store.getSnapshot().initialized).toBe(true);
+  await expect.element(page.getByText('Earlier OpenKnowledge found')).toBeVisible();
+  expect(checklist().query()).toBeNull();
+});
+
+test('stays hidden while it is still checking for an earlier OpenKnowledge', async () => {
+  onDesktop(() => new Promise(() => {}));
+  brainsHere();
+  const store = renderCard();
+  await expect.poll(() => store.getSnapshot().initialized).toBe(true);
+  expect(checklist().query()).toBeNull();
+});
+
+test('shows on a computer with no earlier OpenKnowledge', async () => {
+  onDesktop(async (path) => (path.endsWith('-beta') ? 'exists-empty' : 'free'));
+  brainsHere();
+  renderCard();
+  await expect.element(checklist()).toBeVisible();
+});
+
+test('shows when the check for an earlier OpenKnowledge fails', async () => {
+  onDesktop(() => Promise.reject(new Error('no answer from this computer')));
+  brainsHere();
+  renderCard();
+  await expect.element(checklist()).toBeVisible();
+});
+
+test('shows on a computer with no earlier OpenKnowledge while Cloud is offline', async () => {
+  onlineManager.setOnline(false);
+  onDesktop(async (path) => (path.endsWith('-beta') ? 'exists-empty' : 'free'));
+  brainsHere();
+  renderCard();
   await expect.element(checklist()).toBeVisible();
 });
