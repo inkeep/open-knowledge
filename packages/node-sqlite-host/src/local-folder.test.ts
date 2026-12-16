@@ -2089,7 +2089,7 @@ test('lists the registry agents offline from the copy any brain saved on this ma
 
 test('offline with no copy saved on this machine, lists no registry agents', async () => {
   const box = await sandbox();
-  const brainLocalDir = join(box.folder, '.openknowledge', 'local');
+  const brainLocalDir = brainLockDir(box.folder);
   await mkdir(brainLocalDir, { recursive: true });
   await writeFile(
     join(brainLocalDir, 'acp-registry-cache.json'),
