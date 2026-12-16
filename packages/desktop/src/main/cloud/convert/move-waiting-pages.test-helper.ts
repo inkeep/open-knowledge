@@ -17,7 +17,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import type { CloudConvertWaitingCause } from '@inkeep/openknowledge-core/desktop-bridge';
 import * as daemon from '@inkeep/openknowledge-daemon';
 import * as local from '@inkeep/openknowledge-local-brain';
@@ -706,12 +705,10 @@ export function diskChanges(
   return { added, removed, changed: changed.sort(), replaced: replaced.sort() };
 }
 
-export const CONVERSION_MARKER = `${OPENKNOWLEDGE_DIR}/local/brain.json`;
-
-export const ONLY_THE_CONVERSION_MARKER: DiskChanges = {
+export const NO_FOLDER_CHANGES: DiskChanges = {
   added: [],
   removed: [],
-  changed: [CONVERSION_MARKER],
+  changed: [],
   replaced: [],
 };
 

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { writeDocumentAt } from '../write-document.test-helper.ts';
@@ -47,7 +48,7 @@ describe('project skill provenance in the skills list', () => {
     );
     write(contentDir, '.claude/skills/marked/references/guide.md', '# Guide\n');
     write(
-      contentDir,
+      brainStateRoot(contentDir),
       '.openknowledge/skills-lock.json',
       JSON.stringify({
         schema: 1,

@@ -20,6 +20,7 @@ import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { preSquashLedger } from '@inkeep/openknowledge-sqlite-storage/db/pre-squash-ledger';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { initTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
+import { useEarlierFolderLocator } from './in-folder-locator.test-helper.ts';
 import { type OpenLocalBrain, openLocalBrain } from './open.ts';
 
 const publication = vi.hoisted(() => ({ before: undefined as ((to: string) => void) | undefined }));
@@ -466,6 +467,7 @@ test.skipIf(process.platform === 'linux' && !statKeepsBirthTimesNow())(
   async () => {
     const { old, backups } = await beforeSquash();
     const moved = `${folder}-moved`;
+    await useEarlierFolderLocator(folder);
     await rename(folder, moved);
     folder = moved;
 
@@ -481,6 +483,7 @@ test('refuses to rebuild a brain from a copy of its folder', async () => {
   const { old, backups } = await beforeSquash();
   const before = await readFile(old.db.file);
   const original = folder;
+  await useEarlierFolderLocator(original);
   folder = `${original}-copy`;
   await cp(original, folder, { recursive: true });
   try {

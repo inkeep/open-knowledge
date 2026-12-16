@@ -42,12 +42,13 @@ export {
 export {
   brainLockDir,
   brainStateFolderRecordPath,
-  brainStateIsExternal,
+  brainStateFoldersDir,
   brainStateRoot,
   EPHEMERAL_BRAIN_DIR_PREFIX,
   folderOfBrainState,
   hasExternalBrainState,
   isEphemeralBrainDir,
+  isFolderStateRoot,
   NAMED_BRAIN_PRINCIPAL_FILE,
   recordBrainStateFolder,
 } from './named-brain-lock-dir.ts';

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import { decidePluginBaseline, openPluginBaselines } from './plugin-skill-baseline.ts';
 
 describe('decidePluginBaseline', () => {
@@ -73,7 +74,7 @@ describe('openPluginBaselines', () => {
     const b1 = openPluginBaselines(dir);
     b1.isModified('project', 'x', 'l1', 'u1');
     b1.flush();
-    writeFileSync(join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json'), '{not json');
+    writeFileSync(join(getLocalDir(dir), 'plugin-skill-baselines.json'), '{not json');
 
     const b2 = openPluginBaselines(dir);
     expect(b2.isModified('project', 'x', 'l2', 'u1')).toBe(false);
@@ -112,7 +113,7 @@ describe('openPluginBaselines', () => {
     const first = openPluginBaselines(dir);
     first.isModified('project', 'analyze', 'a-local', 'a-up');
     first.flush();
-    const file = join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json');
+    const file = join(getLocalDir(dir), 'plugin-skill-baselines.json');
     const before = readFileSync(file, 'utf-8');
 
     const pass = openPluginBaselines(dir);
@@ -146,7 +147,7 @@ describe('openPluginBaselines', () => {
     const b1 = openPluginBaselines(dir);
     b1.isModified('project', 'x', 'l1', 'u1');
     b1.flush();
-    const file = join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json');
+    const file = join(getLocalDir(dir), 'plugin-skill-baselines.json');
     const before = readFileSync(file, 'utf-8');
 
     const b2 = openPluginBaselines(dir);

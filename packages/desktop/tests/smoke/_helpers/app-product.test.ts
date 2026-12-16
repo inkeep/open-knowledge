@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
@@ -12,8 +12,8 @@ import {
   brainOpenLink,
   builtVariantProduct,
   reportAppProducts,
+  seedExistingBrain,
   settleAppProductReads,
-  smokeBrainStateDir,
   smokeUserHomeDir,
   startAppProductRead,
 } from './app-product';
@@ -309,10 +309,7 @@ describe('smokeUserHomeDir', () => {
   });
 });
 
-describe('smokeBrainStateDir', () => {
-  const unpackaged = resolveDesktopTarget({ env: {} });
-  const cloudBuild = { OK_DESKTOP_E2E_SMOKE: '1', OK_DESKTOP_VARIANT: 'cloud' };
-
+describe('seedExistingBrain', () => {
   function sandbox() {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-smoke-state-dir-')));
     onTestFinished(() => rmSync(root, { recursive: true, force: true }));
@@ -321,64 +318,25 @@ describe('smokeBrainStateDir', () => {
     return { root, home };
   }
 
-  function asCloudProduct(tmp: string) {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-    vi.stubEnv('TMPDIR', tmp);
-    vi.stubEnv('TEMP', tmp);
-    vi.stubEnv('TMP', tmp);
+  test.each(['stable', 'beta', 'cloud'])('%s seeds state outside the folder', (channel) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     onTestFinished(() => vi.unstubAllEnvs());
-  }
-
-  test("is the folder the Cloud product keeps a brain folder's state in", () => {
     const { root, home } = sandbox();
-    const folder = join(root, 'notes');
-    mkdirSync(folder);
-    const stateDir = smokeBrainStateDir(folder, home, unpackaged, cloudBuild);
-    asCloudProduct(root);
-    expect(stateDir).toBe(brainStateRoot(folder, home));
-    expect(stateDir.startsWith(join(home, '.openknowledge-cloud', 'folders'))).toBe(true);
+    for (const folder of [join(root, 'notes'), join(home, 'notes')]) {
+      seedExistingBrain(folder, home);
+      expect(readdirSync(folder)).toEqual([]);
+      expect(readdirSync(brainStateRoot(folder, home))).toEqual(['.openknowledge']);
+    }
+    expect(readdirSync(join(home, '.openknowledge', 'folders'))).toHaveLength(2);
   });
 
-  test("is the folder the Cloud product keeps the state in for a brain folder inside the home, as converged-host's sandboxes are", () => {
-    const { root, home } = sandbox();
-    const folder = join(home, 'notes');
-    mkdirSync(folder, { recursive: true });
-    const stateDir = smokeBrainStateDir(folder, home, unpackaged, cloudBuild);
-    asCloudProduct(root);
-    expect(stateDir).toBe(brainStateRoot(folder, home));
-    expect(stateDir.startsWith(join(home, '.openknowledge-cloud', 'folders'))).toBe(true);
-  });
-
-  test('is the folder itself for a single-file brain, which the Cloud product keeps in place', () => {
-    const { root, home } = sandbox();
-    const ephemeral = join(root, 'ok-ephemeral-a1b2c3');
-    mkdirSync(ephemeral);
-    const stateDir = smokeBrainStateDir(ephemeral, home, unpackaged, cloudBuild);
-    asCloudProduct(root);
-    expect(stateDir).toBe(brainStateRoot(ephemeral, home));
-    expect(stateDir).toBe(ephemeral);
-  });
-
-  test('is the folder itself for a Stable build', () => {
-    const { root, home } = sandbox();
-    const folder = join(root, 'notes');
-    mkdirSync(folder);
-    expect(smokeBrainStateDir(folder, home, unpackaged, { OK_DESKTOP_E2E_SMOKE: '1' })).toBe(
-      folder,
-    );
-  });
-
-  test('follows the packaged app the run names, whatever variant the run built', () => {
-    const { root, home } = sandbox();
-    const folder = join(root, 'notes');
-    mkdirSync(folder);
-    const packaged = resolveDesktopTarget({
-      env: { OK_DESKTOP_PACKAGED_APP: '/Applications/OpenKnowledge Cloud.app' },
-      platform: 'darwin',
-    });
-    const stateDir = smokeBrainStateDir(folder, home, packaged, { OK_DESKTOP_VARIANT: 'stable' });
-    asCloudProduct(root);
-    expect(stateDir).toBe(brainStateRoot(folder, home));
+  test('keeps single-file state inside its temporary brain without writing a config', () => {
+    const { home } = sandbox();
+    const ephemeral = mkdtempSync(join(tmpdir(), 'ok-ephemeral-'));
+    onTestFinished(() => rmSync(ephemeral, { recursive: true, force: true }));
+    seedExistingBrain(ephemeral, home);
+    expect(readdirSync(join(ephemeral, '.openknowledge'))).toEqual([]);
+    expect(readdirSync(home)).toEqual([]);
   });
 });
 

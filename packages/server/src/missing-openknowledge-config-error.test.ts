@@ -19,14 +19,14 @@ describe('MissingOpenKnowledgeConfigError', () => {
   test('tells a Stable user to run openknowledge brains create_local', () => {
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     expect(new MissingOpenKnowledgeConfigError('openknowledge-dir', '/tmp/proj').message).toBe(
-      'OpenKnowledge config not found at .openknowledge/config.yml. Run openknowledge brains create_local --op.source existing --op.folder . to scaffold OpenKnowledge in this directory.',
+      'No OpenKnowledge brain found. Run openknowledge brains create_local --op.source existing --op.folder . to set up a brain in this directory.',
     );
   });
 
   test('tells a Beta user to run openknowledge-beta brains create_local', () => {
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     expect(new MissingOpenKnowledgeConfigError('openknowledge-dir', '/tmp/proj').message).toBe(
-      'OpenKnowledge config not found at .openknowledge/config.yml. Run openknowledge-beta brains create_local --op.source existing --op.folder . to scaffold OpenKnowledge in this directory.',
+      'No OpenKnowledge brain found. Run openknowledge-beta brains create_local --op.source existing --op.folder . to set up a brain in this directory.',
     );
   });
 

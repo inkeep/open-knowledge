@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { Bash, InMemoryFs } from 'just-bash/browser';
@@ -52,7 +52,7 @@ const nodeHash = (skillMdText = skillMd) => {
 };
 
 const writeLock = (localHash: string) => {
-  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+  mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
   writeFileSync(
     skillsLockPath(brainDir),
     JSON.stringify({
@@ -170,7 +170,7 @@ test('an import records the upstream hash the Node server computes, byte order m
 });
 
 test('an import over a lock that cannot be read still writes the skill, says so and leaves the lock as it was', async () => {
-  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+  mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
   writeFileSync(skillsLockPath(brainDir), '{ not json');
   const { store, fs } = importStore();
 
@@ -187,7 +187,7 @@ test('an import over a lock that cannot be read still writes the skill, says so 
 });
 
 test('a replace import over a lock that cannot be read names an in-place retry that records its source', async () => {
-  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+  mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
   writeFileSync(skillsLockPath(brainDir), '{ not json');
   const { store, fs } = importStore({
     ...serving({ 'SKILL.md': skillMd }),
@@ -218,7 +218,7 @@ test('a replace import over a lock that cannot be read names an in-place retry t
 });
 
 test('the list hashes a served skill as the Node server hashes the same folder', async () => {
-  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+  mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
   writeFileSync(
     skillsLockPath(brainDir),
     JSON.stringify({
@@ -377,7 +377,7 @@ test('an inline import whose installed version is not recorded still imports, wi
 });
 
 test('the warning code for an unrecorded version pairs with its own warning when the lock record also fails, and both name the same step, which is not replace', async () => {
-  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+  mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
   writeFileSync(skillsLockPath(brainDir), '{ not json');
   const { store } = importStore(servedCatalog(), () => async () => ({
     ok: false,

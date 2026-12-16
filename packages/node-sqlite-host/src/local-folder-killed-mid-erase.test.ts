@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { loadRemovedDocsJournal } from '@inkeep/openknowledge-server';
 import { waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
 import { leftoversNaming } from '@inkeep/openknowledge-sqlite-storage/doclog/erase-leftovers.test-helper';
@@ -76,7 +77,7 @@ test.each(['step-before-json', 'erase-before-handoff'] as const)(
       names: ['plan'],
       linkIds: [],
     } as const;
-    const journal = join(sandbox.folder, '.openknowledge', 'local', 'removed-docs.json');
+    const journal = join(brainLockDir(sandbox.folder), 'removed-docs.json');
     await waitWithinTestBudget(
       'the erase to finish after the restart',
       async () => {

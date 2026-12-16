@@ -195,9 +195,9 @@ describe('desktop Git fixture ownership', () => {
     expect(() => readTestServerRepository(duplicateLock)).toThrow();
   });
 
-  test('a server whose product keeps its state outside the folder owns the lock in that state folder', () => {
+  test('a server owns the lock in its shared folder state directory', () => {
     const brain = join(root, 'notes');
-    const stateDir = join(root, 'home', '.openknowledge-cloud', 'folders', 'a1b2');
+    const stateDir = join(root, 'home', '.openknowledge', 'folders', 'a1b2');
     const lockDir = join(stateDir, '.openknowledge', 'local');
     mkdirSync(brain);
     mkdirSync(lockDir, { recursive: true });

@@ -371,6 +371,7 @@ export {
   canonicalizeForCompare,
   FilesystemRootBrainError,
   HomeBrainRootError,
+  inspectBrainForCleanup,
   isFilesystemRoot,
   isHomeDir,
   isVolumeRoot,
@@ -470,8 +471,6 @@ export {
   tripsForwardedHeaderTripwire,
 } from './ingress-policy.ts';
 export {
-  buildConfigYmlContent,
-  CONFIG_FILENAME,
   type InitContentResult,
   initContent,
 } from './init-brain.ts';

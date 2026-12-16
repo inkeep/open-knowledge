@@ -7,7 +7,7 @@ import {
   OPENKNOWLEDGE_DIR,
 } from '@inkeep/openknowledge-core';
 import {
-  brainStateRoot,
+  brainLockDir,
   hasBrainSettingsCopy,
   hasExternalBrainState,
 } from '@inkeep/openknowledge-core/brain-discovery';
@@ -32,14 +32,16 @@ export function findStartupFolder(startupCwd: string, stateRoot?: string): strin
   let root = canonical(startupCwd);
   const binding = findCloudFolderBinding(root, stateRoot);
   while (true) {
-    const configPath = join(brainStateRoot(root), OPENKNOWLEDGE_BRAIN_MARKER);
+    const configPath = join(root, OPENKNOWLEDGE_BRAIN_MARKER);
     if (hasExternalBrainState(root) || hasBrainSettingsCopy(root) || existsSync(configPath)) {
       if (binding && canonical(binding.folder) === root) return undefined;
-      const localDir = join(brainStateRoot(root), OPENKNOWLEDGE_DIR, LOCAL_DIR);
+      const localDir = brainLockDir(root);
       const [locator, earlierLocator] = brainLocatorFileNames();
       if (
-        [locator, earlierLocator, locator].some((name) =>
-          lstatSync(join(localDir, name), { throwIfNoEntry: false }),
+        [locator, earlierLocator, locator].some(
+          (name) =>
+            lstatSync(join(localDir, name), { throwIfNoEntry: false }) ||
+            lstatSync(join(root, OPENKNOWLEDGE_DIR, LOCAL_DIR, name), { throwIfNoEntry: false }),
         ) ||
         folderHostServing(root)
       )

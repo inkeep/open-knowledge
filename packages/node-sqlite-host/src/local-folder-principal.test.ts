@@ -1,6 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -63,7 +64,7 @@ test('a folder brain reads its git identity once while it opens, and keeps the s
 
   expect(await identityReads()).toBe(1);
   const stored = JSON.parse(
-    await readFile(join(folder, '.openknowledge', 'local', 'principal.json'), 'utf8'),
+    await readFile(join(brainLockDir(folder), 'principal.json'), 'utf8'),
   ) as { id: string };
   expect(brain.localPrincipal.id).toBe(stored.id);
 }, 60_000);

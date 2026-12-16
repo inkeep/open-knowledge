@@ -83,9 +83,11 @@ describe('MCP startup folder discovery', () => {
     mkdirSync(resolve(tmpDir, '.openknowledge'), { recursive: true });
     writeFileSync(resolve(tmpDir, '.openknowledge', 'config.yml'), '', 'utf-8');
     const brain = resolve(tmpDir, 'Handbook');
-    mkdirSync(resolve(brain, '.openknowledge', 'local'), { recursive: true });
-    writeFileSync(resolve(brain, '.openknowledge', 'local', 'brain-settings.yml'), '', 'utf-8');
-    writeFileSync(resolve(brain, '.openknowledge', 'local', 'brain.json'), '{}', 'utf-8');
+    mkdirSync(brain);
+    const local = resolveLockDir(brain);
+    mkdirSync(local, { recursive: true });
+    writeFileSync(resolve(local, 'brain-settings.yml'), '', 'utf-8');
+    writeFileSync(resolve(local, 'brain.json'), '{}', 'utf-8');
     expect(findStartupFolder(brain, resolve(tmpDir, 'state'))).toBeUndefined();
   });
 

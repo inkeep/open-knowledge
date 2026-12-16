@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
-import { localBrainsFolder } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainStateRoot, localBrainsFolder } from '@inkeep/openknowledge-core/brain-discovery';
 import { brainLocatorFileName } from '@inkeep/openknowledge-core/constants/product';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DeviceBrainId } from '@inkeep/openknowledge-core/names';
@@ -21,7 +21,7 @@ import WebSocket from 'ws';
 import { z } from 'zod';
 import { wrapperPathInBundle } from '../../src/main/bundle-paths.ts';
 import { findEphemeralTestBrain } from '../support/git-fixture.test-helper.ts';
-import { smokeBrainStateDir, smokeDesktopProductName } from './_helpers/app-product';
+import { seedExistingBrain, smokeDesktopProductName } from './_helpers/app-product';
 import { seedAppState } from './_helpers/app-state';
 import { localBrainShownAt, openFolderInWindow } from './_helpers/brain-window';
 import { builtVariant } from './_helpers/desktop-target';
@@ -135,8 +135,7 @@ function seedFreshSandbox(prefix: string): SandboxHome {
 
 function seedBrain(home: string, name: string): string {
   const brainDir = join(home, name);
-  mkdirSync(join(brainDir, OPENKNOWLEDGE_DIR), { recursive: true });
-  writeFileSync(join(brainDir, OPENKNOWLEDGE_DIR, 'config.yml'), '');
+  seedExistingBrain(brainDir, home);
   writeFileSync(join(brainDir, 'note.md'), SEEDED_NOTE);
   return brainDir;
 }
@@ -175,7 +174,7 @@ function launch(
 }
 
 function brainLocalDir(brainDir: string, home: string): string {
-  return join(smokeBrainStateDir(brainDir, home, TARGET), OPENKNOWLEDGE_DIR, LOCAL_DIR);
+  return join(brainStateRoot(brainDir, home), OPENKNOWLEDGE_DIR, LOCAL_DIR);
 }
 
 function serverLockPath(brainDir: string, home: string): string {

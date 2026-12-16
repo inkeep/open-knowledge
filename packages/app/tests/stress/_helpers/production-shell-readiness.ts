@@ -1,7 +1,8 @@
 import type { ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { TEST_SERVER_HOST_FAMILY } from '../../../src/build/test-server-startup-contract.ts';
 import {
   type BoundViteEndpoint,
@@ -31,7 +32,7 @@ type LockVerdict =
   | { readonly kind: 'stopping'; readonly reason: string; readonly lock: Record<string, unknown> };
 
 export function productionShellLockPath(contentDir: string): string {
-  return join(contentDir, '.openknowledge', 'local', 'server.lock');
+  return join(brainLockDir(contentDir, 'folder', dirname(contentDir)), 'server.lock');
 }
 
 function readLock(path: string): Record<string, unknown> | string {

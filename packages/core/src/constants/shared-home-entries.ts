@@ -2,6 +2,8 @@ import { INSTALLED_SKILLS_FILENAME } from '../installed-skills/schema.ts';
 import { SKILLS_LOCK_FILENAME } from '../skills-catalog/acquire/lockfile.ts';
 import { LOCAL_DIR } from './openknowledge-dir.ts';
 
+export const FOLDER_STATE_DIRNAME = 'folders';
+
 export const MACHINE_ID_FILENAME = 'machine-id';
 
 export const SKILLS_STORE_DIRNAME = 'skills';
@@ -24,4 +26,5 @@ export const SHARED_HOME_ENTRIES: readonly string[] = [
   `${LOCAL_DIR}/${SERVER_AUTHORITY_REGISTRY_FILENAME}`,
   `${LOCAL_DIR}/${SERVER_AUTHORITY_REGISTRY_FILENAME}-journal`,
   `${LOCAL_DIR}/${SERVER_AUTHORITY_LEASES_DIRNAME}`,
+  FOLDER_STATE_DIRNAME,
 ];

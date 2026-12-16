@@ -7,7 +7,7 @@ description: What changes when a release with the local folder host first opens 
 
 OpenKnowledge opens local brain folders on the same brain host that OpenKnowledge Cloud brains run on. This page calls the move to that host the host upgrade. The folder changes below apply once a release with the host upgrade opens the folder. Moving a brain from `.ok/` to `.openknowledge/`, and from `OK_*` to `OPENKNOWLEDGE_*` variables, is a separate step; see [Renamed settings folder and environment variables](/docs/reference/settings-folder-rename).
 
-A brain file with `"formatVersion": 3` tells you the folder has been opened by such a release. Look in `.openknowledge/local/` for `brain.json` (OpenKnowledge) or `brain.beta.json` (OpenKnowledge Beta). OpenKnowledge Cloud usually keeps `brain.cloud.json` [outside the folder](./what-openknowledge-writes.mdx#openknowledge-cloud-uses-its-own-entry-and-home-folder).
+A brain file with `"formatVersion": 3` tells you the folder has been opened by such a release. Look in `~/.openknowledge/folders/<hash>/.openknowledge/local/` for `brain.json` (OpenKnowledge), `brain.beta.json` (OpenKnowledge Beta) or `brain.cloud.json` (Cloud). Each [folder record](./what-openknowledge-writes.mdx#while-a-brain-is-open) has a `folder.json` file that identifies the notes folder.
 
 ## What changes on the first open
 
@@ -164,7 +164,7 @@ To stop the earlier CLI running Git in the folder, update it.
 
 ## Deleting the brain files does not help
 
-Three files record the upgraded brain: the brain file (`.openknowledge/local/brain.json`, `brain.beta.json` or [Cloud’s separate `brain.cloud.json`](./what-openknowledge-writes.mdx#openknowledge-cloud-uses-its-own-entry-and-home-folder)), the app's record of imported folders in `imports/` under its home folder (for example `~/.openknowledge/imports/`), and the folder's state manifest (`.openknowledge/local/state.json`). If all three are deleted, nothing records the upgraded brain, and the app adopts a new brain on its next open. It finds the earlier brain's database by the folder it records, and shows a notice with that database's path. Your edits from before the deletions are in that database, not in the new brain.
+Three files record the upgrade. The brain file and `state.json` live under `~/.openknowledge/folders/<hash>/.openknowledge/local/`. The app also records the import in `imports/` under its home folder (for example `~/.openknowledge/imports/`). If all three are deleted, nothing records the upgraded brain, and the app adopts a new brain on its next open. It finds the earlier brain's database by the folder it records, and shows a notice with that database's path. Your edits from before the deletions are in that database, not in the new brain.
 
 Don't delete these files, except when the app refuses a brain because of its ID: then delete the files its message names, as [When the upgraded app does not open a folder](#when-the-upgraded-app-does-not-open-a-folder) says.
 
@@ -216,7 +216,7 @@ While either file still holds a saved conflict, the app shows a notice, which st
 
 ### Where the text is
 
-Both files are in the folder's `.openknowledge/local/` directory:
+Look for both files under `~/.openknowledge/folders/<hash>/.openknowledge/local/`. Earlier versions may have left them in `.openknowledge/local/` inside the notes folder.
 
 - `conflicts.json`, shaped `{"version": …, "branch": "…", "conflicts": [ … ]}`. Each entry has a `file` (the page's path in the brain), a `kind` and a `detectedAt` time. A `working-tree` entry also has `theirsSha`. A `reconcile` entry also has the `branch` it was raised on, a `reason`, and `stages` with three full copies of the page: `base`, `ours` and `theirs`. An entry with no `kind`, from an older version, is a `merge-native` conflict unless it has `"variant": "working-tree"`.
 - `stale-external-writes.json`, shaped `{"version": 1, "branches": {"<branch>": [ … ]}}`. Each record has a `docName`, the `acknowledgedContent` OpenKnowledge last wrote, and `displacedVersions`. A record with a saved conflict also has a `staleExternalWrite`, with the `file`, the `diskContent` another app wrote, optionally the `retainedContent` from the editor, and a `detectedAt` time.

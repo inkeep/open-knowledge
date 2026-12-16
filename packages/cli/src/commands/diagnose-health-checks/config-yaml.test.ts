@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { currentDesktopProduct } from '@inkeep/openknowledge-core';
+import { initContent } from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { makeConfigYamlCheck } from './config-yaml.ts';
 
@@ -34,6 +35,23 @@ describe('config-yaml check', () => {
       'openknowledge brains create_local --op.source existing --op.folder .',
     );
   });
+
+  test.each(['stable', 'beta', 'cloud'])(
+    '%s: a brain initialized without a config uses defaults',
+    async (channel) => {
+      const cwd = makeBrain();
+      const home = makeBrain();
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      initContent(cwd);
+      expect(existsSync(join(cwd, '.openknowledge'))).toBe(false);
+
+      const result = await makeConfigYamlCheck().run({ cwd });
+      expect(result.status).toBe('pass');
+      expect(result.remediation).toBeUndefined();
+    },
+  );
 
   test('Cloud diagnoses the shared setting that came with the folder before a server starts', async () => {
     const cwd = makeBrain();
@@ -75,7 +93,7 @@ describe('config-yaml remediation names the running channel CLI', () => {
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     const result = await makeConfigYamlCheck().run({ cwd: makeBrain() });
     expect(result.remediation).toBe(
-      `Run \`${command} brains create_local --op.source existing --op.folder .\` to scaffold the brain.`,
+      `Run \`${command} brains create_local --op.source existing --op.folder .\` to set up the brain.`,
     );
   });
 });

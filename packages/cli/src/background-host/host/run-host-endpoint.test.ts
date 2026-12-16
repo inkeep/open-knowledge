@@ -171,6 +171,8 @@ let releases: (() => void)[];
 beforeEach(() => {
   hostHome = createHostHome();
   writeFileSync(join(hostHome.home, LOCAL_HOST_SANDBOX_MARKER), '');
+  vi.stubEnv('HOME', hostHome.home);
+  vi.stubEnv('USERPROFILE', hostHome.home);
   clients = [];
   sessions = [];
   streams = [];
@@ -181,6 +183,8 @@ beforeEach(() => {
   releases = [];
   supervisorOptions.length = 0;
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   for (const release of releases) release();

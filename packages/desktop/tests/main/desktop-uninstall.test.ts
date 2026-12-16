@@ -1,5 +1,8 @@
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { brainStateFoldersDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createTempDirFactory } from '../../../../test-support/temp-dir.test-helper.ts';
 import {
   buildDesktopUninstallCleanupScript,
   collectDesktopUninstallBrainCandidates,
@@ -12,6 +15,17 @@ import {
   resolveDesktopUninstallUiPreviewMode,
   selectDesktopUninstallBrainsByIndex,
 } from '../../src/main/desktop-uninstall.ts';
+
+const tempDir = createTempDirFactory(afterEach);
+
+function isolatedHome(): string {
+  const home = tempDir('ok-uninstall-');
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  return home;
+}
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('desktop self-uninstall helpers', () => {
   test('resolves only packaged macOS .app exec paths', () => {
@@ -45,20 +59,48 @@ describe('desktop self-uninstall helpers', () => {
     ).toBe(false);
   });
 
-  test('collects open, recent, and running brain candidates with .openknowledge markers only', () => {
+  test('collects open, recent, and running brain candidates with external folder state', () => {
+    const home = isolatedHome();
+    const open = join(home, 'open');
+    const dupe = join(home, 'dupe');
+    const recent = join(home, 'recent');
+    const running = join(home, 'running');
+    for (const dir of [open, dupe, recent, running]) {
+      mkdirSync(dir);
+      mkdirSync(join(brainStateRoot(dir), '.openknowledge'), { recursive: true });
+    }
     const candidates = collectDesktopUninstallBrainCandidates({
-      openProjectPaths: ['/work/open', '/work/dupe'],
-      recentProjects: [{ path: '/work/recent' }, { path: '/work/dupe' }, { path: '/work/missing' }],
-      lockDirs: ['/work/running/.openknowledge/local', '/work/dupe/.openknowledge/local'],
-      exists: (path) => !path.includes('missing') && path.endsWith(join('.openknowledge')),
+      openProjectPaths: [open, dupe],
+      recentProjects: [{ path: recent }, { path: dupe }, { path: join(home, 'missing') }],
+      lockDirs: [running, dupe].map((dir) => join(dir, '.openknowledge', 'local')),
     });
 
     expect(candidates).toEqual([
-      { path: resolve('/work/open'), open: true, recent: false, running: false },
-      { path: resolve('/work/dupe'), open: true, recent: true, running: true },
-      { path: resolve('/work/recent'), open: false, recent: true, running: false },
-      { path: resolve('/work/running'), open: false, recent: false, running: true },
+      { path: open, open: true, recent: false, running: false },
+      { path: dupe, open: true, recent: true, running: true },
+      { path: recent, open: false, recent: true, running: false },
+      { path: running, open: false, recent: false, running: true },
     ]);
+  });
+
+  test('only offers safe folders with a real state directory, including earlier layouts', () => {
+    const home = isolatedHome();
+    const earlier = join(home, 'earlier');
+    const unmapped = join(brainStateFoldersDir(), 'orphan');
+    for (const dir of [earlier, unmapped])
+      mkdirSync(join(dir, '.openknowledge'), { recursive: true });
+    const link = join(home, 'link');
+    mkdirSync(link);
+    symlinkSync(join(earlier, '.openknowledge'), join(link, '.openknowledge'), 'junction');
+    const file = join(home, 'file');
+    mkdirSync(file);
+    writeFileSync(join(file, '.openknowledge'), 'keep');
+    const candidates = collectDesktopUninstallBrainCandidates({
+      openProjectPaths: [],
+      recentProjects: [earlier, home, resolve('/'), link, file].map((path) => ({ path })),
+      lockDirs: [join(unmapped, '.openknowledge', 'local')],
+    });
+    expect(candidates).toEqual([{ path: earlier, open: false, recent: true, running: false }]);
   });
 
   test('resolves a picker intent to candidates the renderer could not have widened', () => {

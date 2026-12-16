@@ -27,6 +27,7 @@ import { FenceTokenChangedError } from '@inkeep/openknowledge-sqlite-storage/lea
 import { readBinaryPayload } from '@inkeep/openknowledge-sqlite-storage/persistence/payloads';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
+import { useEarlierFolderLocator } from './in-folder-locator.test-helper.ts';
 import { type LocalBrainRuntime, openLocalBrainRuntime } from './runtime.ts';
 
 let folder: string;
@@ -423,7 +424,7 @@ test('an ignore rule written while the brain is open applies to the next pass', 
   ).toBeUndefined();
 });
 
-test('a folder moved while closed resumes its offline edits at the new location under the same identities', async () => {
+test('an earlier folder with a locator moved while closed resumes its offline edits at the new location under the same identities', async () => {
   await writeFile(join(folder, 'note.md'), 'first');
   const optionsAt = (path: string) => ({
     folder: path,
@@ -442,6 +443,7 @@ test('a folder moved while closed resumes its offline edits at the new location 
   await runtime.close();
   const moved = `${folder}-moved`;
   onTestFinished(() => rm(moved, { recursive: true, force: true }));
+  await useEarlierFolderLocator(folder);
   await rename(folder, moved);
   await writeFile(join(moved, 'note.md'), 'edited after the move');
 
@@ -465,7 +467,7 @@ async function changeAfterCreation(path: string): Promise<void> {
   }
 }
 
-test('a brain with nested folders restored from a backup reopens and keeps projecting into them', async () => {
+async function restoreNestedFolders(backupKind: 'earlier locator' | 'notes only') {
   await mkdir(join(folder, 'guides', 'deep'), { recursive: true });
   await writeFile(join(folder, 'guides', 'deep', 'note.md'), 'first');
   const options = {
@@ -494,11 +496,13 @@ test('a brain with nested folders restored from a backup reopens and keeps proje
     ).rows;
   expect((await projected(runtime)).map((row) => row.rel_path)).toEqual(['guides', 'guides/deep']);
   const root = runtime.project.folder;
+  const projectId = runtime.project.projectId;
   await runtime.close();
   const backup = `${root}-backup`;
   const lost = `${root}-lost`;
   onTestFinished(() => rm(backup, { recursive: true, force: true }));
   onTestFinished(() => rm(lost, { recursive: true, force: true }));
+  if (backupKind === 'earlier locator') await useEarlierFolderLocator(root);
   await cp(root, backup, { recursive: true });
   await rename(root, lost);
   await cp(backup, root, { recursive: true });
@@ -508,9 +512,13 @@ test('a brain with nested folders restored from a backup reopens and keeps proje
 
   runtime = await openLocalBrainRuntime(options);
 
-  expect(
-    runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('guides/deep/note.md'))?.id,
-  ).toBe(docId);
+  const restoredId = runtime.storage.docRegistry.lookupForLoad(
+    storedDocumentPath('guides/deep/note.md'),
+  )?.id;
+  expect(restoredId).toBeDefined();
+  expect(await readFile(join(root, 'guides', 'deep', 'note.md'), 'utf8')).toBe(
+    'restored then edited',
+  );
   const identities = await Promise.all(
     ['guides', 'guides/deep'].map(async (relPath) => {
       const stat = await lstat(join(root, relPath), { bigint: true });
@@ -526,6 +534,19 @@ test('a brain with nested folders restored from a backup reopens and keeps proje
   expect(await projected(runtime)).toEqual(identities);
   const pass = await runtime.files.reconcile();
   expect(pass.projection.conflicts).toEqual([]);
+  return { projectId, docId, restoredProjectId: runtime.project.projectId, restoredId };
+}
+
+test('nested folders restored with an earlier locator keep their brain and document IDs', async () => {
+  const result = await restoreNestedFolders('earlier locator');
+  expect(result.restoredProjectId).toBe(result.projectId);
+  expect(result.restoredId).toBe(result.docId);
+});
+
+test('nested folders restored from notes alone project into a new brain at the old path', async () => {
+  const result = await restoreNestedFolders('notes only');
+  expect(result.restoredProjectId).not.toBe(result.projectId);
+  expect(result.restoredId).not.toBe(result.docId);
 });
 
 test('a local brain seals nothing and keeps every log row although its documents are due for a seal', async () => {

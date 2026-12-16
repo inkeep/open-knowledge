@@ -43,6 +43,7 @@ import {
   lookupLocalBrain,
 } from './discovery.ts';
 import { failedImportRecordPath, recordFailedImport } from './failed-imports.ts';
+import { useEarlierFolderLocator } from './in-folder-locator.test-helper.ts';
 import { identifyRoot } from './inventory.ts';
 import { brainLocatorPath } from './locator.ts';
 import { importMappingPath } from './mapping.ts';
@@ -146,7 +147,8 @@ async function folderBytes(path: string) {
 }
 
 test.each(['stable', 'cloud'] as const)('preserves the kept folder on %s', async (product) => {
-  initContent(folder);
+  await mkdir(join(folder, '.openknowledge'));
+  await writeFile(join(folder, '.openknowledge', 'config.yml'), '');
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', product);
   const { projectId: brainId } = await importFolder();
   new BrainSettingsCopy(folder).refresh();
@@ -163,13 +165,11 @@ test.each(['stable', 'cloud'] as const)('preserves the kept folder on %s', async
   expect((await removeLocalBrain({ projectId: brainId, stateRoot })).kind).toBe('removed');
   expect(await folderBytes(folder)).toEqual(bytes);
   expect(await readFile(principal)).toEqual(identity);
-  if (product === 'cloud') {
-    expect(existsSync(brainStateFolderRecordPath(brainStateRoot(folder)))).toBe(false);
-    expect(existsSync(marker)).toBe(false);
-    expect(existsSync(manifest)).toBe(false);
-    expect(existsSync(brainSettingsCopyPath(folder))).toBe(false);
-    expect((await importFolder()).projectId).not.toBe(brainId);
-  }
+  expect(existsSync(brainStateFolderRecordPath(brainStateRoot(folder)))).toBe(false);
+  expect(existsSync(marker)).toBe(false);
+  expect(existsSync(manifest)).toBe(false);
+  expect(existsSync(brainSettingsCopyPath(folder))).toBe(false);
+  expect((await importFolder()).projectId).not.toBe(brainId);
 });
 
 test.each([
@@ -194,7 +194,7 @@ test.each([
     expect(existsSync(folder)).toBe(false);
     expect(aliasClaimOwner(localBrainsRoot(stateRoot), 'notes')).toBeUndefined();
     expect(lookupLocalBrain(brainId, { stateRoot }).kind).toBe('absent');
-    if (product === 'cloud') expect(existsSync(marker)).toBe(false);
+    expect(existsSync(marker)).toBe(false);
   } finally {
     lock.release();
   }
@@ -348,6 +348,7 @@ test('removes the cloud folder marker when the folders directory links outside t
 test('removes both import records when a moved folder has been opened at its new path', async () => {
   const first = await importFolder();
   const moved = join(sandbox, 'renamed');
+  await useEarlierFolderLocator(folder);
   await rename(folder, moved);
   folder = moved;
   const second = await importFolder();
@@ -372,6 +373,8 @@ test.each([
   const oldMarker = await readFile(marker);
   const page = join(folder, 'page.md');
   const config = join(folder, '.openknowledge', 'config.yml');
+  await mkdir(join(folder, '.openknowledge'));
+  await writeFile(config, '');
   const original = [await readFile(page), await readFile(config)];
   const away = join(sandbox, 'away');
   const lock = FolderLock.acquireBrain({ folder, stateDir: stateRoot, projectId: brainId });
@@ -383,7 +386,9 @@ test.each([
       await rename(folder, away);
       await cp(away, folder, { recursive: true });
     }
-    expect(await readFile(marker)).toEqual(oldMarker);
+    expect(existsSync(marker)).toBe(false);
+    await mkdir(brainLockDir(folder), { recursive: true });
+    await writeFile(marker, oldMarker);
   } finally {
     lock.release();
   }
@@ -487,6 +492,7 @@ test('a restored database opens under its own id even with a deletion record', a
   const { projectId: brainId, directory } = await importFolder();
   const backup = join(sandbox, 'backup');
   await cp(directory, backup, { recursive: true });
+  await useEarlierFolderLocator(folder);
   expect((await removeLocalBrain({ projectId: brainId, stateRoot })).kind).toBe('removed');
   expect(existsSync(deletedBrainRecordPath(stateRoot, brainId))).toBe(true);
   await rename(backup, directory);
@@ -540,6 +546,7 @@ test.each([
   '%s reports an unwritten deletion record and keeps the missing-database refusal',
   async (stage, outcome) => {
     const { projectId: brainId, directory } = await importFolder();
+    await useEarlierFolderLocator(folder);
     if (stage === 'detached cleanup')
       await rename(directory, brainRemovalInventory(stateRoot, brainId).detached);
     const path = deletedBrainRecordPath(stateRoot, brainId);

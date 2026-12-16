@@ -1,6 +1,9 @@
 import { realpath as fsRealpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
-import { isEphemeralBrainDir } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  brainStateFoldersDir,
+  isEphemeralBrainDir,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { brainDirOfLockDir } from './config/paths.ts';
@@ -34,11 +37,13 @@ function isPathInside(target: string, dir: string): boolean {
   return target.startsWith(prefix);
 }
 
-async function isInsideProductHome(lockDir: string): Promise<boolean> {
-  const [dir, home] = await Promise.all(
-    [lockDir, openKnowledgeUserHomeDir()].map((p) => fsRealpath(p).catch(() => p)),
+async function isManagedLockDir(lockDir: string): Promise<boolean> {
+  const [dir, home, folders] = await Promise.all(
+    [lockDir, openKnowledgeUserHomeDir(), brainStateFoldersDir()].map((p) =>
+      fsRealpath(p).catch(() => p),
+    ),
   );
-  return isPathInside(dir, home);
+  return isPathInside(dir, home) || isPathInside(dir, folders);
 }
 
 function toDocumentPath(contentDir: string, target: string): DocumentPath {
@@ -72,7 +77,7 @@ export function createOffCwdResolverDeps(): OffCwdResolverDeps {
       if (!lock || lock.draining || !lockAdvertisesUi(lock)) return null;
       const baseUrl = lockBaseUrl(lock);
       if (!baseUrl) return null;
-      const brainDir = (await isInsideProductHome(lockDir))
+      const brainDir = (await isManagedLockDir(lockDir))
         ? lock.worktreeRoot
         : brainDirOfLockDir(lockDir);
       const folder = isEphemeralBrainDir(brainDir)

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   NO_REPLACE_PUBLICATION_UNSUPPORTED,
   UnsupportedBrainFilesystemError as UnsupportedProjectFilesystemError,
@@ -87,7 +88,7 @@ afterEach(async () => {
   await rm(stateDir, { recursive: true, force: true });
 });
 
-const metadata = () => join(folder, '.openknowledge', 'local');
+const metadata = () => brainLockDir(folder);
 
 test('a first import on a drive that cannot add a file without replacing one refuses before importing any page', async () => {
   const importer = await openImporter();
@@ -127,7 +128,7 @@ test('the same first import proceeds on a drive that can add files without repla
 test.each(['content', 'locator'] as const)(
   'an import with external metadata refuses an unsupported %s drive before importing',
   async (target) => {
-    const locatorDirectory = join(stateDir, '.openknowledge', 'local');
+    const locatorDirectory = brainLockDir(stateDir);
     const importer = await openImporter(stateDir);
     drive.directory = target === 'content' ? folder : locatorDirectory;
     const note = '# Note\n';

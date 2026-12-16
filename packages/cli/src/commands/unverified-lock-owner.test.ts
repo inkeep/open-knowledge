@@ -9,7 +9,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isLockProcessRunning, readProcessState } from '@inkeep/openknowledge-server';
+import {
+  isLockProcessRunning,
+  readProcessState,
+  resolveLockDir,
+} from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { makeServerLockCheck } from './diagnose-health-checks/server-lock.ts';
@@ -23,7 +27,7 @@ let lockPath: string;
 const raw = JSON.stringify({ pid: 4242 });
 beforeEach(() => {
   brain = mkdtempSync(join(tmpdir(), 'ok-unverified-owner-owned-'));
-  lockDir = join(brain, '.openknowledge', 'local');
+  lockDir = resolveLockDir(brain);
   mkdirSync(lockDir, { recursive: true });
   lockPath = join(lockDir, 'server.lock');
   writeFileSync(lockPath, raw);

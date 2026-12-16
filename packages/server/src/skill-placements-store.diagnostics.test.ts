@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import { installTestLoggers, loggerFactory } from './logger.ts';
 import {
   mutateSkillPlacementsStore,
@@ -21,7 +22,7 @@ beforeEach(() => {
   fixture = mkdtempSync(join(tmpdir(), 'ok-ledger-diagnostics-'));
   brain = join(fixture, 'SYNTHETIC_PRIVATE_PROJECT_PATH');
   sink = join(fixture, 'sink');
-  ledger = join(brain, '.openknowledge/local/skill-placements.json');
+  ledger = join(getLocalDir(brain), 'skill-placements.json');
   mkdirSync(dirname(ledger), { recursive: true });
   vi.stubEnv('OK_FILE_LEVEL', 'warn');
   vi.stubEnv('OK_CONSOLE_LEVEL', 'silent');

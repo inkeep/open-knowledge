@@ -16,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { statKeepsBirthTimesNow } from '@inkeep/openknowledge-daemon';
 import { folderVolumeUuid } from '@inkeep/openknowledge-native-config';
 import { getLogger } from '@inkeep/openknowledge-server';
@@ -29,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { readBrainSummary } from './brain-summary.ts';
 import { checkLocalBrainFolder } from './discovery.ts';
 import { BrainFolderCopyError, BrainOpenElsewhereError } from './import.ts';
+import { useEarlierFolderLocator } from './in-folder-locator.test-helper.ts';
 import { BrainDatabaseMissingError, type OpenLocalBrain, openLocalBrain } from './open.ts';
 
 vi.mock('@inkeep/openknowledge-native-config', async (importOriginal) => {
@@ -231,7 +233,7 @@ test.skipIf(process.platform === 'win32')(
     await writeFile(join(folder, 'Note.md'), 'one');
     execFileSync('mkfifo', [join(folder, 'note.mdx')]);
     await expect(open()).rejects.toThrow('non-regular document');
-    await expect(readFile(join(folder, '.openknowledge/local/brain.json'))).rejects.toThrow();
+    await expect(readFile(join(brainLockDir(folder), 'brain.json'))).rejects.toThrow();
     const before = await readdir(join(stateRoot, 'brains'));
     expect(before).toHaveLength(1);
     await rm(join(folder, 'note.mdx'));
@@ -274,13 +276,13 @@ test('an explicit re-import rebuilds a missing database from the files and sets 
     { name: 'note.md' },
   ]);
   expect(
-    JSON.parse(await readFile(join(folder, '.openknowledge/local/brain.json'), 'utf8')),
+    JSON.parse(await readFile(join(brainLockDir(folder), 'brain.json'), 'utf8')),
   ).toMatchObject({
     projectId: rebuilt.projectId,
   });
   expect(
     JSON.parse(
-      await readFile(join(folder, `.openknowledge/local/brain.orphaned-${staleId}.json`), 'utf8'),
+      await readFile(join(brainLockDir(folder), `brain.orphaned-${staleId}.json`), 'utf8'),
     ),
   ).toMatchObject({ projectId: staleId });
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('retained');
@@ -302,23 +304,76 @@ test('re-import never replaces a database that still exists', async () => {
   expect(reopened.projectId).toBe(brainId);
 });
 
+test('copying only the notes gives each folder an independent database', async () => {
+  await writeFile(join(folder, 'note.md'), 'retained');
+  const first = await open();
+  const copy = join(stateRoot, 'copied-notes');
+  await cp(folder, copy, { recursive: true });
+  const second = await openLocalBrain({ projectDir: copy, folder: copy, stateRoot });
+  opened.push(second);
+  expect(second.projectId).not.toBe(first.projectId);
+  expect((await second.db.query('SELECT name FROM docs')).rows).toEqual([{ name: 'note.md' }]);
+  expect(await readdir(copy)).toEqual(['note.md']);
+});
+
+test('renaming a folder with external state imports its notes and leaves the original database intact', async () => {
+  await writeFile(join(folder, 'note.md'), 'retained');
+  const first = await open();
+  const originalDatabase = first.db.file;
+  first.close();
+  opened.splice(0);
+  const renamed = `${folder}-renamed`;
+  await rename(folder, renamed);
+  folder = renamed;
+
+  const second = await open();
+  expect(second.projectId).not.toBe(first.projectId);
+  expect((await second.db.query('SELECT name FROM docs')).rows).toEqual([{ name: 'note.md' }]);
+  expect((await lstat(originalDatabase)).isFile()).toBe(true);
+  expect(await readdir(folder)).toEqual(['note.md']);
+});
+
+test('a different folder at the same path cannot take over the original database', async () => {
+  await writeFile(join(folder, 'original.md'), '# Original');
+  const first = await open();
+  const database = first.db.file;
+  first.close();
+  opened.splice(0);
+  const moved = join(stateRoot, 'moved');
+  await rename(folder, moved);
+  await mkdir(folder);
+  await writeFile(join(folder, 'replacement.md'), '# Replacement');
+
+  expect(checkLocalBrainFolder(first.projectId, { stateRoot })).toMatchObject({ kind: 'changed' });
+  const second = await open();
+  expect(second.projectId).not.toBe(first.projectId);
+  expect((await second.db.query('SELECT name FROM docs')).rows).toEqual([
+    { name: 'replacement.md' },
+  ]);
+  expect((await lstat(database)).isFile()).toBe(true);
+  expect(await readdir(folder)).toEqual(['replacement.md']);
+  expect(await readFile(join(moved, 'original.md'), 'utf8')).toBe('# Original');
+});
+
 test('a copied locator cannot attach a second folder to the writable database', async () => {
   await writeFile(join(folder, 'note.md'), 'retained');
   const brain = await open();
   const copy = join(stateRoot, `copy-${randomUUID()}`);
   await cp(folder, copy, { recursive: true });
+  await cp(brainLockDir(folder), brainLockDir(copy), { recursive: true });
   await expect(
     openLocalBrain({ projectDir: copy, folder: copy, stateRoot }),
   ).rejects.toBeInstanceOf(BrainFolderCopyError);
   expect((await brain.db.query('SELECT doc_id FROM docs')).rows).toHaveLength(1);
 });
 
-describe('a brain follows its folder by the locator inside it', () => {
+describe('an earlier brain with a locator in its folder', () => {
   async function importedAndClosed(): Promise<string> {
     await writeFile(join(folder, 'note.md'), 'kept');
     const brain = await open();
     brain.close();
     opened.splice(0);
+    await useEarlierFolderLocator(folder);
     return brain.projectId;
   }
 
@@ -453,6 +508,7 @@ describe('a brain follows its folder by the locator inside it', () => {
   test('a folder renamed while its brain is open is refused at the new path and the binding stays with the holder', async () => {
     await writeFile(join(folder, 'note.md'), 'kept');
     const holder = await open();
+    await useEarlierFolderLocator(folder);
     const original = await realpath(folder);
     const before = await identityOf(original);
     const renamed = await elsewhere('renamed-while-open');
@@ -483,6 +539,7 @@ describe('a brain follows its folder by the locator inside it', () => {
   test('a copy opened while the brain is open from a folder whose locator cannot be read is refused as open elsewhere and the failed check is logged', async () => {
     await writeFile(join(folder, 'note.md'), 'kept');
     const holder = await open();
+    await useEarlierFolderLocator(folder);
     const original = await realpath(folder);
     const copy = await elsewhere('copy');
     await cp(original, copy, { recursive: true });
@@ -606,7 +663,7 @@ describe('a brain follows its folder by the locator inside it', () => {
       () => undefined,
       (error: unknown) => error,
     );
-    const locator = join(copy, '.openknowledge/local/brain.json');
+    const locator = join(brainLockDir(copy), 'brain.json');
     expect(refusal).toBeInstanceOf(BrainFolderCopyError);
     expect((refusal as BrainFolderCopyError).message).toContain(locator);
     await rm(locator);
@@ -632,7 +689,11 @@ describe('a brain follows its folder by the locator inside it', () => {
 
     const second = await elsewhere('second-copy');
     await cp(first, second, { recursive: true });
-    await rm(join(first, '.openknowledge/local/brain.json'));
+    await mkdir(join(second, '.openknowledge', 'local'), { recursive: true });
+    await rename(
+      join(brainLockDir(first), 'brain.json'),
+      join(second, '.openknowledge/local/brain.json'),
+    );
 
     const readopted = await openAt(second);
     expect(readopted.projectId).toBe(brainId);
@@ -664,7 +725,7 @@ describe('a brain an earlier version stored under projects/', () => {
 });
 
 describe('a brain file an earlier version stored as project.json', () => {
-  const localDir = () => join(folder, '.openknowledge/local');
+  const localDir = () => brainLockDir(folder);
 
   async function storedAsProjectJson(): Promise<{ projectId: string; locator: string }> {
     await writeFile(join(folder, 'note.md'), 'kept');

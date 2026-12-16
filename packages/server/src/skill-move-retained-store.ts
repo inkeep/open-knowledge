@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   isSkillSourceStateCode,
+  LOCAL_DIR,
+  OPENKNOWLEDGE_DIR,
   SKILL_MOVE_RETAINED_FILENAME,
   type SkillSourceStateCode,
 } from '@inkeep/openknowledge-core';
@@ -39,8 +41,9 @@ function retainedKey(scope: SkillMoveScope, name: string): string {
   return `${scope}:${name}`;
 }
 
-function retainedPath(base: string): string {
-  return join(getLocalDir(base), SKILL_MOVE_RETAINED_FILENAME);
+function retainedPath(base: string, scope: SkillMoveScope): string {
+  const local = scope === 'global' ? join(base, OPENKNOWLEDGE_DIR, LOCAL_DIR) : getLocalDir(base);
+  return join(local, SKILL_MOVE_RETAINED_FILENAME);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,8 +63,7 @@ const emptyStore = (): StoreRead => ({
   store: { schema: SCHEMA_VERSION, retained: {} },
 });
 
-function readStore(base: string): StoreRead {
-  const path = retainedPath(base);
+function readStore(path: string): StoreRead {
   if (!existsSync(path)) return emptyStore();
   let raw: string;
   try {
@@ -113,7 +115,7 @@ export function readSkillMoveRetention(
   scope: SkillMoveScope,
   name: string,
 ): SkillMoveRetentionRead {
-  const read = readStore(base);
+  const read = readStore(retainedPath(base, scope));
   if (!read.ok) {
     return {
       state: 'unreadable',
@@ -128,12 +130,11 @@ export function readSkillMoveRetention(
 const serializeRetainedWrite = createKeyedSerializer();
 
 function mutateRetained(
-  base: string,
+  path: string,
   mutate: (retained: Record<string, SkillMoveRetentionRecord>) => boolean,
 ): Promise<void> {
-  const path = retainedPath(base);
   return serializeRetainedWrite(path, async () => {
-    const read = readStore(base);
+    const read = readStore(path);
     if (!read.ok) {
       getLogger('skill-move-retained').error(
         { event: 'skill-move-retained.unreadable', path, reason: read.reason },
@@ -156,7 +157,7 @@ export function recordSkillMoveRetention(
   name: string,
   record: SkillMoveRetentionRecord,
 ): Promise<void> {
-  return mutateRetained(base, (retained) => {
+  return mutateRetained(retainedPath(base, scope), (retained) => {
     retained[retainedKey(scope, name)] = record;
     return true;
   });
@@ -167,7 +168,7 @@ export function clearSkillMoveRetention(
   scope: SkillMoveScope,
   name: string,
 ): Promise<void> {
-  return mutateRetained(base, (retained) => {
+  return mutateRetained(retainedPath(base, scope), (retained) => {
     const key = retainedKey(scope, name);
     if (!(key in retained)) return false;
     delete retained[key];

@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { BacklinkIndex } from './backlink-index.ts';
+import { getLocalDir } from './config/paths.ts';
 
 const crash = vi.hoisted(() => ({ armed: false }));
 
@@ -31,14 +31,7 @@ describe('BacklinkIndex cache save interrupted mid-write', () => {
   test('leaves the previous good snapshot intact and loadable', async () => {
     const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-interrupted-'));
     const contentDir = join(brainDir, 'content');
-    const cachePath = join(
-      brainDir,
-      OPENKNOWLEDGE_DIR,
-      LOCAL_DIR,
-      'cache',
-      'main',
-      'backlinks.json',
-    );
+    const cachePath = join(getLocalDir(brainDir), 'cache', 'main', 'backlinks.json');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'See [[beta]].\n');

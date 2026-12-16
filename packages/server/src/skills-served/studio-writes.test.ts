@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import {
   type EditorId,
   encodeSkillCompanion,
@@ -742,7 +742,7 @@ test('a rename names the pages whose links to the skill were left alone, grouped
 test('a rename whose import record cannot be moved still renames and says so', async () => {
   const brainDir = mkdtempSync(join(tmpdir(), 'ok-studio-rename-lock-'));
   try {
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
     writeFileSync(skillsLockPath(brainDir), '{ not json');
     const { store, steps } = documentRig();
     const provenance = studioSkillProvenanceHost(
@@ -3685,7 +3685,7 @@ test('a source import names one step to record what it could not, and names repl
       ...withLock(rig.store, brainDir),
       recordBaseline: async () => ({ ok: false, reason: 'storage-failed' }),
     };
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
     writeFileSync(skillsLockPath(brainDir), '{ not json');
     const request = { scope: 'project' as const, source: 'acme/tools', skill: 'writer' };
 

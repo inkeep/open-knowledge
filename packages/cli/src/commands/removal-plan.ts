@@ -1,13 +1,18 @@
-import { lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
+  brainLocatorFileNames,
   currentDesktopProduct,
+  DEV_CHANNEL,
   type DesktopProduct,
+  type DesktopProductName,
   EDITOR_PROJECT_SKILL_ROOT,
+  LOCAL_DIR,
   OK_USER_HOME_AUTH_FILE,
   OPENKNOWLEDGE_DIR,
   openKnowledgeUserHomeDisplayPath,
+  PACKAGED_DESKTOP_PRODUCT_NAMES,
   PROJECT_SKILL_PROJECTION_PATHS,
   RENAMED_BUILTIN_SKILLS,
   RETIRED_HYPHENATED_CONFIG_DIR,
@@ -18,8 +23,11 @@ import {
   SKILLS_STORE_DIRNAME,
 } from '@inkeep/openknowledge-core';
 import {
+  brainLockDir,
+  brainStateFoldersDir,
   brainStateRoot,
   EARLIER_LOCAL_PROJECTS_FOLDER,
+  hasExternalBrainState,
   LOCAL_BRAIN_BACKUPS_FOLDER,
   LOCAL_BRAINS_FOLDER,
   localBrainsFolder,
@@ -30,7 +38,8 @@ import {
   brainDirOfLockDir,
   createProbeFailureReporter,
   type LockProcessScan,
-  resolveLockDir,
+  readStateManifest,
+  STATE_MANIFEST_FILENAME,
   scanLockProcesses,
 } from '@inkeep/openknowledge-server';
 import {
@@ -135,6 +144,7 @@ export type RemovalOp = (
       label: string;
       path: string;
       preserve?: string[];
+      folderState?: { channel: DesktopProductName; layout: 'external' | 'in-folder' };
       requireOurState?: boolean;
       requireOurSkill?: boolean;
       containWithin?: string;
@@ -187,13 +197,21 @@ export function folderCleanupOps(
 ): RemovalOp[] {
   const ops: RemovalOp[] = [];
 
-  const lockDir = resolveLockDir(brainRoot);
-  ops.push({
-    kind: 'stop-server',
-    group,
-    label: `Stop the brain server at ${escapeDisplayPath(brainRoot)} (if running)`,
-    lockDir,
-  });
+  const channel = resolveDesktopProductName();
+  const stateRoot = brainStateRoot(brainRoot, home);
+  const external = stateRoot !== brainRoot && hasExternalBrainState(brainRoot, home);
+  const localConfig = join(brainRoot, OPENKNOWLEDGE_DIR);
+  const legacyLock = join(localConfig, LOCAL_DIR);
+  const lockDirs = external ? [brainLockDir(brainRoot, 'folder', home)] : [legacyLock];
+  if (external && existsSync(join(legacyLock, 'server.lock'))) lockDirs.push(legacyLock);
+  for (const lockDir of lockDirs) {
+    ops.push({
+      kind: 'stop-server',
+      group,
+      label: `Stop the brain server at ${escapeDisplayPath(brainRoot)} (if running)`,
+      lockDir,
+    });
+  }
 
   const mcpRelPaths = new Set<string>();
   for (const id of ALL_EDITOR_IDS) {
@@ -245,8 +263,12 @@ export function folderCleanupOps(
     ops.push({
       kind: 'remove-path',
       group,
-      label: `Remove ${rel}`,
+      label:
+        bare === OPENKNOWLEDGE_DIR
+          ? `Clean up ${rel} (keep other editions’ brain IDs)`
+          : `Remove ${rel}`,
       path: join(brainRoot, bare),
+      ...(bare === OPENKNOWLEDGE_DIR ? { folderState: { channel, layout: 'in-folder' } } : {}),
       containWithin: brainRoot,
     });
   }
@@ -275,11 +297,20 @@ export function folderCleanupOps(
     });
   } catch {}
 
-  const brainStatePath = join(brainStateRoot(brainRoot, home), OPENKNOWLEDGE_DIR);
+  if (external) {
+    ops.push({
+      kind: 'remove-path',
+      group,
+      label: `Remove this edition's folder records at ${tildify(stateRoot, home)} (keep shared files while another edition uses them)`,
+      folderState: { channel, layout: 'external' },
+      path: stateRoot,
+      containWithin: brainStateFoldersDir(home),
+    });
+  }
   ops.sort(
     (left, right) =>
-      Number(left.kind === 'remove-path' && left.path === brainStatePath) -
-      Number(right.kind === 'remove-path' && right.path === brainStatePath),
+      Number(left.kind === 'remove-path' && left.path === localConfig) -
+      Number(right.kind === 'remove-path' && right.path === localConfig),
   );
   return ops.map((op) =>
     op.kind === 'stop-server'
@@ -287,7 +318,7 @@ export function folderCleanupOps(
       : {
           ...op,
           folderPath: brainRoot,
-          requiresStoppedServers: [lockDir],
+          requiresStoppedServers: lockDirs,
           ...(op.kind === 'remove-path' ? { requiresSuccessfulCleanup: true } : {}),
         },
   );
@@ -1073,6 +1104,51 @@ function configurationDeclineDetail(reason: McpConfigDeclineReason): string {
   }
 }
 
+function removeEditionRecords(
+  configDir: string,
+  channel: DesktopProductName,
+): 'removed' | 'not-present' | 'last-edition' {
+  const local = join(configDir, LOCAL_DIR);
+  for (const dir of [configDir, local]) {
+    const entry = lstatSync(dir, { throwIfNoEntry: false });
+    if (!entry) return 'last-edition';
+    if (!entry.isDirectory()) throw new Error(`Expected a folder at ${dir}`);
+  }
+  const files = new Set(readdirSync(local));
+  const channels: readonly DesktopProductName[] = [...PACKAGED_DESKTOP_PRODUCT_NAMES, DEV_CHANNEL];
+  const otherLocator = channels.some(
+    (name) => name !== channel && brainLocatorFileNames(name).some((file) => files.has(file)),
+  );
+  const manifestPath = join(local, STATE_MANIFEST_FILENAME);
+  if (files.has(STATE_MANIFEST_FILENAME) && !lstatSync(manifestPath).isFile())
+    throw new Error(`Expected a regular file at ${manifestPath}`);
+  const state = readStateManifest(local);
+  const projects =
+    state.status === 'present' && 'convergedProjects' in state.manifest
+      ? state.manifest.convergedProjects
+      : {};
+  if (!projects || typeof projects !== 'object' || Array.isArray(projects))
+    throw new Error(`Invalid brain records at ${manifestPath}`);
+  const remaining = Object.entries(projects).filter(([name]) => name !== channel);
+  if (!otherLocator && remaining.length === 0) return 'last-edition';
+
+  let status: RemovalStatus = 'not-present';
+  if (state.status === 'present' && Object.hasOwn(projects, channel)) {
+    const updated = { ...state.manifest, convergedProjects: Object.fromEntries(remaining) };
+    atomicWriteFileSync(manifestPath, JSON.stringify(updated, null, 2), {
+      mode: 0o600,
+      flush: true,
+    });
+    status = 'removed';
+  }
+  for (const file of brainLocatorFileNames(channel)) {
+    if (!files.has(file)) continue;
+    unlinkSync(join(local, file));
+    status = 'removed';
+  }
+  return status;
+}
+
 function executeRemovePath(op: Extract<RemovalOp, { kind: 'remove-path' }>): RemovalOpResult {
   if (op.requireOurState && !stateDirIsOurs(op.path)) {
     return { op, status: 'skipped', detail: 'not verified as OpenKnowledge — left untouched' };
@@ -1096,6 +1172,14 @@ function executeRemovePath(op: Extract<RemovalOp, { kind: 'remove-path' }>): Rem
   if (leafStat.isSymbolicLink()) {
     unlinkSync(op.path);
     return { op, status: 'removed' };
+  }
+
+  if (op.folderState) {
+    const configDir =
+      op.folderState.layout === 'external' ? join(op.path, OPENKNOWLEDGE_DIR) : op.path;
+    const status = removeEditionRecords(configDir, op.folderState.channel);
+    if (status !== 'last-edition')
+      return { op, status, detail: 'Kept folder records used by other editions' };
   }
 
   if (op.preserve && op.preserve.length > 0) {

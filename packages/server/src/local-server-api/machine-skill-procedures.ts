@@ -17,7 +17,6 @@ import {
   type SkillSourceStateCode,
   skillBundleFingerprint,
 } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import type { LocalApiHandlerOutputs } from '@inkeep/openknowledge-core/local-api';
 import {
   type BrainRefusalReason,
@@ -26,7 +25,6 @@ import {
   type WarningCode,
 } from '@inkeep/openknowledge-core/public-api';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
-import { SKILLS_LOCK_REL } from '@inkeep/openknowledge-core/skills-catalog';
 import { agentWriteSession, parseAgentBodyFields } from '../agent-id.ts';
 import { normalizeSummary } from '../agent-write-summary.ts';
 import { BrainOperationError, CommittedChangeError } from '../brain-operation-error.ts';
@@ -61,6 +59,7 @@ import {
 } from '../skill-operation-refusal.ts';
 import {
   ownLockEntry,
+  skillsLockPath,
   skillsLockRecords,
   transferSkillLockEntry,
   updateSkillLockEntry,
@@ -747,10 +746,7 @@ function createMachineSkillMove(
       scope === 'project' && brainRecords !== undefined
         ? brainRecords
         : skillsLockRecords(
-            join(
-              scope === 'project' ? brainStateRoot(folders.projectDir) : folders.home,
-              ...SKILLS_LOCK_REL,
-            ),
+            skillsLockPath(scope === 'project' ? folders.projectDir : folders.home, scope),
           );
     const lockEntryIn = async (scope: SkillScope, skillName: string) =>
       ownLockEntry(await lockOf(scope).read(), skillName);

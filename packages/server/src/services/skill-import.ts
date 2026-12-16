@@ -7,14 +7,12 @@ import {
   SKILL_IMPORT_MAX_TOTAL_BYTES,
   type SkillImportSuccessSchema,
 } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   acquiredBundleTooLarge,
   findByContentHash,
   inspectPluginSource,
   packMarkerOf,
   parseSkillDir,
-  SKILLS_LOCK_REL,
   upsertLockEntry,
 } from '@inkeep/openknowledge-core/skills-catalog';
 import type { z } from 'zod';
@@ -27,6 +25,7 @@ import {
 } from '../content/skills-write.ts';
 import type { extractActorIdentity } from '../extract-actor-identity.ts';
 import { resolveSkillPlacementPath } from '../skill-placements-store.ts';
+import { skillsLockPath } from '../skill-provenance.ts';
 import { mutateSkillsLock, readSkillsLockFile } from '../skills-lock-store.ts';
 import { sanitizeFilename } from '../storage/asset-naming-policy.ts';
 
@@ -145,7 +144,7 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         };
       }
 
-      const lockPath = join(brainStateRoot(lockBase), ...SKILLS_LOCK_REL);
+      const lockPath = skillsLockPath(lockBase, scope);
       const lock = readSkillsLockFile(lockPath);
       const importBase = scope === 'project' ? deps.contentDir : deps.skillsHome;
       const importRoot = resolve(importBase, AGENTS_SKILLS_ROOT);

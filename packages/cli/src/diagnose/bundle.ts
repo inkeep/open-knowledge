@@ -654,7 +654,7 @@ export async function collectBundle(opts: CollectBundleOpts): Promise<CollectedB
       {
         current: brainSpawnErrorLogPath(brainDir),
         earlier: earlierProjectLogsPath(brainDir, SPAWN_ERROR_LOG),
-        legacy: join(lockDir, SPAWN_ERROR_LOG),
+        legacy: join(brainDir, OPENKNOWLEDGE_DIR, 'local', SPAWN_ERROR_LOG),
       },
       stagingDir,
       'state/last-spawn-error.log',

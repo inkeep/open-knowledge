@@ -13,7 +13,7 @@ import {
   editedOfflineText,
   exportMove,
   type GitMarker,
-  ONLY_THE_CONVERSION_MARKER,
+  NO_FOLDER_CHANGES,
   type SeededMove,
   scratchDir,
   seedFileDocuments,
@@ -42,11 +42,9 @@ async function moveAndSeed(cause: WaitingCause): Promise<MovedAndSeeded> {
   const state = await scratchDir('ok-move-class-state-');
   onTestFinished(() => state.remove());
   const moved = await exportMove(brain, out.path, CLOUD);
-  expect(diskChanges(moved.diskBefore, moved.diskAfterExport)).toEqual(ONLY_THE_CONVERSION_MARKER);
+  expect(diskChanges(moved.diskBefore, moved.diskAfterExport)).toEqual(NO_FOLDER_CHANGES);
   const seeded = await seedMove(moved, state.path);
-  expect(diskChanges(moved.diskBefore, await diskEntries(brain.folder))).toEqual(
-    ONLY_THE_CONVERSION_MARKER,
-  );
+  expect(diskChanges(moved.diskBefore, await diskEntries(brain.folder))).toEqual(NO_FOLDER_CHANGES);
   return { moved, seeded };
 }
 
@@ -285,12 +283,12 @@ describe('a move leaves every page without a hold to sync as it always has, thro
   );
 });
 
-describe('a move refuses while Git is busy in the folder, through the real local brain and convert host, and changes no file in the folder but the conversion marker', () => {
+describe('a move refuses while Git is busy in the folder, through the real local brain and convert host, and changes no file in the folder', () => {
   test.for([
     { marker: 'MERGE_HEAD', refusal: 'FolderSyncPausedError' },
     { marker: 'index.lock', refusal: 'LocalFilesUnsettledError' },
   ] as const satisfies readonly { marker: GitMarker; refusal: string }[])(
-    'held pages with $marker in .git, a lock still there past the short wait: the export refuses, and nothing in the folder changes but the conversion marker the move had already written',
+    'held pages with $marker in .git, a lock still there past the short wait: the export refuses, and nothing in the folder changes',
     async ({ marker, refusal }) => {
       const brain = await waitingPagesBrain('changed-file', PAGES);
       onTestFinished(() => brain.close());
@@ -302,9 +300,7 @@ describe('a move refuses while Git is busy in the folder, through the real local
         name: refusal,
         message: expect.stringContaining(marker),
       });
-      expect(diskChanges(before, await diskEntries(brain.folder))).toEqual(
-        ONLY_THE_CONVERSION_MARKER,
-      );
+      expect(diskChanges(before, await diskEntries(brain.folder))).toEqual(NO_FOLDER_CHANGES);
     },
     CASE_MS,
   );

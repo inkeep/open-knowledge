@@ -18,6 +18,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveDesktopProductName } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   acquireServerLock,
   markServerLockDraining,
@@ -45,6 +46,7 @@ import {
   localBrainNameCandidates,
   lookupLocalBrain,
 } from './discovery.ts';
+import { useEarlierFolderLocator } from './in-folder-locator.test-helper.ts';
 import { brainLocatorPath } from './locator.ts';
 import { type OpenLocalBrain, openLocalBrain } from './open.ts';
 import { recordedAlias } from './recorded-alias.test-helper.ts';
@@ -172,7 +174,7 @@ describe('discoverLocalBrains', () => {
         projectId: importedId,
         contentRoot,
         projectRoot: brainRoot,
-        lockDir: join(brainRoot, '.openknowledge', 'local'),
+        lockDir: brainLockDir(brainRoot),
       }),
     ]);
   });
@@ -234,7 +236,7 @@ describe('discoverLocalBrains', () => {
         projectId: importedId,
         contentRoot,
         projectRoot: brainRoot,
-        lockDir: join(brainRoot, '.openknowledge', 'local'),
+        lockDir: brainLockDir(brainRoot),
       }),
     ]);
   });
@@ -284,7 +286,7 @@ describe('discoverLocalBrains', () => {
         projectRoot: brainRoot,
       }),
     ];
-    const localDir = join(contentRoot, '.openknowledge/local');
+    const localDir = brainLockDir(contentRoot);
 
     expect(discoverLocalBrains({ stateRoot })).toEqual(imported);
     if (stored === 'project.json')
@@ -419,6 +421,7 @@ describe('discoverLocalBrains', () => {
       contentRoot,
     });
     const moved = join(base, 'travel-moved');
+    await useEarlierFolderLocator(contentRoot);
     await rename(contentRoot, moved);
     expect(await importFolder(moved)).toBe(importedId);
 
@@ -461,7 +464,9 @@ describe('discoverLocalBrains', () => {
     }
     const [replacement, healthy] =
       later.projectId < three.projectId ? [later, three] : [three, later];
+    await useEarlierFolderLocator(earlier.contentRoot);
     await rename(earlier.contentRoot, join(base, 'old-folder'));
+    await useEarlierFolderLocator(replacement.contentRoot);
     await rename(replacement.contentRoot, earlier.contentRoot);
     expect(await importFolder(earlier.contentRoot)).toBe(replacement.projectId);
     expect(localBrainEntry(earlier.projectId, { stateRoot })).toMatchObject({
@@ -689,6 +694,7 @@ describe('discoverLocalBrains', () => {
     const healthy = await folderBrain('handbook');
     const healthyId = await importFolder(healthy.contentRoot);
     if (condition === 'replaced') {
+      await useEarlierFolderLocator(contentRoot);
       await rename(contentRoot, join(base, 'earlier-folder'));
       await folderBrain('stale');
     } else if (condition === 'converting') {
@@ -818,7 +824,9 @@ describe('discoverLocalBrains', () => {
     const staleId = await importFolder(shared.contentRoot);
     const moved = await folderBrain('moved');
     const replacementId = await importFolder(moved.contentRoot);
+    await useEarlierFolderLocator(shared.contentRoot);
     await rename(shared.contentRoot, join(base, 'shared-before'));
+    await useEarlierFolderLocator(moved.contentRoot);
     await rename(moved.contentRoot, shared.contentRoot);
     expect(await importFolder(shared.contentRoot)).toBe(replacementId);
     expect(localBrainEntry(staleId, { stateRoot })).toMatchObject({
@@ -862,6 +870,7 @@ describe('discoverLocalBrains', () => {
     const importedId = await importFolder(contentRoot);
     await backfillLocalBrainMetadata({ stateRoot });
     const moved = join(base, 'travel-moved');
+    await useEarlierFolderLocator(contentRoot);
     await rename(contentRoot, moved);
     expect(await importFolder(moved)).toBe(importedId);
 
@@ -876,10 +885,11 @@ describe('discoverLocalBrains', () => {
     ]);
   });
 
-  test('a folder restored at its recorded path with a new inode is still listed', async () => {
+  test('a folder restored with its earlier locator at its recorded path with a new inode is still listed', async () => {
     const { contentRoot } = await folderBrain('restored');
     const importedId = await importFolder(contentRoot);
     await backfillLocalBrainMetadata({ stateRoot });
+    await useEarlierFolderLocator(contentRoot);
     const backup = join(base, 'backup');
     await cp(contentRoot, backup, { recursive: true });
     await rm(contentRoot, { recursive: true });

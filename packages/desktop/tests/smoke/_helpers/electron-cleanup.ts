@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { type Dirent, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { brainStateFoldersDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   assessLockHolder,
   type RetireOutcome,
@@ -136,23 +137,30 @@ function readLock(lockPath: string): LockRead {
     : { kind: 'gone' };
 }
 
-function collectServerLocks(dir: string, depth: number, out: Map<string, ServerLockRecord>): void {
-  let entries: Dirent[];
+function subdirectories(dir: string): Dirent[] {
   try {
-    entries = readdirSync(dir, { withFileTypes: true, encoding: 'utf8' });
+    return readdirSync(dir, { withFileTypes: true, encoding: 'utf8' }).filter((entry) =>
+      entry.isDirectory(),
+    );
   } catch {
-    return;
+    return [];
   }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+}
+
+function collectServerLock(dir: string, out: Map<string, ServerLockRecord>): void {
+  const lockPath = join(dir, '.openknowledge', 'local', 'server.lock');
+  const lock = readLock(lockPath);
+  if (lock.kind === 'names') out.set(lockPath, { lockPath, pid: lock.pid });
+  if (lock.kind === 'unreadable') out.set(lockPath, { lockPath, pid: undefined });
+}
+
+function collectServerLocks(dir: string, depth: number, out: Map<string, ServerLockRecord>): void {
+  for (const entry of subdirectories(dir)) {
     if (entry.name === '.openknowledge') {
-      const lockPath = join(dir, '.openknowledge', 'local', 'server.lock');
-      const lock = readLock(lockPath);
-      if (lock.kind === 'names') out.set(lockPath, { lockPath, pid: lock.pid });
-      if (lock.kind === 'unreadable') out.set(lockPath, { lockPath, pid: undefined });
-      continue;
-    }
-    if (depth > 0) collectServerLocks(join(dir, entry.name), depth - 1, out);
+      collectServerLock(dir, out);
+      const states = brainStateFoldersDir(dir);
+      for (const state of subdirectories(states)) collectServerLock(join(states, state.name), out);
+    } else if (depth > 0) collectServerLocks(join(dir, entry.name), depth - 1, out);
   }
 }
 

@@ -19,6 +19,18 @@ afterEach(() => {
 });
 
 describe('directory creation modes', () => {
+  it.each(Object.values(DESKTOP_PRODUCTS))('keeps new $productName state owner-only', (product) => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-directory-mode-'));
+    try {
+      expect(
+        cloudStateDirectoryMode(join(home, product.userHomeDirName, 'folders', 'id'), { home }),
+      ).toBe(0o700);
+      expect(cloudStateDirectoryMode(join(home, 'notes', '.openknowledge'), { home })).toBe(0o777);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     { name: 'into the Cloud tree', cloudDestination: true, expected: 0o700 },
     { name: 'out of the Cloud tree', cloudDestination: false, expected: 0o777 },

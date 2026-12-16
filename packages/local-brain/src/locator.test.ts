@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { identifyRoot, type RootIdentity } from './inventory.ts';
 import {
@@ -46,7 +47,7 @@ test('publishes only the brain locator and refuses replacement by a different id
   expect(await readBrainLocator(root, 2)).toBeNull();
   await publishBrainLocator(root, locator, 2);
   expect(await readBrainLocator(root, 2)).toEqual(locator);
-  expect(await readdir(join(root.path, '.openknowledge/local'))).toEqual(['brain.json']);
+  expect(await readdir(brainLockDir(root.path))).toEqual(['brain.json']);
   await publishBrainLocator(root, locator, 2);
   await expect(
     publishBrainLocator(root, { ...locator, projectId: randomUUID() }, 2),
@@ -56,10 +57,10 @@ test('publishes only the brain locator and refuses replacement by a different id
 
 test('corrupt and unsupported locators are not treated as missing', async () => {
   await publishBrainLocator(root, locator, 2);
-  await writeFile(join(root.path, '.openknowledge/local/brain.json'), '{');
+  await writeFile(join(brainLockDir(root.path), 'brain.json'), '{');
   await expect(readBrainLocator(root, 2)).rejects.toThrow();
   await writeFile(
-    join(root.path, '.openknowledge/local/brain.json'),
+    join(brainLockDir(root.path), 'brain.json'),
     JSON.stringify({ ...locator, formatVersion: 2 }),
   );
   await expect(publishBrainLocator(root, locator, 2)).rejects.toThrow('unsupported');
@@ -68,10 +69,11 @@ test('corrupt and unsupported locators are not treated as missing', async () => 
 test('metadata symlinks cannot redirect publication', async () => {
   const other = await mkdtemp(join(tmpdir(), 'ok-project-locator-outside-'));
   try {
-    await symlink(other, join(root.path, '.openknowledge'));
+    await mkdir(brainStateRoot(root.path), { recursive: true });
+    await symlink(other, join(brainStateRoot(root.path), '.openknowledge'));
     const refusal = await publishBrainLocator(root, locator, 2).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(UnsafeBrainMetadataError);
-    expect(refusal).toMatchObject({ path: join(root.path, '.openknowledge') });
+    expect(refusal).toMatchObject({ path: join(brainStateRoot(root.path), '.openknowledge') });
     await expect(readFile(join(other, 'local/brain.json'))).rejects.toThrow();
   } finally {
     await rm(other, { recursive: true, force: true });
@@ -84,7 +86,7 @@ test
   'both readers refuse as unreadable when %s cannot be read, naming it',
   async (denied) => {
     await publishBrainLocator(root, locator, 2);
-    const blocked = join(root.path, denied);
+    const blocked = join(brainStateRoot(root.path), denied);
     await chmod(blocked, 0o000);
     try {
       const expected = { code: 'unreadable-brain-metadata', path: blocked };
@@ -115,7 +117,7 @@ test('a converted locator is format 2 and exposes its conversion', async () => {
     at: new Date(0).toISOString(),
   };
   await writeFile(
-    join(root.path, '.openknowledge/local/brain.json'),
+    join(brainLockDir(root.path), 'brain.json'),
     JSON.stringify({ ...locator, formatVersion: 2, conversion }),
   );
   expect(await readBrainLocator(root, 2)).toEqual({ ...locator, formatVersion: 2, conversion });
@@ -136,9 +138,9 @@ test('each app keeps its own locator for the same folder, so opening it in anoth
   expect(await readBrainLocator(root, 2)).toBeNull();
   vi.unstubAllEnvs();
   expect(await readBrainLocator(root, 2)).toEqual(locator);
-  expect(
-    JSON.parse(await readFile(join(root.path, '.openknowledge/local/brain.json'), 'utf8')),
-  ).toEqual(locator);
+  expect(JSON.parse(await readFile(join(brainLockDir(root.path), 'brain.json'), 'utf8'))).toEqual(
+    locator,
+  );
 });
 
 describe('the locator version ceiling', () => {
@@ -276,7 +278,7 @@ describe('the brain id a locator names', () => {
 });
 
 describe('a locator an earlier version stored under the project name', () => {
-  const localDir = () => join(root.path, '.openknowledge/local');
+  const localDir = () => brainLockDir(root.path);
   const brainFile = () => join(localDir(), 'brain.json');
   const projectFile = () => join(localDir(), 'project.json');
   const conversion = {

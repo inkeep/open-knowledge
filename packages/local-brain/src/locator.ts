@@ -7,7 +7,11 @@ import {
   LOCAL_DIR,
   OPENKNOWLEDGE_DIR,
 } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  brainStateRoot,
+  folderOfBrainState,
+  recordBrainStateFolder,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import type { LocatorVersionCeiling } from '@inkeep/openknowledge-core/server';
 import {
   refusesNoReplacePublication,
@@ -97,6 +101,13 @@ export async function safeDirectoryUnder(
     }
   }
   return directory;
+}
+
+export async function ensureBrainLocalDir(folder: string): Promise<void> {
+  await safeMetadataDirectory(folder, [OPENKNOWLEDGE_DIR, LOCAL_DIR], true);
+  const stateRoot = brainStateRoot(folder);
+  if (stateRoot !== folder && folderOfBrainState(stateRoot) === stateRoot)
+    recordBrainStateFolder(folder);
 }
 
 async function metadataDirectory(root: RootIdentity, create: boolean): Promise<string | null> {

@@ -1,11 +1,7 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { EPHEMERAL_BRAIN_DIR_PREFIX } from '@inkeep/openknowledge-core/brain-discovery';
-import {
-  OPENKNOWLEDGE_BRAIN_MARKER,
-  OPENKNOWLEDGE_DIR,
-} from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import { mkdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
 import {
   DESKTOP_PRODUCTS,
   type DesktopProduct,
@@ -68,42 +64,12 @@ export function smokeUserHomeDir(
   return join(home, smokeDesktopProduct(target, env).userHomeDirName);
 }
 
-export function smokeBrainStateDir(
-  brainDir: string,
-  home: string,
-  target?: DesktopTarget,
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const product = smokeDesktopProductName(target, env);
-  if (product !== 'cloud' || basename(brainDir).startsWith(EPHEMERAL_BRAIN_DIR_PREFIX)) {
-    return brainDir;
-  }
-  const key = createHash('sha256').update(realpathSync.native(brainDir)).digest('hex').slice(0, 32);
-  return join(home, DESKTOP_PRODUCTS.cloud.userHomeDirName, 'folders', key);
-}
-
-export function smokeBrainMarker(
-  brainDir: string,
-  home: string,
-  target?: DesktopTarget,
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const stateDir = smokeBrainStateDir(brainDir, home, target, env);
-  return stateDir === brainDir
-    ? join(brainDir, OPENKNOWLEDGE_BRAIN_MARKER)
-    : join(stateDir, OPENKNOWLEDGE_DIR);
-}
-
-export function seedExistingBrain(brainDir: string, home: string, target?: DesktopTarget): void {
+export function seedExistingBrain(brainDir: string, home: string): void {
   mkdirSync(brainDir, { recursive: true });
-  const stateDir = smokeBrainStateDir(brainDir, home, target);
-  if (stateDir !== brainDir) {
-    mkdirSync(join(stateDir, OPENKNOWLEDGE_DIR), { recursive: true });
-    return;
-  }
-  const settingsFile = join(brainDir, OPENKNOWLEDGE_BRAIN_MARKER);
-  mkdirSync(dirname(settingsFile), { recursive: true });
-  writeFileSync(settingsFile, 'schemaVersion: 1\n');
+  mkdirSync(join(brainStateRoot(brainDir, home), OPENKNOWLEDGE_DIR), {
+    recursive: true,
+    mode: 0o700,
+  });
 }
 
 export function brainOpenLink(

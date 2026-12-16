@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainSettingsCopyPath } from '@inkeep/openknowledge-core/brain-discovery';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { isProjectRoot } from '@inkeep/openknowledge-server';
@@ -422,7 +423,7 @@ describe('switching the brain to the checked-out branch', () => {
     await brainSettingsOnMain();
     const active = await pausedOnOther();
     expect(await exists('.openknowledge/config.yml')).toBe(false);
-    expect(await onDisk('.openknowledge/local/brain-settings.yml')).toBe(SETTINGS);
+    expect(await readFile(brainSettingsCopyPath(folder), 'utf8')).toBe(SETTINGS);
 
     await switched(active);
     expect(await onDisk('.openknowledge/config.yml')).toBe(SETTINGS);
@@ -439,7 +440,7 @@ describe('switching the brain to the checked-out branch', () => {
 
     await writeFile(join(folder, '.openknowledge', 'config.yml'), SETTINGS_RENAMED);
     active.refreshBrainSettingsWhileSyncing();
-    expect(await onDisk(SETTINGS_COPY)).toBe(SETTINGS_RENAMED);
+    expect(await readFile(brainSettingsCopyPath(folder), 'utf8')).toBe(SETTINGS_RENAMED);
     await commitAll('rename');
 
     git('checkout', '-q', 'other');
@@ -461,7 +462,7 @@ describe('switching the brain to the checked-out branch', () => {
 
     active.refreshBrainSettingsWhileSyncing();
     await active.files.reconcile();
-    expect(await onDisk(SETTINGS_COPY)).toBe(SETTINGS);
+    expect(await readFile(brainSettingsCopyPath(folder), 'utf8')).toBe(SETTINGS);
     expect(errors).toEqual([]);
   });
 
@@ -475,7 +476,7 @@ describe('switching the brain to the checked-out branch', () => {
 
     const result = await active.switchBranch();
     expect(result.kind).toBe('switched');
-    await expect.poll(() => onDisk(SETTINGS_COPY)).toBe(SETTINGS_CUSTOM);
+    await expect.poll(() => readFile(brainSettingsCopyPath(folder), 'utf8')).toBe(SETTINGS_CUSTOM);
     expect(await onDisk('.openknowledge/config.yml')).toBe(SETTINGS_CUSTOM);
     expect(worktreeChanges()).toBe('');
     expect(errors).toEqual([]);
@@ -578,7 +579,6 @@ describe('switching the brain to the checked-out branch', () => {
 const SETTINGS = 'brain:\n  name: Branch switch\n';
 const SETTINGS_RENAMED = 'brain:\n  name: Renamed\n';
 const SETTINGS_CUSTOM = 'brain:\n  name: Custom\n';
-const SETTINGS_COPY = '.openknowledge/local/brain-settings.yml';
 
 async function branchWithOwnSettings(): Promise<void> {
   git('checkout', '-q', '-b', 'custom', 'main');

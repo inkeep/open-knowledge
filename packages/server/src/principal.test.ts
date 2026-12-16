@@ -13,9 +13,10 @@ import {
 } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
-import { isLocalPrincipalId, LOCAL_DIR } from '@inkeep/openknowledge-core';
+import { dirname, resolve } from 'node:path';
+import { isLocalPrincipalId } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import {
   LocalPrincipalNotReplacedError,
   LocalPrincipalUnreadableError,
@@ -113,7 +114,7 @@ function useGitConfig(contents: string): void {
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
 }
 
-const localDir = () => resolve(tmpDir, '.openknowledge', LOCAL_DIR);
+const localDir = () => getLocalDir(tmpDir);
 const identityPath = () => resolve(localDir(), 'principal.json');
 const keptCopies = () =>
   existsSync(localDir())
@@ -158,6 +159,17 @@ describe('loadPrincipal — first run', () => {
     const raw = JSON.parse(readFileSync(identityPath(), 'utf-8'));
     expect(raw.id).toBe(principal.id);
     expect(keptCopies()).toEqual([]);
+  });
+
+  test('a principal from synced notes cannot supply the identity on this computer', async () => {
+    const synced = resolve(tmpDir, '.openknowledge', 'local', 'principal.json');
+    const foreign = await loadPrincipal(outsideDir);
+    mkdirSync(dirname(synced), { recursive: true });
+    writeFileSync(synced, JSON.stringify(foreign));
+    const local = await loadPrincipal(tmpDir);
+    expect(local.id).not.toBe(foreign.id);
+    expect((await loadPrincipal(tmpDir)).id).toBe(local.id);
+    expect(readFileSync(synced, 'utf8')).toBe(JSON.stringify(foreign));
   });
 
   test('mints a machine-local id', async () => {
@@ -554,7 +566,7 @@ describe('loadPrincipal — an identity file that cannot be read', () => {
   );
 
   test('a regular file occupying a step above the identity path is refused as that obstacle', async () => {
-    mkdirSync(resolve(tmpDir, '.openknowledge'), { recursive: true });
+    mkdirSync(dirname(localDir()), { recursive: true });
     writeFileSync(localDir(), 'not a directory', 'utf-8');
 
     const refusal = loadPrincipal(tmpDir);

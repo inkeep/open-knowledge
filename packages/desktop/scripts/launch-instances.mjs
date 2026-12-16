@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { readServerLock } from '@inkeep/openknowledge-server';
+import { readServerLock, resolveLockDir } from '@inkeep/openknowledge-server';
 
 if (process.platform !== 'darwin') {
   console.error('launch-instances: this development helper is macOS-only because it uses `open`.');
@@ -113,7 +113,7 @@ function launch(appPath, userDataDir) {
 }
 
 async function waitForServerLock(brain, timeoutMs = 30000) {
-  const lockDir = join(brain, '.openknowledge', 'local');
+  const lockDir = resolveLockDir(brain);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (readServerLock(lockDir) !== null) return true;

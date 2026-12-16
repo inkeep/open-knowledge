@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
@@ -165,8 +166,7 @@ describe('the integration harness boots the store-backed host', () => {
     const heldContentDir = join(holder, 'content');
     mkdirSync(heldContentDir);
     const holding = await createTestServer({ contentDir: heldContentDir, projectDir: holder });
-    const serverLock = (dir: string) =>
-      existsSync(join(dir, '.openknowledge', 'local', 'server.lock'));
+    const serverLock = (dir: string) => existsSync(join(brainLockDir(dir), 'server.lock'));
     const brainState = { holder: serverLock(holder), content: serverLock(heldContentDir) };
     await holding.cleanup();
     expect(brainState).toEqual({ holder: true, content: false });

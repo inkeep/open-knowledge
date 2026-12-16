@@ -23,6 +23,7 @@ import {
   CC1_CHANNEL_DISK_ACK,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_SERVER_RETIRE_PATH } from '@inkeep/openknowledge-core/local-api';
 import {
@@ -275,7 +276,7 @@ function stallFirstFolderPass() {
   return { folderPasses, release: () => release() };
 }
 
-const lockPath = (box: Sandbox) => join(box.folder, '.openknowledge', 'local', 'server.lock');
+const lockPath = (box: Sandbox) => join(brainLockDir(box.folder), 'server.lock');
 
 test('the lock advertises the v1 brain families and takes its kind from OK_LOCK_KIND', async () => {
   const box = await sandbox();
@@ -356,7 +357,7 @@ test('a folder outside any test sandbox boots on the converged host and is marke
   await host.opening;
   expect(readServerLock(host.lockDir)?.capabilities).toContain(V1_BRAIN_FAMILIES_CAPABILITY);
   const locator = JSON.parse(
-    await readFile(join(box.folder, '.openknowledge', 'local', brainLocatorFileName()), 'utf8'),
+    await readFile(join(brainLockDir(box.folder), brainLocatorFileName()), 'utf8'),
   );
   expect(locator).toMatchObject({ formatVersion: 3 });
   expect((await openPeer(host, 'welcome.md')).getText('source').toString()).toBe('# Welcome\n');
@@ -364,7 +365,7 @@ test('a folder outside any test sandbox boots on the converged host and is marke
 
 test('an identity file that cannot be read stops the boot by name and holds nothing; moved aside, the folder boots a new identity it keeps', async () => {
   const box = await sandbox();
-  const identity = join(box.folder, '.openknowledge', 'local', 'principal.json');
+  const identity = join(brainLockDir(box.folder), 'principal.json');
   await mkdir(identity, { recursive: true });
   await writeFile(join(identity, 'inside.txt'), 'kept');
 
@@ -389,7 +390,7 @@ test('an identity file that cannot be read stops the boot by name and holds noth
 
 test('an identity file with no usable identity is copied aside once, byte for byte, and replaced by an identity the folder keeps', async () => {
   const box = await sandbox();
-  const localDir = join(box.folder, '.openknowledge', 'local');
+  const localDir = brainLockDir(box.folder);
   const identity = join(localDir, 'principal.json');
   const unusable = Buffer.from('{"id":"local-0123","display_name":"Ada', 'utf8');
   await mkdir(localDir, { recursive: true });
@@ -541,7 +542,7 @@ test('a host that cannot bind its port releases the folder so an immediate retry
   } finally {
     await new Promise<void>((resolve) => occupied.close(() => resolve()));
   }
-  expect(readServerLock(join(box.folder, '.openknowledge', 'local'))).toMatchObject({
+  expect(readServerLock(brainLockDir(box.folder))).toMatchObject({
     draining: true,
   });
   const retry = await boot(box, { host: '127.0.0.1' });
@@ -1193,7 +1194,7 @@ test('the server status reports conflicts saved by an earlier version on every o
   expect(await legacyConflictRecords(clean)).toBe(false);
   await clean.close();
   hosts.splice(hosts.indexOf(clean), 1);
-  const ledger = join(box.folder, '.openknowledge', 'local', 'conflicts.json');
+  const ledger = join(brainLockDir(box.folder), 'conflicts.json');
   const saved = JSON.stringify({
     version: 1,
     branch: 'main',
@@ -1220,7 +1221,7 @@ async function closeHost(host: LocalFolderHost): Promise<void> {
 }
 
 async function olderBuildReimports(box: Sandbox): Promise<string> {
-  await rm(join(box.folder, '.openknowledge', 'local', brainLocatorFileName()));
+  await rm(join(brainLockDir(box.folder), brainLocatorFileName()));
   await rm(join(box.stateRoot, 'imports'), { recursive: true });
   const older = await openLocalBrain({
     projectDir: box.folder,
@@ -1278,7 +1279,7 @@ test('the server status keeps reporting an earlier brain bound to the folder, wh
     'project.sqlite',
   );
   await closeHost(first);
-  await rm(join(box.folder, '.openknowledge', 'local', 'state.json'));
+  await rm(join(brainLockDir(box.folder), 'state.json'));
   await olderBuildReimports(box);
 
   const adopted = await boot(box);
@@ -1683,7 +1684,7 @@ test('a rename through the API still redirects its old name after the host resta
   });
   await host.close();
   const journal = JSON.parse(
-    await readFile(join(box.folder, '.openknowledge', 'local', 'removed-docs.json'), 'utf8'),
+    await readFile(join(brainLockDir(box.folder), 'removed-docs.json'), 'utf8'),
   ) as { entries: Array<{ docName: string; kind: string; newDocName?: string }> };
   expect(journal.entries).toMatchObject([
     { docName: 'welcome.md', kind: 'renamed', newDocName: 'hello.md' },
@@ -1709,7 +1710,7 @@ test('the removal journal still flushes when the file-sync close fails, and clos
   expect(failure).toBeInstanceOf(AggregateError);
   expect((failure as AggregateError).errors).toContain(watcherFailure);
   const journal = JSON.parse(
-    await readFile(join(box.folder, '.openknowledge', 'local', 'removed-docs.json'), 'utf8'),
+    await readFile(join(brainLockDir(box.folder), 'removed-docs.json'), 'utf8'),
   ) as { entries: Array<{ docName: string; kind: string }> };
   expect(journal.entries).toMatchObject([{ docName: 'welcome.md', kind: 'renamed' }]);
 });
@@ -1821,7 +1822,7 @@ test('an open page renamed or deleted on disk tells its editor, as the Node serv
 
 test('boot restores journaled removals except a name whose file is back on disk', async () => {
   const box = await sandbox();
-  const lockDir = join(box.folder, '.openknowledge', 'local');
+  const lockDir = brainLockDir(box.folder);
   await mkdir(lockDir, { recursive: true });
   const addedAt = Date.now();
   await writeFile(
@@ -1904,7 +1905,8 @@ async function singleFileBox(options: { readonly marked?: boolean } = {}): Promi
   await mkdir(folder);
   await writeFile(join(folder, 'draft.md'), '# Draft\n');
   await writeFile(join(folder, 'sibling.md'), '# Sibling\n');
-  const session = join(box.root, 'ok-ephemeral-session');
+  const session = await mkdtemp(join(tmpdir(), 'ok-ephemeral-'));
+  roots.push(session);
   seedEphemeralBrainDir(session, folder);
   return { ...box, folder, session };
 }

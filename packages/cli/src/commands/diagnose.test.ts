@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { resolveLockDir } from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, test } from 'vitest';
 import { runDiagnose } from './diagnose.ts';
 import { HOLDER_PID, inspectHolderLock } from './lock-holder-identity.test-helper.ts';
@@ -13,7 +14,7 @@ function makeTmpDir(): string {
 function makeServerLock(pid: number, worktreeRoot: string, port = 5173): LockState {
   return {
     status: 'alive',
-    lockPath: `${worktreeRoot}/.openknowledge/local/server.lock`,
+    lockPath: join(resolveLockDir(worktreeRoot), 'server.lock'),
     lock: {
       pid,
       hostname: 'test-host',
@@ -121,7 +122,7 @@ describe('runDiagnose', () => {
       { pid, noInspector: true, output: out },
       {
         ...makeBaseDeps(out),
-        discover: async () => [`${worktreeRoot}/.openknowledge/local`],
+        discover: async () => [resolveLockDir(worktreeRoot)],
         inspect: () => makeServerLock(pid, worktreeRoot),
       },
     );
@@ -174,10 +175,10 @@ describe('runDiagnose', () => {
       { pid, noInspector: true, output: out },
       {
         ...makeBaseDeps(out),
-        discover: async () => [`${worktreeRoot}/.openknowledge/local`],
+        discover: async () => [resolveLockDir(worktreeRoot)],
         inspect: () => ({
           status: 'reused-pid',
-          lockPath: `${worktreeRoot}/.openknowledge/local/server.lock`,
+          lockPath: join(resolveLockDir(worktreeRoot), 'server.lock'),
           lock: {
             pid,
             hostname: 'test-host',
@@ -195,7 +196,7 @@ describe('runDiagnose', () => {
     expect(meta.lockInfo).toBeNull();
   });
 
-  test('output dir defaults to contentDir/.openknowledge/local/diagnostics when lock found', async () => {
+  test('output dir defaults to diagnostics in the folder state directory when lock found', async () => {
     const contentDir = makeTmpDir();
     tmpDirs.push(contentDir);
     const pid = process.pid;
@@ -205,14 +206,14 @@ describe('runDiagnose', () => {
       { pid, noInspector: true },
       {
         ...makeBaseDeps(contentDir),
-        discover: async () => [`${contentDir}/.openknowledge/local`],
+        discover: async () => [resolveLockDir(contentDir)],
         inspect: () => makeServerLock(pid, contentDir),
         log: (m) => logs.push(m),
       },
     );
 
     const outputLine = logs.find((l) => l.startsWith('Output:')) ?? '';
-    expect(outputLine).toContain(join(contentDir, '.openknowledge', 'local', 'diagnostics'));
+    expect(outputLine).toContain(join(resolveLockDir(contentDir), 'diagnostics'));
   });
 
   test('writes inspector-endpoints.json, cpu.cpuprofile, and stacks.txt when endpoints available', async () => {

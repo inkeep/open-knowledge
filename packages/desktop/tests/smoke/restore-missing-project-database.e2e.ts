@@ -2,15 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { brainLocatorFileNames, LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
-import { localBrainsFolder } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainStateRoot, localBrainsFolder } from '@inkeep/openknowledge-core/brain-discovery';
 import type { DeviceBrainId } from '@inkeep/openknowledge-core/names';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseAppState, type SavedWindowTarget } from '../../src/main/state-store.ts';
-import {
-  smokeBrainStateDir,
-  smokeDesktopProductName,
-  smokeUserHomeDir,
-} from './_helpers/app-product';
+import { smokeDesktopProductName, smokeUserHomeDir } from './_helpers/app-product';
 import { stopBackgroundHosts } from './_helpers/background-host-cleanup';
 import { localBrainShownAt, openFolderInWindow } from './_helpers/brain-window';
 import { reapDetachedServers } from './_helpers/electron-cleanup';
@@ -31,7 +27,6 @@ import {
 import { expect, type SmokeFixtures, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
-const CLOUD_PRODUCT = smokeDesktopProductName(TARGET) === 'cloud';
 
 const SEEDED_PROSE = 'Prose for the checker to look at.';
 
@@ -158,7 +153,7 @@ function launchForFirstOpen(
 }
 
 function markerPaths(profile: SeededBrainProfile) {
-  const stateRoot = smokeBrainStateDir(profile.projectDir, profile.tmpHome, TARGET);
+  const stateRoot = brainStateRoot(profile.projectDir, profile.tmpHome);
   const [currentName, earlierName] = brainLocatorFileNames(smokeDesktopProductName(TARGET));
   return {
     stateRoot,
@@ -273,9 +268,7 @@ test.describe('Restoring a brain’s window at start', () => {
     expect(brainDatabases(profile.tmpHome)).toEqual([]);
   });
 
-  test.describe('after an update from an earlier Cloud release', () => {
-    test.skip(!CLOUD_PRODUCT, 'Only the Cloud app keeps a brain’s marker outside its folder.');
-
+  test.describe('after an update from an earlier release', () => {
     test('a brain opens on its page at the next start', async ({ captureStderrFor }) => {
       test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
       const profile = seedBrainProfile('earlier-marker-start');

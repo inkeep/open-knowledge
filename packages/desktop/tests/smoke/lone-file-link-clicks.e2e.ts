@@ -563,7 +563,7 @@ test.describe('links in a lone-file window', () => {
       'trips/weather.md': '# Weather\n\nRain by noon.\n',
       'marked/idea.md': '# Idea\n\nWalk the whole coast.\n',
     });
-    seedExistingBrain(marked, home, TARGET);
+    seedExistingBrain(marked, home);
     const checklist = realpathSync.native(join(trips, 'checklist.txt'));
     const photo = realpathSync.native(join(trips, 'photo.jpg'));
 

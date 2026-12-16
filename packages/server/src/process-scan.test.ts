@@ -1,5 +1,6 @@
 import type { SpawnSyncReturns } from 'node:child_process';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import { fakeChildProcess } from './process-scan.test-helper.ts';
 
 const realPlatform = process.platform;
@@ -382,8 +383,8 @@ describe('discoverLockDirs', () => {
 
     existsSyncSpy.mockImplementation(
       (p: unknown) =>
-        p === '/Users/mike/notes/.openknowledge/local' ||
-        p === '/Users/mike/notes/.openknowledge/local/server.lock',
+        p === getLocalDir('/Users/mike/notes') ||
+        p === `${getLocalDir('/Users/mike/notes')}/server.lock`,
     );
 
     const dirs = await discoverLockDirs();
@@ -455,7 +456,7 @@ describe('discoverLockDirs', () => {
 
   it('discovers desktop project locks from renderer --ok-project-path argv', async () => {
     const brainPath = '/Users/mike/Documents/OpenKnowledge/garth_nix';
-    const lockDir = `${brainPath}/.openknowledge/local`;
+    const lockDir = getLocalDir(brainPath);
 
     spawnSyncSpy
       .mockReturnValueOnce(
@@ -495,7 +496,7 @@ describe('discoverLockDirs', () => {
 
   it('does not discover lock dirs holding only a legacy ui.lock', async () => {
     const brainPath = '/Users/mike/notes';
-    const lockDir = `${brainPath}/.openknowledge/local`;
+    const lockDir = getLocalDir(brainPath);
 
     spawnSyncSpy
       .mockReturnValueOnce(
@@ -557,7 +558,7 @@ describe('discoverLockDirs', () => {
     const cwdSpy = vi.spyOn(process, 'cwd');
     const parent = '/Users/mike/Documents/OpenKnowledge';
     const child = `${parent}/garth_nix`;
-    const lockDir = `${child}/.openknowledge/local`;
+    const lockDir = getLocalDir(child);
 
     spawnSyncSpy
       .mockReturnValueOnce(
@@ -593,9 +594,9 @@ describe('discoverLockDirs', () => {
     const cwdSpy = vi.spyOn(process, 'cwd');
     const parent = '/Users/mike/Documents/OpenKnowledge';
     const directBrain = '/Users/mike/direct-notes';
-    const directLockDir = `${directBrain}/.openknowledge/local`;
+    const directLockDir = getLocalDir(directBrain);
     const childBrain = `${parent}/garth_nix`;
-    const childLockDir = `${childBrain}/.openknowledge/local`;
+    const childLockDir = getLocalDir(childBrain);
 
     spawnSyncSpy
       .mockReturnValueOnce(
@@ -707,8 +708,8 @@ describe('discoverLockDirs', () => {
     answerDiscoveryQueries('444 /usr/local/bin/ok start', '/Users/mike/notes');
     existsSyncSpy.mockImplementation(
       (p: unknown) =>
-        p === '/Users/mike/notes/.openknowledge/local' ||
-        p === '/Users/mike/notes/.openknowledge/local/server.lock',
+        p === getLocalDir('/Users/mike/notes') ||
+        p === `${getLocalDir('/Users/mike/notes')}/server.lock`,
     );
 
     try {
@@ -796,7 +797,7 @@ describe('lock recovery process evidence', () => {
       .mockReturnValueOnce(makeSpawnResult({ status: 1 }))
       .mockReturnValueOnce(makeSpawnResult({ stdout: `p${process.pid}\nfcwd\nn/notes\n` }));
     expect((await scanLockProcesses()).candidates).toEqual([
-      { lockDir: '/notes/.openknowledge/local', pid: process.pid, source: 'process-cwd' },
+      { lockDir: getLocalDir('/notes'), pid: process.pid, source: 'process-cwd' },
     ]);
   });
   it('still finds a server an older build titled open-knowledge-server', async () => {
@@ -807,7 +808,7 @@ describe('lock recovery process evidence', () => {
       .mockReturnValueOnce(makeSpawnResult({ status: 1 }))
       .mockReturnValueOnce(makeSpawnResult({ stdout: `p${process.pid}\nfcwd\nn/notes\n` }));
     expect((await scanLockProcesses()).candidates).toEqual([
-      { lockDir: '/notes/.openknowledge/local', pid: process.pid, source: 'process-cwd' },
+      { lockDir: getLocalDir('/notes'), pid: process.pid, source: 'process-cwd' },
     ]);
   });
   it('offers both lock directories for a working directory holding a server lock of its own', async () => {
@@ -820,7 +821,7 @@ describe('lock recovery process evidence', () => {
       .mockReturnValueOnce(makeSpawnResult({ stdout: `p${process.pid}\nfcwd\nn/notes\n` }));
     expect((await scanLockProcesses()).candidates).toEqual([
       { lockDir: '/notes', pid: process.pid, source: 'process-cwd' },
-      { lockDir: '/notes/.openknowledge/local', pid: process.pid, source: 'process-cwd' },
+      { lockDir: getLocalDir('/notes'), pid: process.pid, source: 'process-cwd' },
     ]);
   });
   it('recognizes the production server process title and its working directory', async () => {
@@ -833,7 +834,7 @@ describe('lock recovery process evidence', () => {
       .mockReturnValueOnce(makeSpawnResult({ status: 1 }))
       .mockReturnValueOnce(makeSpawnResult({ stdout: `p${process.pid}\nfcwd\nn/notes\n` }));
     expect((await scanLockProcesses()).candidates).toContainEqual({
-      lockDir: '/notes/.openknowledge/local',
+      lockDir: getLocalDir('/notes'),
       pid: process.pid,
       source: 'process-cwd',
     });
@@ -1039,7 +1040,7 @@ describe('lock recovery process evidence', () => {
     expect(cwdQueries[0]?.[1]).toContain(pids.join(','));
     for (const pid of pids) {
       expect(scan.candidates).toContainEqual({
-        lockDir: `/notes-${pid}/.openknowledge/local`,
+        lockDir: getLocalDir(`/notes-${pid}`),
         pid,
         source: 'process-cwd',
       });
@@ -1053,7 +1054,7 @@ describe('lock recovery process evidence', () => {
       )
       .mockReturnValueOnce(makeSpawnResult({ stdout: `p${process.pid}\nfcwd\nn/notes\n` }));
     expect((await scanLockProcesses()).candidates).toContainEqual({
-      lockDir: '/notes/.openknowledge/local',
+      lockDir: getLocalDir('/notes'),
       pid: process.pid,
       source: 'listener-cwd',
     });

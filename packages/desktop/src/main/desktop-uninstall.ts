@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import {
   hasUninstallFeedbackContent,
   isUninstallFeedbackReason,
-  OPENKNOWLEDGE_DIR,
   postUninstallFeedback,
   UNINSTALL_FEEDBACK_EMAIL_MAX_LEN,
   UNINSTALL_FEEDBACK_NOTE_MAX_LEN,
@@ -12,8 +11,8 @@ import {
   type UninstallFeedbackResult,
   type UninstallFeedbackSubmission,
 } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
-import { brainDirOfLockDir } from '@inkeep/openknowledge-server';
+import { brainDirOfLockDir, inspectBrainForCleanup } from '@inkeep/openknowledge-server';
+import { getLogger } from './desktop-logger.ts';
 
 const APP_BUNDLE_FROM_EXEC_RE = /^(.*\.app)\/Contents\/MacOS\/[^/]+$/;
 const SUPPORTED_APP_BUNDLE_NAME = 'OpenKnowledge.app';
@@ -29,7 +28,6 @@ export interface CollectDesktopUninstallBrainCandidatesInput {
   recentProjects: ReadonlyArray<{ path: string }>;
   openProjectPaths: readonly string[];
   lockDirs: readonly string[];
-  exists?: (path: string) => boolean;
 }
 
 export interface DesktopUninstallCleanupInput {
@@ -106,7 +104,6 @@ function addCandidate(
 export function collectDesktopUninstallBrainCandidates(
   input: CollectDesktopUninstallBrainCandidatesInput,
 ): DesktopUninstallBrainCandidate[] {
-  const exists = input.exists ?? existsSync;
   const candidates = new Map<string, DesktopUninstallBrainCandidate>();
 
   for (const path of input.openProjectPaths) addCandidate(candidates, path, { open: true });
@@ -115,9 +112,13 @@ export function collectDesktopUninstallBrainCandidates(
     addCandidate(candidates, brainDirOfLockDir(lockDir), { running: true });
   }
 
-  return [...candidates.values()].filter((candidate) =>
-    exists(join(brainStateRoot(candidate.path), OPENKNOWLEDGE_DIR)),
-  );
+  return [...candidates.values()].filter(({ path }) => {
+    const inspection = inspectBrainForCleanup(path);
+    if (inspection.kind === 'unreadable') {
+      getLogger('lifecycle').warn(inspection, 'Could not inspect folder state for uninstall');
+    }
+    return inspection.kind === 'eligible';
+  });
 }
 
 export function selectDesktopUninstallBrainsByIndex(

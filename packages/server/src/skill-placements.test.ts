@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import type { InPlaceSkill } from './in-place-skills.ts';
 import {
   clearSkillPlacements,
@@ -51,9 +52,9 @@ function canonicalSkill(hash: string): InPlaceSkill {
 }
 
 function writeLedger(path: string, hash: string): void {
-  mkdirSync(join(brainDir, '.openknowledge', 'local'), { recursive: true });
+  mkdirSync(getLocalDir(brainDir), { recursive: true });
   writeFileSync(
-    join(brainDir, '.openknowledge', 'local', 'skill-placements.json'),
+    join(getLocalDir(brainDir), 'skill-placements.json'),
     JSON.stringify({
       schema: 1,
       skills: { guarded: [{ path, mode: 'copy', hash }] },
@@ -75,9 +76,9 @@ afterEach(() => {
 
 describe('placement ledger path safety', () => {
   test('one parser feeds safe placements, roots, and source preferences', () => {
-    mkdirSync(join(brainDir, '.openknowledge', 'local'), { recursive: true });
+    mkdirSync(getLocalDir(brainDir), { recursive: true });
     writeFileSync(
-      join(brainDir, '.openknowledge', 'local', 'skill-placements.json'),
+      join(getLocalDir(brainDir), 'skill-placements.json'),
       JSON.stringify({
         schema: 1,
         skills: {
@@ -293,9 +294,7 @@ describe('recorded copies for the one-time conversion', () => {
   test('converting a brain that recorded no copies writes no ledger', async () => {
     await forgetAllSkillCopyPlacements(brainDir);
 
-    expect(existsSync(join(brainDir, '.openknowledge', 'local', 'skill-placements.json'))).toBe(
-      false,
-    );
+    expect(existsSync(join(getLocalDir(brainDir), 'skill-placements.json'))).toBe(false);
   });
 });
 

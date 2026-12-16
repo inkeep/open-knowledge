@@ -47,14 +47,16 @@ import { conversionStatusSync, isConversionOf } from './conversion-read.ts';
 import { earlierBrainRefusal } from './earlier-brain.ts';
 import {
   errorDetail,
+  hasExternalLocator,
   type ImportedBrainRoot,
   type ImportedFolderObservation,
   type ImportedFolderQuestion,
+  isExternalFolderReplacement,
   observeImportedFolder,
   recordedFolderState,
 } from './imported-folder-check.ts';
 import { ImportedFolderReader } from './imported-folder-reader.ts';
-import { rootIdentityOf } from './inventory.ts';
+import { type RootStat, rootIdentityOf } from './inventory.ts';
 import {
   type BrainLocatorConversion,
   isBrainId,
@@ -288,6 +290,7 @@ const inspectOptions = (binding: UsableBinding) =>
 
 const listingInspectOptions = (binding: UsableBinding, options: DiscoveryOptions) => ({
   ...inspectOptions(binding),
+  includeRootIdentity: true,
   ...(options.whenDatabaseBusy === undefined ? {} : { whenBusy: options.whenDatabaseBusy }),
 });
 
@@ -471,7 +474,10 @@ function importedEntryFrom(
       opening = true;
       break;
     case 'active': {
-      const { folder } = observed;
+      const folder =
+        observed.folder.kind === 'present'
+          ? checkRecordedDirectory(binding, observed.folder.stat)
+          : observed.folder;
       switch (folder.kind) {
         case 'present':
           break;
@@ -892,6 +898,42 @@ export function lookupLocalBrain(
   }
 }
 
+function checkRecordedFolder(
+  binding: InspectedBinding,
+  stateRoot: string,
+  ceiling: LocatorVersionCeiling,
+) {
+  const folder = recordedFolderState(binding, stateRoot, ceiling);
+  return folder.kind === 'present' ? checkRecordedDirectory(binding, folder.stat) : folder;
+}
+
+function checkRecordedDirectory(binding: InspectedBinding, stat: RootStat) {
+  const recorded = binding.rootIdentity;
+  const current = rootIdentityOf(binding.rootPath, stat);
+  const directoryIdentity =
+    recorded === undefined
+      ? 'cannot-tell'
+      : compareRecordedDirectory({
+          recorded,
+          current: readBrainDirectoryIdentity(current),
+        });
+  if (
+    recorded &&
+    isExternalFolderReplacement(recorded.inode, current.inode, directoryIdentity) &&
+    hasExternalLocator(binding.rootPath)
+  )
+    return { kind: 'changed' } as const;
+  return {
+    kind: 'present',
+    directoryIdentity,
+    identity: {
+      device: current.device,
+      inode: current.inode,
+      birth: String(stat.birthtimeNs),
+    },
+  } as const;
+}
+
 export function checkLocalBrainFolder(
   brainId: string,
   options: DiscoverLocalBrainsOptions = {},
@@ -905,29 +947,10 @@ export function checkLocalBrainFolder(
   });
   if (stored.kind !== 'bound') return { kind: 'no-folder' };
   const contentRoot = stored.binding.rootPath;
-  const folder = recordedFolderState(stored.binding, dirname(brainsRoot), LOCATOR_VERSION_CEILING);
+  const folder = checkRecordedFolder(stored.binding, dirname(brainsRoot), LOCATOR_VERSION_CEILING);
   switch (folder.kind) {
-    case 'present': {
-      const recorded = stored.binding.rootIdentity;
-      const current = rootIdentityOf(contentRoot, folder.stat);
-      const directoryIdentity =
-        recorded === undefined
-          ? 'cannot-tell'
-          : compareRecordedDirectory({
-              recorded,
-              current: readBrainDirectoryIdentity(current),
-            });
-      return {
-        kind: 'present',
-        contentRoot,
-        directoryIdentity,
-        identity: {
-          device: current.device,
-          inode: current.inode,
-          birth: String(folder.stat.birthtimeNs),
-        },
-      };
-    }
+    case 'present':
+      return { ...folder, contentRoot };
     case 'missing':
     case 'changed':
       return { kind: folder.kind, contentRoot };
@@ -1032,14 +1055,14 @@ function localOwnerAt(place: string, brainsRoot: string, binding: DiscoveryBindi
     }
     return { kind: 'none' };
   }
-  const stored = storedBinding(brainsRoot, brainId, binding);
+  const stored = storedBinding(brainsRoot, brainId, binding, { includeRootIdentity: true });
   if (stored.kind === 'unreadable')
     return {
       kind: 'unreadable',
       detail: `The brain recorded for ${place} cannot be read: ${stored.detail}`,
     };
   if (stored.kind === 'unbound' || stored.binding.rootPath !== place) return { kind: 'none' };
-  const folder = recordedFolderState(stored.binding, stateRoot, ceiling);
+  const folder = checkRecordedFolder(stored.binding, stateRoot, ceiling);
   switch (folder.kind) {
     case 'present':
       return { kind: 'local-brain', projectId: brainId, folder: place };

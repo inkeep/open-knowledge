@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { beforeEach, describe, expect, onTestFinished, test } from 'vitest';
+import { testHomeEnvironment } from '../../../../test-support/test-home-environment.test-helper.ts';
 import { initFolderInChild } from '../../../cli/src/commands/init-folder.test-helper.ts';
 import { holdServerLogTail, SERVER_LOG_TAIL_LINES } from '../stress/_helpers/fixtures.ts';
 import { waitForProductionShellEndpoint } from '../stress/_helpers/production-shell-readiness.ts';
@@ -26,7 +27,10 @@ import {
 } from '../stress/_helpers/server-process.ts';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs.ts';
 import { createWorkerSandbox } from '../stress/_helpers/worker-sandbox.ts';
-import type { WorkerServerLaunch } from '../stress/_helpers/worker-server-command.ts';
+import {
+  type WorkerServerLaunch,
+  workerServerHome,
+} from '../stress/_helpers/worker-server-command.ts';
 import { workerServerStopAllowance } from '../stress/_helpers/worker-server-lifetime.ts';
 
 const TEST_TIMEOUT_MS = 30_000;
@@ -78,7 +82,13 @@ function initializeProductionShellBrain() {
   if (remainingMs <= 0) {
     throw new Error('phase=ok-init: initialization did not start before its setup deadline');
   }
-  const initialized = initFolderInChild(sandbox.contentDir, { timeout: remainingMs });
+  const initialized = initFolderInChild(sandbox.contentDir, {
+    timeout: remainingMs,
+    env: testHomeEnvironment({
+      home: workerServerHome(sandbox.contentDir),
+      environment: process.env,
+    }),
+  });
   const initElapsedMs = Date.now() - startedAt;
   if (initialized.error !== undefined || initialized.signal !== null || initialized.status !== 0) {
     throw new Error(

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -11,7 +11,6 @@ import {
   OPENKNOWLEDGE_DIR,
 } from '@inkeep/openknowledge-core';
 import {
-  brainStateRoot,
   EARLIER_LOCAL_PROJECTS_FOLDER,
   LOCAL_BRAIN_BACKUPS_FOLDER,
   LOCAL_BRAINS_FOLDER,
@@ -19,8 +18,7 @@ import {
 import {
   brainDirOfLockDir,
   findEnclosingBrainRoot,
-  isFilesystemRoot,
-  isHomeDir,
+  inspectBrainForCleanup,
   withHiddenWindowsConsole,
 } from '@inkeep/openknowledge-server';
 import checkbox from '@inquirer/checkbox';
@@ -251,17 +249,16 @@ interface BrainCandidate {
   current: boolean;
 }
 
+function inspectionFailure(inspection: { path: string; code: string }): string {
+  return `Could not inspect ${escapeDisplayPath(inspection.path)} (${inspection.code}). Check the folder path and permissions, then try again.`;
+}
+
 function isCleanupCandidate(dir: string, home: string): boolean {
-  if (isHomeDir(dir, home) || isFilesystemRoot(dir)) return false;
-  try {
-    return (
-      lstatSync(join(brainStateRoot(dir, home), OPENKNOWLEDGE_DIR), {
-        throwIfNoEntry: false,
-      })?.isDirectory() === true
-    );
-  } catch {
-    return false;
+  const inspection = inspectBrainForCleanup(dir, home);
+  if (inspection.kind === 'unreadable') {
+    process.stderr.write(`${warning(inspectionFailure(inspection))}\n`);
   }
+  return inspection.kind === 'eligible';
 }
 
 export interface ResolveRecentBrainsInput {
@@ -319,8 +316,8 @@ async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<strin
   return checkbox({
     message:
       'Also remove OpenKnowledge from these brains? (Space to toggle, none selected by default)\n' +
-      '  This removes local records and settings for the selected folders. It affects all editions that use those records on this computer.\n' +
-      `  It also removes any ${OPENKNOWLEDGE_DIR}/ directory in those folders, editor MCP entries and pre-upgrade history (.git/ok/).\n` +
+      '  This stops the server and removes this edition’s brain ID for each selected folder. Other editions keep their IDs.\n' +
+      `  Cleanup removes ${OPENKNOWLEDGE_DIR}/ unless it holds another edition’s ID. It also removes editor MCP entries and pre-upgrade history (.git/ok/).\n` +
       `  Your Markdown notes are kept. To set up a folder again, run \`${currentSetUpCommand()}\` there.\n`,
     required: false,
     theme: { icon: { checked: '[x]', unchecked: '[ ]' } },
@@ -392,7 +389,10 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   const refusals: RemovalOp[] = [];
   for (const path of opts.brainPaths ?? []) {
     const root = resolve(cwd, path);
-    if (path.trim() && isCleanupCandidate(root, home)) {
+    const inspection = path.trim()
+      ? inspectBrainForCleanup(root, home)
+      : { kind: 'invalid' as const };
+    if (inspection.kind === 'eligible') {
       explicitRoots.add(root);
       continue;
     }
@@ -402,9 +402,12 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
       group: 'Invalid folder selection',
       folderPath,
       requiresStoppedServers: [],
-      label: isHomeDir(root, home)
-        ? 'Refusing to clean your home directory.'
-        : `No OpenKnowledge brain found at ${escapeDisplayPath(folderPath)}.`,
+      label:
+        inspection.kind === 'unreadable'
+          ? inspectionFailure(inspection)
+          : inspection.kind === 'home'
+            ? 'Refusing to clean your home directory.'
+            : `No OpenKnowledge brain found at ${escapeDisplayPath(folderPath)}.`,
     });
   }
   const partial = refusals.length > 0;
@@ -588,7 +591,7 @@ export function uninstallCommand(): Command {
     .addOption(
       new Option(
         '--brain-path <path>',
-        'Also remove OpenKnowledge setup from this folder. Repeat for each folder.',
+        'Also clean up this folder, keeping other editions’ brain IDs. Repeat for each folder.',
       )
         .argParser((path: string, paths: string[] = []) => [...paths, path])
         .conflicts('allBrains'),

@@ -709,7 +709,7 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
         ).toBe(content);
       }
 
-      const folders = join(ISOLATED_HOME, '.openknowledge-cloud', 'folders');
+      const folders = join(ISOLATED_HOME, '.openknowledge', 'folders');
       const state = traceWait('list Cloud folder state', () =>
         readdirSync(folders).map((entry) => join(folders, entry)),
       );

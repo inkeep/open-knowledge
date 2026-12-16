@@ -4,15 +4,30 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { currentDesktopProduct } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
-import { MCP_SERVER_NAME } from '@inkeep/openknowledge-server';
+import {
+  brainLocatorFileName,
+  currentDesktopProduct,
+  type DesktopProductName,
+} from '@inkeep/openknowledge-core';
+import {
+  brainStateRoot,
+  folderOfBrainState,
+  recordBrainStateFolder,
+} from '@inkeep/openknowledge-core/brain-discovery';
+import { openLocalBrain } from '@inkeep/openknowledge-local-brain';
+import {
+  initContent,
+  isProjectRoot,
+  MCP_SERVER_NAME,
+  resolveLockDir,
+} from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildManagedServerEntry } from './editors.ts';
 import { runUninstall, type UninstallOptions } from './uninstall.ts';
@@ -64,6 +79,7 @@ function cleanFolder(opts: UninstallOptions & { home: string; cwd: string }) {
         clearToken: async () => ({ touched: [] }),
         clearHostSignIn: async () => ({ removed: 0 }),
         stopServer: async () => ({ stopped: 0, failed: [] }),
+        ...opts.deps?.runRemovalDeps,
       },
     },
   });
@@ -127,6 +143,34 @@ test('refuses home, its aliases and invalid paths without falling back to global
   }
 });
 
+test.skipIf(process.platform === 'win32')(
+  'reports a failed state lookup and keeps global settings',
+  async () => {
+    const home = seedHome();
+    try {
+      const global = join(home, '.openknowledge', 'global.yml');
+      write(global, 'keep');
+      const loop = join(home, 'loop');
+      symlinkSync(loop, loop);
+      const result = await cleanFolder({
+        home,
+        cwd: home,
+        brainPaths: [loop],
+        yes: true,
+        json: true,
+      });
+      expect(result.exitCode).toBe(64);
+      const { message } = JSON.parse(result.message);
+      expect(message).toContain('ELOOP');
+      expect(message).toContain(join(loop, '.openknowledge'));
+      expect(message).toContain('Global cleanup skipped');
+      expect(readFileSync(global, 'utf8')).toBe('keep');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
 test('a stale selection blocks global cleanup but still cleans a valid selection', async () => {
   const home = seedHome();
   try {
@@ -164,6 +208,148 @@ test('a stale selection blocks global cleanup but still cleans a valid selection
     );
     expect(existsSync(join(cwd, '.openknowledge'))).toBe(false);
     expect(readFileSync(settings, 'utf8')).toBe('keep');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test.each(['shared', 'in-folder'])(
+  'retains both layouts when the %s server refuses to stop, then cleans only the selected folder',
+  async (holder) => {
+    const home = seedHome();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    try {
+      const cwd = seedBrain(home);
+      const other = join(home, 'other');
+      mkdirSync(other);
+      initContent(cwd);
+      initContent(other);
+      const state = brainStateRoot(cwd);
+      const earlier = join(cwd, '.openknowledge', 'local');
+      write(join(earlier, 'server.lock'), 'held');
+      const database = join(home, '.openknowledge', 'brains', 'test', 'project.sqlite');
+      write(database, 'kept database');
+      const held = holder === 'shared' ? resolveLockDir(cwd) : earlier;
+      const result = await cleanFolder({
+        home,
+        cwd,
+        yes: true,
+        deps: {
+          runRemovalDeps: {
+            stopServer: async (lock) => ({
+              stopped: 0,
+              failed: lock === held ? [{ pid: 123, error: 'refused' }] : [],
+            }),
+          },
+        },
+      });
+      expect(result.exitCode).toBe(1);
+      expect(existsSync(join(state, 'folder.json'))).toBe(true);
+      expect(readFileSync(join(earlier, 'server.lock'), 'utf8')).toBe('held');
+      expect(existsSync(join(cwd, '.openknowledge', 'config.yml'))).toBe(true);
+
+      expect((await cleanFolder({ home, cwd, yes: true })).exitCode).toBe(0);
+      expect(existsSync(state)).toBe(false);
+      expect(isProjectRoot(cwd)).toBe(false);
+      expect(isProjectRoot(other)).toBe(true);
+      expect(readFileSync(join(cwd, 'notes.md'), 'utf8')).toBe('# my notes\n');
+      expect(readFileSync(database, 'utf8')).toBe('kept database');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each([
+  ['beta', 'stable', false],
+  ['cloud', 'stable', true],
+  ['stable', 'beta', true],
+] as const)(
+  '%s cleanup lets %s reopen the same brain (purge %s)',
+  async (removed, kept, purgeContent) => {
+    const home = seedHome();
+    try {
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      const cwd = join(home, 'notes');
+      write(join(cwd, 'notes.md'), '# keep');
+      const open = async (channel: DesktopProductName) => {
+        vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+        const brain = await openLocalBrain({
+          folder: cwd,
+          projectDir: cwd,
+          stateRoot: join(home, currentDesktopProduct().userHomeDirName),
+          converge: { projectDir: cwd, channel },
+        });
+        brain.close();
+        return brain.projectId;
+      };
+      recordBrainStateFolder(cwd);
+      const original = await open(kept);
+      const discarded = await open(removed);
+      const root = brainStateRoot(cwd);
+      const local = resolveLockDir(cwd);
+      const result = await cleanFolder({ home, cwd, yes: true, purgeContent });
+      expect(result.exitCode).toBe(0);
+      expect(folderOfBrainState(root)).toBe(realpathSync(cwd));
+      expect(await open(kept)).toBe(original);
+      expect(readFileSync(join(local, 'state.json'), 'utf8')).not.toContain(discarded);
+      expect(existsSync(join(local, brainLocatorFileName(removed)))).toBe(false);
+      expect(readFileSync(join(cwd, 'notes.md'), 'utf8')).toBe('# keep');
+      expect((await cleanFolder({ home, cwd, yes: true })).exitCode).toBe(0);
+      expect(existsSync(root)).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+test('a shared manifest can restore a missing Stable ID after Beta cleanup', async () => {
+  const home = seedHome();
+  try {
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const cwd = join(home, 'notes');
+    write(join(cwd, 'notes.md'), '# keep');
+    const options = {
+      folder: cwd,
+      projectDir: cwd,
+      stateRoot: join(home, '.openknowledge'),
+      converge: { projectDir: cwd },
+    };
+    const stable = await openLocalBrain(options);
+    stable.close();
+    const local = resolveLockDir(cwd);
+    rmSync(join(local, 'brain.json'));
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    expect((await cleanFolder({ home, cwd, yes: true })).exitCode).toBe(0);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    const restored = await openLocalBrain(options);
+    restored.close();
+    expect(restored.projectId).toBe(stable.projectId);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('keeps earlier brain IDs when only the locator identifies another edition', async () => {
+  const home = seedHome();
+  try {
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    const cwd = seedBrain(home);
+    const dirs = [resolveLockDir(cwd), join(cwd, '.openknowledge', 'local')];
+    for (const dir of dirs) {
+      write(join(dir, 'project.json'), 'stable');
+      write(join(dir, 'project.beta.json'), 'beta');
+    }
+    expect((await cleanFolder({ home, cwd, yes: true })).exitCode).toBe(0);
+    for (const dir of dirs) {
+      expect(readFileSync(join(dir, 'project.json'), 'utf8')).toBe('stable');
+      expect(existsSync(join(dir, 'project.beta.json'))).toBe(false);
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

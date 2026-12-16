@@ -1,7 +1,6 @@
 import { statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {
-  brainStateRoot,
   hasBrainSettingsCopy,
   hasExternalBrainState,
 } from '@inkeep/openknowledge-core/brain-discovery';
@@ -44,8 +43,8 @@ function isMarkerFile(path: string): boolean {
 export function isProjectRoot(dir: string): boolean {
   if (hasExternalBrainState(dir) || hasBrainSettingsCopy(dir)) return true;
   return (
-    isMarkerFile(resolve(brainStateRoot(dir), OPENKNOWLEDGE_BRAIN_MARKER)) ||
-    isMarkerFile(resolve(brainStateRoot(dir), RETIRED_HYPHENATED_CONFIG_DIR, 'config.yml'))
+    isMarkerFile(resolve(dir, OPENKNOWLEDGE_BRAIN_MARKER)) ||
+    isMarkerFile(resolve(dir, RETIRED_HYPHENATED_CONFIG_DIR, 'config.yml'))
   );
 }
 

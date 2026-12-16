@@ -399,11 +399,9 @@ export async function directoryListingsMatch(
   return true;
 }
 
-export function rootIdentityOf(
-  path: string,
-  stat: BigIntStats,
-  metadataRoot?: string,
-): RootIdentity {
+export type RootStat = Pick<BigIntStats, 'dev' | 'ino' | 'birthtimeNs' | 'ctimeNs'>;
+
+export function rootIdentityOf(path: string, stat: RootStat, metadataRoot?: string): RootIdentity {
   const { dev, ino, birth } = fsIdentityOf(stat);
   return {
     path,

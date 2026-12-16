@@ -45,7 +45,7 @@ export function resolveLocalSinkConfig(args: ResolveLocalSinkArgs): ResolvedLoca
 
   if (
     args.knownProject !== true &&
-    !existsSync(join(brainStateRoot(args.projectDir), OPENKNOWLEDGE_DIR))
+    !existsSync(join(brainStateRoot(args.projectDir, args.home), OPENKNOWLEDGE_DIR))
   ) {
     return null;
   }

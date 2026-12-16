@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { LOCAL_DIR, OPENKNOWLEDGE_DIR, skillLiveDocName } from '@inkeep/openknowledge-core';
+import { skillLiveDocName } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { BacklinkIndex } from './backlink-index.ts';
+import { getLocalDir } from './config/paths.ts';
 import { SNAPSHOT_VERSION } from './link-graph-index.ts';
 
 const roots: string[] = [];
@@ -203,10 +204,7 @@ describe('resolved document relationships', () => {
       expect(index.getForwardLinks('source.md')).toEqual(expectedTargets);
       await index.saveToDisk();
       snapshots.push(
-        readFileSync(
-          join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
-          'utf8',
-        ),
+        readFileSync(join(getLocalDir(brainDir), 'cache', 'main', 'backlinks.json'), 'utf8'),
       );
     }
     expect(snapshots[0]).not.toBe(snapshots[1]);
@@ -360,7 +358,7 @@ describe('resolved document relationships', () => {
 
   test('versioned raw-key snapshots query and reconcile without changing their persisted keys', async () => {
     const { index, projectDir: brainDir } = createIndex();
-    const cache = join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache/main/backlinks.json');
+    const cache = join(getLocalDir(brainDir), 'cache/main/backlinks.json');
     mkdirSync(dirname(cache), { recursive: true });
     writeFileSync(
       cache,

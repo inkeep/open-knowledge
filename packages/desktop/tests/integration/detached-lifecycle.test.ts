@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { SERVER_EXIT_LOG } from '@inkeep/openknowledge-core';
 import { getLocalDir, isProcessAlive } from '@inkeep/openknowledge-server';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { attachServerExitObserver } from '../../src/main/server-exit-observer.ts';
 import {
   createServerExitRecorder,
@@ -66,6 +66,8 @@ describe('detached-server lifecycle integration', () => {
   beforeEach(async () => {
     tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-detached-lifecycle-'));
     isolatedHome = await mkdtemp(resolve(tmpdir(), 'ok-detached-home-'));
+    vi.stubEnv('HOME', isolatedHome);
+    vi.stubEnv('USERPROFILE', isolatedHome);
     const okDir = resolve(tmpDir, '.openknowledge');
     mkdirSync(okDir, { recursive: true });
     writeFileSync(resolve(okDir, 'config.yml'), '', 'utf-8');
@@ -73,6 +75,7 @@ describe('detached-server lifecycle integration', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(tmpDir, { recursive: true, force: true });
     await rm(isolatedHome, { recursive: true, force: true });
   });
@@ -83,7 +86,7 @@ describe('detached-server lifecycle integration', () => {
         `CLI dist not built at ${CLI_MJS_PATH}. Run 'pnpm build' from packages/cli first.`,
       );
     }
-    const lockDir = resolve(tmpDir, '.openknowledge', 'local');
+    const lockDir = getLocalDir(tmpDir);
     const logPath = join(isolatedHome, 'server.log');
     const logFd = openSync(logPath, 'w');
 
@@ -92,8 +95,6 @@ describe('detached-server lifecycle integration', () => {
         ...process.env,
         OK_LOCK_KIND: 'interactive',
         NODE_ENV: 'test',
-        HOME: isolatedHome,
-        USERPROFILE: isolatedHome,
       },
       detached: true,
       stdio: ['ignore', logFd, logFd],

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { identifyRoot, type RootIdentity } from './inventory.ts';
 import {
@@ -60,7 +61,7 @@ beforeEach(async () => {
   root = await identifyRoot(await mkdtemp(join(tmpdir(), 'ok-locator-rename-race-')));
   locator = { formatVersion: 1, projectId: randomUUID(), generation: randomUUID() };
   await publishBrainLocator(root, locator, 2);
-  const local = join(root.path, '.openknowledge/local');
+  const local = brainLockDir(root.path);
   await rename(join(local, 'brain.json'), join(local, 'project.json'));
 });
 
@@ -70,7 +71,7 @@ afterEach(async () => {
 });
 
 function renameLandsAt(call: Call, nth: number) {
-  const local = join(root.path, '.openknowledge/local');
+  const local = brainLockDir(root.path);
   race.arm = {
     call,
     nth,
@@ -90,7 +91,7 @@ test.each([
     expect(readBrainLocatorSync(root.path, 2)).toEqual(locator);
     expect(race.arm).toBeUndefined();
 
-    const local = join(root.path, '.openknowledge/local');
+    const local = brainLockDir(root.path);
     renameSync(join(local, 'brain.json'), join(local, 'project.json'));
     renameLandsAt(call, nth);
     expect(await readBrainLocator(root, 2)).toEqual(locator);

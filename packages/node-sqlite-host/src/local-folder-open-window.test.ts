@@ -19,6 +19,7 @@ import {
   parseLocalImportProgress,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   INSTANCE_SECRET_HEADER,
   LOCAL_SERVER_RETIRE_PATH,
@@ -838,7 +839,7 @@ test('after a check that found a damaged stored copy, stopping the server and op
 
 test('a reader that finds the server lock while a first open checks its import finds no brain locator yet, then reads the brain id from it once the check passes', async () => {
   const { folder, host, check } = await hostInWindow();
-  const local = join(folder, '.openknowledge', 'local');
+  const local = brainLockDir(folder);
   const lock = readServerLock(local);
   expect(lock !== null && lockServesV1BrainFamilies(lock), `the server lock in ${local}`).toBe(
     true,

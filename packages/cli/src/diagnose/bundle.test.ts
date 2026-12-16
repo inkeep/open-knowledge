@@ -17,7 +17,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
-import { lossCaptureCurrentPath, lossCapturePreviousPath } from '@inkeep/openknowledge-server';
+import {
+  lossCaptureCurrentPath,
+  lossCapturePreviousPath,
+  resolveLockDir,
+} from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ZipFile } from 'yazl';
 import type { LanguageMetadata } from '../report-language.ts';
@@ -363,10 +367,10 @@ describe('collectBundle — file inventory', () => {
     const realSpans = '{"resourceSpans":[]}\n';
     writeAt(brainDir, '.openknowledge/local/telemetry/spans-current.jsonl', realSpans);
     writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30,"msg":"x"}\n');
-    writeAt(brainDir, '.openknowledge/local/server.lock', JSON.stringify({ port: 6111 }));
+    writeAt(resolveLockDir(brainDir), 'server.lock', JSON.stringify({ port: 6111 }));
     writeAt(
-      brainDir,
-      '.openknowledge/local/acp-launch-failures.log',
+      resolveLockDir(brainDir),
+      'acp-launch-failures.log',
       '=== acp launch failure 2026-09-23T12:00:00.000Z thread=t agent=codex-acp source=registry reason=connect ===\n',
     );
     writeAt(
@@ -402,7 +406,7 @@ describe('collectBundle — file inventory', () => {
       '.openknowledge/local/telemetry/spans-current.jsonl',
       '{"resourceSpans":[]}\n',
     );
-    writeAt(contentDir, '.openknowledge/local/server.lock', JSON.stringify({ port: 6222 }));
+    writeAt(resolveLockDir(contentDir), 'server.lock', JSON.stringify({ port: 6222 }));
 
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
 
@@ -492,8 +496,8 @@ describe('collectBundle — server status', () => {
   test('lock present + agent-presence 2xx → running, agent-presence.json staged', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     let queriedPort = -1;
@@ -516,8 +520,8 @@ describe('collectBundle — server status', () => {
   test('lock present but endpoint unreachable → not-running, lock staged', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     const collected = await collectBundle({
@@ -564,8 +568,8 @@ describe('collectBundle — server status', () => {
   function lockedContentDir(port: number): string {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     return contentDir;
@@ -753,8 +757,8 @@ describe('collectBundle — server status', () => {
   test('lock present + agent-effects 2xx → agent-effects.json staged', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     let queriedPort = -1;
@@ -777,8 +781,8 @@ describe('collectBundle — server status', () => {
   test('lock present + watcher-recent 2xx → watcher-recent.jsonl staged as one line per decision', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     let queriedPort = -1;
@@ -822,8 +826,8 @@ describe('collectBundle — server status', () => {
   test('watcher-recent empty ring stages an empty file; malformed body is skipped', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     const emptyDeps = makeDeterministicDeps({
@@ -863,8 +867,8 @@ describe('collectBundle — server status', () => {
   test('watcher-recent failure never affects serverStatus (presence is the probe)', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     const deps = makeDeterministicDeps({
@@ -881,8 +885,8 @@ describe('collectBundle — server status', () => {
   test('agent-effects failure never affects serverStatus (presence is the probe)', async () => {
     const contentDir = makeTmpDir();
     writeAt(
-      contentDir,
-      '.openknowledge/local/server.lock',
+      resolveLockDir(contentDir),
+      'server.lock',
       JSON.stringify({ pid: 1, port: 4711, hostname: 'h', startedAt: 't', worktreeRoot: '/' }),
     );
     const deps = makeDeterministicDeps({
@@ -898,7 +902,7 @@ describe('collectBundle — server status', () => {
 
   test('corrupt lock → not-running, lock still staged for forensics', async () => {
     const contentDir = makeTmpDir();
-    writeAt(contentDir, '.openknowledge/local/server.lock', 'not json {');
+    writeAt(resolveLockDir(contentDir), 'server.lock', 'not json {');
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
 
     expect(collected.manifest.serverStatus).toBe('not-running');
@@ -956,7 +960,7 @@ describe('collectBundle — state files', () => {
       null,
       2,
     )}\n`;
-    writeAt(contentDir, '.openknowledge/local/last-server-exit.json', body);
+    writeAt(resolveLockDir(contentDir), 'last-server-exit.json', body);
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
     expect(
       readFileSync(join(collected.stagingDir, 'state', 'last-server-exit.json'), 'utf-8'),
@@ -984,7 +988,7 @@ describe('collectBundle — state files', () => {
       null,
       2,
     )}\n`;
-    writeAt(contentDir, '.openknowledge/local/last-server-crash.json', body);
+    writeAt(resolveLockDir(contentDir), 'last-server-crash.json', body);
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
     expect(
       readFileSync(join(collected.stagingDir, 'state', 'last-server-crash.json'), 'utf-8'),

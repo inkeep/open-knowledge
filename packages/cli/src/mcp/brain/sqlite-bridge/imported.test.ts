@@ -15,6 +15,7 @@ import {
   acquireServerLock,
   readServerLock,
   releaseServerLock,
+  resolveLockDir,
   updateServerLockPort,
 } from '@inkeep/openknowledge-server';
 import { loadFederatedMcpFetch } from '@inkeep/openknowledge-server/brain-mcp';
@@ -508,7 +509,7 @@ test('requested brain MCP whole-file repair preserves historical CRLF disk bytes
 test('an imported folder is listed and two connections share its one host', async () => {
   const { stateRoot, projectsRoot: brainsRoot, folder } = await workspace();
   const host = await bootFolder(folder, stateRoot);
-  const lockBefore = readServerLock(join(folder, '.openknowledge/local'));
+  const lockBefore = readServerLock(resolveLockDir(folder));
   const refuseStart = async () => {
     throw new Error('a second folder host must not be started');
   };
@@ -546,7 +547,7 @@ test('an imported folder is listed and two connections share its one host', asyn
     await wait(50);
   }
   expect(onDisk).toBe('from the first agent\n');
-  expect(readServerLock(join(folder, '.openknowledge/local'))).toEqual(lockBefore);
+  expect(readServerLock(resolveLockDir(folder))).toEqual(lockBefore);
 
   await first.projects.close();
   const afterDisconnect = await second.exec('cat intro.md', 'handbook');
@@ -639,7 +640,7 @@ test('a folder served by an older OpenKnowledge is refused with an update instru
   const { stateRoot, projectsRoot: brainsRoot, folder } = await workspace();
   const host = await bootFolder(folder, stateRoot);
   await host.opening;
-  const lockDir = join(folder, '.openknowledge/local');
+  const lockDir = resolveLockDir(folder);
   await host.close();
   const old = createServer((_request, response) => {
     response.writeHead(404);

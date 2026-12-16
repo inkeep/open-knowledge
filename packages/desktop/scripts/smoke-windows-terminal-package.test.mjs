@@ -1687,29 +1687,29 @@ function virtualTime() {
 }
 
 describe('the packaged brain lock the teardown reads', () => {
-  test("reads the packaged Cloud app's lock under the Cloud home, not in the brain folder", () => {
-    const root = mkdtempSync(join(tmpdir(), 'ok-win-pty-lock-'));
-    fixtures.push(root);
-    const home = join(root, 'home');
-    const brainDir = join(root, 'project');
-    mkdirSync(home);
-    mkdirSync(brainDir);
-    vi.stubEnv('HOME', home);
-    vi.stubEnv('USERPROFILE', home);
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', undefined);
-    try {
-      const cloudLock = packagedBrainLockPath(brainDir, 'C:\\apps\\OpenKnowledge Cloud.exe');
-      expect(cloudLock.startsWith(join(home, '.openknowledge-cloud'))).toBe(true);
-      expect(cloudLock.startsWith(brainDir)).toBe(false);
-      expect(cloudLock.endsWith(join('.openknowledge', 'local', 'server.lock'))).toBe(true);
-      expect(packagedBrainLockPath(brainDir, 'C:\\apps\\OpenKnowledge.exe')).toBe(
-        join(brainDir, '.openknowledge', 'local', 'server.lock'),
-      );
-      expect(process.env.OPENKNOWLEDGE_CHANNEL).toBeUndefined();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
+  test.each(['stable', 'beta', 'cloud'])(
+    'reads the %s lock under shared folder state',
+    (channel) => {
+      const root = mkdtempSync(join(tmpdir(), 'ok-win-pty-lock-'));
+      fixtures.push(root);
+      const home = join(root, 'home');
+      const brainDir = join(root, 'project');
+      mkdirSync(home);
+      mkdirSync(brainDir);
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      try {
+        const lock = packagedBrainLockPath(brainDir);
+        expect(lock.startsWith(join(home, '.openknowledge', 'folders'))).toBe(true);
+        expect(lock.startsWith(brainDir)).toBe(false);
+        expect(lock.endsWith(join('.openknowledge', 'local', 'server.lock'))).toBe(true);
+        expect(process.env.OPENKNOWLEDGE_CHANNEL).toBe(channel);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });
 
 describe('packaged Windows terminal smoke teardown', () => {

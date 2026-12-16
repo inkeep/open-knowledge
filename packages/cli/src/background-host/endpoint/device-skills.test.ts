@@ -26,6 +26,7 @@ import { NO_DEVICE_SETTINGS_CALLS, NO_SETTINGS_CALLS } from './me-settings.test-
 import { openPageSession } from './page-stand-in.test-helper.ts';
 
 const cleanups: (() => Promise<unknown>)[] = [];
+afterEach(() => vi.unstubAllEnvs());
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -626,11 +627,12 @@ type BrainSkillFaults = Partial<
 async function thisMacBrain(faults: BrainSkillFaults = {}) {
   const root = await mkdtemp(join(tmpdir(), 'ok-device-skills-brain-'));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
+  vi.stubEnv('HOME', root);
+  vi.stubEnv('USERPROFILE', root);
   const stateRoot = join(root, 'state');
   const brain = await createLocalFolderBrain('notes', {
     stateRoot,
     channel: 'stable',
-    home: root,
     files: {},
   });
   const host = await startFolderBrainHost(brain, { stateRoot, skillsHome: root });

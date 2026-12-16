@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import { recordImportedBrain } from './brain-metadata.ts';
 import {
@@ -84,9 +85,7 @@ test('a converting folder refuses ordinary opens but admits the coordinator snap
     inode: expect.any(String),
     localProjectId: brainId,
   });
-  const locator = JSON.parse(
-    await readFile(join(folder, '.openknowledge/local/brain.json'), 'utf8'),
-  );
+  const locator = JSON.parse(await readFile(join(brainLockDir(folder), 'brain.json'), 'utf8'));
   expect(locator).toMatchObject({
     formatVersion: 2,
     projectId: brainId,
@@ -145,9 +144,7 @@ test('a converted folder pauses its binding, is listed as converted, and the way
     state: 'active',
   });
   expect(await readBrainConversion(folder, { stateRoot })).toBeNull();
-  expect(
-    JSON.parse(await readFile(join(folder, '.openknowledge/local/brain.json'), 'utf8')),
-  ).toEqual({
+  expect(JSON.parse(await readFile(join(brainLockDir(folder), 'brain.json'), 'utf8'))).toEqual({
     formatVersion: 1,
     projectId: brainId,
     generation: expect.any(String),
@@ -164,8 +161,9 @@ test('a converted folder moved on the same volume is still recognized by its rec
   await markBrainConverted(folder, { ...target, stateRoot });
   const moved = join(base, 'moved-handbook');
   await rename(folder, moved);
-  const locatorPath = join(moved, '.openknowledge/local/brain.json');
-  const locator = JSON.parse(await readFile(locatorPath, 'utf8'));
+  const locator = JSON.parse(await readFile(brainLocatorPath(folder), 'utf8'));
+  const locatorPath = brainLocatorPath(moved);
+  await mkdir(brainLockDir(moved), { recursive: true });
   await writeFile(
     locatorPath,
     JSON.stringify({ formatVersion: 1, projectId: brainId, generation: locator.generation }),
@@ -197,7 +195,8 @@ describe('format 3 locators', () => {
     const outside = await realpath(await mkdtemp(join(tmpdir(), 'ok-local-conversion-outside-')));
     onTestFinished(() => rm(outside, { recursive: true, force: true }));
     const path = join(outside, 'converged');
-    await mkdir(join(path, '.openknowledge', 'local'), { recursive: true });
+    await mkdir(path);
+    await mkdir(brainLockDir(path), { recursive: true });
     await writeFile(
       brainLocatorPath(path),
       JSON.stringify({ formatVersion, projectId: randomUUID(), generation: randomUUID() }),

@@ -1659,7 +1659,9 @@ describe('bootStartServer — starting a folder that is not yet a brain', () => 
             skipAutoInit: false,
             startedByBackgroundProcess: true,
           });
-          expect(existsSync(join(brainDir, '.openknowledge', 'config.yml'))).toBe(true);
+          expect(existsSync(join(brainDir, '.openknowledge'))).toBe(false);
+          expect(booted.lockDir).toContain(join('.openknowledge', 'folders'));
+          expect(existsSync(join(booted.lockDir, 'server.lock'))).toBe(true);
         } finally {
           await booted?.destroy();
         }
