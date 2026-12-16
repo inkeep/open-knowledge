@@ -11,12 +11,13 @@ function openLinkParts(link: string | null) {
   };
 }
 
-describe('Cloud macOS and Linux existing-handler admission', () => {
+describe('Cloud desktop handoff', () => {
   test.each([
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0],
     ['Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 0],
     ['Mozilla/5.0 (X11; Linux aarch64)', 'Linux aarch64', 0],
     ['Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 5],
-  ])('offers the OpenKnowledge app on desktop Linux %s', (userAgent, platform, maxTouchPoints) => {
+  ])('offers the OpenKnowledge app on desktop %s', (userAgent, platform, maxTouchPoints) => {
     expect(isCloudDesktopBrowser({ userAgent, platform, maxTouchPoints })).toBe(true);
   });
   test.each([['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel']])(
@@ -29,7 +30,6 @@ describe('Cloud macOS and Linux existing-handler admission', () => {
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile', 'iPhone', 5],
     ['Mozilla/5.0 (Linux; Android 15; Pixel 9)', 'Linux armv8l', 5],
     ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 'MacIntel', 5],
-    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0],
     ['unknown platform', '', 0],
   ])(
     'leaves mobile and unsupported clients browser-only %s',
@@ -37,11 +37,14 @@ describe('Cloud macOS and Linux existing-handler admission', () => {
       expect(isCloudDesktopBrowser({ userAgent, platform, maxTouchPoints })).toBe(false);
     },
   );
-  test('honors mobile client hints even with a desktop user-agent', () => {
+  test.each([
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32'],
+  ])('honors mobile client hints even with a desktop user-agent %s', (userAgent, platform) => {
     expect(
       isCloudDesktopBrowser({
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-        platform: 'MacIntel',
+        userAgent,
+        platform,
         maxTouchPoints: 0,
         userAgentData: { mobile: true },
       }),

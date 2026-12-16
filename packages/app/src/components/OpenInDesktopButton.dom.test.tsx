@@ -117,6 +117,7 @@ describe('explicit one-way Cloud browser handoff', () => {
     },
   );
   test('keeps the Browser usable and refreshes the heading at the explicit click', () => {
+    browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32');
     const doc = LAUNCH_TRACKER;
     listDocument(doc, LAUNCH_TRACKER_PATH);
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'initial');
@@ -136,7 +137,6 @@ describe('explicit one-way Cloud browser handoff', () => {
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile', 'iPhone', 5],
     ['Mozilla/5.0 (Linux; Android 15; Pixel 9)', 'Linux armv8l', 5],
     ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 'MacIntel', 5],
-    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0],
   ])(
     'offers no native action on mobile or unsupported clients %s',
     (userAgent, platform, maxTouchPoints) => {
