@@ -1,12 +1,10 @@
-import type { OkDesktopBridge } from '@inkeep/openknowledge-core/desktop-bridge';
 import { waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { liveTerminalPaneAnswers } from '@/cloud-web/desktop-window/terminal-pane-answers.test-helper';
 import {
-  expectShownTerminalRows,
   fullScreenTui,
-  shownTerminalRows,
+  observeTerminalScreens,
 } from '@/cloud-web/desktop-window/terminal-tui-screen.test-helper';
 import {
   openPaneDocument,
@@ -16,13 +14,10 @@ import {
   shrinkTerminalPane,
 } from './pane-window.test-helper';
 
-const SCREEN_READER: Pick<OkDesktopBridge, 'accessibility'> = {
-  accessibility: { isScreenReaderActive: () => true, onScreenReaderChanged: () => () => {} },
-};
-
 test('a program in a background terminal tab whose dock got shorter shows its screen at the new size when its tab is selected, and its next output in view', async () => {
+  const { members, shownTerminalRows, expectShownTerminalRows } = observeTerminalScreens();
   const shells = liveTerminalPaneAnswers();
-  await openPaneWindow({ terminal: shells.terminal, members: SCREEN_READER });
+  await openPaneWindow({ terminal: shells.terminal, members });
   await openPaneDocument();
   await paneButton('Terminal').click();
   await waitFor(() => expect(shells.requests.start).toEqual(['live-terminal-1']));
