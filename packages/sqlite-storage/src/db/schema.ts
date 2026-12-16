@@ -523,6 +523,7 @@ export const assets = sqliteTable(
       .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.sha256)
       .where(sql`${t.deletedAt} is null`),
     index('assets_brain_sha').on(t.brainId, t.sha256),
+    index('assets_stored_key_brain').on(t.storedKey, t.brainId),
     index('assets_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('assets_parent_natural_live')
       .on(t.parentFolderId, t.sortKey, t.name, t.assetId)
@@ -643,6 +644,7 @@ export const assetVersions = sqliteTable(
     primaryKey({ columns: [t.assetId, t.seq] }),
     uniqueIndex('asset_versions_version_id_unique').on(t.versionId),
     index('asset_versions_digest').on(t.assetId, t.sha256, t.seq),
+    index('asset_versions_stored_key').on(t.storedKey, t.assetId),
     check('asset_versions_seq', sql`${t.seq} >= 1`),
     check('asset_versions_version_id', sql`length(${t.versionId}) > 0`),
     check(
@@ -788,6 +790,9 @@ export const uploads = sqliteTable(
       .where(HELD_UPLOAD),
     index('uploads_open_by_principal')
       .on(t.brainId, t.uploadedBy)
+      .where(sql`${t.state} IN ('uploading', 'unfinished')`),
+    index('uploads_open_stored_key')
+      .on(t.brainId, t.state, t.storedKey)
       .where(sql`${t.state} IN ('uploading', 'unfinished')`),
     index('uploads_started_by_principal').on(t.brainId, t.uploadedBy, t.createdAt, t.uploadId),
     index('uploads_expiry_due').on(t.expiresAt).where(sql`${t.state} = 'uploading'`),

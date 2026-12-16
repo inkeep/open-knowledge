@@ -302,4 +302,13 @@ export const migrations: readonly BrainMigration[] = [
     hash: 'f7dbd4e82736d2e1561a6c5660c2958cb9d1a7ddfe518ad908b37ef55304c296',
     folderMillis: 1797404929028,
   },
+  {
+    sql: [
+      'CREATE INDEX `asset_versions_stored_key` ON `asset_versions` (`stored_key`,`asset_id`);',
+      '\nCREATE INDEX `assets_stored_key_brain` ON `assets` (`stored_key`,`brain_id`);',
+      '\nCREATE INDEX `uploads_open_stored_key` ON `uploads` (`brain_id`,`state`,`stored_key`) WHERE "uploads"."state" IN (\'uploading\', \'unfinished\');',
+    ],
+    hash: '7f4d5cca6c1a8d98546e3ed014bb38a4ee36ef2d6ff6062abf4695ca0dad923e',
+    folderMillis: 1797412131111,
+  },
 ];

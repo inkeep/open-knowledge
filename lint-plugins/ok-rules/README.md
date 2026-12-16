@@ -776,6 +776,7 @@ A stored file's or a document's executable bit makes a file runnable on every ma
 - `sqlite-storage` `registry/registry.ts`: upload completion takes the bit from the replaced file or `false`, folder sync publication takes the bit its operation carried with the bound folder identity, else the replaced file's or `false`, a version restore keeps the file's bit, a stored file created from bytes is not executable, and `setExecutable` takes the bit only with the identity in its request.
 - `sqlite-storage` `brain-import/assets.ts`: imported files are never executable.
 - `server` `brain-pages/create.ts`, whose `boundFolder` input only `POST /api/create-page` sets, from `boundFolderIdentityOf`.
+- `sqlite-storage` `scripts/measure-stored-key-lookup.ts`, a local measurement script that seeds a scratch database through the production writers: its stored files are created and replaced with `NEW_ASSET_FILE_FIELDS`, whose bit is `false`.
 
 Test files (`*.test.ts`, `*.test.tsx`, `*.test.mts`, `*.test-helper.ts`, `*.e2e.ts`) are out of scope, because they seed bits on purpose; `boundFolderIdentityForTest` is the minting helper they share, and the rule reports its uses in any file it lints.
 

@@ -30,7 +30,7 @@ const BRANCHES = [
   ['alias', 'Executable bit writer held as a value'],
 ];
 
-const SANCTIONED_SITES = 18;
+const SANCTIONED_SITES = 20;
 const TEST_FILES = [
   '**/*.test.ts',
   '**/*.test.tsx',

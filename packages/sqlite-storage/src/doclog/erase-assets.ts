@@ -7,8 +7,10 @@ const ASSETS_PER_PASS = 200;
 
 export const STORED_KEYS_PER_PASS = 200;
 
+const DERIVED_KEY_PREFIX = 'assets/sha256-';
+
 export const EFFECTIVE_KEY = (alias: string) =>
-  `CASE WHEN ${alias}.stored_key = '' THEN 'assets/sha256-' || ${alias}.sha256 || '.' || ${alias}.ext ELSE ${alias}.stored_key END`;
+  `CASE WHEN ${alias}.stored_key = '' THEN '${DERIVED_KEY_PREFIX}' || ${alias}.sha256 || '.' || ${alias}.ext ELSE ${alias}.stored_key END`;
 
 export const DUE_ASSET_SQL = `a.deleted_at IS NOT NULL AND ${ASSET_DUE_AT_SQL} <= ?`;
 
@@ -18,14 +20,19 @@ function filesInUse(
   storedKeys: readonly string[],
 ): ReadonlySet<string> {
   const keys = 'SELECT value FROM json_each($2)';
+  const derivedKeyDigests = `SELECT substr(value, ${DERIVED_KEY_PREFIX.length + 1}, 64) FROM json_each($2)`;
+  const heldByAsset = `a.brain_id = $1 AND ${EFFECTIVE_KEY('a')} IN (${keys})`;
   return new Set(
     tx
       .query<{ stored_key: string }>(
         `SELECT ${EFFECTIVE_KEY('a')} AS stored_key FROM assets a
-          WHERE a.brain_id = $1 AND ${EFFECTIVE_KEY('a')} IN (${keys})
+          WHERE a.stored_key IN (${keys}) AND ${heldByAsset}
          UNION
-         SELECT ${EFFECTIVE_KEY('v')} FROM asset_versions v JOIN assets a ON a.asset_id = v.asset_id
-          WHERE a.brain_id = $1 AND ${EFFECTIVE_KEY('v')} IN (${keys})
+         SELECT ${EFFECTIVE_KEY('a')} FROM assets a
+          WHERE a.sha256 IN (${derivedKeyDigests}) AND ${heldByAsset}
+         UNION
+         SELECT v.stored_key FROM asset_versions v JOIN assets a ON a.asset_id = v.asset_id
+          WHERE a.brain_id = $1 AND v.stored_key IN (${keys})
          UNION
          SELECT u.stored_key FROM uploads u
           WHERE u.brain_id = $1 AND u.state IN ('uploading', 'unfinished')
