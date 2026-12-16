@@ -479,7 +479,7 @@ export const StorageUsageSchema = z
     }),
   })
   .loose()
-  .meta({ description: 'Brain storage figures, in bytes.' });
+  .meta({ description: 'Brain asset storage figures, in bytes.' });
 export type StorageUsage = z.infer<typeof StorageUsageSchema>;
 
 export const UploadPartDescriptorSchema = z
