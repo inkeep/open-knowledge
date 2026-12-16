@@ -1,3 +1,4 @@
+import { OPEN_KNOWLEDGE_DOCS_URL } from '@inkeep/openknowledge-core/constants/menu-labels';
 import {
   type CommandToolDefinition,
   type CommandToolJsonSchema,
@@ -161,7 +162,7 @@ export function createBrainCommand(options: BrainCommandOptions) {
     ),
     'Use name or scope/name; overrides app and cwd pins.',
   ).description(
-    'Brain tools and OpenKnowledge Cloud API operations for named local and Cloud brains. Inside a recognized folder without a brain selected, skills import runs the folder workflow; skills installed lists the skills installed on this computer. Before writing pages people read, see https://docs.openknowledge.com/ai-tools/agent-guide.md.',
+    `Brain tools and OpenKnowledge Cloud API operations for named local and Cloud brains. Inside a recognized folder without a brain selected, skills import runs the folder workflow; skills installed lists the skills installed on this computer. Before writing pages people read, see ${OPEN_KNOWLEDGE_DOCS_URL}/ai-tools/agent-guide.md.`,
   );
   const tools = brainToolCommands(options.deviceSettings);
   addToolCommands(

@@ -25,10 +25,11 @@ import { okCliCommandName } from '@/lib/channel-cli-copy';
 import { CONNECT_MCP_DOCS_URL } from '@/lib/connect-mcp-docs';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { machineSkillsHidden } from '@/lib/device-skills';
+import { DOCS_URL } from '@/lib/social-links';
 import { cn } from '@/lib/utils';
 import { SettingsUrlValue } from '@/settings/kit/settings-url-value';
 
-const CLOUD_CLI_DOCS_URL = 'https://docs.openknowledge.com/ai-tools/cli';
+const CLOUD_CLI_DOCS_URL = `${DOCS_URL}/ai-tools/cli`;
 
 const TILE = cn(AGENT_TILE_CLASS, 'relative overflow-hidden');
 

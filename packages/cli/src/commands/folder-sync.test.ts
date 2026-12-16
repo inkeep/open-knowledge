@@ -1193,7 +1193,7 @@ describe('a folder whose sync records cannot be used', () => {
         '  2. Compare the two folders and copy over edits and new files that are missing. Make renames and deletions again if they never reached the cloud.',
         `Original folder: ${FOLDER_A}`,
         `Backup of the sync records: ${backup}`,
-        'Guide: https://docs.openknowledge.com/app/folder-sync#get-a-fresh-copy-from-the-cloud',
+        'Guide: https://openknowledge.com/docs/app/folder-sync#get-a-fresh-copy-from-the-cloud',
         '',
       ].join('\n'),
     );
@@ -1216,7 +1216,7 @@ describe('a folder whose sync records cannot be used', () => {
         steps: [expect.stringContaining('brains bind_folder'), expect.stringContaining('Compare')],
         originalFolder: FOLDER_A,
         backup,
-        helpUrl: 'https://docs.openknowledge.com/app/folder-sync#get-a-fresh-copy-from-the-cloud',
+        helpUrl: 'https://openknowledge.com/docs/app/folder-sync#get-a-fresh-copy-from-the-cloud',
       },
       safety: null,
       review: null,
@@ -1418,7 +1418,7 @@ test('mixed Git causes keep repository-specific remedies with the persistent cau
   expect(output).toContain('.gitignore');
   expect(output).not.toContain('turn folder sync off');
   expect(output).toContain(
-    'https://docs.openknowledge.com/app/folder-sync#ignore-rules-and-limits',
+    'https://openknowledge.com/docs/app/folder-sync#ignore-rules-and-limits',
   );
 });
 
@@ -1498,7 +1498,7 @@ test.each(['limit-exceeded', 'watch-limit', 'operation-in-progress'])(
       expect(result.safety.holds[0]).not.toHaveProperty('helpUrl');
     else
       expect(result.safety.holds[0]).toMatchObject({
-        helpUrl: 'https://docs.openknowledge.com/app/folder-sync#ignore-rules-and-limits',
+        helpUrl: 'https://openknowledge.com/docs/app/folder-sync#ignore-rules-and-limits',
         helpLabel: 'Ignore rules for folder sync',
       });
   },
@@ -1516,7 +1516,7 @@ test('JSON includes the ignore guide for a secondary Git cause', async () => {
     answers: { safetyStatus: () => ({ ok: true, status: safety([current]) }) },
   });
   expect(json((await run(['status', '--format', 'json'], host)).out).safety.holds[0].helpUrl).toBe(
-    'https://docs.openknowledge.com/app/folder-sync#ignore-rules-and-limits',
+    'https://openknowledge.com/docs/app/folder-sync#ignore-rules-and-limits',
   );
 });
 
@@ -1586,7 +1586,7 @@ test.each(['cloud-refresh', 'folder-observation', 'settled-plan'])(
         }),
       },
     });
-    const url = 'https://docs.openknowledge.com/app/folder-sync#this-folder-couldnt-be-scanned';
+    const url = 'https://openknowledge.com/docs/app/folder-sync#this-folder-couldnt-be-scanned';
     expect((await run(['status'], host)).out).toContain(`This folder couldn't be scanned: ${url}`);
     expect(
       json((await run(['status', '--format', 'json'], host)).out).safety.holds[0].helpUrl,
@@ -1609,7 +1609,7 @@ test('a mixed update and scan pause names the scan guide in CLI text and JSON', 
   const host = fakeHost({
     answers: { safetyStatus: () => ({ ok: true, status: safety([current]) }) },
   });
-  const url = 'https://docs.openknowledge.com/app/folder-sync#this-folder-couldnt-be-scanned';
+  const url = 'https://openknowledge.com/docs/app/folder-sync#this-folder-couldnt-be-scanned';
   expect((await run(['status'], host)).out).toContain(`This folder couldn't be scanned: ${url}`);
   expect(json((await run(['status', '--format', 'json'], host)).out).safety.holds[0]).toMatchObject(
     {

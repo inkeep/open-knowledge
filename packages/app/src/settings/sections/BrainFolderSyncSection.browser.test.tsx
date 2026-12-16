@@ -377,7 +377,7 @@ describe('sync records that cannot be used', () => {
       ]);
       expect(
         notice.getByRole('link', { name: 'How to compare folders' }).getAttribute('href'),
-      ).toBe('https://docs.openknowledge.com/app/folder-sync#get-a-fresh-copy-from-the-cloud');
+      ).toBe('https://openknowledge.com/docs/app/folder-sync#get-a-fresh-copy-from-the-cloud');
       expect(notice.getByText(BACKUP)).toBeVisible();
       expect(screen.getByTestId('folder-sync-status').textContent).toBe('Paused');
       expect(screen.queryByRole('button', { name: 'Change folder' })).toBeNull();

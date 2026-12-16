@@ -1997,6 +1997,14 @@ describe('Cmd+K menu-parity backfill', () => {
     await waitFor(() => expect(bridge?.mcpWiring.reconfigure).toHaveBeenCalledTimes(1));
   });
 
+  test('Documentation opens the OpenKnowledge docs', async () => {
+    const bridge = createBridge();
+    await renderPalette({ bridge });
+    await setQuery('documentation');
+    fireEvent.click(screen.getByTestId('command-palette-open-docs'));
+    expect(bridge.shell.openExternal).toHaveBeenCalledWith('https://openknowledge.com/docs');
+  });
+
   test('AC1: OpenKnowledge on GitHub opens the repository URL', async () => {
     const { bridge } = await renderPalette({ bridge: createBridge() });
     await setQuery('github');

@@ -11,6 +11,7 @@ test.each([
 });
 
 test('uses an HTTPS docs base without a trailing slash', () => {
+  expect(DOCS_BASE_URL).toBe('https://openknowledge.com/docs');
   expect(new URL(DOCS_BASE_URL).protocol).toBe('https:');
   expect(DOCS_BASE_URL.endsWith('/')).toBe(false);
 });

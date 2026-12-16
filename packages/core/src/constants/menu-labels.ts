@@ -1,3 +1,5 @@
+import { DOCS_BASE_URL } from './origins.ts';
+
 export const MENU_LABELS = {
   newFile: 'New file',
   newFolder: 'New folder',
@@ -84,6 +86,5 @@ export function menuLabelForPlatform(key: MenuLabelKey, platform: string): strin
 }
 
 export const OPEN_KNOWLEDGE_GITHUB_URL = 'https://github.com/inkeep/openknowledge';
-export const OPEN_KNOWLEDGE_DOCS_URL = 'https://docs.openknowledge.com';
-export const OPEN_KNOWLEDGE_V0_DOCS_URL = 'https://openknowledge.ai/docs';
+export const OPEN_KNOWLEDGE_DOCS_URL = DOCS_BASE_URL;
 export const OPEN_KNOWLEDGE_DISCORD_URL = 'https://discord.gg/VRKk2EaGHN';

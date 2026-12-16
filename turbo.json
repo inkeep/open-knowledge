@@ -208,6 +208,10 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.production.local",
         "!src/**/*.test.ts",
         "!src/**/*.test.tsx",
         "!src/**/*.test-helper.ts",
@@ -218,6 +222,7 @@
         "$TURBO_ROOT$/packages/core/src/public-api/warning-codes.ts"
       ],
       "env": [
+        "NEXT_PUBLIC_SITE_URL",
         "VERCEL_GIT_COMMIT_SHA",
         "GITHUB_SHA",
         "VERCEL_ENV",

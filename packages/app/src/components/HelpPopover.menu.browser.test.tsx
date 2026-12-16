@@ -86,7 +86,7 @@ describe('HelpPopover runtime behavior', () => {
     expect(links.map(linkShape)).toEqual([
       {
         label: 'Docs',
-        href: 'https://docs.openknowledge.com',
+        href: 'https://openknowledge.com/docs',
         target: '_blank',
         rel: 'noopener noreferrer',
         hasIcon: true,

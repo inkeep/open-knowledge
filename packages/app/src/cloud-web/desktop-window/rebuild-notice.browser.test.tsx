@@ -76,7 +76,7 @@ test('a rebuilt folder reports what the import may have missed and where the bac
   expect(notice.textContent).toContain(rebuildBackup);
   expect(within(notice).getByRole('link', { name: /How to recover a page/ })).toHaveAttribute(
     'href',
-    'https://openknowledge.ai/docs/reference/local-host-upgrade#recover-a-page-after-a-local-database-rebuild',
+    'https://openknowledge.com/docs/reference/local-host-upgrade#recover-a-page-after-a-local-database-rebuild',
   );
   await userEvent.click(closeToastButton(notice));
   await waitFor(() => expect(screen.queryByTestId('rebuilt-brain-notice')).toBeNull());

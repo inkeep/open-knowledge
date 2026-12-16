@@ -1132,7 +1132,7 @@ export const CLOUD_FOLDER_IGNORE_GUIDE_URL =
   `${DOCS_BASE_URL}/app/folder-sync#ignore-rules-and-limits` as const;
 
 export const CLOUD_FOLDER_FRESH_COPY_GUIDE_URL =
-  'https://docs.openknowledge.com/app/folder-sync#get-a-fresh-copy-from-the-cloud';
+  `${DOCS_BASE_URL}/app/folder-sync#get-a-fresh-copy-from-the-cloud` as const;
 
 export function cloudFolderHoldGuide(hold: CloudFolderSafetyHold):
   | {

@@ -8,6 +8,7 @@ import {
   useSlidevPluginReport,
 } from '@/components/slidev-plugin';
 import { TextLink } from '@/components/ui/text-link';
+import { DOCS_URL } from '@/lib/social-links';
 import { SettingSwitchRow } from '@/settings/kit/setting-rows';
 import {
   SettingsActionGroup,
@@ -26,7 +27,7 @@ import {
   useSettingsEntryText,
 } from '@/settings/search/settings-search';
 
-const SLIDEV_DOCS = 'https://openknowledge.ai/docs/plugins/slidev';
+const SLIDEV_DOCS = `${DOCS_URL}/plugins/slidev`;
 
 export function PluginsSection({ open }: { readonly open: () => void }) {
   const { t } = useLingui();

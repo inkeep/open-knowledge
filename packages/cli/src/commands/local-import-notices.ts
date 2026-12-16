@@ -2,7 +2,7 @@ import {
   CLI_NAME,
   formatStartErrorMarker,
   type LocalImportProgress,
-  OPEN_KNOWLEDGE_V0_DOCS_URL,
+  OPEN_KNOWLEDGE_DOCS_URL,
   OPENKNOWLEDGE_DIR,
 } from '@inkeep/openknowledge-core';
 import { LOCAL_BRAIN_OPEN_ERROR_CODES } from '@inkeep/openknowledge-core/brain-discovery';
@@ -90,7 +90,7 @@ function hasErrorCode(err: unknown, code: string): err is Error {
   return err instanceof Error && 'code' in err && err.code === code;
 }
 
-const LOCAL_HOST_UPGRADE_DOCS_URL = `${OPEN_KNOWLEDGE_V0_DOCS_URL}/reference/local-host-upgrade`;
+const LOCAL_HOST_UPGRADE_DOCS_URL = `${OPEN_KNOWLEDGE_DOCS_URL}/reference/local-host-upgrade`;
 
 export function reportFirstOpen(
   opening: Promise<void>,

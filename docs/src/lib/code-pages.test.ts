@@ -21,7 +21,7 @@ import { expect, test } from 'vitest';
 import { type CodePage, errorsPage, warningsPage } from './code-pages';
 import { absoluteSiteUrl, SITE_URL } from './site';
 
-const expectedApiBase = 'https://docs.openknowledge.com';
+const expectedApiBase = 'https://openknowledge.com/docs';
 const names = Object.keys(ERROR_NAMES).filter(isErrorName);
 
 function body(page: CodePage): string {

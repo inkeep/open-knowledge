@@ -158,7 +158,7 @@
             "const": true
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -891,7 +891,7 @@
             "description": "The app that is missing."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -907,7 +907,7 @@
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*",
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for unknown types."
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for unknown types."
           }
         },
         "required": ["type"],
@@ -1030,7 +1030,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "See the [warning list](https://docs.openknowledge.com/warnings) for each code’s meaning. For unknown codes, display `detail`.",
+            "description": "See the [warning list](https://openknowledge.com/docs/warnings) for each code’s meaning. For unknown codes, display `detail`.",
             "x-extensible-enum": [
               "skill_name_vendor_word",
               "skill_body_too_long",
@@ -1217,7 +1217,7 @@
             "const": true
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -1544,7 +1544,7 @@
             "enum": ["unreadable", "occupant_unverifiable"]
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -2038,7 +2038,7 @@
             "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -3090,7 +3090,7 @@
             "description": "- `brain` No brain matches `brainId`."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -4052,7 +4052,7 @@
             "description": "- `brain` No brain matches `brainId`.\n- `binding` Your account has no binding with this ID in this brain."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -6324,7 +6324,7 @@
             "description": "- `brain` No brain matches `brainId`.\n- `binding` Your account has no binding with this ID in this brain.\n- `batch` No batch matches this ID for the binding."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -7014,7 +7014,7 @@
             "description": "- `brain` No brain matches `brainId`.\n- `binding` Your account has no binding with this ID in this brain.\n- `batch` No batch matches this ID for the binding.\n- `operation` No operation matches this ID in the batch."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -7731,7 +7731,7 @@
             "const": true
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -8869,7 +8869,7 @@
             "enum": ["document", "brain", "asset"]
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -10506,7 +10506,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -11417,7 +11417,7 @@
             "description": "Current `etag` of the saved theme."
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"
@@ -11523,7 +11523,7 @@
             "pattern": "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           },
           "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
             "type": "string",
             "format": "starts_with",
             "pattern": "^urn:openknowledge:error:.*"

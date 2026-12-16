@@ -34,7 +34,6 @@ import {
   subscribeToAgentThreadLaunchRequests,
 } from '@/components/handoff/thread-launch-events';
 import { HomeComposer, type HomeComposerBrain } from '@/components/home/composer/HomeComposer';
-import { MIGRATION_GUIDE_URL } from '@/components/home/upgrade/EarlierVersionNotice';
 import { SettingsPageOpenerContext } from '@/components/settings/settings-page-opener';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -611,7 +610,7 @@ describe('Home composer', () => {
     await expect
       .element(input)
       .toHaveTextContent(
-        `Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: ${MIGRATION_GUIDE_URL}`,
+        'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1',
       );
     expect(page.getByRole('link', { name: 'Read the upgrade guide' }).query()).toBeNull();
     expect(page.getByRole('button', { name: 'Cancel' }).query()).toBeNull();
@@ -635,7 +634,7 @@ describe('Home composer', () => {
     await expect
       .element(askBox())
       .toHaveTextContent(
-        `Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: ${MIGRATION_GUIDE_URL}`,
+        'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1',
       );
     expect(launches).toHaveLength(0);
   });

@@ -1,4 +1,10 @@
-export const SITE_URL = 'https://openknowledge.ai';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://openknowledge.ai';
+if (siteUrl !== 'https://openknowledge.ai' && siteUrl !== 'https://openknowledge.com') {
+  throw new Error(
+    `NEXT_PUBLIC_SITE_URL must be https://openknowledge.ai or https://openknowledge.com, got ${JSON.stringify(siteUrl)}`,
+  );
+}
+export const SITE_URL = siteUrl;
 
 export function absoluteSiteUrl(path: string): string {
   return new URL(path, SITE_URL).href;
