@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isValidSourceLiteralRaw } from './source-literal-mark.ts';
+import { isValidSourceLiteralRaw } from '../markdown/source-literal.ts';
 
 describe('isValidSourceLiteralRaw — legitimate cases', () => {
   test('empty-label inline link: raw equals visible verbatim', () => {
@@ -66,12 +66,9 @@ describe('isValidSourceLiteralRaw — rejects hidden injections', () => {
   });
 
   test('rejects non-string inputs', () => {
-    // biome-ignore lint/suspicious/noExplicitAny: testing runtime type guards.
-    expect(isValidSourceLiteralRaw(null as any, 'visible')).toBe(false);
-    // biome-ignore lint/suspicious/noExplicitAny: testing runtime type guards.
-    expect(isValidSourceLiteralRaw('raw', undefined as any)).toBe(false);
-    // biome-ignore lint/suspicious/noExplicitAny: testing runtime type guards.
-    expect(isValidSourceLiteralRaw({ malicious: true } as any, 'visible')).toBe(false);
+    expect(isValidSourceLiteralRaw(null, 'visible')).toBe(false);
+    expect(isValidSourceLiteralRaw('raw', undefined)).toBe(false);
+    expect(isValidSourceLiteralRaw({ malicious: true }, 'visible')).toBe(false);
   });
 
   test('rejects prompt-injection content disguised behind a short visible text', () => {

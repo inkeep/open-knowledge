@@ -1,5 +1,5 @@
 import { stripFrontmatter } from '@inkeep/openknowledge-core/extensions/frontmatter';
-import { getSharedMarkdownManager } from '@/editor/utils/md-singleton';
+import { type MdastNode, parseMarkdownToMdast } from '@inkeep/openknowledge-core/markdown';
 
 export interface DocumentStats {
   words: number;
@@ -16,15 +16,6 @@ export const EMPTY_STATS: DocumentStats = {
 const NON_SPACE_SCRIPT_RE = /[　-〿぀-ゟ゠-ヿ㐀-䶿一-鿿豈-﫿＀-￯฀-๿ក-៿]/;
 
 const WORD_LIKE_RE = /[\p{L}\p{N}]/u;
-
-interface MdastLikeNode {
-  type: string;
-  value?: string;
-  children?: MdastLikeNode[];
-  data?: { alias?: string | null; [key: string]: unknown };
-}
-
-const VALUE_BEARING_TYPES = new Set(['text', 'inlineCode', 'code', 'tag']);
 
 const SKIP_TYPES = new Set([
   'html',
@@ -55,11 +46,10 @@ const BLOCK_CONTAINER_TYPES = new Set([
   'commentBlock',
 ]);
 
-function collectVisibleText(node: MdastLikeNode | undefined, parts: string[]): void {
-  if (!node) return;
+function collectVisibleText(node: MdastNode, parts: string[]): void {
   const t = node.type;
   if (SKIP_TYPES.has(t)) return;
-  if (VALUE_BEARING_TYPES.has(t)) {
+  if (t === 'text' || t === 'inlineCode' || t === 'code' || t === 'tag') {
     if (node.value) {
       parts.push(node.value);
       if (t === 'code') parts.push('\n');
@@ -67,11 +57,11 @@ function collectVisibleText(node: MdastLikeNode | undefined, parts: string[]): v
     return;
   }
   if (t === 'wikiLink' || t === 'wikiLinkEmbed') {
-    const label = node.data?.alias ?? node.value ?? '';
+    const label = node.data.alias ?? node.value;
     if (label) parts.push(label);
     return;
   }
-  if (Array.isArray(node.children)) {
+  if ('children' in node) {
     for (const child of node.children) collectVisibleText(child, parts);
     if (BLOCK_CONTAINER_TYPES.has(t) && parts.length > 0) {
       const last = parts[parts.length - 1];
@@ -82,7 +72,7 @@ function collectVisibleText(node: MdastLikeNode | undefined, parts: string[]): v
 
 function extractVisibleText(body: string): string {
   try {
-    const tree = getSharedMarkdownManager().parseToMdast(body) as MdastLikeNode;
+    const tree = parseMarkdownToMdast(body);
     const parts: string[] = [];
     collectVisibleText(tree, parts);
     return parts.join('').trim();
