@@ -261,7 +261,7 @@ describe('ReportBugDialog', () => {
     expect(within(included).getByText('Logs & system info')).not.toBeNull();
     expect(
       within(included).getByText(
-        'OpenKnowledge logs from this computer, with document names hidden.',
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports.',
       ),
     ).not.toBeNull();
     await userEvent.keyboard('{Escape}');
@@ -340,7 +340,7 @@ describe('ReportBugDialog', () => {
     const included = await openWhatsSent();
     expect(
       within(included).getByText(
-        'OpenKnowledge logs from this computer, with document names hidden. No brain is open, so brain server logs are not included.',
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports. No brain is open, so brain server logs are not included.',
       ),
     ).not.toBeNull();
   });

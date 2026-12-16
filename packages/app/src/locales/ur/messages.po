@@ -10618,8 +10618,8 @@ msgstr "OpenKnowledge نے انسٹال شدہ اسکلز کی فہرست دی"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "اس کمپیوٹر کے OpenKnowledge لاگز، دوسرے برینز سمیت۔"
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "اس کمپیوٹر کے OpenKnowledge لاگز، دستاویزات کے نام چھپا کر۔"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "اس کمپیوٹر کے OpenKnowledge لاگز۔ ان میں آپ کی دستاویزات، فائلوں اور فولڈرز کے نام، اور پچھلی بگ رپورٹس میں آپ کے لکھے نوٹس شامل ہو سکتے ہیں۔"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge نے لنک گراف دیکھا"

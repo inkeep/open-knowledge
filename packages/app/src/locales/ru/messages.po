@@ -10620,8 +10620,8 @@ msgstr "OpenKnowledge вывел список установленных нав�
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Журналы OpenKnowledge с этого компьютера, включая другие мозги."
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "Журналы OpenKnowledge с этого компьютера со скрытыми названиями документов."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "Журналы OpenKnowledge с этого компьютера. Они могут содержать названия ваших документов, файлов и папок, а также заметки, которые вы писали в прошлых сообщениях об ошибках."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge просмотрел граф ссылок"

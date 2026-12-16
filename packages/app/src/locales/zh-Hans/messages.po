@@ -10618,8 +10618,8 @@ msgstr "OpenKnowledge 列出了已安装的技能"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "这台电脑上的 OpenKnowledge 日志，包括其他大脑的。"
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "这台电脑上的 OpenKnowledge 日志，已隐去文档名称。"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "这台电脑上的 OpenKnowledge 日志。其中可能包含你的文档、文件和文件夹的名称，以及你在之前的问题报告中写下的备注。"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge 查看了链接图谱"

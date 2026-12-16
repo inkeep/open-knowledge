@@ -10618,8 +10618,8 @@ msgstr "OpenKnowledge menampilkan daftar keterampilan yang terpasang"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Log OpenKnowledge dari komputer ini, termasuk brain lain."
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "Log OpenKnowledge dari komputer ini, dengan nama dokumen disamarkan."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "Log OpenKnowledge dari komputer ini. Log ini dapat berisi nama dokumen, file, dan folder Anda, serta catatan yang Anda tulis di laporan bug sebelumnya."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge melihat grafik tautan"
