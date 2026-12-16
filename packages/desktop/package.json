@@ -81,7 +81,7 @@
     "@types/semver": "^7.5.8",
     "@vitejs/plugin-react": "^6.2.1",
     "culori": "^4.0.2",
-    "electron": "45.7.0",
+    "electron": "45.8.0",
     "electron-builder": "^26.16.1",
     "electron-vite": "^6.0.0",
     "fflate": "^0.8.3",
