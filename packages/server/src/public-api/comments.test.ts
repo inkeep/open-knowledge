@@ -1,4 +1,7 @@
 import {
+  COMMENT_BODY_MAX_LENGTH,
+  COMMENT_CONTEXT_MAX_LENGTH,
+  COMMENT_QUOTE_MAX_LENGTH,
   type CommentOperation,
   type CommentThread,
   commentOperationTarget,
@@ -1291,6 +1294,53 @@ describe('agent attribution and document paths on comment writes', () => {
       payload: { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73' },
     });
   });
+
+  test.for([
+    {
+      field: 'quote',
+      target: { kind: 'text', quote: 'x'.repeat(COMMENT_QUOTE_MAX_LENGTH + 1) },
+      body: 'A note',
+    },
+    {
+      field: 'prefix',
+      target: {
+        kind: 'text',
+        quote: 'billing policy',
+        prefix: 'x'.repeat(COMMENT_CONTEXT_MAX_LENGTH + 1),
+      },
+      body: 'A note',
+    },
+    {
+      field: 'suffix',
+      target: {
+        kind: 'text',
+        quote: 'billing policy',
+        suffix: 'x'.repeat(COMMENT_CONTEXT_MAX_LENGTH + 1),
+      },
+      body: 'A note',
+    },
+    {
+      field: 'body',
+      target: { kind: 'text', quote: 'billing policy' },
+      body: 'x'.repeat(COMMENT_BODY_MAX_LENGTH + 1),
+    },
+  ])(
+    'an agent create whose $field is longer than a comment accepts is refused as too large without reading the document',
+    async ({ target, body }) => {
+      const readDoc = vi.fn(documents.readDoc);
+      const { handler } = fixture(true, {}, async () => signedIn, registry, { readDoc });
+      const answer = await post(
+        handler,
+        { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73', target, body },
+        'claude',
+      );
+      expect({ status: answer.status, body: await answer.json() }).toMatchObject({
+        status: 413,
+        body: { code: 'PAYLOAD_TOO_LARGE', data: { committed: false } },
+      });
+      expect(readDoc).not.toHaveBeenCalled();
+    },
+  );
 
   test('a hosted connector without a session name is still an agent and must quote a passage', async () => {
     const hosted = {

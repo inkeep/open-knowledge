@@ -1,5 +1,5 @@
 import {
-  type CommentTarget,
+  type CommentOperation,
   presentCommentMessage,
   presentCommentThread,
   type StoredCommentThread,
@@ -15,6 +15,7 @@ import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server
 import type { DocumentRequestAccess } from '../brain-action-authority.ts';
 import {
   createCommentAuthorityContext,
+  exceedsCommentLimits,
   requireCommentAuthority,
 } from '../comments/authorization.ts';
 import {
@@ -239,10 +240,10 @@ export function createBrainCommentsPublicApi(options: BrainCommentsPublicApiOpti
     errors: CommentErrors,
     context: CommentCallContext,
     who: ReturnType<typeof caller>,
-    docId: string,
-    target: CommentTarget,
+    operation: Extract<CommentOperation, { kind: 'create' }>,
   ): Promise<void> => {
     if (!agentCall(context)) return;
+    const { documentId: docId, target } = operation.payload;
     let authority: Awaited<ReturnType<typeof requireCommentAuthority>>;
     try {
       authority = await requireCommentAuthority(who, docId);
@@ -251,6 +252,8 @@ export function createBrainCommentsPublicApi(options: BrainCommentsPublicApiOpti
         providerFailure(errors, { ok: false, reason: 'document-not-found' });
       throw error;
     }
+    if (exceedsCommentLimits(operation))
+      providerFailure(errors, { ok: false, reason: 'too-large' });
     const result = await checkAgentCommentTarget(docId, target, readPassage);
     authority?.assertCurrent();
     switch (result) {
@@ -371,7 +374,7 @@ export function createBrainCommentsPublicApi(options: BrainCommentsPublicApiOpti
             (input.idempotencyKey === undefined ||
               !(await alreadyCreated(who, operation.operationId)))
           )
-            await assertAgentTarget(errors, context, who, docId, input.target);
+            await assertAgentTarget(errors, context, who, operation);
           const result = await apply(who, operation);
           if ('ok' in result) return providerFailure(errors, result);
           return withPassage(errors, who, result.thread);
