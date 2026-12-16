@@ -2704,11 +2704,91 @@ describe('the release App credential never shares a job with installed packages'
         GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
         GH_REPO: '${{ github.repository }}',
         CANDIDATE: '${{ needs.evaluate.outputs.fast_tier_candidate }}',
+        DRY_RUN: "${{ github.event.inputs.dry_run || 'false' }}",
       });
       expect(commands(step)).toContain(
         'gh workflow run promote-stable.yml -f beta_tag="$CANDIDATE" -f dispatched_by="$SELF_URL"',
       );
       expect(commands(step)).toMatch(/gh run list --workflow=promote-stable\.yml/);
+    });
+
+    test('the fast-tier dispatch skips promote-stable and its dispatch output when dry_run is true', () => {
+      const { jobs: selectJobs } = parse(selectBeta);
+      const [step] = selectJobs['dispatch-fast-tier-candidate'].steps.filter(
+        (s) => s.name === 'Dispatch promote-stable for the smoke-proven candidate',
+      );
+      const root = mkdtempSync(join(tmpdir(), 'select-beta-fast-dry-run-'));
+      try {
+        const bin = join(root, 'bin');
+        mkdirSync(bin);
+        writeFileSync(
+          join(bin, 'gh'),
+          [
+            '#!/usr/bin/env node',
+            "const { appendFileSync } = process.getBuiltinModule('node:fs');",
+            'const args = process.argv.slice(2);',
+            'appendFileSync(process.env.CALL_LOG, `${JSON.stringify(args)}\\n`);',
+            "if (args[0] === 'run' && args[1] === 'list') process.stdout.write('0\\n');",
+            '',
+          ].join('\n'),
+          { mode: 0o755 },
+        );
+
+        const runDispatch = (dryRun) => {
+          const log = join(root, `calls-${dryRun}.log`);
+          const out = join(root, `output-${dryRun}.txt`);
+          writeFileSync(log, '');
+          writeFileSync(out, '');
+          const env = {
+            PATH: `${bin}:${process.env.PATH}`,
+            CALL_LOG: log,
+            GITHUB_SERVER_URL: 'https://github.com',
+            GITHUB_REPOSITORY: 'example/repo',
+            GITHUB_RUN_ID: '12345',
+            GITHUB_OUTPUT: out,
+          };
+          const known = {
+            GH_TOKEN: 'stub-token',
+            GH_REPO: 'example/repo',
+            CANDIDATE: 'v1.0.0-beta.1',
+            DRY_RUN: dryRun,
+          };
+          for (const name of Object.keys(step.env ?? {})) env[name] = known[name];
+          const stdout = execFileSync('bash', ['-c', step.run], {
+            encoding: 'utf8',
+            env,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+          const calls = readFileSync(log, 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line));
+          return { stdout, calls, output: readFileSync(out, 'utf8') };
+        };
+
+        const dry = runDispatch('true');
+        expect(dry.calls).toHaveLength(1);
+        expect(dry.calls[0].slice(0, 2)).toEqual(['run', 'list']);
+        expect(dry.output).toBe('');
+        expect(dry.stdout).toContain('DRY RUN:');
+        expect(dry.stdout).toContain('v1.0.0-beta.1');
+
+        const live = runDispatch('false');
+        expect(live.calls).toHaveLength(2);
+        expect(live.calls[1]).toEqual([
+          'workflow',
+          'run',
+          'promote-stable.yml',
+          '-f',
+          'beta_tag=v1.0.0-beta.1',
+          '-f',
+          'dispatched_by=https://github.com/example/repo/actions/runs/12345',
+        ]);
+        expect(live.output).toBe('dispatched=true\n');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     });
   });
 

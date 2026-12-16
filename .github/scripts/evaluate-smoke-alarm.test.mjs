@@ -487,6 +487,40 @@ describe('a remembered smoke failure stays visible to the alarm', () => {
     });
   });
 
+  test('remembered skips after a passing re-smoke that dispatched nothing do not reopen the incident', () => {
+    const passedSmoke = {
+      name: "Smoke the fast-tier candidate's DMG",
+      status: 'completed',
+      conclusion: 'success',
+      steps: [{ name: 'Smoke the DMG', conclusion: 'success' }],
+    };
+    const dispatchedNothing = {
+      name: 'Dispatch the smoke-proven fast-tier candidate',
+      status: 'completed',
+      conclusion: 'success',
+      steps: [
+        { name: 'Dispatch promote-stable for the smoke-proven candidate', conclusion: 'success' },
+        { name: 'Record a successful fast-tier dispatch', conclusion: 'skipped' },
+      ],
+    };
+    const runs = Array.from({ length: 5 }, (_, i) => ({
+      databaseId: i + 1,
+      createdAt: new Date(NOW - i * 10 * 60 * 1000).toISOString(),
+    }));
+    const history = buildHistory({
+      runs,
+      jobsForRun: (id) =>
+        id === 5
+          ? [evaluateJob('skipped'), passedSmoke, dispatchedNothing]
+          : [evaluateJob('success'), skippedSmoke],
+    });
+    expect(history.filter((h) => h.qualified)).toHaveLength(0);
+    expect(alarmObservation({ history, nowMs: NOW, armed: true })).toMatchObject({
+      alarm: false,
+      incident: '',
+    });
+  });
+
   test('remembered skips after a failed smoke still count', () => {
     const failedSmoke = {
       name: "Smoke the fast-tier candidate's DMG",
