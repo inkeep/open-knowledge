@@ -103,37 +103,47 @@ export const toMarkdownHandlers = {
       const value: string = node.value ?? '';
       const escaped = escapeProvenance.data.escapedChars;
       let result = '';
+      let contextBefore = info.before;
       let lastIdx = 0;
       let previousEscapedChar: string | undefined;
+      const emit = (text: string): void => {
+        result += text;
+        contextBefore += text;
+      };
       const appendPlain = (segment: string, after: string): void => {
         if (!segment) return;
         const escapedAngleEnd = previousEscapedChar === '<' ? segment.indexOf('>') : -1;
         if (escapedAngleEnd >= 0) {
-          result += safeText(
-            state,
-            segment.slice(0, escapedAngleEnd + 1),
-            {
-              ...info,
-              before: info.before + result,
-              after: segment.slice(escapedAngleEnd + 1, escapedAngleEnd + 2) || after,
-            },
-            true,
+          emit(
+            safeText(
+              state,
+              segment.slice(0, escapedAngleEnd + 1),
+              {
+                ...info,
+                before: contextBefore,
+                after: segment.slice(escapedAngleEnd + 1, escapedAngleEnd + 2) || after,
+              },
+              true,
+            ),
           );
           segment = segment.slice(escapedAngleEnd + 1);
         }
         if (segment) {
-          result += safeText(state, segment, {
-            ...info,
-            before: info.before + result,
-            after,
-          });
+          emit(
+            safeText(state, segment, {
+              ...info,
+              before: contextBefore,
+              after,
+            }),
+          );
         }
       };
       for (const { offset, char } of escaped) {
         if (offset > lastIdx) {
           appendPlain(value.slice(lastIdx, offset), '\\');
         }
-        result += `\\${char}`;
+        contextBefore = `\\${char}`;
+        result += contextBefore;
         lastIdx = offset + 1;
         previousEscapedChar = char;
       }
