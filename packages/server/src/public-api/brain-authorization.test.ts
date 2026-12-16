@@ -357,7 +357,6 @@ describe('createBrainPublicApiHandler', () => {
     expect(await search('other-project')).toEqual({
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { type: 'urn:openknowledge:error:not-found' },
@@ -407,7 +406,6 @@ describe('createBrainPublicApiHandler', () => {
     expect(await search('third')).toEqual({
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { type: 'urn:openknowledge:error:not-found' },
@@ -448,7 +446,7 @@ describe('createBrainPublicApiHandler', () => {
         }).toEqual({
           procedure: procedure.path.join('.'),
           status,
-          body: { defined: true, code, message, data: { type } },
+          body: { code, message, data: { type } },
         });
       }
       expect(touched).toEqual([]);
@@ -487,7 +485,6 @@ describe('createBrainPublicApiHandler', () => {
           procedure: path.join('.'),
           status: 404,
           body: {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'Project not found',
             data: data ?? { type: 'urn:openknowledge:error:not-found' },

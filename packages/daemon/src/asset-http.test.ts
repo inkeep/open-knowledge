@@ -112,11 +112,10 @@ const brainActionRefusal = (
   headers: Record<string, string> = {},
 ) =>
   reason === 'credential'
-    ? json(401, { defined: true, code: 'UNAUTHORIZED', message: 'Refused' }, headers)
+    ? json(401, { code: 'UNAUTHORIZED', message: 'Refused' }, headers)
     : json(
         BRAIN_ACTION_CAUSES[reason].status,
         {
-          defined: true,
           code: BRAIN_ACTION_CAUSES[reason].code,
           message: 'Refused',
           data: { permission: 'can_edit' },
@@ -126,7 +125,6 @@ const brainActionRefusal = (
 
 const apiError = (status: number, code: string, data?: unknown) =>
   json(status, {
-    defined: data !== undefined,
     code,
     message: code,
     ...(data === undefined ? {} : { data }),
@@ -137,12 +135,7 @@ const uploadRefusal = (
   code: string,
   data?: Record<string, unknown>,
   headers: Record<string, string> = {},
-) =>
-  json(
-    status,
-    { defined: true, code, message: 'refused', ...(data === undefined ? {} : { data }) },
-    headers,
-  );
+) => json(status, { code, message: 'refused', ...(data === undefined ? {} : { data }) }, headers);
 
 const UPLOADS = 'http://cloud.test/projects/p1/v1/brains/local/uploads';
 
@@ -538,7 +531,6 @@ describe('fetchRecord', () => {
         json(
           404,
           {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'Project not found',
             data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -554,7 +546,7 @@ describe('fetchRecord', () => {
     ],
     [
       'the 400 a cloud revision from before the download routes answers the path form',
-      () => json(400, { defined: false, code: 'BAD_REQUEST', message: 'Input validation failed' }),
+      () => json(400, { code: 'BAD_REQUEST', message: 'Input validation failed' }),
       { status: 400 },
     ],
   ])('reads %s as recoverable and never as a gone file', async (_label, respond, read) => {
@@ -1793,7 +1785,6 @@ describe('the uploader guard on upload calls', () => {
       : json(
           409,
           {
-            defined: true,
             code: 'PRINCIPAL_MISMATCH',
             message: 'This request was made for a different account.',
           },

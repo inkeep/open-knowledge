@@ -496,7 +496,6 @@ test('a brain that is closing answers a folder sync request with the shutdown re
     expect({ status: local.status, body: JSON.parse(local.body) }).toEqual({
       status: 503,
       body: {
-        defined: false,
         code: 'SERVICE_UNAVAILABLE',
         message: 'The server is shutting down.',
         data: { type: 'urn:openknowledge:error:api-unavailable' },

@@ -93,7 +93,7 @@ function answer(url: URL): Response {
     listReads++;
     if (listRefused)
       return Response.json(
-        { defined: true, code: 'FORBIDDEN', message: 'Workspace access denied' },
+        { code: 'FORBIDDEN', message: 'Workspace access denied' },
         { status: 403 },
       );
     return Response.json({

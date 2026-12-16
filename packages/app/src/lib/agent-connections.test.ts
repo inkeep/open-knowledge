@@ -330,7 +330,7 @@ describe('what a failed local-web apply carries back', () => {
     vi.stubGlobal('window', {});
     answer(() =>
       Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Store-backed runtime' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Store-backed runtime' },
         { status: 503 },
       ),
     );

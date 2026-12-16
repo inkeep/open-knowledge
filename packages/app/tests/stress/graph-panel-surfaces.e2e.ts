@@ -1540,7 +1540,6 @@ test('a choice that waits for the items of a docked graph ends when an index reb
     await route.fulfill({
       status: 503,
       json: {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Project link index is building',
         data: { reason: 'index_building', retryAfterSeconds: 1 },

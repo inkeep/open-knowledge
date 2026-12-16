@@ -640,7 +640,7 @@ describe('operation refusal pacing over HTTP', () => {
       expect(response.status).toBe(status);
       expect(response.headers.get('retry-after')).toBe(retryAfter);
       const body = await response.json();
-      expect(body).toMatchObject({ code, defined: true });
+      expect(body).toMatchObject({ code });
       expect(body.data ?? {}).not.toHaveProperty('reason');
     },
   );
@@ -658,7 +658,7 @@ describe('operation refusal pacing over HTTP', () => {
     );
     expect(response.status).toBe(501);
     expect(response.headers.get('retry-after')).toBeNull();
-    expect(await response.json()).toMatchObject({ code: 'NOT_IMPLEMENTED', defined: true });
+    expect(await response.json()).toMatchObject({ code: 'NOT_IMPLEMENTED' });
   });
 });
 

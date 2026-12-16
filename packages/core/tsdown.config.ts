@@ -48,6 +48,7 @@ const entry = {
   'public-api-openapi': 'src/public-api-openapi.ts',
   'public-api-action-refusal': 'src/public-api/action-refusal.ts',
   'public-api-answer': 'src/public-api/answer.ts',
+  'public-api-request-id': 'src/public-api/request-id.ts',
   'public-api-session-headers': 'src/public-api/session-headers.ts',
   'public-api-search-refused': 'src/public-api/search-refused.ts',
   'public-api-brain-action-denied': 'src/public-api/brain-action-denied.ts',

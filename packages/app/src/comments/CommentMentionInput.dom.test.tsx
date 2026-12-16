@@ -42,7 +42,7 @@ function answerPeopleRequests(): void {
       if (result.ok)
         return Response.json({ candidates: result.value, people: named(result.value) });
       return Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
         {
           status: result.status ?? 503,
           headers:

@@ -202,7 +202,6 @@ test('staged cleanup uses the owned upload endpoint with a deadline and retains 
           })
         : Response.json(
             {
-              defined: true,
               code:
                 status === 404
                   ? 'UPLOAD_NOT_FOUND'

@@ -34,7 +34,7 @@ describe('brain /v1 envelope', () => {
     expect(res.status).toBe(403);
     expect(res.headers.get('content-type')).toBe('application/json');
     const body = (await res.json()) as PublicApiErrorBody;
-    expect(body).toMatchObject({ defined: false, code: 'HOST_NOT_ALLOWED' });
+    expect(body).toMatchObject({ code: 'HOST_NOT_ALLOWED' });
     expect(body.message.startsWith('Host header not allowed.')).toBe(true);
   });
 
@@ -43,7 +43,7 @@ describe('brain /v1 envelope', () => {
     expect(res.status).toBe(403);
     expect(res.headers.get('content-type')).toBe('application/json');
     const body = (await res.json()) as PublicApiErrorBody;
-    expect(body).toMatchObject({ defined: false, code: 'HOST_NOT_ALLOWED' });
+    expect(body).toMatchObject({ code: 'HOST_NOT_ALLOWED' });
     expect(body.message.startsWith('Proxied request refused')).toBe(true);
   });
 
@@ -53,7 +53,6 @@ describe('brain /v1 envelope', () => {
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

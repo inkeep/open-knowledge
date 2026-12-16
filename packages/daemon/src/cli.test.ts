@@ -167,7 +167,7 @@ describe('runCli', () => {
           fetch: async (url, init) => {
             requests.push({ url, init });
             return Response.json(
-              { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Project unavailable' },
+              { code: 'SERVICE_UNAVAILABLE', message: 'Project unavailable' },
               { status: 503 },
             );
           },

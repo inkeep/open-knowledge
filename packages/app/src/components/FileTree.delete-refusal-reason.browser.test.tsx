@@ -35,12 +35,11 @@ test.each([
         const sent = sentFileDelete(url, init);
         if (sent === undefined) return undefined;
         deletes.push(sent);
-        const envelope = publicApiErrorEnvelope(
-          'SERVICE_UNAVAILABLE',
-          SERVER_SENTENCE,
-          { defined: true },
-          { reason, type: `urn:openknowledge:error:${type}`, committed: false },
-        );
+        const envelope = publicApiErrorEnvelope('SERVICE_UNAVAILABLE', SERVER_SENTENCE, undefined, {
+          reason,
+          type: `urn:openknowledge:error:${type}`,
+          committed: false,
+        });
         return new Response(envelope.body, envelope);
       },
     });

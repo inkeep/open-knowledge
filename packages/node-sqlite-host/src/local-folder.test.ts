@@ -1351,7 +1351,6 @@ test('a /v1 request that arrives while the host is stopping is answered with the
     status: 503,
     retryAfter: null,
     body: {
-      defined: false,
       code: 'SERVICE_UNAVAILABLE',
       message: 'The server is shutting down.',
       data: { type: 'urn:openknowledge:error:api-unavailable' },

@@ -28,7 +28,7 @@ function replyWith(...replies: (() => Response)[]): void {
 function tooManyRequests(retryAfterSeconds: number): () => Response {
   return () =>
     Response.json(
-      { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Slow down' },
+      { code: 'TOO_MANY_REQUESTS', message: 'Slow down' },
       { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } },
     );
 }

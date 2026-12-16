@@ -206,7 +206,6 @@ test.describe('handoff — 9-cell matrix', () => {
         status: 503,
         contentType: 'application/json',
         body: JSON.stringify({
-          defined: false,
           code: 'SERVICE_UNAVAILABLE',
           message: 'unavailable',
         }),

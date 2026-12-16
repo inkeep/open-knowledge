@@ -33,10 +33,7 @@ function serveDocuments(documents: Readonly<Record<string, string>>): string[] {
     reads.push(path);
     const content = documents[path];
     return content === undefined
-      ? Response.json(
-          { defined: true, code: 'NOT_FOUND', message: 'Document not found' },
-          { status: 404 },
-        )
+      ? Response.json({ code: 'NOT_FOUND', message: 'Document not found' }, { status: 404 })
       : Response.json({
           document: {
             ...documentMetadata(path),

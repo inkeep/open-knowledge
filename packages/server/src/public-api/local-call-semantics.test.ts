@@ -138,7 +138,6 @@ describe('localCallSemantics', () => {
       status: 503,
       retryAfter: null,
       body: {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'The server is shutting down.',
         data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -186,7 +185,6 @@ describe('localCallSemantics', () => {
       status: 403,
       retryAfter: null,
       body: {
-        defined: true,
         code: 'FORBIDDEN',
         message: fault.message,
         data: { type: 'urn:openknowledge:error:forbidden' },
@@ -201,7 +199,6 @@ describe('localCallSemantics', () => {
       status: 400,
       retryAfter: null,
       body: {
-        defined: true,
         code: 'BAD_REQUEST',
         message: SYMLINK_ESCAPE_REFUSAL,
         data: { type: 'urn:openknowledge:error:invalid-request' },
@@ -216,7 +213,6 @@ describe('localCallSemantics', () => {
       status: 403,
       retryAfter: null,
       body: {
-        defined: true,
         code: 'FORBIDDEN',
         message: SINGLE_FILE_PREVIEW_REFUSAL,
         data: { type: 'urn:openknowledge:error:forbidden' },
@@ -246,7 +242,6 @@ describe('localCallSemantics', () => {
         status: 503,
         retryAfter: null,
         body: {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: STORE_BACKED_REFUSAL,
           data: { type: 'urn:openknowledge:error:api-unavailable' },

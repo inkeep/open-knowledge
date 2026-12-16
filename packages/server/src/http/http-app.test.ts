@@ -219,9 +219,7 @@ const GUARD_CODES: Readonly<Record<string, string>> = {
 
 function refusalBody(message: string, type: string) {
   const code = GUARD_CODES[type];
-  return code === undefined
-    ? { defined: false, code: 'FORBIDDEN', message, data: { type } }
-    : { defined: true, code, message };
+  return code === undefined ? { code: 'FORBIDDEN', message, data: { type } } : { code, message };
 }
 
 function forbidden(message: string, type: string) {

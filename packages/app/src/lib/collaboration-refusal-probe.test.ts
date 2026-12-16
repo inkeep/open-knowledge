@@ -59,7 +59,7 @@ function brainServerAnswer(): Response {
 
 function apiRefusal(status: number, code: string): Response {
   return Response.json(
-    { defined: false, code, message: code },
+    { code, message: code },
     { status, headers: { 'cache-control': 'no-store', 'x-request-id': 'req-1' } },
   );
 }

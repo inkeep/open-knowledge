@@ -477,27 +477,23 @@ const SEARCH_SITE = expect.stringMatching(
 const MASKED = {
   status: 500,
   body: {
-    defined: true,
     code: 'INTERNAL_SERVER_ERROR',
     message: 'Internal Server Error',
     data: {
-      instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
       type: 'urn:openknowledge:error:internal',
     },
   },
 };
 
-async function maskedInstance(response: Response | undefined): Promise<string> {
-  const body = (await response?.json()) as { data: { instance: string } };
-  expect({ status: response?.status, body }).toEqual(MASKED);
-  return body.data.instance;
+async function expectMasked(response: Response | undefined): Promise<void> {
+  expect({ status: response?.status, body: await response?.json() }).toEqual(MASKED);
 }
 
 test('a handler given no sink logs its failures through the module logger', async () => {
   const response = await createPublicApiPolicyHandler(failingSearch, {
     authorization: searchAuthorization,
   }).handle(searchRequest(), { requestId: 'default-sink.1' });
-  const instance = await maskedInstance(response);
+  await expectMasked(response);
   expect(logged).toStrictEqual([
     {
       level: 'error',
@@ -506,7 +502,6 @@ test('a handler given no sink logs its failures through the module logger', asyn
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
         requestId: 'default-sink.1',
-        instance,
         cause: { name: 'Error', stack: SEARCH_SITE },
       },
     },
@@ -535,7 +530,7 @@ test.each([
       authorization: searchAuthorization,
       onFailure,
     }).handle(searchRequest(), { requestId: 'sink-failure.1' });
-    const instance = await maskedInstance(response);
+    await expectMasked(response);
     await expect.poll(() => logged.length).toBe(1);
     expect(logged).toStrictEqual([
       {
@@ -545,7 +540,6 @@ test.each([
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
           requestId: 'sink-failure.1',
-          instance,
           cause: { name: 'Error', stack: SEARCH_SITE },
           sinkError: { name },
         },

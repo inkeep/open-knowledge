@@ -158,7 +158,7 @@ export function uploadRefusal(
   const { code, data } = uploadProblemAnswer({ type, ...fields });
   const retryAfter = fields.retryAfterSeconds;
   return Response.json(
-    { defined: true, code, message: 'Refused', ...(data === undefined ? {} : { data }) },
+    { code, message: 'Refused', ...(data === undefined ? {} : { data }) },
     {
       status: uploadProblemStatus(type),
       ...(typeof retryAfter === 'number' ? { headers: { 'retry-after': String(retryAfter) } } : {}),

@@ -204,7 +204,6 @@ function refusal(reason: keyof typeof START_AT_LOGIN_REFUSALS): Response {
   const envelope = publicApiErrorEnvelope(
     START_AT_LOGIN_REFUSALS[reason],
     'Start at login was not changed.',
-    { defined: true },
   );
   return new Response(envelope.body, { status: envelope.status, headers: envelope.headers });
 }

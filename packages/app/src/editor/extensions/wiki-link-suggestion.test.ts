@@ -794,7 +794,7 @@ describe('loadWikiLinkContext', () => {
     stubLinks({
       forward: {
         status: 500,
-        body: { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+        body: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
       },
       back: {
         body: {

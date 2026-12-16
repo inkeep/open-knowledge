@@ -57,7 +57,7 @@ function makeFetchMock() {
       if (listingFails) throw new TypeError('Failed to fetch');
       if (listingStatus !== 200)
         return jsonResponse(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
           500,
         );
       return namespaceListingResponse(namespaceRequest, listingDocuments);

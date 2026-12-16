@@ -185,7 +185,6 @@ test('retains trace parents, error events, duration metrics, and access logs', a
           traceparent: `00-${traceId}-1234567890123456-01`,
         },
       });
-      const problem = await response.json();
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       const span = exporter.getFinishedSpans().at(-1);
       expect(span?.kind).toBe(SpanKind.SERVER);
@@ -193,14 +192,12 @@ test('retains trace parents, error events, duration metrics, and access logs', a
       expect(span?.parentSpanContext?.spanId).toBe('1234567890123456');
       expect(span?.attributes).toMatchObject({
         'ok.request.id': 'request-123',
-        'ok.error.instance': problem.instance,
         'http.response.status_code': response.status,
       });
       const logger = response.status === 500 ? log.error : log.warn;
       expect(logger).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'api.error',
-          instance: problem.instance,
           requestId: 'request-123',
         }),
         expect.any(String),

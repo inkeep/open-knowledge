@@ -133,7 +133,7 @@ test('a link inside a Global skill to a name only the brain has resolves to the 
   const sent: string[] = [];
   brainHasSkillNamed('notes', sent);
   serveDeviceSkills().answerLocal('device.skills.get', () => {
-    const refusal = publicApiErrorEnvelope('NOT_FOUND', 'Skill not found.', { defined: true });
+    const refusal = publicApiErrorEnvelope('NOT_FOUND', 'Skill not found.');
     return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });
   });
 
@@ -280,7 +280,7 @@ test('a global create refused because the file exists reports it exists', async 
     const refusal = publicApiErrorEnvelope(
       'PRECONDITION_FAILED',
       'The file already exists, so nothing was written.',
-      { defined: true },
+      undefined,
       { etag: '"sha256-there"' },
     );
     return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });

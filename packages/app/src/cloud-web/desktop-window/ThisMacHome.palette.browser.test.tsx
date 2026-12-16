@@ -207,7 +207,7 @@ test('a refused Settings pick restores the saved palette and the mode it forces'
       endpoint.answerLocal('me.settings.update', async () => {
         await refusal.promise;
         return Response.json(
-          { defined: false, code: 'FORBIDDEN', message: 'This change was refused' },
+          { code: 'FORBIDDEN', message: 'This change was refused' },
           { status: 403 },
         );
       });

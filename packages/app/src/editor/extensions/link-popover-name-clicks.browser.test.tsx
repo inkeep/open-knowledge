@@ -367,7 +367,6 @@ test.each([
         return Promise.resolve(
           Response.json(
             {
-              defined: true,
               code: 'NOT_FOUND',
               message: 'Document not found',
               data: { resource: 'document' },

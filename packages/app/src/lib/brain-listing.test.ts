@@ -97,7 +97,6 @@ function unchanged(etag: string): Response {
 function listingChanged(): Response {
   return Response.json(
     {
-      defined: true,
       code: 'PRECONDITION_FAILED',
       message: 'The listing changed.',
       data: { reason: 'listing_changed', type: 'urn:openknowledge:error:listing-changed' },
@@ -457,12 +456,7 @@ describe('listBrainEntries', () => {
   });
 
   test('an API refusal fails as a ResourceError with the status and message', async () => {
-    answer(() =>
-      Response.json(
-        { defined: false, code: 'FORBIDDEN', message: 'Not a member' },
-        { status: 403 },
-      ),
-    );
+    answer(() => Response.json({ code: 'FORBIDDEN', message: 'Not a member' }, { status: 403 }));
 
     const failure = await listBrainEntries({ recursive: true }).catch((error: unknown) => error);
 

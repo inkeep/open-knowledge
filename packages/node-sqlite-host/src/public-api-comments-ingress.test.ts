@@ -36,7 +36,7 @@ function forbidden(res: RawResponse) {
 function forbiddenEnvelope(message: string, code: string) {
   return {
     contentType: 'application/json',
-    body: { defined: true, code, message },
+    body: { code, message },
   };
 }
 
@@ -56,7 +56,6 @@ test('another brain ID answers the not-found envelope without caching', async ()
   expect(wrongBrain.status).toBe(404);
   expect(wrongBrain.headers.get('cache-control')).toBe('no-store');
   expect(await wrongBrain.json()).toEqual({
-    defined: true,
     code: 'NOT_FOUND',
     message: 'Project not found',
     data: { type: 'urn:openknowledge:error:not-found' },

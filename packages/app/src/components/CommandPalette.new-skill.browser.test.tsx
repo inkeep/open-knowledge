@@ -103,7 +103,7 @@ beforeEach(() => {
         } satisfies PublicApiOutputs['brains']['search']),
       );
     if (method === 'GET' && pathname === '/v1/brains/local') {
-      const refused = publicApiErrorEnvelope('NOT_FOUND', 'Project not found', { defined: true });
+      const refused = publicApiErrorEnvelope('NOT_FOUND', 'Project not found');
       return Promise.resolve(
         new Response(refused.body, { status: refused.status, headers: refused.headers }),
       );

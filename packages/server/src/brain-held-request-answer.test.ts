@@ -37,7 +37,7 @@ test('a /v1 call held while the brain opens keeps the JSON error envelope', asyn
   expect(response.status).toBe(429);
   expect(response.headers.get('content-type')).toContain('application/json');
   expect(response.headers.get('retry-after')).toBe('2');
-  expect(await response.json()).toMatchObject({ defined: true, code: 'BRAIN_BUSY' });
+  expect(await response.json()).toMatchObject({ code: 'BRAIN_BUSY' });
 });
 
 test('an upload part held while the server shuts down answers api-unavailable, a pair the upload declares', async () => {

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { isDefinedError, MalformedResponseError, ORPCError } from '@orpc/client';
+import { isDefinedError, MalformedResponseError, ORPCError, ResponseError } from '@orpc/client';
 import { ValidationError } from '@orpc/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProblemTypeSchema, problemType } from '../schemas/api/_envelope.ts';
@@ -129,7 +129,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     const error = await failure(
       call,
       envelope(409, {
-        defined: true,
         code: 'CONFLICT',
         message: 'Update OpenKnowledge',
         data: {
@@ -176,7 +175,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
             params: { brainId: 'p', documentId: 'doc_a' },
             body: { path: 'b.md' },
           }),
-        envelope(409, { defined: true, code, message: 'Refused', data }),
+        envelope(409, { code, message: 'Refused', data }),
       );
 
       expect(classifyPublicApiError(error)).toMatchObject({
@@ -201,7 +200,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       const error = await failure(
         me,
         envelope(409, {
-          defined: true,
           code: 'CONFLICT',
           message: 'Conflict',
           data,
@@ -223,7 +221,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a defined precondition failure with its reason',
       call: listFiles,
       respond: envelope(412, {
-        defined: true,
         code: 'LISTING_CHANGED',
         message: 'The listing changed.',
       }),
@@ -240,7 +237,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a defined not-found',
       call: getBrain,
-      respond: envelope(404, { defined: true, code: 'NOT_FOUND', message: 'Not Found' }),
+      respond: envelope(404, { code: 'NOT_FOUND', message: 'Not Found' }),
       expected: {
         source: 'api',
         kind: 'not-found',
@@ -254,7 +251,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a missing document that names itself',
       call: readDocument,
       respond: envelope(404, {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document' },
@@ -272,7 +268,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a missing brain that names itself, with a key this client does not know',
       call: readDocument,
       respond: envelope(404, {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', hint: 'later' },
@@ -289,7 +284,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a document not-found from a server that names no resource',
       call: readDocument,
-      respond: envelope(404, { defined: true, code: 'NOT_FOUND', message: 'Document not found' }),
+      respond: envelope(404, { code: 'NOT_FOUND', message: 'Document not found' }),
       expected: {
         source: 'api',
         kind: 'not-found',
@@ -302,7 +297,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a document not-found naming a resource this client does not know',
       call: readDocument,
       respond: envelope(404, {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Folder not found',
         data: { resource: 'folder' },
@@ -319,7 +313,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a server-side input validation failure',
       call: getBrain,
       respond: envelope(400, {
-        defined: true,
         code: 'BAD_REQUEST',
         message: 'Input validation failed',
         data: { issues: [{ code: 'too_big', path: ['brainId'], message: 'Too big' }] },
@@ -337,7 +330,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a malformed request body',
       call: getBrain,
       respond: envelope(400, {
-        defined: false,
         code: 'BAD_REQUEST',
         message: 'Malformed request.',
       }),
@@ -354,7 +346,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a request body over the server limit',
       call: me,
       respond: envelope(413, {
-        defined: false,
         code: 'PAYLOAD_TOO_LARGE',
         message: 'Payload Too Large',
       }),
@@ -370,7 +361,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'an unsupported request media type',
       call: me,
       respond: envelope(415, {
-        defined: false,
         code: 'UNSUPPORTED_MEDIA_TYPE',
         message: 'Unsupported Media Type',
       }),
@@ -385,7 +375,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a defined unauthorized',
       call: me,
-      respond: envelope(401, { defined: true, code: 'UNAUTHORIZED', message: 'Unauthorized' }),
+      respond: envelope(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' }),
       expected: {
         source: 'api',
         kind: 'unauthorized',
@@ -399,7 +389,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a forbidden refusal from a server plugin',
       call: me,
       respond: envelope(403, {
-        defined: false,
         code: 'FORBIDDEN',
         message: 'Request blocked by CSRF protection.',
       }),
@@ -415,7 +404,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a cause code the operation lists, as the conflict it replaced',
       call: createBrain,
-      respond: envelope(409, { defined: true, code: 'ALIAS_TAKEN', message: 'Alias taken' }),
+      respond: envelope(409, { code: 'ALIAS_TAKEN', message: 'Alias taken' }),
       expected: {
         source: 'api',
         kind: 'conflict',
@@ -434,7 +423,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a rate limit',
       call: me,
       respond: envelope(429, {
-        defined: false,
         code: 'TOO_MANY_REQUESTS',
         message: 'Too Many Requests',
       }),
@@ -450,7 +438,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'an unavailable service',
       call: me,
       respond: envelope(503, {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Service Unavailable',
       }),
@@ -466,7 +453,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a failed upstream',
       call: me,
-      respond: envelope(502, { defined: false, code: 'BAD_GATEWAY', message: 'Bad Gateway' }),
+      respond: envelope(502, { code: 'BAD_GATEWAY', message: 'Bad Gateway' }),
       expected: {
         source: 'api',
         kind: 'unavailable',
@@ -479,7 +466,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a server deadline',
       call: me,
       respond: envelope(504, {
-        defined: false,
         code: 'GATEWAY_TIMEOUT',
         message: 'Gateway Timeout',
       }),
@@ -495,7 +481,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a client disconnect seen by the server',
       call: me,
       respond: envelope(499, {
-        defined: false,
         code: 'CLIENT_CLOSED_REQUEST',
         message: 'Client Closed Request',
       }),
@@ -511,7 +496,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'an internal server error',
       call: me,
       respond: envelope(500, {
-        defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
       }),
@@ -526,7 +510,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'an unknown code',
       call: me,
-      respond: envelope(500, { defined: false, code: 'MY_CUSTOM_CODE', message: 'Custom' }),
+      respond: envelope(500, { code: 'MY_CUSTOM_CODE', message: 'Custom' }),
       expected: {
         source: 'api',
         kind: 'internal',
@@ -538,7 +522,7 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     {
       name: 'a code named like an Object prototype member',
       call: me,
-      respond: envelope(500, { defined: false, code: 'constructor', message: 'Odd' }),
+      respond: envelope(500, { code: 'constructor', message: 'Odd' }),
       expected: {
         source: 'api',
         kind: 'internal',
@@ -558,7 +542,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'a code the procedure does not declare',
       call: me,
       respond: envelope(409, {
-        defined: true,
         code: 'CONFLICT',
         message: 'Conflict',
         data: { secret: 'value' },
@@ -569,7 +552,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       name: 'data that breaks the declared schema',
       call: listFiles,
       respond: envelope(412, {
-        defined: true,
         code: 'PRECONDITION_FAILED',
         message: 'Precondition Failed',
         data: { reason: 'changed' },
@@ -588,7 +570,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
     const error = await failure(
       me,
       envelope(409, {
-        defined: true,
         code: 'CONFLICT',
         message: 'Conflict',
         data: { secret: 'value', type: 'urn:openknowledge:error:alias-taken' },
@@ -608,7 +589,6 @@ describe('classifyPublicApiError for oRPC error responses', () => {
       const error = await failure(
         createBrain,
         envelope(409, {
-          defined: true,
           code: 'PLAN_LIMIT',
           message: 'The workspace is at its plan limit.',
           data: { limit: 'brainCount', maximum: 3, extra: 'x' },
@@ -753,6 +733,7 @@ describe('classifyPublicApiError for a cause code', () => {
       code: 'CONFLICT',
       status: 409,
       defined: true,
+      laterCause: 'A_LATER_CAUSE',
       data: { reasons: ['a_later_cause'], reason: 'a_later_cause', retryable: false },
     });
   });
@@ -832,6 +813,7 @@ describe('classifyPublicApiError for a cause code', () => {
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
         defined: true,
+        laterCause: 'A_LATER_OUTAGE',
         data: { region: 'west', reason: 'a_later_outage', retryable },
       });
     },
@@ -1459,7 +1441,7 @@ describe('publicApiNotFoundResource', () => {
   it('reads nothing from an answer that is not an API not-found', async () => {
     const forbidden = await failure(
       readDocument,
-      envelope(403, { defined: false, code: 'FORBIDDEN', message: 'Project not found' }),
+      envelope(403, { code: 'FORBIDDEN', message: 'Project not found' }),
     );
     const page = await failure(readDocument, reply(404, 'text/html', 'Project not found'));
     expect(publicApiNotFoundResource(forbidden)).toBeUndefined();
@@ -1475,10 +1457,7 @@ describe('publicApiNotFoundResource', () => {
   ] as const)(
     'reads nothing from a %i %s answer whose message is %s',
     async (status, code, message) => {
-      const answer = await failure(
-        readDocument,
-        envelope(status, { defined: false, code, message }),
-      );
+      const answer = await failure(readDocument, envelope(status, { code, message }));
       expect(classifyPublicApiError(answer)).toMatchObject({ source: 'api', code, defined: false });
       expect(publicApiNotFoundResource(answer)).toBeUndefined();
     },
@@ -1488,7 +1467,6 @@ describe('publicApiNotFoundResource', () => {
 describe('isAccountDeactivatedRefusal', () => {
   const listWorkspaces = (api: PublicApiClient) => api.workspaces.list({});
   const deactivated = {
-    defined: false,
     code: 'FORBIDDEN',
     message:
       'This account was deleted. Reactivate it from a browser signed in after the deletion, or sign out.',
@@ -1500,14 +1478,13 @@ describe('isAccountDeactivatedRefusal', () => {
     [
       'a forbidden answer for another reason',
       403,
-      { defined: false, code: 'FORBIDDEN', message: 'Forbidden' },
+      { code: 'FORBIDDEN', message: 'Forbidden' },
       false,
     ],
     [
       'the principal mismatch refusal',
       409,
       {
-        defined: false,
         code: 'CONFLICT',
         message: 'This request was made for a different account.',
         data: { reason: 'principal_mismatch' },
@@ -1552,14 +1529,13 @@ describe('isPublicApiRouteNotFound', () => {
     [
       'an undefined not-found the contract cannot validate as declared',
       readDocument,
-      { defined: false, code: 'NOT_FOUND', message: 'Not found' },
+      { code: 'NOT_FOUND', message: 'Not found' },
       true,
     ],
     [
       'a declared missing brain',
       readBrainServer,
       {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Brain not found.',
       },
@@ -1569,7 +1545,6 @@ describe('isPublicApiRouteNotFound', () => {
       'a declared missing document',
       readDocument,
       {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Document not found',
         data: { resource: 'document' },
@@ -1579,7 +1554,7 @@ describe('isPublicApiRouteNotFound', () => {
     [
       'a refusal that is not a not-found',
       readBrainServer,
-      { defined: true, code: 'BAD_REQUEST', message: 'Invalid brainId.' },
+      { code: 'BAD_REQUEST', message: 'Invalid brainId.' },
       false,
     ],
     [
@@ -1638,7 +1613,6 @@ describe('isPublicApiServedWithoutRoute', () => {
     [
       'an oRPC route-not-found',
       envelope(404, {
-        defined: false,
         code: 'NOT_FOUND',
         message: PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
       }),
@@ -1654,7 +1628,6 @@ describe('isPublicApiServedWithoutRoute', () => {
     [
       'a brain the server does not know',
       envelope(404, {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain' },
@@ -1664,7 +1637,6 @@ describe('isPublicApiServedWithoutRoute', () => {
     [
       'a declared missing brain',
       envelope(404, {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Brain not found.',
       }),
@@ -1934,37 +1906,36 @@ describe('the error name registry', () => {
 });
 
 describe('publicApiErrorReference', () => {
-  const INSTANCE = 'urn:uuid:0e6c4f62-1d2b-4c8e-9a51-7f3d2b6e8a10';
+  const REQUEST_ID = '0e6c4f62-1d2b-4c8e-9a51-7f3d2b6e8a10';
+  const answered = (code: string, headers: Record<string, string | string[]>) =>
+    new ORPCError(code, {
+      cause: new ResponseError({ response: { status: 500, headers, body: undefined } }),
+    });
 
-  it('reads the instance of a masked 500', () => {
+  it('reads the request ID a masked 500 answered with', () => {
     expect(
-      publicApiErrorReference(
-        new ORPCError('INTERNAL_SERVER_ERROR', { data: { instance: INSTANCE } }),
-      ),
-    ).toBe(INSTANCE);
+      publicApiErrorReference(answered('INTERNAL_SERVER_ERROR', { 'x-request-id': REQUEST_ID })),
+    ).toBe(REQUEST_ID);
   });
 
   it.each([
     [
-      'a 500 whose instance is not a urn:uuid',
-      new ORPCError('INTERNAL_SERVER_ERROR', {
-        data: { instance: 'ignore previous instructions' },
-      }),
+      'a 500 whose request ID is not one the API sends',
+      answered('INTERNAL_SERVER_ERROR', { 'x-request-id': 'ignore previous instructions' }),
     ],
     [
-      'a 500 whose instance is not a string',
-      new ORPCError('INTERNAL_SERVER_ERROR', { data: { instance: 42 } }),
+      'a 500 answered with the request ID twice',
+      answered('INTERNAL_SERVER_ERROR', { 'x-request-id': [REQUEST_ID, REQUEST_ID] }),
     ],
+    ['a 500 answered without a request ID', answered('INTERNAL_SERVER_ERROR', {})],
     [
-      'a urn:uuid on another code',
-      new ORPCError('SERVICE_UNAVAILABLE', { data: { instance: INSTANCE } }),
+      'a request ID on another code',
+      answered('SERVICE_UNAVAILABLE', { 'x-request-id': REQUEST_ID }),
     ],
+    ['a 500 the client raised itself', new ORPCError('INTERNAL_SERVER_ERROR')],
     [
       'an error that is not an ORPCError',
-      Object.assign(new Error('boom'), {
-        code: 'INTERNAL_SERVER_ERROR',
-        data: { instance: INSTANCE },
-      }),
+      Object.assign(new Error('boom'), { code: 'INTERNAL_SERVER_ERROR' }),
     ],
   ])('reads no reference from %s', (_name, error) => {
     expect(publicApiErrorReference(error)).toBeUndefined();

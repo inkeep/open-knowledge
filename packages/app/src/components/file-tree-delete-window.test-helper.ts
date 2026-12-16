@@ -87,12 +87,10 @@ export async function exerciseTrashDeleteStopsAtFirstFailure(failure: 'response'
         }
         if (sent.id !== idOf(refused)) throw new Error(`Unexpected delete of ${sent.id}`);
         if (failure === 'disconnect') throw new TypeError('Failed to fetch');
-        const envelope = publicApiErrorEnvelope(
-          'SERVICE_UNAVAILABLE',
-          TRASH_REFUSAL,
-          { defined: true },
-          { reason: 'storage_error', committed: false },
-        );
+        const envelope = publicApiErrorEnvelope('SERVICE_UNAVAILABLE', TRASH_REFUSAL, undefined, {
+          reason: 'storage_error',
+          committed: false,
+        });
         return new Response(envelope.body, envelope);
       }
       return undefined;

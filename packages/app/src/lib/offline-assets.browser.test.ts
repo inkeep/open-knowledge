@@ -60,12 +60,9 @@ function showCloudBrain(accountId: string, brainId = CLOUD_BRAIN, server = SERVE
 const PNG: Uint8Array<ArrayBuffer> = new Uint8Array([137, 80, 78, 71]);
 const PIXEL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-const HIDDEN_BRAIN_REFUSAL = publicApiErrorEnvelope(
-  'NOT_FOUND',
-  'Project not found',
-  { defined: true },
-  { resource: 'brain' },
-).body;
+const HIDDEN_BRAIN_REFUSAL = publicApiErrorEnvelope('NOT_FOUND', 'Project not found', undefined, {
+  resource: 'brain',
+}).body;
 const ROUTE_MISS = publicApiErrorEnvelope('NOT_FOUND', PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE).body;
 const realFetch = window.fetch;
 let uninstall: (() => void) | null = null;

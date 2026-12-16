@@ -215,15 +215,13 @@ describe('ProblemDetailsSchema', () => {
     }
   });
 
-  test('parses a fully-populated problem with instance and detail', () => {
+  test('parses a problem with detail', () => {
     const result = ProblemDetailsSchema.safeParse({
       ...validProblem,
-      instance: 'urn:uuid:01234567-89ab-4def-8123-456789abcdef',
       detail: 'busboy reported a parse error during upload.',
     });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.instance).toBe('urn:uuid:01234567-89ab-4def-8123-456789abcdef');
       expect(result.data.detail).toBe('busboy reported a parse error during upload.');
     }
   });
@@ -266,22 +264,6 @@ describe('ProblemDetailsSchema', () => {
 
   test('fails when status is not an integer', () => {
     const result = ProblemDetailsSchema.safeParse({ ...validProblem, status: 400.5 });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when instance is a bare UUID without urn:uuid: prefix (RFC 9457 §3.1.6)', () => {
-    const result = ProblemDetailsSchema.safeParse({
-      ...validProblem,
-      instance: '01234567-89ab-4def-8123-456789abcdef',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when instance has the prefix but malformed UUID body', () => {
-    const result = ProblemDetailsSchema.safeParse({
-      ...validProblem,
-      instance: 'urn:uuid:not-a-uuid',
-    });
     expect(result.success).toBe(false);
   });
 

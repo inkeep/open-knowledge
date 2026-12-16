@@ -13,7 +13,6 @@ export function problem(
       type,
       title,
       status,
-      instance: `urn:uuid:${crypto.randomUUID()}`,
       ...(options?.detail ? { detail: options.detail } : {}),
       ...options?.extensions,
     },

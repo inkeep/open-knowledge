@@ -598,7 +598,7 @@ test.each([
   {
     trash: 'none on this computer',
     folderTrash: null,
-    refusal: { status: 409, json: { code: 'TRASH_UNAVAILABLE', defined: true } },
+    refusal: { status: 409, json: { code: 'TRASH_UNAVAILABLE' } },
   },
   {
     trash: 'refusing',
@@ -607,7 +607,7 @@ test.each([
       trash: 'permission-denied' as const,
       detail: 'The folder is in use.',
     }),
-    refusal: { status: 409, json: { code: 'TRASH_REFUSED', defined: true } },
+    refusal: { status: 409, json: { code: 'TRASH_REFUSED' } },
   },
 ])(
   'a delete asking for the Trash with a Trash $trash is refused and leaves the brain listed with its folder',
@@ -624,7 +624,7 @@ test.each([
       folderTrash !== null &&
       checked.kind === 'present' &&
       checked.directoryIdentity === 'same-without-second-part'
-        ? { status: 409, json: { code: 'FOLDER_NOT_CONFIRMED', defined: true } }
+        ? { status: 409, json: { code: 'FOLDER_NOT_CONFIRMED' } }
         : refusal;
     expect(await brainCall(value, 'DELETE', `${path}?moveFolderToTrash=true`)).toMatchObject(
       expected,
@@ -654,7 +654,7 @@ test('a local delete advises retry only while the Cloud move is running', async 
     });
     const active = await remove();
     expect(active.status).toBe(409);
-    expect(JSON.parse(active.body)).toMatchObject({ code: 'CONCURRENT_OPERATION', defined: true });
+    expect(JSON.parse(active.body)).toMatchObject({ code: 'CONCURRENT_OPERATION' });
     expect(active.headers['retry-after']).toBeDefined();
   } finally {
     move.release();
@@ -664,7 +664,6 @@ test('a local delete advises retry only while the Cloud move is running', async 
   expect(interrupted.status).toBe(409);
   expect(JSON.parse(interrupted.body)).toMatchObject({
     code: 'CLOUD_MOVE_INCOMPLETE',
-    defined: true,
   });
   expect(interrupted.headers['retry-after']).toBeUndefined();
 
@@ -673,7 +672,6 @@ test('a local delete advises retry only while the Cloud move is running', async 
   expect(unreadable.status).toBe(409);
   expect(JSON.parse(unreadable.body)).toMatchObject({
     code: 'CLOUD_MOVE_STATUS_UNKNOWN',
-    defined: true,
   });
   expect(unreadable.headers['retry-after']).toBeUndefined();
   expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# notes\n');
@@ -1653,11 +1651,11 @@ test('a read answers an internal error, never an empty list or a missing brain, 
 
   expect(answer.status).toBe(500);
   expect(answer.body).toContain('could not be listed');
-  expect(JSON.parse(answer.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', defined: true });
+  expect(JSON.parse(answer.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
 
   const single = await session.request({ path: `${LOCAL_BRAINS_PATH}/${wiki.brainId}` });
   expect(single.status).toBe(500);
-  expect(JSON.parse(single.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', defined: true });
+  expect(JSON.parse(single.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
 }, 60_000);
 
 test('an open by id waits for its folder to answer, and the window’s cancel ends it as canceled', async () => {
@@ -1907,7 +1905,7 @@ test('the app host serves the device list and refuses a name outside it', async 
     },
   };
   expect(JSON.parse(read.body)).toEqual({ settings: defaults });
-  expect(JSON.parse(change.body)).toMatchObject({ code: 'BAD_REQUEST', defined: true });
+  expect(JSON.parse(change.body)).toMatchObject({ code: 'BAD_REQUEST' });
   const saved = await page.request({
     method: 'PATCH',
     path,

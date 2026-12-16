@@ -84,7 +84,7 @@ function graphReadFixture(transientFailures = 0) {
   const read = vi.fn(async () => {
     if (transientFailures-- > 0) {
       return Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Temporarily unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Temporarily unavailable' },
         { status: 503 },
       );
     }

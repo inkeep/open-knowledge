@@ -633,7 +633,7 @@ describe('bootStartServer (integration)', () => {
     expect(body.type).toBe('urn:openknowledge:error:not-found');
     expect(body.title).toBe('API endpoint not found.');
     expect(body.status).toBe(404);
-    expect(typeof body.instance).toBe('string');
+    expect(body).not.toHaveProperty('instance');
   });
 
   test('destroy() is idempotent — second call is a no-op', async () => {

@@ -94,7 +94,7 @@ function failure(reason: string, status: number | null): Promise<never> {
         412: 'PRECONDITION_FAILED',
         503: 'SERVICE_UNAVAILABLE',
       }[status];
-      return Response.json({ defined: true, code, message: reason }, { status });
+      return Response.json({ code, message: reason }, { status });
     },
   })
     .me.settings.themes.list({})

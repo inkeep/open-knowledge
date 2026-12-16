@@ -258,7 +258,6 @@ function brainOpenFailure(response: Response, json: unknown): UploadCallFailure 
 }
 
 const PublicApiErrorBodySchema = z.strictObject({
-  defined: z.boolean(),
   code: z.string(),
   message: z.string(),
   data: z.unknown().optional(),
@@ -266,7 +265,6 @@ const PublicApiErrorBodySchema = z.strictObject({
 
 const PublicApiClientOutdatedSchema = z
   .object({
-    defined: z.literal(true),
     code: z.literal('CONFLICT'),
     data: ClientOutdatedRefusalSchema,
   })

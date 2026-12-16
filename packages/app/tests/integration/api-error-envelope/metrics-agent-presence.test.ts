@@ -35,7 +35,7 @@ describe('metrics-agent-presence /v1 envelope', () => {
     expect(res.headers.get('content-type')).toBe('application/json');
 
     const body = (await res.json()) as PublicApiErrorBody;
-    expect(body).toMatchObject({ defined: true, code: 'HOST_NOT_ALLOWED' });
+    expect(body).toMatchObject({ code: 'HOST_NOT_ALLOWED' });
     expect(body.message.startsWith('Host header not allowed.')).toBe(true);
   });
 
@@ -45,7 +45,6 @@ describe('metrics-agent-presence /v1 envelope', () => {
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

@@ -13,7 +13,6 @@ const locationBefore = `${location.pathname}${location.search}${location.hash}`;
 function refusedForAnotherAccount(): Response {
   return Response.json(
     {
-      defined: false,
       code: 'CONFLICT',
       message: 'This request was made for a different account.',
       data: { reason: 'principal_mismatch' },

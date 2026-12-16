@@ -439,7 +439,6 @@ function searchUnavailableResponse(answer: {
     (NAMES_A_WAIT.has(answer.reason) ? SERVER_DEFAULT_RETRY_AFTER_SECONDS : undefined);
   return new Response(
     JSON.stringify({
-      defined: true,
       code: SEARCH_UNAVAILABLE_CODES[answer.reason as keyof typeof SEARCH_UNAVAILABLE_CODES],
       message: 'Project search unavailable',
       ...(retryAfterSeconds === undefined ? {} : { data: { retryAfterSeconds } }),
@@ -1021,7 +1020,6 @@ describe('CommandPalette DOM behavior', () => {
       const searchCalls = stubBrainSearch(() =>
         jsonResponse(
           JSON.stringify({
-            defined: true,
             code: 'BAD_REQUEST',
             message: 'Search query refused.',
             data: { reason, retryable: false },
@@ -1046,7 +1044,6 @@ describe('CommandPalette DOM behavior', () => {
     stubBrainSearch(() =>
       jsonResponse(
         JSON.stringify({
-          defined: true,
           code: 'BAD_REQUEST',
           message: 'Search query refused.',
           data: { reason: 'work_cap', retryable: false },
@@ -1196,17 +1193,16 @@ describe('CommandPalette DOM behavior', () => {
     {
       answer: 'an API 401',
       respond: () =>
-        jsonResponse(JSON.stringify({ defined: false, code: 'UNAUTHORIZED', message: 'Refused' }), {
+        jsonResponse(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Refused' }), {
           status: 401,
         }),
     },
     {
       answer: 'an API 429',
       respond: () =>
-        jsonResponse(
-          JSON.stringify({ defined: false, code: 'TOO_MANY_REQUESTS', message: 'Refused' }),
-          { status: 429 },
-        ),
+        jsonResponse(JSON.stringify({ code: 'TOO_MANY_REQUESTS', message: 'Refused' }), {
+          status: 429,
+        }),
     },
     {
       answer: 'a sign-in page 401',
@@ -1261,7 +1257,6 @@ describe('CommandPalette DOM behavior', () => {
       respond: () =>
         jsonResponse(
           JSON.stringify({
-            defined: false,
             code: 'GATEWAY_TIMEOUT',
             message: 'Project search timed out',
           }),
@@ -1273,7 +1268,6 @@ describe('CommandPalette DOM behavior', () => {
       respond: () =>
         new Response(
           JSON.stringify({
-            defined: false,
             code: 'SERVICE_UNAVAILABLE',
             message: 'Service unavailable',
           }),
@@ -1285,7 +1279,6 @@ describe('CommandPalette DOM behavior', () => {
       respond: () =>
         jsonResponse(
           JSON.stringify({
-            defined: false,
             code: 'INTERNAL_SERVER_ERROR',
             message: 'Internal server error',
           }),

@@ -149,7 +149,6 @@ describe('brain files public API', () => {
     const other = await local(request('', '11111111-2222-4333-8444-555555555555'));
     expect(other.status).toBe(404);
     expect(await other.json()).toMatchObject({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Project not found',
       data: { resource: 'brain' },
@@ -202,7 +201,7 @@ describe('brain files public API', () => {
     const otherFilters = await api(request(`?limit=1&sortOrder=desc&cursor=${cursor}`));
     expect(otherFilters.status).toBe(400);
     const mismatch = await otherFilters.json();
-    expect(mismatch).toMatchObject({ code: 'CURSOR_MISMATCH', defined: true });
+    expect(mismatch).toMatchObject({ code: 'CURSOR_MISMATCH' });
     expect(mismatch.data).toBeUndefined();
 
     for (const forged of [
@@ -219,7 +218,7 @@ describe('brain files public API', () => {
     const changed = await api(request(`?limit=1&cursor=${cursor}`));
     expect(changed.status).toBe(412);
     expect(changed.headers.get('cache-control')).toBe('no-store');
-    expect(await changed.json()).toMatchObject({ code: 'LISTING_CHANGED', defined: true });
+    expect(await changed.json()).toMatchObject({ code: 'LISTING_CHANGED' });
   });
 
   test('answers each requested folder revision as an opaque string, and null for a folder that is gone', async () => {
@@ -274,11 +273,9 @@ describe('brain files public API', () => {
     expect(response.status).toBe(500);
     const answered = JSON.parse(body);
     expect(answered).toEqual({
-      defined: true,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
       data: {
-        instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
         type: 'urn:openknowledge:error:internal',
       },
     });
@@ -292,7 +289,7 @@ describe('brain files public API', () => {
           procedure: 'brains.files.list',
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
-          instance: answered.data.instance,
+          requestId: response.headers.get('x-request-id'),
           cause: { name: 'Error', stack: expect.any(String) },
         },
       },
@@ -318,7 +315,6 @@ describe('brain files public API', () => {
     const response = await pending;
     expect(response.status).toBe(499);
     expect(await response.json()).toEqual({
-      defined: false,
       code: 'CLIENT_CLOSED_REQUEST',
       message: 'Client Closed Request',
       data: { type: 'urn:openknowledge:error:api-cancelled' },
@@ -330,6 +326,7 @@ describe('brain files public API', () => {
           procedure: 'brains.files.list',
           code: 'CLIENT_CLOSED_REQUEST',
           status: 499,
+          requestId: expect.any(String),
           cause: { name: 'AbortError' },
         },
       },

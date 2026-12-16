@@ -416,7 +416,7 @@ export {
   type PublicApiNodeHandlerOptions,
   recordRefusedPublicApiAccess,
 } from './http/public-api-node.ts';
-export { rememberRequestId, resolveRequestId } from './http/request-id.ts';
+export { rememberRequestId, resolveRequestId, stampedRequestId } from './http/request-id.ts';
 export { createShellServeMiddleware } from './http/shell-serve.ts';
 export {
   type OidcIssuerResolverOptions,

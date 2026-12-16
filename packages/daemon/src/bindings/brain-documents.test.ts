@@ -205,7 +205,7 @@ describe('cloudBrainHasDocuments', () => {
 
   test('the deployed worker answering a project it does not know is recorded as a missing brain', async () => {
     const failure = await failureOf(
-      probe(respond({ defined: false, code: 'NOT_FOUND', message: 'Project not found' }, 404)),
+      probe(respond({ code: 'NOT_FOUND', message: 'Project not found' }, 404)),
     );
     expect(failure).toEqual({
       kind: 'error-response',
@@ -219,7 +219,7 @@ describe('cloudBrainHasDocuments', () => {
 
   test('a not-found that names nothing is not a missing brain', async () => {
     const failure = await failureOf(
-      probe(respond({ defined: false, code: 'NOT_FOUND', message: 'Not found' }, 404)),
+      probe(respond({ code: 'NOT_FOUND', message: 'Not found' }, 404)),
     );
     expect(failure).toEqual({
       kind: 'error-response',
@@ -243,7 +243,7 @@ describe('cloudBrainHasDocuments', () => {
       'the worker refuses the credential',
       () =>
         Response.json(
-          { defined: false, code: 'UNAUTHORIZED', message: 'A credential is required' },
+          { code: 'UNAUTHORIZED', message: 'A credential is required' },
           { status: 401 },
         ),
       {
@@ -257,10 +257,7 @@ describe('cloudBrainHasDocuments', () => {
     [
       'the worker forbids the project',
       () =>
-        Response.json(
-          { defined: false, code: 'FORBIDDEN', message: 'No access to this project' },
-          { status: 403 },
-        ),
+        Response.json({ code: 'FORBIDDEN', message: 'No access to this project' }, { status: 403 }),
       {
         kind: 'refused',
         code: 'FORBIDDEN',
@@ -318,7 +315,7 @@ describe('cloudBrainHasDocuments', () => {
       'the worker reports its own failure',
       () =>
         Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+          { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
           { status: 500 },
         ),
       {

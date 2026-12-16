@@ -104,7 +104,6 @@ test('a direct registry search carries the API retry delay', async ({ signal }) 
       fetch: async () =>
         Response.json(
           {
-            defined: true,
             code: 'SERVICE_UNAVAILABLE',
             message: 'skills.sh search is unavailable.',
             data: {
@@ -148,7 +147,6 @@ async function directFailure(
 test('direct registry search reports the remaining rate limit window', async ({ signal }) => {
   const response = Response.json(
     {
-      defined: true,
       code: 'TOO_MANY_REQUESTS',
       message: 'Skill registry read limit reached. Retry shortly.',
       data: { type: 'urn:openknowledge:error:rate-limited' },
@@ -179,7 +177,7 @@ test.for([
   { header: 'later', seconds: undefined },
 ])('direct brain rate limit with Retry-After $header', async ({ header, seconds }, { signal }) => {
   const response = Response.json(
-    { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
+    { code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
     { status: 429, headers: { 'retry-after': header } },
   );
   const result = await directFailure(
@@ -195,7 +193,6 @@ test.for([
 test('direct skill reimport reports the wait while the brain is moving', async ({ signal }) => {
   const response = Response.json(
     {
-      defined: true,
       code: 'BRAIN_BUSY',
       message: 'Brain Busy',
     },
@@ -256,7 +253,6 @@ test('direct registry search reports the wait until an HTTP date', async ({
   });
   const response = Response.json(
     {
-      defined: false,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Service Unavailable',
       data: { type: 'urn:openknowledge:error:api-unavailable' },

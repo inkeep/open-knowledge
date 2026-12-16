@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CONNECTION_TYPE_HEADER,
@@ -6,11 +5,7 @@ import {
   type ProblemType,
   readConnectionType,
 } from '@inkeep/openknowledge-core';
-import {
-  GUARD_REFUSALS,
-  type LocalGuardCause,
-  listsLocalGuardRefusal,
-} from '@inkeep/openknowledge-core/public-api';
+import { GUARD_REFUSALS, type LocalGuardCause } from '@inkeep/openknowledge-core/public-api';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
   admitRequestOrigin,
@@ -68,16 +63,13 @@ function answerForbidden(
   const requestId = getRequestId(request) ?? resolveRequestId(request);
   rememberRequestId(request, requestId);
   recordApiProblem(
-    { type, title, status: 403, instance: `urn:uuid:${randomUUID()}`, detail: options.detail },
+    { type, title, status: 403, detail: options.detail },
     { handler: options.handler, requestId },
   );
   const envelope = publicApiErrorEnvelope(
     cause === undefined ? 'FORBIDDEN' : GUARD_REFUSALS[cause].code,
     options.detail === undefined ? title : `${title} ${options.detail}`,
-    {
-      headers: { [REQUEST_ID_HEADER]: requestId },
-      defined: cause !== undefined && listsLocalGuardRefusal(cause, request.method ?? 'GET', path),
-    },
+    { headers: { [REQUEST_ID_HEADER]: requestId } },
     cause === undefined ? { type } : undefined,
   );
   response.writeHead(envelope.status, envelope.headers);

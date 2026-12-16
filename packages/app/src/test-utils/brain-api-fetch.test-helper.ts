@@ -37,10 +37,7 @@ export function publicApiError(
   message: string,
   data?: unknown,
 ): Response {
-  return Response.json(
-    { defined: true, code, message, ...(data === undefined ? {} : { data }) },
-    { status },
-  );
+  return Response.json({ code, message, ...(data === undefined ? {} : { data }) }, { status });
 }
 
 export function trashRestoreEntryId(input: RequestInfo | URL): string | null {

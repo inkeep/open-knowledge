@@ -790,9 +790,9 @@ test('a newer exact lookup retires both the old account and its pending list', a
 });
 
 test('the exact lookup preserves the Cloud status and support reference', async () => {
-  const instance = 'urn:uuid:6320aaa8-6a03-4fb3-bd3d-20aa4d3832a0';
-  const refusal = publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'Lookup failed', undefined, {
-    instance,
+  const requestId = '6320aaa8-6a03-4fb3-bd3d-20aa4d3832a0';
+  const refusal = publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'Lookup failed', {
+    headers: { 'x-request-id': requestId },
   });
   const cloud = createCloudBrains({
     home: await pointedHome('ok-cloud-exact-refused-'),
@@ -802,7 +802,7 @@ test('the exact lookup preserves the Cloud status and support reference', async 
 
   expect(await cloud.findById?.('cloud-wine')).toMatchObject({
     ok: false,
-    error: { code: 'internal', status: 500, reference: instance },
+    error: { code: 'internal', status: 500, reference: requestId },
   });
 });
 

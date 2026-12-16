@@ -422,12 +422,7 @@ describe('bind admission', () => {
 
   function apiAnswer(status: number, code: string, message: string, data?: unknown) {
     return () =>
-      Response.json(
-        data === undefined
-          ? { defined: false, code, message }
-          : { defined: true, code, message, data },
-        { status },
-      );
+      Response.json(data === undefined ? { code, message } : { code, message, data }, { status });
   }
 
   function page(status: number, body: string) {
@@ -561,7 +556,7 @@ describe('bind admission', () => {
           fetch: async (_url, init) => {
             sent.push(new Headers(init.headers).get('x-request-id'));
             return Response.json(
-              { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Oops' },
+              { code: 'INTERNAL_SERVER_ERROR', message: 'Oops' },
               { status: 500 },
             );
           },
@@ -8090,7 +8085,6 @@ describe('folder destinations', () => {
         fetch: async () =>
           Response.json(
             {
-              defined: false,
               code: 'INTERNAL_SERVER_ERROR',
               message: '/private/synthetic/location',
             },
@@ -8759,10 +8753,7 @@ test('an earlier-folder picker handles an eager workspace rejection when documen
     requested.push(
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
     );
-    return Response.json(
-      { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Offline' },
-      { status: 503 },
-    );
+    return Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Offline' }, { status: 503 });
   };
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },

@@ -18,8 +18,10 @@ import { guardRefusalsOf } from '../public-api/guard-refusals.ts';
 import { operationTagGroup } from '../public-api/naming-convention.ts';
 import {
   declareCauseRetryAfter,
+  declareRequestIdOnInternalErrors,
   describeErrorComponents,
   documentOperations,
+  errorChoicesAsAnyOf,
   errorComponentNames,
   liftSchemaDefs,
   listedCauseCodes,
@@ -27,6 +29,7 @@ import {
   preserveUnionRequestBodies,
   publishGuardRefusals,
   stripRedundantFormatPatterns,
+  withoutDefinedFlags,
 } from '../public-api/openapi-document-builders.ts';
 import {
   acceptUnknownKinds,
@@ -236,6 +239,8 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   }
   const guardMeanings = publishGuardRefusals(paths, schemas, guardRefusalsOf('local'));
   declareCauseRetryAfter(paths, schemas);
+  errorChoicesAsAnyOf(paths);
+  declareRequestIdOnInternalErrors(paths);
   describeErrorComponents(
     schemas,
     ERROR_STATUSES,
@@ -250,5 +255,6 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   openResponseObjects(paths, schemas);
   acceptUnknownKinds(paths, schemas);
   closeErrorEnvelopes(schemas);
+  withoutDefinedFlags(paths, schemas);
   return { ...document, paths, components: { ...document.components, schemas } };
 }

@@ -14,16 +14,21 @@ import { EXIT, exitForStatus } from './exit-codes.ts';
 import { operationFailure } from './failure.ts';
 import { createBrainCommand } from './index.ts';
 
-function reply(status: number, body: unknown, type = 'application/json'): typeof fetch {
+function reply(
+  status: number,
+  body: unknown,
+  type = 'application/json',
+  headers: Record<string, string> = {},
+): typeof fetch {
   return (async () =>
     new Response(typeof body === 'string' ? body : JSON.stringify(body), {
       status,
-      headers: { 'content-type': type },
+      headers: { 'content-type': type, ...headers },
     })) as unknown as typeof fetch;
 }
 
 function answered(status: number, code: string): typeof fetch {
-  return reply(status, { defined: true, code, message: code });
+  return reply(status, { code, message: code });
 }
 
 function thrown(error: Error): typeof fetch {
@@ -85,7 +90,6 @@ const FAILURES: ReadonlyArray<readonly [string, () => typeof fetch, number, numb
     'saved before failing',
     () =>
       reply(503, {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Saved.',
         data: { reason: 'storage_error', committed: true },
@@ -97,7 +101,6 @@ const FAILURES: ReadonlyArray<readonly [string, () => typeof fetch, number, numb
     'not supported',
     () =>
       reply(503, {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Not here.',
         data: { reason: 'not_supported' },
@@ -133,7 +136,6 @@ test('a refusal naming another brain exits 64 with its own name, and so does a 4
   ] as const) {
     const error = await apiError(
       reply(421, {
-        defined: false,
         code: 'MISDIRECTED_REQUEST',
         message: 'This server serves another brain. Nothing ran.',
       }),
@@ -157,7 +159,7 @@ test.each([
 ])('%s exits 1 and never says to try again', async (_name, data) => {
   const message = 'The write was saved. Do not repeat the write.';
   const error = await apiError(
-    reply(503, { defined: true, code: 'SERVICE_UNAVAILABLE', message, data }),
+    reply(503, { code: 'SERVICE_UNAVAILABLE', message, data }),
     'invitations_decline',
   );
   const failure = operationFailure(error, { effect: 'write' });
@@ -170,7 +172,7 @@ test.each([
 test('an unconfirmed unpublish tells CLI and MCP callers to check the page before retrying', async () => {
   const message = 'Unpublish could not be confirmed. Check the page before trying again.';
   const error = await apiError(
-    reply(504, { defined: true, code: 'WRITE_OUTCOME_UNKNOWN', message }),
+    reply(504, { code: 'WRITE_OUTCOME_UNKNOWN', message }),
     'brains_site_pages_unpublish',
     { brainId: '11111111-1111-4111-8111-111111111111', pageId: 'page-1' },
   );
@@ -189,7 +191,7 @@ test('a sharing change whose outcome is unknown is not retried and keeps the API
   const message =
     'The sharing change may or may not have been applied. Read current access before retrying the change. To leave a file shared with you, retry the leave.';
   const error = await apiError(
-    reply(504, { defined: true, code: 'WRITE_OUTCOME_UNKNOWN', message }),
+    reply(504, { code: 'WRITE_OUTCOME_UNKNOWN', message }),
     'brains_documents_access_add',
     {
       brainId: '11111111-1111-4111-8111-111111111111',
@@ -211,7 +213,7 @@ test.each([
   async (_case, exit, code, headers: Record<string, string>) => {
     const fetchImpl = (async () =>
       Response.json(
-        { defined: true, code, message: 'The skill read was refused.' },
+        { code, message: 'The skill read was refused.' },
         { status: 409, headers },
       )) as unknown as typeof fetch;
     const error = await apiError(fetchImpl, 'brains_skills_get', {
@@ -223,15 +225,15 @@ test.each([
   },
 );
 
-test('an unexpected server failure reads as internal with the reference the server logged it under', async () => {
-  const reference = 'urn:uuid:0e6c4f62-1d2b-4c8e-9a51-7f3d2b6e8a10';
+test('an unexpected server failure reads as internal with the request ID the server logged it under', async () => {
+  const reference = '0e6c4f62-1d2b-4c8e-9a51-7f3d2b6e8a10';
   const error = await apiError(
-    reply(500, {
-      defined: false,
-      code: 'INTERNAL_SERVER_ERROR',
-      message: 'Internal Server Error',
-      data: { instance: reference },
-    }),
+    reply(
+      500,
+      { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      'application/json',
+      { 'x-request-id': reference },
+    ),
     'invitations_decline',
   );
   const failure = operationFailure(error, { effect: 'write' });
@@ -242,7 +244,6 @@ test('an unexpected server failure reads as internal with the reference the serv
 test('a storage failure that committed nothing stays busy or retryable', async () => {
   const error = await apiError(
     reply(503, {
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Storage failed.',
       data: { reason: 'storage_error', committed: false },
@@ -255,10 +256,31 @@ test('a storage failure that committed nothing stays busy or retryable', async (
   });
 });
 
+test('a 503 read with a code this build does not know exits as try again with the status it was answered with', async () => {
+  const error = await apiError(
+    reply(503, { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' }),
+    'invitations_get',
+  );
+  expect(operationFailure(error, { effect: 'read' })).toMatchObject({
+    exit: 75,
+    detail: { status: 503, retryable: true },
+  });
+});
+
+test('a 503 write with a code this build does not know exits 1 and warns it may have been applied', async () => {
+  const error = await apiError(
+    reply(503, { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' }),
+    'invitations_decline',
+  );
+  const failure = operationFailure(error, { effect: 'write' });
+  expect(failure).toMatchObject({ exit: 1, detail: { status: 503, retryable: false } });
+  expect(failure.message).toMatch(/may already have been applied/i);
+});
+
 test('a client version refusal exits 78 with upgrade advice and no suggestion that the change ran', async () => {
   const data = { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' };
   const error = await apiError(
-    reply(409, { defined: true, code: 'CONFLICT', message: 'Update OpenKnowledge', data }),
+    reply(409, { code: 'CONFLICT', message: 'Update OpenKnowledge', data }),
     'invitations_decline',
   );
 
@@ -298,7 +320,7 @@ test('upload prints neither a gateway body nor data the contract does not declar
   expect(gateway.message).not.toContain('upstream-secret');
   const undeclared = operationFailure(
     await apiError(
-      reply(410, { defined: true, code: 'GONE', message: 'Gone', data: { path: '/srv/secret' } }),
+      reply(410, { code: 'GONE', message: 'Gone', data: { path: '/srv/secret' } }),
       'invitations_get',
     ),
     { effect: 'read' },
@@ -335,7 +357,6 @@ test('an unexpected failure inside a command exits 1, the documented code for an
 test('a seat billing outage on an accept exits as try again', async () => {
   const error = await apiError(
     reply(503, {
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'Your seat could not be added because workspace billing is unavailable.',
       data: { reason: 'seat_billing_unavailable', retryable: true },
@@ -358,7 +379,6 @@ test('a full brain exits 65 and asks the user to free space, without sending any
   };
   const error = await apiError(
     reply(507, {
-      defined: true,
       code: 'STORAGE_FULL',
       message: capacity.message,
       data: { capacity },
@@ -403,7 +423,7 @@ test.each([
   const message = 'The write was saved. Do not repeat the write.';
   const data = { ...saved, capacity: FULL_CAPACITY };
   const error = await apiError(
-    reply(507, { defined: true, code: 'STORAGE_FULL', message, data }),
+    reply(507, { code: 'STORAGE_FULL', message, data }),
     'brains_comments_create',
     {
       brainId: 'project-1',
@@ -481,11 +501,7 @@ test.each([
   '%s formats as exit 1 and never says nothing was saved',
   async (_name, operation, input, status, code, data) => {
     const message = 'Editing stopped after changing some pages.';
-    const error = await apiError(
-      reply(status, { defined: true, code, message, data }),
-      operation,
-      input,
-    );
+    const error = await apiError(reply(status, { code, message, data }), operation, input);
     const failure = operationFailure(error, { effect: 'write' });
     expect(failure.exit).toBe(1);
     expect(failure.detail).toMatchObject({ status, data });
@@ -497,7 +513,6 @@ test.each([
 test('an asset link removal stopped for space before changing any page exits 65 and says nothing was saved', async () => {
   const error = await apiError(
     reply(507, {
-      defined: true,
       code: 'STORAGE_FULL',
       message: FULL_CAPACITY.message,
       data: { removedDocs: [], ...STOPPED_FOR_SPACE },
@@ -513,7 +528,6 @@ test('an asset link removal stopped for space before changing any page exits 65 
 test('an upload over the storage quota exits 65 without the full-brain advice', async () => {
   const error = await apiError(
     reply(507, {
-      defined: true,
       code: 'STORAGE_QUOTA_EXCEEDED',
       message: 'Storage quota exceeded.',
       data: {
@@ -550,10 +564,9 @@ test('every error code a generated command prints for a failed API call is on th
     () => thrown(new DOMException('slow', 'TimeoutError')),
     () => thrown(new TypeError('fetch failed')),
     ...Object.entries(PUBLIC_API_ERROR_STATUS_MAP).flatMap(([code, status]) => [
-      () => reply(status, { defined: false, code, message: `${code} refused.` }),
+      () => reply(status, { code, message: `${code} refused.` }),
       ...data.map(
-        (each) => () =>
-          reply(status, { defined: true, code, message: 'Refused.', ...(each && { data: each }) }),
+        (each) => () => reply(status, { code, message: 'Refused.', ...(each && { data: each }) }),
       ),
     ]),
   ];

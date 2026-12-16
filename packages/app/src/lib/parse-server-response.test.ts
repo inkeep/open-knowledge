@@ -13,7 +13,6 @@ function busyRefusal(): Response {
       type: 'urn:openknowledge:error:brain-busy',
       title: 'The project is still opening.',
       status: 503,
-      instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
       committed: false,
       retryAfterSeconds: 2,
     }),
@@ -40,7 +39,6 @@ describe('parseServerResponse', () => {
         type: 'urn:openknowledge:error:doc-already-exists',
         title: 'Destination already exists.',
         status: 409,
-        instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
       }),
       { status: 409, headers: { 'content-type': 'application/problem+json' } },
     );
@@ -57,7 +55,6 @@ describe('parseServerResponse', () => {
         type: 'urn:openknowledge:error:brain-open-failed',
         title: 'The project did not finish opening.',
         status: 503,
-        instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
       }),
       { status: 503, headers: { 'content-type': 'application/problem+json' } },
     );

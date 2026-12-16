@@ -18,7 +18,6 @@ function answering(status: number, body: unknown) {
 
 test('removing a domain that is no longer approved settles as removed', async () => {
   const host = answering(404, {
-    defined: true,
     code: 'NOT_FOUND',
     message: 'Company domain not found',
   });
@@ -30,7 +29,6 @@ test('removing a domain that is no longer approved settles as removed', async ()
 
 test('a workspace the caller can no longer reach keeps its refusal', async () => {
   const host = answering(404, {
-    defined: true,
     code: 'NOT_FOUND',
     message: 'Workspace not found',
     data: { resource: 'workspace' },

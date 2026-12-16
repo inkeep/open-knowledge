@@ -83,7 +83,6 @@ async function answerLikeTheBrainWorker(
   if (expected !== null && expected !== server.cookiePrincipal) {
     return Response.json(
       {
-        defined: false,
         code: 'CONFLICT',
         message: 'This request was made for a different account.',
         data: { reason: 'principal_mismatch' },

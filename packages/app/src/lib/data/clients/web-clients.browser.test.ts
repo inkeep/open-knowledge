@@ -23,7 +23,7 @@ interface SentRequest {
 }
 
 function refusal(status: number, code: string): Response {
-  return Response.json({ defined: false, code, message: 'Test refusal' }, { status });
+  return Response.json({ code, message: 'Test refusal' }, { status });
 }
 
 function serverAnswering(answer: (path: string) => Response) {

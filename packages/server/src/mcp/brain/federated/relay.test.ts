@@ -16,7 +16,7 @@ async function refused(
     validation: 'except-outputs',
     fetch: async () =>
       Response.json(
-        { defined: true, code, message: 'Refused.', ...(data === undefined ? {} : { data }) },
+        { code, message: 'Refused.', ...(data === undefined ? {} : { data }) },
         { status: 409, headers },
       ),
   });

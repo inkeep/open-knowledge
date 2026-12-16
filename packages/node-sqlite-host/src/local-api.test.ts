@@ -272,7 +272,7 @@ test('a rebound Host or a proxied request on /v1 is refused with the HOST_NOT_AL
         contentType: 'application/json',
       });
       const body = JSON.parse(refused.body) as { message: string };
-      expect(body, path).toMatchObject({ defined: true, code: 'HOST_NOT_ALLOWED' });
+      expect(body, path).toMatchObject({ code: 'HOST_NOT_ALLOWED' });
       expect(body.message.startsWith(message), `${path}: ${body.message}`).toBe(true);
     }
   }

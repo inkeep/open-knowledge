@@ -3,7 +3,7 @@ import type { Counter } from '@opentelemetry/api';
 import type { OperationErrorKind } from '../operation-tracing.ts';
 import { getLogger, type RuntimeLogger } from '../runtime-logger.ts';
 import { CommittedWriteBookkeepingError, CommittedWriteReplayError } from '../storage/providers.ts';
-import { getMeter, setActiveSpanAttributes } from '../telemetry-api.ts';
+import { getMeter } from '../telemetry-api.ts';
 
 const log = () => getLogger('http');
 
@@ -30,7 +30,6 @@ export function recordApiProblem(
   problem: ProblemDetails,
   options: ApiProblemRecordOptions = {},
 ): void {
-  setActiveSpanAttributes({ 'ok.error.instance': problem.instance });
   apiErrorCounter().add(1, {
     type: problem.type,
     ...(options.handler ? { handler: options.handler } : {}),
@@ -44,7 +43,6 @@ export function recordApiProblem(
   (options.log ?? log())[logLevel](
     {
       event: 'api.error',
-      instance: problem.instance,
       requestId: options.requestId,
       type: problem.type,
       status: problem.status,

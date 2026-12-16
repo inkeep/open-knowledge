@@ -320,23 +320,14 @@ export function usePublishCopy() {
 
   const messageForBuild = (code: string): string => {
     switch (code) {
-      case 'document_missing':
-      case 'document_closed':
+      case 'document_unavailable':
         return t`The document could not be read.`;
+      case 'file_unavailable':
+        return t`A file on this page could not be copied. Check that every file the page shows still exists, then publish again.`;
       case 'page_refused':
         return t`This page cannot be published as written.`;
       case 'publish_unavailable':
         return t`Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again.`;
-      case 'snapshot_stale':
-        return t`The page changed while it was being built. Try again.`;
-      case 'render_failed':
-        return t`This page could not be rendered as written. Edit the page, then publish it again.`;
-      case 'activation_expired':
-        return t`The build finished, but the page did not go live in time. Try again.`;
-      case 'batch_limit':
-        return t`The build was interrupted. Try again.`;
-      case 'asset_copy_failed':
-        return t`A file on this page could not be copied. Check that every file the page shows still exists, then publish again.`;
       default:
         return t`The publish did not finish. Try again.`;
     }

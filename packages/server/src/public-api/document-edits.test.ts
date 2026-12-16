@@ -540,7 +540,7 @@ describe('document edit idempotency', () => {
         data: { reason: 'storage_error', committed: true },
         cause: new Error('disk full'),
       }),
-      { defined: true },
+      undefined,
     );
     const marking = {
       ...refusals,

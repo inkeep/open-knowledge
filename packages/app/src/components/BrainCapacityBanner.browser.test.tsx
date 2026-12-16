@@ -92,13 +92,10 @@ function pathOf(input: RequestInfo | URL): string {
 
 async function answer(input: RequestInfo | URL): Promise<Response> {
   if (!pathOf(input).endsWith(`/brains/${BRAIN_ID}/space`))
-    return Response.json(
-      { defined: false, code: 'NOT_FOUND', message: 'No route' },
-      { status: 404 },
-    );
+    return Response.json({ code: 'NOT_FOUND', message: 'No route' }, { status: 404 });
   if (control.space.kind === 'fail')
     return Response.json(
-      { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Space read failed' },
+      { code: 'INTERNAL_SERVER_ERROR', message: 'Space read failed' },
       { status: 500 },
     );
   return Response.json(control.space.body);

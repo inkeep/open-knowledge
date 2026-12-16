@@ -52,10 +52,7 @@ function documentAnswer(path: string, content: string) {
 }
 
 function fileNotFound() {
-  return Response.json(
-    { defined: true, code: 'NOT_FOUND', message: 'File not found' },
-    { status: 404 },
-  );
+  return Response.json({ code: 'NOT_FOUND', message: 'File not found' }, { status: 404 });
 }
 
 function serveFiles(

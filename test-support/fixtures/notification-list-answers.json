@@ -388,7 +388,6 @@
       "path": "/v1/me/notifications?unread=true&limit=0",
       "status": 400,
       "body": {
-        "defined": true,
         "code": "BAD_REQUEST",
         "message": "Input validation failed",
         "data": {

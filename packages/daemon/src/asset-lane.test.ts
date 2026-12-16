@@ -11315,7 +11315,6 @@ describe('AssetLane uploads and the account that started them', () => {
           if (id === FIRST && !recovered) {
             return Response.json(
               {
-                defined: true,
                 code: reason === 'permission' ? 'INSUFFICIENT_ROLE' : 'BRAIN_ACTION_SUPERSEDED',
                 message: 'Forbidden',
                 data: { permission: 'can_edit' },
@@ -11398,7 +11397,6 @@ describe('AssetLane uploads and the account that started them', () => {
         calls++;
         return Response.json(
           {
-            defined: true,
             code: 'INSUFFICIENT_ROLE',
             message: 'Forbidden',
             data: { permission: 'can_edit' },

@@ -86,7 +86,6 @@ describe('an external (git-sync/watcher) move rebinds the open tab (PRD-8486)', 
     const after = await getHeadings(server.port, OLD_DOC);
     expect(after.status).toBe(404);
     expect(after.body).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: `Document not found: ${OLD_DOC} was renamed to ${NEW_DOC}. Read it at its new path.`,
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

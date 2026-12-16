@@ -3,6 +3,7 @@ import {
   PUBLISH_CARD_BASE64_MAX_CHARS,
   PUBLISH_DIAGRAM_MAX_CHARS,
   PUBLISH_DIAGRAMS_MAX,
+  SITE_BUILD_ERROR_CODES,
   SITE_PAGE_STATUSES,
   SITE_SNAPSHOT_STATUSES,
 } from '../public-api-values.ts';
@@ -134,15 +135,15 @@ const SiteSnapshotSchema = z
     pageId: SitePageIdSchema,
     status: responseEnum(SITE_SNAPSHOT_STATUSES, {
       description:
-        'The build status: `queued` and `building` are in progress; `ready` serves the page at its URL; `retained` was replaced or unpublished; `failed` ended unconfirmed, though with `errorCode` `expiry_unreconciled` the site may still serve it; `cancelled` was unpublished before serving.',
+        'The build status: `queued` and `building` are in progress; `ready` serves the page at its URL; `retained` was replaced or unpublished; `failed` did not complete; `cancelled` was unpublished before serving.',
     }),
     url: z
       .url()
       .nullable()
       .meta({ description: 'Public page URL, or `null` unless `status` is `ready`.' }),
-    errorCode: z.string().nullable().meta({
+    errorCode: responseEnum(SITE_BUILD_ERROR_CODES).nullable().meta({
       description:
-        'Failure code in snake_case, or `null` unless `status` is `failed`. Examples include `document_missing`, `document_closed`, `page_refused`, `batch_limit`, `publish_unavailable`, `snapshot_stale`, `render_failed`, `asset_copy_failed`, `manifest_mismatch`, `activation_expired`, `job_unreadable` and `expiry_unreconciled`.',
+        'Why the build failed, or `null` unless `status` is `failed`. `document_unavailable` or `file_unavailable`: restore the missing page or file. `page_refused`: change the page or the brain’s name. `publish_unavailable`: contact support. `build_failed` or unknown: publish again.',
     }),
     warnings: warningsField,
     startedAt: timestampSchema('When the build started.'),
@@ -279,7 +280,7 @@ export const getSiteSnapshot = procedure(
     operationId: 'brains_site_snapshots_get',
     summary: 'Get a site build’s status',
     description:
-      'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. Publishing continues without polling.\n\nIf `status` is `failed`, check `errorCode`. `activation_expired` means the page missed the 10-minute deadline to go live after the build finished. `job_unreadable` means the build status could not be read.',
+      'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. Publishing continues without polling.\n\nIf `status` is `failed`, `errorCode` says what to do next.',
   },
   { credentials: 'api-client', permission: readPermission, stability: 'beta', effect: 'read' },
 )

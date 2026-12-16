@@ -26,7 +26,7 @@ export type PublishRecovery = 'retry' | 'reload' | 'none';
 
 export type WaitUnconfirmed = 'site-unreadable' | 'build-not-running' | 'wait-allowance-spent';
 
-export type UnconfirmedCause = WaitUnconfirmed | 'request-unconfirmed' | 'expiry-unreconciled';
+export type UnconfirmedCause = WaitUnconfirmed | 'request-unconfirmed';
 
 export interface EndedWait {
   readonly snapshotId: string;
@@ -82,11 +82,7 @@ export type PublishAttemptEvent =
 
 export const IDLE_ATTEMPT: PublishAttempt = { kind: 'idle', ended: null };
 
-const EXPIRY_UNRECONCILED = 'expiry_unreconciled';
-const BUILD_FAILURES_WITHOUT_RETRY: ReadonlySet<string> = new Set([
-  'publish_unavailable',
-  'render_failed',
-]);
+const BUILD_FAILURES_WITHOUT_RETRY: ReadonlySet<string> = new Set(['publish_unavailable']);
 
 export function isPublishing(attempt: PublishAttempt): boolean {
   return attempt.kind === 'preparing' || attempt.kind === 'building';
@@ -195,13 +191,11 @@ export function transitionPublishAttempt(
         : attempt;
     case 'build-failed':
       if (!isWatching(attempt, event.snapshotId)) return attempt;
-      return event.errorCode === EXPIRY_UNRECONCILED
-        ? { kind: 'unconfirmed', cause: 'expiry-unreconciled', ended: settled(event.snapshotId) }
-        : {
-            kind: 'failed',
-            failure: { kind: 'build-failed', errorCode: event.errorCode },
-            ended: settled(event.snapshotId),
-          };
+      return {
+        kind: 'failed',
+        failure: { kind: 'build-failed', errorCode: event.errorCode },
+        ended: settled(event.snapshotId),
+      };
     case 'build-unconfirmed':
       return isWatching(attempt, event.snapshotId)
         ? {

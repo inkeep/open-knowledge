@@ -8,7 +8,6 @@ import {
 import { ValidationError } from '@orpc/contract';
 import * as z from 'zod';
 import { type ProblemType, problemType } from '../schemas/api/_envelope.ts';
-import { URN_UUID_RE } from '../schemas/api/_shared.ts';
 import { isPublicApiAnswerObject } from './answer.ts';
 import {
   AssetLinkRemovalProgressSchema,
@@ -35,6 +34,7 @@ import {
 import { agentErrorCode, listedProblemTypeName } from './errors/naming.ts';
 import { OperationUnavailableSchema } from './families/shared.ts';
 import { isContentControlAdmissionIssue } from './input-validation-issues.ts';
+import { isValidRequestId, REQUEST_ID_HEADER } from './request-id.ts';
 import {
   AccountDeactivatedRefusalSchema,
   ClientOutdatedRefusalSchema,
@@ -172,6 +172,7 @@ export type PublicApiErrorClassification =
   | (Extract<ORPCErrorFacts, { readonly source: 'api' | 'client' }> & {
       readonly defined: true;
       readonly cause?: undefined;
+      readonly laterCause?: string;
       readonly data: unknown;
     })
   | (Extract<ORPCErrorFacts, { readonly source: 'api' }> & {
@@ -239,6 +240,21 @@ const MAY_HAVE_APPLIED: ReadonlySet<PublicApiErrorKind> = new Set([
   'malformed-response',
 ]);
 
+function answersUnknownServerFault(failure: {
+  readonly source: PublicApiErrorSource;
+  readonly code?: string | undefined;
+  readonly status?: number | undefined;
+  readonly laterCause?: string | undefined;
+}): boolean {
+  return (
+    failure.source === 'api' &&
+    failure.status !== undefined &&
+    failure.status >= 500 &&
+    (failure.laterCause !== undefined ||
+      (failure.code !== undefined && !Object.hasOwn(ERROR_STATUSES, failure.code)))
+  );
+}
+
 export function publicApiCallMayHaveApplied(failure: {
   readonly source: PublicApiErrorSource;
   readonly kind: PublicApiErrorKind;
@@ -247,6 +263,16 @@ export function publicApiCallMayHaveApplied(failure: {
     MAY_HAVE_APPLIED.has(failure.kind) ||
     (failure.kind === 'internal' && failure.source !== 'client')
   );
+}
+
+export function publicApiChangeMayHaveApplied(failure: {
+  readonly source: PublicApiErrorSource;
+  readonly kind: PublicApiErrorKind;
+  readonly code?: string | undefined;
+  readonly status?: number | undefined;
+  readonly laterCause?: string | undefined;
+}): boolean {
+  return publicApiCallMayHaveApplied(failure) || answersUnknownServerFault(failure);
 }
 
 export type PublicApiRefusal = z.infer<typeof OperationUnavailableSchema>;
@@ -448,6 +474,7 @@ function laterCauseClassification(
     code: legacyCode,
     status,
     defined: true,
+    laterCause: code,
     data: {
       ...data,
       reason: code.toLowerCase(),
@@ -749,6 +776,8 @@ export function publicApiErrorType(code: string, data: unknown): ProblemType {
 
 export function publicApiErrorReference(error: unknown): string | undefined {
   if (!(error instanceof ORPCError) || error.code !== 'INTERNAL_SERVER_ERROR') return undefined;
-  const instance = isPublicApiAnswerObject(error.data) ? error.data.instance : undefined;
-  return typeof instance === 'string' && URN_UUID_RE.test(instance) ? instance : undefined;
+  const { cause } = error;
+  if (!(cause instanceof ResponseError)) return undefined;
+  const requestId = cause.response.headers[REQUEST_ID_HEADER];
+  return typeof requestId === 'string' && isValidRequestId(requestId) ? requestId : undefined;
 }

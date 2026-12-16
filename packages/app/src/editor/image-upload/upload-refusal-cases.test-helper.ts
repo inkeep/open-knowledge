@@ -112,7 +112,7 @@ export function refusalResponse(refusal: UploadRefusalCase): Response {
     const { title, ...problem } = refusal.problem;
     const { code, data } = uploadProblemAnswer(problem);
     return Response.json(
-      { defined: true, code, message: title, ...(data === undefined ? {} : { data }) },
+      { code, message: title, ...(data === undefined ? {} : { data }) },
       { status: uploadProblemStatus(problem.type) },
     );
   }

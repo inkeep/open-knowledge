@@ -1,10 +1,9 @@
-export const REQUEST_ID_HEADER = 'x-request-id';
+import {
+  isValidRequestId,
+  REQUEST_ID_HEADER,
+} from '@inkeep/openknowledge-core/public-api/request-id';
 
-const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
-
-export function isValidRequestId(value: string): boolean {
-  return REQUEST_ID_RE.test(value);
-}
+export { isValidRequestId, REQUEST_ID_HEADER };
 
 export function fetchRequestId(request: Request): string {
   const supplied = request.headers.get(REQUEST_ID_HEADER);

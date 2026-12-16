@@ -62,10 +62,7 @@ describe('readBrainSkill', () => {
 
   it('keeps a missing skill a 404', async () => {
     const skills = skillsAnswering(() =>
-      Response.json(
-        { defined: true, code: 'NOT_FOUND', message: 'Skill not found.' },
-        { status: 404 },
-      ),
+      Response.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, { status: 404 }),
     );
     await expect(
       readBrainSkill(skills, { brainId: BRAIN_ID, name: 'trip-log', includeContent: true }),

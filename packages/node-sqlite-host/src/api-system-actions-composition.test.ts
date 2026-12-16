@@ -21,7 +21,6 @@ describe('handoff over the composed listener at /v1/local', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -127,7 +126,6 @@ describe('client-logs over the composed listener at /v1/local', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

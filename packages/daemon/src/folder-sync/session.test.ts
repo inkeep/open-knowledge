@@ -96,7 +96,7 @@ interface ServerBatch {
 type Answer = (seen: Seen) => Promise<Response | undefined> | Response | undefined;
 
 function refusal(status: number, code: string, data: Record<string, unknown>): Response {
-  return Response.json({ defined: true, code, message: 'refused', data }, { status });
+  return Response.json({ code, message: 'refused', data }, { status });
 }
 
 function brainNotFound(): Response {
@@ -2487,10 +2487,7 @@ describe('the folder sync session on the final wire contract', () => {
       }
       cloud.overrides.push((seen) =>
         seen.path.endsWith('/uploads')
-          ? Response.json(
-              { defined: true, code: 'STORAGE_FULL', message: 'Storage refused' },
-              { status: 507 },
-            )
+          ? Response.json({ code: 'STORAGE_FULL', message: 'Storage refused' }, { status: 507 })
           : undefined,
       );
 
@@ -2838,7 +2835,7 @@ describe('the folder sync session on the final wire contract', () => {
       const { runner, batch, path } = await approvedAsset();
       cloud.overrides.push((seen) =>
         seen.path.endsWith('/uploads')
-          ? Response.json({ defined: true, code, message: 'Storage refused' }, { status: 507 })
+          ? Response.json({ code, message: 'Storage refused' }, { status: 507 })
           : undefined,
       );
       const result = await runner.run(batch);

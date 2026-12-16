@@ -47,7 +47,6 @@ function expectV1Mismatch(response: RawResponse) {
   expect(response.status, response.body).toBe(421);
   expect(response.headers['content-type']).toBe('application/json');
   expect(JSON.parse(response.body)).toEqual({
-    defined: false,
     code: 'BRAIN_MISMATCH',
     message: expect.any(String),
   });

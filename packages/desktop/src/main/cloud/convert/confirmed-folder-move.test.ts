@@ -146,7 +146,6 @@ async function openFolder() {
       canDeleteAtCreate.push(canDelete());
       return Response.json(
         {
-          defined: false,
           code: 'CONFLICT',
           message: 'Address taken',
           data: { requestId: 'create' },

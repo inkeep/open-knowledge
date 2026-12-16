@@ -348,12 +348,9 @@ function personalThemesStandIn() {
       const current = themes.get(input.themeId);
       if (current === undefined) return refuse('NOT_FOUND', 'Theme not found');
       if (current.etag !== input.ifMatch)
-        return refuse(
-          'PRECONDITION_FAILED',
-          'Theme changed; read it again.',
-          { defined: true },
-          { etag: current.etag },
-        );
+        return refuse('PRECONDITION_FAILED', 'Theme changed; read it again.', undefined, {
+          etag: current.etag,
+        });
       const updated = {
         ...current,
         etag: etag(current.id),
@@ -373,12 +370,9 @@ function personalThemesStandIn() {
       const current = themes.get(params.themeId);
       if (current === undefined) return refuse('NOT_FOUND', 'Theme not found');
       if (current.etag !== query.ifMatch)
-        return refuse(
-          'PRECONDITION_FAILED',
-          'Theme changed; read it again.',
-          { defined: true },
-          { etag: current.etag },
-        );
+        return refuse('PRECONDITION_FAILED', 'Theme changed; read it again.', undefined, {
+          etag: current.etag,
+        });
       themes.delete(current.id);
       return current;
     },
@@ -433,9 +427,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
   answers.set('local:device.brains.settings.update', async (request) => {
     const outcome = await brainSettings(request).change(await request.json());
     if (outcome.kind === 'stored' || outcome.kind === 'unchanged') return outcome.answer;
-    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid brain settings change', {
-      defined: true,
-    });
+    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid brain settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
   answers.set('local:device.skills.list', () => ({ items: [], etag: null, hostAliases: {} }));
@@ -446,9 +438,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
     const result = await device.change(await request.json());
     if (result.kind === 'stored' || result.kind === 'unchanged')
       return device.read({ canChange: true });
-    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change', {
-      defined: true,
-    });
+    const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
   const rawSettings = personalSettingsStandIn();
@@ -840,7 +830,6 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
       unanswered.push(`${method} ${target.pathname} (${route.operationId})`);
       return Response.json(
         {
-          defined: false,
           code: 'NOT_IMPLEMENTED',
           status: 501,
           message: `The local endpoint stand-in has no answer for ${route.operationId}.`,

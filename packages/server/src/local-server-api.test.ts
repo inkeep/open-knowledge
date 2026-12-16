@@ -202,7 +202,6 @@ describe('local server API routing', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toContain('application/json');
     expect(res.body).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -217,7 +216,6 @@ describe('local server API routing', () => {
       const res = await call(api, route.path, { method: route.method });
       expect(res.status, route.operationId).toBe(404);
       expect(res.body, route.operationId).toEqual({
-        defined: false,
         code: 'NOT_FOUND',
         message: 'Route not found',
         data: { type: 'urn:openknowledge:error:not-found' },
@@ -231,7 +229,6 @@ describe('local server API routing', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('allow')).toBeNull();
     expect(res.body).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -253,7 +250,6 @@ describe('local server API routing', () => {
       const res = await call(api, path, { incoming: peer(EXTERNAL_PEER) });
       expect(res.status, path).toBe(403);
       expect(res.body, path).toEqual({
-        defined: true,
         code: 'FORBIDDEN',
         message: 'Loopback required.',
         data: { type: 'urn:openknowledge:error:forbidden' },
@@ -293,7 +289,6 @@ describe('local server API routing', () => {
         const res = await call(api, path, { incoming: Object.assign(peer(LOOPBACK), { headers }) });
         expect(res.status, path).toBe(403);
         expect(res.body, path).toEqual({
-          defined: true,
           code: 'FORBIDDEN',
           message: 'A page on another origin sent this request.',
           data: { type: 'urn:openknowledge:error:forbidden' },
@@ -344,7 +339,6 @@ describe('local server API routing', () => {
       const res = await call(api, path, { incoming: proxied() });
       expect(res.status, path).toBe(403);
       expect(res.body, path).toEqual({
-        defined: true,
         code: 'FORBIDDEN',
         message: 'Loopback required. This request carries forwarding headers, so a proxy sent it.',
         data: { type: 'urn:openknowledge:error:forbidden' },
@@ -383,7 +377,6 @@ describe('local server API routing', () => {
       });
       expect(res.status, path).toBe(403);
       expect(res.body, path).toEqual({
-        defined: true,
         code: 'FORBIDDEN',
         message: 'Loopback required. A page on another origin sent this request.',
         data: { type: 'urn:openknowledge:error:forbidden' },
@@ -464,7 +457,6 @@ describe('local server API routing', () => {
       expect([res.status, res.body], path).toEqual([
         503,
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'This feature is disabled in the store-backed runtime.',
           data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -734,11 +726,9 @@ describe('metrics', () => {
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual({
-      defined: false,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
       data: {
-        instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
         type: 'urn:openknowledge:error:internal',
       },
     });
@@ -995,7 +985,6 @@ describe('POST /v1/local/client-logs/submit', () => {
     expect(res.status).toBe(503);
     expect(res.headers.get('retry-after')).toBeNull();
     expect(res.body).toEqual({
-      defined: true,
       code: 'SERVICE_UNAVAILABLE',
       message: 'The server is shutting down.',
       data: { type: 'urn:openknowledge:error:api-unavailable' },

@@ -106,7 +106,6 @@ describe('with an in-memory SDK registered (must-fire)', () => {
       res.setHeader('content-type', 'application/json');
       res.end(
         JSON.stringify({
-          defined: false,
           code: 'NOT_FOUND',
           message: 'Document not found',
         }),

@@ -8,7 +8,6 @@ import { Hono } from 'hono';
 import type { PinoLogger } from '../logger.ts';
 import {
   isPublicApiPath,
-  newPublicApiFailureInstance,
   publicApiFailureRecord,
   publicApiRefusalResponse,
   publicApiRouteNotFound,
@@ -49,7 +48,6 @@ export function createPublicApiFetch(
     try {
       brainResponse = await brainPublicApi(request);
     } catch (cause) {
-      const instance = newPublicApiFailureInstance();
       opts.log.error(
         publicApiFailureRecord({
           procedure: undefined,
@@ -57,11 +55,10 @@ export function createPublicApiFetch(
           status: 500,
           cause,
           context: { request },
-          instance,
         }),
         'project public API request failed',
       );
-      return publicApiRefusalResponse('INTERNAL_SERVER_ERROR', undefined, { instance });
+      return publicApiRefusalResponse('INTERNAL_SERVER_ERROR');
     }
     return brainResponse ?? app.fetch(request, env);
   };

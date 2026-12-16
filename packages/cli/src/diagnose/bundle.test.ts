@@ -613,7 +613,7 @@ describe('collectBundle — server status', () => {
   test('a server of another version that lacks the routes is running, with each skipped metric named', async () => {
     const port = await answeringServer(() => ({
       status: 404,
-      body: { defined: false, code: 'NOT_FOUND', message: 'Route not found' },
+      body: { code: 'NOT_FOUND', message: 'Route not found' },
     }));
     const collected = await collectBundle({
       contentDir: lockedContentDir(port),
@@ -642,7 +642,7 @@ describe('collectBundle — server status', () => {
         : path.endsWith('/agent-effects')
           ? {
               status: 500,
-              body: { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal error' },
+              body: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal error' },
             }
           : { status: 200, body: '{"decisions": [' },
     );

@@ -100,9 +100,8 @@ export function undeclaredParts(
     return [`${where} is ${contentType}, not the /v1 error body`];
   const problems: string[] = [];
   const body: unknown = JSON.parse(answer.body);
-  const { code, defined } = (typeof body === 'object' && body !== null ? body : {}) as {
+  const { code } = (typeof body === 'object' && body !== null ? body : {}) as {
     readonly code?: unknown;
-    readonly defined?: unknown;
   };
   const schema = listed.content?.['application/json']?.schema;
   const branches = (schema?.oneOf ?? schema?.anyOf ?? [])
@@ -113,8 +112,7 @@ export function undeclaredParts(
         document.components.schemas[name]?.properties?.code?.const === code,
     );
   if (branches.length === 0) problems.push(`${where} does not list ${String(code)}`);
-  if (defined !== true) problems.push(`${where} answered defined ${String(defined)}`);
-  else if (branches.length > 0 && !branches.some((name) => admits(name, body)))
+  if (branches.length > 0 && !branches.some((name) => admits(name, body)))
     problems.push(`${where} lists ${String(code)}, but no branch admits ${answer.body}`);
   if (refusal?.retryAfterSeconds !== undefined) {
     if (header(answer, 'retry-after') !== String(refusal.retryAfterSeconds))

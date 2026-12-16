@@ -126,7 +126,6 @@ describe('local API client', () => {
       const answer = async () =>
         Response.json(
           {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'No skill named review at the Project level.',
             data: {

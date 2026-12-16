@@ -915,7 +915,6 @@ describe('FileTree duplicate action runtime behavior', () => {
       type: 'urn:openknowledge:error:doc-not-found',
       title: 'Asset not found.',
       status: 404,
-      instance: 'urn:uuid:00000000-0000-4000-8000-000000000000',
     };
     menuItem = { kind: 'file', path: 'images/logo.png' };
     renderFileTree();
@@ -1059,7 +1058,6 @@ describe('FileTree duplicate action runtime behavior', () => {
       type: 'urn:openknowledge:error:doc-already-exists',
       title: 'A file at the duplicate destination already exists.',
       status: 409,
-      instance: 'urn:uuid:00000000-0000-4000-8000-000000000000',
     };
     renderFileTree();
 

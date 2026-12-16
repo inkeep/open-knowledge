@@ -24,7 +24,6 @@ export function uploadCreateBodyRefusal(
   if (acceptedByCreate(input)) return null;
   return Response.json(
     {
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'Input validation failed',
       data: { type: 'urn:openknowledge:error:invalid-request' },

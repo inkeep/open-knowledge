@@ -846,10 +846,10 @@ test('an unexpected server failure reaches the agent as internal with the refere
     error: { code: string; message: string; reference?: string };
   };
   expect(logged).toHaveLength(1);
-  const { instance } = logged[0] as { instance: string };
-  expect(instance).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
-  expect(error).toMatchObject({ code: 'internal', reference: instance });
-  expect(error.message).toContain(instance);
+  const { requestId } = logged[0] as { requestId: string };
+  expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(error).toMatchObject({ code: 'internal', reference: requestId });
+  expect(error.message).toContain(requestId);
   expect(JSON.stringify(result)).not.toContain('secret.db');
 });
 

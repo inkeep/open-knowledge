@@ -14,7 +14,6 @@ const base = () => `http://127.0.0.1:${server.port}`;
 const APPLY_PATH = '/v1/local/agents/apply-integrations';
 const CLAUDE_PROJECT_MCP = 'claude/mcp/project/config-entry';
 const ROUTE_NOT_FOUND = {
-  defined: false,
   code: 'NOT_FOUND',
   message: 'Route not found',
   data: { type: 'urn:openknowledge:error:not-found' },

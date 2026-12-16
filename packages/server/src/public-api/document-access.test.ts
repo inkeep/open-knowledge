@@ -164,7 +164,6 @@ it('answers a file guest the missing-brain body for sharing of a file it does no
   const missingBrain = {
     status: 404,
     body: JSON.stringify({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Project not found',
       data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -178,7 +177,6 @@ it('answers a file guest the missing-brain body for sharing of a file it does no
   const entryMissing = {
     status: 404,
     body: JSON.stringify({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document access not found',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -207,7 +205,6 @@ it('answers a file guest the missing-brain body for sharing of a file it does no
   expect(await read(member.serve, `${otherId}/access`)).toEqual({
     status: 404,
     body: JSON.stringify({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document access was not found.',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -387,7 +384,7 @@ it.each([
     );
     expect(response.status).toBe(status);
     const body = await response.json();
-    expect(body).toMatchObject({ defined: true, code, message });
+    expect(body).toMatchObject({ code, message });
     expect(body.data ?? {}).not.toHaveProperty('reason');
     const error = await f.api.brains.documents.access.list({ brainId: projectId, documentId }).then(
       () => {
@@ -395,7 +392,7 @@ it.each([
       },
       (refused: unknown) => refused,
     );
-    expect(classifyPublicApiError(error)).toMatchObject({ defined: true, code: legacyCode });
+    expect(classifyPublicApiError(error)).toMatchObject({ code: legacyCode });
     if (legacyData) expect(classifyPublicApiError(error)).toMatchObject({ data: legacyData });
     expect(apiCallFailed(error, true).structuredContent.error).toMatchObject(relayed);
   },
@@ -413,7 +410,7 @@ it('returns a typed 412 without a replacement version for a stale share removal'
   );
   expect(response.status).toBe(412);
   const body = await response.json();
-  expect(body).toMatchObject({ defined: true, code: 'PRECONDITION_FAILED', message });
+  expect(body).toMatchObject({ code: 'PRECONDITION_FAILED', message });
   expect(body).not.toHaveProperty('data.currentRevision');
 });
 
@@ -428,7 +425,7 @@ it('honors the shared runtime guard before invoking access mutations', async () 
       documentId,
       grants: [{ userId: 'guest-a', role: 'viewer' }],
     }),
-  ).rejects.toMatchObject({ code: 'FORBIDDEN', defined: true });
+  ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   expect(f.change).not.toHaveBeenCalled();
 });
 

@@ -45,7 +45,7 @@ test('a file save sends the etag of the text the edit started from, and a file c
     const refusal = publicApiErrorEnvelope(
       'PRECONDITION_FAILED',
       'The file changed since it was read, so nothing was written.',
-      { defined: true },
+      undefined,
       { etag: '"sha256-new"' },
     );
     return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });

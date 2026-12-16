@@ -139,7 +139,7 @@ test('a refused workspace member read is not sent again until its Retry-After ha
   const memberReads = showCloudBrainAnswering([
     async () =>
       Response.json(
-        { defined: true, code: 'TOO_MANY_REQUESTS', message: 'Slow down' },
+        { code: 'TOO_MANY_REQUESTS', message: 'Slow down' },
         { status: 429, headers: { 'Retry-After': '60' } },
       ),
     async () => departedJane(),

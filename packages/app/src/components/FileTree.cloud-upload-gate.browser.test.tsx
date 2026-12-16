@@ -90,7 +90,7 @@ function v1RefusalResponse(
 ): Response {
   const { code, data } = uploadProblemAnswer({ type, ...fields });
   return jsonResponse(
-    { defined: true, code, message, ...(data === undefined ? {} : { data }) },
+    { code, message, ...(data === undefined ? {} : { data }) },
     uploadProblemStatus(type),
   );
 }

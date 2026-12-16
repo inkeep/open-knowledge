@@ -63,7 +63,6 @@ test.each([
   async (statusChange, query, commandId) => {
     const preparingResponse = Response.json(
       {
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message: 'Project search index is building',
         data: { reason: 'index_building', retryable: true, retryAfterSeconds: RETRY_AFTER_SECONDS },
@@ -153,7 +152,6 @@ test.each(['appears', 'replaces Preparing search', 'disappears'] as const)(
       search.mockResolvedValueOnce(
         Response.json(
           {
-            defined: true,
             code: 'SERVICE_UNAVAILABLE',
             message: 'Project search index is building',
             data: {

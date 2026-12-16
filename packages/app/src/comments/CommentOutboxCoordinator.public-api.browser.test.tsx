@@ -103,7 +103,7 @@ const RESEND_TEXT =
 
 function workerGatewayTimeout(): Response {
   return Response.json(
-    { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
+    { code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' },
     { status: 504, headers: { 'cache-control': 'no-store' } },
   );
 }
@@ -118,14 +118,11 @@ function renderOutbox() {
 }
 
 function notFound(): Response {
-  return Response.json(
-    { defined: false, code: 'NOT_FOUND', message: 'Not Found' },
-    { status: 404 },
-  );
+  return Response.json({ code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 });
 }
 
 function apiAnswer(status: number, code: string, headers: Record<string, string> = {}): Response {
-  return Response.json({ defined: false, code, message: code }, { status, headers });
+  return Response.json({ code, message: code }, { status, headers });
 }
 
 function page(status: number, body: string): Response {
@@ -340,9 +337,7 @@ test.each([
   'marks a comment the API refused with %s as failed and does not post it again',
   async (code, status) => {
     const session = await queueReply();
-    fetchMock.mockResolvedValue(
-      Response.json({ defined: false, code, message: 'Refused' }, { status }),
-    );
+    fetchMock.mockResolvedValue(Response.json({ code, message: 'Refused' }, { status }));
 
     render(<CommentOutboxCoordinator />);
 
@@ -371,7 +366,6 @@ test('keeps comments paused except for one explicit retry until an updated coord
     Promise.resolve(
       Response.json(
         {
-          defined: true,
           code: 'CONFLICT',
           message: 'Update OpenKnowledge',
           data: { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' },
@@ -802,7 +796,6 @@ test('an edit of a message someone else wrote fails as the author rule and keeps
   fetchMock.mockResolvedValue(
     Response.json(
       {
-        defined: true,
         code: 'FORBIDDEN',
         message: 'Only the author can change or delete this comment',
         data: {
@@ -837,7 +830,7 @@ test('an edit of a message someone else wrote fails as the author rule and keeps
 test('releases the pending highlight of an anchored comment the API refuses for good', async () => {
   const { session, operationId } = await queueAnchoredComment();
   fetchMock.mockResolvedValue(
-    Response.json({ defined: false, code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 }),
+    Response.json({ code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 }),
   );
 
   render(<CommentOutboxCoordinator />);
@@ -947,10 +940,7 @@ test.each([
   async (code, status, recorded) => {
     const session = await queueReply();
     fetchMock.mockImplementation(async () =>
-      Response.json(
-        { defined: false, code, message: code },
-        { status, headers: { 'retry-after': '7' } },
-      ),
+      Response.json({ code, message: code }, { status, headers: { 'retry-after': '7' } }),
     );
 
     render(<CommentOutboxCoordinator />);
@@ -990,10 +980,7 @@ test('stops the batch at the first comment the API refused with 401', async () =
     },
   );
   fetchMock.mockImplementation(async () =>
-    Response.json(
-      { defined: false, code: 'UNAUTHORIZED', message: 'Unauthorized' },
-      { status: 401 },
-    ),
+    Response.json({ code: 'UNAUTHORIZED', message: 'Unauthorized' }, { status: 401 }),
   );
 
   render(<CommentOutboxCoordinator />);
@@ -1149,7 +1136,7 @@ test('a send that fails while the account question opens holds the second record
     sent += 1;
     if (sent === 1) reportBrainAccountChanged();
     return Response.json(
-      { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
       { status: 500 },
     );
   });
@@ -1179,7 +1166,7 @@ test.each([
     'a persistent API 503',
     () =>
       Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Service Unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Service Unavailable' },
         { status: 503 },
       ),
     /stopped trying/,
@@ -1188,7 +1175,7 @@ test.each([
     'a persistent API 500, which may have posted it',
     () =>
       Response.json(
-        { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+        { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
         { status: 500 },
       ),
     /Could not confirm that this comment was posted after several tries, so OpenKnowledge stopped trying/,
@@ -1242,10 +1229,7 @@ test('an unconfirmed create whose thread is gone settles as absent, parks the ca
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   fetchMock.mockImplementation(async (input) => {
     if (isOperationRequest(input)) return Response.json({});
-    return Response.json(
-      { defined: false, code: 'NOT_FOUND', message: 'Not Found' },
-      { status: 404 },
-    );
+    return Response.json({ code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 });
   });
 
   renderOutbox();
@@ -1348,10 +1332,7 @@ test('an unconfirmed comment whose check is refused stays unconfirmed instead of
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   fetchMock.mockImplementation(async (input) => {
     if (isOperationRequest(input)) return Response.json({ id: 'message' });
-    return Response.json(
-      { defined: false, code: 'FORBIDDEN', message: 'Forbidden' },
-      { status: 403 },
-    );
+    return Response.json({ code: 'FORBIDDEN', message: 'Forbidden' }, { status: 403 });
   });
 
   renderOutbox();
@@ -1373,10 +1354,7 @@ test('an unconfirmed comment whose check is refused stays unconfirmed instead of
 test('a comment the API keeps pacing with 429 is parked as stopped, not left as paused', async () => {
   const session = await queueReply();
   fetchMock.mockImplementation(async () =>
-    Response.json(
-      { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
-      { status: 429 },
-    ),
+    Response.json({ code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' }, { status: 429 }),
   );
 
   renderOutbox();

@@ -237,7 +237,6 @@ test('a rewrite stopped by a full brain answers 507 STORAGE_FULL with the pages 
 
   expect(response.status).toBe(507);
   expect(await response.json()).toStrictEqual({
-    defined: true,
     code: 'STORAGE_FULL',
     message,
     data: {

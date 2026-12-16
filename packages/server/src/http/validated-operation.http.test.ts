@@ -63,7 +63,7 @@ describe('validated operation over Node HTTP', () => {
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       expect(response.headers.get('cache-control')).toBe('no-store');
       const problem = await response.json();
-      expect(problem).toMatchObject({ status, instance: expect.stringMatching(/^urn:uuid:/) });
+      expect(problem).toMatchObject({ status });
       expect(JSON.stringify(problem)).not.toContain('private');
     },
   );

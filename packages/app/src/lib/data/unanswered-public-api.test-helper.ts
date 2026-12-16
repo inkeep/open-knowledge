@@ -126,7 +126,6 @@ function versionedRequest(
 function refusal(operationId: string): Response {
   return Response.json(
     {
-      defined: false,
       code: 'NOT_IMPLEMENTED',
       status: 501,
       message: `No installed fake of the public API answers ${operationId}.`,

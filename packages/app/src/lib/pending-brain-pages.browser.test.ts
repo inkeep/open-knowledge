@@ -805,7 +805,6 @@ test.each([408, 502, 504])(
         .mockReturnValueOnce(
           Response.json(
             {
-              defined: true,
               code: 'NOT_FOUND',
               message: 'Missing',
               data: { resource: 'document' },
@@ -909,7 +908,7 @@ test.each(['refused', 'expired'])(
       }
       if (url.includes('/documents/lookup')) lookups++;
       return Response.json(
-        { defined: true, code: 'NOT_FOUND', message: 'Missing', data: { resource: 'document' } },
+        { code: 'NOT_FOUND', message: 'Missing', data: { resource: 'document' } },
         { status: 404 },
       );
     });

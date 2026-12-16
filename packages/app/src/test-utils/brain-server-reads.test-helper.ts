@@ -89,5 +89,5 @@ export function serveBrainServerStatus(
 }
 
 export function refusedStatus(status: number, code: string): Response {
-  return Response.json({ defined: false, code, message: 'Refused' }, { status });
+  return Response.json({ code, message: 'Refused' }, { status });
 }

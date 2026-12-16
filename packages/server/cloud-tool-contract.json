@@ -25344,7 +25344,21 @@
               "errorCode": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "examples": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ]
                   },
                   {
                     "type": "null"
@@ -25735,7 +25749,21 @@
               "errorCode": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "examples": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "document_unavailable",
+                      "file_unavailable",
+                      "page_refused",
+                      "publish_unavailable",
+                      "build_failed"
+                    ]
                   },
                   {
                     "type": "null"
@@ -26584,7 +26612,21 @@
             "errorCode": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "examples": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ]
                 },
                 {
                   "type": "null"
@@ -26975,7 +27017,21 @@
             "errorCode": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "examples": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "document_unavailable",
+                    "file_unavailable",
+                    "page_refused",
+                    "publish_unavailable",
+                    "build_failed"
+                  ]
                 },
                 {
                   "type": "null"

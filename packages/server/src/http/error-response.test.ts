@@ -14,6 +14,7 @@ function makeMockRes(
   const writeHeadCalls: Array<{ status: number; headers: Record<string, string> }> = [];
   const endCalls: string[] = [];
   const res = {
+    req: { headers: {} },
     headersSent: opts.headersSent ?? false,
     writableEnded: opts.writableEnded ?? false,
     destroyed: opts.destroyed ?? false,
@@ -176,7 +177,7 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.type).toBe('urn:openknowledge:error:internal');
     expect(body.title).toBe('Internal server error.');
     expect(body.status).toBe(500);
-    expect(typeof body.instance).toBe('string');
+    expect(body).not.toHaveProperty('instance');
   });
 
   test('malformed envelope at 4xx: fallback overrides HTTP status to 500 for type/status coherence', () => {
@@ -204,9 +205,7 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.title).toBe('Bad input.');
     expect(body.detail).toBe('Field x is required.');
     expect(body.status).toBe(400);
-    expect(body.instance).toMatch(
-      /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    );
+    expect(body).not.toHaveProperty('instance');
   });
 
   test('cause carrying filesystem path does not leak to wire body — only detail surfaces', () => {
@@ -264,7 +263,7 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(headers.Allow).toBe('GET');
   });
 
-  test('unserializable extensions (circular ref) → 500 problem+json fallback with caller instance preserved', () => {
+  test('unserializable extensions (circular ref) → 500 problem+json fallback', () => {
     const log = loggerFactory.getLogger('http');
     const errorSpy = vi.spyOn(log, 'error');
     errorSpy.mockClear();
@@ -272,10 +271,8 @@ describe('errorResponse — defense-in-depth branches', () => {
     const { res, writeHeadCalls, endCalls } = makeMockRes();
     const circular: { self?: unknown } = {};
     circular.self = circular;
-    const fixedInstance = 'urn:uuid:11111111-2222-3333-4444-555555555555';
     errorResponse(res, 409, 'urn:openknowledge:error:doc-already-exists', 'Doc already exists.', {
       handler: 'test',
-      instance: fixedInstance,
       extensions: { circular },
       extraHeaders: { Allow: 'GET, POST', 'Retry-After': '5' },
     });
@@ -291,7 +288,6 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.type).toBe('urn:openknowledge:error:internal');
     expect(body.title).toBe('Internal server error.');
     expect(body.status).toBe(500);
-    expect(body.instance).toBe(fixedInstance);
 
     const unserializable = errorSpy.mock.calls.find((c) => {
       const arg0 = c[0];
@@ -300,17 +296,14 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(unserializable).toBeDefined();
     const data = unserializable?.[0];
     if (!isObjLike(data)) throw new Error('unreachable');
-    expect(data.bodyKeys).toEqual(
-      expect.arrayContaining(['circular', 'type', 'title', 'status', 'instance']),
-    );
+    expect(data.bodyKeys).toEqual(expect.arrayContaining(['circular', 'type', 'title', 'status']));
     expect(data.handler).toBe('test');
     expect(data.originalStatus).toBe(409);
-    expect(data.instance).toBe(fixedInstance);
 
     errorSpy.mockRestore();
   });
 
-  test('extension members merge with canonical body — caller cannot override type/title/status/instance/detail', () => {
+  test('extension members merge with canonical body — caller cannot override type/title/status/detail', () => {
     const { res, endCalls } = makeMockRes();
     errorResponse(res, 409, 'urn:openknowledge:error:doc-already-exists', 'Doc already exists.', {
       handler: 'test',
@@ -319,10 +312,9 @@ describe('errorResponse — defense-in-depth branches', () => {
         type: 'urn:openknowledge:error:hostile-override' as unknown,
         title: 'Hostile title.' as unknown,
         status: 200 as unknown,
-        instance: 'attacker-controlled' as unknown,
         detail: 'Attacker detail.' as unknown,
       } as Record<string, unknown> & {
-        [K in 'type' | 'title' | 'status' | 'instance' | 'detail']?: never;
+        [K in 'type' | 'title' | 'status' | 'detail']?: never;
       },
     });
     const body = JSON.parse(endCalls[0]);
@@ -330,8 +322,6 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.title).toBe('Doc already exists.');
     expect(body.status).toBe(409);
     expect(body.detail).toBeUndefined();
-    expect(typeof body.instance).toBe('string');
-    expect(body.instance).not.toBe('attacker-controlled');
     expect(body.colliding).toEqual([{ existing: 'a.md', incoming: 'A.md', to: 'A.md' }]);
   });
 
@@ -376,12 +366,28 @@ describe('errorResponse — defense-in-depth branches', () => {
       'event',
       'extensions',
       'handler',
-      'instance',
       'requestId',
       'status',
       'type',
     ]);
 
+    errorSpy.mockRestore();
+  });
+
+  test('answers and logs one request ID when nothing stamped the request first', () => {
+    const log = loggerFactory.getLogger('http');
+    const errorSpy = vi.spyOn(log, 'error');
+    errorSpy.mockClear();
+    const { res, writeHeadCalls } = makeMockRes();
+
+    errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Failed.', { handler: 'test' });
+
+    const answered = writeHeadCalls[0]?.headers['x-request-id'];
+    expect(answered).toMatch(/^[0-9a-f-]{36}$/);
+    const line = errorSpy.mock.calls.find(
+      ([arg]) => isObjLike(arg) && arg.event === 'api.error',
+    )?.[0] as Record<string, unknown>;
+    expect(line.requestId).toBe(answered);
     errorSpy.mockRestore();
   });
 
@@ -402,47 +408,5 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.detail).not.toContain(':(literal)');
     expect(body.title).toContain("pathspec ':colon.md' did not match any files");
     expect(body.detail).toContain("pathspec 'star*/SKILL.md' did not match");
-  });
-});
-
-describe('errorResponse — trace correlation (ok.error.instance span attribute)', () => {
-  test('stamps the minted instance UUID on the active span', async () => {
-    const { context: apiContext, trace } = await import('@opentelemetry/api');
-    const { AsyncLocalStorageContextManager } = await import('@opentelemetry/context-async-hooks');
-    const { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } = await import(
-      '@opentelemetry/sdk-trace-base'
-    );
-    const exporter = new InMemorySpanExporter();
-    const provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
-    });
-    trace.setGlobalTracerProvider(provider);
-    apiContext.setGlobalContextManager(new AsyncLocalStorageContextManager());
-    try {
-      const { res, endCalls } = makeMockRes();
-      trace.getTracer('test').startActiveSpan('request-span', (span) => {
-        errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Boom.');
-        span.end();
-      });
-      const spans = exporter.getFinishedSpans();
-      expect(spans).toHaveLength(1);
-      const stamped = spans[0].attributes['ok.error.instance'];
-      expect(typeof stamped).toBe('string');
-      const body = JSON.parse(endCalls[0]);
-      expect(stamped).toBe(body.instance);
-    } finally {
-      await provider.shutdown();
-      trace.disable();
-      apiContext.disable();
-    }
-  });
-
-  test('is a no-op without an active span (no throw, response unchanged)', () => {
-    const { res, writeHeadCalls, endCalls } = makeMockRes();
-    expect(() =>
-      errorResponse(res, 404, 'urn:openknowledge:error:not-found', 'Missing.'),
-    ).not.toThrow();
-    expect(writeHeadCalls.length).toBe(1);
-    expect(JSON.parse(endCalls[0]).title).toBe('Missing.');
   });
 });

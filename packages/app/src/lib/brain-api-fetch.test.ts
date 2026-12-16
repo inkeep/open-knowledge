@@ -183,7 +183,7 @@ async function refused(
     validation: 'except-outputs',
     origin: 'https://project.example',
     fetch: async () =>
-      Response.json({ defined: true, code: CODE_BY_STATUS.get(status), message, data }, { status }),
+      Response.json({ code: CODE_BY_STATUS.get(status), message, data }, { status }),
   });
   return call(client).then(
     () => expect.unreachable('the refused call resolved'),
@@ -212,8 +212,7 @@ async function failed(status: 500 | 504, message: string): Promise<unknown> {
     connection: { connectionType: 'cli' },
     validation: 'except-outputs',
     origin: 'https://project.example',
-    fetch: async () =>
-      Response.json({ defined: false, code: CODE_BY_STATUS.get(status), message }, { status }),
+    fetch: async () => Response.json({ code: CODE_BY_STATUS.get(status), message }, { status }),
   });
   return client.brains.skills.list({ brainId: 'p1' }).then(
     () => expect.unreachable('the failed call resolved'),
@@ -736,10 +735,7 @@ describe('brainApiFetch', () => {
       location: { origin: 'https://cloud.test', protocol: 'https:', pathname: '/projects/p1/' },
     });
     fetchSpy.mockResolvedValueOnce(
-      Response.json(
-        { defined: true, code: 'UNAUTHORIZED', message: 'Sign in required.' },
-        { status: 401 },
-      ),
+      Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required.' }, { status: 401 }),
     );
 
     const response = await readSkillRegistry('search', { q: 'demo' });
@@ -760,7 +756,6 @@ describe('brainApiFetch', () => {
     fetchSpy.mockResolvedValueOnce(
       Response.json(
         {
-          defined: true,
           code: 'TOO_MANY_REQUESTS',
           message: 'Skill registry read limit reached. Retry shortly.',
         },
@@ -802,7 +797,7 @@ describe('brainApiFetch', () => {
     const firstRequest = readSkillRegistry('search', { q: 'first' });
     const secondRequest = readSkillRegistry('search', { q: 'second' });
     await Promise.all([firstStarted.promise, secondStarted.promise]);
-    const body = { defined: true, code: 'TOO_MANY_REQUESTS', message: 'Registry limit reached.' };
+    const body = { code: 'TOO_MANY_REQUESTS', message: 'Registry limit reached.' };
     first.resolve(Response.json(body, { status: 429, headers: { 'Retry-After': '17' } }));
     second.resolve(Response.json(body, { status: 429, headers: { 'Retry-After': '42' } }));
     const responses = await Promise.all([firstRequest, secondRequest]);

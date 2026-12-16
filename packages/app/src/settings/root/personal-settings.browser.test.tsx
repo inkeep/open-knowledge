@@ -194,10 +194,7 @@ test.each(HOSTS)(
       endpoint.answerLocal('me.settings.update', async () => {
         reached.resolve();
         await held.promise;
-        return Response.json(
-          { defined: false, code: 'FORBIDDEN', message: 'Refused' },
-          { status: 403 },
-        );
+        return Response.json({ code: 'FORBIDDEN', message: 'Refused' }, { status: 403 });
       });
     act(() => {
       view.current().set('dark');

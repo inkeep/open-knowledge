@@ -162,7 +162,7 @@ test('an alias another brain holds is refused as alias_taken and the alias stays
   const served = serve(brain);
   const refused = await call(served, 'PATCH', 'local', { alias: 'journal' });
   expect(refused.status).toBe(409);
-  expect(refused.body).toMatchObject({ defined: true, code: 'ALIAS_TAKEN' });
+  expect(refused.body).toMatchObject({ code: 'ALIAS_TAKEN' });
   expect(refused.body).not.toHaveProperty('data');
   expect(refused.body.message).toBe(localAliasTaken('journal'));
   expect(writes).toEqual([]);
@@ -177,7 +177,7 @@ test('with a name and an alias another brain holds, nothing is changed and the a
   const served = serve(brain);
   const refused = await call(served, 'PATCH', 'local', { name: 'Team notes', alias: 'journal' });
   expect(refused.status).toBe(409);
-  expect(refused.body).toMatchObject({ defined: true, code: 'ALIAS_TAKEN' });
+  expect(refused.body).toMatchObject({ code: 'ALIAS_TAKEN' });
   expect(refused.body.message).toBe(
     'The alias `journal` belongs to another brain. Nothing was changed.',
   );
@@ -199,7 +199,7 @@ test('a rename that fails after the alias changed names the applied alias and th
   const served = serve(failing);
   const refused = await call(served, 'PATCH', 'local', { name: 'Team notes', alias: 'team-notes' });
   expect(refused.status).toBe(503);
-  expect(refused.body).toMatchObject({ defined: true, code: 'RENAME_INCOMPLETE' });
+  expect(refused.body).toMatchObject({ code: 'RENAME_INCOMPLETE' });
   expect(refused.body.data).toEqual({ applied: { alias: 'team-notes' } });
   expect(refused.retryAfter).toBe('2');
   expect(refused.body.message).toBe(
@@ -253,7 +253,7 @@ test.each([[{ alias: 'team-notes' }], [{ name: 'Team notes', alias: 'team-notes'
     const served = serve(busy);
     const refused = await call(served, 'PATCH', 'local', body);
     expect(refused.status).toBe(409);
-    expect(refused.body).toMatchObject({ defined: true, code: 'CONCURRENT_OPERATION' });
+    expect(refused.body).toMatchObject({ code: 'CONCURRENT_OPERATION' });
     expect(refused.retryAfter).toBe('2');
     expect(refused.body.message).toBe(LOCAL_ALIAS_BUSY);
     expect(writes).toEqual([]);

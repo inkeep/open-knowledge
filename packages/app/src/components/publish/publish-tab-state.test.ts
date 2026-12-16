@@ -21,7 +21,7 @@ const ATTEMPTS = {
   'failed, reload': { kind: 'failed', failure: { kind: 'app-outdated' }, ended: null },
   'failed, no retry': {
     kind: 'failed',
-    failure: { kind: 'build-failed', errorCode: 'render_failed' },
+    failure: { kind: 'build-failed', errorCode: 'publish_unavailable' },
     ended: { snapshotId: 's1', outcome: 'settled' },
   },
   unconfirmed: { kind: 'unconfirmed', cause: 'request-unconfirmed', ended: null },

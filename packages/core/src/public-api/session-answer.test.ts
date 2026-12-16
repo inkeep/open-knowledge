@@ -6,12 +6,21 @@ function answer(body: string, status = 401, type = 'application/json'): Response
 }
 
 const UNAUTHORIZED = JSON.stringify({
-  defined: false,
   code: 'UNAUTHORIZED',
   message: 'Unauthorized',
 });
 
 describe('publicApiAnswerEndsSession', () => {
+  test('ends the session on an UNAUTHORIZED envelope that also carries keys it does not read', async () => {
+    const earlier = JSON.stringify({
+      defined: false,
+      code: 'UNAUTHORIZED',
+      message: 'Unauthorized',
+      extra: 1,
+    });
+    await expect(publicApiAnswerEndsSession(answer(earlier))).resolves.toBe(true);
+  });
+
   test("ends the session on the API's own UNAUTHORIZED envelope", async () => {
     await expect(publicApiAnswerEndsSession(answer(UNAUTHORIZED))).resolves.toBe(true);
     await expect(
@@ -21,9 +30,8 @@ describe('publicApiAnswerEndsSession', () => {
 
   test.each([
     ['another status', answer(UNAUTHORIZED, 403)],
-    ['another code', answer(JSON.stringify({ defined: false, code: 'FORBIDDEN', message: 'x' }))],
-    ['a key oRPC does not send', answer(UNAUTHORIZED.replace('}', ',"extra":1}'))],
-    ['no defined flag', answer(JSON.stringify({ code: 'UNAUTHORIZED', message: 'x' }))],
+    ['another code', answer(JSON.stringify({ code: 'FORBIDDEN', message: 'x' }))],
+    ['no message', answer(JSON.stringify({ code: 'UNAUTHORIZED' }))],
     ['a problem document', answer(UNAUTHORIZED, 401, 'application/problem+json')],
     ['a sign-in page', answer('<html>Sign in</html>', 401, 'text/html')],
     ['a body that is not JSON', answer('Unauthorized')],

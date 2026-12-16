@@ -1,6 +1,7 @@
 import {
   listPublicApiProcedures,
   PUBLIC_API_ERROR_CODES,
+  PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
   PUBLIC_API_TRANSPORT_ERROR_CODES,
 } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test } from 'vitest';
@@ -52,7 +53,6 @@ export interface PublicApiConformanceTarget {
   readonly opaqueOriginPost?: {
     readonly path: string;
     readonly headers?: HeaderMap;
-    readonly listed: boolean;
     readonly code?: 'INVALID_ORIGIN';
   };
   readonly foreignProject?: {
@@ -93,7 +93,7 @@ async function expectEnvelope(
   const body = parseBody(await response.text());
   expect({ status: response.status, body }).toMatchObject({
     status,
-    body: { defined: expect.any(Boolean), code, message: expect.any(String) },
+    body: { code, message: expect.any(String) },
   });
   expect({
     cacheControl: response.headers.get('cache-control'),
@@ -355,7 +355,6 @@ const VECTORS: Readonly<
     expect({ status: response.status, body }).toMatchObject({
       status: expect.toSatisfy((status: number) => status >= 500 && status < 600),
       body: {
-        defined: expect.any(Boolean),
         code: expect.toSatisfy((code: unknown) => REGISTERED_ERROR_CODES.has(String(code))),
         message: expect.any(String),
       },
@@ -380,12 +379,8 @@ const VECTORS: Readonly<
         headers: { ...route.headers, origin },
       });
       const allowOrigin = response.headers.get('access-control-allow-origin');
-      const body = await expectEnvelope(response, 403, route.code ?? 'FORBIDDEN');
-      expect({ origin, defined: body.defined, allowOrigin }).toEqual({
-        origin,
-        defined: route.listed,
-        allowOrigin: null,
-      });
+      await expectEnvelope(response, 403, route.code ?? 'FORBIDDEN');
+      expect({ origin, allowOrigin }).toEqual({ origin, allowOrigin: null });
     }
   },
   'foreign-project': async (target) => {
@@ -416,7 +411,7 @@ const VECTORS: Readonly<
         procedure: path.join('.'),
         status: response.status,
         code: field('code'),
-        defined: field('defined'),
+        routeMissing: field('message') === PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
       });
     }
     expect(answers).toEqual(
@@ -424,7 +419,7 @@ const VECTORS: Readonly<
         procedure: path.join('.'),
         status: 404,
         code: 'NOT_FOUND',
-        defined: true,
+        routeMissing: false,
       })),
     );
   },

@@ -128,7 +128,6 @@ function refusal(capacity: boolean) {
   return capacity
     ? Response.json(
         {
-          defined: true,
           code: 'INSUFFICIENT_STORAGE',
           message: BRAIN_FULL_AGENT_MESSAGE,
           data: {
@@ -147,7 +146,7 @@ function refusal(capacity: boolean) {
         { status: 507 },
       )
     : Response.json(
-        { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Comment authority unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Comment authority unavailable' },
         { status: 503, headers: { 'Retry-After': '0' } },
       );
 }

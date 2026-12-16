@@ -37,7 +37,6 @@ const DOCUMENTS = [
 ] as const;
 
 const LATER_CAUSE = {
-  defined: true,
   code: 'A_LATER_CAUSE',
   message: 'Refused',
   data: { addedByALaterRelease: 'value' },
@@ -45,7 +44,7 @@ const LATER_CAUSE = {
 
 const CATCH_ALLS = ['UndefinedError', 'UnlistedError', 'UnlistedProblem', 'Unknown'];
 
-const UNLISTED_ERROR = { defined: false, code: 'AN_UNLISTED_ERROR', message: 'Refused' };
+const UNLISTED_ERROR = { code: 'AN_UNLISTED_ERROR', message: 'Refused' };
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -103,7 +102,7 @@ function closedNodes(node: unknown, schemas: Record<string, unknown>, seen: Set<
     return node.reduce<number>((sum, item) => sum + closedNodes(item, schemas, seen), 0);
   if (!isRecord(node)) return 0;
   const properties = isRecord(node.properties) ? node.properties : {};
-  const envelope = 'defined' in properties && 'code' in properties;
+  const envelope = 'code' in properties && 'message' in properties;
   let closed = node.additionalProperties === false && !envelope ? 1 : 0;
   if (typeof node.$ref === 'string') {
     const name = node.$ref.split('/').pop() ?? '';
@@ -152,7 +151,7 @@ function catchAllsIn(node: unknown): JsonRecord[] {
 
 function withLaterField(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  if ('defined' in value && 'code' in value)
+  if ('code' in value && 'message' in value)
     return isRecord(value.data)
       ? { ...value, data: { ...value.data, addedByALaterRelease: 'value' } }
       : value;
@@ -203,8 +202,8 @@ describe.each(DOCUMENTS)(
         const own = compile({ anyOf: listed });
         for (const code of listed.flatMap((branch) => literalsOf(branch, 'code', schemas)))
           for (const answer of [
-            { defined: true, code, message: 'Refused' },
-            { defined: true, code, message: 'Refused', data: {} },
+            { code, message: 'Refused' },
+            { code, message: 'Refused', data: {} },
           ]) {
             if (!own(answer)) heldToData += 1;
             if (union(answer) !== own(answer)) differing.push(`${where} ${code}`);
@@ -241,7 +240,7 @@ describe.each(DOCUMENTS)(
       ).toEqual([]);
     });
 
-    it('keeps the error envelope to the four fields oRPC clients read', async () => {
+    it('keeps the error envelope to the three fields clients read', async () => {
       const document = await build();
       const compile = compiler(document);
       const accepted = errorMedia(document, 'application/json').flatMap(([where, schema]) =>

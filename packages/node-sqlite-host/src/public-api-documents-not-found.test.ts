@@ -118,7 +118,6 @@ test('the folder host names the missing document or brain, and leaves an unmatch
   });
   expect(route.status).toBe(404);
   expect(await route.json()).toEqual({
-    defined: false,
     code: 'NOT_FOUND',
     message: 'Route not found',
     data: { type: 'urn:openknowledge:error:not-found' },

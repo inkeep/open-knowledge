@@ -919,7 +919,6 @@ export type UploadProblem = z.infer<typeof UploadProblemSchema>;
 export const UploadErrorDataSchema = UploadProblemSchema.omit({
   title: true,
   status: true,
-  instance: true,
   detail: true,
 })
   .extend({

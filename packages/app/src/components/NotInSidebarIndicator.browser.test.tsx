@@ -151,7 +151,6 @@ test('a refused change after the marker disappears offers Open to reveal Files',
   held.resolve(
     Response.json(
       {
-        defined: true,
         code: 'SETTINGS_UNREADABLE',
         message: 'Settings file cannot be read.',
       },

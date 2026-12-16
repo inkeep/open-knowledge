@@ -81,9 +81,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
     const created = sentFileChange<{ path: string }>(init?.body).path;
     return Promise.resolve(Response.json({ docName: created }));
   }
-  return Promise.resolve(
-    Response.json({ defined: false, code: 'FORBIDDEN', message: 'Refused' }, { status: 403 }),
-  );
+  return Promise.resolve(Response.json({ code: 'FORBIDDEN', message: 'Refused' }, { status: 403 }));
 }
 
 beforeEach(() => {

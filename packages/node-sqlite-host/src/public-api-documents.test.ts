@@ -50,7 +50,6 @@ test('open-knowledge start serves the document source through public HTTP', asyn
     expect(missing.status).toBe(404);
     expect(missing.headers.get('cache-control')).toBe('no-store');
     expect(await missing.json()).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Document not found',
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },

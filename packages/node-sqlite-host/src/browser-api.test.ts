@@ -688,7 +688,6 @@ test('a local route that throws answers a 500 problem or breaks its response, an
       type: 'urn:openknowledge:error:internal',
       title: 'Internal server error.',
       status: 500,
-      instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
     });
     const partial = await get('/v1/local/partial');
     expect(partial.status).toBe(200);
@@ -797,7 +796,6 @@ test('the brain HTTP surface exposes no approval decision routes', async () => {
         title: 'API endpoint not found.',
         status: 404,
         detail: `No handler for ${request.method} ${new URL(request.url).pathname}`,
-        instance: expect.stringMatching(/^urn:uuid:/),
       });
     }
   } finally {

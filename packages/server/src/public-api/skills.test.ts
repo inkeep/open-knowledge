@@ -311,7 +311,6 @@ describe('skill writes over /v1', () => {
     expect(response?.status).toBe(413);
     const body = await response?.json();
     expect(body).toMatchObject({
-      defined: true,
       code: 'PAYLOAD_TOO_LARGE',
       data: { bytes: 101, maxBytes: 100, committed: false },
     });
@@ -863,7 +862,6 @@ describe('a skill write the page size limit refuses', () => {
     expect(editDocument).toHaveBeenCalledOnce();
     expect(response?.status).toBe(413);
     expect(await response?.json()).toMatchObject({
-      defined: true,
       code: 'PAYLOAD_TOO_LARGE',
       data: { committed: false, bytes: 9, maxBytes: 8 },
     });

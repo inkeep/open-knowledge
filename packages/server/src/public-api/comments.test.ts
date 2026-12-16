@@ -576,7 +576,6 @@ describe('brain comments public API', () => {
     expect({ status: raw.status, body: await raw.json() }).toEqual({
       status: 404,
       body: {
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Comment resource not found',
         data: { resource: 'message', type: 'urn:openknowledge:error:comment-message-not-found' },
@@ -724,7 +723,6 @@ describe('brain comments public API', () => {
     const threadRef = { brainId: 'local', threadId: 'thread-1' };
     expect(await client.brains.comments.delete(threadRef)).toEqual(served(1));
     await expect(client.brains.comments.delete(threadRef)).rejects.toMatchObject({
-      defined: true,
       code: 'NOT_FOUND',
     });
     const messageRef = { brainId: 'local', threadId: 'thread-2', messageId: 'message-1' };
@@ -732,7 +730,6 @@ describe('brain comments public API', () => {
       servedMessage('thread-2', 'message-1', 'Removed'),
     );
     await expect(client.brains.comments.messages.delete(messageRef)).rejects.toMatchObject({
-      defined: true,
       code: 'NOT_FOUND',
     });
   });
@@ -838,7 +835,7 @@ describe('brain comments public API', () => {
     });
     await expect(
       client.brains.comments.list({ brainId: 'local', cursor: 'invalid' }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST', defined: true });
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     const raw = await handler(
       new Request(`${ORIGIN}/v1/brains/another/comments`, {
         headers: { 'openknowledge-connection-type': 'cli' },
@@ -846,7 +843,7 @@ describe('brain comments public API', () => {
     );
     expect(raw.status).toBe(404);
     expect(raw.headers.get('cache-control')).toBe('no-store');
-    expect(await raw.json()).toMatchObject({ defined: true, code: 'NOT_FOUND' });
+    expect(await raw.json()).toMatchObject({ code: 'NOT_FOUND' });
   });
 
   test.each(failureReasons)(
@@ -883,7 +880,7 @@ describe('brain comments public API', () => {
       const body = await response.text();
       expect({ status: response.status, body: JSON.parse(body) }).toEqual({
         status,
-        body: { defined: true, code, message, ...(data === undefined ? {} : { data }) },
+        body: { code, message, ...(data === undefined ? {} : { data }) },
       });
       expect(body).not.toContain('SENTINEL');
       expect(logged).toEqual(
@@ -900,6 +897,7 @@ describe('brain comments public API', () => {
                       : 'brains.comments.list',
                   code,
                   status,
+                  requestId: expect.any(String),
                   cause: recordedCause,
                 },
               },
@@ -952,7 +950,13 @@ describe('brain comments public API', () => {
       expect(logged).toEqual([
         {
           level: 'error',
-          data: { procedure: 'brains.comments.list', code, status, cause: { name } },
+          data: {
+            procedure: 'brains.comments.list',
+            code,
+            status,
+            requestId: expect.any(String),
+            cause: { name },
+          },
         },
       ]);
       expect(JSON.stringify(logged)).not.toContain('SENTINEL');
@@ -1113,11 +1117,9 @@ describe('brain comments public API', () => {
     expect(response.status).toBe(500);
     const answered = JSON.parse(body);
     expect(answered).toEqual({
-      defined: true,
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Internal Server Error',
       data: {
-        instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
         type: 'urn:openknowledge:error:internal',
       },
     });
@@ -1131,7 +1133,7 @@ describe('brain comments public API', () => {
           procedure: 'brains.comments.list',
           code: 'INTERNAL_SERVER_ERROR',
           status: 500,
-          instance: answered.data.instance,
+          requestId: response.headers.get('x-request-id'),
           cause: { name: 'Error', stack: expect.any(String) },
         },
       },
@@ -1186,6 +1188,7 @@ describe('brain comments public API', () => {
           procedure: 'brains.comments.list',
           code: 'CLIENT_CLOSED_REQUEST',
           status: 499,
+          requestId: expect.any(String),
           cause: { name: 'AbortError' },
         },
       },
@@ -1471,7 +1474,6 @@ describe('the capacity notice on comment calls', () => {
     expect({ status: response.status, body: JSON.parse(body) }).toStrictEqual({
       status: 507,
       body: {
-        defined: true,
         code: 'STORAGE_FULL',
         message: BRAIN_FULL_MESSAGE,
         data: {
@@ -1528,7 +1530,6 @@ describe('the capacity notice on comment calls', () => {
     expect({ status: response.status, body: await response.json() }).toStrictEqual({
       status: 507,
       body: {
-        defined: true,
         code: 'STORAGE_FULL',
         message: BRAIN_FULL_MESSAGE,
         data: {
@@ -1547,7 +1548,6 @@ describe('the capacity notice on comment calls', () => {
     expect({ status: response.status, body: await response.json() }).toStrictEqual({
       status: 507,
       body: {
-        defined: true,
         code: 'STORAGE_FULL',
         message: BRAIN_FULL_MESSAGE,
         data: {
@@ -1581,7 +1581,6 @@ describe('not-found answers for callers without brain access', () => {
     const missingBrain = {
       status: 404,
       body: JSON.stringify({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -1599,7 +1598,6 @@ describe('not-found answers for callers without brain access', () => {
     expect(await listMissing(memberThroughProject)).toEqual({
       status: 404,
       body: JSON.stringify({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Comment resource not found',
         data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
@@ -1628,7 +1626,6 @@ describe('not-found answers for callers without brain access', () => {
     expect(await ask({}, 'thread-9')).toEqual({
       status: 404,
       body: JSON.stringify({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Project not found',
         data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
@@ -1642,7 +1639,6 @@ describe('not-found answers for callers without brain access', () => {
     ).toEqual({
       status: 404,
       body: JSON.stringify({
-        defined: true,
         code: 'NOT_FOUND',
         message: 'Comment resource not found',
         data: { resource: 'message', type: 'urn:openknowledge:error:comment-message-not-found' },

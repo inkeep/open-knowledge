@@ -156,8 +156,8 @@ describe('link and tag reads on /v1', () => {
       400,
       'BAD_REQUEST',
     );
+    expect(degrees).not.toHaveProperty('defined');
     expect(degrees).toMatchObject({
-      defined: true,
       message: 'Pass path and degrees together, or neither.',
     });
   });

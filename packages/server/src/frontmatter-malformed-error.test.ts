@@ -81,6 +81,7 @@ describe('classifyParseError — bounded-cardinality refusal class', () => {
 function captureRes(): { res: ServerResponse; read: () => { status: number; body: string } } {
   const captured = { status: 0, body: '' };
   const res = {
+    req: { headers: {} },
     writeHead(status: number) {
       captured.status = status;
     },

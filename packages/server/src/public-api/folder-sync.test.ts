@@ -237,7 +237,7 @@ test.for([
     () => undefined,
     (error: unknown) => error,
   );
-  expect(refusal).toMatchObject({ defined: true, code: 'STORAGE_FULL' });
+  expect(refusal).toMatchObject({ code: 'STORAGE_FULL' });
   expect((refusal as ORPCError<string, unknown>).data).toEqual({});
   expect(api.response()?.status).toBe(507);
 });

@@ -1,4 +1,9 @@
-import { createORPCClient, MalformedResponseError } from '@orpc/client';
+import {
+  createORPCClient,
+  createORPCErrorFromJson,
+  MalformedResponseError,
+  ResponseError,
+} from '@orpc/client';
 import { TimeoutLinkPlugin } from '@orpc/client/plugins';
 import {
   type AnyContractRouter,
@@ -10,6 +15,7 @@ import { RequestValidationLinkPlugin, ResponseValidationLinkPlugin } from '@orpc
 import { OpenAPILink } from '@orpc/openapi/fetch';
 import { CONTROL_PLANE_CLIENT_TIMEOUT_MS } from '../constants/cloud.ts';
 import { type FirstPartyLabel, firstPartyHeaders } from './agent-headers.ts';
+import { isPublicApiErrorBody } from './answer.ts';
 import { isBrainWriteProcedure } from './capacity-notice.ts';
 import { WorkspaceRefSchema } from './contract-shared.ts';
 import { getPublicApiMeta } from './define.ts';
@@ -197,6 +203,17 @@ export function createContractClient<TContract extends AnyContractRouter>(
   return createORPCClient(
     new OpenAPILink(contract, {
       origin: options.origin,
+      errorResponseBodyDecoder: (body, response, unreadable) =>
+        isPublicApiErrorBody(body)
+          ? createORPCErrorFromJson(
+              { code: body.code, message: body.message, data: body.data, defined: false },
+              {
+                cause: new ResponseError({
+                  response: { status: response.status, headers: response.headers, body },
+                }),
+              },
+            )
+          : unreadable(),
       plugins: [
         new RequestValidationLinkPlugin(contract),
         new ResponseValidationLinkPlugin(responseContractFor(contract, options.validation)),

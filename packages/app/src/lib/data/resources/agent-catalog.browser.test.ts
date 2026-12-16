@@ -112,10 +112,7 @@ describe("the Cloud desktop app's agent host catalog", () => {
 
   test('fails a refusal with its status and message', async () => {
     replyWith(() =>
-      Response.json(
-        { defined: false, code: 'FORBIDDEN', message: 'Origin not allowed.' },
-        { status: 403 },
-      ),
+      Response.json({ code: 'FORBIDDEN', message: 'Origin not allowed.' }, { status: 403 }),
     );
 
     const error = await failureOf(loadResource(agentCatalog, {}));
@@ -132,7 +129,7 @@ describe("the Cloud desktop app's agent host catalog", () => {
   test("waits as long as an unavailable agent host's Retry-After asks before its one retry", async () => {
     const unavailable = () =>
       Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
         { status: 503, headers: { 'retry-after': '0' } },
       );
     replyWith(unavailable, unavailable);

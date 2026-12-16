@@ -239,7 +239,6 @@ test('admission, method, and schema refusals prevent integration execution', asy
   expect(rejectedMethod.status).toBe(404);
   expect(rejectedMethod.headers.allow).toBeUndefined();
   expect(JSON.parse(rejectedMethod.body)).toEqual({
-    defined: false,
     code: 'NOT_FOUND',
     message: 'Route not found',
     data: { type: 'urn:openknowledge:error:not-found' },

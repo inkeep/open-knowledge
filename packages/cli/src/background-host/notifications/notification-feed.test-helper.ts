@@ -68,7 +68,6 @@ const [listOutput] = listProcedure.outputSchemas ?? [];
 
 function badRequest(issues: readonly Issue[]) {
   return {
-    defined: true,
     code: 'BAD_REQUEST',
     message: 'Input validation failed',
     data: {

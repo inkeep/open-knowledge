@@ -42,7 +42,7 @@ describe('brain file listing envelope', () => {
       const res = await fetchBrainListing(server.port, { recursive, path: '../etc' });
       expect(res.status).toBe(400);
       const body = (await res.json()) as PublicApiErrorBody;
-      expect(body.defined).toBe(true);
+      expect(body).not.toHaveProperty('defined');
       expect(body.code).toBe('BAD_REQUEST');
       expect(body.message).toEqual(expect.any(String));
     }

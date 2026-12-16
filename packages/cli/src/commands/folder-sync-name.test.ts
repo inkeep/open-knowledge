@@ -475,7 +475,7 @@ test('a name lookup that Cloud refuses as too old for this app exits as outdated
     const { status, headers, body } = publicApiErrorEnvelope(
       'CONFLICT',
       'Update OpenKnowledge',
-      { defined: true },
+      undefined,
       { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' },
     );
     return new Response(body, { status, headers });

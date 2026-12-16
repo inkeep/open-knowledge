@@ -116,7 +116,7 @@ function answer(body: unknown, status = 200, headers?: HeadersInit): () => Respo
 }
 
 function refuse(status: number, code: string, headers?: HeadersInit): () => Response {
-  return answer({ defined: false, code, message: 'Refused' }, status, headers);
+  return answer({ code, message: 'Refused' }, status, headers);
 }
 
 function sentBody(call: StubCall | undefined): unknown {
@@ -376,12 +376,7 @@ describe('typed failures', () => {
   });
 
   test('a brain out of storage refuses a reply as full, not as a transient outage', async () => {
-    stubFetch(
-      answer(
-        { defined: true, code: 'INSUFFICIENT_STORAGE', message: 'Project storage is full.' },
-        507,
-      ),
-    );
+    stubFetch(answer({ code: 'INSUFFICIENT_STORAGE', message: 'Project storage is full.' }, 507));
 
     expect(await replyToCommentThread('thread-1', { body: 'checking now' })).toEqual({
       ok: false,
@@ -399,7 +394,6 @@ describe('typed failures', () => {
     '%s someone else wrote reads as the author rule, not a lack of access',
     async (_label, write) => {
       const refusal = {
-        defined: true,
         code: 'FORBIDDEN',
         message: 'Only the author can change or delete this comment',
         data: {

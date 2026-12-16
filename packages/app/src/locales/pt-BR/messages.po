@@ -14391,12 +14391,6 @@ msgstr "Os ramos mudaram. Tente novamente para escolher os ramos."
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "O navegador não reproduziu o vídeo para prepará-lo. Se o Modo de Pouca Energia estiver ativado, desative-o e tente novamente."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "A compilação terminou, mas a página não ficou no ar a tempo. Tente novamente."
-
-msgid "The build was interrupted. Try again."
-msgstr "A compilação foi interrompida. Tente novamente."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "Não foi possível salvar a alteração neste dispositivo. Nada mudou; tente de novo."
 
@@ -14760,9 +14754,6 @@ msgstr "O servidor do OpenKnowledge demorou demais para responder. Peca ao agent
 
 msgid "The original text is no longer available."
 msgstr "O texto original não está mais disponível."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "A página mudou enquanto era compilada. Tente novamente."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "A página não corresponde a essa versão. Restaure-a de novo se ainda precisar dela."
@@ -15856,9 +15847,6 @@ msgstr "Esta página também tem uma configuração de acesso do espaço de trab
 
 msgid "This page cannot be published as written."
 msgstr "Esta página não pode ser publicada como está escrita."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "Esta página não pôde ser renderizada como está escrita. Edite a página e publique-a novamente."
 
 msgid "This page doesn't link to anything yet."
 msgstr "Esta página ainda não aponta para nada."

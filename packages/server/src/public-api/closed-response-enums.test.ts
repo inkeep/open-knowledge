@@ -55,11 +55,7 @@ async function answer(path: '/v1/open' | '/v1/closed' | '/v1/held', trust: strin
     {},
   );
   if (response === undefined) throw new Error(`${path} did not match a procedure`);
-  const body = await response.json();
-  return {
-    status: response.status,
-    body: JSON.parse(JSON.stringify(body).replace(/urn:uuid:[0-9a-f-]+/, 'urn:uuid:<instance>')),
-  };
+  return { status: response.status, body: await response.json() };
 }
 
 function outputIssues(failure: PublicApiFailure<object> | undefined) {
@@ -73,12 +69,10 @@ function outputIssues(failure: PublicApiFailure<object> | undefined) {
 const INTERNAL_ERROR = {
   status: 500,
   body: {
-    defined: false,
     code: 'INTERNAL_SERVER_ERROR',
     message: 'Internal Server Error',
     data: {
       type: 'urn:openknowledge:error:internal',
-      instance: 'urn:uuid:<instance>',
     },
   },
 };

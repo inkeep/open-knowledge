@@ -73,8 +73,22 @@ describe('fetch-native API responses', () => {
       title: 'Method not allowed.',
       status: 405,
       detail: 'Only reads are supported.',
-      instance: expect.stringMatching(/^urn:uuid:/),
     });
+  });
+
+  test('answers a problem with the request ID it hands to its observer, minting one when none is given', () => {
+    const seen: string[] = [];
+    const minted = problemResponse(500, 'urn:openknowledge:error:internal', 'Failed.', {
+      onProblem: (_problem, requestId) => seen.push(requestId),
+    });
+    const given = problemResponse(500, 'urn:openknowledge:error:internal', 'Failed.', {
+      requestId: 'caller-id',
+      onProblem: (_problem, requestId) => seen.push(requestId),
+    });
+
+    expect(minted.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(given.headers.get('x-request-id')).toBe('caller-id');
+    expect(seen).toEqual([minted.headers.get('x-request-id'), 'caller-id']);
   });
 
   test('builds JSON headers for bodyless HEAD responses', () => {

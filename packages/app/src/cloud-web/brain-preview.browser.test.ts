@@ -107,13 +107,12 @@ function stubPages(documents: Record<string, string>) {
       const content = documents[path];
       if (path.startsWith('__'))
         return Response.json(
-          { defined: true, code: 'BAD_REQUEST', message: 'Invalid document name.' },
+          { code: 'BAD_REQUEST', message: 'Invalid document name.' },
           { status: 400 },
         );
       return content === undefined
         ? Response.json(
             {
-              defined: true,
               code: 'NOT_FOUND',
               message: 'Document not found',
               data: { resource: 'document' },
@@ -325,9 +324,7 @@ describe('brainPreviewQuery', () => {
         projectId: brainId,
       });
       warn.mockClear();
-      stubMentionPages(() =>
-        Response.json({ defined: false, code, message: 'Directory unavailable' }, { status }),
-      );
+      stubMentionPages(() => Response.json({ code, message: 'Directory unavailable' }, { status }));
       const client = mentionClient();
       const options = brainPreviewQuery({ accountId, brainId, lastPath: null });
 
@@ -349,7 +346,7 @@ describe('brainPreviewQuery', () => {
   test('keeps the document preview with Unknown names when the directory read fails', async () => {
     stubMentionPages(() =>
       Response.json(
-        { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Directory unavailable' },
+        { code: 'INTERNAL_SERVER_ERROR', message: 'Directory unavailable' },
         { status: 500 },
       ),
     );
@@ -380,7 +377,7 @@ describe('brainPreviewQuery', () => {
       asked.push(id);
       return unavailable
         ? Response.json(
-            { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Directory unavailable' },
+            { code: 'INTERNAL_SERVER_ERROR', message: 'Directory unavailable' },
             { status: 500 },
           )
         : mentionCandidates(displayName);
@@ -505,7 +502,6 @@ describe('brainPreviewQuery', () => {
       if (path === 'README.md') return Response.json(contentAnswer(path, '# Handbook'));
       return Response.json(
         {
-          defined: true,
           code: 'PAYLOAD_TOO_LARGE',
           message: 'The document is too large to open.',
           data: {
@@ -533,7 +529,6 @@ describe('brainPreviewQuery', () => {
         );
         return Response.json(
           {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'Project not found',
             data: { resource: 'brain' },
@@ -561,10 +556,7 @@ describe('brainPreviewQuery', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        Response.json(
-          { defined: false, code: 'UNAUTHORIZED', message: 'Sign in' },
-          { status: 401 },
-        ),
+        Response.json({ code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 }),
       ),
     );
 
@@ -577,10 +569,7 @@ describe('brainPreviewQuery', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Boom' },
-          { status: 500 },
-        ),
+        Response.json({ code: 'INTERNAL_SERVER_ERROR', message: 'Boom' }, { status: 500 }),
       ),
     );
 

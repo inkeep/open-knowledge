@@ -14391,12 +14391,6 @@ msgstr "لقد تغيّرت الفروع. حاول مجددًا لاختيار �
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "رفض المتصفح تشغيل الفيديو لتجهيزه. إذا كان وضع توفير الطاقة مفعّلًا، فأوقفه وحاول مرة أخرى."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "اكتمل البناء، لكن الصفحة لم تُنشر في الوقت المناسب. حاول مرة أخرى."
-
-msgid "The build was interrupted. Try again."
-msgstr "تمت مقاطعة البناء. حاول مرة أخرى."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "تعذّر حفظ التغيير على هذا الجهاز. لم يتغيّر شيء؛ أعد المحاولة."
 
@@ -14760,9 +14754,6 @@ msgstr "استغرق خادم OpenKnowledge وقتا طويلا للرد. اطل
 
 msgid "The original text is no longer available."
 msgstr "لم يعد النص الأصلي متاحًا."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "تغيّرت الصفحة أثناء إنشائها. حاول مرة أخرى."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "الصفحة لا تطابق تلك النسخة. استعدها مرة أخرى إذا كنت لا تزال بحاجة إليها."
@@ -15856,9 +15847,6 @@ msgstr "لهذه الصفحة أيضًا إعداد للوصول لمساحة ا
 
 msgid "This page cannot be published as written."
 msgstr "لا يمكن نشر هذه الصفحة كما هي مكتوبة."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "تعذّر عرض هذه الصفحة كما هي مكتوبة. عدّل الصفحة، ثم انشرها مرة أخرى."
 
 msgid "This page doesn't link to anything yet."
 msgstr "هذه الصفحة لا ترتبط بشيء بعد."

@@ -94,7 +94,6 @@ function indexBuilding(answer: {
     (NAMES_A_WAIT.has(answer.reason) ? SERVER_DEFAULT_RETRY_AFTER_SECONDS : undefined);
   return Response.json(
     {
-      defined: true,
       code: SEARCH_UNAVAILABLE_CODES[answer.reason],
       message: 'Project search index is building',
       ...(retryAfterSeconds === undefined ? {} : { data: { retryAfterSeconds } }),
@@ -476,7 +475,6 @@ function brainDidNotOpenAfterBuilding(call: number): Response {
   return call === 1
     ? Response.json(
         {
-          defined: true,
           code: 'DERIVED_INDEX_BUILDING',
           message: 'Project search index is building',
           data: { retryAfterSeconds: 2 },
@@ -485,7 +483,6 @@ function brainDidNotOpenAfterBuilding(call: number): Response {
       )
     : Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'The brain did not finish opening.',
         },

@@ -113,7 +113,6 @@ export function savedThemesThroughTheEndpoint(page: PageSession): SavedThemesUnd
 const refusal = (status: number, code: string, message?: string, data?: unknown) => ({
   status,
   json: expect.objectContaining({
-    defined: true,
     code,
     ...(message === undefined ? {} : { message }),
     ...(data === undefined ? {} : { data }),

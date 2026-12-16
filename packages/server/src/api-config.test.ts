@@ -118,16 +118,16 @@ describe('config API on the production Node Hono root', () => {
 
     expect(response.status).toBe(500);
     expect(response.headers['content-type']).toBe('application/problem+json');
-    const problem = JSON.parse(response.body) as { instance: string };
+    const problem = JSON.parse(response.body);
     expect(problem).toMatchObject({
       type: 'urn:openknowledge:error:internal',
       status: 500,
     });
+    expect(problem).not.toHaveProperty('instance');
     expect(rig.errorLogs).toContainEqual(
       expect.objectContaining({
         event: 'api.error',
         handler: 'api-config',
-        instance: problem.instance,
         requestId: response.headers['x-request-id'],
       }),
     );

@@ -281,8 +281,8 @@ let closeRemovedTabs: (removal: unknown) => Promise<void> = async () => {};
 function workerRefusal(status: 500 | 504): Response {
   return Response.json(
     status === 504
-      ? { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' }
-      : { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+      ? { code: 'GATEWAY_TIMEOUT', message: 'Gateway Timeout' }
+      : { code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
     { status },
   );
 }

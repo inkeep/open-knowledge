@@ -134,10 +134,7 @@ beforeEach(() => {
             companyDomain: null,
             deactivatedAt,
           })
-        : Response.json(
-            { defined: false, code: 'UNAUTHORIZED', message: 'Sign in required' },
-            { status: 401 },
-          );
+        : Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, { status: 401 });
     }
     return Response.json(member);
   });

@@ -14391,12 +14391,6 @@ msgstr "Les branches ont changé. Réessayez pour choisir les branches."
 msgid "The browser wouldn't play the video to prepare it. If Low Power Mode is on, turn it off and try again."
 msgstr "Le navigateur a refusé de lire la vidéo pour la préparer. Si le mode Économie d’énergie est activé, désactivez-le et réessayez."
 
-msgid "The build finished, but the page did not go live in time. Try again."
-msgstr "La construction s’est terminée, mais la page n’a pas été mise en ligne à temps. Réessayez."
-
-msgid "The build was interrupted. Try again."
-msgstr "La construction a été interrompue. Réessayez."
-
 msgid "The change couldn't be saved on this device. Nothing changed; try again."
 msgstr "La modification n’a pas pu être enregistrée sur cet appareil. Rien n’a changé ; réessayez."
 
@@ -14760,9 +14754,6 @@ msgstr "Le serveur OpenKnowledge a mis trop de temps a repondre. Demandez a l'ag
 
 msgid "The original text is no longer available."
 msgstr "Le texte d’origine n’est plus disponible."
-
-msgid "The page changed while it was being built. Try again."
-msgstr "La page a changé pendant sa construction. Réessayez."
 
 msgid "The page doesn't match that version. Restore it again if you still need it."
 msgstr "La page ne correspond pas à cette version. Restaurez-la à nouveau si vous en avez encore besoin."
@@ -15856,9 +15847,6 @@ msgstr "Cette page a aussi un réglage d’accès de l’espace de travail que c
 
 msgid "This page cannot be published as written."
 msgstr "Cette page ne peut pas être publiée telle quelle."
-
-msgid "This page could not be rendered as written. Edit the page, then publish it again."
-msgstr "Cette page n'a pas pu être rendue telle qu'elle est écrite. Modifiez la page, puis publiez-la à nouveau."
 
 msgid "This page doesn't link to anything yet."
 msgstr "Cette page ne renvoie encore vers rien."

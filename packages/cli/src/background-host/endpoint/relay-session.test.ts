@@ -92,7 +92,7 @@ const DOCUMENT = randomUUID();
 const BRAIN_PATH = `/brains/${BRAIN}/collab`;
 const FILE_PATH = `/v1/brains/${BRAIN}/collab?documentId=${DOCUMENT}`;
 
-const UNAUTHORIZED_BODY = '{"code":"UNAUTHORIZED","message":"Unauthorized","defined":false}';
+const UNAUTHORIZED_BODY = '{"code":"UNAUTHORIZED","message":"Unauthorized"}';
 
 let hostHome: HostHome;
 let cloud: CloudStandIn;

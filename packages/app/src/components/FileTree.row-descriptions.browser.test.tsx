@@ -1116,12 +1116,10 @@ test.for(
       });
       reply.resolve(success());
     } else {
-      const refusal = publicApiErrorEnvelope(
-        'CONFLICT',
-        'That name is already in use',
-        { defined: true },
-        { type: 'urn:openknowledge:error:already-exists', committed: false },
-      );
+      const refusal = publicApiErrorEnvelope('CONFLICT', 'That name is already in use', undefined, {
+        type: 'urn:openknowledge:error:already-exists',
+        committed: false,
+      });
       reply.resolve(new Response(refusal.body, refusal));
     }
   }

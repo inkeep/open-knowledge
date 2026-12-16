@@ -11,6 +11,7 @@ import {
   PUBLIC_API_UNREADABLE_ANSWER,
   type PublicApiErrorClassification,
   publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiErrorReference,
   publicApiRefusalApplied,
   publicApiRefusalSentRetryAfter,
@@ -294,7 +295,9 @@ function relayedFacts(
   read: boolean,
   guidance: Guidance,
 ): ToolError {
-  const mayHaveApplied = publicApiCallMayHaveApplied(facts);
+  const mayHaveApplied = read
+    ? publicApiCallMayHaveApplied(facts)
+    : publicApiChangeMayHaveApplied(facts);
   if (facts.source === 'gateway' || facts.source === 'response' || facts.source === 'transport')
     return relayedOutcome(answerOutcome(facts), step, read, mayHaveApplied, guidance);
   if (facts.source === 'client' && facts.kind === 'internal')
@@ -583,9 +586,18 @@ export function apiCallFailed(
     recordGeneratedCallFailure(call, failure, error);
   const declared = declaredRetryable(failure, error) ?? laterCauseRetryable(error);
   const advice = retryAdviceOf(error);
-  const relayed =
-    failure.defined &&
-    (declared === false || refusalLasts(failure.data) || advice?.kind === 'unscheduled')
+  const mayHaveApplied = read
+    ? publicApiCallMayHaveApplied(failure)
+    : publicApiChangeMayHaveApplied(failure);
+  const readFirst = !read && mayHaveApplied && 'laterCause' in failure;
+  const relayed = readFirst
+    ? {
+        code: agentErrorCode(failure),
+        status: failure.status,
+        ...changeMayHaveApplied(voice, failureMessage(error)),
+      }
+    : failure.defined &&
+        (declared === false || refusalLasts(failure.data) || advice?.kind === 'unscheduled')
       ? {
           code: agentErrorCode(failure),
           status: failure.status,
@@ -600,17 +612,13 @@ export function apiCallFailed(
   const result = withReference(
     {
       ...relayed,
-      ...(declared === true ? { retryable: true } : {}),
+      ...(declared === true && !readFirst ? { retryable: true } : {}),
       ...(data === undefined ? {} : { data }),
     },
     publicApiErrorReference(error),
   );
   return toolResult({
-    error: keyedRetry(
-      withRateLimitDelay(result, advice),
-      read,
-      publicApiCallMayHaveApplied(failure),
-    ),
+    error: keyedRetry(withRateLimitDelay(result, advice), read, mayHaveApplied),
   });
 }
 

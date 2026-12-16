@@ -107,7 +107,6 @@ describe('local_agents_catalog_get', () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'This server runs no agents.',
       data: { type: 'urn:openknowledge:error:not-found' },
@@ -657,7 +656,6 @@ describe('local_agents_handOff', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      defined: true,
       code: 'BAD_REQUEST',
       message,
       data: { type: 'urn:openknowledge:error:invalid-request' },
@@ -675,7 +673,6 @@ describe('local_agents_handOff', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      defined: true,
       code: 'BAD_REQUEST',
       message: 'workspacePath is required for cursor handoff.',
       data: { type: 'urn:openknowledge:error:invalid-request' },
@@ -693,7 +690,6 @@ describe('local_agents_handOff', () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
-      defined: true,
       code: 'FORBIDDEN',
       message: 'Path escapes the content directory.',
       data: { type: 'urn:openknowledge:error:forbidden' },
@@ -750,7 +746,6 @@ describe('local_agents_handOff', () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({
-      defined: true,
       code: 'NOT_FOUND',
       message: 'Required binary or application not found.',
       data: { target, type: 'urn:openknowledge:error:not-found' },
@@ -796,7 +791,6 @@ describe('local_agents_handOff', () => {
       expect(res.status).toBe(503);
       expect(res.headers.get('retry-after')).toBeNull();
       expect(res.body).toEqual({
-        defined: true,
         code: 'SERVICE_UNAVAILABLE',
         message,
         data: { type: 'urn:openknowledge:error:api-unavailable' },

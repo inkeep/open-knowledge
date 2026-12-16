@@ -181,10 +181,7 @@ describe('probeViaLocalApi', () => {
 
   test('a refusal → all schemes installed:false', async () => {
     answer(() =>
-      Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'unavailable' },
-        { status: 503 },
-      ),
+      Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'unavailable' }, { status: 503 }),
     );
     const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(false);

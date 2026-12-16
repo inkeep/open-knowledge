@@ -63,7 +63,6 @@ const input = {
 function error(status: number, data?: { resource: 'brain' | 'document' }) {
   return Response.json(
     {
-      defined: false,
       code:
         status === 401
           ? 'UNAUTHORIZED'
@@ -115,24 +114,17 @@ describe('brain access classification', () => {
       () => new Response('{', { status: 401, headers: { 'content-type': 'application/json' } }),
     ],
     [
-      'missing envelope',
-      () => Response.json({ code: 'UNAUTHORIZED', message: 'Unavailable' }, { status: 401 }),
-    ],
-    [
       'wrong content type',
       () =>
-        new Response(
-          JSON.stringify({ defined: false, code: 'UNAUTHORIZED', message: 'Unavailable' }),
-          { status: 401, headers: { 'content-type': 'text/plain' } },
-        ),
+        new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Unavailable' }), {
+          status: 401,
+          headers: { 'content-type': 'text/plain' },
+        }),
     ],
     [
       'different API error',
       () =>
-        Response.json(
-          { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Unavailable' },
-          { status: 401 },
-        ),
+        Response.json({ code: 'INTERNAL_SERVER_ERROR', message: 'Unavailable' }, { status: 401 }),
     ],
   ] as const)('keeps a %s 401 retryable at brain and file entry', async (_kind, answer) => {
     const membership = client(answer);

@@ -226,7 +226,7 @@ describe('stormError', () => {
   test('errors other than a malformed oRPC answer gain no response record', async () => {
     const workerError = await clientRejection(() =>
       Response.json(
-        { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+        { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
         { status: 500 },
       ),
     );

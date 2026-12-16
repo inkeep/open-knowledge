@@ -159,7 +159,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init: RequestInit) => {
       requests.push({ method: String(init.method).toLowerCase(), path: new URL(url).pathname });
       return Response.json(
-        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
+        { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
         { status: 503 },
       );
     }),

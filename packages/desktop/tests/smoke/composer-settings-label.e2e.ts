@@ -255,7 +255,7 @@ test.describe('Composer settings label', () => {
       return route.fulfill({
         status: 403,
         contentType: 'application/json',
-        body: JSON.stringify({ defined: false, code: 'FORBIDDEN', message: 'Refused' }),
+        body: JSON.stringify({ code: 'FORBIDDEN', message: 'Refused' }),
       });
     });
     await pickInMenu(page, label, /^Effort\b/, 'Medium');

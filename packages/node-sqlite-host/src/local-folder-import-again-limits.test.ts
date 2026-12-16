@@ -83,7 +83,6 @@ test('a request held past its limit while Import again copies the files gets the
   expect(gapAnswers).toEqual({ ...windowAnswers, read: windowAnswers.pageRead });
   expect(gapAnswers.write.body).toBe(
     JSON.stringify({
-      defined: true,
       code: 'BRAIN_BUSY',
       message: 'The brain is still opening.',
     }),

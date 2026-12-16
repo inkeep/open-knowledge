@@ -15,8 +15,6 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-const UUID_RE = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 async function postCreate(body: Record<string, unknown>): Promise<Response> {
   return cliFetch(`http://127.0.0.1:${server.port}/api/create-page`, {
     method: 'POST',
@@ -51,7 +49,7 @@ describe('create-page envelope (RFC 9457)', () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
-      if (parsed.data.instance) expect(parsed.data.instance).toMatch(UUID_RE);
+      expect(body).not.toHaveProperty('instance');
     }
   });
 

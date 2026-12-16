@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { brainPublicApiRoute } from '@inkeep/openknowledge-core';
-import { GUARD_REFUSALS, listsLocalGuardRefusal } from '@inkeep/openknowledge-core/public-api';
+import { GUARD_REFUSALS } from '@inkeep/openknowledge-core/public-api';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
   fetchRequestId,
@@ -109,19 +109,12 @@ export function isBrainApiRead(method: string, path: string): boolean {
   return brainPublicApiRoute(method, path)?.effect === 'read';
 }
 
-export function serverStoppingAnswer(
-  method: string,
-  path: string,
-  requestId: string,
-): PublicApiErrorEnvelope {
+export function serverStoppingAnswer(requestId: string): PublicApiErrorEnvelope {
   const refusal = GUARD_REFUSALS['server-stopping'];
   const envelope = publicApiErrorEnvelope(
     refusal.code,
     'The server is shutting down.',
-    {
-      headers: { [REQUEST_ID_HEADER]: requestId },
-      defined: listsLocalGuardRefusal('server-stopping', method, path),
-    },
+    { headers: { [REQUEST_ID_HEADER]: requestId } },
     { type: problemType(refusal.problem) },
   );
   const headers = new Headers(envelope.headers);
@@ -132,11 +125,7 @@ export function serverStoppingAnswer(
 export function brainStoppingResponse(request: Request): Response {
   const path = new URL(request.url).pathname;
   if (!isPublicApiPath(path)) return new Response('Brain is shutting down', { status: 503 });
-  const { status, headers, body } = serverStoppingAnswer(
-    request.method,
-    path,
-    fetchRequestId(request),
-  );
+  const { status, headers, body } = serverStoppingAnswer(fetchRequestId(request));
   return new Response(body, { status, headers });
 }
 

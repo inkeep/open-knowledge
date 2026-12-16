@@ -212,7 +212,6 @@ describe('a failed public API read described for a log line', () => {
     const error = await workspaceListFailure(() =>
       Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Authorization is unavailable',
           data: { type: 'urn:openknowledge:error:api-unavailable' },
@@ -243,7 +242,6 @@ describe('a failed public API read described for a log line', () => {
     const error = await workspaceListFailure(() =>
       Response.json(
         {
-          defined: false,
           code: 'CONFLICT',
           message: 'This request was made for a different account.',
           data: { reason: 'principal_mismatch', type: 'urn:openknowledge:error:conflict' },
@@ -264,7 +262,6 @@ describe('a failed public API read described for a log line', () => {
     const error = await workspaceListFailure(() =>
       Response.json(
         {
-          defined: false,
           code: 'CONFLICT',
           message: 'Refused',
           data: { reason: 'refused for notes/private plan.md', type: 'x'.repeat(65) },

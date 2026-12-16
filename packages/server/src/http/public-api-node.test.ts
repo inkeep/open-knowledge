@@ -195,11 +195,9 @@ describe('createPublicApiNodeHandler brain dispatch', () => {
       expect(failed.status).toBe(500);
       const body = JSON.parse(failed.body);
       expect(body).toEqual({
-        defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal Server Error',
         data: {
-          instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
           type: 'urn:openknowledge:error:internal',
         },
       });
@@ -214,7 +212,6 @@ describe('createPublicApiNodeHandler brain dispatch', () => {
             code: 'INTERNAL_SERVER_ERROR',
             status: 500,
             requestId: 'throwing-req-1',
-            instance: body.data.instance,
             cause: { name: 'Error', stack: expect.any(String) },
           },
           message: 'project public API request failed',

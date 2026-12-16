@@ -166,10 +166,7 @@ function globalMoved(): Response {
 }
 
 function globalRefused(message: string, reason: string, type: string): Response {
-  return Response.json(
-    { defined: true, code: 'CONFLICT', message, data: { reason, type } },
-    { status: 409 },
-  );
+  return Response.json({ code: 'CONFLICT', message, data: { reason, type } }, { status: 409 });
 }
 
 function escaped(text: string): string {
@@ -525,7 +522,6 @@ describe('Move to .agents in the skill toolbar', () => {
     serveGlobalSkill().answerMove(() =>
       Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message:
             'Couldn\'t move "release-notes" to ~/.agents/skills, and couldn\'t put everything back. Check ~/.agents/skills/release-notes. EISDIR',

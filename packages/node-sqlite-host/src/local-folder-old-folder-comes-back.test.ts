@@ -296,7 +296,6 @@ test.each(['before the directory read', 'after the directory read'])(
       refused: {
         status: 409,
         body: {
-          defined: true,
           code: 'CONCURRENT_OPERATION',
           message:
             'The trash could not keep this item, so nothing was deleted. OpenKnowledge did not move the folder sub to the trash, since items in the brain are still moving into or out of place. Delete sub again once they have.',

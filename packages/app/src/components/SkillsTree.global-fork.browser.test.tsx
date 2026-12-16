@@ -178,7 +178,7 @@ test('a failed Resolve says why in the dialog and removes nothing', async () => 
   const { endpoint } = show();
   endpoint.answerLocal('device.skills.resolveFork', () =>
     Response.json(
-      { defined: true, code: 'CONFLICT', status: 409, message: 'shared changed on disk.' },
+      { code: 'CONFLICT', status: 409, message: 'shared changed on disk.' },
       { status: 409 },
     ),
   );

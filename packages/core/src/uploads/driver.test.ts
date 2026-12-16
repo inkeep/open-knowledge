@@ -111,7 +111,7 @@ const refusal = (
   code: string,
   data: Record<string, unknown>,
   headers: Record<string, string> = {},
-) => Response.json({ defined: true, code, message: 'Refused', data }, { status, headers });
+) => Response.json({ code, message: 'Refused', data }, { status, headers });
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -1763,7 +1763,6 @@ describe('upload client', () => {
     const { client } = seenBy(() =>
       Response.json(
         {
-          defined: true,
           code: 'CONFLICT',
           message: 'Update OpenKnowledge to restore Cloud actions.',
           data: { reason: 'client-outdated', minAppVersion: '1.2.0', appVersion: '1.1.0' },
@@ -1783,27 +1782,16 @@ describe('upload client', () => {
 
   test.each([
     [
-      'an undefined conflict with complete refusal data',
+      'a conflict missing appVersion',
       {
-        defined: false,
-        code: 'CONFLICT',
-        message: 'Conflict',
-        data: { reason: 'client-outdated', minAppVersion: '1.2.0', appVersion: '1.1.0' },
-      },
-    ],
-    [
-      'a defined conflict missing appVersion',
-      {
-        defined: true,
         code: 'CONFLICT',
         message: 'Conflict',
         data: { reason: 'client-outdated', minAppVersion: '1.2.0' },
       },
     ],
     [
-      'a defined conflict missing minAppVersion',
+      'a conflict missing minAppVersion',
       {
-        defined: true,
         code: 'CONFLICT',
         message: 'Conflict',
         data: { reason: 'client-outdated', appVersion: '1.1.0' },
@@ -1819,7 +1807,7 @@ describe('upload client', () => {
   test('reads a busy /v1 answer as a retryable project-busy problem with its Retry-After', async () => {
     const { client } = seenBy(() =>
       Response.json(
-        { defined: true, code: 'BRAIN_BUSY', message: 'The brain is busy' },
+        { code: 'BRAIN_BUSY', message: 'The brain is busy' },
         { status: 429, headers: { 'retry-after': '2' } },
       ),
     );
@@ -1838,7 +1826,6 @@ describe('upload client', () => {
     const failedOpen = seenBy(() =>
       Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'The brain did not finish opening.',
           data: {
@@ -1870,7 +1857,6 @@ describe('upload client', () => {
     const opening = seenBy(() =>
       Response.json(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'The brain is still opening.',
           data: {
@@ -1928,7 +1914,6 @@ describe('upload client', () => {
       respond: () =>
         Response.json(
           {
-            defined: true,
             code: 'NOT_FOUND',
             message: 'Project not found',
             data: { resource: 'brain' },
@@ -1939,10 +1924,7 @@ describe('upload client', () => {
     {
       answer: 'a procedure the uploads family does not have',
       respond: () =>
-        Response.json(
-          { defined: false, code: 'NOT_FOUND', message: 'Route not found' },
-          { status: 404 },
-        ),
+        Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 }),
     },
     {
       answer: 'an unknown upload',

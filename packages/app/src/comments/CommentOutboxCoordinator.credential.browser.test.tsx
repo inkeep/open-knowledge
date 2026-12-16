@@ -250,7 +250,7 @@ test('a 401 the API returned parks a queued comment until the window is focused 
   const session = await queueReply();
   fetchMock
     .mockResolvedValueOnce(
-      Response.json({ defined: false, code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 }),
+      Response.json({ code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 }),
     )
     .mockResolvedValue(Response.json(applied));
 
@@ -293,12 +293,7 @@ test('a focus during a running attempt sends the next attempt as soon as that on
 
   window.dispatchEvent(new Event('focus'));
   window.dispatchEvent(new Event('focus'));
-  answerFirst(
-    Response.json(
-      { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Busy' },
-      { status: 503 },
-    ),
-  );
+  answerFirst(Response.json({ code: 'SERVICE_UNAVAILABLE', message: 'Busy' }, { status: 503 }));
 
   await withoutMovingTheClock(async () => expect(await listCommentOutbox(session)).toEqual([]));
   expect(Date.now()).toBe(focusedAt);
@@ -311,7 +306,7 @@ test('signing back in during a running attempt sends the comment paused by a 401
   let answerHeld: (response: Response) => void = () => {};
   fetchMock
     .mockResolvedValueOnce(
-      Response.json({ defined: false, code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 }),
+      Response.json({ code: 'UNAUTHORIZED', message: 'Sign in' }, { status: 401 }),
     )
     .mockImplementationOnce(() => {
       const { promise, resolve } = Promise.withResolvers<Response>();

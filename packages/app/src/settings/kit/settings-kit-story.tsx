@@ -74,7 +74,7 @@ function apiRefusal(
   const status = PUBLIC_API_ERROR_STATUS_MAP[code];
   const answer = () =>
     Promise.resolve(
-      new Response(JSON.stringify({ defined: true, code, ...body }), {
+      new Response(JSON.stringify({ code, ...body }), {
         status,
         headers: { 'content-type': 'application/json' },
       }),

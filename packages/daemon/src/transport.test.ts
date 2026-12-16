@@ -225,11 +225,7 @@ test.each([
     const transport = createAuthenticatedTransport(
       brain,
       async () => ({ Cookie: 'session=a' }),
-      async () =>
-        Response.json(
-          { defined: true, code: 'CONFLICT', message: 'refused', data },
-          { status: 409 },
-        ),
+      async () => Response.json({ code: 'CONFLICT', message: 'refused', data }, { status: 409 }),
     );
     const heard = { outdated: 0, identity: 0 };
     transport.onClientOutdated?.(() => {
@@ -403,7 +399,6 @@ test('a 409 folder sync refusal on any HTTP route is reported with the identity 
     '/orpc-upgrade': {
       type: 'application/json',
       body: {
-        defined: true,
         code: 'CONFLICT',
         status: 409,
         message: 'update',
@@ -428,7 +423,6 @@ test('a 409 folder sync refusal on any HTTP route is reported with the identity 
     '/orpc-operation': {
       type: 'application/json',
       body: {
-        defined: true,
         code: 'CONFLICT',
         status: 409,
         message: 'operation',
@@ -442,7 +436,6 @@ test('a 409 folder sync refusal on any HTTP route is reported with the identity 
     '/plain-conflict': {
       type: 'application/json',
       body: {
-        defined: true,
         code: 'CONFLICT',
         status: 409,
         message: 'x',
@@ -667,7 +660,6 @@ test.each([
     'the front door cannot reach the brain behind a file transfer',
     problemAnswer('brain-unavailable', '10', {
       detail: 'Project is temporarily unavailable',
-      instance: 'urn:uuid:00000000-0000-4000-8000-000000000000',
     }),
   ],
   [
@@ -676,7 +668,6 @@ test.each([
       title: 'This brain is being moved. Nothing was done.',
       detail:
         'Retry after 10 seconds. The request was refused before it reached the brain, so retrying it cannot apply it twice.',
-      instance: 'urn:uuid:00000000-0000-4000-8000-000000000000',
       committed: false,
       retryAfterSeconds: 10,
     }),

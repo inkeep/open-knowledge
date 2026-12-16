@@ -126,10 +126,7 @@ test('a cloud tab keeps a queued comment until its brain id loads, then posts it
       requests.push(path);
       return path === REPLY_PATH
         ? Response.json(thread.messages[0])
-        : Response.json(
-            { defined: false, code: 'NOT_FOUND', message: 'No such project' },
-            { status: 404 },
-          );
+        : Response.json({ code: 'NOT_FOUND', message: 'No such project' }, { status: 404 });
     }),
   );
 

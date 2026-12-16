@@ -656,9 +656,7 @@ describe('fetchBrainSearchEntries', () => {
 
   test('an unknown route on a server that serves the project API stays an ordinary failure', async () => {
     stubDesktopLocalWindow();
-    stubSearchServer(() =>
-      searchResponse({ defined: false, code: 'NOT_FOUND', message: 'Route not found' }, 404),
-    );
+    stubSearchServer(() => searchResponse({ code: 'NOT_FOUND', message: 'Route not found' }, 404));
     const reported = vi.fn();
     const stop = onServerWithoutBrainApi(reported);
 
@@ -776,7 +774,6 @@ describe('fetchBrainSearchEntries', () => {
     stubSearchServer(() =>
       searchResponse(
         {
-          defined: true,
           code: 'SERVICE_UNAVAILABLE',
           message: 'Search is unavailable',
         },

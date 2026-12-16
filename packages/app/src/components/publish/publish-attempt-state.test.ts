@@ -43,7 +43,7 @@ const STATES = {
   },
   'failed, no retry': {
     kind: 'failed',
-    failure: { kind: 'build-failed', errorCode: 'render_failed' },
+    failure: { kind: 'build-failed', errorCode: 'publish_unavailable' },
     ended: SETTLED_S1,
   },
   'unconfirmed wait': { kind: 'unconfirmed', cause: 'wait-allowance-spent', ended: UNCONFIRMED_S1 },
@@ -179,17 +179,6 @@ describe('the publish attempt of one page', () => {
     else expect(to).toEqual(expected);
   });
 
-  test('a build that expired without its site reconciled ends unconfirmed, and is never adopted again', () => {
-    const ended = run(STATES.building, {
-      kind: 'build-failed',
-      snapshotId: 's1',
-      errorCode: 'expiry_unreconciled',
-    });
-    expect(ended).toEqual({ kind: 'unconfirmed', cause: 'expiry-unreconciled', ended: SETTLED_S1 });
-    const shownAgain = run(ended, { kind: 'tab-hidden', pageLive: false }, { kind: 'tab-shown' });
-    expect(run(shownAgain, EVENTS['build-adopted s1'])).toBe(shownAgain);
-  });
-
   test('a build whose wait ended unconfirmed is adopted again once the tab shows again, also after the tab was hidden', () => {
     const ended = run(STATES.building, EVENTS['build-unconfirmed']);
     const hidden = run(ended, { kind: 'tab-hidden', pageLive: false });
@@ -240,10 +229,10 @@ describe('how a failed publish recovers', () => {
     [{ kind: 'refused', reason: 'forbidden' }, 'retry'],
     [{ kind: 'not-sent' }, 'retry'],
     [{ kind: 'app-outdated' }, 'reload'],
-    [{ kind: 'build-failed', errorCode: 'page_refused' }, 'retry'],
+    [{ kind: 'build-failed', errorCode: 'build_failed' }, 'retry'],
     [{ kind: 'build-failed', errorCode: null }, 'retry'],
     [{ kind: 'build-failed', errorCode: 'publish_unavailable' }, 'none'],
-    [{ kind: 'build-failed', errorCode: 'render_failed' }, 'none'],
+    [{ kind: 'build-failed', errorCode: 'page_refused' }, 'retry'],
   ])('%o recovers by %s', (failure, recovery) => {
     expect(publishRecoveryOf(failure)).toBe(recovery);
   });

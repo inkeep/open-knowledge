@@ -57,10 +57,7 @@ test('a workspace that no longer lists you asks for a workspace, and a missing b
       token: 'synthetic-token',
       signInCode: 'cloud-cli-sign-in-required',
       fetch: async () =>
-        Response.json(
-          { defined: true, code: 'NOT_FOUND', message: 'Not found', data },
-          { status: 404 },
-        ),
+        Response.json({ code: 'NOT_FOUND', message: 'Not found', data }, { status: 404 }),
     });
   expect(await notFound({ resource: 'workspace' }).createBrain(CREATE)).toMatchObject({
     kind: 'refused',

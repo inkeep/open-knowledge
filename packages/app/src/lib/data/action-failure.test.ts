@@ -14,7 +14,6 @@ function errorAnswer(status: number, code: string, data?: unknown): Answer {
   return async () =>
     Response.json(
       {
-        defined: true,
         code,
         message: 'Refused by the test server.',
         ...(data === undefined ? {} : { data }),
@@ -119,7 +118,6 @@ test('a principal_mismatch refusal ends superseded, though it arrives as a confl
   const mismatch: Answer = async () =>
     Response.json(
       {
-        defined: false,
         code: 'CONFLICT',
         message: 'This request was made for a different account.',
         data: { reason: 'principal_mismatch' },
@@ -145,4 +143,11 @@ test('a call whose answer never arrived ends unanswered, and one that was never 
   expect(await failureOf(restore(apiAnswering(offline)))).toEqual({ kind: 'unanswered' });
   expect(await failureOf(restore(withoutCredential))).toEqual({ kind: 'failed' });
   expect(server).not.toHaveBeenCalled();
+});
+
+test('a lookup answered with a 503 under a code this build does not know ends busy', async () => {
+  const api = apiAnswering(errorAnswer(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'));
+  expect(
+    await failureOf(api.brains.documents.lookup({ brainId: BRAIN_ID, path: 'notes/plan.md' })),
+  ).toMatchObject({ kind: 'busy' });
 });

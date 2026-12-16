@@ -93,7 +93,6 @@ describe('built-in global openknowledge skills: read-only surfacing', () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as PublicApiErrorBody;
     expect(body).toMatchObject({
-      defined: true,
       code: 'BAD_REQUEST',
       data: { detail: 'BUILTIN_SCOPE_FIXED' },
     });

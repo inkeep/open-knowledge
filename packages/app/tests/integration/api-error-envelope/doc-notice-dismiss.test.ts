@@ -49,7 +49,6 @@ describe('doc-notice-dismiss /v1 envelope', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('allow')).toBeNull();
     expect(await res.json()).toEqual({
-      defined: false,
       code: 'NOT_FOUND',
       message: 'Route not found',
       data: { type: 'urn:openknowledge:error:not-found' },

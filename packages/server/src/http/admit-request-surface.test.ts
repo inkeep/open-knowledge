@@ -36,6 +36,7 @@ function req(
 function fakeRes(): { res: ServerResponse; status: () => number | undefined } {
   let status: number | undefined;
   const res = {
+    req: { headers: {} },
     headersSent: false,
     writableEnded: false,
     destroyed: false,
@@ -131,7 +132,6 @@ describe('admitRequestSurface refusals by surface', () => {
       cacheControl: 'no-store',
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       body: {
-        defined: true,
         code: 'HOST_NOT_ALLOWED',
         message: refusal.message,
       },

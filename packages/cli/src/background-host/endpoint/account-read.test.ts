@@ -252,7 +252,7 @@ const refuseTokensTwice = () =>
   cloud.answerApi((call, reply) =>
     call.target.startsWith('/mcp')
       ? reply.send(404, '{}')
-      : reply.send(401, '{"code":"UNAUTHORIZED","message":"Unauthorized","defined":false}', {
+      : reply.send(401, '{"code":"UNAUTHORIZED","message":"Unauthorized"}', {
           'content-type': 'application/json',
           'www-authenticate': BRAIN_INVALID_TOKEN_CHALLENGE,
         }),
