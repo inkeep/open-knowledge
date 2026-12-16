@@ -57,6 +57,17 @@ it.each([
   );
 });
 
+it('keeps the installed CLI out of Node mode in the opener it starts on Linux', () => {
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1');
+  vi.stubEnv('OK_RELEASE_VERSION', '1.0.0');
+  fakeChild();
+  launchCloudLoginUrl('https://cloud.example/authorize?client_id=cli&state=abc', vi.fn());
+  const env = spawn.mock.calls[0]?.[2]?.env;
+  expect(env).not.toHaveProperty('ELECTRON_RUN_AS_NODE');
+  expect(env).not.toHaveProperty('OK_RELEASE_VERSION');
+});
+
 it('reports a launch failure once, whether the opener cannot start or then exits', () => {
   const child = fakeChild();
   const done = vi.fn();

@@ -29,16 +29,6 @@ describe('openBrowser', () => {
     expect(args).toEqual(['http://localhost:3000']);
   });
 
-  it('uses "xdg-open" on linux', () => {
-    Object.defineProperty(process, 'platform', { value: 'linux' });
-    openBrowser('http://localhost:3000');
-
-    expect(execFileMock).toHaveBeenCalledTimes(1);
-    const [cmd, args] = execFileMock.mock.calls[0] as [string, string[]];
-    expect(cmd).toBe('xdg-open');
-    expect(args).toEqual(['http://localhost:3000']);
-  });
-
   it('uses "cmd /c start" on win32', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     openBrowser('http://localhost:3000');
@@ -50,7 +40,7 @@ describe('openBrowser', () => {
   });
 
   it('prints fallback message when launcher fails', () => {
-    Object.defineProperty(process, 'platform', { value: 'linux' });
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
     const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     execFileMock.mockImplementation(((

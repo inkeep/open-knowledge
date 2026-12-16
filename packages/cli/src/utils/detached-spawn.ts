@@ -7,12 +7,6 @@ import { withReceivedProgramLookup } from '@inkeep/openknowledge-core/util/windo
 import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server/cli-support';
 import { withoutOwnRelease } from './own-release-env.ts';
 
-function scrubElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const next = { ...env };
-  delete next.ELECTRON_RUN_AS_NODE;
-  return next;
-}
-
 export interface SpawnDetachedScrubbedOptions {
   spawn?: typeof NativeSpawn;
   env?: NodeJS.ProcessEnv;
@@ -46,7 +40,7 @@ function detachedSpawnOptions(
     detached: true,
     stdio: 'ignore' as const,
     shell: false,
-    env: withReceivedProgramLookup(withoutOwnRelease(scrubElectronRunAsNode(env))),
+    env: withReceivedProgramLookup(withoutOwnRelease(env)),
   };
   // UPSTREAM(electron/electron#15467): windowsHide passes SW_HIDE to a GUI app, which starts its first window hidden
   return startsGuiApp ? { ...options, windowsHide: false } : withHiddenWindowsConsole(options);
