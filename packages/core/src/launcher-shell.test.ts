@@ -60,7 +60,7 @@ describe('cloud web shell startup request', () => {
     );
     expect(requests).toEqual([
       [
-        '/acme/notes/api/startup',
+        '/v1/workspaces/acme/brains/notes/startup',
         {
           signal: expect.any(AbortSignal),
           credentials: 'same-origin',

@@ -1,7 +1,7 @@
 import { canonicalCloudBrainPath } from '../cloud-brain-url.ts';
 import { brainBootstrapPath } from '../public-api/brain-bootstrap-path.ts';
 
-export const CLOUD_STARTUP_SUFFIX = '/api/startup';
+export { CLOUD_STARTUP_ROUTE, cloudStartupPath } from '../public-api/cloud-startup-route.ts';
 
 export const CLOUD_STARTUP_CONTENT_TYPE = 'application/x-ndjson';
 

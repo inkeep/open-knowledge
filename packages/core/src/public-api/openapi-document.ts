@@ -2,6 +2,7 @@ import { type OpenAPIDocument, OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { assetDownloadOpenApi } from './asset-download-openapi.ts';
 import { BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
+import { cloudStartupOpenApi } from './cloud-startup-openapi.ts';
 import { publicApiContract } from './contract.ts';
 import {
   BROWSER_SESSION_SECURITY_SCHEME,
@@ -171,13 +172,18 @@ export async function assemblePublicApiDocument(
       throw new Error(`Asset download path collision: ${path}`);
   const transfer = structuredClone(fileTransferOpenApi);
   const downloads = structuredClone(assetDownloadOpenApi);
+  const startup =
+    operations === 'served'
+      ? structuredClone(cloudStartupOpenApi)
+      : { paths: {}, components: { schemas: {} } };
   const schemas = mergeSchemaComponents(
     document.components?.schemas ?? {},
     transfer.components.schemas,
     downloads.components.schemas,
+    startup.components.schemas,
   );
   const paths = liftSchemaDefs(
-    { ...document.paths, ...transfer.paths, ...downloads.paths },
+    { ...document.paths, ...transfer.paths, ...downloads.paths, ...startup.paths },
     schemas,
   );
   const guardMeanings = publishGuardRefusals(paths, schemas, [

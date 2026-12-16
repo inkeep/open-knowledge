@@ -7,6 +7,7 @@ import {
 } from '../cloud-request-headers.ts';
 import { ASSET_DOWNLOAD_ROUTES } from './asset-download-routes.ts';
 import { BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
+import { CLOUD_STARTUP_ROUTE } from './cloud-startup-route.ts';
 import type { PublicApiMeta } from './define.ts';
 import type { PUBLIC_API_ERROR_CODES } from './error-codes.ts';
 import type { CauseCode } from './errors/causes/index.ts';
@@ -366,7 +367,7 @@ export const GUARD_REFUSALS = {
 } as const satisfies Readonly<Record<string, GuardRefusal>>;
 
 function isAccountOperation(operation: GuardedOperation): boolean {
-  return !isBrainOperation(operation);
+  return !isBrainOperation(operation) && operation.operationId !== CLOUD_STARTUP_ROUTE.operationId;
 }
 
 function isSignedInAccountOperation(operation: GuardedOperation): boolean {

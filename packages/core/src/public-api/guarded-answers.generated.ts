@@ -3892,6 +3892,11 @@ export const GUARDED_OPERATION_ANSWERS: Readonly<
     '504': ['GATEWAY_TIMEOUT'],
     '507': ['STORAGE_LIMIT_REACHED'],
   },
+  brains_startup_get: {
+    '401': ['UNAUTHORIZED'],
+    '403': ['FORBIDDEN'],
+    '404': ['NOT_FOUND'],
+  },
   brains_symlinks_delete: {
     '400': [
       'AGENT_HEADER_INVALID',

@@ -83,8 +83,6 @@ export const CLOUD_RUNTIME_API_MODULES = {
     'labels Cloud project runtime /api routes in Sentry events',
   'packages/server/src/brain-retiring-routes.ts':
     'lists the Cloud project runtime /api routes retiring at desktop 1.0',
-  'packages/core/src/constants/cloud-startup.ts':
-    'names the Cloud web startup route the Cloud Worker answers and the brain reads it carries',
 } as const satisfies Readonly<Record<string, string>>;
 
 export const LOCAL_CALLER_FLOORS = {
