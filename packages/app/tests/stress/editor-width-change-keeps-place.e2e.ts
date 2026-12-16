@@ -77,12 +77,12 @@ async function contentWidth(scroller: Locator): Promise<number> {
   );
 }
 
-function docName(): string {
-  return `width-change-${test.info().workerIndex}`;
+function docPath(): string {
+  return `width-change-${test.info().workerIndex}.md`;
 }
 
-function otherDocName(): string {
-  return `width-change-other-${test.info().workerIndex}`;
+function otherDocPath(): string {
+  return `width-change-other-${test.info().workerIndex}.md`;
 }
 
 async function waitForScrollerFree(page: Page) {
@@ -93,7 +93,7 @@ async function waitForScrollerFree(page: Page) {
           const { isScrollRestoreSuppressed }: typeof PageModules = await import(pageModules);
           return isScrollRestoreSuppressed(name);
         },
-        { name: docName(), pageModules: servedModuleUrl(E2E_PAGE_MODULES_SOURCE) },
+        { name: docPath(), pageModules: servedModuleUrl(E2E_PAGE_MODULES_SOURCE) },
       ),
     )
     .toBe(false);
@@ -101,11 +101,11 @@ async function waitForScrollerFree(page: Page) {
 
 async function openDocWithCaret(page: Page, api: ApiHelpers): Promise<Locator> {
   await api.seedDocs([
-    { name: docName(), markdown: DOC },
-    { name: otherDocName(), markdown: '# Other page\n\nA short page.' },
+    { name: docPath(), markdown: DOC },
+    { name: otherDocPath(), markdown: '# Other page\n\nA short page.' },
   ]);
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.goto(`/#/${docName()}.md`);
+  await page.goto(`/#/${docPath()}`);
   await waitForActiveProviderSynced(page);
   const scroller = page
     .getByTestId('editor-scroll-container')
@@ -174,10 +174,10 @@ async function leaveAndReturn(page: Page, scroller: Locator): Promise<number> {
   await scrollToBlock(scroller, 'Paragraph 28.');
   await page.mouse.wheel(0, 300);
   await waitForStillScroll(scroller);
-  await page.getByRole('treeitem', { name: `${otherDocName()}.md`, exact: true }).click();
+  await page.getByRole('treeitem', { name: otherDocPath(), exact: true }).click();
   await expect(page.locator('.ProseMirror', { hasText: 'A short page.' })).toBeVisible();
   const returnedAt = await page.evaluate(() => performance.now());
-  await page.getByRole('treeitem', { name: `${docName()}.md`, exact: true }).click();
+  await page.getByRole('treeitem', { name: docPath(), exact: true }).click();
   await expect(scroller).toBeVisible();
   await waitForStillScroll(scroller);
   return returnedAt;
@@ -201,7 +201,7 @@ function scrollRestoreMarksSince(page: Page, since: number): Promise<string[]> {
           );
         })
         .map((entry) => entry.name.slice(prefix.length)),
-    { name: docName(), prefix: SCROLL_RESTORE_MARK_PREFIX, since },
+    { name: docPath(), prefix: SCROLL_RESTORE_MARK_PREFIX, since },
   );
 }
 
