@@ -29,6 +29,7 @@ interface Lifetime {
   readonly sendToOwner: (type: OwnerControl) => void;
   readonly stopped: Promise<void>;
   readonly released: Promise<void>;
+  readonly releasePipeError: () => Error | undefined;
   readonly exited: Promise<void>;
   readonly ownerExited: () => boolean;
   readonly commandPid: () => number | undefined;
@@ -158,6 +159,7 @@ export function acquireWorkerServer(
   let commandCloseEmitted = false;
   let launchFailed = false;
   let releaseCompleted = false;
+  let releasePipeError: Error | undefined;
   let transportFailure: Error | undefined;
   const history: WorkerServerLifetimeEvent[] = [];
   const record = (event: string, detail?: WorkerServerLifetimeEvent['detail']): void => {
@@ -188,7 +190,11 @@ export function acquireWorkerServer(
     if (event === 'close') {
       record('lifetime-process-close', { code: nativeExitCode, signal: nativeSignalCode });
       rejectStopped(new Error('worker server lifetime closed before stop completed'));
-      rejectReleased(new Error('worker server lifetime closed before release completed'));
+      rejectReleased(
+        new Error('worker server lifetime closed before release completed', {
+          cause: releasePipeError,
+        }),
+      );
       if (
         nativeExitCode === 0 &&
         nativeSignalCode === null &&
@@ -300,8 +306,13 @@ export function acquireWorkerServer(
     record(`owner-control:${type}`);
     proc.send({ type }, (error) => {
       if (error === null) return;
-      if (type === 'release') rejectReleased(error);
-      else rejectStopped(error);
+      if (type !== 'release') {
+        rejectStopped(error);
+      } else if ('code' in error && error.code === 'EPIPE') {
+        releasePipeError ??= error;
+      } else {
+        rejectReleased(error);
+      }
     });
   };
   lifetimes.set(proc, {
@@ -309,6 +320,7 @@ export function acquireWorkerServer(
     history: () => history.slice(),
     stopped,
     released,
+    releasePipeError: () => releasePipeError,
     exited,
     ownerExited: () => nativeExitCode !== null || nativeSignalCode !== null,
     commandPid: () => commandPid,
@@ -385,7 +397,11 @@ export async function completeWorkerServerRelease(
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             if (proc.connected) proc.disconnect();
-            reject(new Error(`worker server lifetime release exceeded ${lifetime.stopCapMs}ms`));
+            reject(
+              new Error(`worker server lifetime release exceeded ${lifetime.stopCapMs}ms`, {
+                cause: lifetime.releasePipeError(),
+              }),
+            );
           }, lifetime.stopCapMs);
         }),
       ]);
