@@ -9,7 +9,13 @@ import { seedEmptyFragment, stageFileContentInto } from '@inkeep/openknowledge-s
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContentInto } from '@inkeep/openknowledge-server/text-only-write';
 import {
-  buildBrainImportManifest as buildProjectImportManifest,
+  BRAIN_IMPORT_FORMAT_VERSION,
+  type BrainImportBatch,
+  type BrainImportCounts,
+  type BrainImportPayload,
+  type BrainImportRow,
+  type BrainImportTable,
+  buildBrainImportManifest,
   currentMigrationTag,
   DEFAULT_IMPORT_BATCH_BYTES,
   documentIdsByName,
@@ -17,21 +23,12 @@ import {
   type ImportedDocumentDisposition,
   type ImportedDocumentSize,
   importedDocumentDisposition,
-  BRAIN_IMPORT_FORMAT_VERSION as PROJECT_IMPORT_FORMAT_VERSION,
-  type BrainImportBatch as ProjectImportBatch,
-  type BrainImportCounts as ProjectImportCounts,
-  type BrainImportPayload as ProjectImportPayload,
-  type BrainImportRow as ProjectImportRow,
-  type BrainImportTable as ProjectImportTable,
   readSourceMigrationTag,
 } from '@inkeep/openknowledge-sqlite-storage/brain-import';
 import { importValueBytes } from '@inkeep/openknowledge-sqlite-storage/brain-import/format';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { resolveCurrentNativeBinding } from '@inkeep/openknowledge-sqlite-storage/db/native-binding';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { ROOT_PARENT_SENTINEL } from '@inkeep/openknowledge-sqlite-storage/db/schema';
 import { PAYLOAD_CHUNK_BYTES } from '@inkeep/openknowledge-sqlite-storage/db/storage-limits';
 import { readStoredBrainNames } from '@inkeep/openknowledge-sqlite-storage/db/stored-brain-names';
@@ -61,7 +58,7 @@ function resolveNativeBindingChoice(choice: NativeBindingChoice): string | undef
 export async function openBrainDatabaseForReading(
   path: string,
   choice: NativeBindingChoice,
-): Promise<NodeProjectDb> {
+): Promise<NodeBrainDb> {
   const nativeBinding = resolveNativeBindingChoice(choice);
   const db = openNodeSqliteDb(path, { fileMustExist: true, nativeBinding });
   try {
@@ -88,7 +85,7 @@ function isOwnerPrincipal(id: string, ownerLocalIds: ReadonlySet<string>): boole
   return carried !== null && ownerLocalIds.has(carried);
 }
 
-async function perDocumentCounts(db: ProjectDb, table: string): Promise<Map<string, number>> {
+async function perDocumentCounts(db: BrainDb, table: string): Promise<Map<string, number>> {
   return new Map(
     (
       await db.query<{ doc_id: string; count: number }>(
@@ -98,7 +95,7 @@ async function perDocumentCounts(db: ProjectDb, table: string): Promise<Map<stri
   );
 }
 
-async function liveThreadFilter(db: ProjectDb): Promise<string> {
+async function liveThreadFilter(db: BrainDb): Promise<string> {
   const columns = await db.query<{ name: string }>('PRAGMA table_info(comment_threads)');
   return columns.rows.some((column) => column.name === 'deleted_at')
     ? ' AND deleted_at IS NULL'
@@ -112,7 +109,7 @@ function sumFor(counts: ReadonlyMap<string, number>, docIds: ReadonlySet<string>
 }
 
 async function readBrainDatabaseStats(
-  db: ProjectDb,
+  db: BrainDb,
   ownerLocalIds: ReadonlySet<string>,
   measured: readonly MeasuredDocument[],
 ): Promise<BrainDatabaseStats> {
@@ -152,7 +149,7 @@ export interface LiveFolder {
   readonly path: string;
 }
 
-export async function liveFolders(db: ProjectDb): Promise<LiveFolder[]> {
+export async function liveFolders(db: BrainDb): Promise<LiveFolder[]> {
   const rows = (
     await db.query<{ folder_id: string; parent_folder_id: string | null; name: string }>(
       'SELECT folder_id, parent_folder_id, name FROM folders WHERE deleted_at IS NULL',
@@ -177,7 +174,7 @@ export async function liveFolders(db: ProjectDb): Promise<LiveFolder[]> {
   }));
 }
 
-export async function liveDocuments(db: ProjectDb): Promise<LiveDocument[]> {
+export async function liveDocuments(db: BrainDb): Promise<LiveDocument[]> {
   const paths = new Map<string, string>();
   for (const [path, docId] of await documentIdsByName(db)) paths.set(docId, path);
   const { brainId } = await readStoredBrainNames(db);
@@ -298,7 +295,7 @@ export function keptDocuments(
   return documents.filter((doc) => !exclusions.docIds.has(doc.docId));
 }
 
-async function replayLatestState(db: ProjectDb, doc: LiveDocument): Promise<Y.Doc> {
+async function replayLatestState(db: BrainDb, doc: LiveDocument): Promise<Y.Doc> {
   const ydoc = new Y.Doc();
   try {
     await db.transaction(
@@ -329,7 +326,7 @@ function measure(document: LiveDocument, source: string, state: Uint8Array): Mea
 }
 
 async function measureDocuments(
-  db: ProjectDb,
+  db: BrainDb,
   documents: readonly LiveDocument[],
 ): Promise<MeasuredDocument[]> {
   const measured: MeasuredDocument[] = [];
@@ -353,7 +350,7 @@ export interface DocumentPreflight {
 }
 
 export async function preflightDocuments(
-  db: ProjectDb,
+  db: BrainDb,
   documents: readonly LiveDocument[],
   ownerLocalIds: ReadonlySet<string>,
 ): Promise<DocumentPreflight> {
@@ -377,7 +374,7 @@ export async function preflightDocuments(
   };
 }
 
-export async function bindingWorkspaceId(db: ProjectDb, bindingId: string): Promise<string | null> {
+export async function bindingWorkspaceId(db: BrainDb, bindingId: string): Promise<string | null> {
   const binding = (
     await db.query<{ generation: string; binding_epoch: number }>(
       'SELECT generation, binding_epoch FROM local_projection_bindings WHERE binding_id = ?',
@@ -387,14 +384,14 @@ export async function bindingWorkspaceId(db: ProjectDb, bindingId: string): Prom
   return binding ? `${bindingId}:${binding.generation}:${binding.binding_epoch}` : null;
 }
 
-export async function newerSchemaBlockers(db: ProjectDb): Promise<string[]> {
+export async function newerSchemaBlockers(db: BrainDb): Promise<string[]> {
   const source = await readSourceMigrationTag(db);
   const current = currentMigrationTag();
   return source.tag !== current.tag && source.count > current.count ? [source.tag] : [];
 }
 
 export async function unresolvedCustodyRows(
-  db: ProjectDb,
+  db: BrainDb,
   bindingId: string,
   documents: readonly LiveDocument[],
 ): Promise<WaitingRow[]> {
@@ -424,7 +421,7 @@ export async function unresolvedCustodyRows(
 }
 
 export async function docMappings(
-  db: ProjectDb,
+  db: BrainDb,
   workspaceId: string | null,
 ): Promise<ReadonlyMap<string, string>> {
   if (workspaceId === null) return new Map();
@@ -440,8 +437,8 @@ export async function docMappings(
 
 interface LatestStateRows {
   readonly docIds: ReadonlySet<string>;
-  readonly updates: ProjectImportRow[];
-  readonly chunks: ProjectImportRow[];
+  readonly updates: BrainImportRow[];
+  readonly chunks: BrainImportRow[];
 }
 
 interface LastUpdate extends WriterAttributionRow {
@@ -469,7 +466,7 @@ function freshPageUpdate(doc: LiveDocument, source: string): Uint8Array {
 }
 
 async function replayDocuments(
-  db: ProjectDb,
+  db: BrainDb,
   documents: readonly LiveDocument[],
 ): Promise<ReplayedDocument[]> {
   const replayed: ReplayedDocument[] = [];
@@ -491,11 +488,11 @@ async function replayDocuments(
 }
 
 async function latestStateRows(
-  db: ProjectDb,
+  db: BrainDb,
   replayed: readonly ReplayedDocument[],
 ): Promise<LatestStateRows> {
-  const updates: ProjectImportRow[] = [];
-  const chunks: ProjectImportRow[] = [];
+  const updates: BrainImportRow[] = [];
+  const chunks: BrainImportRow[] = [];
   for (const { document: doc, update: bytes } of replayed) {
     const last =
       (
@@ -548,18 +545,15 @@ async function latestStateRows(
 
 const MAX_ROWS_PER_BATCH = 2000;
 
-function rowBytes(row: ProjectImportRow): number {
+function rowBytes(row: BrainImportRow): number {
   let bytes = 0;
   for (const value of Object.values(row)) bytes += importValueBytes(value);
   return bytes;
 }
 
-function batchRows(
-  table: ProjectImportTable,
-  rows: readonly ProjectImportRow[],
-): ProjectImportBatch[] {
-  const batches: ProjectImportBatch[] = [];
-  let current: ProjectImportRow[] = [];
+function batchRows(table: BrainImportTable, rows: readonly BrainImportRow[]): BrainImportBatch[] {
+  const batches: BrainImportBatch[] = [];
+  let current: BrainImportRow[] = [];
   let bytes = 0;
   for (const row of rows) {
     const size = rowBytes(row);
@@ -567,7 +561,7 @@ function batchRows(
       current.length > 0 &&
       (bytes + size > DEFAULT_IMPORT_BATCH_BYTES || current.length >= MAX_ROWS_PER_BATCH)
     ) {
-      batches.push({ formatVersion: PROJECT_IMPORT_FORMAT_VERSION, table, rows: current });
+      batches.push({ formatVersion: BRAIN_IMPORT_FORMAT_VERSION, table, rows: current });
       current = [];
       bytes = 0;
     }
@@ -575,33 +569,30 @@ function batchRows(
     bytes += size;
   }
   if (current.length > 0)
-    batches.push({ formatVersion: PROJECT_IMPORT_FORMAT_VERSION, table, rows: current });
+    batches.push({ formatVersion: BRAIN_IMPORT_FORMAT_VERSION, table, rows: current });
   return batches;
 }
 
-const HISTORY_TABLES: ReadonlySet<ProjectImportTable> = new Set([
-  'doc_updates',
-  'doc_update_chunks',
-]);
-const COMMENT_TABLES: ReadonlySet<ProjectImportTable> = new Set([
+const HISTORY_TABLES: ReadonlySet<BrainImportTable> = new Set(['doc_updates', 'doc_update_chunks']);
+const COMMENT_TABLES: ReadonlySet<BrainImportTable> = new Set([
   'comment_threads',
   'comment_messages',
 ]);
 
-function text(row: ProjectImportRow, column: string): string | null {
+function text(row: BrainImportRow, column: string): string | null {
   const value = row[column];
   return typeof value === 'string' ? value : null;
 }
 
 function excludeRows(
-  batches: readonly ProjectImportBatch[],
+  batches: readonly BrainImportBatch[],
   exclusions: CloudExclusions,
-): ProjectImportBatch[] {
+): BrainImportBatch[] {
   const excludedThreads = new Set<string>();
   const excludedLinks = new Set<string>();
-  const docExcluded = (row: ProjectImportRow): boolean =>
+  const docExcluded = (row: BrainImportRow): boolean =>
     exclusions.docIds.has(text(row, 'doc_id') ?? '');
-  const keep = (table: ProjectImportTable, row: ProjectImportRow): ProjectImportRow | null => {
+  const keep = (table: BrainImportTable, row: BrainImportRow): BrainImportRow | null => {
     switch (table) {
       case 'folders':
         return exclusions.folderIds.has(text(row, 'folder_id') ?? '') ? null : row;
@@ -651,9 +642,9 @@ function excludeRows(
 }
 
 function withoutRowsOf(
-  batches: readonly ProjectImportBatch[],
+  batches: readonly BrainImportBatch[],
   docIds: ReadonlySet<string>,
-): ProjectImportBatch[] {
+): BrainImportBatch[] {
   return batches.flatMap((batch) => {
     const rows = batch.rows.filter((row) => !docIds.has(text(row, 'doc_id') ?? ''));
     return rows.length > 0 ? [{ ...batch, rows }] : [];
@@ -661,13 +652,13 @@ function withoutRowsOf(
 }
 
 function shapeBrainImport(
-  original: ProjectImportPayload,
+  original: BrainImportPayload,
   options: {
     readonly latestOnly: LatestStateRows;
     readonly comments: boolean;
     readonly exclusions: CloudExclusions;
   },
-): ProjectImportPayload {
+): BrainImportPayload {
   const kept = excludeRows(original.batches, options.exclusions);
   const { latestOnly } = options;
   const head = kept.filter(
@@ -682,12 +673,12 @@ function shapeBrainImport(
     ...batchRows('doc_update_chunks', latestOnly.chunks),
   ];
   const tail = options.comments ? kept.filter((batch) => COMMENT_TABLES.has(batch.table)) : [];
-  const batches: ProjectImportBatch[] = [...head, ...history, ...tail].map((batch) => ({
-    formatVersion: PROJECT_IMPORT_FORMAT_VERSION,
+  const batches: BrainImportBatch[] = [...head, ...history, ...tail].map((batch) => ({
+    formatVersion: BRAIN_IMPORT_FORMAT_VERSION,
     table: batch.table,
     rows: batch.rows,
   }));
-  const counts: ProjectImportCounts = {};
+  const counts: BrainImportCounts = {};
   for (const batch of batches) counts[batch.table] = (counts[batch.table] ?? 0) + batch.rows.length;
   return {
     manifest: { ...original.manifest, counts, batches: batches.length },
@@ -695,13 +686,13 @@ function shapeBrainImport(
   };
 }
 
-export interface CloudImportPlan extends ProjectImportPayload {
+export interface CloudImportPlan extends BrainImportPayload {
   readonly pages: readonly ReplayedDocument[];
   readonly readOnlyPages: readonly ReplayedDocument[];
 }
 
 export async function planCloudImport(
-  db: ProjectDb,
+  db: BrainDb,
   options: {
     readonly documents: readonly LiveDocument[];
     readonly exclusions: CloudExclusions;
@@ -713,7 +704,7 @@ export async function planCloudImport(
   const pages = replayed.filter(({ disposition }) => disposition !== 'attachment');
   const readOnlyPages = replayed.filter(({ disposition }) => disposition === 'attachment');
   const shaped = shapeBrainImport(
-    await buildProjectImportManifest(db, { ownerLocalIds: options.ownerLocalIds }),
+    await buildBrainImportManifest(db, { ownerLocalIds: options.ownerLocalIds }),
     {
       comments: options.include.comments,
       exclusions: excludeDocuments(

@@ -2,11 +2,8 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DISPLACED_VERSION_TTL_MS } from '@inkeep/openknowledge-core';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   forgetDisplacedVersions,
@@ -20,7 +17,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function ledger(): Promise<NodeProjectDb> {
+async function ledger(): Promise<NodeBrainDb> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-displaced-versions-')));
   const db = openNodeSqliteDb(join(root, 'project.sqlite'));
   onTestFinished(async () => {
@@ -30,11 +27,11 @@ async function ledger(): Promise<NodeProjectDb> {
       await rm(root, { recursive: true, force: true });
     }
   });
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   return db;
 }
 
-async function ledgerRows(db: NodeProjectDb): Promise<{ workspace_id: string; doc_id: string }[]> {
+async function ledgerRows(db: NodeBrainDb): Promise<{ workspace_id: string; doc_id: string }[]> {
   return (
     await db.query<{ workspace_id: string; doc_id: string }>(
       'SELECT workspace_id, doc_id FROM local_displaced_versions ORDER BY workspace_id, doc_id',

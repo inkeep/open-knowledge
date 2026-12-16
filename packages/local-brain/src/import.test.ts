@@ -5,11 +5,8 @@ import { join } from 'node:path';
 import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { stageFileContentInto } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import {
   eraseDeletedPage,
@@ -29,7 +26,7 @@ import { ImportCheckError, LocalBrainImport, type LocalImportOptions } from './i
 
 let folder: string;
 let stateDir: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let importer: LocalBrainImport;
 let options: LocalImportOptions;
 
@@ -37,7 +34,7 @@ beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'ok-local-import-'));
   stateDir = await mkdtemp(join(tmpdir(), 'ok-local-import-state-'));
   db = openNodeSqliteDb(join(stateDir, 'project.sqlite'));
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   options = {
     db,
     folder,

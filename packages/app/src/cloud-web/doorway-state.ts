@@ -7,7 +7,7 @@ import {
 import { compareTimes } from '@/lib/time';
 import type { ShellBrain, ShellWorkspace } from './shell-lists';
 
-export type DoorwayRead = 'account' | 'workspaces' | 'projects';
+export type DoorwayRead = 'account' | 'workspaces' | 'brains';
 
 export type ReadFreshness = 'cached' | 'fresh';
 
@@ -66,7 +66,7 @@ export type LandingBrainsRead =
 
 export type WorkspaceLanding =
   | { readonly kind: 'home' }
-  | { readonly kind: 'project'; readonly brain: ShellBrain };
+  | { readonly kind: 'brain'; readonly brain: ShellBrain };
 
 export interface HomeLink {
   readonly workspaceAlias: string | null;
@@ -118,7 +118,7 @@ export function deriveWorkspacesFact(
 }
 
 export type DoorwayDestination =
-  | { readonly kind: 'project'; readonly workspace: string; readonly brain: string }
+  | { readonly kind: 'brain'; readonly workspace: string; readonly brain: string }
   | { readonly kind: 'home'; readonly workspace: string }
   | { readonly kind: 'workspace-settings'; readonly workspace: string; readonly section: string }
   | { readonly kind: 'setup' }
@@ -142,7 +142,7 @@ type DoorwayReadStep =
       readonly workspaces: readonly ShellWorkspace[];
     }
   | {
-      readonly kind: 'read-landing-projects';
+      readonly kind: 'read-landing-brains';
       readonly accountId: string;
       readonly workspace: ShellWorkspace;
     };
@@ -153,7 +153,7 @@ const READ_STEP_KINDS: Record<DoorwayReadStep['kind'], true> = {
   'read-account': true,
   'read-workspaces': true,
   'read-landing-workspace': true,
-  'read-landing-projects': true,
+  'read-landing-brains': true,
 };
 
 function isReadStep<S extends { readonly kind: string }>(
@@ -238,7 +238,7 @@ function landingBrain(
 export function deriveWorkspaceLanding(read: LandingBrainsRead): WorkspaceLanding {
   if (read.kind === 'failed') return { kind: 'home' };
   const brain = landingBrain(read.brains, read.remembered);
-  return brain === null ? { kind: 'home' } : { kind: 'project', brain };
+  return brain === null ? { kind: 'home' } : { kind: 'brain', brain };
 }
 
 function landIn(
@@ -246,13 +246,13 @@ function landIn(
   workspace: ShellWorkspace,
   brains: LandingBrainsRead | Unread,
 ): DoorwayReadStep | DoorwayDestination {
-  if (brains.kind === 'unread') return { kind: 'read-landing-projects', accountId, workspace };
+  if (brains.kind === 'unread') return { kind: 'read-landing-brains', accountId, workspace };
   const landing = deriveWorkspaceLanding(brains);
   switch (landing.kind) {
     case 'home':
       return { kind: 'home', workspace: workspace.alias };
-    case 'project':
-      return { kind: 'project', workspace: workspace.alias, brain: landing.brain.alias };
+    case 'brain':
+      return { kind: 'brain', workspace: workspace.alias, brain: landing.brain.alias };
   }
 }
 
@@ -270,7 +270,7 @@ function enterTheBareAddress(
     case 'this-computer':
       return landing;
     case 'unverified':
-      return { kind: 'read-failed', read: 'projects', cause: landing.cause };
+      return { kind: 'read-failed', read: 'brains', cause: landing.cause };
     case 'chosen':
       return landIn(accountId, landing.workspace, facts.landingBrains);
   }
@@ -380,7 +380,7 @@ async function readFact(
         ...facts,
         landingWorkspace: await reads.landingWorkspace(step.accountId, step.workspaces),
       };
-    case 'read-landing-projects':
+    case 'read-landing-brains':
       return {
         ...facts,
         landingBrains: await reads.landingBrains(step.accountId, step.workspace),
@@ -424,12 +424,12 @@ export function deriveHomeDestination(link: HomeLink, facts: DoorwayFacts): Home
     case 'read-account':
     case 'read-workspaces':
     case 'read-landing-workspace':
-    case 'read-landing-projects':
+    case 'read-landing-brains':
     case 'sign-in':
     case 'this-computer':
     case 'background-process-needs-you':
     case 'read-failed':
-    case 'project':
+    case 'brain':
     case 'workspace-settings':
       return { kind: 'doorway' };
   }

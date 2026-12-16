@@ -1,7 +1,7 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { expect, onTestFinished, test } from 'vitest';
 import { BASE_SEQS_TEXT } from './file-sync.ts';
@@ -13,7 +13,7 @@ test('a pass reads every base sequence number from an index, without reading the
     db.close();
     await rm(dir, { recursive: true, force: true });
   });
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
 
   const plan = await db.query<{ detail: string }>(`EXPLAIN QUERY PLAN ${BASE_SEQS_TEXT}`, [
     'workspace',

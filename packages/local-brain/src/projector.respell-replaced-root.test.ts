@@ -7,14 +7,11 @@ import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { daemonFsAdapter, type PublicationFsAdapter } from '@inkeep/openknowledge-daemon';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
-  createBrainStorageProviders as createProjectStorageProviders,
-  type BrainStorageBundle as ProjectStorageBundle,
+  type BrainStorageBundle,
+  createBrainStorageProviders,
 } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { expect, onTestFinished, test } from 'vitest';
 import { probeCaseInsensitiveTmp } from './case-insensitive-tmp.test-helper.ts';
@@ -29,10 +26,10 @@ test.runIf(probeCaseInsensitiveTmp())(
   async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-projector-respell-replaced-')));
     const resources: {
-      db?: NodeProjectDb;
+      db?: NodeBrainDb;
       importer?: LocalBrainImport;
-      storage?: ProjectStorageBundle;
-      lease?: Awaited<ReturnType<ProjectStorageBundle['lease']['acquire']>>;
+      storage?: BrainStorageBundle;
+      lease?: Awaited<ReturnType<BrainStorageBundle['lease']['acquire']>>;
     } = {};
     onTestFinished(async () => {
       try {
@@ -54,7 +51,7 @@ test.runIf(probeCaseInsensitiveTmp())(
     await writeFile(join(folder, 'note.md'), SAVED, { flag: 'wx', flush: true });
     const db = openNodeSqliteDb(join(root, 'project.sqlite'));
     resources.db = db;
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const brainId = randomUUID();
     const bindingId = randomUUID();
     const importer = await LocalBrainImport.open({
@@ -71,7 +68,7 @@ test.runIf(probeCaseInsensitiveTmp())(
     resources.importer = importer;
     await importer.stage();
     await importer.activate(async () => {});
-    const storage = await createProjectStorageProviders({
+    const storage = await createBrainStorageProviders({
       archive: ARCHIVE_OFF,
       db,
       brainId,

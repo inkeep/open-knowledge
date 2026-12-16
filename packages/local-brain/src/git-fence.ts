@@ -42,7 +42,7 @@ import {
   getLogger,
 } from '@inkeep/openknowledge-server';
 import type {
-  BrainTransaction as ProjectTransaction,
+  BrainTransaction,
   Synchronous,
 } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 
@@ -962,7 +962,7 @@ export function folderBranchCheck(
 }
 
 export function branchLockStore(
-  transact: <T>(body: (tx: ProjectTransaction) => Synchronous<T>) => Promise<T>,
+  transact: <T>(body: (tx: BrainTransaction) => Synchronous<T>) => Promise<T>,
   bindingId: string,
 ): BranchLockStore {
   return {

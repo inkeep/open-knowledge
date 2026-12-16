@@ -19,7 +19,7 @@ export class SyncPageOpenError extends Error {
 export class SyncCapacityError extends Error {
   readonly docName: string;
   constructor(docName: string) {
-    super(`Project capacity reached while opening "${docName}"`);
+    super(`Brain capacity reached while opening "${docName}"`);
     this.name = 'SyncCapacityError';
     this.docName = docName;
   }

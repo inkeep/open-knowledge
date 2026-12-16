@@ -23,8 +23,8 @@ import { type DocLifetime, parseDocId } from '@inkeep/openknowledge-server/stora
 import type { WatcherDecisionRecorder } from '@inkeep/openknowledge-server/watcher-decisions';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
-  createBrainStorageProviders as createProjectStorageProviders,
-  type BrainStorageBundle as ProjectStorageBundle,
+  type BrainStorageBundle,
+  createBrainStorageProviders,
 } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
 import { LOCAL_HISTORY_LINEAGE } from '@inkeep/openknowledge-sqlite-storage/history/lineage-policy';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
@@ -113,7 +113,7 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
 
 export interface LocalBrainRuntime {
   readonly project: OpenLocalBrain;
-  readonly storage: ProjectStorageBundle;
+  readonly storage: BrainStorageBundle;
   readonly files: LocalFileSync;
   readonly eraser: Pick<LocalEraseRunner, 'wake' | 'idle'>;
   readonly byteJournal: Pick<LocalByteJournal, 'decorate' | 'deleteAsset' | 'reconcile'>;
@@ -165,8 +165,8 @@ export async function openLocalBrainRuntime(
     return principalLoad;
   };
   const brain = await openLocalBrain({ ...options, loadPrincipal: loadLocalPrincipal });
-  let storage: ProjectStorageBundle | undefined;
-  let lease: Awaited<ReturnType<ProjectStorageBundle['lease']['acquire']>> | undefined;
+  let storage: BrainStorageBundle | undefined;
+  let lease: Awaited<ReturnType<BrainStorageBundle['lease']['acquire']>> | undefined;
   let files: LocalFileSync | undefined;
   let stopAssetInventory: (() => void) | undefined;
   let eraser: LocalEraseRunner | undefined;
@@ -187,7 +187,7 @@ export async function openLocalBrainRuntime(
       nudgeTimer.unref?.();
     };
     let publishStagedWrite: ReturnType<typeof pairedStagedWritePublisher> | undefined;
-    storage = await createProjectStorageProviders({
+    storage = await createBrainStorageProviders({
       archive: ARCHIVE_OFF,
       db: brain.db,
       brainId: brain.projectId,

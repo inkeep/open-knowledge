@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
 
 export interface NameClash {
@@ -54,13 +54,13 @@ function compareRank(a: Claimant, b: Claimant): number {
 export const PENDING_PROJECTION_DOCS_SQL = `SELECT doc_id FROM local_projection_obligations
   WHERE binding_id = ? AND settled_at IS NULL AND superseded_by IS NULL`;
 
-export function pendingProjectionDocs(tx: ProjectTransaction, bindingId: string): string[] {
+export function pendingProjectionDocs(tx: BrainTransaction, bindingId: string): string[] {
   const rows = tx.query<{ doc_id: string }>(PENDING_PROJECTION_DOCS_SQL, [bindingId]).rows;
   return [...new Set(rows.map((row) => row.doc_id))];
 }
 
 export function wholeNamespaceClashes(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
 ): Map<string, NameClash> {
   const namespace = tx.query<{ doc_id: string; rel_path: string }>(
@@ -86,7 +86,7 @@ export function wholeNamespaceClashes(
 }
 
 class NamespaceSnapshot {
-  readonly #tx: ProjectTransaction;
+  readonly #tx: BrainTransaction;
   readonly #bindingId: string;
   readonly #owners: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
   readonly #claimants = new Map<string, Claimant | null>();
@@ -94,7 +94,7 @@ class NamespaceSnapshot {
   readonly #scans = new Map<string, KeyScan>();
 
   constructor(
-    tx: ProjectTransaction,
+    tx: BrainTransaction,
     bindingId: string,
     owners: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
   ) {
@@ -195,7 +195,7 @@ export class ProjectionNamespace {
   }
 
   claimedUnderAnotherSpelling(
-    tx: ProjectTransaction,
+    tx: BrainTransaction,
     docId: string,
     relPath: string,
   ): NameClash | undefined {
@@ -215,7 +215,7 @@ export class ProjectionNamespace {
     return undefined;
   }
 
-  clashes(tx: ProjectTransaction, docIds: Iterable<string>): Map<string, NameClash | undefined> {
+  clashes(tx: BrainTransaction, docIds: Iterable<string>): Map<string, NameClash | undefined> {
     this.#advance(tx);
     const snapshot = new NamespaceSnapshot(tx, this.#bindingId, this.#owners);
     const answers = new Map<string, NameClash | undefined>();
@@ -223,7 +223,7 @@ export class ProjectionNamespace {
     return answers;
   }
 
-  #advance(tx: ProjectTransaction): void {
+  #advance(tx: BrainTransaction): void {
     const rows =
       this.#watermark === undefined
         ? tx.query<{ operation_id: number; doc_id: string; rel_path: string; deleted: number }>(

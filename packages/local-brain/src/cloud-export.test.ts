@@ -19,18 +19,18 @@ import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon'
 import { acquireServerLock, releaseServerLock } from '@inkeep/openknowledge-server';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import {
-  applyBrainImportBatch as applyProjectImportBatch,
-  assertBrainImportManifest as assertProjectImportManifest,
-  computeBrainImportReceipt as computeProjectImportReceipt,
+  applyBrainImportBatch,
+  assertBrainImportManifest,
+  type BrainImportBatch,
+  BrainImportBatchSchema,
+  type BrainImportManifest,
+  BrainImportManifestSchema,
+  computeBrainImportReceipt,
   documentIdsByName,
   normalizeOwnerLocalIds,
-  type BrainImportBatch as ProjectImportBatch,
-  BrainImportBatchSchema as ProjectImportBatchSchema,
-  type BrainImportManifest as ProjectImportManifest,
-  BrainImportManifestSchema as ProjectImportManifestSchema,
-  sealBrainImport as sealProjectImport,
+  sealBrainImport,
 } from '@inkeep/openknowledge-sqlite-storage/brain-import';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
@@ -143,14 +143,14 @@ async function stopRuntime(): Promise<void> {
 }
 
 async function applyIntoScratch(
-  manifest: ProjectImportManifest,
-  batches: readonly ProjectImportBatch[],
+  manifest: BrainImportManifest,
+  batches: readonly BrainImportBatch[],
 ) {
-  ProjectImportManifestSchema.parse(manifest);
-  assertProjectImportManifest(manifest);
+  BrainImportManifestSchema.parse(manifest);
+  assertBrainImportManifest(manifest);
   const db = openNodeSqliteDb(':memory:');
   try {
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const brainId = randomUUID();
     await db.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'scratch']);
     await db.query(
@@ -165,13 +165,13 @@ async function applyIntoScratch(
       },
     };
     for (const batch of batches) {
-      ProjectImportBatchSchema.parse(batch);
-      await db.transaction((tx) => applyProjectImportBatch(tx, batch, context));
+      BrainImportBatchSchema.parse(batch);
+      await db.transaction((tx) => applyBrainImportBatch(tx, batch, context));
     }
-    await db.transaction((tx) => sealProjectImport(tx, { brainId, now: Date.now() }), {
+    await db.transaction((tx) => sealBrainImport(tx, { brainId, now: Date.now() }), {
       alarmScheduling: true,
     });
-    const receipt = await db.transaction((tx) => computeProjectImportReceipt(tx));
+    const receipt = await db.transaction((tx) => computeBrainImportReceipt(tx));
     const updates = (
       await db.query<{
         doc_id: string;

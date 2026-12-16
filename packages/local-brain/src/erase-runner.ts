@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DocumentPath } from '@inkeep/openknowledge-core';
 import { getLogger } from '@inkeep/openknowledge-server/runtime-logger';
 import type { ArchivePrefixDelete } from '@inkeep/openknowledge-sqlite-storage/archive/archive';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { removedPageEntryName } from '@inkeep/openknowledge-sqlite-storage/doclog/cleanup';
 import {
   type CleanupPassRun,
@@ -40,7 +40,7 @@ export interface LocalEraseHooks {
 }
 
 export interface LocalEraseRunnerOptions extends LocalEraseHooks {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly projectId: string;
   readonly leaseKey: string;
   readonly removedDocs?: { forget(path: DocumentPath): void };

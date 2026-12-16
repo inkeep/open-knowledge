@@ -15,7 +15,7 @@ import {
 import type { LocatorVersionCeiling } from '@inkeep/openknowledge-core/server';
 import {
   refusesNoReplacePublication,
-  UnsupportedBrainFilesystemError as UnsupportedProjectFilesystemError,
+  UnsupportedBrainFilesystemError,
 } from '@inkeep/openknowledge-daemon';
 import {
   createNewFile,
@@ -318,7 +318,7 @@ async function publishNewMetadataFile(
         publishFile(temporary, target, false);
       } catch (error) {
         if (!refusesNoReplacePublication(error)) throw error;
-        throw new UnsupportedProjectFilesystemError(root.path, directory, error);
+        throw new UnsupportedBrainFilesystemError(root.path, directory, error);
       }
     });
   } finally {

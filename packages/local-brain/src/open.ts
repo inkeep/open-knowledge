@@ -29,15 +29,12 @@ import {
 } from '@inkeep/openknowledge-server';
 import { isCorruptDatabase } from '@inkeep/openknowledge-sqlite-storage/db/errors';
 import {
-  applyLocalBrainMigrations as applyLocalProjectMigrations,
+  applyLocalBrainMigrations,
   assertBrainIntact,
   checkpointForRebuild,
 } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { resolveCurrentNativeBinding } from '@inkeep/openknowledge-sqlite-storage/db/native-binding';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { raiseWalCheckpointSize } from '@inkeep/openknowledge-sqlite-storage/db/wal-checkpoints';
 import {
   inspectLocalRebuild,
@@ -198,7 +195,7 @@ interface LocalFirstImportCheck {
 }
 
 export interface OpenLocalBrain {
-  readonly db: NodeProjectDb;
+  readonly db: NodeBrainDb;
   readonly projectId: string;
   readonly bindingId: string;
   readonly generation: string;
@@ -275,7 +272,7 @@ function lookKey(observed: GitFenceObservation): string {
 
 async function admitImport(
   folder: string,
-  db: NodeProjectDb,
+  db: NodeBrainDb,
   bindingId: string,
 ): Promise<ImportFence> {
   const store = branchLockStore((body) => db.transaction(body), bindingId);
@@ -483,7 +480,7 @@ async function brainLocation(
   await tracedMkdir(dirname(databasePath), { recursive: true, mode: 0o700 });
   const initial = openNodeSqliteDb(databasePath, { nativeBinding });
   try {
-    await applyLocalProjectMigrations(initial);
+    await applyLocalBrainMigrations(initial);
   } finally {
     initial.close();
   }
@@ -524,7 +521,7 @@ export async function openLocalBrain(options: OpenLocalBrainOptions): Promise<Op
     }
     return owned.lock;
   };
-  let db: NodeProjectDb | undefined;
+  let db: NodeBrainDb | undefined;
   let importer: LocalBrainImport | undefined;
   try {
     await retireReplacedLocator(root, stateRoot, nativeBinding, ceiling, acquire);
@@ -640,7 +637,7 @@ export async function openLocalBrain(options: OpenLocalBrainOptions): Promise<Op
           ? {}
           : { derivedSynchronous: options.derivedSynchronous }),
       });
-      await applyLocalProjectMigrations(db);
+      await applyLocalBrainMigrations(db);
       await db.transaction((tx) => syncCustodyMappingFolds(tx));
     } catch (error) {
       if (active && isCorruptDatabase(error)) {
@@ -964,7 +961,7 @@ async function rebuildLocalBrain({
     using handles = new DisposableStack();
     const db = openNodeSqliteDb(file, { nativeBinding });
     handles.defer(() => db.close());
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const importer = await LocalBrainImport.open({
       ...intake,
       initialName: brain.name,

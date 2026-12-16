@@ -74,11 +74,8 @@ import {
   isStructurallyUnwatched,
   type WatcherDecisionRecorder,
 } from '@inkeep/openknowledge-server/watcher-decisions';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type {
-  BrainDb as ProjectDb,
-  BrainTransaction as ProjectTransaction,
-} from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainDb, BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { outsideEditAwaitsIntake } from './destination-holds.ts';
 import { forgetDisplacedVersions } from './displaced-versions.ts';
@@ -177,9 +174,9 @@ export type LocalNamespaceChange =
   | { readonly kind: 'deleted'; readonly path: DocumentPath };
 
 export interface LocalFileSyncOptions {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly nameRules?: HostNameRules;
-  readonly storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>;
+  readonly storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>;
   readonly root: RootIdentity;
   readonly filter: InventoryFilter &
     Partial<Pick<ContentFilter, 'isPathIgnored' | 'isUnderSkillRoot'>> & {
@@ -296,7 +293,7 @@ function recheckKey(holds: StandingHolds): string {
 }
 
 function activeBinding(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
 ):
   | { readonly workspaceId: string; readonly generation: string; readonly bindingEpoch: number }
@@ -549,7 +546,7 @@ function linkedHoldLifted(root: string, hold: LinkedHold): boolean {
 }
 
 async function holdsSyncedBytes(
-  db: ProjectDb,
+  db: BrainDb,
   workspaceId: string,
   docId: string,
   bytes: Uint8Array,
@@ -590,7 +587,7 @@ function readInsideSettleWindow(file: ImportedFile): boolean {
 
 async function ownedPublicationAliasDocId(
   root: RootIdentity,
-  storage: Pick<ProjectStorageBundle, 'transactCanonical'>,
+  storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   workspaceId: string,
   mappingsByDoc: ReadonlyMap<
     string,
@@ -3718,7 +3715,7 @@ interface RecordedFolder extends FolderIdentity {
 }
 
 async function recordedFolders(
-  db: ProjectDb,
+  db: BrainDb,
   binding: {
     readonly generation: string;
     readonly binding_epoch: number;

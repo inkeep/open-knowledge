@@ -47,11 +47,8 @@ import {
   tracedSymlinkSync,
   tracedWriteFile,
 } from '@inkeep/openknowledge-server';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type {
-  BrainDb as ProjectDb,
-  BrainTransaction as ProjectTransaction,
-} from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainDb, BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import {
   LocalProjectionJournal,
   type ProjectionObligation,
@@ -106,12 +103,12 @@ import {
 } from './publication-failure.ts';
 
 export interface LocalProjectorOptions {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly bindingId: string;
   readonly folder: string;
   readonly fsAdapter?: PublicationFsAdapter;
   readonly holdPublication?: (relPath: string) => boolean;
-  readonly transactCanonical?: ProjectStorageBundle['transactCanonical'];
+  readonly transactCanonical?: BrainStorageBundle['transactCanonical'];
   readonly onPublished?: (ticket: ProjectionObligation, replicaUpdate: Uint8Array) => Promise<void>;
   readonly logger?: Pick<ReturnType<typeof getLogger>, 'warn'>;
   readonly assets?: Pick<LocalAssetLane, 'reconcile'>;
@@ -398,7 +395,7 @@ function stoppedPublicationAside(publication: PublicationRecord): string {
   return publicationArtifactPath(publication.relPath, publication, 'aside');
 }
 
-function mappedSeq(tx: ProjectTransaction, key: DocKey): number | undefined {
+function mappedSeq(tx: BrainTransaction, key: DocKey): number | undefined {
   return tx.query<{ seq: number }>(
     'SELECT seq FROM doc_mapping WHERE workspace_id = ? AND doc_id = ?',
     [key.workspaceId, key.docId],
@@ -413,12 +410,12 @@ export function localCustodyKey(ticket: ProjectionObligation): DocKey {
 }
 
 export class LocalProjector {
-  readonly #db: ProjectDb;
+  readonly #db: BrainDb;
   readonly #bindingId: string;
   readonly #folder: string;
   readonly #root: RootIdentity;
   readonly #fs: PublicationFsAdapter;
-  readonly #transact: ProjectStorageBundle['transactCanonical'];
+  readonly #transact: BrainStorageBundle['transactCanonical'];
   readonly #onPublished: LocalProjectorOptions['onPublished'];
   readonly #log: Pick<ReturnType<typeof getLogger>, 'warn'>;
   #queue: ProjectorQueue | undefined;
@@ -756,7 +753,7 @@ export class LocalProjector {
     return observations.every((bytes) => equalPublicationBytes(bytes, incoming));
   }
 
-  #activeWorkspaceId(tx: ProjectTransaction): string {
+  #activeWorkspaceId(tx: BrainTransaction): string {
     const binding = tx.query<{ generation: string; binding_epoch: number }>(
       "SELECT generation, binding_epoch FROM local_projection_bindings WHERE binding_id = ? AND state = 'active'",
       [this.#bindingId],
@@ -766,7 +763,7 @@ export class LocalProjector {
   }
 
   #outsideFileHoldIn(
-    tx: ProjectTransaction,
+    tx: BrainTransaction,
     docId: string,
   ): (OutsideFileHold & { readonly key: DocKey }) | undefined {
     const custody = CustodyStore.fromTransaction(tx);
@@ -826,7 +823,7 @@ export class LocalProjector {
     }
   }
 
-  #releaseConflictsOfDeletedPages(tx: ProjectTransaction): void {
+  #releaseConflictsOfDeletedPages(tx: BrainTransaction): void {
     const custody = CustodyStore.fromTransaction(tx);
     const workspaceId = this.#activeWorkspaceId(tx);
     for (const docId of custody.docIdsWithConflicts(workspaceId)) {
@@ -838,7 +835,7 @@ export class LocalProjector {
     }
   }
 
-  #releaseToLatest(tx: ProjectTransaction, key: DocKey, latestOperationId: number): void {
+  #releaseToLatest(tx: BrainTransaction, key: DocKey, latestOperationId: number): void {
     CustodyStore.fromTransaction(tx).clearConflicts(key);
     tx.query(
       `UPDATE local_projection_obligations SET superseded_by = ?
@@ -848,7 +845,7 @@ export class LocalProjector {
     );
   }
 
-  #releaseConflictsAtOldPaths(tx: ProjectTransaction): void {
+  #releaseConflictsAtOldPaths(tx: BrainTransaction): void {
     const custody = CustodyStore.fromTransaction(tx);
     const workspaceId = this.#activeWorkspaceId(tx);
     for (const docId of custody.docIdsWithConflicts(workspaceId)) {
@@ -1378,7 +1375,7 @@ export class LocalProjector {
     });
   }
 
-  #retireSavesBehindMapping(tx: ProjectTransaction, key: DocKey): readonly number[] {
+  #retireSavesBehindMapping(tx: BrainTransaction, key: DocKey): readonly number[] {
     const mapped = mappedSeq(tx, key);
     if (mapped === undefined) return [];
     return tx
@@ -1706,12 +1703,12 @@ export class LocalProjector {
     });
   }
 
-  #pendingRemoval(tx: ProjectTransaction, key: DocKey): PublicationRecord | null {
+  #pendingRemoval(tx: BrainTransaction, key: DocKey): PublicationRecord | null {
     const publication = CustodyStore.fromTransaction(tx).readPublication(key);
     return publication !== null && this.#isRemoval(tx, key, publication) ? publication : null;
   }
 
-  #isRemoval(tx: ProjectTransaction, key: DocKey, publication: PublicationRecord): boolean {
+  #isRemoval(tx: BrainTransaction, key: DocKey, publication: PublicationRecord): boolean {
     const obligation = tx.query<{ deleted: number }>(
       'SELECT deleted FROM local_projection_obligations WHERE operation_id = ? AND binding_id = ? AND doc_id = ?',
       [publication.seq, this.#bindingId, key.docId],
@@ -2813,7 +2810,7 @@ export class LocalProjector {
   }
 
   #nameClashes(
-    tx: ProjectTransaction,
+    tx: BrainTransaction,
     docIds: readonly string[],
   ): Map<string, NameClash | undefined> {
     const answers = this.#namespace.clashes(tx, docIds);

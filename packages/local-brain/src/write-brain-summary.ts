@@ -7,7 +7,7 @@ import {
   tracedRmSync,
   tracedWriteFileSync,
 } from '@inkeep/openknowledge-server';
-import type { NodeBrainDb as NodeProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
+import type { NodeBrainDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { type BrainSummary, brainSummaryPath } from './brain-summary.ts';
 
 interface StoredBrainSummary {
@@ -36,7 +36,7 @@ function writeBrainSummary(directory: string, summary: BrainSummary): void {
   }
 }
 
-export async function refreshBrainSummary(db: NodeProjectDb, bindingId: string): Promise<void> {
+export async function refreshBrainSummary(db: NodeBrainDb, bindingId: string): Promise<void> {
   if (db.file === '' || db.file === ':memory:') return;
   try {
     await db.transaction(

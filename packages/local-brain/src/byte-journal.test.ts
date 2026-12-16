@@ -27,11 +27,8 @@ import {
 } from '@inkeep/openknowledge-server';
 import type { CatalogTrash } from '@inkeep/openknowledge-server/storage-runtime';
 import { SqliteByteJournalRecords } from '@inkeep/openknowledge-sqlite-storage/byte-journal-records';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import {
   createSqliteDocRegistry,
   type SqliteDocRegistry,
@@ -55,7 +52,7 @@ describe('LocalByteJournal', () => {
   let directory: string;
   let content: string;
   let state: string;
-  let db: NodeProjectDb;
+  let db: NodeBrainDb;
   let brainId: string;
   let registry: SqliteDocRegistry;
   let now: number;
@@ -71,7 +68,7 @@ describe('LocalByteJournal', () => {
     await mkdir(state);
     for (const [path, text] of Object.entries(original)) await writeFile(join(content, path), text);
     db = openNodeSqliteDb(join(state, 'project.sqlite'), { now: () => now });
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     brainId = randomUUID();
     registry = await createSqliteDocRegistry({
       db,

@@ -30,7 +30,7 @@ import {
   type MovingJournalRecord,
   SqliteByteJournalRecords,
 } from '@inkeep/openknowledge-sqlite-storage/byte-journal-records';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import {
   parseTrashEntryId,
   type TrashRowRef,
@@ -72,7 +72,7 @@ export interface ByteJournalFiles {
 }
 
 export interface LocalByteJournalOptions {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly projectId: string;
   readonly folder: string;
   readonly stateDirectory: string;

@@ -27,14 +27,11 @@ import { stageFileContent } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
-  createBrainStorageProviders as createProjectStorageProviders,
-  type BrainStorageBundle as ProjectStorageBundle,
+  type BrainStorageBundle,
+  createBrainStorageProviders,
 } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { UpdateAppender } from '@inkeep/openknowledge-sqlite-storage/persistence/append';
@@ -140,7 +137,7 @@ const warningsFor = (warn: Mock, folderId: string) =>
   warn.mock.calls.filter(([fields]) => (fields as { folderId?: string }).folderId === folderId);
 
 let root: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let projector: LocalProjector;
 const project = randomUUID();
 const binding = randomUUID();
@@ -151,7 +148,7 @@ beforeEach(async () => {
   madeOrWritten.length = 0;
   root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-projector-isolation-')));
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [project, 'Project']);
     tx.query(
@@ -1228,13 +1225,13 @@ async function folderSyncFixture(
   }
   const databasePath = join(root, 'project.sqlite');
   let db = openNodeSqliteDb(databasePath);
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const bindingId = randomUUID();
   const generation = randomUUID();
   const resources: {
     sync?: LocalFileSync;
-    lease?: Awaited<ReturnType<ProjectStorageBundle['lease']['acquire']>>;
+    lease?: Awaited<ReturnType<BrainStorageBundle['lease']['acquire']>>;
   } = {};
   onTestFinished(async () => {
     try {
@@ -1262,7 +1259,7 @@ async function folderSyncFixture(
   await importer.stage();
   await importer.activate(async () => {});
   importer.close();
-  let storage = await createProjectStorageProviders({
+  let storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
@@ -1373,7 +1370,7 @@ async function folderSyncFixture(
     await lease.release();
     db.close();
     db = openNodeSqliteDb(databasePath);
-    storage = await createProjectStorageProviders({
+    storage = await createBrainStorageProviders({
       archive: ARCHIVE_OFF,
       db,
       brainId,

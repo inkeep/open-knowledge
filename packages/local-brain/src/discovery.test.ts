@@ -27,7 +27,7 @@ import {
   updateServerLockPort,
 } from '@inkeep/openknowledge-server';
 import { resolveInstalledNativeBinding } from '@inkeep/openknowledge-sqlite-storage/db/installed-native-binding.test-helper';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { currentNativeBindingTarget } from '@inkeep/openknowledge-sqlite-storage/db/native-binding';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { inspectLocalStore } from '@inkeep/openknowledge-sqlite-storage/local-store-inspector';
@@ -1030,7 +1030,7 @@ describe('discoverLocalBrains', () => {
     const newer = join(brainsRoot(), randomUUID());
     await mkdir(newer, { recursive: true });
     const db = openNodeSqliteDb(join(newer, 'project.sqlite'));
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     await db.query('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)', [
       'future',
       Number.MAX_SAFE_INTEGER,
@@ -1117,7 +1117,7 @@ describe('lookupLocalBrain', () => {
     const directory = join(brainsRoot(), brainId);
     await mkdir(directory, { recursive: true });
     const db = openNodeSqliteDb(join(directory, 'project.sqlite'));
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     db.close();
 
     expect(lookupLocalBrain(brainId, { stateRoot })).toEqual({ kind: 'unbound' });
@@ -1135,7 +1135,7 @@ describe('lookupLocalBrain', () => {
     const directory = join(brainsRoot(), unboundId);
     await mkdir(directory, { recursive: true });
     const db = openNodeSqliteDb(join(directory, 'project.sqlite'));
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     db.close();
 
     expect(brainId.startsWith('brn_')).toBe(true);

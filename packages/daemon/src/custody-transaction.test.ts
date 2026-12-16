@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import {
-  applyLocalBrainMigrations as applyLocalProjectMigrations,
-  type NodeBrainDb as NodeProjectDb,
+  applyLocalBrainMigrations,
+  type NodeBrainDb,
   openNodeSqliteDb,
 } from '@inkeep/openknowledge-sqlite-storage/node-storage';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -13,7 +13,7 @@ import type { AssetId, PathFold, RelPath, Sha256Hex, StatHints } from './asset-m
 import { CustodyStore, type Settlement } from './custody-store.ts';
 
 let directory: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let rejectedTable: string | undefined;
 const key = { workspaceId: 'project', docId: 'doc' };
 const settlement: Settlement = {
@@ -35,7 +35,7 @@ beforeEach(async () => {
       }
     },
   });
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', ['project', 'Project']);
   });
@@ -46,7 +46,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-function createDoc(tx: ProjectTransaction): void {
+function createDoc(tx: BrainTransaction): void {
   tx.query('INSERT INTO docs (doc_id, brain_id, name, current_epoch) VALUES (?, ?, ?, ?)', [
     'doc',
     'project',

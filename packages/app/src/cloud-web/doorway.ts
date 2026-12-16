@@ -92,7 +92,7 @@ async function followDestination(
   signInReturn: string,
 ): Promise<never> {
   switch (destination.kind) {
-    case 'project':
+    case 'brain':
       throw redirect({
         to: '/$workspace/$brain/',
         params: { workspace: destination.workspace, brain: destination.brain },

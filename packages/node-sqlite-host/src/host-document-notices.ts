@@ -10,12 +10,12 @@ import {
   type MergeNoticeRecorder,
   resolveHostDocumentFile,
 } from '@inkeep/openknowledge-server';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 
 export type HostDocumentNotices = Pick<MergeNoticeRecorder, 'bothKept' | 'noticeBackup'>;
 
 export interface HostDocumentNoticesOptions extends HostDocumentLocation {
-  readonly db: ProjectDb;
+  readonly db: BrainDb;
   readonly brainId: string;
   readonly signal: () => void;
 }

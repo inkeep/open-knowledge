@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CLOUD_INTAKE_MAX_ASSET_BYTES, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -39,7 +39,7 @@ test.each([
   const db = openNodeSqliteDb(':memory:');
   const doc = new Y.Doc();
   try {
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const brainId = randomUUID();
     const docId = parseDocId(randomUUID());
     const epoch = randomUUID();
@@ -92,7 +92,7 @@ test('the cloud preflight counts only comment threads that were not deleted', as
   const db = openNodeSqliteDb(':memory:');
   const doc = new Y.Doc();
   try {
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const brainId = randomUUID();
     const docId = parseDocId(randomUUID());
     const epoch = randomUUID();
@@ -161,7 +161,7 @@ test('the cloud preflight counts only comment threads that were not deleted', as
 test('unresolved custody lists each held page once per reason at its own path, and says whether its file mapping is at that path', async () => {
   const db = openNodeSqliteDb(':memory:');
   try {
-    await applyLocalProjectMigrations(db);
+    await applyLocalBrainMigrations(db);
     const brainId = randomUUID();
     const workspaceId = `${brainId}:generation-1:1`;
     const [saved, twice, quarantined, settled, unmapped] = Array.from({ length: 5 }, () =>

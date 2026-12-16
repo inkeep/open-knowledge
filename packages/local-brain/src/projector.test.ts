@@ -27,11 +27,8 @@ import {
 } from '@inkeep/openknowledge-daemon';
 import { publishFile } from '@inkeep/openknowledge-native-config';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import {
   eraseDeletedPage,
   erasedPage,
@@ -107,7 +104,7 @@ async function removingFile(remove: () => Promise<void>): Promise<void> {
 }
 
 let folder: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let source: Y.Doc;
 let appender: UpdateAppender;
 let projector: LocalProjector;
@@ -120,7 +117,7 @@ const epoch = randomUUID();
 beforeEach(async () => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-local-projector-')));
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   source = new Y.Doc();
   appender = new UpdateAppender({ db, fence: { assertFenceTokenSync: () => undefined } });
   await db.transaction((tx) => {

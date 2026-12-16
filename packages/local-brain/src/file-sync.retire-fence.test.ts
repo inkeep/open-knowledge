@@ -7,12 +7,9 @@ import { GIT_INDEX_LOCK } from '@inkeep/openknowledge-core/git-repository';
 import { createResidentRetirementOwner } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
-import { createBrainStorageProviders as createProjectStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
-import {
-  type NodeBrainDb as NodeProjectDb,
-  openNodeSqliteDb,
-} from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { createBrainStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { type NodeBrainDb, openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { LocalFileSync, type PendingResidentRetirements, passHolds } from './file-sync.ts';
 import {
@@ -27,7 +24,7 @@ import { LocalProjector } from './projector.ts';
 
 let folder: string;
 let state: string;
-let db: NodeProjectDb;
+let db: NodeBrainDb;
 let importer: LocalBrainImport;
 let bindingId: string;
 let brainId: string;
@@ -37,7 +34,7 @@ beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'ok-filesync-retire-fence-'));
   state = await mkdtemp(join(tmpdir(), 'ok-filesync-retire-fence-state-'));
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   brainId = randomUUID();
   bindingId = randomUUID();
   const generation = randomUUID();
@@ -84,7 +81,7 @@ async function rig(
   retirePendingResidents: () => Promise<PendingResidentRetirements>,
   pendingResidentRetirements: () => PendingResidentRetirements,
 ) {
-  const storage = await createProjectStorageProviders({
+  const storage = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,

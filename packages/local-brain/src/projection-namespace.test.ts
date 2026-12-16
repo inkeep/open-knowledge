@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import {
@@ -19,7 +19,7 @@ let brain: string;
 
 beforeEach(async () => {
   db = openNodeSqliteDb(':memory:');
-  await applyLocalProjectMigrations(db);
+  await applyLocalBrainMigrations(db);
   brain = randomUUID();
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brain, 'Project']);

@@ -947,7 +947,7 @@ export function DocumentProvider({
   ]);
   function currentPool(): ProviderPool {
     const currentPool = brainPoolRef.current;
-    if (!currentPool) throw new Error('Project collaboration session is not ready');
+    if (!currentPool) throw new Error('Brain collaboration session is not ready');
     return currentPool;
   }
 

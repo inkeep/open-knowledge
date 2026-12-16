@@ -2,8 +2,8 @@ import { type BigIntStats, lstatSync, readdirSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import { tracedMkdir, tracedRename, tracedRmdirSync } from '@inkeep/openknowledge-server';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
 import {
   brainFolderIdentity,
@@ -165,7 +165,7 @@ export interface ProjectedFolderRecord {
   readonly identity: FolderIdentity;
 }
 
-export function insertProjectedFolder(tx: ProjectTransaction, record: ProjectedFolderRecord): void {
+export function insertProjectedFolder(tx: BrainTransaction, record: ProjectedFolderRecord): void {
   tx.query(
     `INSERT INTO local_projected_folders(binding_id, folder_id, generation, binding_epoch, rel_path, device, inode, birth)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -195,7 +195,7 @@ export function movedFolderPath(move: Pick<FolderMove, 'from' | 'to'>, relPath: 
 export function carryFolderRecords<
   Row extends { readonly folder_id: string; readonly rel_path: string },
 >(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   bindingId: string,
   workspaceId: string,
   records: readonly Row[],
@@ -242,7 +242,7 @@ export interface RecordedContent {
 }
 
 export function recordedContentUnder(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   brainId: string,
   bindingId: string,
   relPath: string,
@@ -348,7 +348,7 @@ export class LocalFolderProjector {
   private readonly bindingId: string;
   private readonly root: string;
   private readonly assertRoot: () => void;
-  private readonly transact: ProjectStorageBundle['transactCanonical'];
+  private readonly transact: BrainStorageBundle['transactCanonical'];
   private readonly skip: (relPath: string) => boolean;
   private readonly onClash: (relPath: string, clashesWith: string) => void;
   private readonly failures: FolderFailures;
@@ -357,7 +357,7 @@ export class LocalFolderProjector {
     bindingId: string,
     root: string,
     assertRoot: () => void,
-    transact: ProjectStorageBundle['transactCanonical'],
+    transact: BrainStorageBundle['transactCanonical'],
     skip: (relPath: string) => boolean,
     onClash: (relPath: string, clashesWith: string) => void,
     failures: FolderFailures,

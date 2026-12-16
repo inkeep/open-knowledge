@@ -2,10 +2,7 @@ import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
-import {
-  attachNodeBrain as attachNodeProject,
-  startNodeBrain as startNodeProject,
-} from '@inkeep/openknowledge-node-sqlite-host';
+import { attachNodeBrain, startNodeBrain } from '@inkeep/openknowledge-node-sqlite-host';
 
 export async function serveBrain(
   directory: string,
@@ -13,7 +10,7 @@ export async function serveBrain(
   options: { folderPath?: boolean } = { folderPath: true },
 ) {
   const mcpRequests: IncomingHttpHeaders[] = [];
-  const brain = await startNodeProject({
+  const brain = await startNodeBrain({
     diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
     databasePath: join(directory, `${brainId}.sqlite`),
     brainId,
@@ -28,7 +25,7 @@ export async function serveBrain(
     },
   });
   const server = createServer();
-  const attachment = attachNodeProject(server, brain, { keepaliveGraceMs: 20 });
+  const attachment = attachNodeBrain(server, brain, { keepaliveGraceMs: 20 });
   let keepalives = 0;
   const keepaliveSockets = new Set<{ destroy(): void }>();
   let holdNext: (() => void) | undefined;

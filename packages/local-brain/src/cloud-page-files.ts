@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import type { PageText } from './cloud-database.ts';
 import type { PageFileObservation, PageFileOnDisk } from './cloud-waiting.ts';
 
@@ -57,7 +57,7 @@ async function onDiskAt(
 }
 
 export async function observePageFiles(
-  db: ProjectDb,
+  db: BrainDb,
   folder: string,
   workspaceId: string | null,
   mapped: ReadonlyMap<string, string>,

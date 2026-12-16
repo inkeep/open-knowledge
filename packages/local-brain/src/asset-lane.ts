@@ -27,8 +27,8 @@ import type {
   ExecImportedAsset,
   WriterActor,
 } from '@inkeep/openknowledge-server/storage-runtime';
-import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
-import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
+import type { BrainStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
+import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { isRoutablePath, type StoredFileVerdict, storedFileVerdict } from './cloud-scan.ts';
 import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { GitTransitionDuringPass } from './git-fence.ts';
@@ -52,7 +52,7 @@ export type AssetReconcileScope = 'commits' | 'folder';
 export interface LocalAssetLaneOptions {
   readonly bindingId: string;
   readonly root: string;
-  readonly storage: Pick<ProjectStorageBundle, 'transactCanonical' | 'docRegistry'>;
+  readonly storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>;
   readonly filter: AssetLaneFilter;
   readonly gitFence?: { assertUnchanged(): void };
   readonly requestPass?: () => void;
@@ -275,7 +275,7 @@ const SELECT_CUSTODY = `SELECT asset_id, rel_path, sha256, byte_length,
   CAST(inode AS TEXT) AS inode, size, file_modified_at
   FROM asset_custody`;
 
-function deleteCustody(tx: ProjectTransaction, workspaceId: string, assetId: string): void {
+function deleteCustody(tx: BrainTransaction, workspaceId: string, assetId: string): void {
   tx.query('DELETE FROM asset_custody WHERE workspace_id = ? AND asset_id = ?', [
     workspaceId,
     assetId,
@@ -283,7 +283,7 @@ function deleteCustody(tx: ProjectTransaction, workspaceId: string, assetId: str
 }
 
 function writeCustody(
-  tx: ProjectTransaction,
+  tx: BrainTransaction,
   workspaceId: string,
   assetId: string,
   relPath: string,
@@ -1190,7 +1190,7 @@ export class LocalAssetLane {
       ExecCatalogRequest,
       'renamedAssets' | 'deletedAssets' | 'importedAssets' | 'deletes'
     >,
-    custody: (tx: ProjectTransaction) => void,
+    custody: (tx: BrainTransaction) => void,
     options: {
       readonly afterSettle?: boolean;
       readonly guard?: () => boolean;
