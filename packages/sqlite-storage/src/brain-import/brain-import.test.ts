@@ -1129,23 +1129,25 @@ test('an import refuses a link whose name holds a slash, naming the link', async
 test.each([
   ['in its name', 'symlinks', 'notes'],
   ['in a folder above it', 'folders', '.claude'],
-] as const)('an import refuses a link whose path holds .. %s', async (_label, table, renamed) => {
-  const linked = await buildLinkedImportSource();
-  const batches = linked.batches.map((batch) =>
-    batch.table === table
-      ? {
-          ...batch,
-          rows: batch.rows.map((row) => (row.name === renamed ? { ...row, name: 'v1..2' } : row)),
-        }
-      : batch,
-  );
+] as const)(
+  'an import preserves a link whose path holds embedded dots %s',
+  async (_label, table, renamed) => {
+    const linked = await buildLinkedImportSource();
+    const batches = linked.batches.map((batch) =>
+      batch.table === table
+        ? {
+            ...batch,
+            rows: batch.rows.map((row) => (row.name === renamed ? { ...row, name: 'v1..2' } : row)),
+          }
+        : batch,
+    );
 
-  await expect(importInto(await freshDb(), randomUUID(), batches)).rejects.toMatchObject({
-    name: 'ProjectImportRefusedError',
-    code: 'invalid-record',
-    message: 'An imported link is refused (invalid-path)',
-  });
-});
+    const target = await freshDb();
+    await importInto(target, randomUUID(), batches);
+    const names = await target.query(`SELECT name FROM ${table} WHERE name = ?`, ['v1..2']);
+    expect(names.rows).toEqual([{ name: 'v1..2' }]);
+  },
+);
 
 async function sourceBatches(): Promise<BrainImportBatch[]> {
   return (await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] })).batches;

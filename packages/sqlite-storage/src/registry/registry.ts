@@ -25,6 +25,7 @@ import {
   locateServedSkillPath,
 } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import { contentAddressedAssetLeaf, type UploadDigest } from '@inkeep/openknowledge-core/uploads';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import {
   classifyOperationError,
   type OperationAttributes,
@@ -67,7 +68,6 @@ import {
   foldAssetName,
   foldCatalogName,
   getLogger,
-  type HostNameRules,
   incrementCatalogMutationFenceRejected,
   isSystemDoc,
   keepsExactName,
@@ -383,7 +383,6 @@ export interface SqliteDocRegistryOptions {
   readonly fence?: CatalogFence;
   readonly observer?: CatalogObserver;
   readonly publicationReadiness?: boolean;
-  readonly localDiskNameRules?: HostNameRules;
   readonly recordsAssetVersions?: boolean;
   readonly onAssetVersionRecorded?: AssetVersionRecorded;
   readonly deletedDocCleanup?: true;
@@ -549,7 +548,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private readonly fence: CatalogFence | undefined;
   private readonly maxDocBytes: number;
   private readonly observer: CatalogObserver;
-  private readonly localDiskNameRules: HostNameRules;
   private readonly recordsAssetVersions: boolean;
   private readonly onAssetVersionRecorded: AssetVersionRecorded | undefined;
   private readonly deletedDocCleanup: true | undefined;
@@ -581,7 +579,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       | 'observer'
       | 'maxDocBytes'
       | 'publicationReadiness'
-      | 'localDiskNameRules'
       | 'recordsAssetVersions'
       | 'onAssetVersionRecorded'
       | 'deletedDocCleanup'
@@ -596,7 +593,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     this.fence = options.fence;
     this.observer = options.observer ?? {};
     this.readinessEnabled = options.publicationReadiness === true;
-    this.localDiskNameRules = options.localDiskNameRules ?? 'posix';
     this.recordsAssetVersions = options.recordsAssetVersions ?? false;
     this.onAssetVersionRecorded = options.onAssetVersionRecorded;
     this.deletedDocCleanup = options.deletedDocCleanup;
@@ -1178,6 +1174,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     authority?: BrainActionAuthority,
   ): Promise<MintResult> {
     const path = this.storedPath(requested);
+    if (!validateDestinationPath(path).ok) return { ok: false, reason: 'invalid-name' };
     if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name' };
     if (isSecretPath(path)) return { ok: false, reason: 'secret-path' };
     const { parentPath, leaf } = splitPath(path);
@@ -1754,6 +1751,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private async createFolderExclusive(
     request: DocFolderCreateRequest,
   ): Promise<DocFolderCreateResult> {
+    if (!validateDestinationPath(request.path, 'folder').ok)
+      return { ok: false, reason: 'invalid-name' };
     if (isReservedDocName(request.path)) return { ok: false, reason: 'reserved-name' };
     if (pathHasSecretBearingDirSegment(request.path)) return { ok: false, reason: 'secret-path' };
     if (this.replica.resolveFolder(request.path)) return { ok: false, reason: 'duplicate' };
@@ -1802,6 +1801,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   private async renameExclusive(request: DocRenameRequest): Promise<DocRenameResult> {
+    if (!validateDestinationPath(request.to, request.scope === 'doc' ? 'file' : 'folder').ok)
+      return { ok: false, reason: 'invalid-name' };
     if (isReservedDocName(request.from) || isReservedDocName(request.to)) {
       return { ok: false, reason: 'reserved-name' };
     }
@@ -1817,6 +1818,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!source || !occupiedBy(source.id, request.expectedId))
       return { ok: false, reason: 'not-found' };
     const to = this.storedPath(request.to);
+    if (to !== request.to && !validateDestinationPath(to).ok)
+      return { ok: false, reason: 'invalid-name' };
     const { parentPath, leaf } = splitPath(to);
     const ancestors = this.resolveOrPlanAncestors(parentPath);
     const { parentFolderId, missingFolders } = ancestors;
@@ -2290,6 +2293,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const resolved = this.resolveAssetNameIn(naming, settled);
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
     const path = joinFolderPath(ancestors.path, resolved.name);
+    if (!validateDestinationPath(path).ok) return { ok: false, reason: 'invalid-name' };
     if (isReservedDocName(path)) return { ok: false, reason: 'reserved-path' };
 
     const assetId = generateResourceId('asset');
@@ -2436,6 +2440,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       assertBrainMutationAuthority(request.authority);
       return { ok: true, from: request.fromPath, to: request.toPath };
     }
+    if (!validateDestinationPath(request.toPath).ok) return { ok: false, reason: 'invalid-name' };
     if (isReservedDocName(request.toPath)) return { ok: false, reason: 'reserved-path' };
     if (movesIntoSecretPath(request.fromPath, request.toPath))
       return { ok: false, reason: 'secret-path' };
@@ -2819,6 +2824,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       createdAssets: [{ from, to: path }],
       attribution: request.attribution,
     });
+    if (!plan.ok && plan.reason === 'invalid-name') return { ok: false, reason: plan.reason };
     if (!plan.ok) throw new Error(`asset duplicate planned no copy: ${plan.reason}`);
     await this.withCatalogTransaction((conn) => {
       assertBrainMutationAuthority(request.authority);
@@ -3778,6 +3784,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (keepsExactName(naming) && resolved.fold !== proposal.fold)
       return { kind: 'name-refused', reason: 'name-taken' };
     const path = joinFolderPath(ancestors.path, resolved.name);
+    if (!validateDestinationPath(path).ok) return { kind: 'name-refused', reason: 'invalid-name' };
     if (isReservedDocName(path)) return { kind: 'name-refused', reason: 'reserved-path' };
     const upload: UploadRecord = {
       ...base,
@@ -4452,7 +4459,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const content = folderSyncAssetContent(request, executable ?? NEW_ASSET_FILE_FIELDS.executable);
     const { path } = request.target;
     const { parentPath, leaf } = splitPath(path);
-    if (isReservedDocName(path) || !isStoredAssetPath(path)) return { kind: 'name-refused' };
+    if (!validateDestinationPath(path).ok || isReservedDocName(path) || !isStoredAssetPath(path))
+      return { kind: 'name-refused' };
     const ancestors = this.resolveOrPlanAncestors(parentPath, 'folded');
     if (
       ancestors.clash !== undefined ||
@@ -4649,8 +4657,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         replica: this.replica,
         bump: () => this.bump(),
         storedPath: (path) => this.storedPath(path),
-        projectsOntoLocalDisk: this.#locallyProjected,
-        localDiskNameRules: this.localDiskNameRules,
         recordsAssetVersions: this.recordsAssetVersions,
         onAssetVersionRecorded: this.onAssetVersionRecorded,
         trashLifetimeMs: this.trashLifetimeMs,

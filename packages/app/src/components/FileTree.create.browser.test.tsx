@@ -548,6 +548,10 @@ async function confirmDefaultName(): Promise<void> {
 }
 
 async function nameNewFile(placeholder: string, destinationPath: string): Promise<void> {
+  await userEvent.fill(
+    treeRenameInput(),
+    destinationPath.slice(destinationPath.lastIndexOf('/') + 1),
+  );
   await pressEnterInTreeRename();
   await act(async () => {
     renameTree({ sourcePath: placeholder, destinationPath, isFolder: false });

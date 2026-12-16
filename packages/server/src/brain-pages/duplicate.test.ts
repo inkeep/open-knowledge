@@ -6,6 +6,32 @@ import type { FolderNode } from '../storage/providers.ts';
 import type { PageWrite } from './context.ts';
 import { duplicateBrainPath } from './duplicate.ts';
 
+test('a copy of a legacy asset reports the invalid character in its name', async () => {
+  const write: PageWrite = {
+    application: {
+      docRegistry: { duplicateAssetRecord: async () => ({ ok: false, reason: 'invalid-name' }) },
+      readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
+    } as unknown as BrainApplication,
+    attribution: { actor: 'person', session: 's', summary: undefined },
+    writerKey: 'person',
+    requestId: 'request-1',
+  };
+  await expect(
+    duplicateBrainPath(write, {
+      kind: 'asset',
+      path: 'what?.png',
+      suppliedWriterId: undefined,
+      expectedAssetId: 'ast_original',
+    }),
+  ).rejects.toMatchObject({
+    problem: {
+      status: 400,
+      type: 'urn:openknowledge:error:invalid-request',
+      title: expect.stringContaining('what?.png'),
+    },
+  });
+});
+
 test('an asset copy that names its asset by ID refuses when a document has taken that path, and copies nothing', async () => {
   const graph: readonly FolderNode[] = [
     { path: '', childFolders: [], docs: [storedDocumentPath('large.md')] },

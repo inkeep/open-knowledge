@@ -12,7 +12,7 @@ import {
   admitPendingBrainDeletion,
   admitPendingBrainRename,
   pendingDraftScope,
-  pendingPageName,
+  pendingPageDestination,
 } from './pending-brain-pages';
 import { notePageChangedDuringSetup } from './pending-brain-record';
 
@@ -58,7 +58,7 @@ export async function renamePendingDraftPath(
   move: (mapping: RenamedDocMapping) => Promise<void>,
 ): Promise<PendingDraftRename> {
   if (kind === 'folder') return { kind: 'refused', message: brainSetupUnavailableCopy() };
-  const name = pendingPageName(toPath);
+  const name = pendingPageDestination(toPath);
   if (name.kind === 'refused')
     return {
       kind: 'refused',

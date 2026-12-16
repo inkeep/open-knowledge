@@ -58,6 +58,7 @@ type InterruptCause = (typeof INTERRUPT_CAUSES)[number];
 const REFUSAL_REASON_LABELS: Readonly<Record<FolderSyncOperationRefusalReason, true>> = {
   stale_version: true,
   identity_changed: true,
+  invalid_name: true,
   destination_conflict: true,
   parent_changed: true,
   dependency_changed: true,

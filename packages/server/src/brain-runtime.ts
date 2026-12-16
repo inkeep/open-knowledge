@@ -20,6 +20,7 @@ import {
 } from '@inkeep/openknowledge-core/protocol-version';
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
 import type { BrainOpenPhase, KnownFolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import type * as Y from 'yjs';
 import { AgentPresenceBroadcaster } from './agent-presence.ts';
 import { AgentSessionManager } from './agent-sessions.ts';
@@ -238,7 +239,6 @@ import {
   type StudioSkillHost,
   studioSkillStores,
 } from './skills-served/studio-store.ts';
-import { isAdmissibleDocumentName } from './storage/admit-doc-name.ts';
 import { parseDocId } from './storage/doc-id.ts';
 import {
   createPagesOnFirstEdit,
@@ -665,7 +665,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const admitsFirstEditPage = (name: DocumentPath) =>
       firstEditPages !== undefined &&
       createFirstEditPage !== undefined &&
-      isAdmissibleDocumentName(name) &&
+      validateDestinationPath(name).ok &&
       isPageDocumentName(name) &&
       reservedPageNameRefusal(name) === undefined &&
       !isHostOwned(name) &&

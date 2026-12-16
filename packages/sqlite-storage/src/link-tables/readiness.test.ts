@@ -468,7 +468,11 @@ test('a version 6.3 brain resolves balanced inline destinations on its next link
 test('a version 9.3 brain gets the backlink of an angle destination with an escaped bracket on its next link read', async () => {
   const source = storedDocumentPath('notes/index.md');
   const target = storedDocumentPath('notes/Odd Name>)/Guide.md');
-  await createPage(target, '# Guide\n');
+  await createPage(storedDocumentPath('notes/Legacy/Guide.md'), '# Guide\n');
+  await db.query("UPDATE folders SET name = ?, name_fold = ? WHERE name = 'Legacy'", [
+    'Odd Name>)',
+    'odd name>)',
+  ]);
   await createPage(source, `${String.raw`[guide](<./Odd Name\>)/Guide.md>)`}\n`);
   await mirror();
   await backfillToEnd();

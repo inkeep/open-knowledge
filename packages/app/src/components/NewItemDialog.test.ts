@@ -1,35 +1,43 @@
 import { describe, expect, test } from 'vitest';
 
-import { composeNewItemPath, isNewItemShortcut, validatePath } from './NewItemDialog';
+import { isNewItemShortcut, newItemDestination } from './NewItemDialog';
 
-describe('validatePath', () => {
-  test('rejects empty / whitespace-only', () => {
-    expect(validatePath('')).toBe('empty');
-    expect(validatePath('   ')).toBe('empty');
-  });
+function composeNewItemPath(args: Parameters<typeof newItemDestination>[0]) {
+  const destination = newItemDestination(args);
+  if (!destination.ok) throw new Error(destination.reason);
+  return destination.path;
+}
 
-  test('rejects "..', () => {
-    expect(validatePath('foo/../bar.md')).toBe('dotdot');
-    expect(validatePath('..')).toBe('dotdot');
+test.each([
+  '',
+  '   ',
+  'foo/../bar.md',
+  '..',
+  '/abs.md',
+  'a\\b.md',
+  'a\0b.md',
+  'a/ /b',
+  'a'.repeat(254),
+  'trailing.',
+  'folder/',
+])('rejects invalid file destination %j', (fileName) => {
+  expect(newItemDestination({ kind: 'file', initialDir: '', fileName })).toMatchObject({
+    ok: false,
+    field: 'file',
   });
-
-  test('rejects leading /', () => {
-    expect(validatePath('/abs.md')).toBe('leading-slash');
-  });
-
-  test('rejects backslashes', () => {
-    expect(validatePath('a\\b.md')).toBe('backslash');
-  });
-
-  test('rejects null bytes', () => {
-    expect(validatePath('a\0b.md')).toBe('null-byte');
-  });
-
-  test('accepts regular names', () => {
-    expect(validatePath('notes.md')).toBeNull();
-    expect(validatePath('docs/nested.md')).toBeNull();
-    expect(validatePath('my-page')).toBeNull();
-  });
+});
+test('shows the same final destination for equivalent input before checking collisions', () => {
+  const create = (fileName: string) =>
+    composeNewItemPath({ kind: 'file', initialDir: 'docs', fileName });
+  expect(create(' a // b ')).toBe('docs/a/b.md');
+  expect(create('a/b.md')).toBe(create(' a // b '));
+  expect(create(' .private ')).toBe('docs/.private.md');
+  expect(create(' planning .md ')).toBe('docs/planning .md');
+});
+test('identifies a reserved folder before the first file is created', () => {
+  expect(
+    newItemDestination({ kind: 'folder', initialDir: '', folderName: 'a//aux', fileName: 'home' }),
+  ).toMatchObject({ ok: false, field: 'folder', segment: 'aux' });
 });
 
 describe('composeNewItemPath — kind=file', () => {

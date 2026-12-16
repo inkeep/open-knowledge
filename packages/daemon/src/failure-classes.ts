@@ -501,7 +501,10 @@ export function classifyFailure(err: unknown, site: FailureSite): FailureClassif
   if (err instanceof CloudCreateRejectedError) {
     return { reason: 'cloud-rejected', owner: 'user', detail };
   }
-  if (err instanceof PageNameNotComposedError)
+  if (
+    err instanceof PageNameNotComposedError ||
+    (err instanceof FolderSyncCreateRefusedError && err.reason === 'invalid_name')
+  )
     return { reason: 'name-refused', owner: 'user', detail };
   if (err instanceof FolderSyncCreateRefusedError && err.reason === 'batch_sealed')
     return { reason: 'cloud-rejected', owner: 'system', detail };

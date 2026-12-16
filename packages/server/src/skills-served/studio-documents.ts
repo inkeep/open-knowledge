@@ -2,6 +2,7 @@ import { epochMillisToIso } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseAgentBodyFields, type RawWriterId } from '../agent-id.ts';
 import type { BrainApplication } from '../brain-application.ts';
+import { refusedDestination } from '../brain-document-name.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
@@ -22,7 +23,8 @@ export interface StudioWriter {
 function renameRefused(
   reason: Exclude<DocRenameRefusal, 'secret-path'>,
   subject: 'skill folder' | 'skill file',
-) {
+  to: string,
+): BrainOperationError {
   switch (reason) {
     case 'not-found':
       return operationProblem(
@@ -38,6 +40,8 @@ function renameRefused(
         'name-collision',
         `A file already holds the new ${subject}'s name.`,
       );
+    case 'invalid-name':
+      return refusedDestination(to, subject === 'skill folder' ? 'folder' : 'file');
     case 'reserved-name':
     case 'into-own-subtree':
       return operationProblem(400, 'invalid-request', `The ${subject} cannot move (${reason}).`);
@@ -94,7 +98,7 @@ export function studioSkillDocuments(
     if (!result.ok) {
       if (result.reason === 'case-clash') throw caseClashProblem(to, result.clashesWith);
       if (result.reason === 'secret-path') throw secretPathProblem(to);
-      throw renameRefused(result.reason, subject);
+      throw renameRefused(result.reason, subject, to);
     }
     return result.links;
   };

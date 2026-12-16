@@ -5,6 +5,7 @@ import {
   FolderSyncOperationSchema,
   FolderSyncReceiptSchema,
 } from '@inkeep/openknowledge-core/public-api';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { stageFileContentInto } from '../staged-file-content.ts';
@@ -461,6 +462,9 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
         commit: (plan: ExecCatalogPlan) => Promise<T>,
         request: ExecCatalogRequest,
       ) => {
+        for (const path of request.createdDocs)
+          if (!validateDestinationPath(path).ok)
+            return commit({ ok: false, reason: 'invalid-name', subject: path });
         const created = request.createdDocs.map((path) => ({
           path,
           id: parseDocId(randomUUID()),
@@ -635,6 +639,15 @@ function stateOf(result: Awaited<ReturnType<ReturnType<typeof cloud>['update']>>
     ? { state: 'refused', reason: result.record.reason }
     : { state: result.record.state };
 }
+
+test('a new nonportable page is refused as an invalid name on an unoccupied path', async () => {
+  const brain = cloud(undefined, {});
+  expect(stateOf(await brain.create('CON.md', 'text'))).toEqual({
+    state: 'refused',
+    reason: 'invalid_name',
+  });
+  expect(brain.sourceAt('CON.md')).toBeUndefined();
+});
 
 describe('folder sync document size', () => {
   test('a create over the page line is refused and writes nothing', async () => {

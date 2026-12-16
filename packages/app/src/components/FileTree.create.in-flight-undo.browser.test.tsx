@@ -582,6 +582,9 @@ function confirmDefaultName() {
 
 async function nameNewFile(placeholder: string, destinationPath: string): Promise<void> {
   await act(async () => {
+    fireEvent.input(treeRenameInput(), {
+      target: { value: destinationPath.slice(destinationPath.lastIndexOf('/') + 1) },
+    });
     pressEnterInTreeRename();
     await Promise.resolve();
     renameTree({ sourcePath: placeholder, destinationPath, isFolder: false });
@@ -679,11 +682,7 @@ describe('a new page in a brain with a trash', () => {
     renderFileTree();
     const placeholder = await createPage(user);
     createResponse = { docName: 'notes/Ideas.md', path: 'notes/Ideas.md' };
-    await act(async () => {
-      pressEnterInTreeRename();
-      await Promise.resolve();
-      renameTree({ sourcePath: placeholder, destinationPath: 'notes/Ideas.md', isFolder: false });
-    });
+    await nameNewFile(placeholder, 'notes/Ideas.md');
     await waitFor(() => expect(createPageCalls()).toHaveLength(1));
     await settle();
 
@@ -709,9 +708,7 @@ describe('a new page in a brain with a trash', () => {
     createResponse = { docName: 'notes/Ideas.md', path: 'notes/Ideas.md' };
     const { promise, resolve: saveName } = Promise.withResolvers<void>();
     createGate = promise;
-    act(() => {
-      renameTree({ sourcePath: placeholder, destinationPath: 'notes/Ideas.md', isFolder: false });
-    });
+    await nameNewFile(placeholder, 'notes/Ideas.md');
     await waitFor(() => expect(createPageCalls()).toHaveLength(1));
 
     pressFileOpChord();

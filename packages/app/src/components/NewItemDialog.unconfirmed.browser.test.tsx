@@ -181,3 +181,41 @@ describe('a new file Cloud refuses because the workspace is out of storage for d
 });
 
 expectPageListDoublesToConform('usePageList');
+
+test.each([
+  { typed: ' a // plan ', path: 'notes/a/plan.md', preview: /notes\/a\/plan.md/ },
+  {
+    typed: ' .private ',
+    path: 'notes/.private.md',
+    preview: /notes\/\.private.md.*hidden by default/,
+  },
+  { typed: 'planning .md', path: 'notes/planning .md', preview: /^$/ },
+])(
+  'sends $typed as $path and keeps the dialog open on a collision',
+  async ({ typed, path, preview }) => {
+    setBrainRuntime(true);
+    const calls: Request[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(new Request(input, init));
+      return publicApiError(409, 'DOC_ALREADY_EXISTS', 'File already exists.');
+    });
+    renderWithI18n(<Dialog />);
+    const input = await screen.findByRole('textbox', { name: 'File name' });
+    const create = screen.getByRole('button', { name: 'Create' });
+    const status = screen.getByRole('status');
+    await userEvent.fill(input, 'aux/plan');
+    await userEvent.click(create);
+    expect(await screen.findByText(/Windows reserves/)).toBeTruthy();
+    expect(calls).toHaveLength(0);
+    await userEvent.fill(input, typed);
+    expect(status.textContent).toMatch(preview);
+    await userEvent.click(create);
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert');
+    expect(alert.textContent).toBe('File already exists.');
+    expect(calls).toHaveLength(1);
+    expect(await calls[0]?.json()).toMatchObject({ path });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(addPage).not.toHaveBeenCalled();
+  },
+);

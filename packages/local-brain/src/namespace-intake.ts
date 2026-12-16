@@ -101,6 +101,7 @@ function liveLogHead(
 
 function request(binding: LocalNamespaceBinding): ExecCatalogRequest {
   return {
+    observedOnDisk: true,
     deletedDocs: [],
     deletedFolders: [],
     renamedDocs: [],

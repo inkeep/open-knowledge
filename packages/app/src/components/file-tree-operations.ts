@@ -71,26 +71,6 @@ export function targetIdentity(
   return identityOfEntryKey(target.kind, entry?.entryKey);
 }
 
-export function normalizeRenameValue(_kind: FileTreeTarget['kind'], value: string): string {
-  return value.trim();
-}
-
-export function isValidNodeName(value: string): boolean {
-  return (
-    !['', '.', '..'].includes(value) &&
-    !value.includes('/') &&
-    !value.includes('\\') &&
-    !value.includes('\x00')
-  );
-}
-
-export function buildRenamedNodePath(target: FileTreeTarget, nextName: string): string {
-  const normalizedName = normalizeRenameValue(target.kind, nextName);
-  const segments = target.path.split('/');
-  segments[segments.length - 1] = normalizedName;
-  return segments.join('/');
-}
-
 export function applyRenameToDocuments(
   documents: FileEntry[],
   renamed: RenamedDocMapping[],

@@ -25,7 +25,7 @@ function postCreatePage(body: Record<string, unknown>): Promise<Response> {
 
 const PATH_REFUSAL = {
   type: 'urn:openknowledge:error:invalid-request',
-  title: 'Invalid document name.',
+  title: expect.stringMatching(/^Invalid path component.*\. .+/),
 };
 
 async function createPage(path: string) {

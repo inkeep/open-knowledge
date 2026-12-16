@@ -479,7 +479,7 @@ test('a page renamed from .md to .mdx moves to its new path in backlink order on
 });
 
 test('a page after a path too long for the cursor finds it by its prefix, and refuses once it is gone', async () => {
-  const long = `notes/${'x'.repeat(300)}`;
+  const long = `notes/${'x'.repeat(150)}/${'x'.repeat(150)}`;
   await createPage(storedDocumentPath('hub.md'), '# Hub\n');
   for (const name of ['alpha', long, `${long}-tail`, 'zulu'])
     await createPage(storedDocumentPath(`${name}.md`), `# Page\n\nTo [[hub]].\n`);
@@ -524,7 +524,7 @@ test('hubs read the ranking a page at a time after a count and name', async () =
 });
 
 test('hubs keep ties in byte order a page at a time, and find a long boundary name by its prefix', async () => {
-  const long = `notes/${'x'.repeat(300)}`;
+  const long = `notes/${'x'.repeat(150)}/${'x'.repeat(150)}`;
   for (const name of ['Zeta', 'alpha', long])
     await createPage(storedDocumentPath(`${name}.md`), `# ${name}\n`);
   await createPage(

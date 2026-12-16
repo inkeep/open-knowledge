@@ -25,10 +25,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function openRegistry(
-  bound: boolean,
-  localDiskNameRules?: 'posix' | 'windows',
-): Promise<SqliteDocRegistry> {
+async function openRegistry(bound: boolean): Promise<SqliteDocRegistry> {
   if (bound)
     await db.transaction((tx) => {
       tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Project']);
@@ -41,7 +38,6 @@ async function openRegistry(
   return createSqliteDocRegistry({
     db,
     brainId,
-    ...(localDiskNameRules === undefined ? {} : { localDiskNameRules }),
   });
 }
 
@@ -67,8 +63,15 @@ test('the same exec link create plans on a brain with no local folder', async ()
   expect(planLink(await openRegistry(false))).toMatchObject({ ok: true });
 });
 
-test('an exec link create whose name the local disk cannot hold is refused as an invalid name', async () => {
-  const registry = await openRegistry(true, 'windows');
-  expect(planLink(registry, 'aux')).toEqual({ ok: false, reason: 'invalid-name', subject: 'aux' });
-  expect(planLink(registry, 'notes')).toMatchObject({ ok: true });
-});
+test.each([true, false])(
+  'refuses a reserved link destination with local binding %s',
+  async (bound) => {
+    const registry = await openRegistry(bound);
+    expect(planLink(registry, 'aux')).toEqual({
+      ok: false,
+      reason: 'invalid-name',
+      subject: 'aux',
+    });
+    expect(planLink(registry, 'notes')).toMatchObject({ ok: true });
+  },
+);

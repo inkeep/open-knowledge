@@ -421,6 +421,41 @@ test('a new file named and created with Enter on its default name sends one crea
   await expect.element(row('Untitled.md')).toBeVisible();
 });
 
+test('a reserved name keeps the field open until a valid name is submitted', async () => {
+  const server = await openCreateWindow(created);
+  await newItemIn('notes', 'New file');
+  const field = nameField('Untitled.md');
+  await field.fill('CON.md');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(page.getByText(/Windows reserves/)).toBeVisible();
+  await expect.element(field).toHaveValue('CON.md');
+  await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+  expect(server.creates).toEqual([]);
+
+  await field.fill(' .private ');
+  await expect.element(page.getByText(/hidden by default/)).toBeVisible();
+  await expect.element(field).not.toHaveAttribute('aria-invalid', 'true');
+  await field.fill('plan.md');
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => server.creates).toEqual(['notes/plan.md']);
+});
+
+test('canceling rename clears its hint and keeps a legacy path in the row title', async () => {
+  await openCreateWindow(created, {
+    alsoListed: [{ kind: 'document', docName: 'notes/what?.md' }],
+  });
+  await openFolder('notes');
+  const legacy = row('what?.md');
+  await expect.element(legacy).toHaveAttribute('title', 'notes/what?.md');
+  await legacy.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  await nameField('what?.md').fill('CON.md');
+  await expect.element(page.getByText(/Windows reserves/)).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(nameField('what?.md')).not.toBeInTheDocument();
+  await expect.element(page.getByText(/Windows reserves/)).not.toBeInTheDocument();
+});
+
 test('a name already used in the folder keeps the name field open, says so and sends nothing', async () => {
   const server = await openCreateWindow(created, {
     alsoListed: [{ kind: 'document', docName: 'notes/plan.md' }],

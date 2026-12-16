@@ -675,6 +675,8 @@ const FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS = {
   stale_version: 'The item changed. Refresh the snapshot and review the change again.',
   identity_changed:
     'The item was removed or replaced. Refresh the snapshot and review the change again.',
+  invalid_name:
+    'The destination name is invalid. Rename the file or folder and review the change again.',
   destination_conflict:
     'The destination is occupied. Refresh the snapshot and review the change again.',
   parent_changed:

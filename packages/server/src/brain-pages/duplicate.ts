@@ -7,6 +7,7 @@ import {
   admittedPath,
   linkedSourcePath,
   refuseBuiltinSkillMember,
+  refusedDestination,
 } from '../brain-document-name.ts';
 import {
   type BrainOperationError,
@@ -26,12 +27,18 @@ interface DuplicatePathInput {
   readonly expectedDocId?: string;
 }
 
-function duplicateRefusal(reason: string): BrainOperationError {
+function duplicateRefusal(reason: string, input: DuplicatePathInput): BrainOperationError {
   switch (reason) {
     case 'not-found':
       return operationProblem(404, 'doc-not-found', reason);
     case 'already-exists':
       return operationProblem(409, 'doc-already-exists', reason);
+    case 'invalid-name':
+      return refusedDestination(
+        input.path,
+        input.kind === 'folder' ? 'folder' : 'file',
+        'The copy would have an invalid name. Rename the original before making a copy.',
+      );
     case 'reserved-name':
       return operationProblem(400, 'reserved-doc-name', reason);
     default:
@@ -68,6 +75,8 @@ export async function duplicateBrainPath(
         : { isTakenOnDisk: (path: string) => findSymlink(path) !== undefined }),
       ...(input.expectedAssetId === undefined ? {} : { expectedAssetId: input.expectedAssetId }),
     });
+    if (!outcome.ok && outcome.reason === 'invalid-name')
+      throw duplicateRefusal(outcome.reason, input);
     if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
     application.signal('files', directoryScopeOf([outcome.path]));
     return { kind: 'asset', path: outcome.path, duplicatedDocNames: [] };
@@ -87,7 +96,7 @@ export async function duplicateBrainPath(
   if (!result.ok)
     throw result.reason === 'case-clash'
       ? caseClashProblem(result.path, result.clashesWith)
-      : duplicateRefusal(result.reason);
+      : duplicateRefusal(result.reason, input);
   return {
     kind: result.kind,
     path: result.path,

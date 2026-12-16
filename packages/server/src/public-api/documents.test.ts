@@ -1284,6 +1284,42 @@ describe('document edits through the public API', () => {
     } as BrainEditingDependencies;
   }
 
+  test('writing and patching an existing page keep its legacy name', async () => {
+    const live = new Document('CON.md');
+    applyAgentMarkdownWrite(live, '# Alpha\n', 'replace');
+    const kernel = kernelOver(live);
+    const { api, idOf } = editingFixture((request) => editBrainDocumentWithSource(kernel, request));
+    const page = { brainId: 'local', documentId: idOf(storedDocumentPath('CON.md')) };
+    const { content } = api.brains.documents;
+    const answer = await content.write({ ...page, content: 'First.', mode: 'append' });
+    expect(answer.document.path).toBe('CON.md');
+    await content.findReplace({ ...page, find: 'First.', replace: 'Edited.' });
+    await content.frontmatter.patch({ ...page, set: { title: 'Legacy' } });
+    const source = live.getText('source').toString();
+    expect(source).toContain('Edited.');
+    expect(source).toContain('title: Legacy');
+  });
+
+  test('an in-app agent cannot create a legacy name with an explicit extension', async () => {
+    const live = new Document('what?.md');
+    const kernel = kernelOver(live, { documentReadService: { exists: () => false } });
+    await expect(
+      writeDocumentThroughEdit((request) => editBrainDocumentWithSource(kernel, request), {
+        docName: 'what?',
+        file: 'what?.md',
+        markdown: '# Edited\n',
+        agentId: 'agent-a',
+        agentName: 'Agent A',
+        clientName: 'agent-a',
+        threadId: 'thread-a',
+      }),
+    ).rejects.toMatchObject({
+      code: -32010,
+      data: { type: 'urn:openknowledge:error:invalid-request' },
+    });
+    expect(live.getText('source').toString()).toBe('');
+  });
+
   test('an in-app agent write under a __template__/ name that is not a valid name is refused as an invalid request', async () => {
     const kernel = kernelOver(new Document('alpha.md'));
     await expect(

@@ -9,6 +9,11 @@ import {
   newPagePath,
   storedDocumentPath,
 } from '@inkeep/openknowledge-core/document-path';
+import {
+  destinationMessage,
+  type PathRefusal,
+  validateDestinationPath,
+} from '@inkeep/openknowledge-core/util/doc-name';
 import { BrainOperationError, operationProblem } from './brain-operation-error.ts';
 import { isReservedForUserTree } from './cc1-broadcast.ts';
 import { isSupportedDocFile } from './doc-extensions.ts';
@@ -30,7 +35,23 @@ function reservedDocNameRefusal(raw: string): BrainOperationError {
   });
 }
 
-const NAMELESS_PAGE = /(?:^|\/)\.mdx?$/i;
+export function invalidDestination(refusal: PathRefusal): BrainOperationError {
+  return operationProblem(400, 'invalid-request', destinationMessage(refusal));
+}
+
+export function refusedDestination(
+  path: string,
+  kind: 'file' | 'folder' = 'file',
+  advice = 'Choose a different name or folder for the destination.',
+): BrainOperationError {
+  const result = validateDestinationPath(path, kind);
+  return result.ok ? operationProblem(400, 'invalid-request', advice) : invalidDestination(result);
+}
+
+export function checkDestination(path: string, kind: 'file' | 'folder' = 'file'): void {
+  const result = validateDestinationPath(path, kind);
+  if (!result.ok) throw invalidDestination(result);
+}
 
 const SKILL_MEMBER = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)\//i;
 const SKILL_FOLDER = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)$/i;
@@ -66,6 +87,10 @@ export function refuseBuiltinSkillFile(readOnly: ReadonlySet<string>, name: stri
 export function admittedPath(raw: string): DocumentPath {
   if (!isAdmissibleDocumentName(raw))
     throw operationProblem(400, 'invalid-request', 'Invalid document name.');
+  return userDocumentPath(raw);
+}
+
+function userDocumentPath(raw: string): DocumentPath {
   if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
   return storedDocumentPath(raw);
 }
@@ -107,27 +132,21 @@ export function admittedCreatePath(
   raw: string,
   readOnlySkills: ReadonlySet<string> = INTERNAL_BUNDLE_SKILL_NAMES,
 ): DocumentPath {
-  if (!isAdmissibleDocumentName(raw))
-    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
-  refuseBuiltinSkillFile(readOnlySkills, raw);
-  if (raw.endsWith('/') || NAMELESS_PAGE.test(raw))
-    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
-  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
-  if (isSupportedDocFile(raw)) return storedDocumentPath(raw);
-  return isMarkdownDocFile(raw) || isTextDocumentBareName(raw)
-    ? newPagePath(raw)
-    : storedDocumentPath(raw);
+  const name = admittedNewPath(raw, readOnlySkills);
+  if (isSupportedDocFile(name)) return name;
+  if (!isMarkdownDocFile(name) && !isTextDocumentBareName(name)) return name;
+  const path = newPagePath(name);
+  checkDestination(path);
+  return path;
 }
 
 export function admittedNewPath(
   raw: string,
   readOnlySkills: ReadonlySet<string> = INTERNAL_BUNDLE_SKILL_NAMES,
 ): DocumentPath {
-  if (!isAdmissibleDocumentName(raw))
-    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
   refuseBuiltinSkillFile(readOnlySkills, raw);
-  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
-  return storedDocumentPath(raw);
+  checkDestination(raw);
+  return userDocumentPath(raw);
 }
 
 export function admissiblePath(raw: string): DocumentPath | null {

@@ -11,6 +11,7 @@ import { StorageLimitReachedError } from '../storage/brain-capacity.ts';
 import type { FolderSyncAssetObservation } from '../storage/folder-sync-store.ts';
 import type { ExecCatalogPlan, ExecCatalogRequest } from '../storage/providers.ts';
 import {
+  catalogPlanRefusal,
   decideRefusal,
   emptyCatalog,
   type FolderSyncCommitRefusal,
@@ -20,11 +21,7 @@ import {
   pathPostState,
   ReferencesUnavailable,
 } from './document-operations.ts';
-import {
-  checkFolderSyncGuards,
-  type FolderSyncGuardFailure,
-  referenceDigestKey,
-} from './guards.ts';
+import { checkFolderSyncGuards, referenceDigestKey } from './guards.ts';
 import {
   type FolderSyncAssetPublication,
   type FolderSyncAssetPublished,
@@ -143,10 +140,6 @@ export interface CatalogOperationOptions {
   readonly admit?: () => FolderSyncCommitRefusal | 'retry' | undefined;
 }
 
-function defaultPlanRefusal(reason: PlanRefusal): FolderSyncCommitRefusal | undefined {
-  return reason === 'not-found' ? undefined : 'destination_conflict';
-}
-
 async function attemptCatalog(
   job: FolderSyncJob,
   catalog: ExecCatalogRequest,
@@ -156,7 +149,7 @@ async function attemptCatalog(
 ): Promise<CatalogAttempt> {
   const { host, ref } = job;
   const sql = guardedSql(job, referenceDigests);
-  const planRefusal = options.planRefusal ?? defaultPlanRefusal;
+  const planRefusal = options.planRefusal ?? catalogPlanRefusal;
   let executableChanges: ExecutableChanges = [];
   try {
     const committed = await host.registry.runExecCommit(
@@ -338,10 +331,9 @@ function deleteOperation(
   );
 }
 
-function planFailureOf(published: FolderSyncAssetPublished): FolderSyncGuardFailure | undefined {
-  return published.kind === 'name-refused' || published.kind === 'destination-taken'
-    ? 'destination_conflict'
-    : undefined;
+function planFailureOf(published: FolderSyncAssetPublished): FolderSyncCommitRefusal | undefined {
+  if (published.kind === 'name-refused') return 'invalid_name';
+  return published.kind === 'destination-taken' ? 'destination_conflict' : undefined;
 }
 
 async function publishOperation(

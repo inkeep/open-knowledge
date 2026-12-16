@@ -45,7 +45,7 @@ export const NAME_ONLY_SCOPE: RouteScope = { refusal: () => undefined };
 export function isAdmissibleDocumentName(raw: string): boolean {
   return (
     raw !== '' &&
-    !raw.includes('..') &&
+    !raw.split('/').includes('..') &&
     !raw.startsWith('/') &&
     !raw.includes('\0') &&
     !raw.includes('\\')

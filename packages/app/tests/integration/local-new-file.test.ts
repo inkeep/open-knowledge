@@ -5,7 +5,7 @@ import {
   createTreePlaceholder,
   namedPlaceholderDestination,
 } from '../../src/components/file-tree-adapter';
-import { composeNewItemPath } from '../../src/components/NewItemDialog';
+import { newItemDestination } from '../../src/components/NewItemDialog';
 import { createPagePathFromSeed } from '../../src/lib/create-page';
 import {
   fileTreeOpening,
@@ -62,9 +62,15 @@ const CREATIONS = [
 ] as const;
 
 function requestedPath(creation: (typeof CREATIONS)[number]): string {
-  return creation.from === 'New file'
-    ? composeNewItemPath({ kind: 'file', initialDir: 'notes', fileName: creation.typed })
-    : createPagePathFromSeed({ initialDir: 'notes', suggestedName: creation.typed });
+  if (creation.from === 'a link')
+    return createPagePathFromSeed({ initialDir: 'notes', suggestedName: creation.typed });
+  const destination = newItemDestination({
+    kind: 'file',
+    initialDir: 'notes',
+    fileName: creation.typed,
+  });
+  if (!destination.ok) throw new Error(destination.reason);
+  return destination.path;
 }
 
 function registeredPath(probe: LocalHostProbe, path: string): string | undefined {

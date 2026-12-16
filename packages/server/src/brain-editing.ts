@@ -72,8 +72,10 @@ import type {
 import { catalogRouteScope, createsStoredFile } from './brain-create-route.ts';
 import {
   admittedCreatePath,
+  admittedNewPath,
   admittedPath,
   refuseBuiltinSkillFile,
+  refusedDestination,
   storedPath,
 } from './brain-document-name.ts';
 import {
@@ -411,7 +413,7 @@ function writeTargetPath(
   const created = storedPath(
     application.docRegistry,
     extension !== undefined && !isSupportedDocFile(requested)
-      ? newPagePath(admittedPath(requested), extension)
+      ? admittedNewPath(newPagePath(requested, extension), readOnlySkillsOf(application))
       : admittedCreatePath(requested, readOnlySkillsOf(application)),
   );
   if (created !== exact && application.documentReadService.exists(created))
@@ -467,6 +469,7 @@ function assertCreatedOrPresent(
   name: DocumentPath,
   result: DocCreateResult | undefined,
 ): void {
+  if (result?.ok === false && result.reason === 'invalid-name') throw refusedDestination(name);
   if (result?.ok === false && result.reason === 'case-clash')
     throw caseClashProblem(name, result.clashesWith);
   if (result?.ok === false && result.reason === 'parent-collision') throw parentFolderCollision();

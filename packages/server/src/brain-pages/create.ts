@@ -7,7 +7,9 @@ import {
   admittedCreatePath,
   admittedFolderName,
   admittedNewPath,
+  checkDestination,
   linkedParentPath,
+  refusedDestination,
 } from '../brain-document-name.ts';
 import { operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
@@ -33,10 +35,13 @@ export async function createBrainFolder(
   path: string,
 ): Promise<{ path: string }> {
   const authority = await actionAccess?.require();
+  checkDestination(path, 'folder');
   const name = admittedFolderName(linkedParentPath(application.docRegistry, path));
+  if (name !== path) checkDestination(name, 'folder');
   const result = await application.createFolder?.({ path: name, attribution, authority });
   if (!result) throw unavailable('Folder creation');
   if (result.ok) return { path: name };
+  if (result.reason === 'invalid-name') throw refusedDestination(name, 'folder');
   if (result.reason === 'case-clash') throw caseClashProblem(name, result.clashesWith);
   if (result.reason === 'asset-collision') throw nameCollision(name);
   if (result.reason === 'secret-path') throw secretPathProblem(name);
@@ -176,6 +181,8 @@ async function createDocumentAt(
         'doc-already-exists',
         sameStemCollision(application.docRegistry, requested),
       );
+    case 'invalid-name':
+      throw refusedDestination(requested);
     case 'reserved-name':
       throw operationProblem(
         400,

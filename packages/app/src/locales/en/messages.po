@@ -45,6 +45,9 @@ msgstr "… earlier output trimmed"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "“{fileName}” ends in a space, which a file name cannot."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "\"frontmatter\" is a reserved property name"
 
@@ -2199,6 +2202,9 @@ msgstr "Add a footnote marker here and its note at the end of the page."
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "Add a hashtag that groups this page with others that share it."
+
+msgid "Add a name before “{name}”."
+msgstr "Add a name before “{name}”."
 
 msgid "Add at least one letter or number."
 msgstr "Add at least one letter or number."
@@ -6755,9 +6761,6 @@ msgstr "Folder duplicated"
 msgid "Folder name"
 msgstr "Folder name"
 
-msgid "Folder name: {detail}"
-msgstr "Folder name: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "Folder names cannot contain {reserved}."
 
@@ -11002,12 +11005,6 @@ msgstr "Path"
 msgid "Path cannot contain \"..\""
 msgstr "Path cannot contain \"..\""
 
-msgid "Path cannot contain backslashes"
-msgstr "Path cannot contain backslashes"
-
-msgid "Path cannot contain null bytes"
-msgstr "Path cannot contain null bytes"
-
 msgid "Path cannot start with \"/\""
 msgstr "Path cannot start with \"/\""
 
@@ -11811,6 +11808,9 @@ msgstr "Remove {tag}"
 msgid "Remove access"
 msgstr "Remove access"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "Remove any of {characters} from “{name}”."
+
 msgid "Remove automatic screenshot"
 msgstr "Remove automatic screenshot"
 
@@ -11841,6 +11841,9 @@ msgstr "Remove from this device"
 msgid "Remove from workspace"
 msgstr "Remove from workspace"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "Remove invalid characters from “{name}”."
+
 msgid "Remove item {0}"
 msgstr "Remove item {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "Remove screen recording"
 msgid "Remove selection"
 msgstr "Remove selection"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "Remove surrounding spaces or the final dot from “{name}”."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "Remove the passage from {docLabel}"
 
 msgid "Remove the slash at the end of the path."
 msgstr "Remove the slash at the end of the path."
+
+msgid "Remove the slash from the name."
+msgstr "Remove the slash from the name."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "Remove the spaces at the start or end of the path."
@@ -12029,6 +12038,9 @@ msgstr "Repair this file"
 
 msgid "Replace"
 msgstr "Replace"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "Replace “{name}” with a file or folder name."
 
 msgid "Replace {keyName}"
 msgstr "Replace {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "Save {saved}"
 
 msgid "Save again"
 msgstr "Save again"
+
+msgid "Save as “{name}”"
+msgstr "Save as “{name}”"
 
 msgid "Save as new document"
 msgstr "Save as new document"
@@ -12957,6 +12972,9 @@ msgstr "Shell session"
 
 msgid "Ship the editor with a"
 msgstr "Ship the editor with a"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "Shorten “{name}” to 255 bytes or fewer."
 
 msgid "Show"
 msgstr "Show"
@@ -17489,6 +17507,9 @@ msgstr "Will be saved as <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "Window"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Windows reserves “{name}”. Choose another name."
 
 msgid "Word wrap"
 msgstr "Word wrap"

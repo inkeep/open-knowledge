@@ -17,6 +17,7 @@ import {
   PublicDuplicatePathSuccessSchema,
   standingDeleteOf,
 } from '@inkeep/openknowledge-core/schemas/api';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { msg, plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -116,7 +117,6 @@ import {
   applyDeleteToDocuments,
   applyDuplicateToDocuments,
   applyRenameToDocuments,
-  buildRenamedNodePath,
   canonicalizeAssetTargetForDelete,
   entryIdentity,
   type FileTreeDeleteTarget,
@@ -167,10 +167,7 @@ import {
   FILE_TREE_RENAME_INPUT_CSS,
   observeRenameInputAffordance,
 } from '@/components/file-tree-rename-chip';
-import {
-  getFileExtension,
-  validateAndCoerceRenameDestination,
-} from '@/components/file-tree-rename-validation';
+import { getFileExtension, inlineDestination } from '@/components/file-tree-rename-validation';
 import { FileTreeRowMenu } from '@/components/file-tree-row-menu';
 import {
   FILE_TREE_SEARCH_CSS,
@@ -346,6 +343,8 @@ import {
   refusedBeforeApplying,
 } from '@/lib/parse-api-error';
 import { parseServerResponse, parseSuccessOrWarn } from '@/lib/parse-server-response';
+import { normalizePathInput } from '@/lib/path-input';
+import { pathInputError, pathInputHint } from '@/lib/path-input-message';
 import { presentedPendingBrain, usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import { deletePendingDraftPath, renamePendingDraftPath } from '@/lib/pending-draft-file-ops';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
@@ -661,6 +660,17 @@ function assertNeverCreateOutcome(outcome: never): never {
 function endPendingCreate(pending: PendingCreate): void {
   pending.disposeListeners();
   pending.row.release();
+}
+
+function treeInputDestination(source: string, raw: string, placeholder: string | undefined) {
+  const folder = source.endsWith('/');
+  if (folder || placeholder !== source)
+    return inlineDestination(folder ? treeDirectoryPathToFolderPath(source) : source, raw, folder);
+  const result = normalizePathInput(raw, 'name');
+  if (!result.ok) return result;
+  return validateDestinationPath(
+    namedPlaceholderDestination(source, source.slice(0, source.lastIndexOf('/') + 1) + result.path),
+  );
 }
 
 function treeLeafName(treePath: string): string {
@@ -1220,6 +1230,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
     );
   }
+  const [renameHint, setRenameHint] = useState<string | null>(null);
   const [busyPlaces] = useState(treeBusyPlaces);
   const busySnapshot = useSyncExternalStore(
     busyPlaces.subscribe,
@@ -3009,7 +3020,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       if (pendingCreateRef.current !== pending) return;
       const input = renameInputFor(pending.renamePath);
       if (!input || event.composedPath()[0] !== input) return;
-      if (input.value.trim() !== treeLeafName(pending.renamePath)) return;
+      const name = normalizePathInput(input.value, 'name', pending.kind);
+      if (!name.ok || name.path !== treeLeafName(pending.renamePath)) return;
       void finishBeforeUndo(commitPendingCreate(pending, pending.renamePath));
     };
     let fieldShown = false;
@@ -3135,11 +3147,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   function renameTreeMove(event: FileTreeRenameEvent): TreeMove {
-    const requestedPath = validateAndCoerceRenameDestination(
-      event.sourcePath,
-      event.destinationPath,
-      event.isFolder,
-    ).destinationPath;
+    const requestedPath = event.destinationPath;
     return {
       from: renameSourceTreePath(event),
       to: event.isFolder ? folderPathToTreeDirectoryPath(requestedPath) : requestedPath,
@@ -3158,12 +3166,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     if (naming?.renamePath === sourceTreePath) {
       await commitPendingCreate(
         naming,
-        naming.kind === 'file'
-          ? namedPlaceholderDestination(sourceTreePath, event.destinationPath)
-          : folderPathToTreeDirectoryPath(
-              validateAndCoerceRenameDestination(event.sourcePath, event.destinationPath, true)
-                .destinationPath,
-            ),
+        event.isFolder
+          ? folderPathToTreeDirectoryPath(event.destinationPath)
+          : event.destinationPath,
       );
       return;
     }
@@ -3805,8 +3810,24 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
       toast.show({ title: message, tone: 'error' });
     };
-    handleRenameRef.current = (event) =>
-      handleTreeRename(event, event.isFolder ? undefined : event.destinationPath);
+    handleRenameRef.current = (event) => {
+      const source = renameSourceTreePath(event);
+      const raw = renameInputFor(source)?.value ?? treeLeafName(event.destinationPath);
+      const result = treeInputDestination(source, raw, pendingCreateRef.current?.renamePath);
+      if (!result.ok) {
+        toast.show({ title: pathInputError(result), tone: 'error' });
+        const pending = pendingCreateRef.current;
+        queueMicrotask(() => {
+          if (pending?.renamePath === source) dropPendingCreate(pending);
+          resetModelToDocuments();
+        });
+        return;
+      }
+      return handleTreeRename(
+        { ...event, destinationPath: result.path },
+        event.isFolder ? undefined : event.destinationPath,
+      );
+    };
     pendingCreateRef.current?.watchField();
     endNamingRef.current = (removedPath) => {
       const naming = pendingCreateRef.current;
@@ -4000,11 +4021,49 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     return () => observer.disconnect();
   }, [loading, rowStatuses, uploadLimits, i18n.locale]);
 
+  const updateRenameHint = useEffectEvent((input: HTMLInputElement) => {
+    const source = input.closest<HTMLElement>('[data-item-path]')?.dataset.itemPath;
+    if (!source) return true;
+    const result = treeInputDestination(source, input.value, pendingCreateRef.current?.renamePath);
+    const hint = result.ok
+      ? pathInputHint(result.path, treeLeafName(result.path) !== input.value)
+      : pathInputError(result);
+    input.ariaInvalid = String(!result.ok);
+    input.ariaDescription = hint;
+    setRenameHint(hint);
+    return result.ok;
+  });
+
   useEffect(() => {
     if (loading || documents.length === 0) return;
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
     if (!shadow) return;
-    return observeRenameInputAffordance(shadow);
+    const stopObserving = observeRenameInputAffordance(shadow, () => setRenameHint(null));
+    const onRenameInput = (event: Event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.hasAttribute('data-item-rename-input'))
+        return;
+      if (event.type === 'blur') {
+        setRenameHint(null);
+        return;
+      }
+      if (
+        event instanceof KeyboardEvent &&
+        (event.key !== 'Enter' || isNativeImeCompositionKey(event))
+      )
+        return;
+      if (!updateRenameHint(input) && event instanceof KeyboardEvent) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const controller = new AbortController();
+    for (const name of ['focus', 'input', 'blur', 'keydown'])
+      shadow.addEventListener(name, onRenameInput, { signal: controller.signal, capture: true });
+    return () => {
+      controller.abort();
+      stopObserving();
+    };
   }, [loading, documents.length]);
 
   const folderStateCacheRef = useRef<{ folderCount: number; expandedCount: number }>({
@@ -4585,9 +4644,18 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         model.startRenaming(renameTarget.path);
         return;
       }
+      const destination = inlineDestination(
+        renameTarget.path,
+        nextName,
+        renameTarget.kind === 'folder',
+      );
+      if (!destination.ok) {
+        toast.show({ title: pathInputError(destination), tone: 'error' });
+        return;
+      }
       const event: FileTreeRenameEvent = {
         sourcePath: renameTarget.path,
-        destinationPath: buildRenamedNodePath(renameTarget, nextName),
+        destinationPath: destination.path,
         isFolder: renameTarget.kind === 'folder',
       };
       moveDialogRenameRow(event);
@@ -4919,6 +4987,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           }
         }}
       />
+      <p
+        aria-live="polite"
+        aria-atomic="true"
+        className="wrap-anywhere px-2 py-1 text-muted-foreground text-sm empty:sr-only empty:p-0"
+      >
+        {renameHint}
+      </p>
       <FileStatusPopover
         rows={rowStatuses}
         ref={(host) => {

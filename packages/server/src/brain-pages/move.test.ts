@@ -464,3 +464,20 @@ test('a hosted brain lets a folder move onto the write-skill folder it does not 
   );
   expect(requests.map(({ scope }) => scope)).toEqual(['subtree']);
 });
+
+test.each(['aux/page.md', ' /x.md', 'a//b.md', 'what?.md', 'bad.', 'a'.repeat(254)])(
+  'rejects destination %s before moving',
+  async (toPath) => {
+    await expect(
+      moveBrainPath(page(AMBIGUOUS_GRAPH, renamed), { fromPath: 'notes.md', toPath }),
+    ).rejects.toMatchObject({ problem: { status: 400 } });
+  },
+);
+test('a legacy name can be renamed to a portable path', async () => {
+  const fromPath = storedDocumentPath('bad?.md');
+  const toPath = 'notes..v2.md';
+  const write = page([{ path: '', childFolders: [], docs: [fromPath] }], renamed);
+  expect((await moveBrainPath(write, { fromPath, toPath })).renamed).toEqual([
+    { fromPath, toPath },
+  ]);
+});

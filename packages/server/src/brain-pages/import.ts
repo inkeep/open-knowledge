@@ -16,12 +16,13 @@ import {
 } from '@inkeep/openknowledge-core/route-admit';
 import { SECRET_FILE_HEAD_BYTES } from '@inkeep/openknowledge-core/secret-paths';
 import { sha256Hex, type UploadChannel } from '@inkeep/openknowledge-core/uploads';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { formatFileSize } from '@inkeep/openknowledge-core/utils/file-size';
 import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAccess, BrainActionAuthority } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { catalogRouteScope } from '../brain-create-route.ts';
-import { admittedPath } from '../brain-document-name.ts';
+import { admittedPath, invalidDestination, refusedDestination } from '../brain-document-name.ts';
 import {
   BrainOperationError,
   CommittedChangeError,
@@ -308,6 +309,8 @@ async function importPage(
     .filter(isDocumentName)
     .map(storedDocumentPath);
   for (const [index, candidate] of candidates.entries()) {
+    const checked = validateDestinationPath(candidate);
+    if (!checked.ok) throw refusedImport('invalid-name', invalidDestination(checked));
     const result = await create(candidate);
     if (result.ok) {
       const path = 'path' in result ? result.path : candidate;
@@ -350,6 +353,8 @@ async function importPage(
         break;
       case 'secret-path':
         throw refusedImport('secret-path', secretPathProblem(candidate));
+      case 'invalid-name':
+        throw refusedImport('invalid-name', refusedDestination(candidate));
       case 'reserved-name':
         throw refusedImport(
           'reserved-path',
@@ -446,15 +451,8 @@ async function importDocument<Type extends BrainUploadProblemType>(
 ): Promise<DocumentImportResult<Type>> {
   const authority = await write.actionAccess?.require();
   const { path, bytes } = input;
-  if (!isAdmissibleDocumentName(path))
-    throw refusedImport(
-      'invalid-name',
-      operationProblem(
-        400,
-        'invalid-request',
-        `'${path}' cannot be a page path: it must not contain '..', a backslash or NUL, or start with '/'. Rename the file and import it again.`,
-      ),
-    );
+  const destination = validateDestinationPath(path);
+  if (!destination.ok) throw refusedImport('invalid-name', invalidDestination(destination));
   if (bytes.byteLength > DOCUMENT_IMPORT_MAX_BYTES)
     throw refusedImport('too-large', new DocumentImportTooLargeError());
   if (!isDocumentName(path))

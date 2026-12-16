@@ -45,6 +45,9 @@ msgstr "… 已略過較早的輸出"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "「{fileName}」以空格結尾，而檔案名稱不能以空格結尾。"
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "「{name}」預設為隱藏。請透過連結開啟，或在有「顯示隱藏的檔案」選項時將其開啟。"
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "「frontmatter」是保留的屬性名稱"
 
@@ -2199,6 +2202,9 @@ msgstr "在此處加入註腳標記，並在頁面結尾加入註腳內容。"
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "加入主題標籤，將此頁面與帶有相同標籤的其他頁面歸為一組。"
+
+msgid "Add a name before “{name}”."
+msgstr "請在「{name}」前加上名稱。"
 
 msgid "Add at least one letter or number."
 msgstr "請至少加入一個字母或數字。"
@@ -6755,9 +6761,6 @@ msgstr "已建立資料夾副本"
 msgid "Folder name"
 msgstr "資料夾名稱"
 
-msgid "Folder name: {detail}"
-msgstr "資料夾名稱：{detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "資料夾名稱不能包含 {reserved}。"
 
@@ -11002,12 +11005,6 @@ msgstr "路徑"
 msgid "Path cannot contain \"..\""
 msgstr "路徑不能包含「..」"
 
-msgid "Path cannot contain backslashes"
-msgstr "路徑不能包含反斜線"
-
-msgid "Path cannot contain null bytes"
-msgstr "路徑不能包含空位元組"
-
 msgid "Path cannot start with \"/\""
 msgstr "路徑不能以「/」開頭"
 
@@ -11811,6 +11808,9 @@ msgstr "移除 {tag}"
 msgid "Remove access"
 msgstr "移除存取權"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "請從「{name}」移除下列字元 {characters}。"
+
 msgid "Remove automatic screenshot"
 msgstr "移除自動螢幕擷圖"
 
@@ -11841,6 +11841,9 @@ msgstr "從這部裝置移除"
 msgid "Remove from workspace"
 msgstr "從工作區中移除"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "請移除「{name}」中的無效字元。"
+
 msgid "Remove item {0}"
 msgstr "移除項目 {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "移除螢幕錄影"
 msgid "Remove selection"
 msgstr "移除選取範圍"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "請移除「{name}」前後的空格或結尾的句點。"
+
 msgid "Remove the passage from {docLabel}"
 msgstr "移除來自 {docLabel} 的段落"
 
 msgid "Remove the slash at the end of the path."
 msgstr "刪除路徑結尾的斜線。"
+
+msgid "Remove the slash from the name."
+msgstr "請移除名稱中的斜線。"
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "刪除路徑開頭或結尾的空格。"
@@ -12029,6 +12038,9 @@ msgstr "修復此檔案"
 
 msgid "Replace"
 msgstr "取代"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "請將「{name}」替換為檔案或資料夾名稱。"
 
 msgid "Replace {keyName}"
 msgstr "取代 {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "節省 {saved}"
 
 msgid "Save again"
 msgstr "重新儲存"
+
+msgid "Save as “{name}”"
+msgstr "另存為「{name}」"
 
 msgid "Save as new document"
 msgstr "儲存為新文件"
@@ -12957,6 +12972,9 @@ msgstr "Shell 工作階段"
 
 msgid "Ship the editor with a"
 msgstr "讓編輯器帶上"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "請將「{name}」縮短至 255 位元組以內。"
 
 msgid "Show"
 msgstr "顯示"
@@ -17489,6 +17507,9 @@ msgstr "會儲存成 <0>{sanitized}</0>。"
 
 msgid "Window"
 msgstr "視窗"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "「{name}」是 Windows 保留名稱。請選擇其他名稱。"
 
 msgid "Word wrap"
 msgstr "自動換行"

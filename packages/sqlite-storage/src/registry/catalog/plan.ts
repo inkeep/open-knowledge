@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { isTextDocumentName } from '@inkeep/openknowledge-core';
-import { localDiskNameHazard } from '@inkeep/openknowledge-core/asset-naming';
 import { SKILL_FILE_ASSET_EXT } from '@inkeep/openknowledge-core/asset-type';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { fileRouteOfName } from '@inkeep/openknowledge-core/route-admit';
 import { skillCompanionDocumentPaths } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import type { DocDeleteEntry } from '@inkeep/openknowledge-server/storage-runtime';
 import {
   type DocId,
@@ -15,7 +15,6 @@ import {
   type ExecCatalogRequest,
   foldAssetName,
   foldCatalogName,
-  type HostNameRules,
   parseDocId,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainTransaction } from '../../db/open.ts';
@@ -90,8 +89,6 @@ export interface CatalogPlannerDeps {
   readonly notifyDiscards: (discards: readonly UploadMove[]) => void;
   readonly replicaApplied?: () => void;
   readonly replicaDiverged: (error: unknown) => void;
-  readonly projectsOntoLocalDisk: boolean;
-  readonly localDiskNameRules: HostNameRules;
   readonly recordsAssetVersions: boolean;
   readonly onAssetVersionRecorded?: AssetVersionRecorded;
   readonly trashLifetimeMs: number | null;
@@ -103,6 +100,8 @@ export function planExecCatalog(
 ): ExecCatalogPlan {
   const { ctx, replica, bump } = deps;
   const { attribution } = request;
+  const invalidDestination = (path: string, kind: 'file' | 'folder' = 'file') =>
+    !request.observedOnDisk && !validateDestinationPath(path, kind).ok;
   const trashLifetimeMs = request.deletes === 'none' ? null : deps.trashLifetimeMs;
   const convertedDocs = new Set(
     (request.importedAssets ?? []).flatMap((asset) =>
@@ -500,6 +499,8 @@ export function planExecCatalog(
     readonly to: string;
   }[] = [];
   for (const rename of request.renamedFolders ?? []) {
+    if (invalidDestination(rename.to, 'folder'))
+      return { ok: false, reason: 'invalid-name', subject: rename.to };
     for (const path of [rename.from, rename.to])
       if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name', subject: path };
     const source = replica.resolveFolder(rename.from);
@@ -567,6 +568,7 @@ export function planExecCatalog(
 
   for (const rename of request.renamedDocs) {
     const to = deps.storedPath(rename.to);
+    if (invalidDestination(to, 'file')) return { ok: false, reason: 'invalid-name', subject: to };
     for (const path of [rename.from, to])
       if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name', subject: path };
     const source = liveDoc(rename.from);
@@ -638,8 +640,6 @@ export function planExecCatalog(
     request.origin !== 'http' && fileRouteOfName(to) === 'page' && !isSkillCompanion(to, ext);
   const textDocumentNameRefusal = (to: string, ext?: string) =>
     request.origin !== 'http' && isTextDocumentName(to) && !isSkillCompanion(to, ext);
-  const unshapedLeaf = (path: string) =>
-    deps.projectsOntoLocalDisk && localDiskNameHazard(path, deps.localDiskNameRules) !== null;
   const assetSlotAt = (path: string): AssetSlotOccupant => {
     const { parentPath, leaf } = splitPath(path);
     const parentFolderId = existingFolder(parentPath);
@@ -754,9 +754,9 @@ export function planExecCatalog(
   }
 
   for (const rename of request.renamedAssets ?? []) {
+    if (invalidDestination(rename.to)) return refusedAsset('rename', 'invalid-name', rename.to);
     for (const path of [rename.from, rename.to])
       if (isReservedDocName(path)) return refusedAsset('rename', 'reserved-name', path);
-    if (unshapedLeaf(rename.to)) return refusedAsset('rename', 'invalid-name', rename.to);
     const source = assetSlotAt(rename.from);
     if (source.kind === 'missing') return refusedAsset('rename', 'not-found', rename.from);
     if (source.kind === 'held') return refusedAsset('rename', 'asset-uploading', rename.from);
@@ -844,6 +844,8 @@ export function planExecCatalog(
   }
 
   for (const name of request.createdFolders) {
+    if (invalidDestination(name, 'folder'))
+      return { ok: false, reason: 'invalid-name', subject: name };
     if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name', subject: name };
     const existing = folderAt(name);
     if (existing !== undefined && existing !== TWIN) continue;
@@ -864,6 +866,8 @@ export function planExecCatalog(
 
   for (const created of request.createdDocs) {
     const name = deps.storedPath(created);
+    if (invalidDestination(name, 'file'))
+      return { ok: false, reason: 'invalid-name', subject: name };
     if (name !== created) createdPaths.set(created, name);
     if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name', subject: name };
     const existing = moved.get(name) ?? (vacated.has(name) ? undefined : settledDocAt(name));
@@ -910,8 +914,8 @@ export function planExecCatalog(
   }
 
   for (const copy of request.createdAssets) {
+    if (invalidDestination(copy.to)) return refusedAsset('copy', 'invalid-name', copy.to);
     if (isReservedDocName(copy.to)) return refusedAsset('copy', 'reserved-name', copy.to);
-    if (unshapedLeaf(copy.to)) return refusedAsset('copy', 'invalid-name', copy.to);
     const source = settledAssetAt(copy.from);
     if (source === undefined) return refusedAsset('copy', 'not-found', copy.from);
     if (pageExtensionRefusal(copy.to, source.ext))
@@ -977,9 +981,10 @@ export function planExecCatalog(
   }
 
   for (const imported of request.importedAssets ?? []) {
+    if (invalidDestination(imported.path))
+      return refusedAsset('import', 'invalid-name', imported.path);
     if (isReservedDocName(imported.path))
       return refusedAsset('import', 'reserved-name', imported.path);
-    if (unshapedLeaf(imported.path)) return refusedAsset('import', 'invalid-name', imported.path);
     if (request.origin !== 'exec' && pageExtensionRefusal(imported.path))
       return refusedAsset('import', 'page-extension', imported.path);
     const { parentPath, leaf } = splitPath(imported.path);
@@ -1047,6 +1052,7 @@ export function planExecCatalog(
 
   const plannedLinkSlots = new Set<string>();
   const linkSlot = (op: 'create' | 'rename', path: string) => {
+    if (invalidDestination(path)) return refusedLink(op, 'invalid-name', path);
     if (isReservedLinkPath(path)) return refusedLink(op, 'reserved-name', path);
     const { parentPath, leaf } = splitPath(path);
     const parentFolderId = planFolders(parentPath);
@@ -1092,7 +1098,6 @@ export function planExecCatalog(
     );
   }
   for (const created of createdSymlinks) {
-    if (unshapedLeaf(created.path)) return refusedLink('create', 'invalid-name', created.path);
     const invalid = symlinkRecordRefusal(created.path, created.target);
     if (invalid !== undefined)
       return refusedLink(

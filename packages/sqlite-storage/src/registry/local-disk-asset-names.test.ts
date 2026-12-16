@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HostNameRules } from '@inkeep/openknowledge-core/asset-naming';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   ExecCatalogPlan,
   ExecCatalogRequest,
@@ -29,7 +29,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function projectedRegistry(localDiskNameRules: HostNameRules): Promise<SqliteDocRegistry> {
+async function projectedRegistry(): Promise<SqliteDocRegistry> {
   const brainId = randomUUID();
   await db.transaction((tx) => {
     tx.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Project']);
@@ -39,7 +39,7 @@ async function projectedRegistry(localDiskNameRules: HostNameRules): Promise<Sql
       [randomUUID(), brainId],
     );
   });
-  const registry = await createSqliteDocRegistry({ db, brainId, localDiskNameRules });
+  const registry = await createSqliteDocRegistry({ db, brainId });
   for (const filename of ['logo.png', 'chart.png']) {
     expect(
       await registry.createAsset({
@@ -93,23 +93,20 @@ function storedFiles(registry: SqliteDocRegistry): string[] {
     .sort();
 }
 
-test('on a Mac or Linux folder a file renamed or copied to a name only Windows refuses keeps that name', async () => {
-  const registry = await projectedRegistry('posix');
+test('a space before an extension is preserved and backslashes are refused', async () => {
+  const registry = await projectedRegistry();
 
-  expect(
-    await exec(registry, { renamedAssets: [{ from: 'img/logo.png', to: 'img/prn.png' }] }),
-  ).toBe('committed');
   expect(
     await exec(registry, { createdAssets: [{ from: 'img/chart.png', to: 'img/trail .png' }] }),
   ).toBe('committed');
   expect(
     await exec(registry, { renamedAssets: [{ from: 'img/chart.png', to: 'img/a\\b.png' }] }),
   ).toMatchObject({ reason: 'invalid-name', subject: 'img/a\\b.png' });
-  expect(storedFiles(registry)).toEqual(['img/chart.png', 'img/prn.png', 'img/trail .png']);
+  expect(storedFiles(registry)).toEqual(['img/chart.png', 'img/logo.png', 'img/trail .png']);
 });
 
-test('on a Windows folder a file renamed or copied to a name Windows refuses is refused with its reason', async () => {
-  const registry = await projectedRegistry('windows');
+test('all hosts refuse new copies and renames that Windows cannot store', async () => {
+  const registry = await projectedRegistry();
 
   for (const to of ['img/prn.png', 'img/What?.png', 'img/a:b.png', 'img/dot.png.']) {
     expect(await exec(registry, { renamedAssets: [{ from: 'img/logo.png', to }] })).toMatchObject({
@@ -120,6 +117,75 @@ test('on a Windows folder a file renamed or copied to a name Windows refuses is 
       reason: 'invalid-name',
       subject: to,
     });
+  }
+  expect(storedFiles(registry)).toEqual(['img/chart.png', 'img/logo.png']);
+});
+
+test('catalog renames refuse an invalid destination even within a reserved folder', async () => {
+  const registry = await projectedRegistry();
+  const from = storedDocumentPath('notes/page.md');
+  expect(await registry.create(from, attribution)).toMatchObject({ ok: true });
+  for (const to of ['aux/name.md', '.openknowledge/CON.md']) {
+    expect(
+      await exec(registry, { renamedDocs: [{ from, to: storedDocumentPath(to) }] }),
+    ).toMatchObject({ reason: 'invalid-name', subject: to });
+  }
+  for (const to of ['aux', '.openknowledge/CON']) {
+    expect(await exec(registry, { renamedFolders: [{ from: 'notes', to }] })).toMatchObject({
+      reason: 'invalid-name',
+      subject: to,
+    });
+  }
+  expect(registry.resolvePath(from)).toBeDefined();
+});
+
+test('direct SQLite writes preserve names and reject collisions and nonportable destinations', async () => {
+  const registry = await projectedRegistry();
+  const path = storedDocumentPath('a/b.md');
+  const first = await registry.create(path, attribution);
+  expect(first).toMatchObject({ ok: true, path });
+  expect(await registry.create(path, attribution)).toMatchObject({
+    ok: false,
+    reason: 'duplicate',
+  });
+  expect(await registry.create(storedDocumentPath('meeting:notes.md'), attribution)).toMatchObject({
+    ok: false,
+    reason: 'invalid-name',
+  });
+  expect(await registry.createFolder({ path: 'aux', attribution })).toMatchObject({
+    ok: false,
+    reason: 'invalid-name',
+  });
+  expect(
+    await registry.rename({
+      scope: 'doc',
+      from: path,
+      to: storedDocumentPath('aux/b.md'),
+      attribution,
+    }),
+  ).toMatchObject({ ok: false, reason: 'invalid-name' });
+  expect(registry.resolvePath(path)).toMatchObject(first);
+});
+
+test('new stored files and their parent folders use portable names', async () => {
+  const registry = await projectedRegistry();
+  for (const [folder, filename] of [
+    ['img', 'what?.pdf'],
+    ['aux', 'x.png'],
+  ] as const) {
+    expect(
+      await registry.createAsset({
+        folder,
+        filename,
+        ext: 'png',
+        sha256: 'b'.repeat(64),
+        byteLength: 1,
+        contentType: 'image/png',
+        uploadedBy: 'tester',
+        uploadedVia: 'local-disk-names',
+        now: new Date(10),
+      }),
+    ).toMatchObject({ ok: false, reason: 'invalid-name' });
   }
   expect(storedFiles(registry)).toEqual(['img/chart.png', 'img/logo.png']);
 });

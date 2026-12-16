@@ -42,7 +42,6 @@ import {
 import {
   type AssetStore,
   getLogger,
-  hostNameRulesOf,
   notImplemented,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { createSyncHandshakeSpanExtension } from '@inkeep/openknowledge-server/sync-handshake-span-extension';
@@ -244,7 +243,6 @@ export async function startNodeBrain(options: StartNodeBrainOptions): Promise<Ru
       db,
       brainId,
       holderId: randomUUID(),
-      localDiskNameRules: hostNameRulesOf(process.platform),
       historyLineage: LOCAL_HISTORY_LINEAGE,
     });
     return await composeNodeBrain({

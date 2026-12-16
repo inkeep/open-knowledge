@@ -22,6 +22,7 @@ import {
   admittedAssetPath,
   admittedFolderName,
   admittedPath,
+  checkDestination,
   linkedParentPath,
   linkedSourcePath,
   refuseBuiltinSkillFile,
@@ -145,6 +146,9 @@ export async function moveBrainPath(
   refuseBuiltinSkillTarget(application.readOnlySkillNames, input.toPath);
   refuseBuiltinSkillFile(application.readOnlySkillNames, input.toPath);
   const source = sourceKindOf(application.docRegistry, input);
+  const kind = source === 'folder' ? 'folder' : 'file';
+  checkDestination(requested.toPath, kind);
+  if (requested.toPath !== input.toPath) checkDestination(input.toPath, kind);
   if (
     source === 'asset' ||
     (input.kind === 'asset' && !assetKindNamesDocument(application.docRegistry, input.fromPath))
@@ -178,6 +182,7 @@ export async function moveBrainPath(
   )
     throw pageRenameRefusal(input.fromPath, input.toPath);
   const to = renamedDocumentPath(from, input.toPath);
+  if (to !== input.toPath) checkDestination(to);
   if (!renameDocuments) throw unavailable('Rename');
   const rename = () => renameDocuments({ scope: 'doc', from, to, ...mutation });
   const takeover = textSiblingTakeover(write);

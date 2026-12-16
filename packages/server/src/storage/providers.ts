@@ -50,6 +50,7 @@ export type ResolvePathResult =
 export type DocFileSuffix = '.md' | '.mdx' | '';
 
 export type DocCreateRefusal =
+  | 'invalid-name'
   | 'parent-collision'
   | 'reserved-name'
   | 'secret-path'
@@ -150,6 +151,7 @@ export type DocRenameRequest = DocRenameRequestBase &
   );
 
 export type DocRenameRefusal =
+  | 'invalid-name'
   | 'reserved-name'
   | 'secret-path'
   | 'not-found'
@@ -234,6 +236,7 @@ export type DocRestoreResult =
   | { readonly ok: false; readonly reason: DocRestoreRefusal };
 
 export type DocFolderCreateRefusal =
+  | 'invalid-name'
   | 'reserved-name'
   | 'secret-path'
   | 'duplicate'
@@ -446,6 +449,7 @@ export interface DocRegistry {
 }
 
 export type AssetRecordRenameRefusal =
+  | 'invalid-name'
   | 'not-found'
   | 'destination-exists'
   | 'reserved-path'
@@ -551,7 +555,7 @@ export interface AssetRecordDuplicateRequest {
 
 export type AssetRecordDuplicateResult =
   | { readonly ok: true; readonly path: string }
-  | { readonly ok: false; readonly reason: 'not-found' | 'uploading' };
+  | { readonly ok: false; readonly reason: 'not-found' | 'uploading' | 'invalid-name' };
 
 export type SeedStrategy = 'file-is-truth' | 'store-binary-is-identity';
 
@@ -654,6 +658,7 @@ export interface ExecReplacedAsset {
 }
 
 export interface ExecCatalogRequest {
+  readonly observedOnDisk?: true;
   readonly origin?: 'exec' | 'http';
   readonly enforceStorageQuota?: true;
   readonly deletes?: 'trash' | 'none';
