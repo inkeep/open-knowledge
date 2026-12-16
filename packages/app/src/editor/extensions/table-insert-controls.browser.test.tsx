@@ -72,6 +72,22 @@ function TableEditor({
   );
 }
 
+async function mountTableEditor(source: string): Promise<Editor> {
+  let mounted: Editor | undefined;
+  const view = renderWithI18n(
+    <TableEditor
+      source={source}
+      onReady={(editor) => {
+        mounted = editor;
+      }}
+    />,
+  );
+  onTestFinished(() => view.unmount());
+  await expect.poll(() => mounted).toBeDefined();
+  if (!mounted) throw new Error('The editor did not mount');
+  return mounted;
+}
+
 test('keeps visible table insertion working without Element.checkVisibility', async () => {
   let view: ReturnType<typeof renderWithI18n> | undefined;
   onTestFinished(() => {
@@ -192,19 +208,7 @@ test('PRD-9141 keeps hidden table controls off following text and restores row i
   );
   await page.viewport(1000, 800);
   const markdown = new MarkdownManager({ extensions: sharedExtensions });
-  let mounted: Editor | undefined;
-  const view = renderWithI18n(
-    <TableEditor
-      onReady={(editor) => {
-        mounted = editor;
-      }}
-    />,
-  );
-  onTestFinished(() => view.unmount());
-
-  await expect.poll(() => mounted).toBeDefined();
-  if (!mounted) throw new Error('The editor did not mount');
-  const editor = mounted;
+  const editor = await mountTableEditor(MARKDOWN);
   const wrapper = editor.view.dom.querySelector<HTMLElement>('.tableWrapper');
   const accordion = editor.view.dom.querySelector('details');
   if (!wrapper || !accordion) throw new Error('The accordion table did not render');
@@ -308,24 +312,40 @@ test('PRD-9141 keeps hidden table controls off following text and restores row i
   expect(editor.view.dom.querySelectorAll('tr')).toHaveLength(rowsBefore + 1);
 });
 
+test('adding and removing the only table keeps the insertion controls in sync', async () => {
+  browserVisibility.restore();
+  await page.viewport(1000, 800);
+  const editor = await mountTableEditor('Notes');
+  const buttons = page.getByRole('button', { name: 'Add row', exact: true, includeHidden: true });
+  for (const text of ['one', 'two']) {
+    editor.commands.insertContent(text);
+    expect(buttons.elements()).toHaveLength(0);
+    expect(editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true })).toBe(true);
+    const wrapper = editor.view.dom.querySelector<HTMLElement>(':scope > .tableWrapper');
+    if (!wrapper) throw new Error('The table did not mount');
+    wrapper.style.width = '800px';
+    await expect
+      .poll(() => Number.parseFloat(wrapper.style.getPropertyValue('--ok-table-margin')))
+      .toBeLessThan(0);
+    await expect.element(buttons).toBeVisible();
+
+    editor.setEditable(false);
+    await expect.poll(() => buttons.elements()).toHaveLength(0);
+    editor.setEditable(true);
+    await expect.element(buttons).toBeVisible();
+    expect(buttons.elements()).toHaveLength(1);
+    await buttons.click();
+    expect(editor.view.dom.querySelectorAll('tr')).toHaveLength(3);
+    expect(editor.commands.deleteTable()).toBe(true);
+    await expect.poll(() => buttons.elements()).toHaveLength(0);
+  }
+});
+
 test('PRD-12237 shows insertion controls for a table in an open accordion before any edit', async () => {
   browserVisibility.restore();
   await page.viewport(1000, 800);
   const markdown = new MarkdownManager({ extensions: sharedExtensions });
-  let mounted: Editor | undefined;
-  const view = renderWithI18n(
-    <TableEditor
-      source={OPEN_ACCORDION_MARKDOWN}
-      onReady={(editor) => {
-        mounted = editor;
-      }}
-    />,
-  );
-  onTestFinished(() => view.unmount());
-
-  await expect.poll(() => mounted).toBeDefined();
-  if (!mounted) throw new Error('The editor did not mount');
-  const editor = mounted;
+  const editor = await mountTableEditor(OPEN_ACCORDION_MARKDOWN);
   const before = markdown.serialize(editor.getJSON());
   await expect.poll(() => editor.view.dom.querySelector('details')?.open).toBe(true);
   await expect.poll(() => editor.view.dom.querySelector('.tableWrapper')).not.toBeNull();
