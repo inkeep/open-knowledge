@@ -390,7 +390,7 @@ export const BRAIN_CAUSES = {
       'The quoted passage is not in the document exactly once. Add nearby `prefix` or `suffix` text if it appears more than once.',
     legacyReason: 'invalid_request',
   }),
-  COMMENT_LAST_MESSAGE: defineCause('COMMENT_LAST_MESSAGE', {
+  LAST_MESSAGE_NOT_DELETABLE: defineCause('LAST_MESSAGE_NOT_DELETABLE', {
     status: 409,
     retryable: false,
     summary: 'A thread keeps at least one message. Delete the thread instead.',

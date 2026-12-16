@@ -1167,7 +1167,7 @@ test('an uploaded skill bundle sent to import lands in the folder, and a repeat 
   const response = await importUploadedSkill(host);
   const body = await response.json();
   expect(response.status, JSON.stringify(body)).toBe(201);
-  expect(body).toMatchObject({ skill: { name: 'notes-skill' }, outcome: 'created' });
+  expect(body).toMatchObject({ name: 'notes-skill', outcome: 'created' });
   expect(await host.settleProjection(5_000)).toBe(true);
   const onDisk = await skillFilesOnDisk(folder);
   expect(onDisk).toContain('.agents/skills/notes-skill/references/guide.md');
@@ -1425,10 +1425,10 @@ async function importTool(host: LocalFolderHost, replace = false): Promise<strin
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
     body: JSON.stringify({ source: 'acme/tools', skill: 'tool', replace }),
   });
-  const body = (await response.json()) as { skill?: { path?: string }; outcome?: string };
+  const body = (await response.json()) as { path?: string; outcome?: string };
   expect(response.status, JSON.stringify(body)).toBe(body.outcome === 'created' ? 201 : 200);
   expect(await host.settleProjection(5_000)).toBe(true);
-  return dirname(body.skill?.path ?? '');
+  return dirname(body.path ?? '');
 }
 
 async function skillFolderEntries(folder: string, skill: string): Promise<string[]> {
@@ -1529,7 +1529,7 @@ test('a brain import copies a skill from a local folder into .agents/skills even
   expect(await host.settleProjection(5_000)).toBe(true);
 
   expect({
-    path: (JSON.parse(body) as { skill?: { path?: string } }).skill?.path,
+    path: (JSON.parse(body) as { path?: string }).path,
     notes: await readFile(
       join(folder, '.agents', 'skills', 'tool', 'references', 'notes.md'),
       'utf8',

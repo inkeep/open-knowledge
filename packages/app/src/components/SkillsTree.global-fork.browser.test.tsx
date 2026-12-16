@@ -131,7 +131,7 @@ test('Resolve names the copy it deletes for good and keeps the chosen one', asyn
   const sent: unknown[] = [];
   endpoint.answerLocal('device.skills.resolveFork', async (request) => {
     sent.push(await request.json());
-    return { skill: deviceSkill('shared') };
+    return deviceSkill('shared');
   });
 
   await menuOf(/^shared \(codex\)/);

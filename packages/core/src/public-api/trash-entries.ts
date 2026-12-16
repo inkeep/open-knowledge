@@ -96,17 +96,11 @@ export const PublicTrashRestoreSchema = z.object({
   }),
 });
 
-export const PublicTrashDeleteSchema = z.object({
-  entry: PublicTrashEntrySchema.meta({ description: 'The entry that was deleted for good.' }),
-});
-
 export type PublicTrashEntry = z.infer<typeof PublicTrashEntrySchema>;
-export type PublicTrashDeleteSuccess = z.infer<typeof PublicTrashDeleteSchema>;
 export type PublicTrashListSuccess = z.infer<typeof PublicTrashListSchema>;
 export type PublicTrashRestoreSuccess = z.infer<typeof PublicTrashRestoreSchema>;
 
 export type PublicTrashEntryAnswer = z.input<typeof PublicTrashEntrySchema>;
-export type PublicTrashDeleteAnswer = z.input<typeof PublicTrashDeleteSchema>;
 export type PublicTrashListAnswer = z.input<typeof PublicTrashListSchema>;
 export type PublicTrashRestoreAnswer = z.input<typeof PublicTrashRestoreSchema>;
 

@@ -60,7 +60,7 @@ async function moveSymlinkedGlobalSkill(): Promise<{
   const N = 'symlinked-source-probe';
   const put = await putGlobalSkill(N);
   expect(put.status).toBe(201);
-  const createdRel = ((await put.json()) as { skill: { path: string } }).skill.path;
+  const createdRel = ((await put.json()) as { path: string }).path;
   const created = join(tmpHome, createdRel.replace(/\/SKILL\.md$/, ''));
   expect(existsSync(join(created, 'SKILL.md'))).toBe(true);
   const elsewhere = join(tmpHome, 'elsewhere', N);

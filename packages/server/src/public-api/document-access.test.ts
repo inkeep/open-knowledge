@@ -247,7 +247,7 @@ it('serves typed list and both grant mutation shapes through the same document I
     params: { brainId: projectId, documentId, userId: 'guest-a' },
     query: { ifMatch: '"guest-share"' },
   });
-  expect(removed).toEqual({ entry: publicGuest });
+  expect(removed).toEqual(publicGuest);
   expect(f.removeAccess).toHaveBeenLastCalledWith({
     kind: 'remove',
     targetMissing: false,

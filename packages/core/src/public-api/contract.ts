@@ -1177,7 +1177,7 @@ const commentWriteProcedure = (...[route, meta]: Parameters<typeof procedure>) =
       'STORAGE_ERROR',
       'STORAGE_FULL',
       'IDEMPOTENCY_KEY_REUSED',
-      'COMMENT_LAST_MESSAGE',
+      'LAST_MESSAGE_NOT_DELETABLE',
       'COMMENT_PASSAGE_NOT_FOUND',
     ),
     ...(declaresAuthorOnly(meta.permission) ? causes('NOT_AUTHOR') : {}),

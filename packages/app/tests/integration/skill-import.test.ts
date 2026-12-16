@@ -69,9 +69,9 @@ describe('POST /v1/brains/local/skills/import', () => {
     writeSkillDir(dir, 'project-no-host', 'No implicit host');
 
     const res = await importSkill({ source: dir });
-    const body = (await res.json()) as { skill?: { path?: string } };
+    const body = (await res.json()) as { path?: string };
 
-    expect({ status: res.status, path: body.skill?.path }).toEqual({
+    expect({ status: res.status, path: body.path }).toEqual({
       status: 201,
       path: '.agents/skills/project-no-host/SKILL.md',
     });
@@ -93,12 +93,13 @@ describe('POST /v1/brains/local/skills/import', () => {
     const res = await importSkill({ source: dir });
     expect(res.status).toBe(201);
     const out = (await res.json()) as {
-      skill: { name: string; origin: { source: string } | null };
+      name: string;
+      origin: { source: string } | null;
       outcome: string;
     };
-    expect(out.skill.name).toBe('cool-skill');
+    expect(out.name).toBe('cool-skill');
     expect(out.outcome).toBe('created');
-    expect(out.skill.origin?.source).toBe(dir);
+    expect(out.origin?.source).toBe(dir);
 
     const skillMd = resolve(server.contentDir, '.agents', 'skills', 'cool-skill', 'SKILL.md');
     await pollUntil(() => existsSync(skillMd));
@@ -121,10 +122,10 @@ describe('POST /v1/brains/local/skills/import', () => {
     expect((await importSkill({ source: dir })).status).toBe(201);
     const second = (await importSkill({ source: dir }).then((r) => r.json())) as {
       outcome: string;
-      skill: { name: string };
+      name: string;
     };
     expect(second.outcome).toBe('unchanged');
-    expect(second.skill.name).toBe('dup-skill');
+    expect(second.name).toBe('dup-skill');
   });
 
   test('duplicate copies the complete bundle, including binary files', async () => {
@@ -155,7 +156,7 @@ describe('POST /v1/brains/local/skills/import', () => {
     await recheckLocalFiles(server);
     const duplicated = await duplicate('duplicate-source', 'duplicate-source-copy');
     expect(duplicated.status).toBe(201);
-    expect(await duplicated.json()).toMatchObject({ skill: { name: 'duplicate-source-copy' } });
+    expect(await duplicated.json()).toMatchObject({ name: 'duplicate-source-copy' });
 
     const copiedDir = resolve(server.contentDir, sourceHome, 'skills', 'duplicate-source-copy');
     await pollUntil(
@@ -229,9 +230,9 @@ describe('POST /v1/brains/local/skills/import', () => {
     expect(ambiguous.status).toBe(400);
 
     const picked = (await importSkill({ source: repo, skill: 'beta' }).then((r) => r.json())) as {
-      skill: { name: string };
+      name: string;
     };
-    expect(picked.skill.name).toBe('beta');
+    expect(picked.name).toBe('beta');
   });
 
   test('picks a skill by frontmatter name when it differs from the folder', async () => {
@@ -242,8 +243,8 @@ describe('POST /v1/brains/local/skills/import', () => {
     const picked = (await importSkill({
       source: repo,
       skill: 'vercel-react-native-skills',
-    }).then((r) => r.json())) as { skill: { name: string } };
-    expect(picked.skill.name).toBe('vercel-react-native-skills');
+    }).then((r) => r.json())) as { name: string };
+    expect(picked.name).toBe('vercel-react-native-skills');
   });
 
   test('rejects a request with no source', async () => {
@@ -287,12 +288,12 @@ describe('POST /v1/local/device/skills/import', () => {
         ],
       }),
     });
-    const body = (await res.json()) as { skill?: { name?: string } };
+    const body = (await res.json()) as { name?: string };
 
     expect({
       status: res.status,
       claudeRootExists: existsSync(join(homeDir, '.claude')),
-      landed: existsSync(join(homeDir, '.agents', 'skills', String(body.skill?.name), 'SKILL.md')),
+      landed: existsSync(join(homeDir, '.agents', 'skills', String(body.name), 'SKILL.md')),
     }).toEqual({ status: 201, claudeRootExists: false, landed: true });
   });
 });

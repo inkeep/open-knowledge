@@ -37,7 +37,8 @@ test('an import into a brain whose editor skills folder is a link lands in .agen
   const body: unknown = await response.json();
   expect(response.status, JSON.stringify(body)).toBe(201);
   expect(body).toMatchObject({
-    skill: { name: 'demo', path: '.agents/skills/demo/SKILL.md' },
+    name: 'demo',
+    path: '.agents/skills/demo/SKILL.md',
     outcome: 'created',
   });
   expect(body).not.toHaveProperty('warnings');
@@ -70,7 +71,7 @@ test('an import that replaces a skill through a link in .agents/skills answers r
   });
   const body: unknown = await response.json();
   expect(response.status, JSON.stringify(body)).toBe(200);
-  expect(body).toMatchObject({ skill: { name: 'demo' }, outcome: 'replaced' });
+  expect(body).toMatchObject({ name: 'demo', outcome: 'replaced' });
   expect(await host.settleProjection(10_000)).toBe(true);
   expect(readFileSync(join(sandbox.folder, '.claude/skills/demo/SKILL.md'), 'utf8')).toBe(
     replacement,

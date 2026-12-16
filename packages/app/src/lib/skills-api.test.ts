@@ -83,7 +83,16 @@ test('updating Global skills from their source updates the Global skill, not the
   brainHasSkillNamed('notes', sent);
   const endpoint = serveDeviceSkills();
   endpoint.answerLocal('device.skills.reimport', () => ({
-    name: 'notes',
+    ...deviceSkill('notes', {
+      origin: {
+        source: 'owner/repo',
+        publisher: null,
+        skill: null,
+        marketplaceUrl: null,
+        importedAt: '2026-12-06T00:00:00.000Z',
+        autoUpdate: null,
+      },
+    }),
     updated: true,
     source: 'owner/repo',
   }));

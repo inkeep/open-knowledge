@@ -179,7 +179,7 @@ test('a modified skill keeps its source by Ask AI and folds its pane actions at 
     .toHaveAttribute('aria-disabled', 'true');
   await expect.element(update).toHaveAttribute('aria-disabled', 'true');
   skill.modified = false;
-  revertResponse.resolve(Response.json({ restoredFiles: ['SKILL.md'], warnings: [] }));
+  revertResponse.resolve(Response.json({ ...skill, restoredFiles: ['SKILL.md'] }));
   await expect.element(pane.getByText('Modified', { exact: true })).not.toBeInTheDocument();
   expect(reverts).toBe(1);
   await userEvent.keyboard('{Escape}');

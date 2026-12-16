@@ -1,6 +1,7 @@
 import {
   AGENTS_SKILLS_ROOT,
   FrontmatterValueSchema,
+  publicTrashEntry,
   SkillInstallRequestSchema,
   SkillMoveRequestSchema,
   SkillPutRequestSchema,
@@ -9,7 +10,7 @@ import { publicApiContract, replyWarnings } from '@inkeep/openknowledge-core/pub
 import { implement } from '@orpc/server';
 import { z } from 'zod';
 import type { RawWriterId } from '../agent-id.ts';
-import { operationProblem } from '../brain-operation-error.ts';
+import { CommittedChangeError, operationProblem } from '../brain-operation-error.ts';
 import { principalDisplayName } from '../identity/principal-resolver.ts';
 import type { SkillFetchTransports, WebsiteSkillTransport } from '../skills-marketplace/acquire.ts';
 import type { SkillCatalog } from '../skills-served/catalog.ts';
@@ -35,6 +36,7 @@ import {
   resolveStudioSkillFork,
   revertImportedSkill,
 } from '../skills-served/studio-writes.ts';
+import type { CatalogTrash } from '../storage/providers.ts';
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
 import { answeringCreatedOrExisting } from './handler.ts';
@@ -55,6 +57,7 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
   readonly websiteTransport: WebsiteSkillTransport;
   readonly localSkills?: LocalSkillHost;
   readonly skillProvenance?: StudioSkillProvenanceHost;
+  readonly catalogTrash?: CatalogTrash;
 }
 
 const scope = 'project' as const;
@@ -160,11 +163,52 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
     );
     return skillRecords(listed.skills.filter((entry) => entry.name === name));
   };
+  const trashEntriesOf = async (ids: readonly string[]) => {
+    if (ids.length === 0 || options.catalogTrash === undefined) return [];
+    const entries = new Map((await options.catalogTrash.list()).map((entry) => [entry.id, entry]));
+    return ids.flatMap((id) => {
+      const entry = entries.get(id);
+      return entry === undefined ? [] : [publicTrashEntry(entry)];
+    });
+  };
   const skillNamed = async (name: string): Promise<BrainSkillRecord> => {
     const [skill] = await named(name);
     if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
     return skill;
   };
+  const readSkill = async (
+    name: string,
+    includeContent?: boolean,
+    signal?: AbortSignal,
+  ): Promise<BrainSkillRecord> => {
+    const skills = catalog();
+    const [skill] = skillRecords([
+      await readStudioSkillRecord(
+        skills,
+        { name, scope },
+        listOptions(skills, includeContent, signal),
+      ),
+    ]);
+    if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
+    const copies = await listStudioSkills(skills, scope, {
+      local: options.localSkills,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    const [forks] = skillRecords(copies.skills.filter((entry) => entry.name === name));
+    return { ...skill, forks: forks?.forks ?? [] };
+  };
+  const afterCommit = async <T>(
+    read: () => Promise<T>,
+    report: Readonly<Record<string, unknown>> = {},
+  ): Promise<T> => {
+    try {
+      return await read();
+    } catch (error) {
+      throw new CommittedChangeError(error, 'answer', report);
+    }
+  };
+  const writtenSkill = (name: string, report?: Readonly<Record<string, unknown>>) =>
+    afterCommit(() => readSkill(name), report);
 
   const skillsApi = implement(servedSkills)
     .$context<BrainRequestContext>()
@@ -209,23 +253,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           }),
         ),
         get: skillsApi.get.handler(({ input, errors, signal }) =>
-          runOperation(errors, async () => {
-            const skills = catalog();
-            const [skill] = skillRecords([
-              await readStudioSkillRecord(
-                skills,
-                { name: input.name, scope },
-                listOptions(skills, input.includeContent, signal),
-              ),
-            ]);
-            if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
-            const copies = await listStudioSkills(skills, scope, {
-              local: options.localSkills,
-              ...(signal === undefined ? {} : { signal }),
-            });
-            const [forks] = skillRecords(copies.skills.filter(({ name }) => name === input.name));
-            return { ...skill, forks: forks?.forks ?? [] };
-          }),
+          runOperation(errors, () => readSkill(input.name, input.includeContent, signal)),
         ),
         update: skillsApi.update.handler(
           answeringCreatedOrExisting(({ input, errors, context }) =>
@@ -245,8 +273,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               return {
                 created: put.created,
                 answer: {
-                  skill: await skillNamed(input.name),
-                  created: put.created,
+                  ...(await writtenSkill(input.name)),
                   ...studioReplyWarnings(put.warnings, put.warningCodes, 'skill_body_too_long'),
                 },
               };
@@ -260,7 +287,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               listChanges: input.listChanges,
               summary: input.summary,
             });
-            return { skill: await skillNamed(input.name) };
+            return writtenSkill(input.name);
           }),
         ),
         delete: skillsApi.delete.handler(({ input, errors, context }) =>
@@ -290,8 +317,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               { preferredFolderOnly: true },
             );
             return {
-              from: moved.from,
-              to: moved.to,
+              ...(await writtenSkill(input.toName)),
               ...replyWarnings(moved.warnings),
             };
           }),
@@ -303,7 +329,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               name: input.name,
               toName: input.toName,
             });
-            return { skill: await skillNamed(input.toName) };
+            return writtenSkill(input.toName);
           }),
         ),
         moveToAgents: skillsApi.moveToAgents.handler(({ input, errors, context }) =>
@@ -318,11 +344,9 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               skillStore,
               SkillInstallRequestSchema.parse({ scope, name: input.name, source: 'agents' }),
             );
-            const after = await skillNamed(input.name);
             return {
-              path: `${AGENTS_SKILLS_ROOT}/${input.name}/SKILL.md`,
+              ...(await writtenSkill(input.name)),
               moved: installed.sourceMovedTo !== null,
-              symlinkedHosts: after.symlinkedHosts,
               ...studioReplyWarnings(
                 installed.warnings,
                 installed.warningCodes,
@@ -337,9 +361,10 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               name: input.name,
               keep: input.keep,
             });
+            const report = { trashEntryIds: resolved.trashEntryIds };
             return {
-              skill: await skillNamed(input.name),
-              trashEntries: resolved.trashEntryIds.map((trashEntryId) => ({ trashEntryId })),
+              ...(await writtenSkill(input.name, report)),
+              trashEntries: await afterCommit(() => trashEntriesOf(resolved.trashEntryIds), report),
               ...replyWarnings(resolved.warnings),
             };
           }),
@@ -360,7 +385,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               return {
                 created: imported.created,
                 answer: {
-                  skill: await skillNamed(imported.name),
+                  ...(await writtenSkill(imported.name)),
                   outcome: imported.created
                     ? ('created' as const)
                     : imported.alreadyImported
@@ -389,7 +414,12 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               },
               transports,
             );
-            return { updated, source, ...replyWarnings(warnings ?? []) };
+            return {
+              ...(await writtenSkill(input.name)),
+              updated,
+              source,
+              ...replyWarnings(warnings ?? []),
+            };
           }),
         ),
         upstream: {
@@ -416,6 +446,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               ...(input.summary === undefined ? {} : { summary: input.summary }),
             });
             return {
+              ...(await writtenSkill(input.name)),
               restoredFiles: reverted.restoredFiles,
               ...replyWarnings(reverted.warnings ?? []),
             };

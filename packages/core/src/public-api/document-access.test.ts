@@ -159,7 +159,7 @@ test('an add answers each person as a member or Guest entry with their account',
 
 test('a removal answers the one entry as it was, so inherited access stays readable', async () => {
   const removed = publicDocumentAccessRemoved({ ...change, entries: [member] });
-  expect(removed.entry).toMatchObject({ kind: 'member', accessFrom: 'brain', role: 'editor' });
+  expect(removed).toMatchObject({ kind: 'member', accessFrom: 'brain', role: 'editor' });
   const schema = access.remove['~orpc'].outputSchemas[0];
   expect((await schema['~standard'].validate(removed)).issues).toBeUndefined();
   expect(() => publicDocumentAccessRemoved({ ...change, entries: [] })).toThrow();

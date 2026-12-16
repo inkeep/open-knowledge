@@ -291,17 +291,6 @@ export const PublicDocumentAccessAddedSchema = z
     id: 'DocumentAccessAdded',
     description: 'The access of each person the document was shared with.',
   });
-export const PublicDocumentAccessRemovedSchema = z
-  .strictObject({
-    entry: PublicDocumentAccessEntrySchema.meta({
-      description:
-        'The person’s access as it was before removal. If `accessFrom` is `brain` or `workspace`, they keep that `role`. If it is `document`, the direct share is gone, though the document’s general access can still let them view it.',
-    }),
-  })
-  .meta({
-    id: 'DocumentAccessRemoved',
-    description: 'The direct share that was removed.',
-  });
 export const DocumentGeneralAccessChangeSchema = BrainMembershipChangeSchema.extend({
   documentId: DocumentIdSchema,
   generalAccess: DocumentGeneralAccessSchema,
@@ -343,11 +332,11 @@ export function publicDocumentAccessAdded(
 
 export function publicDocumentAccessRemoved(
   change: DocumentAccessChange,
-): z.input<typeof PublicDocumentAccessRemovedSchema> {
+): PublicDocumentAccessEntry {
   const [entry, ...rest] = change.entries;
   if (entry === undefined || rest.length > 0)
     throw new Error('A document access removal answers exactly one entry');
-  return { entry: publicDocumentAccessEntry(entry) };
+  return publicDocumentAccessEntry(entry);
 }
 
 export function publicDocumentGeneralAccessChange(

@@ -276,7 +276,6 @@ describe('Skills dock on the text-only runtime', () => {
       if (String(input) === 'brain:update') {
         saves.push(String(init?.body));
         return Response.json({
-          created: true,
           warnings: [],
           path: '.agents/skills/drafted/SKILL.md',
         });

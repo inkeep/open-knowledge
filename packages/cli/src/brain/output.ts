@@ -170,7 +170,7 @@ const commentRefusals = exits({
   'comments-forbidden': EXIT.refused,
   conflict: EXIT.refused,
   'storage-full': EXIT.refused,
-  'comment-last-message': EXIT.refused,
+  'last-message-not-deletable': EXIT.refused,
   'too-large': EXIT.refused,
   'storage-error': EXIT.failed,
   'last-message': EXIT.refused,

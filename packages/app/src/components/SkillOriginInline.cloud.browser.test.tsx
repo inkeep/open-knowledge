@@ -7,6 +7,7 @@ import { page, userEvent } from 'vitest/browser';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { deviceSkill } from '@/lib/device-skills.test-helper';
 
 import { publishStudioDocNames } from '@/lib/studio-doc-views';
 import { toast } from '@/lib/toast';
@@ -51,6 +52,19 @@ function imported(name: string, state: { modified: boolean }): SkillsListEntry {
     modified: state.modified,
     revertable: true,
   };
+}
+
+function wireSkill(name: string) {
+  return deviceSkill(name, {
+    origin: {
+      source: 'acme/skills',
+      publisher: null,
+      skill: null,
+      marketplaceUrl: null,
+      importedAt: '2026-11-01T00:00:00.000Z',
+      autoUpdate: null,
+    },
+  });
 }
 
 interface Call {
@@ -117,7 +131,11 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
       );
     const updated = rig.upstreamChanged;
     rig.upstreamChanged = false;
-    return Response.json({ updated, source: 'acme/skills', warnings: [] });
+    return Response.json({
+      ...wireSkill(url.pathname.split('/').at(-2) ?? ''),
+      updated,
+      source: 'acme/skills',
+    });
   }
   const revert = /\/skills\/([^/]+)\/revert$/.exec(url.pathname);
   if (revert !== null) {
@@ -125,7 +143,7 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
       listing.entries = listing.entries.map((entry) =>
         entry.name === revert[1] ? { ...entry, modified: false } : entry,
       );
-    return Response.json({ restoredFiles: ['SKILL.md'], warnings: [] });
+    return Response.json({ ...wireSkill(revert[1] ?? ''), restoredFiles: ['SKILL.md'] });
   }
   return Response.json({}, { status: 404 });
 }

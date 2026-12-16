@@ -8644,20 +8644,6 @@
         "required": ["brainId", "documentId", "etag", "generalAccess"],
         "description": "A document’s saved general access setting and its `etag` for the next change."
       },
-      "DocumentAccessRemoved": {
-        "type": "object",
-        "properties": {
-          "entry": {
-            "description": "The person’s access as it was before removal. If `accessFrom` is `brain` or `workspace`, they keep that `role`. If it is `document`, the direct share is gone, though the document’s general access can still let them view it.",
-            "$ref": "#/components/schemas/DocumentAccessEntry"
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "required": ["entry"],
-        "description": "The direct share that was removed."
-      },
       "ReservedDocName": {
         "title": "ReservedDocName",
         "type": "object",
@@ -12477,23 +12463,7 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
-                },
-                "text": {
-                  "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
-                  "type": ["string", "null"]
-                }
-              },
-              "required": ["path", "text"]
-            }
+            "$ref": "#/components/schemas/BrainSkillFiles"
           }
         },
         "required": [
@@ -12622,23 +12592,24 @@
         "required": ["name", "marketplace", "provider", "url"],
         "description": "Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`."
       },
-      "SkillPutSuccess": {
-        "type": "object",
-        "properties": {
-          "skill": {
-            "description": "The skill after the change, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkill"
+      "BrainSkillFiles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
+            },
+            "text": {
+              "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
+              "type": ["string", "null"]
+            }
           },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          },
-          "created": {
-            "type": "boolean",
-            "description": "Whether the request created a new skill."
-          }
+          "required": ["path", "text"]
         },
-        "required": ["skill", "created"],
-        "description": "The skill written by the request."
+        "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
       },
       "BrainSkillSummary": {
         "type": "object",
@@ -12787,12 +12758,458 @@
         ],
         "description": "Skill details without file contents."
       },
-      "SkillImportSuccess": {
+      "SkillMovedToAgents": {
         "type": "object",
         "properties": {
-          "skill": {
-            "description": "The imported skill, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkill"
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name, unique in the brain."
+          },
+          "description": {
+            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that have this skill."
+          },
+          "symlinkedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that link to the skill."
+          },
+          "forks": {
+            "$ref": "#/components/schemas/BrainSkillForks"
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Loading cost, or `null` if unmeasured."
+          },
+          "unservableReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Why agents cannot load the skill over MCP.",
+                "x-extensible-enum": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ],
+                "examples": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why agents cannot load the skill over MCP, or null when they can."
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True for OpenKnowledge's own behavior skill."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its recorded origin, or null."
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
+          },
+          "revertable": {
+            "type": "boolean",
+            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillPlugin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its installed plugin, or null."
+          },
+          "files": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "$ref": "#/components/schemas/BrainSkillFiles"
+          },
+          "moved": {
+            "type": "boolean",
+            "description": "Whether this request moved the folder."
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/Warnings"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "path",
+          "hosts",
+          "symlinkedHosts",
+          "forks",
+          "filePaths",
+          "size",
+          "unservableReason",
+          "managed",
+          "origin",
+          "modified",
+          "revertable",
+          "plugin",
+          "moved"
+        ],
+        "description": "The skill afterward, as reading it returns it, and whether this request moved it."
+      },
+      "SkillForkResolved": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name, unique in the brain."
+          },
+          "description": {
+            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that have this skill."
+          },
+          "symlinkedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that link to the skill."
+          },
+          "forks": {
+            "$ref": "#/components/schemas/BrainSkillForks"
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Loading cost, or `null` if unmeasured."
+          },
+          "unservableReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Why agents cannot load the skill over MCP.",
+                "x-extensible-enum": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ],
+                "examples": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why agents cannot load the skill over MCP, or null when they can."
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True for OpenKnowledge's own behavior skill."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its recorded origin, or null."
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
+          },
+          "revertable": {
+            "type": "boolean",
+            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillPlugin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its installed plugin, or null."
+          },
+          "files": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "$ref": "#/components/schemas/BrainSkillFiles"
+          },
+          "trashEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrashEntry"
+            },
+            "description": "The trash entries holding the discarded copies, as `brains_trash_get` answers them. To restore a copy, pass its `id` as `entryId` to `brains_trash_restore`."
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/Warnings"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "path",
+          "hosts",
+          "symlinkedHosts",
+          "forks",
+          "filePaths",
+          "size",
+          "unservableReason",
+          "managed",
+          "origin",
+          "modified",
+          "revertable",
+          "plugin",
+          "trashEntries"
+        ],
+        "description": "The skill afterward, as reading it returns it, and the trash entries of the discarded copies."
+      },
+      "SkillImported": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name, unique in the brain."
+          },
+          "description": {
+            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that have this skill."
+          },
+          "symlinkedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that link to the skill."
+          },
+          "forks": {
+            "$ref": "#/components/schemas/BrainSkillForks"
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Loading cost, or `null` if unmeasured."
+          },
+          "unservableReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Why agents cannot load the skill over MCP.",
+                "x-extensible-enum": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ],
+                "examples": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why agents cannot load the skill over MCP, or null when they can."
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True for OpenKnowledge's own behavior skill."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its recorded origin, or null."
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
+          },
+          "revertable": {
+            "type": "boolean",
+            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillPlugin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its installed plugin, or null."
+          },
+          "files": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "$ref": "#/components/schemas/BrainSkillFiles"
           },
           "outcome": {
             "type": "string",
@@ -12804,8 +13221,351 @@
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["skill", "outcome"],
-        "description": "The skill and the result of the import."
+        "required": [
+          "name",
+          "description",
+          "path",
+          "hosts",
+          "symlinkedHosts",
+          "forks",
+          "filePaths",
+          "size",
+          "unservableReason",
+          "managed",
+          "origin",
+          "modified",
+          "revertable",
+          "plugin",
+          "outcome"
+        ],
+        "description": "The imported skill, as reading it returns it, and the result of the import."
+      },
+      "SkillReimported": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name, unique in the brain."
+          },
+          "description": {
+            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that have this skill."
+          },
+          "symlinkedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that link to the skill."
+          },
+          "forks": {
+            "$ref": "#/components/schemas/BrainSkillForks"
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Loading cost, or `null` if unmeasured."
+          },
+          "unservableReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Why agents cannot load the skill over MCP.",
+                "x-extensible-enum": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ],
+                "examples": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why agents cannot load the skill over MCP, or null when they can."
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True for OpenKnowledge's own behavior skill."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its recorded origin, or null."
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
+          },
+          "revertable": {
+            "type": "boolean",
+            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillPlugin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its installed plugin, or null."
+          },
+          "files": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "$ref": "#/components/schemas/BrainSkillFiles"
+          },
+          "updated": {
+            "type": "boolean",
+            "description": "Whether the source had changed and the skill was updated."
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The source recorded at import."
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/Warnings"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "path",
+          "hosts",
+          "symlinkedHosts",
+          "forks",
+          "filePaths",
+          "size",
+          "unservableReason",
+          "managed",
+          "origin",
+          "modified",
+          "revertable",
+          "plugin",
+          "updated",
+          "source"
+        ],
+        "description": "The skill afterward, as reading it returns it, whether it was updated, and the source it was checked against."
+      },
+      "SkillReverted": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Skill name, unique in the brain."
+          },
+          "description": {
+            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that have this skill."
+          },
+          "symlinkedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Host IDs of the AI tools that link to the skill."
+          },
+          "forks": {
+            "$ref": "#/components/schemas/BrainSkillForks"
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Loading cost, or `null` if unmeasured."
+          },
+          "unservableReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Why agents cannot load the skill over MCP.",
+                "x-extensible-enum": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ],
+                "examples": [
+                  "reserved_name",
+                  "name_missing",
+                  "description_missing",
+                  "name_invalid",
+                  "name_mismatch",
+                  "description_too_long",
+                  "license_invalid",
+                  "compatibility_invalid",
+                  "metadata_invalid",
+                  "allowed_tools_invalid",
+                  "binary_asset",
+                  "too_many_files",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why agents cannot load the skill over MCP, or null when they can."
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True for OpenKnowledge's own behavior skill."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its recorded origin, or null."
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
+          },
+          "revertable": {
+            "type": "boolean",
+            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrainSkillPlugin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its installed plugin, or null."
+          },
+          "files": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "$ref": "#/components/schemas/BrainSkillFiles"
+          },
+          "restoredFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "All restored file paths relative to the skill folder."
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/Warnings"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "path",
+          "hosts",
+          "symlinkedHosts",
+          "forks",
+          "filePaths",
+          "size",
+          "unservableReason",
+          "managed",
+          "origin",
+          "modified",
+          "revertable",
+          "plugin",
+          "restoredFiles"
+        ],
+        "description": "The skill afterward, as reading it returns it, and the files restored from its import."
       },
       "AssetVersionPage": {
         "type": "object",
@@ -22634,6 +23394,23 @@
           "guard": []
         }
       },
+      "BrainSkill": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/BrainSkill"
+                },
+                {
+                  "$ref": "#/components/schemas/WithWarnings"
+                }
+              ]
+            }
+          }
+        }
+      },
       "CommentMessage": {
         "description": "OK",
         "content": {
@@ -26957,26 +27734,6 @@
         }
       },
       "Status200": {
-        "description": "OK",
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object",
-              "properties": {
-                "skill": {
-                  "description": "The skill after the change, as `brains_skills_get` returns it.",
-                  "$ref": "#/components/schemas/BrainSkill"
-                },
-                "warnings": {
-                  "$ref": "#/components/schemas/Warnings"
-                }
-              },
-              "required": ["skill"]
-            }
-          }
-        }
-      },
-      "Status200WithContentDispositionAndETag": {
         "description": "The full file. Local servers send it directly; on Cloud, send `openknowledge-asset-delivery: bytes` for a direct download, which text documents always get. `HEAD` returns the status `GET` would, `206` and `416` included, without a body.",
         "headers": {
           "ETag": {
@@ -28020,7 +28777,7 @@
           }
         }
       },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter": {
+      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter": {
         "description": "409",
         "content": {
           "application/json": {
@@ -28049,12 +28806,12 @@
                         "code": {
                           "enum": [
                             "IDEMPOTENCY_KEY_REUSED",
-                            "COMMENT_LAST_MESSAGE",
+                            "LAST_MESSAGE_NOT_DELETABLE",
                             "PRINCIPAL_MISMATCH"
                           ],
                           "x-enumDescriptions": {
                             "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
-                            "COMMENT_LAST_MESSAGE": "A thread keeps at least one message. Delete the thread instead. Retrying the same request does not help.",
+                            "LAST_MESSAGE_NOT_DELETABLE": "A thread keeps at least one message. Delete the thread instead. Retrying the same request does not help.",
                             "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                           }
                         }
@@ -28082,7 +28839,7 @@
                               "BRAIN_REOPENING",
                               "BRAIN_CREATION_FAILED",
                               "IDEMPOTENCY_KEY_REUSED",
-                              "COMMENT_LAST_MESSAGE",
+                              "LAST_MESSAGE_NOT_DELETABLE",
                               "CONFLICT",
                               "PRINCIPAL_MISMATCH"
                             ]
@@ -28121,7 +28878,7 @@
           }
         }
       },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2": {
+      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2": {
         "description": "409",
         "content": {
           "application/json": {
@@ -28150,12 +28907,12 @@
                         "code": {
                           "enum": [
                             "IDEMPOTENCY_KEY_REUSED",
-                            "COMMENT_LAST_MESSAGE",
+                            "LAST_MESSAGE_NOT_DELETABLE",
                             "PRINCIPAL_MISMATCH"
                           ],
                           "x-enumDescriptions": {
                             "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
-                            "COMMENT_LAST_MESSAGE": "A thread keeps at least one message. Delete the thread instead. Retrying the same request does not help.",
+                            "LAST_MESSAGE_NOT_DELETABLE": "A thread keeps at least one message. Delete the thread instead. Retrying the same request does not help.",
                             "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                           }
                         }
@@ -28183,7 +28940,7 @@
                               "BRAIN_REOPENING",
                               "BRAIN_CREATION_FAILED",
                               "IDEMPOTENCY_KEY_REUSED",
-                              "COMMENT_LAST_MESSAGE",
+                              "LAST_MESSAGE_NOT_DELETABLE",
                               "CONFLICT",
                               "PRINCIPAL_MISMATCH"
                             ]
@@ -44381,7 +45138,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -44650,7 +45407,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -44776,7 +45533,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -44947,7 +45704,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -45194,7 +45951,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -45330,7 +46087,7 @@
             "$ref": "#/components/responses/NotFound10"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge3"
@@ -46222,7 +46979,7 @@
       "delete": {
         "operationId": "brains_documents_access_remove",
         "summary": "Remove a direct document role",
-        "description": "Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass `direct.etag` from `brains_documents_access_list` as the `ifMatch` query parameter. List deleted files with `includeDeleted=true`. To leave this document, use `userId` from `me_get` and the `etag` from `me_sharedDocuments_list`. A stale `ifMatch` returns `412` with the current `etag` in `data`; review the share before retrying. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Removes one direct role; other shares remain. Returns the person’s access before removal: unless `accessFrom` is `document`, they keep that `role`. Guests leave the workspace guest list when their last direct role ends.\n\nSend `direct.etag` from `brains_documents_access_list` as `ifMatch`. List deleted files with `includeDeleted=true`. To leave, use your `userId` from `me_get` and the `etag` from `me_sharedDocuments_list`. A stale `ifMatch` returns `412` with the current `etag` in `data`. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -46277,7 +47034,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentAccessRemoved"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentAccessEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WithWarnings"
+                    }
+                  ]
                 }
               }
             }
@@ -51907,7 +52671,7 @@
       "put": {
         "operationId": "brains_skills_update",
         "summary": "Create or replace a skill",
-        "description": "Updates `SKILL.md` frontmatter and the optional `body` together. Omitting `body` preserves the existing text. New skills go in `.agents/skills`. Use `brains_skills_patch` to add or remove list items such as tags. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Updates `SKILL.md` frontmatter and the optional `body` together. Omitting `body` preserves the existing text. New skills go in `.agents/skills` and answer `201`. Use `brains_skills_patch` to add or remove list items such as tags. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -51947,7 +52711,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillPutSuccess"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainSkill"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WithWarnings"
+                    }
+                  ]
                 }
               }
             }
@@ -51957,7 +52728,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillPutSuccess"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainSkill"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WithWarnings"
+                    }
+                  ]
                 }
               }
             }
@@ -52120,7 +52898,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200"
+            "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
@@ -52392,7 +53170,7 @@
       "post": {
         "operationId": "brains_skills_move",
         "summary": "Rename a skill",
-        "description": "Renames the folder and updates `name` in the frontmatter. Links follow the new path. Returns `404` for a missing skill or `409` (`DOC_ALREADY_EXISTS`) if the name is taken. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`. Check `warnings` for unchanged copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Renames the folder and updates `name` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns `404` for a missing skill or `409` (`DOC_ALREADY_EXISTS`) if the name is taken. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`. Check `warnings` for unchanged copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52428,30 +53206,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "from": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Path of the skill folder before the rename."
-                    },
-                    "to": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Path of the skill folder after the rename."
-                    },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
-                    }
-                  },
-                  "required": ["from", "to"]
-                }
-              }
-            }
+            "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
@@ -52589,7 +53344,7 @@
         ],
         "responses": {
           "201": {
-            "$ref": "#/components/responses/Status200"
+            "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
@@ -52730,29 +53485,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Brain-relative path of the SKILL.md in `.agents/skills` after the call."
-                    },
-                    "moved": {
-                      "type": "boolean",
-                      "description": "Whether this request moved the folder."
-                    },
-                    "symlinkedHosts": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Host IDs of the AI tools that link to the skill after this operation."
-                    },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
-                    }
-                  },
-                  "required": ["path", "moved", "symlinkedHosts"]
+                  "$ref": "#/components/schemas/SkillMovedToAgents"
                 }
               }
             }
@@ -52876,30 +53609,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "skill": {
-                      "description": "The skill afterward, as `brains_skills_get` returns it.",
-                      "$ref": "#/components/schemas/BrainSkill"
-                    },
-                    "trashEntries": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "trashEntryId": {
-                            "type": "string"
-                          }
-                        },
-                        "required": ["trashEntryId"]
-                      },
-                      "description": "Trash entries for the discarded copies. To restore a copy, use its `trashEntryId` as `entryId` in `brains_trash_restore`."
-                    },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
-                    }
-                  },
-                  "required": ["skill", "trashEntries"]
+                  "$ref": "#/components/schemas/SkillForkResolved"
                 }
               }
             }
@@ -53056,7 +53766,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillImportSuccess"
+                  "$ref": "#/components/schemas/SkillImported"
                 }
               }
             }
@@ -53066,7 +53776,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillImportSuccess"
+                  "$ref": "#/components/schemas/SkillImported"
                 }
               }
             }
@@ -53278,22 +53988,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "updated": {
-                      "type": "boolean",
-                      "description": "Whether the source had changed and the skill was updated."
-                    },
-                    "source": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "The source recorded at import."
-                    },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
-                    }
-                  },
-                  "required": ["updated", "source"]
+                  "$ref": "#/components/schemas/SkillReimported"
                 }
               }
             }
@@ -53633,20 +54328,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "restoredFiles": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "All restored file paths relative to the skill folder."
-                    },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
-                    }
-                  },
-                  "required": ["restoredFiles"]
+                  "$ref": "#/components/schemas/SkillReverted"
                 }
               }
             }
@@ -58645,7 +59327,7 @@
       "delete": {
         "operationId": "brains_trash_delete",
         "summary": "Permanently delete a trash entry",
-        "description": "Permanently deletes one trash entry. If someone restored or deleted the item after you read it, cloud requests return `409` (`TRASH_ENTRY_STALE`). Local servers without trash return `503` without `Retry-After`. To credit the change to an agent, send `openknowledge-session-id` and `openknowledge-session-name`.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Permanently deletes one trash entry and returns it as `brains_trash_get` answered it. If someone restored or deleted the item after you read it, cloud requests return `409` (`TRASH_ENTRY_STALE`). Local servers without trash return `503` without `Retry-After`. To credit the change to an agent, send `openknowledge-session-id` and `openknowledge-session-name`.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["trash"],
         "parameters": [
           {
@@ -58691,17 +59373,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "entry": {
-                      "description": "The entry that was deleted for good.",
+                  "allOf": [
+                    {
                       "$ref": "#/components/schemas/TrashEntry"
                     },
-                    "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                    {
+                      "$ref": "#/components/schemas/WithWarnings"
                     }
-                  },
-                  "required": ["entry"]
+                  ]
                 }
               }
             }
@@ -70458,7 +71137,7 @@
         "description": "Downloads a file by path. Use this URL to embed a file in a document, for example in an `<img>` tag. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Text files stored as documents in the cloud, such as imported CSVs, always return their current content and ignore `etag`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200WithContentDispositionAndETag"
+            "$ref": "#/components/responses/Status200"
           },
           "206": {
             "$ref": "#/components/responses/Status206"
@@ -70729,7 +71408,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200WithContentDispositionAndETag"
+            "$ref": "#/components/responses/Status200"
           },
           "206": {
             "$ref": "#/components/responses/Status206"
@@ -70955,7 +71634,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200WithContentDispositionAndETag"
+            "$ref": "#/components/responses/Status200"
           },
           "206": {
             "$ref": "#/components/responses/Status206"

@@ -78,7 +78,7 @@ import { planReimportDiff } from './skill-reimport-plan.ts';
 import { createLocalSkillSources, openSkillSource } from './skills-marketplace/local-sources.ts';
 import { namedSkillMissing, UNNAMED_SOURCE_SKILL } from './skills-served/local-skill-sources.ts';
 import { skillSourceProblem } from './skills-served/studio-marketplace.ts';
-import type { StudioSkillEntry } from './skills-served/studio-reads.ts';
+import { hostOf, type StudioSkillEntry } from './skills-served/studio-reads.ts';
 import { studioReplyWarnings } from './skills-served/studio-warnings.ts';
 
 type Inputs = LocalEndpointInputs['device']['skills'];
@@ -256,6 +256,22 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     const [skill] = skillRecords(await entries(includeContent, name));
     if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
     return skill;
+  };
+  const renamedSkill = async (name: string, dir: string): Promise<BrainSkillRecord> => {
+    const [listed] = skillRecords(await entries(false, name));
+    if (listed !== undefined) return listed;
+    const row = find(name);
+    const [unreadable] = skillRecords([
+      {
+        name,
+        scope: 'global',
+        path: `${row?.dir ?? dir}/SKILL.md`,
+        installed: true,
+        hosts: [...(row?.hosts ?? [hostOf(dir) ?? 'agents'])],
+      },
+    ]);
+    if (unreadable === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
+    return unreadable;
   };
   const summaryOf = <T extends { files?: unknown }>({ files: _files, ...summary }: T) => summary;
   const editableDir = (name: string): string => {
@@ -699,8 +715,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               return {
                 created: written.created,
                 answer: {
-                  skill: await skillNamed(name),
-                  created: written.created,
+                  ...(await skillNamed(name)),
                   ...studioReplyWarnings(
                     written.warnings,
                     written.warningCodes,
@@ -730,7 +745,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               tracedWriteFileSync(abs, patched.text);
               synced.wrote(abs, patched.text);
             });
-            return { skill: await skillNamed(input.name) };
+            return skillNamed(input.name);
           }),
         ),
         delete: api.delete.handler(({ input, errors }) =>
@@ -784,8 +799,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 'a Global skill was renamed, but something beside it could not be updated',
               );
             return {
-              from: renamed.from,
-              to: renamed.to,
+              ...(await renamedSkill(input.toName, renamed.to)),
               ...replyWarnings(
                 failures.map(({ code, error }) => ({
                   code,
@@ -799,7 +813,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           runOperation(errors, async () => {
             const duplicated = await operations.duplicateSkill(input.name, input.toName);
             if (!duplicated.ok) throw refusal(duplicated);
-            return { skill: await skillNamed(duplicated.name) };
+            return skillNamed(duplicated.name);
           }),
         ),
         moveToAgents: api.moveToAgents.handler(({ input, errors }) =>
@@ -815,11 +829,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                   })
                 : refusal(moved);
             const after = find(input.name);
-            return {
-              path: `${AGENTS_SKILLS_ROOT}/${input.name}/SKILL.md`,
-              moved: after?.dir !== before?.dir,
-              symlinkedHosts: [...(after?.linkedHosts ?? [])],
-            };
+            return { ...(await skillNamed(input.name)), moved: after?.dir !== before?.dir };
           }),
         ),
         resolveFork: api.resolveFork.handler(({ input, errors }) =>
@@ -883,7 +893,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 : operationProblem(503, 'internal', `${messageOf(error)} ${deleted}`);
             }
             return {
-              skill: await skillNamed(name),
+              ...(await skillNamed(name)),
               ...replyWarnings(
                 linked.conflicted.map((host) => ({
                   code: 'skill_name_conflict',
@@ -906,7 +916,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 return {
                   created: written.created,
                   answer: {
-                    skill: await skillNamed(written.name),
+                    ...(await skillNamed(written.name)),
                     outcome: written.created ? ('created' as const) : ('replaced' as const),
                     ...studioReplyWarnings(
                       written.warnings,
@@ -981,7 +991,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 return {
                   created: body.created,
                   answer: {
-                    skill: await skillNamed(body.name),
+                    ...(await skillNamed(body.name)),
                     outcome: body.created
                       ? ('created' as const)
                       : body.alreadyImported
@@ -1004,7 +1014,8 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           runOperation(errors, async () => {
             const { name } = input;
             const { entry, upstream, ref, upToDate } = await upstreamOf(name);
-            if (upToDate) return { updated: false, source: entry.source };
+            if (upToDate)
+              return { ...(await skillNamed(name)), updated: false, source: entry.source };
             editableDir(name);
             const kept = keepUpstreamSkillMd(upstream.skillMd, name, upstream.description);
             await writeBundle(
@@ -1023,6 +1034,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               });
             } catch (error) {
               return {
+                ...(await skillNamed(name)),
                 updated: true,
                 source: entry.source,
                 ...replyWarnings([
@@ -1033,7 +1045,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 ]),
               };
             }
-            return { updated: true, source: entry.source };
+            return { ...(await skillNamed(name)), updated: true, source: entry.source };
           }),
         ),
         upstream: {

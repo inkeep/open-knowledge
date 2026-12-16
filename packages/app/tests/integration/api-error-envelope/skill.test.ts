@@ -22,30 +22,26 @@ afterAll(async () => {
 });
 
 describe('skill CRUD lifecycle', () => {
-  test('PUT happy path → 201 with the skill and created:true', async () => {
+  test('PUT happy path → 201 with the skill itself', async () => {
     const res = await putBrainSkill('trip-log', {
       body: '# Steps\n\nLog the trip.',
       frontmatter: { name: 'trip-log', description: 'Use when logging a fishing trip.' },
     });
     expect(res.status).toBe(201);
-    const body = (await res.json()) as {
-      created: boolean;
-      skill: { name: string; path: string };
-      warnings: unknown[];
-    };
-    expect(body.created).toBe(true);
-    expect(body.skill.name).toBe('trip-log');
-    expect(body.skill.path).toMatch(/\/trip-log\/SKILL\.md$/);
-    expect(body.skill.path).not.toContain('.openknowledge/skills');
+    const body = (await res.json()) as { name: string; path: string };
+    expect(body).not.toHaveProperty('created');
+    expect(body.name).toBe('trip-log');
+    expect(body.path).toMatch(/\/trip-log\/SKILL\.md$/);
+    expect(body.path).not.toContain('.openknowledge/skills');
   });
 
-  test('re-PUT the same skill → created:false (overwrite)', async () => {
+  test('re-PUT the same skill → 200 (overwrite)', async () => {
     const res = await putBrainSkill('trip-log', {
       body: '# Steps v2',
       frontmatter: { name: 'trip-log', description: 'Use when logging a fishing trip.' },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ created: false });
+    expect(await res.json()).toMatchObject({ name: 'trip-log' });
   });
 
   test('PUT with an XML tag in description → 400', async () => {

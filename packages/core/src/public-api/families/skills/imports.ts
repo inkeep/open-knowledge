@@ -9,6 +9,7 @@ import { AGENT_IDENTITY_HEADERS } from '../../agent-headers.ts';
 import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
 import { closedResponseEnum } from '../../response-enum.ts';
+import { carryingMeta } from '../../schema-meta.ts';
 import { warningsField } from '../../warnings.ts';
 import {
   brainBase,
@@ -79,18 +80,20 @@ export function refuseBadSkillBundle(
   }
 }
 
-export const SkillImportSuccessSchema = z
-  .strictObject({
-    skill: BrainSkillSchema.meta({
-      description: 'The imported skill, as `brains_skills_get` returns it.',
-    }),
-    outcome: closedResponseEnum(['created', 'replaced', 'linked', 'unchanged'], {
-      description:
-        '`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.',
-    }),
-    warnings: warningsField,
-  })
-  .meta({ id: 'SkillImportSuccess', description: 'The skill and the result of the import.' });
+const SkillImportedSchema = BrainSkillSchema.extend({
+  outcome: closedResponseEnum(['created', 'replaced', 'linked', 'unchanged'], {
+    description:
+      '`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.',
+  }),
+}).meta({
+  id: 'SkillImported',
+  description: 'The imported skill, as reading it returns it, and the result of the import.',
+});
+
+export const SkillImportSuccessSchema = carryingMeta(
+  SkillImportedSchema,
+  SkillImportedSchema.extend({ warnings: warningsField }),
+);
 
 export const importSkill = procedure(
   {
@@ -131,13 +134,21 @@ export const importedSkillName = z.string().min(1).max(64).regex(AGENT_SKILL_NAM
 
 const importedSkillRef = { ...brainRef, name: importedSkillName };
 
-export const SkillReimportSuccessSchema = z.strictObject({
+const SkillReimportedSchema = BrainSkillSchema.extend({
   updated: z
     .boolean()
     .meta({ description: 'Whether the source had changed and the skill was updated.' }),
   source: z.string().min(1).meta({ description: 'The source recorded at import.' }),
-  warnings: warningsField,
+}).meta({
+  id: 'SkillReimported',
+  description:
+    'The skill afterward, as reading it returns it, whether it was updated, and the source it was checked against.',
 });
+
+export const SkillReimportSuccessSchema = carryingMeta(
+  SkillReimportedSchema,
+  SkillReimportedSchema.extend({ warnings: warningsField }),
+);
 
 export const reimportSkill = procedure(
   {
@@ -196,6 +207,21 @@ export const getSkillUpstream = procedure(
   .input(z.strictObject({ ...importedSkillRef }))
   .output(SkillUpstreamSchema);
 
+const SkillRevertedSchema = BrainSkillSchema.extend({
+  restoredFiles: z.array(z.string()).meta({
+    description: 'All restored file paths relative to the skill folder.',
+  }),
+}).meta({
+  id: 'SkillReverted',
+  description:
+    'The skill afterward, as reading it returns it, and the files restored from its import.',
+});
+
+export const SkillRevertSuccessSchema = carryingMeta(
+  SkillRevertedSchema,
+  SkillRevertedSchema.extend({ warnings: warningsField }),
+);
+
 export const revertSkill = procedure(
   {
     method: 'POST',
@@ -215,11 +241,4 @@ export const revertSkill = procedure(
 )
   .errors({ ...writeErrors, ...operationTooLarge, ...causes('REGISTRY_UNREACHABLE') })
   .input(z.strictObject({ ...importedSkillRef, summary: changeSummary }))
-  .output(
-    z.strictObject({
-      restoredFiles: z.array(z.string()).meta({
-        description: 'All restored file paths relative to the skill folder.',
-      }),
-      warnings: warningsField,
-    }),
-  );
+  .output(SkillRevertSuccessSchema);

@@ -49,7 +49,7 @@ describe("a brain's trash on the wire", () => {
       });
       expect(page.items).toStrictEqual([ENTRY, unknown]);
       expect(await answering(raw).trash.get(input)).toStrictEqual(unknown);
-      expect((await answering({ entry: raw }).trash.delete(input)).entry).toStrictEqual(unknown);
+      expect(await answering(raw).trash.delete(input)).toStrictEqual(unknown);
       const restored = await answering({
         entry: raw,
         restoredPath: raw.path,

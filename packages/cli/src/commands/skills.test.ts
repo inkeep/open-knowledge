@@ -64,7 +64,7 @@ describe('skills import', () => {
     const sent: unknown[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       sent.push({ path: new URL(url).pathname, body: JSON.parse(String(init.body)) });
-      return Response.json({ skill: { name: 'trip-log' }, outcome: 'unchanged', warnings: [] });
+      return Response.json({ name: 'trip-log', outcome: 'unchanged' });
     });
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     return sent;
@@ -85,7 +85,7 @@ describe('skills import identity', () => {
     const sent: Headers[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sent.push(new Headers(init.headers));
-      return Response.json({ skill: { name: 'trip-log' }, outcome: 'unchanged', warnings: [] });
+      return Response.json({ name: 'trip-log', outcome: 'unchanged' });
     });
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     return sent;

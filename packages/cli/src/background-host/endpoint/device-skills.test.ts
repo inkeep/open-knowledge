@@ -97,11 +97,9 @@ test('a Global skill is created, listed, read with its content, changed and dele
   });
   expect(created).toMatchObject({
     status: 201,
-    body: {
-      created: true,
-      skill: { name: 'pdf', path: '.agents/skills/pdf/SKILL.md', hosts: ['agents'], forks: [] },
-    },
+    body: { name: 'pdf', path: '.agents/skills/pdf/SKILL.md', hosts: ['agents'], forks: [] },
   });
+  expect(created.body).not.toHaveProperty('created');
 
   const listed = await call('GET', '');
   expect(listed.status).toBe(200);
@@ -118,9 +116,9 @@ test('a Global skill is created, listed, read with its content, changed and dele
   const patched = await call('PATCH', '/pdf', {
     listChanges: { tags: { add: ['documents', 'reading'] } },
   });
-  expect(patched).toMatchObject({ status: 200, body: { skill: { name: 'pdf' } } });
-  expect(patched.body.skill).toEqual((await call('GET', '/pdf')).body);
-  expect(patched.body.skill).not.toHaveProperty('files');
+  expect(patched).toMatchObject({ status: 200, body: { name: 'pdf' } });
+  expect(patched.body).toEqual((await call('GET', '/pdf')).body);
+  expect(patched.body).not.toHaveProperty('files');
   const afterPatch = readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8');
   expect(afterPatch).toContain('documents');
   expect(afterPatch).toContain('# PDF');
@@ -149,7 +147,7 @@ test('a Global skill is renamed and duplicated', async () => {
 
   const moved = await call('POST', '/notes/move', { toName: 'journal' });
   expect(moved.status).toBe(200);
-  expect(moved.body).not.toHaveProperty('warnings');
+  expect(moved.body).toEqual((await call('GET', '/journal')).body);
   expect(existsSync(join(home, '.agents/skills/notes'))).toBe(false);
   expect(readFileSync(join(home, '.agents/skills/journal/SKILL.md'), 'utf-8')).toContain(
     'name: journal',
@@ -158,14 +156,34 @@ test('a Global skill is renamed and duplicated', async () => {
   const copied = await call('POST', '/journal/duplicate', { toName: 'journal-two' });
   expect(copied).toMatchObject({
     status: 201,
-    body: { skill: { name: 'journal-two', filePaths: ['references/guide.md'] } },
+    body: { name: 'journal-two', filePaths: ['references/guide.md'] },
   });
-  expect(copied.body.skill).toEqual((await call('GET', '/journal-two')).body);
+  expect(copied.body).toEqual((await call('GET', '/journal-two')).body);
   expect((await call('POST', '/journal/duplicate', { toName: 'journal-two' })).status).toBe(409);
   expect((await call('GET', '')).body.items.map((item: { name: string }) => item.name)).toEqual([
     'journal',
     'journal-two',
   ]);
+});
+
+test('a rename that moved the folder but cannot read its SKILL.md answers the renamed skill with the warning', async () => {
+  const { home, call } = await device();
+  const folder = join(home, '.claude/skills/alpha');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'manifest.md'), skillMd('alpha', 'Alpha'));
+  symlinkSync('../alpha/manifest.md', join(folder, 'SKILL.md'));
+
+  const renamed = await call('POST', '/alpha/move', { toName: 'beta' });
+
+  expect(renamed).toMatchObject({
+    status: 200,
+    body: {
+      name: 'beta',
+      path: '.claude/skills/beta/SKILL.md',
+      warnings: [{ code: 'skill_frontmatter_not_updated' }],
+    },
+  });
+  expect(existsSync(join(home, '.claude/skills/alpha'))).toBe(false);
 });
 
 test('an inline bundle is imported once, replaced on request, and a folder path is refused', async () => {
@@ -182,7 +200,7 @@ test('an inline bundle is imported once, replaced on request, and a folder path 
   const imported = await call('POST', '/import', bundle);
   expect(imported).toMatchObject({
     status: 201,
-    body: { outcome: 'created', skill: { name: 'demo', filePaths: ['references/a.md'] } },
+    body: { outcome: 'created', name: 'demo', filePaths: ['references/a.md'] },
   });
   expect(readFileSync(join(home, '.agents/skills/demo/references/a.md'), 'utf-8')).toBe('A\n');
 
@@ -193,7 +211,8 @@ test('an inline bundle is imported once, replaced on request, and a folder path 
     files: [{ path: 'SKILL.md', text: skillMd('demo', 'A newer demo') }],
   });
   expect(replaced).toMatchObject({ status: 200, body: { outcome: 'replaced' } });
-  expect(replaced.body.skill).toEqual((await call('GET', '/demo')).body);
+  const { outcome: _outcome, ...replacedSkill } = replaced.body;
+  expect(replacedSkill).toEqual((await call('GET', '/demo')).body);
   expect(existsSync(join(home, '.agents/skills/demo/references/a.md'))).toBe(false);
 
   const fromFolder = await call('POST', '/import', { source: join(home, 'some/folder') });
@@ -218,7 +237,7 @@ test('a Global skill imported from a website is checked against it and updated f
   expect((await call('GET', '/writer/upstream')).body).toMatchObject({ updateAvailable: false });
   expect(await call('POST', '/writer/reimport', {})).toMatchObject({
     status: 200,
-    body: { updated: false },
+    body: { name: 'writer', updated: false, source: 'skills.fixture.example' },
   });
 
   published = skillMd('writer', 'Writes', 'Second\n');
@@ -230,7 +249,7 @@ test('a Global skill imported from a website is checked against it and updated f
   expect(installed()).toContain('First');
   expect(await call('POST', '/writer/reimport', {})).toMatchObject({
     status: 200,
-    body: { updated: true },
+    body: { name: 'writer', updated: true, source: 'skills.fixture.example' },
   });
   expect(installed()).toContain('Second');
   expect((await call('GET', '/writer/upstream')).body).toMatchObject({ updateAvailable: false });
@@ -359,7 +378,7 @@ test('different copies of one name are one skill with a fork until a winner is c
 
   const resolved = await call('POST', '/shared/resolve-fork', { keep: 'claude' });
   expect(resolved.status).toBe(200);
-  expect(resolved.body.skill).toMatchObject({ name: 'shared', forks: [] });
+  expect(resolved.body).toMatchObject({ name: 'shared', forks: [] });
   expect(resolved.body).not.toHaveProperty('trashEntries');
   expect(readFileSync(join(home, '.agents/skills/shared/SKILL.md'), 'utf-8')).toContain(
     'The Claude copy',
@@ -381,7 +400,7 @@ test('choosing a winner settles every copy, including two losing copies that mat
   const resolved = await call('POST', '/shared/resolve-fork', { keep: 'agents' });
 
   expect(resolved.status).toBe(200);
-  expect(resolved.body.skill).toMatchObject({ name: 'shared', forks: [] });
+  expect(resolved.body).toMatchObject({ name: 'shared', forks: [] });
   for (const dir of [join(home, '.agents/skills/shared'), claude, codex])
     expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toContain('About shared');
 });

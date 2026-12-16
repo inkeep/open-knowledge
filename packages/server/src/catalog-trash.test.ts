@@ -414,9 +414,7 @@ describe('Cloud trash operations', () => {
 
     expect(
       await trash.deleteTrashEntry({ entryId: entry.id }, caller('editor', 'delete')),
-    ).toMatchObject({
-      entry: { id: entry.id, path: 'trip' },
-    });
+    ).toMatchObject({ id: entry.id, path: 'trip' });
     expect(
       await problemOf(
         trash.deleteTrashEntry({ entryId: 'folder:f1:9' }, caller('editor', 'delete')),

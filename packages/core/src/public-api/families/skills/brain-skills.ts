@@ -12,6 +12,7 @@ import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../../list-count.ts';
 import { responseEnum } from '../../response-enum.ts';
+import { carryingMeta } from '../../schema-meta.ts';
 import {
   booleanQuery,
   CursorSchema,
@@ -19,6 +20,7 @@ import {
   NextCursorSchema,
   PAGE_PAGINATION,
 } from '../../schemas.ts';
+import { PublicTrashEntrySchema } from '../../trash-entries.ts';
 import { warningsField } from '../../warnings.ts';
 import {
   BrainPathSchema,
@@ -205,11 +207,15 @@ const BrainSkillMetadataSchema = z.strictObject({
 });
 
 export const BrainSkillSchema = BrainSkillMetadataSchema.extend({
-  files: z.array(BrainSkillFileSchema).optional().meta({
-    'x-openknowledge-omitted-when': 'not_supported',
-    description:
-      'Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.',
-  }),
+  files: z
+    .array(BrainSkillFileSchema)
+    .meta({
+      id: 'BrainSkillFiles',
+      description:
+        'Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.',
+    })
+    .optional()
+    .meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
 }).meta({
   id: 'BrainSkill',
   description: 'A skill in this brain. Set `includeContent` to retrieve its files.',
@@ -255,12 +261,10 @@ export const BrainSkillsWithoutContentListSchema = z.strictObject({
 
 export type BrainSkillsListSuccess = z.infer<typeof BrainSkillsListSuccessSchema>;
 
-export const SkillWriteSuccessSchema = z.strictObject({
-  skill: BrainSkillSchema.meta({
-    description: 'The skill after the change, as `brains_skills_get` returns it.',
-  }),
-  warnings: warningsField,
-});
+export const SkillWriteSuccessSchema = carryingMeta(
+  BrainSkillSchema,
+  BrainSkillSchema.extend({ warnings: warningsField }),
+);
 
 export const listSkills = procedure(
   {
@@ -320,19 +324,13 @@ export const getSkill = procedure(
   )
   .output(BrainSkillSchema);
 
-export const SkillPutSuccessSchema = SkillWriteSuccessSchema.extend({
-  created: z.boolean().meta({
-    description: 'Whether the request created a new skill.',
-  }),
-}).meta({ id: 'SkillPutSuccess', description: 'The skill written by the request.' });
-
 export const putSkill = procedure(
   {
     method: 'PUT',
     path: skillBase,
     operationId: 'brains_skills_update',
     summary: 'Create or replace a skill',
-    description: `Updates \`SKILL.md\` frontmatter and the optional \`body\` together. Omitting \`body\` preserves the existing text. New skills go in \`.agents/skills\`. Use \`brains_skills_patch\` to add or remove list items such as tags. ${WRITE_RULE}`,
+    description: `Updates \`SKILL.md\` frontmatter and the optional \`body\` together. Omitting \`body\` preserves the existing text. New skills go in \`.agents/skills\` and answer \`201\`. Use \`brains_skills_patch\` to add or remove list items such as tags. ${WRITE_RULE}`,
     successResponses: {
       200: { description: 'The replacement skill.' },
       201: { description: 'The new skill.' },
@@ -357,7 +355,7 @@ export const putSkill = procedure(
       summary: changeSummary,
     }),
   )
-  .output(SkillPutSuccessSchema);
+  .output(SkillWriteSuccessSchema);
 
 export const skillListChangesField = z.record(z.string(), FrontmatterListChangeSchema).meta({
   description:
@@ -449,19 +447,13 @@ export const deleteSkill = procedure(
   .input(z.strictObject({ ...skillRef }))
   .output(SkillDeleteSuccessSchema);
 
-export const SkillMoveSuccessSchema = z.strictObject({
-  from: z.string().min(1).meta({ description: 'Path of the skill folder before the rename.' }),
-  to: z.string().min(1).meta({ description: 'Path of the skill folder after the rename.' }),
-  warnings: warningsField,
-});
-
 export const moveSkill = procedure(
   {
     method: 'POST',
     path: `${skillBase}/move`,
     operationId: 'brains_skills_move',
     summary: 'Rename a skill',
-    description: `Renames the folder and updates \`name\` in the frontmatter. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOC_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
+    description: `Renames the folder and updates \`name\` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOC_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
   },
   {
     credentials: 'api-client',
@@ -481,7 +473,7 @@ export const moveSkill = procedure(
       }),
     }),
   )
-  .output(SkillMoveSuccessSchema);
+  .output(SkillWriteSuccessSchema);
 
 export const duplicateSkill = procedure(
   {
@@ -513,18 +505,19 @@ export const duplicateSkill = procedure(
 
 export const skillPlacementErrors = { ...writeErrors, ...causes('NOT_FORKED') } as const;
 
-export const SkillMoveToAgentsSuccessSchema = z.strictObject({
-  path: z.string().min(1).meta({
-    description: 'Brain-relative path of the SKILL.md in `.agents/skills` after the call.',
-  }),
+const SkillMovedToAgentsSchema = BrainSkillSchema.extend({
   moved: z.boolean().meta({
     description: 'Whether this request moved the folder.',
   }),
-  symlinkedHosts: z.array(z.string()).meta({
-    description: 'Host IDs of the AI tools that link to the skill after this operation.',
-  }),
-  warnings: warningsField,
+}).meta({
+  id: 'SkillMovedToAgents',
+  description: 'The skill afterward, as reading it returns it, and whether this request moved it.',
 });
+
+export const SkillMoveToAgentsSuccessSchema = carryingMeta(
+  SkillMovedToAgentsSchema,
+  SkillMovedToAgentsSchema.extend({ warnings: warningsField }),
+);
 
 export const moveSkillToAgents = procedure(
   {
@@ -553,16 +546,21 @@ export const skillForkKeepField = SkillHostIdArgSchema.meta({
     'Host ID of the copy to keep. Use `agents` for `.agents/skills` or an ID from `forks`, such as `claude`.',
 });
 
-export const SkillResolveForkSuccessSchema = z.strictObject({
-  skill: BrainSkillSchema.meta({
-    description: 'The skill afterward, as `brains_skills_get` returns it.',
-  }),
-  trashEntries: z.array(z.object({ trashEntryId: z.string() })).meta({
+const SkillForkResolvedSchema = BrainSkillSchema.extend({
+  trashEntries: z.array(PublicTrashEntrySchema).meta({
     description:
-      'Trash entries for the discarded copies. To restore a copy, use its `trashEntryId` as `entryId` in `brains_trash_restore`.',
+      'The trash entries holding the discarded copies, as `brains_trash_get` answers them. To restore a copy, pass its `id` as `entryId` to `brains_trash_restore`.',
   }),
-  warnings: warningsField,
+}).meta({
+  id: 'SkillForkResolved',
+  description:
+    'The skill afterward, as reading it returns it, and the trash entries of the discarded copies.',
 });
+
+export const SkillResolveForkSuccessSchema = carryingMeta(
+  SkillForkResolvedSchema,
+  SkillForkResolvedSchema.extend({ warnings: warningsField }),
+);
 
 export const resolveSkillFork = procedure(
   {

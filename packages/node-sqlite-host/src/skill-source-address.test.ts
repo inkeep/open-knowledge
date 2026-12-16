@@ -88,7 +88,7 @@ test('a brain skill imported from a private git repository is listed, checked an
   expect(imported.status, imported.text).toBe(201);
   const signedIn = git.authorized;
   expect(signedIn).toBeGreaterThan(0);
-  const { path } = imported.body.skill as { path: string };
+  const { path } = imported.body as { path: string };
 
   const answers: string[] = [];
   const read = async (method: string, route: string, body?: object) => {

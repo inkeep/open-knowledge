@@ -384,9 +384,7 @@ export function fakeShareApi({
         const entry = wireEntry(removed);
         state.access.splice(index, 1);
         grantEtags.delete(userId);
-        return json({
-          entry,
-        } satisfies PublicApiOutputs['brains']['documents']['access']['remove']);
+        return json(entry satisfies PublicApiOutputs['brains']['documents']['access']['remove']);
       }
       if (
         path === `/v1/workspaces/${WORKSPACE_ID}/invitations` &&

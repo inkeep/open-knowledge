@@ -63,9 +63,7 @@ describe('opening a file the local runtime has not registered yet', () => {
         body: JSON.stringify({ source, skill: name }),
       });
       expect(res.status).toBe(201);
-      const {
-        skill: { path },
-      } = (await res.json()) as { skill: { path: string } };
+      const { path } = (await res.json()) as { path: string };
 
       expect(await openText(server, path)).toContain(`# ${marker}`);
     },

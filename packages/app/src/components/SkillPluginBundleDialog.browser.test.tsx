@@ -51,24 +51,21 @@ async function readRequest(input: RequestInfo | URL, init?: RequestInit): Promis
 }
 
 const importedSkill = (name: unknown) => ({
-  skill: {
-    name,
-    description: null,
-    path: `.agents/skills/${name}/SKILL.md`,
-    hosts: ['agents'],
-    symlinkedHosts: [],
-    forks: [],
-    filePaths: [],
-    size: null,
-    unservableReason: null,
-    managed: false,
-    origin: null,
-    modified: false,
-    revertable: false,
-    plugin: null,
-  },
+  name,
+  description: null,
+  path: `.agents/skills/${name}/SKILL.md`,
+  hosts: ['agents'],
+  symlinkedHosts: [],
+  forks: [],
+  filePaths: [],
+  size: null,
+  unservableReason: null,
+  managed: false,
+  origin: null,
+  modified: false,
+  revertable: false,
+  plugin: null,
   outcome: 'created',
-  warnings: [],
 });
 let changeBrainOnImport = false;
 
@@ -164,7 +161,7 @@ describe('adding a plugin bundle', () => {
     endpoint.answerLocal('device.skills.import', async (request) => {
       const sent = (await request.json()) as { skill: string };
       imports.push(sent);
-      return { skill: deviceSkill(sent.skill), outcome: 'created' };
+      return { ...deviceSkill(sent.skill), outcome: 'created' };
     });
     const onOpenChange = renderBundle(['alpha', 'beta']);
     const dialog = await screen.findByRole('dialog', { name: 'Add skills from Example' });

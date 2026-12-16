@@ -9,7 +9,6 @@ import {
   PublicDocumentAccessAddedSchema,
   PublicDocumentAccessEntrySchema,
   PublicDocumentAccessListSchema,
-  PublicDocumentAccessRemovedSchema,
   PublicDocumentGeneralAccessChangeSchema,
   RemoveDocumentAccessInputSchema,
   SetDocumentGeneralAccessInputSchema,
@@ -187,7 +186,7 @@ export const removeDocumentAccess = procedure(
     path: `${base}/{userId}`,
     operationId: 'brains_documents_access_remove',
     summary: 'Remove a direct document role',
-    description: `Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass \`direct.etag\` from \`brains_documents_access_list\` as the \`ifMatch\` query parameter. List deleted files with \`includeDeleted=true\`. To leave this document, use \`userId\` from \`me_get\` and the \`etag\` from \`me_sharedDocuments_list\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the share before retrying. ${ACCESS_APPLIES}`,
+    description: `Removes one direct role; other shares remain. Returns the person’s access before removal: unless \`accessFrom\` is \`document\`, they keep that \`role\`. Guests leave the workspace guest list when their last direct role ends.\n\nSend \`direct.etag\` from \`brains_documents_access_list\` as \`ifMatch\`. List deleted files with \`includeDeleted=true\`. To leave, use your \`userId\` from \`me_get\` and the \`etag\` from \`me_sharedDocuments_list\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
@@ -217,4 +216,4 @@ export const removeDocumentAccess = procedure(
       body: z.undefined().optional(),
     }),
   )
-  .output(PublicDocumentAccessRemovedSchema);
+  .output(PublicDocumentAccessEntrySchema);

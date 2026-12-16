@@ -401,7 +401,7 @@ describe('the OK trash in a local brain', () => {
 
     expect(await deleteForGood(tripId)).toMatchObject({
       status: 200,
-      body: { entry: { id: tripId, kind: 'folder', path: 'trip', fileCount: 3 } },
+      body: { id: tripId, kind: 'folder', path: 'trip', fileCount: 3 },
     });
 
     expect((await listTrash()).items.map(({ id }) => id)).toEqual([keptId]);
@@ -576,7 +576,8 @@ describe('the OK trash in a local brain', () => {
       });
       expect(removed.isError).not.toBe(true);
       expect(removed.structuredContent).toMatchObject({
-        entry: { id: trip.body.trashEntry.id, path: 'trip' },
+        id: trip.body.trashEntry.id,
+        path: 'trip',
       });
       const listed = await client.callTool({ name: 'trash', arguments: { op: { kind: 'list' } } });
       expect(listed.structuredContent).toMatchObject({

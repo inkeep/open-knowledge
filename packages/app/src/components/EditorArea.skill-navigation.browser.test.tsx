@@ -163,7 +163,7 @@ describe.each(['sqlite', 'cloud-in-electron'] as const)(
           body: '',
         });
         created = true;
-        return { skill: deviceSkill('blank-skill'), created: true };
+        return deviceSkill('blank-skill');
       });
       endpoint.answerLocal('device.skills.files.get', (request) => {
         const { pathname, searchParams } = new URL(request.url);

@@ -8,7 +8,7 @@ describe('duplicateSkill', () => {
     const sent: unknown[] = [];
     endpoint.answerLocal('device.skills.duplicate', async (request) => {
       sent.push(await request.json());
-      return { skill: deviceSkill('example-copy-2') };
+      return deviceSkill('example-copy-2');
     });
 
     const result = await duplicateSkill({
