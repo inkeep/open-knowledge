@@ -7,6 +7,7 @@ import {
 import { ReactRenderer } from '@tiptap/react';
 import { getInteractionLayer } from '../interaction-layer-host';
 import { activateAssetLink } from '../internal-link-helpers';
+import { isSafeNavigationUrl } from '../safe-navigation-url';
 import { claimSingleFileLinkClick } from '../single-file-link-click';
 import { WikiLinkEmbedImageView } from './WikiLinkEmbedImageView';
 
@@ -14,6 +15,18 @@ let __wikiLinkEmbedNodeIdCounter = 0;
 
 function nextWikiLinkEmbedNodeId(): string {
   return `wiki-link-embed-${++__wikiLinkEmbedNodeIdCounter}`;
+}
+
+function setFollowableHref(dom: HTMLElement, address: string): void {
+  const followable =
+    URL.parse(address) === null
+      ? URL.parse(address, dom.baseURI) !== null
+      : isSafeNavigationUrl(address);
+  if (followable) {
+    dom.setAttribute('href', address);
+  } else {
+    dom.removeAttribute('href');
+  }
 }
 
 interface BuildChipDomResult {
@@ -43,7 +56,7 @@ function buildWikiLinkEmbedChipDom(params: {
   dom.setAttribute('data-target', params.target);
   dom.setAttribute('data-alias', params.alias ?? '');
   dom.setAttribute('data-anchor', params.anchor ?? '');
-  dom.setAttribute('href', params.href);
+  setFollowableHref(dom, params.href);
   dom.setAttribute('target', '_blank');
   dom.setAttribute('rel', 'noopener noreferrer');
   dom.setAttribute('contenteditable', 'false');
@@ -211,7 +224,7 @@ export const WikiLinkEmbed = BaseWikiLinkEmbed.extend<{ docName: string }>({
           dom.setAttribute('data-target', newTarget);
           dom.setAttribute('data-alias', newAlias ?? '');
           dom.setAttribute('data-anchor', newAnchor ?? '');
-          dom.setAttribute('href', newHref);
+          setFollowableHref(dom, newHref);
           dom.setAttribute('aria-label', `Embed: ${newTarget}${newAnchor ? `#${newAnchor}` : ''}`);
           const newLabel = newAlias ?? `${newTarget}${newAnchor ? `#${newAnchor}` : ''}`;
           dom.textContent = newLabel;

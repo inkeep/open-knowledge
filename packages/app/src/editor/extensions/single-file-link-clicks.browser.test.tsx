@@ -24,6 +24,7 @@ import { routeHref } from '@/lib/app-route';
 import { installDesktopBridgeStandIn } from '@/lib/desktop-bridge-stand-in.test-helper';
 import { assetPathFromHash, hashFromStudioDocName } from '@/lib/doc-hash';
 import { setBrowserSingleFileSession } from '@/lib/local-single-file-host';
+import { installOwnLinkHandOffInThisPage } from '@/lib/own-link-hand-off';
 import { toast } from '@/lib/toast';
 import { framesPassed } from '../../../tests/foundation/controlled-time.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
@@ -80,7 +81,12 @@ afterEach(async () => {
   await act(() => dynamicActivate(FALLBACK_LOCALE));
 });
 
-type MountedLink = { element: HTMLElement; nodeId: string; activeNode: () => string | null };
+type MountedLink = {
+  element: HTMLElement;
+  nodeId: string;
+  activeNode: () => string | null;
+  editor: Editor;
+};
 
 function mountNote(content: { markdown: string } | { pastedHtml: string }): MountedLink {
   const host = document.createElement('div');
@@ -103,7 +109,7 @@ function mountNote(content: { markdown: string } | { pastedHtml: string }): Moun
   if (nodeId === undefined || element === null) {
     throw new Error(`setup: no link parsed from ${JSON.stringify(content)}`);
   }
-  return { element, nodeId, activeNode: () => layer.getActiveNode() };
+  return { element, nodeId, activeNode: () => layer.getActiveNode(), editor };
 }
 
 function renderPropertyLink(href: string): HTMLElement {
@@ -824,6 +830,115 @@ describe('a click on a link in a brain window', () => {
 
     await waitFor(() => expect(assetPathFromHash(window.location.hash)).toBe('itinerary.pdf'));
     expect(desktop.requests.openLink).toEqual([]);
+  });
+});
+
+describe('a pasted embed in a desktop brain window', () => {
+  function desktopBrainWindowHandingLinksOn() {
+    const desktop = installDesktopBridgeStandIn({
+      windowKind: 'main',
+      answers: { openExternal: () => {} },
+    });
+    onTestFinished(installOwnLinkHandOffInThisPage(() => {}));
+    return desktop;
+  }
+
+  function retarget(editor: Editor, target: string): void {
+    editor.commands.command(({ tr }) => {
+      tr.doc.descendants((node, pos) => {
+        if (node.type.name === 'wikiLinkEmbed') {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, target });
+        }
+      });
+      return true;
+    });
+  }
+
+  const isFollowableLink = (element: HTMLElement) => element.matches(':any-link');
+
+  test('an embed of an address with a scheme the editor does not open is not a link, and a middle-click on it opens nothing', () => {
+    const desktop = desktopBrainWindowHandingLinksOn();
+    const link = mountNote(pastedWikiEmbed('other-app://notes/plan'));
+
+    expect(isFollowableLink(link.element)).toBe(false);
+    middleClick(link.element);
+
+    expect(desktop.requests.openExternal).toEqual([]);
+  });
+
+  test.each([
+    { name: 'a web scheme and no host', target: 'https://' },
+    { name: 'a scheme and a host that cannot be read', target: 'other-app://[bad' },
+  ])('an embed of an address with $name is not a link', ({ target }) => {
+    const desktop = desktopBrainWindowHandingLinksOn();
+    const link = mountNote(pastedWikiEmbed(target));
+
+    expect(link.element.getAttribute('data-target')).toBe(target);
+    expect(isFollowableLink(link.element)).toBe(false);
+    middleClick(link.element);
+
+    expect(desktop.requests.openExternal).toEqual([]);
+  });
+
+  test.each([
+    {
+      name: 'a web address',
+      target: 'https://example.com/',
+      leftToThePage: true,
+      handed: [],
+    },
+    {
+      name: 'a mail address',
+      target: 'mailto:team@example.com',
+      leftToThePage: false,
+      handed: ['mailto:team@example.com'],
+    },
+    { name: 'a relative address', target: 'notes/plan', leftToThePage: true, handed: [] },
+  ])(
+    'an embed of $name stays a link that a middle-click follows',
+    ({ target, leftToThePage, handed }) => {
+      const desktop = desktopBrainWindowHandingLinksOn();
+      const link = mountNote(pastedWikiEmbed(target));
+
+      expect(isFollowableLink(link.element)).toBe(true);
+      expect(middleClick(link.element)).toBe(leftToThePage);
+
+      expect(desktop.requests.openExternal).toEqual(handed);
+    },
+  );
+
+  test('an embed of an attachment opens the attachment on a middle-click', async () => {
+    const desktop = desktopBrainWindowHandingLinksOn();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const link = mountNote(pastedWikiEmbed('itinerary.pdf'));
+
+    expect(isFollowableLink(link.element)).toBe(true);
+    expect(middleClick(link.element)).toBe(false);
+
+    await expect
+      .poll(() =>
+        open.mock.calls.map(([url]) =>
+          new URL(String(url), document.baseURI).pathname.split('/').pop(),
+        ),
+      )
+      .toEqual(['itinerary.pdf']);
+    expect(desktop.requests.openExternal).toEqual([]);
+  });
+
+  test('an embed whose address changes to one the editor does not open stops being a link until it changes back', () => {
+    desktopBrainWindowHandingLinksOn();
+    const link = mountNote(pastedWikiEmbed('https://example.com/'));
+    expect(isFollowableLink(link.element)).toBe(true);
+
+    retarget(link.editor, 'other-app://notes/plan');
+
+    expect(link.element.isConnected, 'setup: the embed kept its element').toBe(true);
+    expect(link.element.getAttribute('data-target')).toBe('other-app://notes/plan');
+    expect(isFollowableLink(link.element)).toBe(false);
+
+    retarget(link.editor, 'https://example.com/');
+
+    expect(isFollowableLink(link.element)).toBe(true);
   });
 });
 
