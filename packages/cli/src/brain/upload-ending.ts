@@ -1,5 +1,10 @@
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import {
+  publicApiChangeMayHaveApplied,
+  publicApiErrorKindForStatus,
+  publicApiGatewayErrorKind,
+} from '@inkeep/openknowledge-core/public-api';
+import {
   agentUploadKeyGenerations,
   agentUploadReplayStep,
   CLOUD_UPLOAD_AGENT_HOLD_MS,
@@ -8,6 +13,7 @@ import {
   type UploadClient,
   type UploadCompleted,
 } from '@inkeep/openknowledge-core/uploads';
+import { uploadProblemKind } from './generator/exit-codes.ts';
 
 const CLOUD = DESKTOP_PRODUCTS.cloud.productName;
 const PROBE_TIMEOUT_MS = 5_000;
@@ -88,6 +94,58 @@ export function convergingClient(
       }
       return EVERY_KEY_GENERATION_ENDED;
     },
+  };
+}
+
+function mayHaveCommitted(failure: UploadCallFailure): boolean {
+  switch (failure.kind) {
+    case 'network':
+      return publicApiChangeMayHaveApplied({ source: 'transport', kind: 'network' });
+    case 'unserved':
+      return false;
+    case 'unexpected':
+      return publicApiChangeMayHaveApplied(
+        failure.status < 300
+          ? { source: 'api', kind: 'malformed-response', status: failure.status }
+          : failure.status >= 500
+            ? { source: 'gateway', kind: publicApiGatewayErrorKind(failure.status) }
+            : { source: 'api', kind: publicApiErrorKindForStatus(failure.status) },
+      );
+    case 'problem':
+      return publicApiChangeMayHaveApplied({
+        source: 'api',
+        kind: uploadProblemKind(failure.problem.type),
+        status: failure.status,
+      });
+  }
+}
+
+function provesNothingCommitted(failure: UploadCallFailure): boolean {
+  return (
+    failure.kind === 'problem' &&
+    failure.problem.type === 'urn:openknowledge:error:upload-state-conflict' &&
+    (failure.problem.missingParts?.length ?? 0) > 0
+  );
+}
+
+export function watchingCompletion(client: UploadClient): {
+  readonly client: UploadClient;
+  readonly completionMayHaveCommitted: () => boolean;
+} {
+  let committed = false;
+  return {
+    client: {
+      ...client,
+      async complete(uploadId, options) {
+        const before = committed;
+        committed = true;
+        const answer = await client.complete(uploadId, options);
+        if (!answer.ok)
+          committed = provesNothingCommitted(answer) ? false : before || mayHaveCommitted(answer);
+        return answer;
+      },
+    },
+    completionMayHaveCommitted: () => committed,
   };
 }
 

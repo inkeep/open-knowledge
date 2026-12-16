@@ -6,6 +6,9 @@ import { inheritedBrainOptionValue } from '../brain-option.ts';
 import type { AgentEnvironment } from '../identity.ts';
 import { interruptExitCode, watchInterrupts } from '../interrupts.ts';
 import type { BrainIo } from '../output.ts';
+import { EXIT } from './exit-codes.ts';
+
+const SETTLED_EXITS: ReadonlySet<number> = new Set([EXIT.ok, EXIT.failed]);
 
 export function cloudUploadCommand(deps: {
   readonly home: string;
@@ -41,7 +44,9 @@ export function cloudUploadCommand(deps: {
             ...(deps.start === undefined ? {} : { start: deps.start }),
           });
           const received = interrupts.received();
-          return received === undefined ? code : interruptExitCode(received);
+          return received === undefined || SETTLED_EXITS.has(code)
+            ? code
+            : interruptExitCode(received);
         } finally {
           interrupts.release();
         }
