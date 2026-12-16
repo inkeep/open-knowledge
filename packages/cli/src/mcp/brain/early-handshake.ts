@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { resolveDesktopProductName } from '@inkeep/openknowledge-core/constants/product';
 import type { ErrorName } from '@inkeep/openknowledge-core/public-api';
 import type {
@@ -60,28 +62,41 @@ export function servesCloudPipe(
   argv: readonly string[],
   env: Record<string, string | undefined> = process.env,
 ): boolean {
+  return earlyPipeLaunch(argv, env) !== undefined;
+}
+
+function earlyPipeLaunch(argv: readonly string[], env: Record<string, string | undefined>) {
   try {
     resolveDesktopProductName(env);
   } catch {
-    return false;
+    return undefined;
   }
-  let index = 0;
-  for (
-    let step = mainRootOptionLength(argv, index);
-    step > 0;
-    step = mainRootOptionLength(argv, index)
-  )
-    index += step;
-  if (argv[index] !== 'mcp') return false;
-  index += 1;
-  while (index < argv.length) {
+  let mcp = false;
+  let cwd: string | undefined;
+  for (let index = 0; index < argv.length; ) {
+    const token = argv[index];
+    if (!mcp && token === 'mcp') {
+      mcp = true;
+      index++;
+      continue;
+    }
     const step =
-      optionLength(argv, index, EARLY_MCP_FLAGS, EARLY_MCP_VALUES) ||
-      mainRootOptionLength(argv, index);
-    if (step === 0) return false;
+      mainRootOptionLength(argv, index) ||
+      (mcp ? optionLength(argv, index, EARLY_MCP_FLAGS, EARLY_MCP_VALUES) : 0);
+    if (step === 0) return undefined;
+    if (token === '--cwd') cwd = argv[index + 1];
+    else if (token?.startsWith('--cwd=')) cwd = token.slice('--cwd='.length);
     index += step;
   }
-  return true;
+  return mcp ? { env, ...(cwd === undefined ? {} : { startupCwd: physicalCwd(cwd) }) } : undefined;
+}
+
+function physicalCwd(cwd: string): string {
+  try {
+    return realpathSync.native(cwd);
+  } catch {
+    return resolve(cwd);
+  }
 }
 
 function reasonOf(error: unknown): string {
@@ -243,7 +258,8 @@ export async function answerHandshakeEarly(
   argv: readonly string[],
   env: Record<string, string | undefined> = process.env,
 ): Promise<EarlyStdio | undefined> {
-  if (!servesCloudPipe(argv, env)) return undefined;
+  const launch = earlyPipeLaunch(argv, env);
+  if (!launch) return undefined;
   const [
     { loadFederatedTools },
     { RUNTIME_VERSION },
@@ -263,10 +279,13 @@ export async function answerHandshakeEarly(
   const deviceSettings = await installDeviceSettings(hostKindFor(process.argv[1] ?? ''));
   const opened = openEarlyStdio(
     (brains, options) => serveFederatedStdio(RUNTIME_VERSION, brains, options),
-    cloudPipeServeOptions({
-      ...agentServeOptions(env),
-      ...(deviceSettings ? { deviceSettings } : {}),
-    }),
+    cloudPipeServeOptions(
+      {
+        ...agentServeOptions(env),
+        ...(deviceSettings ? { deviceSettings } : {}),
+      },
+      launch,
+    ),
     toolError,
   );
   early = opened;

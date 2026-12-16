@@ -1055,6 +1055,38 @@ describe('entryCarriesOwnChain is anchored to how OpenKnowledge launches', () =>
     }
   });
 
+  it('an explicit v0 pin on the pre-rename package is left alone as a stay-on-v0 entry', async () => {
+    const { entryCarriesOwnChain, entryLaunchesOk } = await import('./editors.ts');
+    for (const spec of [
+      '@inkeep/open-knowledge@0',
+      '@inkeep/open-knowledge@v0',
+      '@inkeep/open-knowledge@=0',
+      '@inkeep/open-knowledge@ 0 ',
+      '@inkeep/open-knowledge@0.89.23',
+      '@inkeep/open-knowledge@v0.89.23',
+      '@inkeep/open-knowledge@^0.89.23',
+      '@inkeep/open-knowledge@~0.89.23',
+      '@inkeep/open-knowledge@0.x',
+      '@inkeep/open-knowledge@>=0 <1',
+    ]) {
+      const direct = { command: 'npx', args: ['-y', spec, 'mcp', '--no-bundle-proxy'] };
+      expect(entryCarriesOwnChain(direct), spec).toBe(false);
+      expect(entryLaunchesOk(direct), spec).toBe(false);
+      const viaPackageFlag = {
+        type: 'local',
+        enabled: false,
+        command: ['npx', '-y', '-p', spec, 'ok', 'mcp', '--no-bundle-proxy'],
+      };
+      expect(entryCarriesOwnChain(viaPackageFlag), `${spec} (-p)`).toBe(false);
+      expect(entryLaunchesOk(viaPackageFlag), `${spec} (-p)`).toBe(false);
+    }
+    for (const mixed of ['@inkeep/open-knowledge@0.89 || 1', '@inkeep/open-knowledge@>=0']) {
+      const entry = { command: 'npx', args: ['-y', mixed, 'mcp'] };
+      expect(entryCarriesOwnChain(entry), mixed).toBe(true);
+      expect(entryLaunchesOk(entry), mixed).toBe(true);
+    }
+  });
+
   it('a foreign command that merely mentions the marker or the package is not ours', async () => {
     const { entryCarriesOwnChain } = await import('./editors.ts');
     expect(
