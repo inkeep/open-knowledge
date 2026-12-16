@@ -2,7 +2,7 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('no-unchecked-executable-bit-write');
 
-const COLUMN_MESSAGE = `Executable bit written outside its writers. Write the executable column of assets, docs or uploads only through the catalog statements (sqlCreateAsset, sqlReplaceAssetContent, sqlSetDocExecutable) and the upload record statements, so the bit comes only from a request whose folder sync identity validated. See ${URL}`;
+const COLUMN_MESSAGE = `Executable bit written outside its writers. Write the executable column of assets or docs only through the catalog statements (sqlCreateAsset, sqlReplaceAssetContent, sqlSetDocExecutable), so the bit comes only from a request whose folder sync identity validated, and leave the uploads column unwritten. See ${URL}`;
 
 const WRITER_MESSAGE = `Executable bit writer called outside the identity-checked writers. Set a document's bit through a document_mode folder sync operation or create-page, and a stored file's bit through executable on an asset_create or asset_update folder sync operation; each takes the bound folder identity from boundFolderEvidence or boundFolderIdentityOf before the writer runs. A sanctioned writer site carries an oxlint-disable-next-line naming where its bit comes from. See ${URL}`;
 
@@ -27,7 +27,6 @@ const WRITERS = new Set([
   'sqlReplaceAssetContent',
   'sqlSetDocExecutable',
   'setExecutable',
-  'sqlInsertUpload',
 ]);
 
 const QUOTE = '["`\\[]?';

@@ -30,7 +30,7 @@ const BRANCHES = [
   ['alias', 'Executable bit writer held as a value'],
 ];
 
-const SANCTIONED_SITES = 24;
+const SANCTIONED_SITES = 18;
 const TEST_FILES = [
   '**/*.test.ts',
   '**/*.test.tsx',
@@ -87,7 +87,7 @@ function fires() {
 }
 
 describe(`${RULE} oxlint rule`, () => {
-  test('fires at exactly its 53 positive cases, each on its branch, by its own code', () => {
+  test('fires at exactly its 52 positive cases, each on its branch, by its own code', () => {
     const found = fires();
     expect(found.map((fire) => `${fire.position} ${branchOf(fire.message)}`)).toEqual([
       '53:14 column',
@@ -110,7 +110,6 @@ describe(`${RULE} oxlint rule`, () => {
       '97:15 column',
       '102:15 column',
       '170:15 identity',
-      '172:3 writer',
       '177:10 identity',
       '198:15 identity',
       '200:15 identity',
@@ -163,7 +162,7 @@ describe(`${RULE} oxlint rule`, () => {
   test('every fire lands on a labelled positive case and none on the negatives', () => {
     const source = readFileSync(join(REPO_ROOT, FIXTURE), 'utf8').split('\n');
     const found = fires();
-    expect(found.length).toBe(53);
+    expect(found.length).toBe(52);
     for (const fire of found) {
       const line = Number(fire.position.split(':')[0]);
       const above = source[line - 2];

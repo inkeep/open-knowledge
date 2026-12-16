@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
+import { assetEtagOf } from './asset-records.ts';
 import { createSqliteDocRegistry, type SqliteDocRegistry } from './registry.ts';
+import type { UploadReserveRequest } from './uploads/upload-records.ts';
 
 const attribution = { actor: 'tester', session: 'file-fields-test', summary: undefined };
 const SHA = { first: 'ab'.repeat(32), second: 'cd'.repeat(32), third: 'ef'.repeat(32) } as const;
@@ -74,6 +77,98 @@ function fields(executable: boolean, scanVerdict: 'not-scanned' | 'flagged') {
 async function reopen(): Promise<void> {
   registry = await createSqliteDocRegistry({ db, brainId });
 }
+
+async function uploadWithLegacyBit(
+  target: UploadReserveRequest['target'],
+  sha256: string,
+  legacy: 0 | 1,
+): Promise<boolean> {
+  const uploadId = randomUUID();
+  const reserved = await registry.reserveUpload({
+    assertCurrent() {},
+    uploadId,
+    now: 10,
+    expiresAt: 60_000,
+    hardExpiresAt: 600_000,
+    declaredSize: 4,
+    declaredContentType: 'image/png',
+    declaredExt: 'png',
+    mode: 'single',
+    partSize: 4,
+    partCount: 1,
+    uploadedBy: 'tester',
+    uploadedVia: 'file-fields-test',
+    idempotencyKey: undefined,
+    requestHash: randomUUID(),
+    caps: { perMember: 64, perBrain: 512 },
+    quota: { limitBytes: CLOUD_BRAIN_STORAGE_QUOTA.limitBytes },
+    target,
+  });
+  expect(reserved).toMatchObject({ kind: 'created' });
+  await db.query('UPDATE uploads SET executable = ? WHERE upload_id = ?', [legacy, uploadId]);
+  const planted = await db.query<{ executable: number | null }>(
+    'SELECT executable FROM uploads WHERE upload_id = ?',
+    [uploadId],
+  );
+  expect(planted.rows).toEqual([{ executable: legacy }]);
+  const committed = await registry.commitUpload({
+    assertCurrent() {},
+    uploadId,
+    digest: { kind: 'sha256', value: sha256 },
+    storedKey: `assets/sha256-${sha256}.png`,
+    byteLength: 4,
+    ext: 'png',
+    contentType: 'image/png',
+    now: 11,
+    declaredSource: 'upload',
+    result: () => '{}',
+  });
+  if (committed.kind !== 'committed') throw new Error(`the upload was refused: ${committed.kind}`);
+  return committed.record.executable;
+}
+
+test('an uploaded new file is not executable when its upload row holds 1', async () => {
+  expect(
+    await uploadWithLegacyBit(
+      {
+        kind: 'create',
+        assetId: randomUUID(),
+        folder: 'scripts',
+        filename: 'run.png',
+        sha256Claim: undefined,
+      },
+      SHA.first,
+      1,
+    ),
+  ).toBe(false);
+  expect(await storedFileFields('scripts/run.png')).toEqual(fields(false, 'not-scanned'));
+});
+
+test.each([
+  [true, 0],
+  [false, 1],
+] as const)(
+  'an upload replacing a file keeps the replaced file bit %s when its upload row holds %s',
+  async (executable, legacy) => {
+    await createImage('run.png', SHA.first);
+    if (executable) {
+      await db.query("UPDATE assets SET executable = 1 WHERE name = 'run.png'");
+      await reopen();
+    }
+    const current = registry.resolveAssetPath('scripts/run.png');
+    if (current === undefined) throw new Error('the file is not listed');
+    expect(current.executable).toBe(executable);
+
+    expect(
+      await uploadWithLegacyBit(
+        { kind: 'replace', assetId: current.assetId, expectedEtag: assetEtagOf(current) },
+        SHA.second,
+        legacy,
+      ),
+    ).toBe(executable);
+    expect(await storedFileFields('scripts/run.png')).toEqual(fields(executable, 'not-scanned'));
+  },
+);
 
 test('a file created through the registry records no executable bit and a not-scanned verdict', async () => {
   await createImage('run.png', SHA.first);

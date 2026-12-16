@@ -29,7 +29,6 @@ export interface UploadRecord {
   readonly declaredSize: number;
   readonly declaredContentType: string;
   readonly declaredExt: string;
-  readonly executable: boolean | null;
   readonly demotedFromDocId: string | null;
   readonly admittedExt: string | null;
   readonly admittedContentType: string | null;

@@ -2,7 +2,7 @@
 // Not part of the main lint: `__fixtures__/` is in `oxlint.config.ts#ignorePatterns`, and
 // `__fixtures__/oxlint.fixtures.json` re-enables the rule.
 //
-// Fifty-three positive cases (the rule MUST fire) and fifty-three negative cases (it must NOT fire):
+// Fifty-two positive cases (the rule MUST fire) and fifty-four negative cases (it must NOT fire):
 // column reads, WHERE-only mentions, writes that leave it alone, extended names, a rebuild copy,
 // plain objects, sibling writers, the identity check, an identity typed rather than cast, each cast,
 // guard, interface, merged or shadowed type and type-argument form over the unbranded identity, a
@@ -168,7 +168,7 @@ function upsertNegatives() {
 function positiveIdentitySources() {
   // P21: the test-only identity helper called outside a test file.
   const p21 = boundFolderIdentityForTest();
-  // P22: the upload record insert, which writes the bit through its shared column list.
+  // N54: the upload record insert, whose column list leaves the bit unwritten.
   sqlInsertUpload(conn, id, row);
   return p21;
 }

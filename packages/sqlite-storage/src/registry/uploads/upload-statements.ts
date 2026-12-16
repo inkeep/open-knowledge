@@ -45,7 +45,6 @@ interface UploadRow {
   readonly declared_size: number;
   readonly declared_content_type: string;
   readonly declared_ext: string;
-  readonly executable: number | null;
   readonly demoted_from_doc_id: string | null;
   readonly admitted_ext: string | null;
   readonly admitted_content_type: string | null;
@@ -92,11 +91,9 @@ const UPLOAD_COLUMNS = `upload_id, asset_id, replace_expected_etag, state, reaso
   name_fold, sha256_claim, stored_key, r2_upload_id, part_size, part_count, uploaded_by,
   uploaded_via, idempotency_key, request_hash, result, created_at, last_progress_at, expires_at,
   hard_expires_at, ended_at, abort_after, usage_before_committed_bytes,
-  usage_before_reserved_bytes, executable, demoted_from_doc_id, channel, request_id, agent_hold,
+  usage_before_reserved_bytes, demoted_from_doc_id, channel, request_id, agent_hold,
   part_sha256_claims, part_token_hash, part_token_expires_at, part_token_subject, part_token_grant_id,
   part_token_owner_id, superseded_part_token_hash, sync_binding_id, sync_batch_id, sync_operation_id`;
-
-const flagValue = (flag: boolean | null): number | null => (flag === null ? null : Number(flag));
 
 function toRecord(row: UploadRow): UploadRecord {
   return {
@@ -110,7 +107,6 @@ function toRecord(row: UploadRow): UploadRecord {
     declaredSize: Number(row.declared_size),
     declaredContentType: row.declared_content_type,
     declaredExt: row.declared_ext,
-    executable: row.executable === null ? null : Boolean(row.executable),
     demotedFromDocId: row.demoted_from_doc_id,
     admittedExt: row.admitted_ext,
     admittedContentType: row.admitted_content_type,
@@ -471,7 +467,7 @@ export function sqlInsertUpload(
        sort_upper_rank, sort_lower_rank, sort_extension)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
        $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
-       $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54)`,
+       $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53)`,
     [
       upload.uploadId,
       upload.assetId,
@@ -506,7 +502,6 @@ export function sqlInsertUpload(
       upload.abortAfter,
       upload.usageBefore?.committedBytes ?? null,
       upload.usageBefore?.reservedBytes ?? null,
-      flagValue(upload.executable),
       upload.demotedFromDocId,
       ...agentColumns(upload),
       upload.supersededPartTokenHash,
@@ -538,7 +533,6 @@ export function sqlRebindUpload(
   conn.wrote('upload');
   conn.query('DELETE FROM upload_parts WHERE upload_id = $1', [previousUploadId]);
   conn.query(
-    // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- a rebound upload takes its new record's bit, which a reservation leaves unset
     `UPDATE uploads SET upload_id = $1, state = $2, reason = NULL, end_cause = NULL, mode = $3,
        declared_size = $4,
        declared_content_type = $5, declared_ext = $6, admitted_ext = NULL,
@@ -546,12 +540,12 @@ export function sqlRebindUpload(
        part_size = $8, part_count = $9, uploaded_by = $10, uploaded_via = $11,
        idempotency_key = $12, request_hash = $13, result = NULL, created_at = $14,
        last_progress_at = $14, expires_at = $15, hard_expires_at = $16, ended_at = NULL,
-       abort_after = $32, usage_before_committed_bytes = $19, usage_before_reserved_bytes = $20,
-       executable = $21, demoted_from_doc_id = $22, channel = $23, request_id = $24,
-       agent_hold = $25, part_sha256_claims = $26, part_token_hash = $27,
-       part_token_expires_at = $28, part_token_subject = $29, part_token_grant_id = $30,
-       part_token_owner_id = $31, superseded_part_token_hash = NULL, stored_key = $33,
-       r2_upload_id = $34
+       abort_after = $31, usage_before_committed_bytes = $19, usage_before_reserved_bytes = $20,
+       demoted_from_doc_id = $21, channel = $22, request_id = $23,
+       agent_hold = $24, part_sha256_claims = $25, part_token_hash = $26,
+       part_token_expires_at = $27, part_token_subject = $28, part_token_grant_id = $29,
+       part_token_owner_id = $30, superseded_part_token_hash = NULL, stored_key = $32,
+       r2_upload_id = $33
      WHERE upload_id = $17 AND brain_id = $18`,
     [
       next.uploadId,
@@ -574,7 +568,6 @@ export function sqlRebindUpload(
       brainId,
       next.usageBefore?.committedBytes ?? null,
       next.usageBefore?.reservedBytes ?? null,
-      flagValue(next.executable),
       next.demotedFromDocId,
       ...agentColumns(next),
       next.abortAfter,
