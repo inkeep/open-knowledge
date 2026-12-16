@@ -1,6 +1,5 @@
 import type { Page, Request, Response, Route } from '@playwright/test';
 import { fileActionsByPath } from '../../../../server/src/file-actions-by-path.test-helper.ts';
-import { runsOnConvergedHost } from './converged-host.ts';
 
 export type BrainMutation = 'create-page' | 'create-folder' | 'delete-path' | 'rename-path';
 
@@ -20,13 +19,11 @@ const CONVERGED_REQUESTS: Readonly<
 };
 
 function servesPath(mutation: BrainMutation, pathname: string): boolean {
-  return runsOnConvergedHost()
-    ? CONVERGED_REQUESTS[mutation].path.test(pathname)
-    : pathname === `/api/${mutation}`;
+  return CONVERGED_REQUESTS[mutation].path.test(pathname);
 }
 
 function method(mutation: BrainMutation): string {
-  return runsOnConvergedHost() ? CONVERGED_REQUESTS[mutation].method : 'POST';
+  return CONVERGED_REQUESTS[mutation].method;
 }
 
 export function isBrainMutationRequest(
@@ -62,11 +59,15 @@ export async function routeBrainMutation(
   return () => page.unroute(matches, routed);
 }
 
-export function brainFileActions(baseURL: string) {
+export function brainFileActions(baseURL: string, headers: Readonly<Record<string, string>> = {}) {
   return fileActionsByPath(async (requestMethod, path, body) => {
     const response = await fetch(`${baseURL}/v1/brains/local/${path}`, {
       method: requestMethod,
-      headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
+      headers: {
+        'openknowledge-connection-type': 'browser',
+        'Content-Type': 'application/json',
+        ...headers,
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
@@ -80,18 +81,9 @@ export async function deleteBrainPath(
   kind: 'file' | 'folder',
   path: string,
 ): Promise<void> {
-  if (runsOnConvergedHost()) {
-    const answer = await brainFileActions(baseURL).delete({ kind, path, permanent: true });
-    if (answer.status === 200 || answer.status === 404) return;
-    throw new Error(
-      `deleting ${kind} ${path} failed: ${answer.status} ${JSON.stringify(answer.body)}`,
-    );
-  }
-  const res = await fetch(`${baseURL}/api/delete-path`, {
-    method: method('delete-path'),
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path, permanent: true }),
-  });
-  if (res.ok || res.status === 404) return;
-  throw new Error(`deleting ${kind} ${path} failed: ${res.status} ${await res.text()}`);
+  const answer = await brainFileActions(baseURL).delete({ kind, path, permanent: true });
+  if (answer.status === 200 || answer.status === 404) return;
+  throw new Error(
+    `deleting ${kind} ${path} failed: ${answer.status} ${JSON.stringify(answer.body)}`,
+  );
 }

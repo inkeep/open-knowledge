@@ -12,6 +12,10 @@ import {
 } from './create-page';
 import { forgetAwaitedListedAddress } from './followed-rename-address';
 
+vi.mock('./brain-api-fetch', async () => ({
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
+
 beforeEach(installWebStorageInNode);
 
 const PAGE_MAY_EXIST = 'Your page may already be created. Check Files before trying again.';
@@ -194,10 +198,11 @@ describe('createPageFromSeedAndUpdate', () => {
       ['created', 'server/name.md'],
     ]);
     expect(location.hash).toBe('#/original');
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('brain:createPage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: expect.any(String),
+      signal: undefined,
     });
     const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({

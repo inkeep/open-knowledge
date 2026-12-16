@@ -259,10 +259,10 @@ test('a stored page given a second hard link while the host runs keeps its id an
 });
 
 async function createThroughApp(host: LocalFolderHost, path: string) {
-  const created = await fetch(`${host.url}/api/create-page`, {
+  const created = await fetch(`${host.url}/v1/brains/local/documents`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({ path, content: '' }),
   });
   return { status: created.status, body: await created.json() };
 }
@@ -304,11 +304,14 @@ test('a page or folder created in the app whose name folds onto one already on d
   expect(answers).toEqual([
     {
       status: 409,
-      body: expect.objectContaining({ reason: 'case-clash', clashesWith: 'STRASSE.md' }),
+      body: expect.objectContaining({
+        code: 'NAME_COLLISION',
+        data: { clashesWith: 'STRASSE.md' },
+      }),
     },
     {
       status: 409,
-      body: expect.objectContaining({ reason: 'case-clash', clashesWith: 'STRASSE' }),
+      body: expect.objectContaining({ code: 'NAME_COLLISION', data: { clashesWith: 'STRASSE' } }),
     },
   ]);
   expect(idOf(host, storedDocumentPath('straße.md'))).toBeUndefined();
@@ -344,7 +347,7 @@ test('a page created in the app whose name folds onto a published page is refuse
 
   expect(await createThroughApp(host, 'STRASSE.md')).toEqual({
     status: 409,
-    body: expect.objectContaining({ reason: 'case-clash', clashesWith: 'straße.md' }),
+    body: expect.objectContaining({ code: 'NAME_COLLISION', data: { clashesWith: 'straße.md' } }),
   });
   await writeFile(join(folder, 'straße.md'), '# Edited on disk\n');
   expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();

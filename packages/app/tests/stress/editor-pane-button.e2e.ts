@@ -12,6 +12,7 @@ import {
   stubAgentCatalog,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 import {
   type startHiddenChatAgent,
   withHiddenChatAgent,
@@ -426,11 +427,12 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
     });
 
     const renamed = `${second}-renamed.md`;
-    const response = await page.request.post('/api/rename-path', {
-      headers: { 'openknowledge-connection-type': 'browser' },
-      data: { kind: 'file', fromPath: `${second}.md`, toPath: renamed },
+    const response = await brainFileActions(new URL(page.url()).origin).move({
+      kind: 'file',
+      fromPath: `${second}.md`,
+      toPath: renamed,
     });
-    expect(response.ok()).toBe(true);
+    expect(response.status).toBe(200);
     await expect
       .poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)))
       .toContain(renamed);

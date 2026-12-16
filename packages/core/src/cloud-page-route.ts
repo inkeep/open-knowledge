@@ -26,10 +26,6 @@ const PUBLIC_API_ROOTS_BEFORE_WORD: ReadonlySet<string> = new Set(['me', 'skill-
 const RESOURCE_WORD = /^[a-z][a-z-]*$/;
 const LISTED_RESERVED_ROOTS: ReadonlySet<string> = new Set(RESERVED_WORKSPACE_ALIASES);
 
-function runtimeApiRoute(resource: string | undefined): string {
-  return resource !== undefined && RESOURCE_WORD.test(resource) ? `/api/${resource}` : '/api';
-}
-
 function brainTail(base: string, tail: readonly string[]): string {
   const [first, second] = tail;
   if (first === undefined) return base;
@@ -72,7 +68,7 @@ export function cloudPageRoute(pathname: string): string {
   const [first, second, third] = parts;
   if (first === undefined) return '/';
   if (STATIC_ROOTS.has(first)) return pathname;
-  if (first === 'api') return runtimeApiRoute(second);
+  if (first === 'api') return '/api';
   if (first === 'invitations' || first === 'file-invitations') return `/${first}/:id`;
   if (first === 'auth') return '/auth/:action';
   if (first === 'v1') return publicApiRoute(parts);

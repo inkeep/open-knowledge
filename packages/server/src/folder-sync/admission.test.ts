@@ -5,7 +5,6 @@ import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import type { FolderSyncBindingRecord, FolderSyncStore } from '../storage/folder-sync-store.ts';
 import {
   boundFolderEvidence,
-  boundFolderIdentityOf,
   createFolderSyncAdmission,
   type FolderSyncAdmission,
   type FolderSyncBindingReader,
@@ -77,17 +76,27 @@ test('only a daemon carrying the calling account’s current binding speaks for 
       syncClients: SYNC_CLIENTS,
     });
     const speaks = (headers: Headers, ...principal: [string | undefined] | []) =>
-      boundFolderIdentityOf(admission, headers, {
+      boundFolderEvidence(admission, headers, {
         principalId: principal.length === 0 ? OWNER : principal[0],
         clientId: SYNC_CLIENT,
         effectiveActor: 'principal',
       });
     expect(await speaks(identified(ACTIVE)), enforcement).toEqual(valid);
-    expect(await speaks(identified(ACTIVE), 'foreign-user'), enforcement).toBeUndefined();
-    expect(await speaks(identified(ACTIVE), undefined), enforcement).toBeUndefined();
-    expect(await speaks(identified(ACTIVE, OLD_INCARNATION)), enforcement).toBeUndefined();
-    expect(await speaks(identified(REVOKED, OLD_INCARNATION)), enforcement).toBeUndefined();
-    expect(await speaks(new Headers(DAEMON)), enforcement).toBeUndefined();
+    expect(await speaks(identified(ACTIVE), 'foreign-user'), enforcement).not.toMatchObject({
+      purpose: 'daemon-folder-sync',
+    });
+    expect(await speaks(identified(ACTIVE), undefined), enforcement).not.toMatchObject({
+      purpose: 'daemon-folder-sync',
+    });
+    expect(await speaks(identified(ACTIVE, OLD_INCARNATION)), enforcement).not.toMatchObject({
+      purpose: 'daemon-folder-sync',
+    });
+    expect(await speaks(identified(REVOKED, OLD_INCARNATION)), enforcement).not.toMatchObject({
+      purpose: 'daemon-folder-sync',
+    });
+    expect(await speaks(new Headers(DAEMON)), enforcement).not.toMatchObject({
+      purpose: 'daemon-folder-sync',
+    });
     expect(
       await speaks(
         new Headers({
@@ -96,39 +105,45 @@ test('only a daemon carrying the calling account’s current binding speaks for 
         }),
       ),
       enforcement,
-    ).toBeUndefined();
+    ).not.toMatchObject({ purpose: 'daemon-folder-sync' });
   }
   expect(
-    await boundFolderIdentityOf(undefined, identified(ACTIVE), SYNC_CLIENT_BEARER),
-  ).toBeUndefined();
+    await boundFolderEvidence(undefined, identified(ACTIVE), SYNC_CLIENT_BEARER),
+  ).not.toMatchObject({ purpose: 'daemon-folder-sync' });
 });
 
 test('a current folder-sync identity speaks for a bound folder only on a bearer the sync client holds', async () => {
   const admission = createFolderSyncAdmission({ bindings: bindings(), syncClients: SYNC_CLIENTS });
-  const speaks = (credential: Parameters<typeof boundFolderIdentityOf>[2]) =>
-    boundFolderIdentityOf(admission, identified(ACTIVE), credential);
+  const speaks = (credential: Parameters<typeof boundFolderEvidence>[2]) =>
+    boundFolderEvidence(admission, identified(ACTIVE), credential);
 
   expect(await speaks(SYNC_CLIENT_BEARER)).toEqual(valid);
   expect(
     await speaks({ principalId: OWNER, clientId: 'ok-cli', effectiveActor: 'principal' }),
-  ).toBeUndefined();
+  ).not.toMatchObject({ purpose: 'daemon-folder-sync' });
   expect(
     await speaks({
       principalId: OWNER,
       clientId: 'third-party-tool',
       effectiveActor: 'principal',
     }),
-  ).toBeUndefined();
-  expect(await speaks({ principalId: OWNER, effectiveActor: 'principal' })).toBeUndefined();
-  expect(await speaks({ ...SYNC_CLIENT_BEARER, sessionId: 'browser-session' })).toBeUndefined();
-  expect(await speaks({ ...SYNC_CLIENT_BEARER, effectiveActor: 'agent' })).toBeUndefined();
+  ).not.toMatchObject({ purpose: 'daemon-folder-sync' });
+  expect(await speaks({ principalId: OWNER, effectiveActor: 'principal' })).not.toMatchObject({
+    purpose: 'daemon-folder-sync',
+  });
+  expect(await speaks({ ...SYNC_CLIENT_BEARER, sessionId: 'browser-session' })).not.toMatchObject({
+    purpose: 'daemon-folder-sync',
+  });
+  expect(await speaks({ ...SYNC_CLIENT_BEARER, effectiveActor: 'agent' })).not.toMatchObject({
+    purpose: 'daemon-folder-sync',
+  });
   expect(
-    await boundFolderIdentityOf(
+    await boundFolderEvidence(
       createFolderSyncAdmission({ bindings: bindings() }),
       identified(ACTIVE),
       SYNC_CLIENT_BEARER,
     ),
-  ).toBeUndefined();
+  ).not.toMatchObject({ purpose: 'daemon-folder-sync' });
 
   expect(
     await boundFolderEvidence(admission, identified(ACTIVE), {

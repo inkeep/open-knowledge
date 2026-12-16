@@ -5,6 +5,7 @@ export const SCAN_ROOTS = [
   'packages/daemon/src',
   'packages/desktop/src',
   'packages/server/src',
+  'packages/node-sqlite-host/src',
 ] as const;
 
 export const DOCS_ROOT = 'docs/content';
@@ -58,6 +59,11 @@ export const FOREIGN_API_ORIGINS = {
     paths: ['/api/config'],
     files: ['docs/content/reference/local-host-upgrade.mdx'],
   },
+  'retired page and path writes': {
+    reason: 'the upgrade guide names the page and path writes that now answer as retired',
+    paths: ['/api/create-page', '/api/rename-path', '/api/delete-path'],
+    files: ['docs/content/reference/local-host-upgrade.mdx'],
+  },
   'retired file upload': {
     reason:
       'file uploads moved to /v1/brains/{brainId}/uploads, and the host upgrade page names the old path as retired; a literal naming it in any other file is a caller of a retired route',
@@ -75,30 +81,10 @@ export const FOREIGN_API_ORIGINS = {
   >
 >;
 
-export const CLOUD_RUNTIME_API_MODULES = {
-  'packages/server/src/brain-http.ts': 'registers the Cloud project runtime /api app',
-  'packages/server/src/brain-api-contract.ts': 'declares the Cloud project runtime /api operations',
-  'packages/server/src/http/brain-http-boundary.ts': 'labels Cloud project runtime /api routes',
-  'packages/core/src/cloud-page-route.ts':
-    'labels Cloud project runtime /api routes in Sentry events',
-  'packages/server/src/brain-retiring-routes.ts':
-    'lists the Cloud project runtime /api routes retiring at desktop 1.0',
-} as const satisfies Readonly<Record<string, string>>;
-
-export const LOCAL_CALLER_FLOORS = {
-  'packages/app/src': 5,
-  'packages/cli/src': 0,
-  'packages/core/src': 0,
-  'packages/daemon/src': 0,
-  'packages/desktop/src': 0,
-  'packages/server/src': 0,
-  'docs/content': 2,
-} as const satisfies Readonly<Record<(typeof SCAN_ROOTS)[number] | typeof DOCS_ROOT, number>>;
-
 export const ROUND_READS = {
   test: './api-callers.uncached.test.ts',
   reads:
-    'every non-test source file under the six package roots it scans, the docs content tree, the pending-migration list, the exception set, the retiring project routes and the test-only file predicate',
+    'every non-test source file under the seven package roots it scans, the docs content tree, the protocol and test-hook route set and the test-only file predicate',
   include: [
     ...SCAN_ROOTS.map((root) => `${root}/**`),
     `${DOCS_ROOT}/**`,

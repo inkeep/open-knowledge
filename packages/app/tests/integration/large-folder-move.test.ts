@@ -9,12 +9,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { readBrainListing } from '../brain-listing.test-helper';
 import { prepareShutdownReadBarrier } from './shutdown-read-barrier.test-helper';
 import {
-  cliFetch,
   createRestartableServer,
+  fileActionsAt,
   HARNESS_BOOT_TIMEOUT_MS,
   linkReadsAnswer,
   pollUntil,
@@ -81,18 +82,10 @@ function inodes(contentDir: string, folder: string): number[] {
 }
 
 async function moveFolder(server: RestartableServer, fromPath: string, toPath: string) {
-  const response = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      kind: 'folder',
-      fromPath,
-      toPath,
-      agentId: 'agent-folder-move',
-      agentName: 'FolderMove',
-    }),
-  });
-  return response.status;
+  const answer = await fileActionsAt(server.port, {
+    headers: { [SESSION_ID_HEADER]: 'agent-folder-move', [SESSION_NAME_HEADER]: 'FolderMove' },
+  }).move({ kind: 'folder', fromPath, toPath });
+  return answer.status;
 }
 
 describe('a large folder move', () => {

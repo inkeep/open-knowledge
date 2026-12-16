@@ -2,9 +2,8 @@ export type { PageWrite } from './context.ts';
 export {
   createBrainDocument,
   createBrainFolder,
-  createBrainPage,
 } from './create.ts';
-export { deleteBrainPath, deleteBrainSymlink } from './delete.ts';
+export { deleteBrainSymlink } from './delete.ts';
 export { duplicateBrainPath } from './duplicate.ts';
 export {
   DocumentImportTooLargeError,
@@ -14,7 +13,7 @@ export {
   importBrainDocument,
 } from './import.ts';
 export { linkedDocumentIdsOf, moveBrainPath } from './move.ts';
-export { logStrandedUnreported, StrandedAssetRenameRefusal } from './problems.ts';
+export { StrandedAssetRenameRefusal } from './problems.ts';
 export {
   isLostNameRestoreRefusal,
   restoreBrainVersion,

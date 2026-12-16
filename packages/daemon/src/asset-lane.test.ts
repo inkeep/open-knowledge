@@ -9020,7 +9020,12 @@ describe('AssetLane link removals', () => {
     recordDrop(rig, 'big.bin', ['notes']);
     holdParts(rig);
     await rig.start();
-    await until(rig, () => settledLinksAt(rig, 'big-1.bin').includes('notes'));
+    await until(
+      rig,
+      () =>
+        settledLinksAt(rig, 'big-1.bin').includes('notes') &&
+        rig.custody.linksAt(WS, pathFold('big.bin')).length === 0,
+    );
     await rig.lane.stop();
     rig.cloud.partGate = null;
     rig.cloud.endAs('big-1.bin', 'discarded', 'member_delete');
@@ -9054,7 +9059,12 @@ describe('AssetLane link removals', () => {
     recordDrop(rig, 'big.bin', ['notes']);
     holdParts(rig);
     await rig.start();
-    await until(rig, () => settledLinksAt(rig, 'big-1.bin').includes('notes'));
+    await until(
+      rig,
+      () =>
+        settledLinksAt(rig, 'big-1.bin').includes('notes') &&
+        rig.custody.linksAt(WS, pathFold('big.bin')).length === 0,
+    );
     await rig.lane.stop();
     rig.cloud.partGate = null;
     rig.cloud.endAs('big-1.bin', 'discarded', 'member_delete');
@@ -9065,7 +9075,12 @@ describe('AssetLane link removals', () => {
     rig.cloud.nameAs('big.bin', 'big-2.bin');
     holdParts(rig);
     await rig.lane.retry('asset:big.bin');
-    await until(rig, () => settledLinksAt(rig, 'big-2.bin').includes('notes'));
+    await until(
+      rig,
+      () =>
+        settledLinksAt(rig, 'big-2.bin').includes('notes') &&
+        rig.custody.linksAt(WS, pathFold('big-1.bin')).length === 0,
+    );
     expect(rig.custody.uploads(WS).map((row) => row.cloudName)).toEqual(['big-2.bin']);
     await rig.lane.stop();
     rig.cloud.partGate = null;

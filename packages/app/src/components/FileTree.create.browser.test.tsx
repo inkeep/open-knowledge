@@ -233,11 +233,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function createPageCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/create-page');
+  return fetchCalls.filter((call) => call.url === 'brain:createPage');
 }
 
 function deletePathCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/delete-path');
+  return fetchCalls.filter((call) => call.url === 'brain:deleteItem');
 }
 
 function makeFetchMock() {
@@ -255,7 +255,7 @@ function makeFetchMock() {
         folder: '/tmp/open-knowledge',
       });
     }
-    if (url === '/api/create-page') {
+    if (url === 'brain:createPage') {
       if (createGate) await createGate;
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
@@ -265,11 +265,11 @@ function makeFetchMock() {
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
     }
-    if (url === '/api/delete-path') {
+    if (url === 'brain:deleteItem') {
       if (deletePathFetchError) throw deletePathFetchError;
       return jsonResponse(deletePathResponse, deletePathStatus);
     }
-    if (url === '/api/rename-path') {
+    if (url === 'brain:moveItem') {
       if (renameGate) await renameGate;
       return jsonResponse(renameReply, renameStatus);
     }
@@ -609,7 +609,7 @@ describe('FileTree startCreating addPage symmetry', () => {
 
     await waitFor(() => expect(createPageCalls()).toHaveLength(1));
     const [call] = createPageCalls();
-    expect(call?.url).toBe('/api/create-page');
+    expect(call?.url).toBe('brain:createPage');
     expect(call?.init?.method).toBe('POST');
     await waitFor(() => expect(addPageMock).toHaveBeenCalledWith('notes/Untitled.md', '.md'));
     expect(addPageMock).toHaveBeenCalledTimes(1);
@@ -840,9 +840,9 @@ describe('naming a new file in the sidebar', () => {
       await nameNewFile(placeholder, 'notes/test.py');
 
       await waitFor(() => expect(window.location.hash).toBe('#/notes/test.py'));
-      expect(requestBodies('/api/create-page')).toEqual([{ path: 'notes/test.py' }]);
-      expect(requestBodies('/api/rename-path')).toEqual([]);
-      expect(requestBodies('/api/delete-path')).toEqual([]);
+      expect(requestBodies('brain:createPage')).toEqual([{ path: 'notes/test.py' }]);
+      expect(requestBodies('brain:moveItem')).toEqual([]);
+      expect(requestBodies('brain:deleteItem')).toEqual([]);
       expect(addPageMock).toHaveBeenLastCalledWith('notes/test.py', '');
       expect(toastErrorMock).not.toHaveBeenCalled();
     },
@@ -862,10 +862,10 @@ describe('naming a new file in the sidebar', () => {
 
       await nameNewFile(placeholder, `notes/${typed}`);
 
-      await waitFor(() => expect(requestBodies('/api/create-page')).toHaveLength(1));
-      expect(requestBodies('/api/create-page')).toEqual([{ path: `notes/${typed}.md` }]);
-      expect(requestBodies('/api/rename-path')).toEqual([]);
-      expect(requestBodies('/api/delete-path')).toEqual([]);
+      await waitFor(() => expect(requestBodies('brain:createPage')).toHaveLength(1));
+      expect(requestBodies('brain:createPage')).toEqual([{ path: `notes/${typed}.md` }]);
+      expect(requestBodies('brain:moveItem')).toEqual([]);
+      expect(requestBodies('brain:deleteItem')).toEqual([]);
     },
   );
 });

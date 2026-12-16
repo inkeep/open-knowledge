@@ -62,12 +62,12 @@ async function openWindow(): Promise<typeof window> {
 }
 
 async function seedDocument(path: string): Promise<string> {
-  const created = await fetch(`${host.url}/api/create-page`, {
+  const created = await fetch(`${host.url}/v1/brains/local/documents`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({ path, content: '' }),
   });
-  expect(created.status, await created.clone().text()).toBe(200);
+  expect(created.status, await created.clone().text()).toBe(201);
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),

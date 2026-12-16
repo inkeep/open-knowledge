@@ -3,7 +3,6 @@ import { fileTransferOperation } from '@inkeep/openknowledge-core/public-api/fil
 import { Hono } from 'hono';
 import { brainOpenRefusalProblem, brainShuttingDownProblem } from './brain-open-answer.ts';
 import { BRAIN_OPENING_RETRY_AFTER_SECONDS, BrainOpenRefusal } from './brain-open-refusal.ts';
-import { retiringRouteDeprecation } from './brain-retiring-routes.ts';
 import {
   answerUndispatchedPublicApi,
   brainHttpBoundary,
@@ -67,7 +66,6 @@ function answerBrainRequest(
       fileTransferOperation(request.method, pathname) === undefined ? envelope : transferProblem,
     );
   const app = new Hono();
-  app.use('/api/*', retiringRouteDeprecation());
   app.use(
     '*',
     brainHttpBoundary({

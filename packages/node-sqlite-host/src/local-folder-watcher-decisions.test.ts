@@ -23,6 +23,7 @@ import {
 } from '../../server/src/parcel-watcher-double.test-helper.ts';
 import { opened } from './first-open-window.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { moveItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 
 type NativeEvent = Parameters<NativeSubscriptionDouble['deliver']>[0][number];
 
@@ -335,10 +336,10 @@ test('the folder host records its own projection writes as skips and outside edi
   expect(sinceOutsideEdit.map((entry) => entry.decision)).toContain('dispatched');
   expect(sinceOutsideEdit.filter((entry) => entry.decision !== 'dispatched')).toEqual([]);
 
-  const renamed = await fetch(`${host.url}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath: 'other.md', toPath: 'hello.md' }),
+  const renamed = await moveItemThroughV1(host.url, {
+    kind: 'file',
+    fromPath: 'other.md',
+    toPath: 'hello.md',
   });
   expect(renamed.status).toBe(200);
   await nativeSubscriptionOn(folder).deliver([

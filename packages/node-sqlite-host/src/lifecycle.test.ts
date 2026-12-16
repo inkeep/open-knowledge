@@ -6,7 +6,6 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { ProblemTypeSchema } from '@inkeep/openknowledge-core';
 import { SESSION_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { getLogger, toBroadcasterKey } from '@inkeep/openknowledge-server';
@@ -22,7 +21,12 @@ import { bootNodeBrain, composeNodeBrain, type NodeBrain, startNodeBrain } from 
 import { asCli } from './connection-type.test-helper.ts';
 import { attachNodeBrain, listenNodeBrain } from './listener.ts';
 import { nativeBindingFor } from './native-binding.ts';
-import { closeHttpServer, ShutdownTimeoutError } from './shutdown.ts';
+import {
+  closeHttpServer,
+  SHUTDOWN_TIMEOUT_MS,
+  ShutdownTimeoutError,
+  trackHttpConnections,
+} from './shutdown.ts';
 import { localTokenResolver } from './token-resolver.ts';
 import { writeDocumentAt } from './write-document.test-helper.ts';
 
@@ -71,16 +75,16 @@ test('a second host is refused without interrupting the live writer', async () =
   const path = await databasePath();
   const first = await start(path);
   await expect(start(path)).rejects.toThrow('held by another live holder');
-  const response = await fetch(`${first.url}/api/create-page`, {
+  const response = await fetch(`${first.url}/v1/brains/${brainId}/documents`, {
     method: 'POST',
     headers: {
       'openknowledge-connection-type': 'cli',
       authorization: 'Bearer local-secret',
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ path: 'still-live.md' }),
+    body: JSON.stringify({ path: 'still-live.md', content: '' }),
   });
-  expect(response.status, await response.text()).toBe(200);
+  expect(response.status, await response.text()).toBe(201);
   await first.close();
   await expect(start(path)).resolves.toMatchObject({ brainId });
 });
@@ -200,23 +204,24 @@ test('a gated write still pending at close bounds the drain, and the gate refuse
 
 test('asset operations on a missing asset report it as absent', async () => {
   const host = await start(await databasePath());
-  const cases = [
-    { route: 'rename-path', body: { kind: 'asset', fromPath: 'a.png', toPath: 'b.png' } },
-    { route: 'delete-path', body: { kind: 'asset', path: 'a.png' } },
-  ];
-  for (const item of cases) {
-    const response = await fetch(`${host.url}/api/${item.route}`, {
-      method: 'POST',
-      headers: {
-        'openknowledge-connection-type': 'cli',
-        authorization: 'Bearer local-secret',
-        'content-type': 'application/json',
+  for (const [method, suffix] of [
+    ['POST', '/move'],
+    ['DELETE', ''],
+  ] as const) {
+    const response = await fetch(
+      `${host.url}/v1/brains/${brainId}/assets/ast_00000000000000000000000000${suffix}`,
+      {
+        method,
+        headers: {
+          'openknowledge-connection-type': 'cli',
+          authorization: 'Bearer local-secret',
+          'content-type': 'application/json',
+        },
+        ...(method === 'POST' ? { body: JSON.stringify({ path: 'b.png' }) } : {}),
       },
-      body: JSON.stringify(item.body),
-    });
-    expect(response.status, item.route).toBe(404);
-    const body = await response.json();
-    expect(ProblemTypeSchema.parse(body.type)).toBe('urn:openknowledge:error:doc-not-found');
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: 'NOT_FOUND', data: { resource: 'asset' } });
   }
 });
 
@@ -244,22 +249,34 @@ test('listener shutdown drains an ordinary HTTP response released after shutdown
     diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
     databasePath: await databasePath(),
     brainId,
-    principalResolver: {
-      name: 'gated-http',
-      async resolve(evidence) {
-        entered.resolve();
-        await released.promise;
-        return principalResolver.resolve(evidence);
-      },
-    },
+    principalResolver,
   });
-  const listener = await listenNodeBrain(brain);
+  const server = createServer();
+  trackHttpConnections(server);
+  const attachment = attachNodeBrain(server, brain);
+  server.on('request', (request, response) => {
+    attachment.middleware(request, response, () => {
+      entered.resolve();
+      void released.promise.then(() => {
+        response.writeHead(200, { 'content-type': 'text/plain' });
+        response.end('ordinary response');
+      });
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected a TCP port');
+  const listener = {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => Promise.all([closeHttpServer(server, SHUTDOWN_TIMEOUT_MS), attachment.close()]),
+  };
   const agent = new Agent({ keepAlive: true });
   try {
     const response = new Promise<{ status: number | undefined; body: string }>(
       (resolve, reject) => {
         const request = httpRequest(
-          `${listener.url}/api/unknown-read`,
+          `${listener.url}/ordinary-response`,
           {
             agent,
             headers: {
@@ -290,8 +307,8 @@ test('listener shutdown drains an ordinary HTTP response released after shutdown
     expect(closed).toBe(false);
     released.resolve();
     const completed = await response;
-    expect(completed.status).toBe(404);
-    expect(JSON.parse(completed.body)).toMatchObject({ title: 'API endpoint not found.' });
+    expect(completed.status).toBe(200);
+    expect(completed.body).toBe('ordinary response');
     await expect.poll(() => closed, { timeout: 1000 }).toBe(true);
     await closing;
   } finally {
@@ -483,24 +500,26 @@ test('a drain timeout retains storage ownership until the admitted write finishe
     databasePath: path,
     brainId,
     shutdownTimeoutMs: 20,
-    principalResolver: {
-      name: 'blocked-write',
-      async resolve(evidence) {
-        entered.resolve();
-        await released.promise;
-        return principalResolver.resolve(evidence);
-      },
-    },
+    principalResolver,
   });
+  const create = brain.runtime.application.createDocumentWithContent;
+  if (typeof create !== 'function') throw new Error('The host must support document creation.');
+  brain.runtime.application.createDocumentWithContent = async (
+    ...args: Parameters<typeof create>
+  ) => {
+    entered.resolve();
+    await released.promise;
+    return create(...args);
+  };
   const write = brain.fetch(
-    new Request('http://localhost/api/create-page', {
+    new Request(`http://localhost/v1/brains/${brainId}/documents`, {
       method: 'POST',
       headers: {
         'openknowledge-connection-type': 'cli',
         authorization: 'Bearer local-secret',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ path: 'retained.md', title: 'Retained' }),
+      body: JSON.stringify({ path: 'retained.md', content: '# Retained\n' }),
     }),
   );
   await entered.promise;
@@ -525,7 +544,8 @@ test('a drain timeout retains storage ownership until the admitted write finishe
     ).toBe(503);
   } finally {
     released.resolve();
-    expect((await write).status).toBe(200);
+    expect((await write).status).toBe(201);
+    brain.runtime.application.createDocumentWithContent = create;
     await brain.closed;
   }
   const reopened = await start(path);

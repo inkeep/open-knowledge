@@ -1,116 +1,19 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Project } from 'ts-morph';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 import {
-  CLOUD_RUNTIME_API_MODULES,
-  DOCS_ROOT,
-  FOREIGN_API_ORIGINS,
-  LOCAL_CALLER_FLOORS,
-  SCAN_ROOTS,
-} from './api-callers.reads.ts';
+  describeSite,
+  known,
+  literalsOf,
+  newBrain,
+  type Scan,
+  scanRepository,
+} from './api-caller-scan.test-helper.ts';
+import { FOREIGN_API_ORIGINS, SCAN_ROOTS } from './api-callers.reads.ts';
 import {
-  type ApiCallerComparison,
-  type ApiLiteral,
   compareApiLiterals,
-  countApiLiteralSites,
-  extractApiLiterals,
   extractDocsApiPaths,
   foreignApiEntries,
   pathNamesEntry,
 } from './api-literals.test-helper.ts';
-import { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
-import { API_EXCEPTIONS, readPendingMigration } from './http/api-exceptions.test-helper.ts';
-
-const OK_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-
-function repoPath(path: string): string {
-  return relative(OK_ROOT, path).split(sep).join('/');
-}
-
-const TABLE_MODULE = repoPath(fileURLToPath(new URL('./api-callers.reads.ts', import.meta.url)));
-
-const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts'];
-const DOCS_EXTENSIONS = ['.md', '.mdx'];
-
-function walk(root: string, accept: (path: string) => boolean): string[] {
-  const files: string[] = [];
-  const visit = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules' || entry.name === 'dist') continue;
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) visit(path);
-      else if (accept(path)) files.push(repoPath(path));
-    }
-  };
-  visit(join(OK_ROOT, root));
-  return files.sort();
-}
-
-function isScannedSource(path: string): boolean {
-  return (
-    SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension)) &&
-    !path.endsWith('.d.ts') &&
-    !isTestOnlySourceFile(path) &&
-    !path.split('/').some((segment) => segment === 'tests' || segment === 'locales')
-  );
-}
-
-function newBrain(): Project {
-  return new Project({
-    useInMemoryFileSystem: true,
-    skipFileDependencyResolution: true,
-    skipLoadingLibFiles: true,
-    compilerOptions: { noLib: true, allowJs: false, jsx: 4 },
-  });
-}
-
-function literalsOf(project: Project, file: string, text: string): readonly ApiLiteral[] {
-  return extractApiLiterals(project.createSourceFile(file, text, { overwrite: true }), file);
-}
-
-const known = [
-  ...API_EXCEPTIONS.map(({ path }) => path),
-  ...readPendingMigration().paths,
-  ...RETIRING_BRAIN_ROUTES.map(({ path }) => path),
-];
-
-function describeSite({ file, line, text }: { file: string; line: number; text: string }): string {
-  return `${file}:${line}  ${text.length > 90 ? `${text.slice(0, 87)}...` : text}`;
-}
-
-interface Scan {
-  readonly byRoot: ReadonlyMap<string, ApiCallerComparison>;
-  readonly notOwnLiteralCounts: ReadonlyMap<string, number>;
-}
-
-function scanRepository(): Scan {
-  const project = newBrain();
-  const byRoot = new Map<string, ApiCallerComparison>();
-  const notOwnLiteralCounts = new Map<string, number>();
-  for (const root of SCAN_ROOTS) {
-    const literals: ApiLiteral[] = [];
-    for (const file of walk(root, isScannedSource)) {
-      if (file === TABLE_MODULE) continue;
-      const text = readFileSync(join(OK_ROOT, file), 'utf-8');
-      if (!text.includes('/api')) continue;
-      const sourceFile = project.createSourceFile(file, text, { overwrite: true });
-      if (Object.hasOwn(CLOUD_RUNTIME_API_MODULES, file)) {
-        notOwnLiteralCounts.set(file, countApiLiteralSites(sourceFile));
-        continue;
-      }
-      literals.push(...extractApiLiterals(sourceFile, file));
-    }
-    byRoot.set(root, compareApiLiterals(literals, known, FOREIGN_API_ORIGINS));
-  }
-  const docs = walk(DOCS_ROOT, (path) =>
-    DOCS_EXTENSIONS.some((extension) => path.endsWith(extension)),
-  ).flatMap((file) => extractDocsApiPaths(file, readFileSync(join(OK_ROOT, file), 'utf-8')));
-  byRoot.set(DOCS_ROOT, compareApiLiterals(docs, known, FOREIGN_API_ORIGINS));
-  return { byRoot, notOwnLiteralCounts };
-}
 
 const RETIRED_FILE_LINKS = 'retired Cloud file links: /api/asset';
 
@@ -121,7 +24,7 @@ describe('G1: every own-origin /api caller names a registered path', () => {
     scan = scanRepository();
   }, 180_000);
 
-  test('no own-origin call site names a path outside the exception set, the pending list and the retiring brain routes', () => {
+  test('no own-origin call site names a path outside the protocol and test-hook routes', () => {
     const comparisons = [...scan.byRoot.values()];
     const unnamed = comparisons.flatMap(({ unnamed }) => unnamed);
     const unresolvable = comparisons.flatMap(({ unresolvable }) => unresolvable);
@@ -140,7 +43,7 @@ describe('G1: every own-origin /api caller names a registered path', () => {
         : [
             `G1: ${lines.length} own-origin call site(s) name no registered /api path`,
             ...lines,
-            'Name a path in packages/server/src/http/api-pending-migration.txt or API_EXCEPTIONS, or bind a computed route name to a same-file string literal union.',
+            'JSON routes belong under /v1. Bind computed route names to same-file string literal unions.',
             'A route deleted in this change needs every caller migrated in this change (D4).',
           ].join('\n');
     expect(report).toBe('');
@@ -173,24 +76,9 @@ describe('G1: every own-origin /api caller names a registered path', () => {
     expect(masking).toEqual([]);
   });
 
-  test('every CLOUD_RUNTIME_API_MODULES entry exists and still holds an /api literal', () => {
-    const stale = Object.keys(CLOUD_RUNTIME_API_MODULES).filter(
-      (file) => !existsSync(join(OK_ROOT, file)) || (scan.notOwnLiteralCounts.get(file) ?? 0) === 0,
-    );
-    expect(stale).toEqual([]);
-  });
-
-  test('each scanned root still yields its floor of named own-origin callers', () => {
-    const measured = Object.fromEntries(
-      [...scan.byRoot.entries()].map(([root, { ownHits }]) => [root, ownHits]),
-    );
-    const below = Object.entries(LOCAL_CALLER_FLOORS)
-      .filter(([root, floor]) => (measured[root] ?? 0) < floor)
-      .map(
-        ([root, floor]) =>
-          `${root}: ${measured[root] ?? 0} named own-origin path(s), floor ${floor}. A scanner that stops seeing callers passes vacuously; lower the floor in api-callers.reads.ts only when this change migrated those callers.`,
-      );
-    expect(below).toEqual([]);
+  test('every governed source root is scanned', () => {
+    expect([...scan.scannedSources.keys()]).toEqual(SCAN_ROOTS);
+    for (const files of scan.scannedSources.values()) expect(files.length).toBeGreaterThan(0);
   });
 });
 

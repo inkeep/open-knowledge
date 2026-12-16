@@ -348,14 +348,7 @@ describe('a move onto a path where one of its folders is a file', () => {
   });
 });
 
-describe('a link reached through a folder link, named by path to the rename and delete routes', () => {
-  const pathAction = (host: LocalFolderHost, route: string, body: unknown) =>
-    fetch(`${host.url}${route}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify(body),
-    });
-
+describe('a link reached through a folder link, addressed by ID for move and deletion', () => {
   async function linkInsideLinkedFolder() {
     const sandbox = await makeFolderHostSandbox({ 'other/kept.md': PAGE }, 'ok-linked-page-');
     onTestFinished(() => sandbox.close());
@@ -373,16 +366,9 @@ describe('a link reached through a folder link, named by path to the rename and 
   test('renaming L/M is refused as renaming the link real/M is, and the folder the link points to stays where it is', async () => {
     const { host, folder } = await linkInsideLinkedFolder();
 
-    const throughLink = await pathAction(host, '/api/rename-path', {
-      kind: 'folder',
-      fromPath: 'L/M',
-      toPath: 'L/M2',
-    });
-    const direct = await pathAction(host, '/api/rename-path', {
-      kind: 'folder',
-      fromPath: 'real/M',
-      toPath: 'real/M2',
-    });
+    const id = await fileIdAt(host, 'symlink', 'real/M');
+    const throughLink = await call(host, 'POST', `symlinks/${id}/move`, { path: 'L/M2' });
+    const direct = await call(host, 'POST', `symlinks/${id}/move`, { path: 'real/M2' });
     await host.localBrain.files.reconcile();
 
     expect({
@@ -397,12 +383,13 @@ describe('a link reached through a folder link, named by path to the rename and 
   test('deleting L/M deletes the link real/M, and the folder the link points to keeps its page', async () => {
     const { host, folder } = await linkInsideLinkedFolder();
 
-    const answer = await pathAction(host, '/api/delete-path', { kind: 'folder', path: 'L/M' });
+    const id = await fileIdAt(host, 'symlink', 'real/M');
+    const answer = await call(host, 'DELETE', `symlinks/${id}`);
 
     expect({
       status: answer.status,
-      deleted: ((await answer.json()) as { deletedDocNames?: unknown }).deletedDocNames,
-    }).toEqual({ status: 200, deleted: [] });
+      removed: answer.body.symlink.id,
+    }).toEqual({ status: 200, removed: id });
     await vi.waitFor(
       () => expect(lstatSync(join(folder, 'real', 'M'), { throwIfNoEntry: false })).toBeUndefined(),
       { timeout: 10_000 },

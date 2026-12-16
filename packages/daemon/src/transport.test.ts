@@ -540,7 +540,7 @@ test('HTTP publication rechecks exclusion after waiting for authentication', asy
   };
   try {
     assertAdmitted();
-    const pending = transport.fetch(`${brain}/api/create-page`, {
+    const pending = transport.fetch(`${brain}/v1/brains/one/documents`, {
       method: 'POST',
       body: JSON.stringify({ path: 'private.md', content: '# Synthetic private bytes\n' }),
       assertAdmitted,
@@ -554,9 +554,9 @@ test('HTTP publication rechecks exclusion after waiting for authentication', asy
     releaseHeaders.resolve();
     expect(await outcome).toEqual(new Error('Path excluded before dispatch'));
     expect(received).toEqual([]);
-    const control = await transport.fetch(`${brain}/api/create-page`, { method: 'POST' });
+    const control = await transport.fetch(`${brain}/v1/brains/one/documents`, { method: 'POST' });
     await control.body?.cancel();
-    expect(received).toEqual(['/projects/one/api/create-page']);
+    expect(received).toEqual(['/projects/one/v1/brains/one/documents']);
   } finally {
     releaseHeaders.resolve();
     server.closeAllConnections();

@@ -141,11 +141,15 @@ export function v1Create(
   });
 }
 
-function apiRename(host: LocalFolderHost, fromPath: string, toPath: string) {
-  return fetch(`${host.url}/api/rename-path`, {
+function heldMove(host: LocalFolderHost) {
+  return fetch(`${host.url}/v1/brains/local/documents/held-move-document/move`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
+    headers: {
+      'openknowledge-connection-type': 'cli',
+      'content-type': 'application/json',
+      origin: host.url,
+    },
+    body: JSON.stringify({ path: 'renamed.md' }),
   });
 }
 
@@ -184,7 +188,7 @@ async function answer(response: Promise<Response>) {
 const HELD_DELETE_DOCUMENT_ID = 'held-delete-document';
 
 export async function heldAnswers(host: LocalFolderHost) {
-  const [write, deletion, skillImport, read, pageRead, legacyWrite] = await Promise.all([
+  const [write, deletion, skillImport, read, pageRead, move] = await Promise.all([
     answer(v1Create(host, 'held.md', '# Held\n')),
     answer(
       fetch(`${host.url}/v1/brains/local/documents/${HELD_DELETE_DOCUMENT_ID}`, {
@@ -209,7 +213,7 @@ export async function heldAnswers(host: LocalFolderHost) {
       }),
     ),
     answer(contentRead(host, 'later.md')),
-    answer(apiRename(host, 'welcome.md', 'renamed.md')),
+    answer(heldMove(host)),
   ]);
-  return { write, deletion, skillImport, read, pageRead, legacyWrite };
+  return { write, deletion, skillImport, read, pageRead, move };
 }

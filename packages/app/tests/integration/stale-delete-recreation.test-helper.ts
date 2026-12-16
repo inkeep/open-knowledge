@@ -19,8 +19,10 @@ import * as parcelSubscription from '../../../server/src/parcel-subscription.ts'
 import { readListedDocumentNames } from '../brain-listing.test-helper';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs.ts';
 import {
+  createPageRequest,
   createTestClient,
   createTestServer,
+  deletePageRequest,
   fetchDocumentContent,
   fetchForwardLinks,
   postToHost,
@@ -110,7 +112,7 @@ export async function startDeletionScenario(
   };
 
   const create = async () => {
-    expect((await post('/api/create-page', { path: docName })).status).toBe(201);
+    expect((await createPageRequest(running, { path: docName })).status).toBe(201);
     const client = await open();
     const response = await post('/api/agent-write-md', {
       docName,
@@ -217,7 +219,7 @@ export async function startDeletionScenario(
     finishDeletion,
     releaseFollowers: followers.resolve,
     async deleteThroughApi() {
-      expect((await post('/api/delete-path', { kind: 'file', path: docName })).status).toBe(200);
+      expect((await deletePageRequest(running, docName)).status).toBe(200);
     },
     deleteExternally: () => unlinkSync(filePath),
     async readDocument() {

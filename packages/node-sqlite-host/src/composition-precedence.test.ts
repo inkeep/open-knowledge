@@ -79,15 +79,15 @@ describe('route dispatch and precedence — normal mode (no React shell)', () =>
     expect(slash.status).toBe(404);
   });
 
-  test('wrong method on a declared-method route yields 405 with an Allow header, before body read', async () => {
+  test('the retired create address answers 404 for an unsupported method', async () => {
     const res = await fetch(`${normal.url}/api/create-page`, {
       headers: { 'openknowledge-connection-type': 'cli' },
       method: 'GET',
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('POST');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('allow')).toBeNull();
     const body = parseProblem(await res.text());
-    expect(body.type).toBe('urn:openknowledge:error:method-not-allowed');
+    expect(body.type).toBe('urn:openknowledge:error:not-found');
   });
 
   test('a live /collab WebSocket connects through the composed upgrade path', async () => {

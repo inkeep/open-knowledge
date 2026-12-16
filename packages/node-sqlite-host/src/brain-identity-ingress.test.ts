@@ -224,7 +224,7 @@ test('the server accepts its own id in headers, queries and v1 paths', async () 
   });
   expect(response.status, response.body).toBe(200);
   for (const [path, status, name] of [
-    ['/api/create-page', 200, 'same-api'],
+    ['/v1/brains/local/documents', 201, 'same-local-v1'],
     [`/v1/brains/${brain}/documents`, 201, 'same-v1'],
   ] as const) {
     const created = await rawRequest(rig.port, path, {
@@ -240,8 +240,8 @@ test('the server accepts its own id in headers, queries and v1 paths', async () 
 test('brain mismatch is answered before malformed bodies and ingress refusals', async () => {
   const variants: Record<string, string>[] = [{}, { Host: 'other.example' }];
   for (const extraHeaders of variants) {
-    expectMismatch(
-      await rawRequest(rig.port, '/api/create-page', {
+    expectV1Mismatch(
+      await rawRequest(rig.port, '/v1/brains/local/documents', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -483,26 +483,22 @@ test('the server closes a refused upgrade even when the peer keeps its side open
 });
 
 test('a request naming another brain cannot create a page', async () => {
-  const positive = await rawRequest(rig.port, '/api/create-page', {
+  const positive = await rawRequest(rig.port, '/v1/brains/local/documents', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ path: 'positive.md' }),
+    body: JSON.stringify({ path: 'positive.md', content: '' }),
   });
-  expect(positive.status, positive.body).toBe(200);
+  expect(positive.status, positive.body).toBe(201);
   const found = await rawRequest(rig.port, '/v1/brains/local/documents/content?path=positive.md');
   expect(found.status, found.body).toBe(200);
 
-  const refused = await rawRequest(rig.port, '/api/create-page', {
+  const refused = await rawRequest(rig.port, '/v1/brains/local/documents', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-brain-id': OTHER_BRAIN },
-    body: JSON.stringify({ path: 'refused.md' }),
+    body: JSON.stringify({ path: 'refused.md', content: '' }),
   });
   console.info('brain identity reproduction', JSON.stringify(refused));
-  expect(refused.status, refused.body).toBe(421);
-  expect(JSON.parse(refused.body)).toMatchObject({
-    status: 421,
-    type: 'urn:openknowledge:error:brain-mismatch',
-  });
+  expectV1Mismatch(refused);
   const missing = await rawRequest(rig.port, '/v1/brains/local/documents/content?path=refused.md');
   expect(missing.status, missing.body).toBe(404);
 });

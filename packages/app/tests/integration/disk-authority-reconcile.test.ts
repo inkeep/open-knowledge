@@ -7,10 +7,10 @@ import {
   agentPatch,
   agentWriteMd,
   agentWriteMdRequest,
-  cliFetch,
   createTestClients,
   createTestServer,
   frontmatterPatchRequest,
+  movePathRequest,
   pollUntil,
   readTestDoc,
   recheckLocalFiles,
@@ -28,11 +28,7 @@ afterEach(async () => {
 });
 
 async function renamePath(port: number, fromPath: string, toPath: string) {
-  return cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-  });
+  return movePathRequest(port, { kind: 'file', fromPath, toPath });
 }
 
 const APPEND_KEEPS_BOTH = 'write_document append: the native edit is NOT clobbered';

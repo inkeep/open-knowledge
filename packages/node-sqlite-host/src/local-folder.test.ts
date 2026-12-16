@@ -1670,10 +1670,15 @@ async function linksReady(host: LocalFolderHost): Promise<void> {
 
 async function renameThroughApi(host: LocalFolderHost, fromPath: string, toPath: string) {
   await linksReady(host);
-  return fetch(`${host.url}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
+  const api = createPublicApiClient({
+    connection: { connectionType: 'cli' },
+    origin: host.url,
+    validation: 'full',
+  });
+  const document = await api.brains.documents.lookup({ brainId: 'local', path: fromPath });
+  return api.brains.documents.move({
+    params: { brainId: 'local', documentId: document.id },
+    body: { path: toPath },
   });
 }
 
@@ -1685,7 +1690,7 @@ test('a rename through the API still redirects its old name after the host resta
   const box = await sandbox();
   const host = await boot(box);
   const renamed = await renameThroughApi(host, 'welcome.md', 'hello.md');
-  expect(renamed.status, await renamed.clone().text()).toBe(200);
+  expect(renamed.document.path).toBe('hello.md');
   expect(await redirectOf(host, 'welcome.md')).toEqual({
     kind: 'rename-redirect',
     payload: 'hello.md',
@@ -1708,7 +1713,7 @@ test('the removal journal still flushes when the file-sync close fails, and clos
   const box = await sandbox();
   const host = await boot(box);
   const renamed = await renameThroughApi(host, 'welcome.md', 'hello.md');
-  expect(renamed.status, await renamed.clone().text()).toBe(200);
+  expect(renamed.document.path).toBe('hello.md');
   const watcherFailure = new Error('The file-sync watcher failed to stop');
   vi.spyOn(LocalFileSync.prototype, 'close').mockRejectedValueOnce(watcherFailure);
   const failure = await host.close().then(
@@ -1751,7 +1756,7 @@ test('an agent edit at a name renamed away on disk is refused with the name the 
   await rename(join(box.folder, 'welcome.md'), join(box.folder, 'moved.md'));
   expect(await host.settleProjection(5_000)).toBe(true);
   const renamed = await renameThroughApi(host, 'moved.md', 'final.md');
-  expect(renamed.status, await renamed.clone().text()).toBe(200);
+  expect(renamed.document.path).toBe('final.md');
 
   await expect(
     host.runtime.application.createMissingDocument('welcome.md', {

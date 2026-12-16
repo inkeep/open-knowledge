@@ -21,6 +21,7 @@ import {
   cliFetch,
   createTestClient,
   createTestServer,
+  deletePageRequest,
   pollUntil,
   type TestServer,
 } from './test-harness';
@@ -168,11 +169,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     await openClientThatStaysAway(server, 'scratch.md');
     await agentWrite(server, 'agent-notes.md', 'written by an agent\n');
     await agentWrite(server, 'gone.md', 'deleted before the reset\n');
-    const deleted = await cliFetch(`${server.baseUrl}/api/delete-path`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: 'gone.md' }),
-    });
+    const deleted = await deletePageRequest(server, 'gone.md');
     expect(deleted.status).toBe(200);
     expect(server.hocuspocus.documents.has('scratch.md')).toBe(true);
     expect(server.sessionManager.liveSessionCount).toBeGreaterThan(0);
@@ -207,11 +204,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
       'the server to see a page an earlier run left on disk',
     );
 
-    const deleted = await cliFetch(`${server.baseUrl}/api/delete-path`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: 'sidebar-folder/left-behind.md' }),
-    });
+    const deleted = await deletePageRequest(server, 'sidebar-folder/left-behind.md');
     expect(deleted.status).toBe(200);
     const response = await resetServer(server);
 

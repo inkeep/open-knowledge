@@ -79,7 +79,9 @@ describe('Desktop account broker', () => {
       requestToken: async () => ({ kind: 'token', token: 'refused', expiresAt: 2000 }),
     });
     await expect(
-      transport.fetch(`${brainUrl}/api/create-page`, { method: 'POST' }),
+      transport.fetch(`${brainUrl}/v1/brains/11111111-1111-4111-8111-111111111111/documents`, {
+        method: 'POST',
+      }),
     ).rejects.toThrow(DaemonAuthenticationError);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(rejectToken).toHaveBeenCalledWith(

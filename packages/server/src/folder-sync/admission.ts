@@ -184,15 +184,6 @@ export async function boundFolderEvidence(
   return evidence as BoundFolderEvidence;
 }
 
-export async function boundFolderIdentityOf(
-  admission: FolderSyncAdmission | undefined,
-  headers: HeaderReader,
-  credential: FolderSyncCredential,
-): Promise<BoundFolderIdentity | undefined> {
-  const evidence = await boundFolderEvidence(admission, headers, credential);
-  return evidence.purpose === 'daemon-folder-sync' ? evidence : undefined;
-}
-
 export function parseFolderSyncEnforcement(value: string | undefined): FolderSyncEnforcement {
   const trimmed = value?.trim();
   if (trimmed === 'enforce') return 'enforce';

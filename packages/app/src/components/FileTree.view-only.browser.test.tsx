@@ -77,7 +77,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   if (request.method === 'GET') return Promise.resolve(Response.json({}));
   const path = new URL(request.url).pathname;
   writes.push(`${request.method} ${path}`);
-  if (request.method === 'POST' && path.endsWith('/api/create-page')) {
+  if (request.method === 'POST' && path.endsWith('createPage')) {
     const created = sentFileChange<{ path: string }>(init?.body).path;
     return Promise.resolve(Response.json({ docName: created }));
   }
@@ -272,3 +272,8 @@ describe('Create your first file in a brain with no files, for each brain role',
     );
   });
 });
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));

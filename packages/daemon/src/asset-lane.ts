@@ -1180,6 +1180,7 @@ export class AssetLane {
 
   readonly #busyIds = new Set<AssetId>();
   readonly #busyFolds = new Set<PathFold>();
+  readonly #seenAbsent = new Map<PathFold, string | null>();
   readonly #inFlight = new Set<Promise<void>>();
   readonly #pools: Record<Pool, number> = { fetch: 0, upload: 0, path: 0 };
   readonly #abort = new AbortController();
@@ -1283,6 +1284,7 @@ export class AssetLane {
       logger: this.#log,
       mode: this.#mode,
       assetAdmission: (path) => this.#linkAdmission(path),
+      isAssetBusy: (fold) => this.#busyFolds.has(fold) || this.#staleCustody(fold),
       onCommitted: () => this.#kickDrains(),
       ...(config.safety === undefined ? {} : { safety: config.safety }),
     });
@@ -2004,6 +2006,10 @@ export class AssetLane {
       }
       this.#rememberWaits(disk, settled);
       const { launched, capped } = await this.#execute(plan, disk);
+      for (const fold of [...scope.keys(), ...disk.keys()]) {
+        if (disk.get(fold)?.state.kind === 'present') this.#seenAbsent.delete(fold);
+        else this.#seenAbsent.set(fold, this.#custodyVersion(fold));
+      }
       this.#clearListedFileOperations(manifest);
       span.setAttributes({
         'asset.scope': scope.size,
@@ -2019,6 +2025,16 @@ export class AssetLane {
       this.#links.pump();
     });
     await this.#reportDrained();
+  }
+
+  #custodyVersion(fold: PathFold): string | null {
+    const settlement = this.#custody.byFold(this.#ws, fold);
+    return settlement === null ? null : `${settlement.assetId}\u0000${settlement.seq}`;
+  }
+
+  #staleCustody(fold: PathFold): boolean {
+    const seen = this.#seenAbsent.get(fold);
+    return seen !== undefined && seen !== null && seen === this.#custodyVersion(fold);
   }
 
   #clearListedFileOperations(manifest: Manifest): void {
@@ -3337,13 +3353,24 @@ export class AssetLane {
     group: UploadGroup,
   ): Promise<AssetOpOutcome> {
     switch (action.kind) {
-      case 'settle':
+      case 'settle': {
+        const prior = this.#custody.byAssetId(this.#ws, action.row.assetId);
         crossWith(this.#require('baseline-advance', { relPath: action.row.relPath }), () =>
           this.#custody.settle(this.#ws, action.row),
         );
+        if (prior !== null && prior.relPathFold !== action.row.relPathFold) {
+          const followed = this.#links.retarget(
+            this.#custody.linksOf(this.#ws, prior.relPathFold),
+            action.row.relPath,
+            null,
+            { fold: prior.relPathFold, sha256: prior.sha256 },
+          );
+          this.#custody.relocateLinks(this.#ws, followed, action.row.relPath);
+        }
         this.#churn.delete(action.row.relPathFold);
         this.#reportInSyncWithoutUpload(action.row);
         return 'applied';
+      }
       case 'forget':
         crossWith(this.#require('baseline-advance', {}), () =>
           this.#custody.forget(this.#ws, action.assetId),
@@ -5816,13 +5843,37 @@ export class AssetLane {
 
   #commitRenameRemote(settlement: AssetSettlement, to: RelPath, outcome: AssetRenameOutcome): void {
     switch (outcome.kind) {
-      case 'renamed':
+      case 'renamed': {
+        const repairs = (outcome.pendingRepairs ?? []).map(({ path, documentId }) =>
+          this.#custody.recordLink(this.#ws, {
+            relPath: settlement.relPath,
+            docName: path,
+            pageId: documentId,
+            sha256: settlement.sha256,
+            createdMs: this.#now(),
+            ...(settlement.hints === null ? {} : { localHints: settlement.hints }),
+          }),
+        );
+        for (const repair of repairs)
+          this.#custody.planLinkFix(this.#ws, repair.relPathFold, repair.docName, {
+            to,
+            trigger: 'naming',
+          });
+        const followed = this.#links.retarget(
+          this.#custody.linksOf(this.#ws, settlement.relPathFold),
+          to,
+          null,
+          { fold: settlement.relPathFold, sha256: settlement.sha256 },
+        );
+        this.#custody.relocateLinks(this.#ws, followed, to);
         this.#custody.move(this.#ws, settlement.assetId, to);
         this.#assetBackoff.delete(settlement.assetId);
         this.#cloudChanged(settlement.assetId);
         countAssetRenamed('local');
         this.#emit({ kind: 'renamed', from: settlement.relPath, to, direction: 'local' });
+        this.#links.pump();
         return;
+      }
       case 'source-gone':
         this.#custody.forget(this.#ws, settlement.assetId);
         this.#cloudChanged(settlement.assetId);

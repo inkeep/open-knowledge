@@ -58,10 +58,10 @@ test('server content routes pass', async ({ page, workerServer }) => {
     body: JSON.stringify({ path: 'guard-routes/folder' }),
   });
   expect(folder.ok).toBe(true);
-  const pageResponse = await fetch(`${workerServer.baseURL}/api/create-page`, {
+  const pageResponse = await fetch(`${workerServer.baseURL}/v1/brains/local/documents`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'content-type': 'application/json' },
-    body: JSON.stringify({ path: 'guard-routes/source.md' }),
+    body: JSON.stringify({ path: 'guard-routes/source.md', content: '' }),
   });
   expect(pageResponse.ok).toBe(true);
   const duplicate = await brainFileActions(workerServer.baseURL).duplicate({
@@ -72,11 +72,12 @@ test('server content routes pass', async ({ page, workerServer }) => {
     status: 201,
     body: { path: expect.stringContaining('guard-routes/') },
   });
-  const move = await page.request.post('/api/rename-path', {
-    headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: 'guard-routes/source.md', toPath: 'guard-routes/moved.md' },
+  const move = await brainFileActions(workerServer.baseURL).move({
+    kind: 'file',
+    fromPath: 'guard-routes/source.md',
+    toPath: 'guard-routes/moved.md',
   });
-  expect(move.ok()).toBe(true);
+  expect(move.status).toBe(200);
   const upload = await uploadOverV1(workerServer.baseURL, new TextEncoder().encode('route asset'), {
     name: 'route-asset.bin',
     parentDocumentPath: 'guard-routes/moved.md',

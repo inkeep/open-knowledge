@@ -6,7 +6,7 @@ import {
   type ConvergedExpectedDifferences,
   readConvergedExpectedDifferences,
 } from '../../app/tests/stress/_helpers/converged-expected-differences.ts';
-import { API_EXCEPTIONS, readPendingMigration } from './http/api-exceptions.test-helper.ts';
+import { UNVERSIONED_ROUTES } from './http/unversioned-routes.test-helper.ts';
 
 type SurfaceKind = ConvergedExpectedDifferences['surfaces'][number]['kind'];
 
@@ -19,7 +19,7 @@ const EXISTING: Record<SurfaceKind, ReadonlySet<string>> = {
       ...listPublicApiProcedures(publicApiContract),
     ].map((procedure) => procedure.route.operationId),
   ),
-  route: new Set([...API_EXCEPTIONS.map(({ path }) => path), ...readPendingMigration().paths]),
+  route: new Set(UNVERSIONED_ROUTES.map(({ path }) => path)),
   'mcp-tool': new Set<string>(OPEN_KNOWLEDGE_MCP_TOOLS),
 };
 

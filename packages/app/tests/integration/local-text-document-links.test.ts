@@ -8,13 +8,13 @@ import {
   readLoadedDocument,
   withHarnessLocalHost,
 } from './local-kind-characterization.test-helper';
-import { cliFetch, fetchBacklinks, pollUntil } from './test-harness';
+import { fetchBacklinks, movePathRequest, pollUntil } from './test-harness';
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 const BacklinksSchema = z.object({ items: z.array(z.object({ path: z.string() })) });
 const RenameResponseSchema = z.object({
-  renamed: z.array(z.object({ fromPath: z.string(), toPath: z.string() })),
+  document: z.object({ path: z.string() }),
 });
 
 async function readBody<T>(response: Promise<Response>, schema: z.ZodType<T>): Promise<T> {
@@ -43,11 +43,7 @@ async function appendLive(probe: LocalHostProbe, docName: string, text: string):
 
 async function renamePage(probe: LocalHostProbe, fromPath: string, toPath: string) {
   return readBody(
-    cliFetch(`http://127.0.0.1:${probe.port}/api/rename-path`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-    }),
+    movePathRequest(probe.port, { kind: 'file', fromPath, toPath }),
     RenameResponseSchema,
   );
 }
@@ -102,9 +98,9 @@ describe('text documents in the local link index', () => {
       );
       const diskBefore = await readFile(join(folder, 'config.yaml'));
 
-      const { renamed } = await renamePage(probe, 'notes.md', 'renamed.md');
+      const { document } = await renamePage(probe, 'notes.md', 'renamed.md');
 
-      expect(renamed).toEqual([{ fromPath: 'notes.md', toPath: 'renamed.md' }]);
+      expect(document.path).toBe('renamed.md');
       expect((await readLoadedDocument(probe, 'journal.md')).source).toContain('[x](renamed.md)');
       expect((await readLoadedDocument(probe, 'config.yaml')).source).toBe(textBefore);
       expect(await readFile(join(folder, 'config.yaml'))).toEqual(diskBefore);
@@ -144,14 +140,12 @@ describe('text documents in the local link index', () => {
         'the head mirror of ideas.txt to be written',
       );
 
-      expect((await renamePage(probe, 'ideas.txt', 'ideas.md')).renamed).toEqual([
-        { fromPath: 'ideas.txt', toPath: 'ideas.md' },
-      ]);
+      expect((await renamePage(probe, 'ideas.txt', 'ideas.md')).document.path).toBe('ideas.md');
       expect(probe.server.serverInstance.hocuspocus.documents.has('ideas.md')).toBe(false);
 
-      const { renamed } = await renamePage(probe, 'other.md', 'renamed.md');
+      const { document } = await renamePage(probe, 'other.md', 'renamed.md');
 
-      expect(renamed).toEqual([{ fromPath: 'other.md', toPath: 'renamed.md' }]);
+      expect(document.path).toBe('renamed.md');
       expect((await readLoadedDocument(probe, 'ideas.md')).source).toBe(
         'See [x](renamed.md) for more.\n',
       );

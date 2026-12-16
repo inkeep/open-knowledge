@@ -23,6 +23,7 @@ import {
 import { fakeCollabSockets } from '@/lib/fake-collab-socket.test-helper';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { setServerSkillMoves } from '@/lib/server-skill-moves';
+import { fetchBrainFixture } from '@/test-utils/brain-api-fetch.test-helper';
 import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { useMoveSkillScope } from './use-move-skill-scope';
@@ -40,7 +41,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => {
       request: Parameters<typeof actual.callBrainSkills>[1] = {},
     ) =>
       operation === 'list'
-        ? actual.brainApiFetch('/brain/list', { signal: request.signal, scope: request.scope })
+        ? fetchBrainFixture('/brain/list', { signal: request.signal, scope: request.scope })
         : actual.callBrainSkills(operation, request),
   };
 });

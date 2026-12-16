@@ -19,6 +19,7 @@ import { afterEach, expect, test } from 'vitest';
 import { asCli } from './connection-type.test-helper.ts';
 import { fileIdAt } from './folder-host-rig.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { moveItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -109,21 +110,25 @@ const runExec = async (host: LocalFolderHost, command: string) => {
 };
 
 test.each([
-  ['/api/create-page', { path: 'public/knowledge/fresh.md' }],
-  [
-    '/api/rename-path',
-    { kind: 'file', fromPath: 'parent.md', toPath: 'public/knowledge/parent.md' },
-  ],
-  ['/api/rename-path', { kind: 'folder', fromPath: 'public', toPath: 'moved' }],
+  ['/v1/brains/local/documents', { content: '', path: 'public/knowledge/fresh.md' }],
+  ['move', { kind: 'file', fromPath: 'parent.md', toPath: 'public/knowledge/parent.md' }],
+  ['move', { kind: 'folder', fromPath: 'public', toPath: 'moved' }],
 ])('the parent host refuses %s %j into its nested brain', async (route, body) => {
   const { host, nested, unchanged } = await parentOfNestedBrain();
 
-  const response = await fetch(`${host.url}${route}`, asCli(send('POST', body)));
+  const response =
+    'kind' in body
+      ? await moveItemThroughV1(host.url, {
+          kind: body.kind === 'folder' ? 'folder' : 'file',
+          fromPath: body.fromPath,
+          toPath: body.toPath,
+        })
+      : await fetch(`${host.url}${route}`, asCli(send('POST', body)));
 
   expect(response.status, await response.clone().text()).toBe(403);
   expect(await response.json()).toMatchObject({
-    type: 'urn:openknowledge:error:path-escape',
-    detail: `This path belongs to the nested brain at ${nested}. Open that brain instead.`,
+    code: 'OUTSIDE_BRAIN',
+    message: `This path belongs to the nested brain at ${nested}. Open that brain instead.`,
   });
   await unchanged();
 });
@@ -205,20 +210,21 @@ test('the parent host refuses writes into a folder that became a brain after it 
   }
 
   const created = await fetch(
-    `${host.url}/api/create-page`,
-    asCli(send('POST', { path: 'later/fresh.md' })),
+    `${host.url}/v1/brains/local/documents`,
+    asCli(send('POST', { path: 'later/fresh.md', content: '' })),
   );
   expect(created.status, await created.clone().text()).toBe(403);
   expect(await created.json()).toMatchObject({
-    detail: `This path belongs to the nested brain at ${later}. Open that brain instead.`,
+    message: `This path belongs to the nested brain at ${later}. Open that brain instead.`,
   });
-  const renamed = await fetch(
-    `${host.url}/api/rename-path`,
-    asCli(send('POST', { kind: 'folder', fromPath: 'outer', toPath: 'moved' })),
-  );
+  const renamed = await moveItemThroughV1(host.url, {
+    kind: 'folder',
+    fromPath: 'outer',
+    toPath: 'moved',
+  });
   expect(renamed.status, await renamed.clone().text()).toBe(403);
   expect(await renamed.json()).toMatchObject({
-    detail: `This path belongs to the nested brain at ${inner}. Open that brain instead.`,
+    message: `This path belongs to the nested brain at ${inner}. Open that brain instead.`,
   });
 
   expect(await host.settleProjection(10_000)).toBe(true);
@@ -234,8 +240,8 @@ test('a write through a folder link that leads out of the brain is refused as a 
   await host.localBrain.files.reconcile();
 
   const created = await fetch(
-    `${host.url}/api/create-page`,
-    asCli(send('POST', { path: 'linked/x.md' })),
+    `${host.url}/v1/brains/local/documents`,
+    asCli(send('POST', { path: 'linked/x.md', content: '' })),
   );
   expect(created.status, await created.clone().text()).toBe(400);
   expect(await created.text()).toContain("'linked' is a link");
@@ -256,12 +262,16 @@ test('moving files out of a folder that became a link out of the brain before th
   await rename(join(folder, 'docs'), outside);
   await symlink(outside, join(folder, 'docs'));
 
-  const renamed = await fetch(
-    `${host.url}/api/rename-path`,
-    asCli(send('POST', { kind: 'file', fromPath: 'docs/page.md', toPath: 'page.md' })),
-  );
+  const renamed = await moveItemThroughV1(host.url, {
+    kind: 'file',
+    fromPath: 'docs/page.md',
+    toPath: 'page.md',
+  });
   expect(renamed.status, await renamed.clone().text()).toBe(400);
-  expect(await renamed.json()).toMatchObject({ type: 'urn:openknowledge:error:path-escape' });
+  expect(await renamed.json()).toMatchObject({
+    code: 'BAD_REQUEST',
+    message: 'Path resolves outside the content directory or contains a symlink cycle.',
+  });
   const moved = await fetch(
     `${host.url}/v1/brains/local/documents/${encodeURIComponent(dataId)}/move`,
     asCli(send('POST', { path: 'data.csv' })),

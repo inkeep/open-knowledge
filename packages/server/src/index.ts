@@ -149,7 +149,6 @@ export {
   BRAIN_OPEN_FAILED_TYPE,
   BrainOpenRefusal,
 } from './brain-open-refusal.ts';
-export { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
 export {
   type BrainSettingsFileStore,
   brainSettingsFileStore,

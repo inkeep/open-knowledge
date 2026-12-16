@@ -44,15 +44,15 @@ function makeFetchMock() {
         duplicatedDocNames: ['README copy.md'],
       });
     }
-    if (url === '/api/rename-path' || url === '/api/delete-path') {
+    if (url === 'brain:moveItem' || url === 'brain:deleteItem') {
       const body = JSON.parse(String(init?.body)) as { path: string };
       mutationRequests.push({ url, body });
-      if (url === '/api/delete-path')
+      if (url === 'brain:deleteItem')
         listedDocuments = listedDocuments.filter(
           (entry) => (entry.path ?? entry.docName) !== body.path,
         );
       return Response.json(
-        url === '/api/delete-path'
+        url === 'brain:deleteItem'
           ? { deletedDocNames: [], trashEntryId: null }
           : { renamed: [], renamedAssets: [] },
       );

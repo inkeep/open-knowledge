@@ -9,7 +9,6 @@ import { z } from 'zod';
 import type { WorkerContentTracker } from './worker-content-guard.ts';
 
 const CreateBody = z.object({ path: z.string().min(1) });
-const MovedPath = z.object({ fromPath: z.string().min(1), toPath: z.string().min(1) });
 const ResponsePath = z.object({ path: z.string().min(1) });
 const ItemPath = z.object({ path: z.string().min(1) });
 const ActionAnswer = z.object({
@@ -20,7 +19,7 @@ const ActionAnswer = z.object({
   created: z.array(ItemPath).optional(),
 });
 const FILE_ACTION_BY_ID = /^(documents|folders|assets)\/[^/]+\/(move|duplicate)$/;
-type MutationKind = 'page' | 'path' | 'move' | 'action';
+type MutationKind = 'page' | 'path' | 'action';
 type Failure = { readonly method: string; readonly url: string; readonly error: unknown };
 type CreditWindow = { readonly before: ReadonlySet<string>; readonly after: ReadonlySet<string> };
 
@@ -70,10 +69,9 @@ export function observeWorkerContentRequests({
       (!['PATCH', 'POST', 'PUT'].includes(normalizedMethod) && !uploadDiscard)
     )
       return undefined;
-    if (path === '/api/create-page' || path === 'documents') return 'page';
+    if (path === 'documents') return 'page';
     if (path === 'folders') return 'path';
     if (FILE_ACTION_BY_ID.test(path)) return 'action';
-    if (path === '/api/rename-path') return 'move';
     if (
       path.startsWith('/api/skill/') ||
       path === 'files/import' ||
@@ -123,9 +121,6 @@ export function observeWorkerContentRequests({
       const responsePath = ResponsePath.safeParse(responseBody);
       if (kind === 'page' && request.success) tracker.createdPage(request.data.path);
       if (kind === 'path' && responsePath.success) tracker.createdPath(responsePath.data.path);
-      const moved = MovedPath.safeParse(requestBody);
-      if (kind === 'move' && moved.success)
-        tracker.copiedPath(moved.data.fromPath, moved.data.toPath);
       const answer = ActionAnswer.safeParse(responseBody);
       if ((kind === 'action' || kind === 'path') && answer.success) {
         for (const item of [answer.data.document, answer.data.folder, answer.data.asset])

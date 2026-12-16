@@ -10,6 +10,7 @@ import { afterEach, expect, test } from 'vitest';
 import { testAuthorityRegistryPath } from '../../../test-support/server-authority-registry.test-helper.ts';
 import { opened } from './first-open-window.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { deleteItemThroughV1, moveItemThroughV1 } from './versioned-file-actions.test-helper';
 
 type Collaboration = LocalFolderHost['runtime']['hocuspocus'];
 type Extension = Collaboration['configuration']['extensions'][number];
@@ -92,14 +93,23 @@ function nameSettles(
   return witnessed.promise.finally(unsubscribe);
 }
 
-function ownedPost(host: LocalFolderHost, route: string, body: unknown) {
-  const answered = fetch(`${host.url}/api/${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify(body),
-  }).then(async (response) => ({ status: response.status, body: await response.text() }));
+function ownedResponse(request: Promise<Response>) {
+  const answered = request.then(async (response) => ({
+    status: response.status,
+    body: await response.text(),
+  }));
   cleanups.push(() => answered.catch(() => undefined));
   return answered;
+}
+
+function createPage(host: LocalFolderHost, body: { path: string }) {
+  return ownedResponse(
+    fetch(`${host.url}/v1/brains/local/documents`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+      body: JSON.stringify({ ...body, content: '' }),
+    }),
+  );
 }
 
 async function loadDirectly(host: LocalFolderHost, docName: string) {
@@ -127,10 +137,10 @@ test('an API delete committed before a replacement took the name closes only the
     (id) => id !== undefined && id !== removedB,
   );
 
-  const deleting = ownedPost(host, 'delete-path', { kind: 'folder', path: 'folder' });
+  const deleting = ownedResponse(deleteItemThroughV1(host.url, { kind: 'folder', path: 'folder' }));
   await unload.reached;
   expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
-  const creating = ownedPost(host, 'create-page', { path: 'folder/b.md' });
+  const creating = createPage(host, { path: 'folder/b.md' });
   const replacement = await replacementCommitted;
   const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();
@@ -159,15 +169,17 @@ test('an API rename committed before a replacement took the name closes only the
     (id) => id !== undefined && id !== movedB,
   );
 
-  const renaming = ownedPost(host, 'rename-path', {
-    kind: 'folder',
-    fromPath: 'folder',
-    toPath: 'moved',
-  });
+  const renaming = ownedResponse(
+    moveItemThroughV1(host.url, {
+      kind: 'folder',
+      fromPath: 'folder',
+      toPath: 'moved',
+    }),
+  );
   await unload.reached;
   expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
   expect(registry.idForPath(storedDocumentPath('moved/b.md'))).toBe(movedB);
-  const creating = ownedPost(host, 'create-page', { path: 'folder/b.md' });
+  const creating = createPage(host, { path: 'folder/b.md' });
   const replacement = await replacementCommitted;
   const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();
@@ -190,7 +202,7 @@ test('a held folder delete touches neither a page recreated and deleted during i
   await loadDirectly(host, 'folder/a.md');
   const unload = holdFirstUnload(host, 'folder/a.md');
 
-  const deleting = ownedPost(host, 'delete-path', { kind: 'folder', path: 'folder' });
+  const deleting = ownedResponse(deleteItemThroughV1(host.url, { kind: 'folder', path: 'folder' }));
   await unload.reached;
   expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
 
@@ -199,14 +211,16 @@ test('a held folder delete touches neither a page recreated and deleted during i
     storedDocumentPath('folder/b.md'),
     (id) => id !== undefined && id !== first,
   );
-  const creatingSecond = ownedPost(host, 'create-page', { path: 'folder/b.md' });
+  const creatingSecond = createPage(host, { path: 'folder/b.md' });
   const second = await secondCommitted;
   const secondRemoved = nameSettles(
     host,
     storedDocumentPath('folder/b.md'),
     (id) => id === undefined,
   );
-  const deletingSecond = ownedPost(host, 'delete-path', { kind: 'file', path: 'folder/b.md' });
+  const deletingSecond = ownedResponse(
+    deleteItemThroughV1(host.url, { kind: 'file', path: 'folder/b.md' }),
+  );
   await secondRemoved;
 
   const thirdCommitted = nameSettles(
@@ -214,7 +228,7 @@ test('a held folder delete touches neither a page recreated and deleted during i
     storedDocumentPath('folder/b.md'),
     (id) => id !== undefined && id !== first && id !== second,
   );
-  const creatingThird = ownedPost(host, 'create-page', { path: 'folder/b.md' });
+  const creatingThird = createPage(host, { path: 'folder/b.md' });
   const third = await thirdCommitted;
   const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();

@@ -174,12 +174,12 @@ test('a text file giving way to a page of its name makes no trash entry and its 
   const rig = await boot({ README: 'plain words\n', 'kept.md': '# Kept\n' });
   const text = await pageSubject(rig, storedDocumentPath('README'));
 
-  const created = await fetch(`${rig.host.url}/api/create-page`, {
+  const created = await fetch(`${rig.host.url}/v1/brains/local/documents`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ path: 'README.md' }),
+    body: JSON.stringify({ content: '', path: 'README.md' }),
   });
-  expect(created.status, await created.clone().text()).toBe(200);
+  expect(created.status, await created.clone().text()).toBe(201);
   await rig.host.localBrain.files.reconcile();
 
   expect(await trashed(rig)).toEqual([]);

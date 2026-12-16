@@ -318,7 +318,7 @@ For HTTP integrations, a refused move leaves everything in place. Check the resp
 
 - **200** from `brains_documents_move` or `brains_folders_move` means the move succeeded. If any links still need updating, `links.incomplete` explains why rewriting stopped and `links.skipped` lists individual documents and the reason each was skipped. When `links.incomplete` reports `too_many_linking_documents` or `too_much_linking_text`, no links were updated and `links.skipped` is empty: search for links to the old paths, and check the relative links inside the moved documents, which were written for their old location. Fix the remaining links by hand.
 - **503 Service Unavailable** with code `LINKS_NOT_READY` and `committed: false` means the brain is still indexing links. Wait for the interval in `Retry-After` before trying again.
-- **409 Conflict** from `brains_assets_move` with code `RENAME_TOO_MANY_DOCUMENTS` means more than 500 documents link to the asset or too many documents might mention it. The same request will fail again. The `/api/rename-path` route reports **422 Unprocessable Content** with `urn:openknowledge:error:rename-too-many-documents`.
+- **409 Conflict** from `brains_assets_move` with code `RENAME_TOO_MANY_DOCUMENTS` means more than 500 documents link to the asset or too many documents might mention it. The same request will fail again.
 
 ## Brain settings
 

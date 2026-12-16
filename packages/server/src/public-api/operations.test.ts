@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { createORPCErrorConstructorMap, type ErrorMap } from '@orpc/contract';
 import { ORPCError } from '@orpc/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import { validateAgentId } from '../agent-id.ts';
 import { AgentSessionCapacityError, DocumentClosingError } from '../agent-sessions.ts';
@@ -17,6 +17,7 @@ import { StrandedAssetRenameRefusal } from '../brain-pages/index.ts';
 import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
 import { BrainBusyError } from '../brain-work-budget.ts';
 import { FolderSyncPausedError } from '../folder-sync-pause.ts';
+import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { ContentScopeAdmissionError } from '../server-content-policy.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
@@ -209,6 +210,30 @@ describe('operationError', () => {
         kept: ['.agents/skills/a'],
       },
     });
+  });
+
+  it('logs stranded pages when a refusal cause cannot carry them', () => {
+    const error = vi.fn();
+    const previous = setRuntimeLoggerFactory(() => ({ error, info() {}, warn() {}, debug() {} }));
+    onTestFinished(() => setRuntimeLoggerFactory(previous));
+    const cause = new Error('Unexpected storage fault');
+    const refusal = new StrandedAssetRenameRefusal(
+      cause,
+      { assetPath: 'img/new.png', strandedDocs: ['notes/a.md', 'notes/b.md'] },
+      'img/old.png',
+    );
+
+    expect(operationError(errors, refusal, 'request-stranded')).toBe(cause);
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      {
+        event: 'asset.rename.stranded-unreported',
+        requestId: 'request-stranded',
+        assetPath: 'img/new.png',
+        vacatedPath: 'img/old.png',
+        strandedDocs: ['notes/a.md', 'notes/b.md'],
+      },
+      'Asset rename refusal could not carry the stranded page report; these documents link to the vacated path',
+    );
   });
 
   it('carries the stranded pages on a refusal that arrived after pages were rewritten', () => {

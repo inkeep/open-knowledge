@@ -1,6 +1,5 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FolderSyncIdentity } from '@inkeep/openknowledge-core/public-api';
-import type { createBrainPage } from '../brain-pages/create.ts';
 import type {
   DocExecutableRequest,
   ExecDocExecutable,
@@ -8,15 +7,8 @@ import type {
 } from '../storage/providers.ts';
 import type { BoundFolderIdentity } from './admission.ts';
 
-declare const createPage: typeof createBrainPage;
-declare const write: Parameters<typeof createBrainPage>[0];
 declare const boundFolder: BoundFolderIdentity;
 const script = storedDocumentPath('run.sh');
-
-// @ts-expect-error a created page becomes executable only with a bound folder's identity
-void createPage(write, { path: 'run.sh', boundFolder: true });
-
-void createPage(write, { path: 'run.sh', boundFolder });
 
 // @ts-expect-error a document's executable bit changes only with a bound folder's identity
 export const unidentified: DocExecutableRequest = { name: script, executable: true };

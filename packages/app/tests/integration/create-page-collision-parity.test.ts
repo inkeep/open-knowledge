@@ -42,35 +42,35 @@ afterEach(async () => {
 });
 
 async function createPage(baseUrl: string, path: string) {
-  const response = await cliFetch(`${baseUrl}/api/create-page`, {
+  const response = await cliFetch(`${baseUrl}/v1/brains/local/documents`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({ path, content: '' }),
   });
-  const body = (await response.json()) as { type?: string; title?: string };
-  return { status: response.status, type: body.type, title: body.title };
+  const body = (await response.json()) as { code?: string; message?: string };
+  return { status: response.status, code: body.code, message: body.message };
 }
 
 const DUPLICATE = {
   status: 409,
-  type: 'urn:openknowledge:error:doc-already-exists',
-  title: 'File already exists.',
+  code: 'DOC_ALREADY_EXISTS',
+  message: 'File already exists.',
 };
 
 describe('creating a page whose name is taken', () => {
   test('a second create of the same file answers the same refusal on both hosts', async () => {
     for (const baseUrl of [node.baseUrl, host.url]) {
-      expect((await createPage(baseUrl, 'notes.md')).status).toBe(200);
+      expect((await createPage(baseUrl, 'notes.md')).status).toBe(201);
       expect(await createPage(baseUrl, 'notes.md')).toEqual(DUPLICATE);
     }
   });
 
-  test('the store-backed host refuses another extension of a stored name with 409 on /api and /v1', async () => {
-    expect((await createPage(host.url, 'notes.md')).status).toBe(200);
+  test('the store-backed host refuses another extension of a stored name with 409 on /v1', async () => {
+    expect((await createPage(host.url, 'notes.md')).status).toBe(201);
     expect(await createPage(host.url, 'notes.mdx')).toEqual({
       status: 409,
-      type: 'urn:openknowledge:error:doc-already-exists',
-      title: "A document stored as 'notes.md' already exists under a different file extension.",
+      code: 'DOC_ALREADY_EXISTS',
+      message: "A document stored as 'notes.md' already exists under a different file extension.",
     });
     const created = await cliFetch(`${host.url}/v1/brains/local/documents`, {
       method: 'POST',

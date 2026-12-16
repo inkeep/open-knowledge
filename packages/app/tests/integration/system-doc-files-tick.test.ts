@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { attachSystemDocSubscriber } from './renderer-harness.test-helper';
-import { cliFetch, createTestServer, type TestServer } from './test-harness';
+import { createTestServer, movePathRequest, type TestServer } from './test-harness';
 
 let server: TestServer;
 
@@ -24,14 +24,10 @@ describe('harness CC1 files-channel subscriber', () => {
       await wait(300);
       const baseline = sub.filesSignals.length;
 
-      const res = await cliFetch(`${server.baseUrl}/api/rename-path`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'file',
-          fromPath: 'test-doc.md',
-          toPath: 'files-tick-renamed.md',
-        }),
+      const res = await movePathRequest(server, {
+        kind: 'file',
+        fromPath: 'test-doc.md',
+        toPath: 'files-tick-renamed.md',
       });
       expect(res.status).toBe(200);
 

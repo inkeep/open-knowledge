@@ -84,7 +84,6 @@ import {
   unconfirmedFileChangeGuidance,
   unreadableAnswerGuidance,
 } from '@/lib/public-api-guidance';
-import { hasBrainRuntime } from '@/lib/runtime-profile';
 
 type SkillSaveTarget =
   | { kind: 'document'; id: string; ifMatch?: string }
@@ -1099,18 +1098,15 @@ async function createFolderById(api: Api, brainId: string, body: Body, options: 
   return { path: folder.path };
 }
 
-const OPERATIONS: Readonly<Record<string, Operation>> = {
-  'POST /api/create-page': async (api, id, _q, body, options) => {
+const BRAIN_FILE_OPERATIONS = {
+  createPage: async (api, id, _q, body, options) => {
     const created = await api.documents.create(ref(id, { content: '', ...fields(body) }), options);
     return typeof created.document?.path === 'string'
       ? { docName: created.document.path, documentId: created.document.id }
       : created;
   },
-  'POST /api/rename-path': (api, id, _q, body, options) => moveById(api, id, body, options),
-  'POST /api/delete-path': (api, id, _q, body, options) => deleteById(api, id, body, options),
-};
-
-const BRAIN_FILE_OPERATIONS = {
+  moveItem: (api, id, _q, body, options) => moveById(api, id, body, options),
+  deleteItem: (api, id, _q, body, options) => deleteById(api, id, body, options),
   createFolder: (api, id, _q, body, options) => createFolderById(api, id, body, options),
   duplicateItem: (api, id, _q, body, options) => duplicateById(api, id, body, options),
   restoreVersion: async (api, id, _q, body, options) => {
@@ -1381,19 +1377,21 @@ const DEVICE_SKILL_OPERATIONS = {
   },
 } satisfies Record<BrainSkillOperation, DeviceOperation>;
 
-const FILE_CHANGES: ReadonlySet<string> = new Set([
+const FILE_CHANGE_OPERATIONS = [
   'createFolder',
-  'POST /api/create-page',
-  'POST /api/rename-path',
-  'POST /api/delete-path',
+  'createPage',
+  'moveItem',
+  'deleteItem',
   'duplicateItem',
-]);
+] as const satisfies readonly BrainFileOperation[];
+
+export type FileChangeOperation = (typeof FILE_CHANGE_OPERATIONS)[number];
 
 function fileChangeUnconfirmed(operationKey: string, refusal: Refusal): boolean {
-  if (!FILE_CHANGES.has(operationKey)) return false;
+  if (!FILE_CHANGE_OPERATIONS.some((operation) => operation === operationKey)) return false;
   return (
     writeOutcomeUnknown(refusal) ||
-    (operationKey !== 'POST /api/delete-path' && appliedBeforeFailing(refusal.data))
+    (operationKey !== 'deleteItem' && appliedBeforeFailing(refusal.data))
   );
 }
 
@@ -1417,36 +1415,6 @@ function problemResponse(
       },
     },
   );
-}
-
-function bodyOf(init: RequestInit | undefined): Body | undefined {
-  if (init?.body === undefined || init.body === null) return {};
-  if (typeof init.body !== 'string') return undefined;
-  const parsed: unknown = JSON.parse(init.body);
-  return parsed !== null && typeof parsed === 'object' ? (parsed as Body) : undefined;
-}
-
-export function brainApiFetch(
-  path: string,
-  request?: RequestInit & {
-    readonly scope?: BrainRequestScope;
-  },
-): Promise<Response> {
-  const { scope, ...rest } = request ?? {};
-  const init = request === undefined ? undefined : rest;
-  const sendRaw = () =>
-    scope === undefined
-      ? fetch(path, init)
-      : sendWithinScope(scope, rest.signal, (signal) =>
-          fetchWithinScope(path, { ...rest, signal }, scope),
-        );
-  if (!hasBrainRuntime() || !path.startsWith('/api/')) return sendRaw();
-  const url = new URL(path, 'http://project.invalid');
-  const operationKey = `${(init?.method ?? 'GET').toUpperCase()} ${url.pathname}`;
-  const operation = OPERATIONS[operationKey];
-  const body = bodyOf(init);
-  if (operation === undefined || body === undefined) return sendRaw();
-  return runOperation(operationKey, operation, url.searchParams, body, init?.signal, scope);
 }
 
 export type BrainFileOperation = keyof typeof BRAIN_FILE_OPERATIONS;

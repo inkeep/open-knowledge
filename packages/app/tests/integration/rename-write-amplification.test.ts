@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { getMetrics, resetMetrics } from '@inkeep/openknowledge-server';
 import { trace } from '@opentelemetry/api';
 import {
@@ -11,9 +12,9 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   awaitFileWatcherIndexed,
-  cliFetch,
   createTestClient,
   createTestServer,
+  fileActionsAt,
   getServerState,
   pollUntil,
   type TestServer,
@@ -59,18 +60,10 @@ function countByOp(spans: ReadableSpan[]): Record<string, number> {
 }
 
 async function renamePath(server: TestServer, fromPath: string, toPath: string): Promise<number> {
-  const res = await cliFetch(`${server.baseUrl}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      kind: 'file',
-      fromPath,
-      toPath,
-      agentId: 'agent-rename-amp',
-      agentName: 'RenameAmp',
-    }),
-  });
-  return res.status;
+  const answer = await fileActionsAt(server.port, {
+    headers: { [SESSION_ID_HEADER]: 'agent-rename-amp', [SESSION_NAME_HEADER]: 'RenameAmp' },
+  }).move({ kind: 'file', fromPath, toPath });
+  return answer.status;
 }
 
 describe('rename write-amplification — no-content-change rename writes destination once', () => {

@@ -123,12 +123,12 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const request =
     input instanceof Request ? input : new Request(new URL(String(input), location.origin), init);
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/delete-path' && request.method === 'POST') {
+  if (pathname === 'deleteItem' && request.method === 'POST') {
     const path = (await requestFields(request)).get('path') ?? '';
     withoutDocument(path);
     return Response.json({ deletedDocNames: [path], trashEntryId: null });
   }
-  if (pathname === '/api/rename-path' && request.method === 'POST') {
+  if (pathname === 'moveItem' && request.method === 'POST') {
     const fields = await requestFields(request);
     const fromPath = fields.get('fromPath') ?? '';
     const toPath = fields.get('toPath') ?? '';
@@ -480,9 +480,9 @@ describe('Renaming a page to a text name', () => {
       await userEvent.keyboard('{Enter}');
 
       await waitFor(() =>
-        expect(
-          vi.mocked(fetch).mock.calls.some(([request]) => request === '/api/rename-path'),
-        ).toBe(true),
+        expect(vi.mocked(fetch).mock.calls.some(([request]) => request === 'brain:moveItem')).toBe(
+          true,
+        ),
       );
       await waitFor(() =>
         expect(document.querySelector('file-tree-container')?.getAttribute('data-state')).toBe(
@@ -497,3 +497,8 @@ describe('Renaming a page to a text name', () => {
     }
   });
 });
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));

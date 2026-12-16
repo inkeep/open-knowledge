@@ -12,6 +12,7 @@ import {
   type WorkerServer,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { deleteBrainPath } from './_helpers/brain-mutation-requests.ts';
 import { browserTabSessionStorageKey, savedPane } from './_helpers/tab-session-storage-key.ts';
 
 function testId(): string {
@@ -50,13 +51,7 @@ async function deletePathIfExists(
   kind: 'file' | 'folder',
   path: string,
 ): Promise<void> {
-  const response = await fetch(`${baseURL}/api/delete-path`, {
-    method: 'POST',
-    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, path }),
-  });
-  if (response.ok || response.status === 404) return;
-  throw new Error(`delete-path failed for ${kind}:${path}: ${response.status}`);
+  await deleteBrainPath(baseURL, kind, path);
 }
 
 async function clearVisibleContentEntries(workerServer: WorkerServer): Promise<void> {

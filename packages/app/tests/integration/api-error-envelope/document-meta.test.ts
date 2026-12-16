@@ -9,6 +9,7 @@ import {
   cliFetch,
   createPageRequest,
   createTestServer,
+  deletePageRequest,
   fetchDocument,
   fetchDocumentContent,
   fetchDocumentLookup,
@@ -133,11 +134,7 @@ describe('lookupDocument and lookupDocumentContent agree on status', () => {
     expect(await metaStatus(path)).toBe(200);
     expect(await metaStatus(path)).toBe(await documentStatus(path));
 
-    const deleted = await cliFetch(`http://127.0.0.1:${server.port}/api/delete-path`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: docName }),
-    });
+    const deleted = await deletePageRequest(server, docName);
     expect(deleted.status).toBe(200);
 
     await pollUntil(

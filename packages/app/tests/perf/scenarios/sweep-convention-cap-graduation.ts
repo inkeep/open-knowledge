@@ -340,7 +340,7 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
     );
 
     try {
-      const createUrl = `${opts.baseTarget.replace(/\/+$/, '')}/api/create-page`;
+      const createUrl = `${opts.baseTarget.replace(/\/+$/, '')}/v1/brains/local/documents`;
       await page.evaluate(
         async ({ url, path }: { url: string; path: string }) => {
           try {
@@ -350,7 +350,7 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
                 'openknowledge-connection-type': 'browser',
                 'Content-Type': 'application/json',
               },
-              body: JSON.stringify({ path }),
+              body: JSON.stringify({ path, content: '' }),
             });
           } catch {}
         },
@@ -523,7 +523,7 @@ async function captureColdThenWarmInOneContext(input: {
     const _targetAlt = buildSweepDocUrl(input.baseTarget, input.altDocPath);
 
     try {
-      const createUrl = `${input.baseTarget.replace(/\/+$/, '')}/api/create-page`;
+      const createUrl = `${input.baseTarget.replace(/\/+$/, '')}/v1/brains/local/documents`;
       await page.evaluate(
         async ({ url, paths }: { url: string; paths: string[] }) => {
           for (const path of paths) {
@@ -534,7 +534,7 @@ async function captureColdThenWarmInOneContext(input: {
                   'openknowledge-connection-type': 'browser',
                   'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ path }),
+                body: JSON.stringify({ path, content: '' }),
               });
             } catch {}
           }

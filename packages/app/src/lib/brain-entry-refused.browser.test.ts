@@ -56,7 +56,7 @@ test.each([
     let response = Response.json({ code: 'FORBIDDEN', message: 'can_edit' }, { status: 403 });
     vi.stubGlobal('fetch', async () => response);
     installClientFetchWrapper({ onBrainAccessRefused: refused });
-    await window.fetch('/api/create-page', { method: 'POST' });
+    await window.fetch('/v1/brains/local/documents', { method: 'POST' });
     expect(refused).not.toHaveBeenCalled();
     response = Response.json(
       {

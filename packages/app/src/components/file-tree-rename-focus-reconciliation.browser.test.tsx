@@ -245,7 +245,7 @@ function makeFetchMock() {
         folder: '/tmp/open-knowledge',
       });
     }
-    if (url === '/api/rename-path') {
+    if (url === 'brain:moveItem') {
       if (renameStatus === 200) {
         const result = RenamePathReceiptSchema.parse(renameResponseBody);
         const body = JSON.parse(String(init?.body)) as {
@@ -909,7 +909,7 @@ describe('FileTree rename of a text document', () => {
 
   function renameBodies(): unknown[] {
     return fetchCalls
-      .filter((call) => call.url === '/api/rename-path')
+      .filter((call) => call.url === 'brain:moveItem')
       .map((call) => sentFileChange(call.init?.body));
   }
 
@@ -1003,3 +1003,8 @@ describe('FileTree rename of a text document', () => {
     ]);
   });
 });
+
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));

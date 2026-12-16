@@ -1,4 +1,5 @@
 import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 
 const FILLER_LINE = 'Filler paragraph to force scrollable content. '.repeat(8);
 function makeScrollableDoc(headingPrefix: string): string {
@@ -63,19 +64,14 @@ test.describe('warm-skeleton rename restoration', () => {
 
     expect(scrolledTo).toBeGreaterThan(500);
 
-    const renameRes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/rename-path`, {
-        method: 'POST',
-        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'file', fromPath: 'tall-doc.md', toPath: 'tall-renamed.md' }),
-      });
-      return { status: r.status, body: await r.json() };
-    }, baseURL);
+    const renameRes = await brainFileActions(baseURL).move({
+      kind: 'file',
+      fromPath: 'tall-doc.md',
+      toPath: 'tall-renamed.md',
+    });
 
     expect(renameRes.status).toBe(200);
-    expect(renameRes.body.renamed).toEqual([
-      { fromPath: 'tall-doc.md', toPath: 'tall-renamed.md' },
-    ]);
+    expect(renameRes.body.document.path).toBe('tall-renamed.md');
 
     await expect(
       sidebar.getByRole('treeitem', { name: 'tall-renamed.md', exact: true }),

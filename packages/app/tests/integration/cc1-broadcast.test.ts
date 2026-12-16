@@ -226,7 +226,7 @@ describe('CC1 broadcast — L1 integration', () => {
     expect(systemDocs).toHaveLength(0);
   });
 
-  test('POST /api/create-page rejects __system__ docName', async () => {
+  test('The versioned document create rejects __system__ docName', async () => {
     const res = await createPageRequest(server.port, { path: '__system__' });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;

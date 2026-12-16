@@ -8,6 +8,11 @@ import type { Notice } from '@/lib/toast';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { namespaceListingResponse, parseNamespaceRequest } from './file-tree-namespace.test-helper';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
+
 const CLOUD_BRAIN_PATHNAME = '/acme/knowledge-base';
 const CLOUD_BRAIN_ID = '0195ca00-0000-7000-8000-000000000001';
 const MODIFIED = '2026-10-01T00:00:00.000Z';
@@ -35,7 +40,7 @@ function problemResponse(type: string, title: string, status: number): Response 
 function makeFetchMock() {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (url === '/api/rename-path' || url === '/api/delete-path') {
+    if (url === 'brain:moveItem' || url === 'brain:deleteItem') {
       mutationRequests.push({ url, body: JSON.parse(String(init?.body)) });
       return problemResponse(
         'urn:openknowledge:error:asset-uploading',

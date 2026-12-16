@@ -53,12 +53,6 @@ const COLLABORATION_EDIT = {
 const brains = publicApiContract.brains;
 const IMPORT_FILE = routeDeclaration(brains.files.import);
 
-export const PAGE_ROUTES = {
-  createPage: IMPORT_FILE,
-  move: routeDeclaration(brains.folders.move),
-  delete: routeDeclaration(brains.folders.delete),
-} as const satisfies Record<string, BrainActionDeclaration>;
-
 export const ENTRY_ACTIONS = {
   execCommand: IMPORT_FILE,
   collaborationEdit: COLLABORATION_EDIT,

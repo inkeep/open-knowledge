@@ -60,6 +60,7 @@ import {
   replaceReadWait,
 } from './first-open-window.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
+import { moveItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 import { writeDocumentAt } from './write-document.test-helper.ts';
 
 const PNG = Buffer.from(
@@ -158,11 +159,7 @@ function v1Write(
 }
 
 function renamePath(host: LocalFolderHost, fromPath: string, toPath: string) {
-  return fetch(`${host.url}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-  });
+  return moveItemThroughV1(host.url, { kind: 'file', fromPath, toPath });
 }
 
 async function uploadImage(host: LocalFolderHost, name: string) {
@@ -343,7 +340,7 @@ test('a legacy /api write after a failed check is refused for good, and nothing 
   expect(await onDisk(folder, 'hello.md')).toBeUndefined();
 });
 
-test('a legacy /api write held when the brain closes during the window is refused as shutting down, and nothing moves', async () => {
+test('a versioned write held when the brain closes during the window is refused as shutting down, and nothing moves', async () => {
   const { folder, host, reached, check } = await hostInWindow();
   const held = reached();
   const rename = renamePath(host, 'welcome.md', 'hello.md');
@@ -354,8 +351,8 @@ test('a legacy /api write held when the brain closes during the window is refuse
   const body = await response.text();
   expect(response.status, body).toBe(503);
   expect(JSON.parse(body)).toMatchObject({
-    type: 'urn:openknowledge:error:concurrent-operation',
-    title: 'The server is shutting down.',
+    code: 'SERVICE_UNAVAILABLE',
+    message: 'The server is shutting down.',
   });
   check.release();
   await closing;
@@ -377,10 +374,10 @@ async function expectAnsweredAsAfterTheOpen(host: LocalFolderHost) {
   const wrongMethod = await fetch(`${host.url}/api/create-page`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
-  expect(wrongMethod.status, await wrongMethod.text()).toBe(405);
+  expect(wrongMethod.status, await wrongMethod.text()).toBe(404);
 }
 
-test('an unknown or wrong-method /api request during the window answers at once, as it does after the open', async () => {
+test('an unknown or retired /api request during the window answers at once, as it does after the open', async () => {
   const { host } = await hostInWindow();
   await expectAnsweredAsAfterTheOpen(host);
 });

@@ -260,11 +260,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function createPageCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/create-page');
+  return fetchCalls.filter((call) => call.url === 'brain:createPage');
 }
 
 function deletePathCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/delete-path');
+  return fetchCalls.filter((call) => call.url === 'brain:deleteItem');
 }
 
 function makeFetchMock() {
@@ -282,7 +282,7 @@ function makeFetchMock() {
         folder: '/tmp/open-knowledge',
       });
     }
-    if (url === '/api/create-page') {
+    if (url === 'brain:createPage') {
       if (createGate) await createGate;
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
@@ -292,11 +292,11 @@ function makeFetchMock() {
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
     }
-    if (url === '/api/delete-path') {
+    if (url === 'brain:deleteItem') {
       if (deletePathFetchError) throw deletePathFetchError;
       return jsonResponse(deletePathResponse, deletePathStatus);
     }
-    if (url === '/api/rename-path') {
+    if (url === 'brain:moveItem') {
       if (renameGate) await renameGate;
       return jsonResponse(renameReply, renameStatus);
     }
@@ -693,7 +693,7 @@ describe('a new page in a brain with a trash', () => {
       path: 'notes/Ideas.md',
     });
     expect(createPageCalls()).toHaveLength(1);
-    expect(fetchCalls.filter((call) => call.url === '/api/rename-path')).toHaveLength(0);
+    expect(fetchCalls.filter((call) => call.url === 'brain:moveItem')).toHaveLength(0);
     await waitFor(() =>
       expect(toastSuccessMock).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Undid creation of Ideas.md' }),

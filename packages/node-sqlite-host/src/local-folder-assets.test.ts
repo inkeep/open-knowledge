@@ -30,6 +30,7 @@ import {
 } from './local-folder.ts';
 import { isShutdownTimeout } from './shutdown.ts';
 import { localTokenResolver } from './token-resolver.ts';
+import { moveItemThroughV1 } from './versioned-file-actions.test-helper.ts';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -1321,39 +1322,35 @@ test('renaming a folder rewrites outer links to an image in its page-less subfol
   expect(await imageStatus(host, 'manual/shots/one.png')).toBe(200);
 });
 
-test.each(['/api/rename-path'])(
-  'moving an attachment without naming its kind renames it through %s',
-  async (route) => {
-    const { folder, host } = await bootFolderWith({
-      'welcome.md': '# Welcome\n\n![Logo](images/logo.png)\n',
-    });
+test('moving an attachment by its ID renames it and rewrites links', async () => {
+  const { folder, host } = await bootFolderWith({
+    'welcome.md': '# Welcome\n\n![Logo](images/logo.png)\n',
+  });
 
-    const response = await fetch(`${host.url}${route}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ fromPath: 'images/logo.png', toPath: 'images/brand.png' }),
-    });
-
-    expect(response.status, await response.clone().text()).toBe(200);
-    expect(await response.json()).toMatchObject({
-      renamedAssets: [{ fromPath: 'images/logo.png', toPath: 'images/brand.png' }],
-    });
-    expect(await host.settleProjection(5_000)).toBe(true);
-    expect(await imageStatus(host, 'images/brand.png')).toBe(200);
-    expect(await imageStatus(host, 'images/logo.png')).toBe(404);
-    expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe(
-      '# Welcome\n\n![Logo](images/brand.png)\n',
-    );
-  },
-);
+  expect(await host.settleProjection(5_000)).toBe(true);
+  const response = await moveItemThroughV1(host.url, {
+    kind: 'asset',
+    fromPath: 'images/logo.png',
+    toPath: 'images/brand.png',
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(await response.json()).toMatchObject({ asset: { path: 'images/brand.png' } });
+  expect(await host.settleProjection(5_000)).toBe(true);
+  expect(await imageStatus(host, 'images/brand.png')).toBe(200);
+  expect(await imageStatus(host, 'images/logo.png')).toBe(404);
+  expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe(
+    '# Welcome\n\n![Logo](images/brand.png)\n',
+  );
+});
 
 test('renaming an attachment to a page name through the sidebar route is refused and leaves the file in place', async () => {
   const { folder, host } = await bootFolderWith({});
 
-  const response = await fetch(`${host.url}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'asset', fromPath: 'images/logo.png', toPath: 'images/logo.md' }),
+  expect(await host.settleProjection(5_000)).toBe(true);
+  const response = await moveItemThroughV1(host.url, {
+    kind: 'asset',
+    fromPath: 'images/logo.png',
+    toPath: 'images/logo.md',
   });
 
   expect(response.status, await response.clone().text()).toBe(400);
@@ -1368,10 +1365,10 @@ test('renaming a page to a text document name through the sidebar route turns it
   const { folder, host } = await bootFolderWith({ 'notes/page.md': 'Kept text.\n' });
   expect(await host.settleProjection(5_000)).toBe(true);
 
-  const response = await fetch(`${host.url}/api/rename-path`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'asset', fromPath: 'notes/page.md', toPath: 'notes/page.txt' }),
+  const response = await moveItemThroughV1(host.url, {
+    kind: 'asset',
+    fromPath: 'notes/page.md',
+    toPath: 'notes/page.txt',
   });
 
   expect(response.status, await response.clone().text()).toBe(200);

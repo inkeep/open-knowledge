@@ -156,6 +156,11 @@ let resolveNavigationTargetMock = vi.fn(
 let downgradeFolderIndexForHashNavMock = vi.fn((target: NavigationTarget) => target);
 let withLargeFileOpenGuardMock = vi.fn((target: NavigationTarget) => target);
 
+vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
+
 vi.doMock('@/lib/perf', () => ({
   mark: () => {},
   ProfilerBoundary: ({ children }: { children: ReactNode }) => children,
@@ -700,14 +705,14 @@ describe('App runtime wiring', () => {
     renderApp();
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(screen.getByTestId('new-item-dialog').getAttribute('data-open')).not.toBe('true');
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/create-page');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('brain:createPage');
   });
 
   test('waits for the page list before creating the document the launcher asked for', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     globalThis.fetch = fetchMock as never;
     const creates = () =>
-      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/create-page');
+      fetchMock.mock.calls.filter(([url]) => String(url) === 'brain:createPage');
     loading = true;
     sessionStorage.setItem('ok-new-doc-intent', window.location.pathname);
     setHash('#new-doc');
@@ -727,9 +732,9 @@ describe('App runtime wiring', () => {
     globalThis.fetch = fetchMock as never;
     const requestedUrls = () => fetchMock.mock.calls.map(([url]) => String(url));
     renderApp();
-    expect(requestedUrls()).not.toContain('/api/create-page');
+    expect(requestedUrls()).not.toContain('brain:createPage');
     fireEvent.keyDown(window, { key: 'Dead', code: 'KeyN', metaKey: true, altKey: true });
-    await waitFor(() => expect(requestedUrls()).toContain('/api/create-page'));
+    await waitFor(() => expect(requestedUrls()).toContain('brain:createPage'));
   });
 
   test('does not claim Cmd+Shift+N from the desktop new-folder accelerator', () => {

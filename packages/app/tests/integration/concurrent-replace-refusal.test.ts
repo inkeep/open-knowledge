@@ -695,20 +695,16 @@ describe('concurrent whole-document replace refusal', () => {
     }
   });
 
-  test('another agent cannot replace a page right after an agent creates it through the deprecated create-page route', async () => {
+  test('another agent cannot replace a page right after an agent creates it through the versioned document create route', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `legacy-fresh-create-${crypto.randomUUID()}.md`;
-      const created = await cliFetch(`${server.baseUrl}/api/create-page`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          path: docName,
-          content: '# From A\n\nAlpha.\n',
-          agentId: 'agent-a',
-        }),
-      });
-      expect(created.status).toBe(200);
+      const docName = `fresh-create-${crypto.randomUUID()}.md`;
+      const created = await createPageRequest(
+        server,
+        { path: docName, content: '# From A\n\nAlpha.\n' },
+        { headers: { [SESSION_ID_HEADER]: 'agent-a', [SESSION_NAME_HEADER]: 'agent-a' } },
+      );
+      expect(created.status).toBe(201);
       const response = await write(server, {
         docName,
         markdown: '# From B\n',

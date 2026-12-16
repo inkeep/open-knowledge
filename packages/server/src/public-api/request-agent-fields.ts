@@ -77,15 +77,6 @@ export function withRequestAgent<Input extends object>(call: {
   return { ...call.input, ...requestAgentForWrite(call.context).fields };
 }
 
-export function attributionHeaderRefusal(
-  request: Request,
-): { readonly message: string; readonly detail: string } | undefined {
-  if (refusesConnectionType((name) => request.headers.get(name)))
-    return { message: UNKNOWN_TYPE, detail: UNKNOWN_TYPE_DETAIL };
-  const identity = requestAgentIdentity(request);
-  return identity.kind === 'invalid' ? invalidAgentIdentity(identity.field) : undefined;
-}
-
 export function localRequestAgent(
   request: Request,
   effect: 'read' | 'write' = 'write',

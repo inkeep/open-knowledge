@@ -77,15 +77,25 @@ function reducePath(text: string): Reduced {
   return { kind: 'path', path: `/api/${named.join('/')}`, prefixOnly };
 }
 
-function reduceFolded(text: string): Reduced | undefined {
+const BRAIN_MOUNT = new RegExp(
+  `^/(?:(?:brains|projects)/[^/?#]+|${HOLE}/${HOLE})(?=/api(?:[/?#]|$))`,
+);
+
+function withoutBrainMount(text: string): string {
+  return text.replace(BRAIN_MOUNT, '');
+}
+
+function reduceFolded(folded: string): Reduced | undefined {
+  const text = withoutBrainMount(folded);
   if (startsWithApi(text)) return reducePath(text);
-  if (text.startsWith(HOLE) && startsWithApi(text.slice(1))) return reducePath(text.slice(1));
+  if (text.startsWith(HOLE) && startsWithApi(withoutBrainMount(text.slice(1))))
+    return reducePath(withoutBrainMount(text.slice(1)));
   const scheme = SCHEME.exec(text);
   if (scheme === null) return undefined;
   const rest = text.slice(scheme[0].length);
   const hostEnd = rest.search(/[/?#]/);
   if (hostEnd === -1) return undefined;
-  const after = rest.slice(hostEnd);
+  const after = withoutBrainMount(rest.slice(hostEnd));
   if (!startsWithApi(after)) return undefined;
   const host = rest.slice(0, hostEnd);
   const hostname = host.startsWith('[')
@@ -249,27 +259,12 @@ function forEachApiCandidate(
   });
 }
 
-export function extractApiLiteralSites(
-  sourceFile: SourceFile,
-  file: string,
-): readonly { readonly node: Node; readonly literals: readonly ApiLiteral[] }[] {
-  const sites: { readonly node: Node; readonly literals: readonly ApiLiteral[] }[] = [];
-  forEachApiCandidate(sourceFile, (node, reduced) => {
-    sites.push({ node, literals: literalsFromReduced(siteOf(file, node), reduced) });
-  });
-  return sites;
-}
-
 export function extractApiLiterals(sourceFile: SourceFile, file: string): readonly ApiLiteral[] {
-  return extractApiLiteralSites(sourceFile, file).flatMap(({ literals }) => literals);
-}
-
-export function countApiLiteralSites(sourceFile: SourceFile): number {
-  let count = 0;
-  forEachApiCandidate(sourceFile, () => {
-    count += 1;
+  const literals: ApiLiteral[] = [];
+  forEachApiCandidate(sourceFile, (node, reduced) => {
+    literals.push(...literalsFromReduced(siteOf(file, node), reduced));
   });
-  return count;
+  return literals;
 }
 
 const DOCS_API_TOKEN = /(?<![A-Za-z0-9.:/_-])\/api(?:\/[A-Za-z0-9_\-.~%*:<>{}]*)*/g;

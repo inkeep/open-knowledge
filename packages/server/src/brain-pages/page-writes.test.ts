@@ -1,14 +1,11 @@
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
-import { boundFolderIdentityForTest } from '../folder-sync/bound-folder-identity.test-helper.ts';
 import { uploadedAsset } from '../mcp/brain/tools/uploaded-asset.test-helper.ts';
 import { operationError } from '../public-api/operations.ts';
-import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { parseDocId } from '../storage/doc-id.ts';
-import type { DocExecutableRequest } from '../storage/providers.ts';
 import type { PageWrite } from './context.ts';
-import { createBrainDocument, createBrainFolder, createBrainPage } from './create.ts';
+import { createBrainDocument, createBrainFolder } from './create.ts';
 import { deleteBrainPath } from './delete.ts';
 import { type ImportedFileUpload, importBrainDocument } from './import.ts';
 
@@ -253,9 +250,9 @@ describe('page write refusals', () => {
       page({ createFolder: async () => ({ ok: false, reason: 'duplicate' }) }),
       'notes',
     ).catch((error: unknown) => error);
-    const document = await createBrainPage(
+    const document = await createBrainDocument(
       page({ createDocument: async () => ({ ok: false, reason: 'duplicate' }) }),
-      { path: 'notes/a' },
+      { content: '', path: 'notes/a' },
     ).catch((error: unknown) => error);
     expect(mapped(folder)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
     expect(mapped(document)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
@@ -263,7 +260,8 @@ describe('page write refusals', () => {
 
   test('a dotted markdown path creates the document under its full path', async () => {
     const createDocument = vi.fn(async () => ({ ok: true as const }));
-    const created = await createBrainPage(page({ createDocument }), {
+    const created = await createBrainDocument(page({ createDocument }), {
+      content: '',
       path: 'notes/beta.md.md',
     });
     expect(created).toEqual({ docName: 'notes/beta.md.md' });
@@ -272,39 +270,12 @@ describe('page write refusals', () => {
 
   test('initial content on an unsupported backend is refused without creating an empty page', async () => {
     const createDocument = vi.fn(async () => ({ ok: true as const }));
-    const refusal = await createBrainPage(page({ createDocument }), {
+    const refusal = await createBrainDocument(page({ createDocument }), {
       path: 'notes/a',
       content: '# ignored',
     }).catch((error: unknown) => error);
     expect(mapped(refusal)).toMatchObject({ code: 'NOT_IMPLEMENTED' });
     expect(createDocument).not.toHaveBeenCalled();
-  });
-
-  test('creating a text document beside its live page refuses instead of creating a stored file', async () => {
-    const createDocument = vi.fn(async () => ({ ok: true as const }));
-    const uploadFile: ImportedFileUpload = vi.fn(async () => ({
-      kind: 'uploaded' as const,
-      asset: uploadedAsset({ id: 'asset-text-sibling', path: 'tools/test.py' }),
-      deduped: false,
-    }));
-    const refusal = await createBrainPage(
-      page({
-        createDocument,
-        docRegistry: {
-          resolvePath: (path: string) =>
-            path === 'tools/test.py.md'
-              ? { ok: true as const, id: 'page-test-py' }
-              : { ok: false as const, reason: 'not-found' as const },
-          pathForId: (id: string) => (id === 'page-test-py' ? 'tools/test.py.md' : undefined),
-        } as unknown as BrainApplication['docRegistry'],
-      }),
-      { path: 'tools/test.py' },
-      uploadFile,
-    ).catch((error: unknown) => error);
-
-    expect(mapped(refusal)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
-    expect(createDocument).not.toHaveBeenCalled();
-    expect(uploadFile).not.toHaveBeenCalled();
   });
 
   test('a strict create stores an empty bare text file under its exact name', async () => {
@@ -325,52 +296,10 @@ describe('page write refusals', () => {
     );
   });
 
-  test('the legacy page route can still keep an attachment in the asset store', async () => {
-    const uploadFile: ImportedFileUpload = vi.fn(async () => ({
-      kind: 'uploaded' as const,
-      asset: uploadedAsset({ id: 'asset-archive', path: 'docs/data.bin' }),
-      deduped: false,
-    }));
-    await expect(
-      createBrainPage(page({}), { path: 'docs/data.bin', content: 'data' }, uploadFile),
-    ).resolves.toEqual({ docName: 'docs/data.bin' });
-    expect(uploadFile).toHaveBeenCalledTimes(1);
-  });
-
-  test('creating an ordinary named text document still uses the document store', async () => {
-    const createDocument = vi.fn(async () => ({ ok: true as const }));
-    const uploadFile: ImportedFileUpload = vi.fn(async () => ({
-      kind: 'uploaded' as const,
-      asset: uploadedAsset({ id: 'asset-text-document', path: 'tools/new.py' }),
-      deduped: false,
-    }));
-
-    await expect(
-      createBrainPage(
-        page({
-          createDocument,
-          docRegistry: {
-            resolvePath: () => ({ ok: false as const, reason: 'not-found' as const }),
-            pathForId: () => undefined,
-          } as unknown as BrainApplication['docRegistry'],
-        }),
-        { path: 'tools/new.py' },
-        uploadFile,
-      ),
-    ).resolves.toEqual({ docName: 'tools/new.py' });
-
-    expect(createDocument).toHaveBeenCalledWith(
-      'tools/new.py',
-      expect.objectContaining({ actor: 'person', session: 's' }),
-      undefined,
-    );
-    expect(uploadFile).not.toHaveBeenCalled();
-  });
-
   test('a page with initial content is created only after can_edit is granted, under that authority', async () => {
     const createDocumentWithContent = vi.fn(async () => ({ ok: true as const }));
     const denial = new Error('This action requires can_edit.');
-    const refused = await createBrainPage(
+    const refused = await createBrainDocument(
       {
         ...page({ createDocumentWithContent }),
         actionAccess: {
@@ -385,7 +314,7 @@ describe('page write refusals', () => {
     expect(createDocumentWithContent).not.toHaveBeenCalled();
 
     const authority = { assertCurrent() {} };
-    await createBrainPage(
+    await createBrainDocument(
       { ...page({ createDocumentWithContent }), actionAccess: { require: async () => authority } },
       { path: 'notes/a', content: '# Initial\n' },
     );
@@ -408,51 +337,6 @@ describe('page write refusals', () => {
       { kind: 'asset', path: 'images/gone.png' },
     ).catch((error: unknown) => error);
     expect(mapped(refusal)).toMatchObject({ data: { resource: 'asset' } });
-  });
-});
-
-describe('a page created executable', () => {
-  test('records who made which document executable through which bound folder', async () => {
-    const events: unknown[] = [];
-    const previous = setRuntimeLoggerFactory(() => ({
-      error: () => {},
-      warn: () => {},
-      info: (data) => {
-        if ((data as { event?: unknown } | null)?.event === 'document.executable.changed')
-          events.push(data);
-      },
-      debug: () => {},
-    }));
-    onTestFinished(() => {
-      setRuntimeLoggerFactory(previous);
-    });
-    const boundFolder = boundFolderIdentityForTest('binding-a');
-    const setExecutable = vi.fn(async (request: DocExecutableRequest) => ({
-      ok: true as const,
-      name: request.name,
-      changed: true,
-    }));
-
-    await createBrainPage(
-      page({
-        createDocument: async () => ({ ok: true as const }),
-        docRegistry: { setExecutable } as unknown as BrainApplication['docRegistry'],
-      }),
-      { path: 'scripts/run.sh', boundFolder },
-    );
-
-    expect(setExecutable).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'scripts/run.sh', executable: true, boundFolder }),
-    );
-    expect(events).toEqual([
-      {
-        event: 'document.executable.changed',
-        principalId: 'person',
-        bindingId: 'binding-a',
-        docName: 'scripts/run.sh',
-        executable: true,
-      },
-    ]);
   });
 });
 
@@ -498,7 +382,7 @@ test.each([
 ])('create, folder and import refuse %j before writing', async (path) => {
   const write = page({ docRegistry: {} as BrainApplication['docRegistry'] });
   const refusal = { problem: { status: 400 } };
-  await expect(createBrainPage(write, { path })).rejects.toMatchObject(refusal);
+  await expect(createBrainDocument(write, { content: '', path })).rejects.toMatchObject(refusal);
   await expect(createBrainFolder(write, path)).rejects.toMatchObject(refusal);
   await expect(
     importBrainDocument(write, { path, bytes: new Uint8Array() }, undefined),

@@ -12,6 +12,7 @@ import {
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { brainFileActions } from './_helpers/brain-mutation-requests.ts';
 
 const EDITOR = '.ProseMirror:not(.composer-prosemirror)';
 const LINK_CHIP = `${EDITOR} span[data-link]`;
@@ -814,11 +815,12 @@ test('a page move rewrites a whole angle destination with an escaped bracket', a
     await page.goto(`/#/${home}.md`);
     await waitForActiveProviderSynced(page);
 
-    const moved = await page.request.post('/api/rename-path', {
-      headers: { 'openknowledge-connection-type': 'browser' },
-      data: { kind: 'file', fromPath: `${folder}/Board.md`, toPath: `${root}/Odd Name)/Shelf.md` },
+    const moved = await brainFileActions(new URL(page.url()).origin).move({
+      kind: 'file',
+      fromPath: `${folder}/Board.md`,
+      toPath: `${root}/Odd Name)/Shelf.md`,
     });
-    expect(moved.status()).toBe(200);
+    expect(moved.status).toBe(200);
 
     await pollPublishedFile(join(workerServer.contentDir, `${home}.md`)).toBe(
       `See [Odd](<Odd%20Name%29/Shelf.md> "notes") here.\n`,
@@ -841,11 +843,12 @@ test('a page move leaves a link whose destination starts with a nonbreaking spac
   await page.goto(`/#/${home}.md`);
   await waitForActiveProviderSynced(page);
 
-  const moved = await page.request.post('/api/rename-path', {
-    headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: `${root}/Board.md`, toPath: `${root}/Shelf.md` },
+  const moved = await brainFileActions(new URL(page.url()).origin).move({
+    kind: 'file',
+    fromPath: `${root}/Board.md`,
+    toPath: `${root}/Shelf.md`,
   });
-  expect(moved.status()).toBe(200);
+  expect(moved.status).toBe(200);
 
   const saved = pollPublishedFile(join(workerServer.contentDir, `${home}.md`));
   await saved.toContain('Shelf.md) here.');
