@@ -1,5 +1,6 @@
 import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
 import { act, cleanup, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { switchBrainScope } from '@/lib/brain-scope';
@@ -36,7 +37,8 @@ async function reportFromTheMenu(): Promise<HTMLElement> {
   );
   act(() => emitLocalMenuAction('report-bug'));
   const dialog = await screen.findByRole('dialog', { name: 'Report a bug' }, { timeout: 15_000 });
-  return within(dialog).getByRole('region', { name: 'Included with every report' });
+  await userEvent.click(within(dialog).getByRole('button', { name: "What's sent" }));
+  return screen.findByRole('dialog', { name: 'Sent with every report' });
 }
 
 afterEach(() => {

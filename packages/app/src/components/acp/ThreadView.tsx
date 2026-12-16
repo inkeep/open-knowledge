@@ -4797,7 +4797,7 @@ function ThreadComposer({
                 agentChat={{
                   threadId: info.threadId,
                   title: info.title,
-                  agent: { id: info.agent.id, iconUrl: info.agent.iconUrl },
+                  agentName,
                 }}
               />
             ) : null}

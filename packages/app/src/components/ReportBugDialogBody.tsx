@@ -33,7 +33,7 @@ import {
   AlertCircleIcon,
   ArchiveIcon,
   ChevronRightIcon,
-  MessageSquareIcon,
+  InfoIcon,
   ShieldIcon,
   TriangleAlertIcon,
 } from 'lucide-react';
@@ -47,8 +47,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useKnownSignedInEmail } from '@/cloud-web/shell-data';
-import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
 import { BugReportPreviousReports } from '@/components/BugReportHistory';
+import { EntityName } from '@/components/entity-name';
 import { useFailureToast } from '@/components/failure-toast';
 import {
   AttachmentTile,
@@ -82,10 +82,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/base-dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
 import { Switch } from '@/components/ui/base-switch';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { TextLinkButton } from '@/components/ui/text-link';
+import { TextLink, TextLinkButton } from '@/components/ui/text-link';
 import { useContactEmail } from '@/hooks/use-contact-email';
 import { brainCapabilities, getBrowserBrainPrincipal } from '@/lib/brain-capabilities';
 import { BUG_REPORT_ITEM_MESSAGES, bugReportItemMessages } from '@/lib/bug-report-consent-copy';
@@ -120,6 +121,7 @@ import type { RecordingSummary } from '@/lib/local-diagnostics/recording-store';
 import { pageAccountId } from '@/lib/page-account';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
 import { useReportableDocument } from '@/lib/reportable-document';
+import { cn } from '@/lib/utils';
 import { isValidContactEmail } from '@/lib/validate-email';
 
 export interface ReportBugCrashContext {
@@ -257,7 +259,7 @@ function signedInOnCloud(): boolean {
 export interface ReportBugAgentChat {
   readonly threadId: string;
   readonly title?: string;
-  readonly agent?: { readonly id: string; readonly iconUrl?: string };
+  readonly agentName?: string;
 }
 
 export interface ReportBugDialogProps {
@@ -559,6 +561,77 @@ function ReportBugDialog({
     (id): id is BugReportConsentItemId => BUG_REPORT_ITEMS[id].control === 'toggle',
   );
 
+  const optionalItems = optional.map((id) => (
+    <OptionalItem
+      key={id}
+      id={id}
+      host={host}
+      checked={consent[id]}
+      onCheckedChange={(value) => {
+        choose(id, value);
+        if (id === 'contactEmail') setEmailError(null);
+      }}
+      disabled={busy}
+      recommended={crashed && BUG_REPORT_ITEMS[id].recommendedAfterCrash}
+      agentChat={agentChat}
+      descriptionAction={
+        id !== 'detailedDiagnostics' ? undefined : desktop ? (
+          <DesktopDiagnosticsDetails
+            platform={desktopPlatform}
+            recording={detailedDiagnostics !== null}
+          />
+        ) : host === 'cloud-web' ? (
+          <TextLink href={DETAILED_DIAGNOSTICS_DOCS_URL} external>
+            <Trans>What's recorded</Trans>
+          </TextLink>
+        ) : undefined
+      }
+      detailsId={
+        id === 'detailedDiagnostics' && cloudDiagnosticsPreviewShown
+          ? cloudDiagnosticsStatusId
+          : undefined
+      }
+    >
+      {id === 'detailedDiagnostics' && cloudDiagnosticsPreviewShown && (
+        <CloudDiagnosticsPreview
+          statusId={cloudDiagnosticsStatusId}
+          recording={detailedDiagnostics}
+          roomBytes={cloudDetailedDiagnosticsRoom(
+            cloudOtherPartBytes({
+              consent,
+              screenshot,
+              images: attachments,
+              recording: screenRecording.state.accepted?.recording ?? null,
+            }),
+          )}
+        />
+      )}
+      {id === 'contactEmail' && consent.contactEmail && (
+        <div className="flex flex-col gap-1.5 pt-1">
+          <Input
+            id={emailId}
+            aria-label={t`Email for followups`}
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setEmailError(null);
+            }}
+            placeholder={t`you@company.com`}
+            disabled={busy}
+            aria-invalid={emailError !== null}
+            aria-describedby={emailError !== null ? emailErrorId : undefined}
+          />
+          {emailError !== null && (
+            <p id={emailErrorId} className="text-destructive text-sm">
+              {emailError}
+            </p>
+          )}
+        </div>
+      )}
+    </OptionalItem>
+  ));
+
   return (
     <Dialog
       open={open && recordingActivity !== 'starting' && recordingActivity !== 'recording'}
@@ -569,26 +642,13 @@ function ReportBugDialog({
           <>
             <DialogHeader
               // oxlint-disable-next-line ok/no-physical-direction-utility -- Matches the shared dialog close button's physical right-2 position, including RTL.
-              className="gap-2 pr-6"
+              className="gap-2 pr-6 pb-2"
             >
               <DialogTitle>
                 <Trans>Report a bug</Trans>
               </DialogTitle>
-              {crashInvite === undefined && (
-                <DialogDescription>
-                  {!desktop ? (
-                    <Trans>
-                      Only what's listed here is sent, and only when you choose Send report.
-                    </Trans>
-                  ) : (
-                    <Trans>
-                      Nothing leaves your computer until you review and send the report.
-                    </Trans>
-                  )}
-                </DialogDescription>
-              )}
             </DialogHeader>
-            <DialogBody className="flex flex-auto flex-col gap-3 pb-3 [&>*]:shrink-0">
+            <DialogBody className="flex flex-auto flex-col gap-5 pb-3 [&>*]:shrink-0">
               {crashInvite !== undefined && (
                 <div
                   data-testid="report-bug-crash-invite"
@@ -602,7 +662,7 @@ function ReportBugDialog({
                     <p className="font-medium">
                       <Trans>OpenKnowledge quit unexpectedly last time.</Trans>
                     </p>
-                    <DialogDescription className="mt-0.5 text-xs">
+                    <DialogDescription className="mt-0.5 text-1sm">
                       <Trans>
                         A report helps us find the cause. Nothing is sent until you review it.
                       </Trans>
@@ -628,9 +688,9 @@ function ReportBugDialog({
                           <Trans>Couldn't send the report</Trans>
                         )}
                       </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{phase.createError}</p>
+                      <p className="mt-0.5 text-1sm text-muted-foreground">{phase.createError}</p>
                       {desktop && okCliRunsFolderCommands() && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
+                        <p className="mt-0.5 text-1sm text-muted-foreground">
                           <Trans>
                             You can also create one from a terminal with{' '}
                             <code className="font-mono">{cliCommand} bug-report</code>.
@@ -642,7 +702,7 @@ function ReportBugDialog({
                 </DialogFailureMessage>
               )}
               {crashContext !== undefined && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-1sm text-muted-foreground">
                   <Trans>
                     Error details are included in the report. The document's name is included only
                     with detailed diagnostics.
@@ -670,38 +730,42 @@ function ReportBugDialog({
                       : t`e.g. The editor froze after I pasted a large table`
                   }
                   rows={2}
-                  className="min-h-20"
                   maxLength={desktop ? undefined : CLOUD_REPORT_NOTE_CHARS}
                   intake={attachmentIntake}
-                  layout="tiles"
+                  layout="composer"
                   intro={
-                    recordingOffered ? (
-                      <span id={recordingHintId}>
-                        {videoFallback ? (
-                          <Trans>
-                            Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video
-                            of up to a minute. This browser can't record the screen, so use your
-                            device's screen recorder and attach the video. Images and videos aren't
-                            redacted.
-                          </Trans>
-                        ) : desktop ? (
-                          <Trans>
-                            Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record
-                            up to a minute of your screen. Images and recordings aren't redacted.
-                          </Trans>
-                        ) : (
-                          <Trans>
-                            Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record
-                            up to a minute of your screen. A recording also logs your keys and
-                            clicks, never the text you type. It also measures how smoothly the page
-                            runs. Images and recordings aren't redacted.
-                          </Trans>
-                        )}
-                      </span>
-                    ) : undefined
+                    <span id={recordingHintId}>
+                      {!recordingOffered ? (
+                        <Trans>
+                          Screenshots and images are sent as they are, so check them first.
+                        </Trans>
+                      ) : videoFallback ? (
+                        <Trans>
+                          This browser can't record the screen, so attach a video from your device's
+                          screen recorder instead. Screenshots, images and videos are sent as they
+                          are, so check them first.
+                        </Trans>
+                      ) : desktop ? (
+                        <Trans>
+                          Screenshots, images and recordings are sent as they are, so check them
+                          first.
+                        </Trans>
+                      ) : (
+                        <Trans>
+                          Screenshots, images and recordings are sent as they are, so check them
+                          first. A recording also logs your keys and clicks (never the text you
+                          type) and how smoothly the page runs.
+                        </Trans>
+                      )}
+                      {screenshot !== null && consent.screenshot && pointerMarked && (
+                        <span>
+                          {' '}
+                          <Trans>The pointer's position is marked.</Trans>
+                        </span>
+                      )}
+                    </span>
                   }
-                  hint={recordingOffered ? undefined : <Trans>Images aren't redacted.</Trans>}
-                  dropTileFooter={
+                  tools={
                     !recordingOffered ? null : videoFallback ? (
                       <AttachVideoButton
                         capture={screenRecording}
@@ -738,22 +802,8 @@ function ReportBugDialog({
                     ) : null
                   }
                 />
-                {screenshot !== null && consent.screenshot && (
-                  <p className="text-xs text-muted-foreground" data-consent-item="screenshot">
-                    {pointerMarked ? (
-                      <span key="pointer-marked">
-                        {t(BUG_REPORT_ITEM_MESSAGES.screenshot.description)}{' '}
-                        <Trans>The pointer's position is marked.</Trans>
-                      </span>
-                    ) : (
-                      <span key="description">
-                        {t(BUG_REPORT_ITEM_MESSAGES.screenshot.description)}
-                      </span>
-                    )}
-                  </p>
-                )}
                 {screenshot !== null && !consent.screenshot && screenshotRoom && (
-                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                  <p className="flex flex-wrap items-center gap-x-2 text-1sm text-muted-foreground">
                     <Trans>Automatic screenshot removed.</Trans>
                     <TextLinkButton disabled={busy} onClick={() => choose('screenshot', true)}>
                       <Trans>Add it back</Trans>
@@ -761,7 +811,7 @@ function ReportBugDialog({
                   </p>
                 )}
                 {screenshot !== null && !screenshotRoom && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-1sm text-muted-foreground">
                     <Trans>
                       The automatic screenshot was left out to make room for your images.
                     </Trans>
@@ -771,118 +821,17 @@ function ReportBugDialog({
               {recordingOffered && (
                 <ScreenRecordingStatus capture={screenRecording} hintId={recordingHintId} />
               )}
-              <section
-                aria-labelledby={`${noteId}-included`}
-                className="flex flex-col gap-1.5 border-t pt-3"
-              >
-                <h3 id={`${noteId}-included`} className="text-sm font-medium">
-                  <Trans>Included with every report</Trans>
-                </h3>
-                <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                  {included.map((id) => (
-                    <li key={id} data-consent-item={id} data-tier="base" className="text-1sm">
-                      <span className="font-medium">
-                        {t(bugReportItemMessages(id, host).label)}
-                      </span>
-                      <span className="block text-muted-foreground">
-                        {id === 'appLogs' && desktopLogsOnly ? (
-                          <span key="desktop-logs-only">
-                            {t(bugReportItemMessages(id, host).description)}{' '}
-                            <Trans>
-                              Desktop app logs only. This brain runs in the cloud, so its server
-                              logs are not included.
-                            </Trans>
-                          </span>
-                        ) : id === 'appLogs' && systemWide ? (
-                          <span key="system-wide">
-                            {t(bugReportItemMessages(id, host).description)}{' '}
-                            <Trans>No brain is open, so brain server logs are not included.</Trans>
-                          </span>
-                        ) : (
-                          <span key="description">
-                            {t(bugReportItemMessages(id, host).description)}
-                          </span>
-                        )}
-                        {id === 'accountEmail' && accountEmail !== null && (
-                          <span className="block break-all text-foreground">{accountEmail}</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
               {optional.length > 0 && (
-                <fieldset className="flex min-w-0 flex-col gap-2.5 border-t pt-3">
-                  <legend className="float-start mb-1 text-sm font-medium">
-                    <Trans>Add more detail (optional)</Trans>
+                <fieldset className="flex min-w-0 flex-col gap-3">
+                  <legend
+                    className={cn(
+                      'float-start mb-1 text-sm font-medium',
+                      optional.length === 1 && 'sr-only',
+                    )}
+                  >
+                    <Trans>Add more detail</Trans>
                   </legend>
-                  <p className="-mt-1 text-xs text-muted-foreground">
-                    <Trans>Each of these is sent only if you tick it.</Trans>
-                  </p>
-                  {optional.map((id) => (
-                    <OptionalItem
-                      key={id}
-                      id={id}
-                      host={host}
-                      checked={consent[id]}
-                      onCheckedChange={(value) => {
-                        choose(id, value);
-                        if (id === 'contactEmail') setEmailError(null);
-                      }}
-                      disabled={busy}
-                      recommended={crashed && BUG_REPORT_ITEMS[id].recommendedAfterCrash}
-                      agentChat={agentChat}
-                      detailsId={
-                        id === 'detailedDiagnostics' && cloudDiagnosticsPreviewShown
-                          ? cloudDiagnosticsStatusId
-                          : undefined
-                      }
-                    >
-                      {id === 'detailedDiagnostics' && desktop && (
-                        <DesktopDiagnosticsDetails
-                          platform={desktopPlatform}
-                          recording={detailedDiagnostics !== null}
-                        />
-                      )}
-                      {id === 'detailedDiagnostics' && cloudDiagnosticsPreviewShown && (
-                        <CloudDiagnosticsPreview
-                          statusId={cloudDiagnosticsStatusId}
-                          recording={detailedDiagnostics}
-                          roomBytes={cloudDetailedDiagnosticsRoom(
-                            cloudOtherPartBytes({
-                              consent,
-                              screenshot,
-                              images: attachments,
-                              recording: screenRecording.state.accepted?.recording ?? null,
-                            }),
-                          )}
-                        />
-                      )}
-                      {id === 'contactEmail' && consent.contactEmail && (
-                        <div className="flex flex-col gap-1.5 pt-1">
-                          <Input
-                            id={emailId}
-                            aria-label={t`Email for followups`}
-                            type="email"
-                            value={email}
-                            onChange={(e) => {
-                              setEmail(e.target.value);
-                              setEmailError(null);
-                            }}
-                            placeholder={t`you@company.com`}
-                            disabled={busy}
-                            aria-invalid={emailError !== null}
-                            aria-describedby={emailError !== null ? emailErrorId : undefined}
-                          />
-                          {emailError !== null && (
-                            <p id={emailErrorId} className="text-destructive text-sm">
-                              {emailError}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </OptionalItem>
-                  ))}
+                  {optionalItems}
                 </fieldset>
               )}
               {!desktop && shake !== undefined && <ShakeSetting control={shake} disabled={busy} />}
@@ -891,6 +840,15 @@ function ReportBugDialog({
               ) : null}
             </DialogBody>
             <DialogFooter>
+              {included.length > 0 && (
+                <WhatsSent
+                  included={included}
+                  host={host}
+                  accountEmail={accountEmail}
+                  desktopLogsOnly={desktopLogsOnly}
+                  systemWide={systemWide}
+                />
+              )}
               <Button variant="ghost" onClick={() => handleOpenChange(false)}>
                 {crashInvite !== undefined ? <Trans>Not now</Trans> : <Trans>Cancel</Trans>}
               </Button>
@@ -924,23 +882,23 @@ function ReportBugDialog({
                 onReveal={revealZip}
               />
               {phase.conversationMissing ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-1sm text-muted-foreground">
                   <Trans>The conversation couldn't be added to this report.</Trans>
                 </p>
               ) : null}
               {phase.crashDumpMissing ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-1sm text-muted-foreground">
                   <Trans>The crash dump couldn't be added to this report.</Trans>
                 </p>
               ) : null}
               {phase.localDiagnosticsMissing ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-1sm text-muted-foreground">
                   <Trans>
                     The app's recording for this brain couldn't be added to this report.
                   </Trans>
                 </p>
               ) : null}
-              <div className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+              <div className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2.5 text-1sm text-muted-foreground">
                 <ShieldIcon
                   className="size-3.5 shrink-0 text-muted-foreground"
                   aria-hidden="true"
@@ -976,6 +934,128 @@ function ReportBugDialog({
   );
 }
 
+const DETAILED_DIAGNOSTICS_DOCS_URL =
+  'https://openknowledge.ai/docs/features/cloud-brains#detailed-diagnostics-in-the-browser';
+const DESKTOP_DIAGNOSTICS_DOCS_URL =
+  'https://openknowledge.ai/docs/reference/what-openknowledge-writes#what-leaves-your-machine';
+
+function WhatsSent({
+  included,
+  host,
+  accountEmail,
+  desktopLogsOnly,
+  systemWide,
+}: {
+  included: readonly BugReportItemId[];
+  host: BugReportHost;
+  accountEmail: string | null;
+  desktopLogsOnly: boolean;
+  systemWide: boolean;
+}) {
+  const { t } = useLingui();
+  return (
+    <ExplainerPopover
+      label={t`Sent with every report`}
+      side="top"
+      trigger={
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-2 me-auto font-sans! font-normal normal-case! text-muted-foreground"
+            />
+          }
+        >
+          <InfoIcon data-icon="inline-start" aria-hidden="true" className="-translate-y-px" />
+          <Trans>What's sent</Trans>
+        </PopoverTrigger>
+      }
+    >
+      <dl className="flex flex-col gap-2.5 leading-normal">
+        {included.map((id) => (
+          <ExplainerEntry
+            key={id}
+            term={t(bugReportItemMessages(id, host).label)}
+            data-consent-item={id}
+            data-tier="base"
+          >
+            {id === 'appLogs' && desktopLogsOnly ? (
+              <span key="desktop-logs-only">
+                {t(bugReportItemMessages(id, host).description)}{' '}
+                <Trans>
+                  Desktop app logs only. This brain runs in the cloud, so its server logs are not
+                  included.
+                </Trans>
+              </span>
+            ) : id === 'appLogs' && systemWide ? (
+              <span key="system-wide">
+                {t(bugReportItemMessages(id, host).description)}{' '}
+                <Trans>No brain is open, so brain server logs are not included.</Trans>
+              </span>
+            ) : id === 'accountEmail' && accountEmail !== null ? (
+              <span key="account-email" className="break-all">
+                <Trans>
+                  <span className="text-foreground">{accountEmail}</span>, so we can follow up.
+                </Trans>
+              </span>
+            ) : (
+              <span key="description">{t(bugReportItemMessages(id, host).description)}</span>
+            )}
+          </ExplainerEntry>
+        ))}
+      </dl>
+    </ExplainerPopover>
+  );
+}
+
+function ExplainerPopover({
+  label,
+  side,
+  trigger,
+  children,
+}: {
+  label: string;
+  side: 'top' | 'bottom';
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
+  const popup = useRef<HTMLDivElement>(null);
+  return (
+    <Popover>
+      {trigger}
+      <PopoverContent
+        ref={popup}
+        initialFocus={popup}
+        side={side}
+        align="start"
+        aria-label={label}
+        className="max-h-(--available-height) w-80 gap-0 p-0"
+      >
+        <div className="min-h-0 overflow-y-auto p-3 text-1sm subtle-scrollbar">{children}</div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ExplainerEntry({
+  term,
+  children,
+  ...data
+}: {
+  term: ReactNode;
+  children: ReactNode;
+  'data-consent-item'?: BugReportItemId;
+  'data-tier'?: string;
+}) {
+  return (
+    <div {...data}>
+      <dt className="font-medium">{term}</dt>
+      <dd className="text-muted-foreground">{children}</dd>
+    </div>
+  );
+}
+
 function ScreenshotAttachment({
   screenshot,
   disabled,
@@ -989,6 +1069,7 @@ function ScreenshotAttachment({
   return (
     <AttachmentTile
       data-attachment="screenshot"
+      data-consent-item="screenshot"
       media={
         <img src={screenshot.dataUrl} alt={t`Preview of the screenshot`} className="size-full" />
       }
@@ -1032,6 +1113,7 @@ function OptionalItem({
   disabled,
   recommended,
   agentChat,
+  descriptionAction,
   detailsId,
   children,
 }: {
@@ -1042,6 +1124,7 @@ function OptionalItem({
   disabled: boolean;
   recommended: boolean;
   agentChat: ReportBugAgentChat | undefined;
+  descriptionAction?: ReactNode;
   detailsId?: string;
   children?: ReactNode;
 }) {
@@ -1049,10 +1132,15 @@ function OptionalItem({
   const checkboxId = useId();
   const hintId = useId();
   const recommendedId = useId();
+  const chatTitleId = useId();
   const messages = bugReportItemMessages(id, host);
   const compactChat = id === 'agentConversation';
+  const chatTitle = compactChat ? agentChat?.title : undefined;
+  const chatAgent = compactChat ? agentChat?.agentName : undefined;
+  const chatNamed = chatTitle !== undefined || chatAgent !== undefined;
   const describedBy = [
     recommended ? recommendedId : null,
+    chatNamed ? chatTitleId : null,
     compactChat && !checked ? null : hintId,
     detailsId ?? null,
   ]
@@ -1074,35 +1162,8 @@ function OptionalItem({
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          <label
-            htmlFor={checkboxId}
-            className="flex min-w-0 items-center gap-1.5 text-sm font-medium"
-          >
-            {compactChat ? (
-              <>
-                <MessageSquareIcon
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                {agentChat?.agent !== undefined && (
-                  <RegisteredAgentIcon
-                    agentId={agentChat.agent.id}
-                    iconUrl={agentChat.agent.iconUrl}
-                    className="size-3.5"
-                  />
-                )}
-                {agentChat?.title === undefined ? (
-                  <span className="truncate">{t(messages.label)}</span>
-                ) : (
-                  <>
-                    <span className="sr-only">{t(messages.label)}: </span>
-                    <span className="truncate">{agentChat.title}</span>
-                  </>
-                )}
-              </>
-            ) : (
-              t(messages.label)
-            )}
+          <label htmlFor={checkboxId} className="text-sm font-medium">
+            {t(messages.label)}
           </label>
           {recommended && (
             <Badge id={recommendedId} variant="primary" className="text-2xs">
@@ -1110,22 +1171,44 @@ function OptionalItem({
             </Badge>
           )}
         </div>
-        {(!compactChat || checked) && (
-          <p id={hintId} className="text-1sm text-muted-foreground">
-            {t(messages.description)}
+        {chatNamed && (
+          <p id={chatTitleId} className="text-1sm text-muted-foreground">
+            <ChatName agent={chatAgent} title={chatTitle} />
           </p>
         )}
-        {messages.details !== undefined && (
-          <WhatsIncluded>
-            <p className="rounded-md bg-muted/50 p-3 text-1sm text-muted-foreground">
-              {t(messages.details)}
-            </p>
-          </WhatsIncluded>
+        {(!compactChat || checked) && (
+          <p className="text-1sm text-muted-foreground">
+            <span id={hintId}>{t(messages.description)}</span>
+            {descriptionAction !== undefined && <> {descriptionAction}</>}
+          </p>
         )}
         {children}
       </div>
     </div>
   );
+}
+
+function ChatName({ agent, title }: { agent: string | undefined; title: string | undefined }) {
+  if (agent !== undefined && title !== undefined)
+    return (
+      <Trans>
+        Your conversation with <EntityName>{agent}</EntityName> called{' '}
+        <EntityName>{title}</EntityName>.
+      </Trans>
+    );
+  if (agent !== undefined)
+    return (
+      <Trans>
+        Your conversation with <EntityName>{agent}</EntityName>.
+      </Trans>
+    );
+  if (title !== undefined)
+    return (
+      <Trans>
+        Your conversation called <EntityName>{title}</EntityName>.
+      </Trans>
+    );
+  return null;
 }
 
 function DesktopDiagnosticsDetails({
@@ -1135,122 +1218,70 @@ function DesktopDiagnosticsDetails({
   platform: string | undefined;
   recording: boolean;
 }) {
-  const isMacOS = platform === 'darwin';
   return (
     <WhatsIncluded>
-      <p className="rounded-md bg-muted/50 p-3 text-1sm text-muted-foreground">
-        <Trans>
-          The report's README lists every file it adds, including logs that cover other brains on
-          this computer.
-        </Trans>{' '}
-        {recording && (
-          <span>
+      <ExplainerEntry term={<Trans>Logs</Trans>}>
+        <Trans>OpenKnowledge logs from this computer, including other brains.</Trans>
+      </ExplainerEntry>
+      {recording && (
+        <>
+          <ExplainerEntry term={<Trans>Recorded</Trans>}>
             <Trans>
-              It also adds the recording this app keeps for this brain: the last half hour of
-              console messages and errors, connection and sync events, timings, the kind of address
-              each request went to, the edits made in pages, yours and other people's, by kind, size
-              and position, never their text, and sudden scroll jumps, plus the last 10 minutes of
-              shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier
-              key, F or G held with Control or Command, clicks, copy and paste commands, and
-              scrolling. Recognized secrets are removed and the names of pages opened in this window
-              are replaced by labels where they are recognized, but page names and other text can
-              still appear in messages and errors, and a label can sometimes confirm a guessed page
-              name. Keys that type text, the labels of what you click and clipboard contents are
-              never recorded.
-            </Trans>{' '}
-            <Trans>
-              It also notes whether each Ask AI message was sent or held, never its text, and a
-              short fingerprint of a block's source each time the editor switches it between raw
-              source and its formatted view.
-            </Trans>{' '}
-            <Trans>
-              Someone who guesses a block's exact source can check the guess against its
-              fingerprint.
-            </Trans>{' '}
-            <Trans>
-              To help tell a crash from a normal close, it also notes the window's health. Every 30
-              seconds and when the window is hidden, it notes its memory use, element count and the
-              editors it keeps in memory. It notes when the window is hidden or shown, frozen,
-              resumed or restored, and when it closes, reloads or goes to another address. When the
-              window loads, it notes how it was opened and whether it had been unloaded to save
-              memory. It also notes whether the window's last load ended without closing, reloading
-              or going elsewhere, and when that load started, was last seen and froze, its memory
-              use when last seen, and the length, match count, document size and timing of its last
-              Find in the visual editor. Each Find in the visual editor, the skill viewer or a
-              skill's preview is noted by the length of the search and its match count, never what
-              you searched for, with the document's size and, in the visual editor, whether Match
-              case or Whole word was on.
+              The last half hour of errors, sync events, timings and page edits, and the last 10
+              minutes of clicks, shortcuts and scrolling.
             </Trans>
-          </span>
-        )}{' '}
-        {isMacOS && (
-          <span>
-            <Trans>
-              It also adds the low-memory reports macOS wrote in the past week that list
-              OpenKnowledge's processes, with each one's memory use and whether macOS ended it.
-            </Trans>
-          </span>
-        )}
-        {platform === 'linux' && (
-          <span>
-            <Trans>
-              It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded
-              in the past week, without the machine name, account id, or folder paths.
-            </Trans>
-          </span>
-        )}{' '}
-        {platform === 'linux' && (
-          <span>
-            <Trans>
-              It also adds any display-connection errors OpenKnowledge wrote to your user journal in
-              the past week, each message cut to 200 characters.
-            </Trans>
-          </span>
-        )}
-        {platform === 'win32' && (
-          <span>
-            <Trans>
-              It also adds the crash and hang records Windows logged for OpenKnowledge in the past
-              week, without file paths, and the times of every shutdown, restart, power loss, and
-              low-memory warning on this computer in that week, whatever caused them.
-            </Trans>
-          </span>
-        )}{' '}
-        {isMacOS && (
-          <span>
-            <Trans>
-              It also adds the crash reports macOS recorded for OpenKnowledge and its helper
-              processes, never another app's report, though ours do name the processes they were
-              running alongside. Each one carries machine details macOS puts in every report: your
-              account uid, the Mac model, and the name of the process that launched the app. On a
-              managed machine, that launching process can be internal tooling. The identifiers that
-              would link the bug reports you file to each other are replaced first, so a collected
-              report is not byte-identical to the one macOS wrote.
-            </Trans>
-          </span>
-        )}
-      </p>
+          </ExplainerEntry>
+          <ExplainerEntry term={<Trans>Never recorded</Trans>}>
+            <Trans>What you type, copy or paste, and your Ask AI messages.</Trans>
+          </ExplainerEntry>
+          <ExplainerEntry term={<Trans>Can still appear</Trans>}>
+            <Trans>Page names and other text inside messages and errors.</Trans>
+          </ExplainerEntry>
+        </>
+      )}
+      {platform === 'darwin' && (
+        <ExplainerEntry term={<Trans>From macOS</Trans>}>
+          <Trans>
+            Crash and low-memory reports from the past week, with your account uid and Mac model.
+          </Trans>
+        </ExplainerEntry>
+      )}
+      {platform === 'linux' && (
+        <ExplainerEntry term={<Trans>From Linux</Trans>}>
+          <Trans>Out-of-memory kills and display-connection errors from the past week.</Trans>
+        </ExplainerEntry>
+      )}
+      {platform === 'win32' && (
+        <ExplainerEntry term={<Trans>From Windows</Trans>}>
+          <Trans>
+            Crash and hang records from the past week, and the times of shutdowns, restarts and
+            power losses.
+          </Trans>
+        </ExplainerEntry>
+      )}
     </WhatsIncluded>
   );
 }
 
 function WhatsIncluded({ children }: { children: ReactNode }) {
+  const { t } = useLingui();
   return (
-    <Collapsible>
-      <CollapsibleTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="group -ms-2 h-7 w-fit justify-start px-2 text-1sm font-normal data-panel-open:bg-muted data-panel-open:text-foreground"
-          />
-        }
-      >
-        <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" aria-hidden="true" />
-        <Trans>What's included</Trans>
-      </CollapsibleTrigger>
-      <CollapsibleContent>{children}</CollapsibleContent>
-    </Collapsible>
+    <ExplainerPopover
+      label={t`What's included`}
+      side="bottom"
+      trigger={
+        <PopoverTrigger render={<TextLinkButton underline="dotted" />}>
+          <Trans>What's included</Trans>
+        </PopoverTrigger>
+      }
+    >
+      <dl className="flex flex-col gap-2.5 leading-normal">{children}</dl>
+      <p className="mt-3">
+        <TextLink href={DESKTOP_DIAGNOSTICS_DOCS_URL} external>
+          <Trans>Full details</Trans>
+        </TextLink>
+      </p>
+    </ExplainerPopover>
   );
 }
 

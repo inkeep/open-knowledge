@@ -1738,6 +1738,9 @@ msgstr "每个席位每月 <0>{0}</0>"
 msgid "<0>{0}</0> per seat a year"
 msgstr "每个席位每年 <0>{0}</0>"
 
+msgid "<0>{accountEmail}</0>, so we can follow up."
+msgstr "<0>{accountEmail}</0>，以便我们跟进。"
+
 msgid "<0>{alias}</0> · Anyone at <1>{domain}</1>"
 msgstr "<0>{alias}</0> · <1>{domain}</1> 的任何人"
 
@@ -2246,8 +2249,8 @@ msgstr "添加菜单栏图标并在登录时启动"
 msgid "Add more"
 msgstr "继续添加"
 
-msgid "Add more detail (optional)"
-msgstr "添加更多详情（可选）"
+msgid "Add more detail"
+msgstr "添加更多详情"
 
 msgid "Add people by email"
 msgstr "按邮箱添加成员"
@@ -2365,8 +2368,8 @@ msgstr "把 OpenKnowledge 加入 {agent} 自己的 MCP 配置，这台机器上�
 msgid "guidance.mcp.project-config"
 msgstr "把 OpenKnowledge 加入 {agent} 在这个项目中读取的 MCP 配置，让它可以读取、搜索和编辑这些文档。"
 
-msgid "Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted)."
-msgstr "在可用时附上遥测数据、服务器状态和运行时信息。凭据始终会被移除；如果包含文档名，它们会以明文出现（不做隐去）。"
+msgid "Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear."
+msgstr "在可用时附上遥测数据、服务器状态和运行时详情。凭据会被移除，但可能出现文档名。"
 
 msgid "Adds these folders"
 msgstr "添加这些文件夹"
@@ -5118,6 +5121,12 @@ msgstr "封面焦点位置"
 msgid "Cover images can't be uploaded on this server."
 msgstr "此服务器上无法上传封面图片。"
 
+msgid "Crash and hang records from the past week, and the times of shutdowns, restarts and power losses."
+msgstr "过去一周的崩溃和无响应记录，以及关机、重启和断电的时间。"
+
+msgid "Crash and low-memory reports from the past week, with your account uid and Mac model."
+msgstr "过去一周的崩溃和内存不足报告，包含你的账户 uid 和 Mac 型号。"
+
 msgid "Crash dump"
 msgstr "崩溃转储"
 
@@ -5811,15 +5820,6 @@ msgstr "将一个文件拖放或粘贴到这里，或"
 msgid "Drop, paste, or attach up to {MAX_ATTACHMENTS} images."
 msgstr "拖放、粘贴或附加最多 {MAX_ATTACHMENTS} 张图片。"
 
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted."
-msgstr "拖放、粘贴或附加最多 {MAX_IMAGE_ATTACHMENTS} 张图片，或一段最长一分钟的视频。此浏览器无法录制屏幕，请使用设备自带的录屏功能录制后附加视频。图片和视频不会进行脱敏处理。"
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted."
-msgstr "拖放、粘贴或附加最多 {MAX_IMAGE_ATTACHMENTS} 张图片，或录制最多一分钟的屏幕。录屏时还会记录你的按键和点击，但绝不记录你输入的文字。录屏时还会测量页面运行的流畅程度。图片和录屏不会进行脱敏处理。"
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. Images and recordings aren't redacted."
-msgstr "拖放、粘贴或附加最多 {MAX_IMAGE_ATTACHMENTS} 张图片，或录制最多一分钟的屏幕。图片和录屏不会进行脱敏处理。"
-
 msgid "Duplicate"
 msgstr "创建副本"
 
@@ -5873,9 +5873,6 @@ msgstr "每位接受邀请的新成员都会增加一个付费席位。"
 
 msgid "Each new person who accepts adds a seat, free until {trialEnd}."
 msgstr "每位接受邀请的新成员都会增加一个席位，{trialEnd} 之前免费。"
-
-msgid "Each of these is sent only if you tick it."
-msgstr "以下每一项只有在你勾选后才会发送。"
 
 msgid "Each person who accepts adds a paid seat."
 msgstr "每位接受邀请的人都会增加一个付费席位。"
@@ -6987,6 +6984,12 @@ msgstr "来自 {harnessLabel}"
 msgid "From a synced folder"
 msgstr "来自同步文件夹"
 
+msgid "From Linux"
+msgstr "来自 Linux"
+
+msgid "From macOS"
+msgstr "来自 macOS"
+
 msgid "From the {0} plugin"
 msgstr "来自 {0} 插件"
 
@@ -6998,6 +7001,9 @@ msgstr "来自你上次登录所用的账号"
 
 msgid "From the brain"
 msgstr "来自大脑"
+
+msgid "From Windows"
+msgstr "来自 Windows"
 
 msgid "Full details"
 msgstr "完整详情"
@@ -7483,9 +7489,6 @@ msgstr "找不到图片：{errorLabel}"
 msgid "Image preview"
 msgstr "图像预览"
 
-msgid "Images aren't redacted."
-msgstr "图片不会进行脱敏处理。"
-
 msgid "Images from anywhere · non-image files must be in the workspace"
 msgstr "图像可以来自任何地方 · 非图像文件必须位于工作区中"
 
@@ -7566,9 +7569,6 @@ msgstr "收件箱 ({unread, plural, other {# 条未读}})"
 
 msgid "Inbox for {workspaceName}"
 msgstr "{workspaceName} 的收件箱"
-
-msgid "Included with every report"
-msgstr "每份报告都会包含"
 
 msgid "Indent or outdent list item"
 msgstr "增加或减少列表项缩进"
@@ -7750,29 +7750,8 @@ msgstr "正在邀请"
 msgid "Is this a brain? Feels like a brain."
 msgstr "这是大脑吗？感觉像大脑。"
 
-msgid "It also adds any display-connection errors OpenKnowledge wrote to your user journal in the past week, each message cut to 200 characters."
-msgstr "它还会添加 OpenKnowledge 在过去一周内写入你的用户日志的显示连接错误，每条消息截断为 200 个字符。"
-
-msgid "It also adds the crash and hang records Windows logged for OpenKnowledge in the past week, without file paths, and the times of every shutdown, restart, power loss, and low-memory warning on this computer in that week, whatever caused them."
-msgstr "它还会添加 Windows 在过去一周内为 OpenKnowledge 记录的崩溃和无响应记录（不含文件路径），以及这台电脑在那一周内每次关机、重启、断电和内存不足警告的时间，无论原因为何。"
-
-msgid "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote."
-msgstr "还会添加 macOS 为 OpenKnowledge 及其辅助进程记录的崩溃报告，绝不包含其他应用的报告，不过我们自己的报告会列出与之同时运行的进程。每份报告都含有 macOS 写入所有报告的机器信息：你的账户 uid、Mac 机型，以及启动该应用的进程名称。在受管理的设备上，该启动进程可能是内部工具。会先替换掉可能将你提交的多份问题报告相互关联的标识符，因此收集到的报告与 macOS 写入的原文并非逐字节相同。"
-
-msgid "It also adds the low-memory reports macOS wrote in the past week that list OpenKnowledge's processes, with each one's memory use and whether macOS ended it."
-msgstr "它还会添加 macOS 在过去一周内写下的、列出 OpenKnowledge 进程的内存不足报告，包括每个进程的内存用量以及 macOS 是否终止了它。"
-
-msgid "It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded in the past week, without the machine name, account id, or folder paths."
-msgstr "它还会添加系统日志在过去一周内记录的 OpenKnowledge 因内存耗尽被终止的事件，不含计算机名称、账户 ID 或文件夹路径。"
-
-msgid "It also adds the recording this app keeps for this brain: the last half hour of console messages and errors, connection and sync events, timings, the kind of address each request went to, the edits made in pages, yours and other people's, by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, clicks, copy and paste commands, and scrolling. Recognized secrets are removed and the names of pages opened in this window are replaced by labels where they are recognized, but page names and other text can still appear in messages and errors, and a label can sometimes confirm a guessed page name. Keys that type text, the labels of what you click and clipboard contents are never recorded."
-msgstr "它还会添加此应用为这个大脑保留的记录：最近半小时的控制台消息和错误、连接和同步事件、耗时、每个请求所访问地址的类型、你和其他人在页面中所做编辑的类型、大小和位置（不含文本）以及突然的滚动跳动，以及最近 10 分钟的快捷键、Home、End、Page Up 和 Page Down 键、与修饰键一起按下的方向键、与 Control 或 Command 一起按下的 F 或 G 键、点击、复制和粘贴命令以及滚动。识别出的密钥会被移除，此窗口中打开过的页面名称在被识别时会替换为标签，但消息和错误中仍可能出现页面名称和其他文本，而且标签有时可以验证猜测的页面名称。输入文字的按键、你点击的内容的标签以及剪贴板内容绝不会被记录。"
-
 msgid "It also marks {0} as trusted, which is what makes the extension load. That trust covers the whole folder — {1} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain."
 msgstr "这同时会将 {0} 标记为受信任，扩展正是因此才会加载。该信任覆盖整个文件夹：{1} 会加载其中的每一个扩展，而不仅是 OpenKnowledge 的；在你将 OpenKnowledge 从此大脑中移除之前，两者都会一直保留。"
-
-msgid "It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view."
-msgstr "它还会记录每条“问 AI”消息是已发送还是被暂缓（从不记录消息文本），以及编辑器每次在原始源码和格式化视图之间切换某个块时，该块源码的简短指纹。"
 
 msgid "It can take a moment to show here."
 msgstr "可能需要一点时间才会显示在这里。"
@@ -8506,6 +8485,9 @@ msgstr "找到文件夹"
 
 msgid "Location"
 msgstr "位置"
+
+msgid "Logs"
+msgstr "日志"
 
 msgid "Logs & system info"
 msgstr "日志与系统信息"
@@ -9955,9 +9937,6 @@ msgstr "试用结束前不会产生任何费用。"
 msgid "Nothing is recorded in this browser yet, so nothing would be added."
 msgstr "此浏览器中尚无任何记录，因此不会添加任何内容。"
 
-msgid "Nothing leaves your computer until you review and send the report."
-msgstr "在您检查并发送报告之前，任何信息都不会离开您的计算机。"
-
 msgid "Nothing new to add. Those skills are already here."
 msgstr "没有可添加的新技能。这些技能已经在这里了。"
 
@@ -10170,9 +10149,6 @@ msgstr "仅用于跟进此报告。"
 
 msgid "Only want to leave a workspace? <0>Go to Workspaces</0>."
 msgstr "只想退出某个工作区？<0>前往工作区</0>。"
-
-msgid "Only what's listed here is sent, and only when you choose Send report."
-msgstr "只会发送这里列出的内容，并且只在你选择“发送报告”时发送。"
 
 msgid "Only you can open it."
 msgstr "只有你可以打开它。"
@@ -10622,6 +10598,9 @@ msgstr "OpenKnowledge 未修改此文件，因为无法安全地解析它。请�
 msgid "OpenKnowledge listed the installed skills"
 msgstr "OpenKnowledge 列出了已安装的技能"
 
+msgid "OpenKnowledge logs from this computer, including other brains."
+msgstr "这台电脑上的 OpenKnowledge 日志，包括其他大脑的。"
+
 msgid "OpenKnowledge logs from this computer, with document names hidden."
 msgstr "这台电脑上的 OpenKnowledge 日志，已隐去文档名称。"
 
@@ -10800,6 +10779,9 @@ msgstr "{workspaceName} 中的其他人"
 msgid "Our records don't show your payment yet."
 msgstr "我们的记录中还没有你的付款。"
 
+msgid "Out-of-memory kills and display-connection errors from the past week."
+msgstr "过去一周因内存不足被终止的记录和显示连接错误。"
+
 msgid "Outdated"
 msgstr "已过时"
 
@@ -10860,6 +10842,9 @@ msgstr "已创建页面"
 
 msgid "Page link"
 msgstr "页面链接"
+
+msgid "Page names and other text inside messages and errors."
+msgstr "消息和错误中的页面名称及其他文本。"
 
 msgid "Page names and words from a page inside messages and errors."
 msgstr "页面名称，以及消息和错误中出现的页面文字。"
@@ -12502,6 +12487,15 @@ msgstr "屏幕录制预览"
 msgid "Screenshot preview"
 msgstr "屏幕截图预览"
 
+msgid "Screenshots and images are sent as they are, so check them first."
+msgstr "截图和图片会按原样发送，请先检查。"
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first."
+msgstr "截图、图片和录屏会按原样发送，请先检查。"
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs."
+msgstr "截图、图片和录屏会按原样发送，请先检查。录屏时还会记录你的按键和点击（绝不记录你输入的文字），并测量页面运行的流畅程度。"
+
 msgid "Scroll to end"
 msgstr "滚动到末尾"
 
@@ -12789,6 +12783,9 @@ msgstr "已发送"
 
 msgid "Sent privately to the OpenKnowledge team, along with your note and app version. Never posted publicly."
 msgstr "会连同你的备注和应用版本一起私下发送给 OpenKnowledge 团队。绝不会公开发布。"
+
+msgid "Sent with every report"
+msgstr "每份报告都会发送"
 
 msgid "Separator"
 msgstr "分隔符"
@@ -13499,9 +13496,6 @@ msgstr "某人"
 
 msgid "Someone may have already resolved {path} — check the document's current content before redoing your edit."
 msgstr "可能已有人解决了 {path} 的冲突 — 请先查看文档的当前内容，再重做你的编辑。"
-
-msgid "Someone who guesses a block's exact source can check the guess against its fingerprint."
-msgstr "猜出某个块确切源代码的人，可以用其指纹验证自己的猜测。"
 
 msgid "Someone's agent"
 msgstr "某人的智能体"
@@ -14716,6 +14710,12 @@ msgstr "最大的页面和其他可编辑文件会显示在这里。"
 msgid "The largest uploaded files show up here."
 msgstr "最大的上传文件会显示在这里。"
 
+msgid "The last half hour of errors, sync events, timings and page edits, and the last 10 minutes of clicks, shortcuts and scrolling."
+msgstr "最近半小时的错误、同步事件、耗时和页面编辑，以及最近 10 分钟的点击、快捷键和滚动。"
+
+msgid "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy."
+msgstr "此浏览器最近半小时的控制台消息和错误、同步事件、耗时，以及你如何使用页面。已知密钥会被移除，但仍可能出现页面名称和其他文字。绝不包含你输入或复制的文字。"
+
 msgid "The link to this file expired before it finished loading."
 msgstr "此文件的链接在加载完成前已过期。"
 
@@ -14808,9 +14808,6 @@ msgstr "报告可能已经发送，但无法确认，因此不会再次发送。
 
 msgid "The report was too large to send. Download it to send it another way."
 msgstr "报告太大，无法发送。请下载报告，通过其他方式发送。"
-
-msgid "The report's README lists every file it adds, including logs that cover other brains on this computer."
-msgstr "报告的 README 列出了它添加的每个文件，包括涵盖这台电脑上其他大脑的日志。"
 
 msgid "The repository at {path}"
 msgstr "位于 {path} 的仓库"
@@ -15340,14 +15337,11 @@ msgstr "无法读取此大脑的设置文件"
 msgid "This browser can't prepare videos for a report."
 msgstr "此浏览器无法为报告准备视频。"
 
+msgid "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first."
+msgstr "此浏览器无法录制屏幕，请改为附加用设备录屏功能录制的视频。截图、图片和视频会按原样发送，请先检查。"
+
 msgid "This browser signed in before the account was deleted. Sign out, then sign in again to reactivate it."
 msgstr "此浏览器在账户删除前就已登录。请退出登录，然后重新登录以重新激活账户。"
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded."
-msgstr "此浏览器最近半小时的记录：控制台消息和错误、连接和同步事件、耗时，以及你如何使用页面。识别出的密钥会被移除，但消息和错误中仍可能包含页面名称和其他文本。输入文本的按键和剪贴板内容从不记录。"
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view. Someone who guesses a block's exact source can check the guess against its fingerprint. To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "此浏览器的记录：最近半小时的控制台消息和错误、连接和同步事件、耗时、显示过的界面、页面中所做编辑的类型、大小和位置（不含文本）以及突然的滚动跳动，以及最近 10 分钟的点击、快捷键、Home、End、Page Up 和 Page Down 键、与修饰键一起按下的方向键、与 Control 或 Command 一起按下的 F 或 G 键、滚动、复制和粘贴。输入文字的按键、你点击的内容的标签以及剪贴板内容绝不会被记录。在消息和错误中，识别出的密钥会被移除，此标签页中打开过的页面名称在被识别时会替换为标签，但页面名称和其他文本仍可能出现，而且标签有时可以验证猜测的页面名称。它还会记录每条“问 AI”消息是已发送还是被暂缓（从不记录消息文本），以及编辑器每次在原始源码和格式化视图之间切换某个块时，该块源码的简短指纹。猜出某个块确切源代码的人，可以用其指纹验证自己的猜测。为帮助区分崩溃和正常关闭，它还会记录标签页的健康状况。每 30 秒以及你切换到其他标签页或窗口时，它会记录标签页的内存占用、元素数量和它在内存中保留的编辑器。它会记录标签页何时被隐藏或显示，浏览器何时冻结、恢复或还原它，以及你何时关闭它、重新加载它或在其中打开其他地址。标签页加载时，它会记录标签页是如何打开的，以及浏览器是否曾为节省内存而将其卸载。它还会记录标签页上一次加载是否在你未关闭、未重新加载也未前往别处的情况下就结束了，以及那次加载的开始时间、最后一次出现的时间和冻结时间，它最后一次出现时的内存占用，以及它在可视化编辑器中最后一次“查找”的搜索长度、匹配数、文档大小和耗时。在可视化编辑器、技能查看器或技能预览中每次使用“查找”，都会按搜索长度和匹配数记录（从不记录搜索的文字），同时记录文档大小；在可视化编辑器中还会记录是否开启了“区分大小写”或“全字匹配”。"
 
 #. Toast after first-launch setup ends without connecting AI tools; agentConnectionsLabel is the Settings sidebar pane name
 msgid "This can be configured in Settings > {agentConnectionsLabel}"
@@ -16282,9 +16276,6 @@ msgstr "待办"
 
 msgid "To do."
 msgstr "待办。"
-
-msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "为帮助区分崩溃和正常关闭，它还会记录窗口的健康状况。每 30 秒以及窗口被隐藏时，它会记录窗口的内存占用、元素数量和它在内存中保留的编辑器。它会记录窗口何时被隐藏或显示、冻结、恢复或还原，以及何时关闭、重新加载或前往其他地址。窗口加载时，它会记录窗口是如何打开的，以及是否曾为节省内存而被卸载。它还会记录窗口上一次加载是否在未关闭、未重新加载也未前往别处的情况下就结束了，以及那次加载的开始时间、最后一次出现的时间和冻结时间，它最后一次出现时的内存占用，以及它在可视化编辑器中最后一次“查找”的搜索长度、匹配数、文档大小和耗时。在可视化编辑器、技能查看器或技能预览中每次使用“查找”，都会按搜索长度和匹配数记录（从不记录搜索的文字），同时记录文档大小；在可视化编辑器中还会记录是否开启了“区分大小写”或“全字匹配”。"
 
 msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
 msgstr "为了帮助追踪问题，OpenKnowledge 会在此浏览器中保留一段 30 分钟的运行记录。只有在你将其添加到问题报告中时才会发送；标签页崩溃时也可能发送一条简短的状态说明。"
@@ -17406,6 +17397,9 @@ msgstr "你想创建什么？"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "你分享的内容会发送给 OpenKnowledge 团队。"
 
+msgid "What you type, copy or paste, and your Ask AI messages."
+msgstr "你输入、复制或粘贴的内容，以及你的 Ask AI 消息。"
+
 msgid "What you type, copy, paste or search for, or ask Ask AI."
 msgstr "你输入、复制、粘贴或搜索的内容，以及你在问 AI 中提出的问题。"
 
@@ -17417,6 +17411,9 @@ msgstr "新功能"
 
 msgid "What's recorded"
 msgstr "记录哪些内容"
+
+msgid "What's sent"
+msgstr "发送的内容"
 
 msgid "What's your email?"
 msgstr "你的电子邮件是什么？"
@@ -18093,6 +18090,15 @@ msgstr "你的评论已发布，但无法刷新此视图。你的文字仍保存
 
 msgid "Your comment was posted. Sign in, then choose Try again to refresh this view. Your text is kept here."
 msgstr "你的评论已发布。请先登录，然后选择“重试”以刷新此视图。你的文字保留在这里。"
+
+msgid "Your conversation called <0>{title}</0>."
+msgstr "你的对话“<0>{title}</0>”。"
+
+msgid "Your conversation with <0>{agent}</0> called <1>{title}</1>."
+msgstr "你与 <0>{agent}</0> 的对话“<1>{title}</1>”。"
+
+msgid "Your conversation with <0>{agent}</0>."
+msgstr "你与 <0>{agent}</0> 的对话。"
 
 msgid "Your current version is saved first, so this is reversible."
 msgstr "你当前的版本会先被保存，因此这一步可以撤销。"

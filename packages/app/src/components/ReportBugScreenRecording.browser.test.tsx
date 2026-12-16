@@ -102,10 +102,9 @@ vi.mock('@/lib/bug-report-video-file', async (importOriginal) => ({
 }));
 
 const RECORDED = new Uint8Array(Array.from({ length: 2048 }, (_, index) => index % 251));
-const HINT =
-  "Drop, paste, or attach up to 3 images, or record up to a minute of your screen. Images and recordings aren't redacted.";
+const HINT = 'Screenshots, images and recordings are sent as they are, so check them first.';
 const CLOUD_HINT =
-  "Drop, paste, or attach up to 3 images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted.";
+  'Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs.';
 const RECORDING_FAILED = "Couldn't record the screen. Try again.";
 
 function fakeSession(
@@ -369,7 +368,9 @@ describe('ReportBugDialog screen recording', () => {
       capped.finishOnItsOwn();
     });
     await screen.findByRole('dialog');
-    expect(screen.getByText('Stopped at the one-minute limit.')).not.toBeNull();
+    const notice = screen.getByText('Stopped at the one-minute limit.');
+    expect(notice.clientWidth).toBeGreaterThan(0);
+    expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth);
     expect(screen.getByText('1:00 · 2 KB')).not.toBeNull();
     expect(document.activeElement).toBe(recordAgainButton());
   });
@@ -1118,7 +1119,7 @@ describe('useScreenRecording dialog wait', () => {
 
 describe('on a Cloud web page in a browser that cannot record the screen', () => {
   const VIDEO_HINT =
-    "Drop, paste, or attach up to 3 images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted.";
+    "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first.";
 
   beforeEach(() => {
     recorder.supported = false;
@@ -1182,7 +1183,7 @@ describe('on a Cloud web page in a browser that cannot record the screen', () =>
     expect(screen.queryByRole('button', { name: 'Attach a video' })).toBeNull();
     expect(screen.queryByText(VIDEO_HINT)).toBeNull();
     expect(
-      screen.getByText("Drop, paste, or attach up to 3 images. Images aren't redacted."),
+      screen.getByText('Screenshots and images are sent as they are, so check them first.'),
     ).not.toBeNull();
   });
 

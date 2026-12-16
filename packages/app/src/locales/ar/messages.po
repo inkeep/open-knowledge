@@ -1738,6 +1738,9 @@ msgstr "<0>{0}</0> لكل مقعد شهريًا"
 msgid "<0>{0}</0> per seat a year"
 msgstr "<0>{0}</0> لكل مقعد سنويًا"
 
+msgid "<0>{accountEmail}</0>, so we can follow up."
+msgstr "<0>{accountEmail}</0>، لنتمكن من المتابعة."
+
 msgid "<0>{alias}</0> · Anyone at <1>{domain}</1>"
 msgstr "<0>{alias}</0> · أي شخص في <1>{domain}</1>"
 
@@ -2246,8 +2249,8 @@ msgstr "إضافة أيقونة شريط القوائم والتشغيل عند 
 msgid "Add more"
 msgstr "إضافة المزيد"
 
-msgid "Add more detail (optional)"
-msgstr "إضافة مزيد من التفاصيل (اختياري)"
+msgid "Add more detail"
+msgstr "إضافة مزيد من التفاصيل"
 
 msgid "Add people by email"
 msgstr "إضافة أشخاص عبر البريد الإلكتروني"
@@ -2365,8 +2368,8 @@ msgstr "يضيف OpenKnowledge إلى إعدادات MCP الخاصة بـ {agen
 msgid "guidance.mcp.project-config"
 msgstr "يضيف OpenKnowledge إلى إعدادات MCP التي يقرؤها {agent} في هذا المشروع، ليتمكن من قراءة هذه المستندات والبحث فيها وتحريرها."
 
-msgid "Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted)."
-msgstr "يضيف بيانات القياس وحالة الخادم ومعلومات وقت التشغيل عند توفرها. تُزال بيانات الاعتماد دائمًا؛ وتظهر أسماء المستندات، إن أُدرجت، كنص صريح (غير مخفي)."
+msgid "Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear."
+msgstr "يضيف بيانات القياس وحالة الخادم وتفاصيل وقت التشغيل عند توفرها. تُزال بيانات الاعتماد، لكن قد تظهر أسماء المستندات."
 
 msgid "Adds these folders"
 msgstr "يضيف هذه المجلدات"
@@ -5118,6 +5121,12 @@ msgstr "موضع تركيز الغلاف"
 msgid "Cover images can't be uploaded on this server."
 msgstr "لا يمكن رفع صور الغلاف على هذا الخادم."
 
+msgid "Crash and hang records from the past week, and the times of shutdowns, restarts and power losses."
+msgstr "سجلات الأعطال وتوقف الاستجابة خلال الأسبوع الماضي، وأوقات الإيقاف وإعادة التشغيل وانقطاع الطاقة."
+
+msgid "Crash and low-memory reports from the past week, with your account uid and Mac model."
+msgstr "تقارير الأعطال وانخفاض الذاكرة خلال الأسبوع الماضي، مع معرّف uid لحسابك وطراز جهاز Mac."
+
 msgid "Crash dump"
 msgstr "تفريغ الأعطال"
 
@@ -5811,15 +5820,6 @@ msgstr "أفلت ملفًا واحدًا هنا أو الصقه، أو"
 msgid "Drop, paste, or attach up to {MAX_ATTACHMENTS} images."
 msgstr "أفلت الصور أو الصقها أو أرفقها، حتى {MAX_ATTACHMENTS} صور."
 
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted."
-msgstr "أفلت الصور أو الصقها أو أرفقها، حتى {MAX_IMAGE_ATTACHMENTS} صور، أو فيديو مدته دقيقة واحدة كحد أقصى. لا يستطيع هذا المتصفح تسجيل الشاشة، لذا استخدم مسجّل الشاشة في جهازك ثم أرفق الفيديو. لا تُحجب المعلومات الحساسة في الصور ومقاطع الفيديو."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted."
-msgstr "أفلت الصور أو الصقها أو أرفقها، حتى {MAX_IMAGE_ATTACHMENTS} صور، أو سجّل شاشتك لمدة دقيقة واحدة كحد أقصى. ويسجّل التسجيل أيضًا المفاتيح التي تضغطها ونقراتك، من دون النص الذي تكتبه أبدًا. ويقيس التسجيل أيضًا مدى سلاسة عمل الصفحة. لا تُحجب المعلومات الحساسة في الصور والتسجيلات."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. Images and recordings aren't redacted."
-msgstr "أفلت الصور أو الصقها أو أرفقها، حتى {MAX_IMAGE_ATTACHMENTS} صور، أو سجّل شاشتك لمدة دقيقة واحدة كحد أقصى. لا تُحجب المعلومات الحساسة في الصور والتسجيلات."
-
 msgid "Duplicate"
 msgstr "تكرار"
 
@@ -5873,9 +5873,6 @@ msgstr "كل شخص جديد يقبل يضيف مقعدًا مدفوعًا."
 
 msgid "Each new person who accepts adds a seat, free until {trialEnd}."
 msgstr "كل شخص جديد يقبل يضيف مقعدًا، مجانيًا حتى {trialEnd}."
-
-msgid "Each of these is sent only if you tick it."
-msgstr "لا يُرسل أيٌّ من هذه العناصر إلا إذا حدّدته."
 
 msgid "Each person who accepts adds a paid seat."
 msgstr "كل شخص يقبل يضيف مقعدًا مدفوعًا."
@@ -6987,6 +6984,12 @@ msgstr "من {harnessLabel}"
 msgid "From a synced folder"
 msgstr "من مجلد متزامن"
 
+msgid "From Linux"
+msgstr "من Linux"
+
+msgid "From macOS"
+msgstr "من macOS"
+
 msgid "From the {0} plugin"
 msgstr "من إضافة {0}"
 
@@ -6998,6 +7001,9 @@ msgstr "من الحساب الذي سجّلت الدخول به آخر مرة"
 
 msgid "From the brain"
 msgstr "من الدماغ"
+
+msgid "From Windows"
+msgstr "من Windows"
 
 msgid "Full details"
 msgstr "التفاصيل الكاملة"
@@ -7483,9 +7489,6 @@ msgstr "الصورة غير موجودة: {errorLabel}"
 msgid "Image preview"
 msgstr "معاينة الصورة"
 
-msgid "Images aren't redacted."
-msgstr "لا تُحجب المعلومات الحساسة في الصور."
-
 msgid "Images from anywhere · non-image files must be in the workspace"
 msgstr "صور من أي مكان · يجب أن تكون الملفات غير المصورة داخل مساحة العمل"
 
@@ -7566,9 +7569,6 @@ msgstr "صندوق الوارد ({unread, plural, zero {# غير مقروء} one
 
 msgid "Inbox for {workspaceName}"
 msgstr "صندوق الوارد لـ {workspaceName}"
-
-msgid "Included with every report"
-msgstr "مُدرج في كل تقرير"
 
 msgid "Indent or outdent list item"
 msgstr "زيادة أو تقليل إزاحة عنصر القائمة"
@@ -7750,29 +7750,8 @@ msgstr "جارٍ إرسال الدعوة"
 msgid "Is this a brain? Feels like a brain."
 msgstr "هل هذا دماغ؟ يبدو كأنه دماغ."
 
-msgid "It also adds any display-connection errors OpenKnowledge wrote to your user journal in the past week, each message cut to 200 characters."
-msgstr "كما يضيف أي أخطاء في الاتصال بالشاشة كتبها OpenKnowledge في سجل المستخدم الخاص بك خلال الأسبوع الماضي، مع اقتطاع كل رسالة إلى 200 حرف."
-
-msgid "It also adds the crash and hang records Windows logged for OpenKnowledge in the past week, without file paths, and the times of every shutdown, restart, power loss, and low-memory warning on this computer in that week, whatever caused them."
-msgstr "كما يضيف سجلات التعطّل وعدم الاستجابة التي سجّلها Windows لـ OpenKnowledge خلال الأسبوع الماضي، دون مسارات الملفات، وأوقات كل إيقاف تشغيل وإعادة تشغيل وانقطاع للطاقة وتحذير من نقص الذاكرة على هذا الكمبيوتر خلال ذلك الأسبوع، أيًّا كان سببها."
-
-msgid "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote."
-msgstr "يضيف أيضًا تقارير الأعطال التي سجّلها macOS لـ OpenKnowledge وعملياته المساعدة، ولا يضيف أبدًا تقرير تطبيق آخر، وإن كانت تقاريرنا تذكر العمليات التي كانت تعمل إلى جانبها. يحمل كل تقرير تفاصيل الجهاز التي يضعها macOS في كل تقرير: uid حسابك، وطراز الـ Mac، واسم العملية التي شغّلت التطبيق. على جهاز مُدار، قد تكون عملية التشغيل تلك أداة داخلية. تُستبدل أولًا المعرّفات التي قد تربط بلاغات الأخطاء التي ترسلها ببعضها، لذا فإن التقرير المجمَّع ليس مطابقًا بايتًا ببايت لما كتبه macOS."
-
-msgid "It also adds the low-memory reports macOS wrote in the past week that list OpenKnowledge's processes, with each one's memory use and whether macOS ended it."
-msgstr "كما يضيف تقارير نقص الذاكرة التي كتبها macOS خلال الأسبوع الماضي والتي تذكر عمليات OpenKnowledge، مع استخدام الذاكرة لكل منها وما إذا كان macOS قد أنهاها."
-
-msgid "It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded in the past week, without the machine name, account id, or folder paths."
-msgstr "كما يضيف حالات إنهاء OpenKnowledge بسبب نفاد الذاكرة التي سجّلها سجل النظام خلال الأسبوع الماضي، دون اسم الجهاز أو معرّف الحساب أو مسارات المجلدات."
-
-msgid "It also adds the recording this app keeps for this brain: the last half hour of console messages and errors, connection and sync events, timings, the kind of address each request went to, the edits made in pages, yours and other people's, by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, clicks, copy and paste commands, and scrolling. Recognized secrets are removed and the names of pages opened in this window are replaced by labels where they are recognized, but page names and other text can still appear in messages and errors, and a label can sometimes confirm a guessed page name. Keys that type text, the labels of what you click and clipboard contents are never recorded."
-msgstr "ويضيف أيضًا التسجيل الذي يحتفظ به التطبيق لهذا الدماغ: آخر نصف ساعة من رسائل وحدة التحكم والأخطاء، وأحداث الاتصال والمزامنة، والتوقيتات، ونوع العنوان الذي ذهب إليه كل طلب، والتعديلات التي أُجريت على الصفحات، تعديلاتك وتعديلات الآخرين، حسب نوعها وحجمها وموضعها دون نصها أبدًا، وقفزات التمرير المفاجئة، إضافة إلى آخر 10 دقائق من الاختصارات ومفاتيح Home وEnd وPage Up وPage Down ومفاتيح الأسهم المضغوطة مع مفتاح تعديل ومفتاح F أو G المضغوط مع Control أو Command والنقرات وأوامر النسخ واللصق والتمرير. تُزال الأسرار المعروفة وتُستبدل بأسماء الصفحات التي فُتحت في هذه النافذة تسمياتٌ حيثما تم التعرف عليها، لكن أسماء الصفحات وبقية النص قد تظل تظهر في الرسائل والأخطاء، وقد تؤكد التسمية أحيانًا اسم صفحة جرى تخمينه. لا تُسجَّل أبدًا المفاتيح التي تكتب نصًا، ولا تسميات ما تنقر عليه، ولا محتوى الحافظة."
-
 msgid "It also marks {0} as trusted, which is what makes the extension load. That trust covers the whole folder — {1} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain."
 msgstr "كما يضع ذلك {0} ضمن المجلدات الموثوقة، وهو ما يجعل الإضافة تُحمَّل. تشمل هذه الثقة المجلد بأكمله: سيُحمِّل {1} كل إضافة فيه، لا إضافة OpenKnowledge وحدها، ويبقى كلاهما إلى أن تزيل OpenKnowledge من هذا الدماغ."
-
-msgid "It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view."
-msgstr "ويسجّل أيضًا ما إذا كانت كل رسالة من «اسأل الذكاء الاصطناعي» قد أُرسلت أو عُلّقت، دون نصها أبدًا، وبصمة قصيرة لمصدر الكتلة في كل مرة يبدّلها فيها المحرر بين المصدر الخام وعرضها المنسّق."
 
 msgid "It can take a moment to show here."
 msgstr "قد يستغرق ظهوره هنا بعض الوقت."
@@ -8506,6 +8485,9 @@ msgstr "تحديد موقع المجلد"
 
 msgid "Location"
 msgstr "الموقع"
+
+msgid "Logs"
+msgstr "السجلات"
 
 msgid "Logs & system info"
 msgstr "السجلات ومعلومات النظام"
@@ -9955,9 +9937,6 @@ msgstr "لن تُفرض أي رسوم حتى تنتهي فترتك التجري�
 msgid "Nothing is recorded in this browser yet, so nothing would be added."
 msgstr "لم يُسجَّل شيء في هذا المتصفح بعد، لذا لن يُضاف أي شيء."
 
-msgid "Nothing leaves your computer until you review and send the report."
-msgstr "لا يغادر أي شيء جهازك حتى تراجع التقرير وترسله."
-
 msgid "Nothing new to add. Those skills are already here."
 msgstr "لا شيء جديد لإضافته. هذه المهارات موجودة هنا بالفعل."
 
@@ -10170,9 +10149,6 @@ msgstr "يُستخدم فقط لمتابعة هذا التقرير."
 
 msgid "Only want to leave a workspace? <0>Go to Workspaces</0>."
 msgstr "هل تريد فقط مغادرة مساحة عمل؟ <0>انتقل إلى مساحات العمل</0>."
-
-msgid "Only what's listed here is sent, and only when you choose Send report."
-msgstr "لا يُرسل إلا ما هو مدرج هنا، ولا يُرسل إلا عندما تختار «إرسال التقرير»."
 
 msgid "Only you can open it."
 msgstr "يمكنك وحدك فتحه."
@@ -10622,6 +10598,9 @@ msgstr "لم يغيّر OpenKnowledge هذا الملف لأنه لم يتمكن
 msgid "OpenKnowledge listed the installed skills"
 msgstr "عرض OpenKnowledge المهارات المثبّتة"
 
+msgid "OpenKnowledge logs from this computer, including other brains."
+msgstr "سجلات OpenKnowledge من هذا الكمبيوتر، بما فيها العقول الأخرى."
+
 msgid "OpenKnowledge logs from this computer, with document names hidden."
 msgstr "سجلات OpenKnowledge من هذا الكمبيوتر، مع إخفاء أسماء المستندات."
 
@@ -10800,6 +10779,9 @@ msgstr "آخرون في {workspaceName}"
 msgid "Our records don't show your payment yet."
 msgstr "لا تُظهر سجلاتنا دفعتك بعد."
 
+msgid "Out-of-memory kills and display-connection errors from the past week."
+msgstr "حالات الإنهاء بسبب نفاد الذاكرة وأخطاء الاتصال بالشاشة خلال الأسبوع الماضي."
+
 msgid "Outdated"
 msgstr "قديم"
 
@@ -10860,6 +10842,9 @@ msgstr "تم إنشاء الصفحة"
 
 msgid "Page link"
 msgstr "رابط صفحة"
+
+msgid "Page names and other text inside messages and errors."
+msgstr "أسماء الصفحات ونصوص أخرى داخل الرسائل والأخطاء."
 
 msgid "Page names and words from a page inside messages and errors."
 msgstr "أسماء الصفحات وكلمات من صفحة داخل الرسائل والأخطاء."
@@ -12502,6 +12487,15 @@ msgstr "معاينة تسجيل الشاشة"
 msgid "Screenshot preview"
 msgstr "معاينة لقطة الشاشة"
 
+msgid "Screenshots and images are sent as they are, so check them first."
+msgstr "تُرسل لقطات الشاشة والصور كما هي، لذا راجعها أولًا."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first."
+msgstr "تُرسل لقطات الشاشة والصور والتسجيلات كما هي، لذا راجعها أولًا."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs."
+msgstr "تُرسل لقطات الشاشة والصور والتسجيلات كما هي، لذا راجعها أولًا. ويسجّل التسجيل أيضًا المفاتيح التي تضغطها ونقراتك (من دون النص الذي تكتبه أبدًا) ومدى سلاسة عمل الصفحة."
+
 msgid "Scroll to end"
 msgstr "التمرير إلى النهاية"
 
@@ -12789,6 +12783,9 @@ msgstr "أُرسل"
 
 msgid "Sent privately to the OpenKnowledge team, along with your note and app version. Never posted publicly."
 msgstr "يُرسل بشكل خاص إلى فريق OpenKnowledge، مع ملاحظتك ونسخة التطبيق. لا يُنشر علنًا أبدًا."
+
+msgid "Sent with every report"
+msgstr "يُرسل مع كل تقرير"
 
 msgid "Separator"
 msgstr "فاصل"
@@ -13499,9 +13496,6 @@ msgstr "شخص ما"
 
 msgid "Someone may have already resolved {path} — check the document's current content before redoing your edit."
 msgstr "ربما يكون شخص ما قد حلّ التعارض في {path} بالفعل — تحقّق من المحتوى الحالي للمستند قبل إعادة تنفيذ تعديلك."
-
-msgid "Someone who guesses a block's exact source can check the guess against its fingerprint."
-msgstr "ويمكن لمن يخمّن المصدر الدقيق لكتلة ما أن يتحقق من تخمينه بمقارنته ببصمتها."
 
 msgid "Someone's agent"
 msgstr "وكيل شخص ما"
@@ -14716,6 +14710,12 @@ msgstr "تظهر هنا أكبر الصفحات والملفات الأخرى ا
 msgid "The largest uploaded files show up here."
 msgstr "تظهر هنا أكبر الملفات المرفوعة."
 
+msgid "The last half hour of errors, sync events, timings and page edits, and the last 10 minutes of clicks, shortcuts and scrolling."
+msgstr "آخر نصف ساعة من الأخطاء وأحداث المزامنة والتوقيتات وتعديلات الصفحات، وآخر 10 دقائق من النقرات والاختصارات والتمرير."
+
+msgid "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy."
+msgstr "آخر نصف ساعة من رسائل وحدة التحكم وأخطاء هذا المتصفح وأحداث المزامنة والتوقيتات وكيفية استخدامك للصفحة. تُزال الأسرار المعروفة، لكن قد تظل أسماء الصفحات ونصوص أخرى ظاهرة. ولا يُسجَّل أبدًا النص الذي تكتبه أو تنسخه."
+
 msgid "The link to this file expired before it finished loading."
 msgstr "انتهت صلاحية رابط هذا الملف قبل أن يكتمل تحميله."
 
@@ -14808,9 +14808,6 @@ msgstr "ربما أُرسل التقرير بالفعل، لكن تعذّر تأ
 
 msgid "The report was too large to send. Download it to send it another way."
 msgstr "كان التقرير كبيرًا جدًا بحيث تعذّر إرساله. نزّله لإرساله بطريقة أخرى."
-
-msgid "The report's README lists every file it adds, including logs that cover other brains on this computer."
-msgstr "يسرد ملف README الخاص بالتقرير كل ملف يضيفه، بما في ذلك السجلات التي تشمل أدمغة أخرى على هذا الكمبيوتر."
 
 msgid "The repository at {path}"
 msgstr "المستودع في {path}"
@@ -15340,14 +15337,11 @@ msgstr "تتعذّر قراءة ملف إعدادات هذا الدماغ"
 msgid "This browser can't prepare videos for a report."
 msgstr "لا يستطيع هذا المتصفح تجهيز مقاطع الفيديو للبلاغ."
 
+msgid "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first."
+msgstr "لا يستطيع هذا المتصفح تسجيل الشاشة، لذا أرفق بدلًا من ذلك فيديو من مسجّل الشاشة في جهازك. تُرسل لقطات الشاشة والصور ومقاطع الفيديو كما هي، لذا راجعها أولًا."
+
 msgid "This browser signed in before the account was deleted. Sign out, then sign in again to reactivate it."
 msgstr "سجّل هذا المتصفح الدخول قبل حذف الحساب. سجّل الخروج، ثم سجّل الدخول مرة أخرى لإعادة تفعيله."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded."
-msgstr "تسجيل هذا المتصفح لآخر نصف ساعة: رسائل وحدة التحكم والأخطاء، وأحداث الاتصال والمزامنة، والتوقيتات، وكيفية استخدامك للصفحة. تُزال الأسرار المعروفة، لكن الرسائل والأخطاء قد تظل تحتوي على أسماء صفحات ونصوص أخرى. لا تُسجَّل أبدًا المفاتيح التي تكتب نصًا ولا محتوى الحافظة."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view. Someone who guesses a block's exact source can check the guess against its fingerprint. To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "تسجيل هذا المتصفح لآخر نصف ساعة: رسائل وحدة التحكم والأخطاء، وأحداث الاتصال والمزامنة، والتوقيتات، والشاشات المعروضة، والتعديلات التي تُجرى على الصفحات بنوعها وحجمها وموضعها دون نصها أبدًا، وقفزات التمرير المفاجئة، إضافة إلى آخر 10 دقائق من النقرات والاختصارات ومفاتيح Home وEnd وPage Up وPage Down ومفاتيح الأسهم المضغوطة مع مفتاح تعديل ومفتاح F أو G المضغوط مع Control أو Command والتمرير والنسخ واللصق. لا تُسجَّل أبدًا المفاتيح التي تكتب نصًا، ولا تسميات ما تنقر عليه، ولا محتوى الحافظة. وفي الرسائل والأخطاء، تُزال الأسرار المعروفة وتُستبدل بأسماء الصفحات التي فُتحت في علامة التبويب هذه تسمياتٌ حيثما تم التعرف عليها، لكن أسماء الصفحات وبقية النص قد تظل تظهر، وقد تؤكد التسمية أحيانًا اسم صفحة جرى تخمينه. ويسجّل أيضًا ما إذا كانت كل رسالة من «اسأل الذكاء الاصطناعي» قد أُرسلت أو عُلّقت، دون نصها أبدًا، وبصمة قصيرة لمصدر الكتلة في كل مرة يبدّلها فيها المحرر بين المصدر الخام وعرضها المنسّق. ويمكن لمن يخمّن المصدر الدقيق لكتلة ما أن يتحقق من تخمينه بمقارنته ببصمتها. وللمساعدة في التمييز بين التعطّل والإغلاق العادي، يسجّل أيضًا حالة علامة التبويب. كل 30 ثانية وعند انتقالك إلى علامة تبويب أو نافذة أخرى، يسجّل استخدام علامة التبويب للذاكرة وعدد عناصرها والمحررات التي تبقيها في الذاكرة. ويسجّل متى أُخفيت علامة التبويب أو ظهرت، ومتى جمّدها المتصفح أو استأنفها أو استعادها، ومتى أغلقتها أو أعدت تحميلها أو فتحت فيها عنوانًا آخر. وعند تحميل علامة التبويب، يسجّل كيف فُتحت وما إذا كان المتصفح قد أفرغها من الذاكرة لتوفيرها. ويسجّل أيضًا ما إذا كان آخر تحميل لعلامة التبويب قد انتهى دون أن تغلقها أو تعيد تحميلها أو تنتقل إلى مكان آخر، ومتى بدأ ذلك التحميل وآخر وقت شوهد فيه ووقت تجميده، واستخدامه للذاكرة عندما شوهد آخر مرة، وطول آخر «بحث» فيه في المحرر المرئي وعدد نتائجه المطابقة وحجم المستند وتوقيته. ويُسجَّل كل «بحث» في المحرر المرئي أو عارض المهارات أو معاينة مهارة بطول بحثك وعدد نتائجه المطابقة، دون النص المبحوث عنه أبدًا، مع حجم المستند، وفي المحرر المرئي ما إذا كان «مطابقة حالة الأحرف» أو «الكلمة كاملة» مفعّلًا."
 
 #. Toast after first-launch setup ends without connecting AI tools; agentConnectionsLabel is the Settings sidebar pane name
 msgid "This can be configured in Settings > {agentConnectionsLabel}"
@@ -16282,9 +16276,6 @@ msgstr "للقيام به"
 
 msgid "To do."
 msgstr "للقيام به."
-
-msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "وللمساعدة في التمييز بين التعطّل والإغلاق العادي، يسجّل أيضًا حالة النافذة. كل 30 ثانية وعند إخفاء النافذة، يسجّل استخدامها للذاكرة وعدد عناصرها والمحررات التي تبقيها في الذاكرة. ويسجّل متى أُخفيت النافذة أو ظهرت أو جُمّدت أو استؤنفت أو استُعيدت، ومتى أُغلقت أو أُعيد تحميلها أو انتقلت إلى عنوان آخر. وعند تحميل النافذة، يسجّل كيف فُتحت وما إذا كانت قد أُفرغت من الذاكرة لتوفيرها. ويسجّل أيضًا ما إذا كان آخر تحميل للنافذة قد انتهى دون إغلاق أو إعادة تحميل أو انتقال إلى مكان آخر، ومتى بدأ ذلك التحميل وآخر وقت شوهد فيه ووقت تجميده، واستخدامه للذاكرة عندما شوهد آخر مرة، وطول آخر «بحث» فيه في المحرر المرئي وعدد نتائجه المطابقة وحجم المستند وتوقيته. ويُسجَّل كل «بحث» في المحرر المرئي أو عارض المهارات أو معاينة مهارة بطول البحث وعدد نتائجه المطابقة، دون النص المبحوث عنه أبدًا، مع حجم المستند، وفي المحرر المرئي ما إذا كان «مطابقة حالة الأحرف» أو «الكلمة كاملة» مفعّلًا."
 
 msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
 msgstr "للمساعدة في تتبّع العلل، يحتفظ OpenKnowledge بتسجيل مدته 30 دقيقة لطريقة عمله في هذا المتصفح. لا يُرسَل إلا إذا أضفته إلى بلاغ عن علة، أو كملاحظة حالة قصيرة إذا تعطّلت علامة تبويب."
@@ -17406,6 +17397,9 @@ msgstr "ماذا تود أن تنشئ؟"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "ما تشاركه يُرسل إلى فريق OpenKnowledge."
 
+msgid "What you type, copy or paste, and your Ask AI messages."
+msgstr "ما تكتبه أو تنسخه أو تلصقه، ورسائلك إلى Ask AI."
+
 msgid "What you type, copy, paste or search for, or ask Ask AI."
 msgstr "ما تكتبه أو تنسخه أو تلصقه أو تبحث عنه، وما تسأله في اسأل الذكاء الاصطناعي."
 
@@ -17417,6 +17411,9 @@ msgstr "ما الجديد"
 
 msgid "What's recorded"
 msgstr "ما الذي يُسجَّل"
+
+msgid "What's sent"
+msgstr "ما الذي يُرسل"
 
 msgid "What's your email?"
 msgstr "ما بريدك الإلكتروني؟"
@@ -18093,6 +18090,15 @@ msgstr "تم نشر تعليقك، لكن تعذّر تحديث هذا العر�
 
 msgid "Your comment was posted. Sign in, then choose Try again to refresh this view. Your text is kept here."
 msgstr "تم نشر تعليقك. سجّل الدخول، ثم اختر «أعد المحاولة» لتحديث هذا العرض. تم الاحتفاظ بنصك هنا."
+
+msgid "Your conversation called <0>{title}</0>."
+msgstr "محادثتك بعنوان <0>{title}</0>."
+
+msgid "Your conversation with <0>{agent}</0> called <1>{title}</1>."
+msgstr "محادثتك مع <0>{agent}</0> بعنوان <1>{title}</1>."
+
+msgid "Your conversation with <0>{agent}</0>."
+msgstr "محادثتك مع <0>{agent}</0>."
 
 msgid "Your current version is saved first, so this is reversible."
 msgstr "تُحفظ نسختك الحالية أولًا، فهذا قابل للتراجع."

@@ -216,13 +216,16 @@ describe('AppErrorBoundary', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /report this error/i }));
 
-    expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: 'Report a bug' }, { timeout: 3000 });
     const checkbox = screen.getByRole('checkbox', { name: 'Detailed diagnostics' });
     expect(checkbox.getAttribute('aria-checked')).toBe('false');
     expect(checkbox.closest('[data-consent-item]')?.textContent).toContain('Recommended');
+    await user.click(within(dialog).getByRole('button', { name: "What's sent" }));
+    const included = await screen.findByRole('dialog', { name: 'Sent with every report' });
     expect(
-      screen.getByText(/No brain is open, so brain server logs are not included\./),
+      within(included).getByText(/No brain is open, so brain server logs are not included\./),
     ).toBeTruthy();
+    await user.keyboard('{Escape}');
     await user.click(checkbox);
     expect(checkbox.getAttribute('aria-checked')).toBe('true');
 

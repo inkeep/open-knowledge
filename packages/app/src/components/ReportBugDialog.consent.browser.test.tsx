@@ -76,7 +76,7 @@ const CRASH_INVITE: OkBugReportCrashDetectedEvent = {
 const CHAT: ReportBugAgentChat = {
   threadId: 'thread-synthetic',
   title: 'Synthetic chat about tables',
-  agent: { id: 'claude-acp' },
+  agentName: 'Claude Agent',
 };
 
 type CreateRequest = Record<string, unknown>;
@@ -231,8 +231,21 @@ function describedText(element: Element): string {
     .join(' ');
 }
 
-function offeredItems(dialog: HTMLElement) {
-  return [...dialog.querySelectorAll<HTMLElement>('[data-consent-item]')].map((element) => ({
+async function offeredItems(dialog: HTMLElement) {
+  let sentWithEvery = screen.queryByRole('dialog', { name: 'Sent with every report' });
+  if (sentWithEvery === null) {
+    await userEvent.click(within(dialog).getByRole('button', { name: "What's sent" }));
+    sentWithEvery = await screen.findByRole('dialog', { name: 'Sent with every report' });
+  }
+  const marked = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLElement>('[data-consent-item]'),
+  ];
+  const inDialog = marked(dialog);
+  return [
+    ...inDialog.filter((element) => element.dataset.consentItem === 'screenshot'),
+    ...marked(sentWithEvery),
+    ...inDialog.filter((element) => element.dataset.consentItem !== 'screenshot'),
+  ].map((element) => ({
     id: element.dataset.consentItem,
     text: element.textContent ?? '',
   }));
@@ -313,7 +326,7 @@ describe('bug report consent on the desktop transport', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('[data-consent-item="crashDump"]')).not.toBeNull(),
     );
-    const offered = offeredItems(dialog);
+    const offered = await offeredItems(dialog);
     expect(offered.map((item) => item.id)).toEqual(
       expectedItems('desktop', {
         screenshotCaptured: true,
@@ -442,9 +455,43 @@ describe('bug report consent on the desktop transport', () => {
   test('the conversation row shows the chat title and stays quiet until ticked', async () => {
     installDesktop();
     await openDialog({ agentChat: CHAT });
-    const box = screen.getByRole('checkbox', { name: /Synthetic chat about tables/ });
+    const box = screen.getByRole('checkbox', { name: 'This conversation' });
+    expect(describedText(box)).toContain(
+      'Your conversation with Claude Agent called Synthetic chat about tables.',
+    );
+    const names = document.querySelectorAll(
+      '[data-consent-item="agentConversation"] [data-slot="entity-name"]',
+    );
+    expect([...names].map((name) => name.textContent)).toEqual([
+      'Claude Agent',
+      'Synthetic chat about tables',
+    ]);
     expect(box.getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByText(/It may contain document content/)).toBeNull();
+  });
+
+  test("the desktop What's included popover describes the window's recording only when one exists", async () => {
+    installDesktop();
+    await openDialog();
+    await userEvent.click(screen.getByRole('button', { name: "What's included" }));
+    const withoutRecording = await screen.findByRole('dialog', { name: "What's included" });
+    expect(within(withoutRecording).getByText('Logs')).not.toBeNull();
+    expect(within(withoutRecording).queryByText('Never recorded')).toBeNull();
+    cleanup();
+
+    const unregister = registerRecording();
+    try {
+      await openDialog();
+      await userEvent.click(screen.getByRole('button', { name: "What's included" }));
+      const withRecording = await screen.findByRole('dialog', { name: "What's included" });
+      expect(within(withRecording).getByText('Recorded')).not.toBeNull();
+      expect(
+        within(withRecording).getByText('What you type, copy or paste, and your Ask AI messages.'),
+      ).not.toBeNull();
+      expect(within(withRecording).getByText('Can still appear')).not.toBeNull();
+    } finally {
+      unregister();
+    }
   });
 });
 
@@ -458,7 +505,7 @@ describe('bug report consent on the Cloud transport', () => {
     });
     try {
       const dialog = await openDialog({ capture: WITH_SCREENSHOT });
-      expect(offeredItems(dialog).map((item) => item.id)).toEqual(
+      expect((await offeredItems(dialog)).map((item) => item.id)).toEqual(
         expectedItems('cloud-web', {
           screenshotCaptured: true,
           documentOpen: true,
@@ -564,7 +611,7 @@ describe('bug report consent on the Cloud transport', () => {
     const release = showReportableDocument({ brainId: 'brain-synthetic', documentId: 'doc-a' });
     try {
       const dialog = await openDialog();
-      expect(offeredItems(dialog).map((item) => item.id)).not.toContain('documentHistory');
+      expect((await offeredItems(dialog)).map((item) => item.id)).not.toContain('documentHistory');
     } finally {
       act(() => release());
     }
@@ -572,7 +619,7 @@ describe('bug report consent on the Cloud transport', () => {
     bindPageAccount('account-synthetic');
     try {
       const dialog = await openDialog();
-      expect(offeredItems(dialog).map((item) => item.id)).not.toContain('documentHistory');
+      expect((await offeredItems(dialog)).map((item) => item.id)).not.toContain('documentHistory');
     } finally {
       resetPageAccountForTests();
     }
@@ -583,7 +630,7 @@ describe('bug report consent on the Cloud transport', () => {
     bindPageAccount('account-synthetic');
     try {
       const dialog = await openDialog();
-      const offered = offeredItems(dialog).map((item) => item.id);
+      const offered = (await offeredItems(dialog)).map((item) => item.id);
       expect(offered).toContain('accountEmail');
       expect(offered).not.toContain('contactEmail');
       await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
@@ -1043,19 +1090,14 @@ describe('bug report consent on the Cloud transport', () => {
       expect(toggle('detailedDiagnostics').getAttribute('aria-checked')).toBe('false');
       const row = document.querySelector<HTMLElement>('[data-consent-item="detailedDiagnostics"]');
       expect(describedText(toggle('detailedDiagnostics'))).toContain(
-        "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded.",
+        "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy.",
       );
-      expect(row?.textContent).not.toContain('Every 30 seconds and when you switch away');
-      await userEvent.click(
-        within(row as HTMLElement).getByRole('button', { name: "What's included" }),
-      );
-      expect(row?.textContent).toContain('Every 30 seconds and when you switch away');
-      expect(row?.textContent).toContain(
-        'Keys that type text, the labels of what you click and clipboard contents are never recorded',
-      );
-      expect(row?.textContent).toContain('but page names and other text can still appear');
-      expect(row?.textContent).toContain(
-        "Someone who guesses a block's exact source can check the guess against its fingerprint.",
+      expect(
+        within(row as HTMLElement)
+          .getByRole('link', { name: /What's recorded/ })
+          .getAttribute('href'),
+      ).toBe(
+        'https://openknowledge.ai/docs/features/cloud-brains#detailed-diagnostics-in-the-browser',
       );
       expect(await within(row as HTMLElement).findByText(/2 entries, 2 KB/)).not.toBeNull();
       expect(describedText(toggle('detailedDiagnostics'))).toContain(
@@ -1189,7 +1231,9 @@ describe('bug report consent on the Cloud transport', () => {
   test('without the recorder the dialog offers no detailed diagnostics', async () => {
     installCloud();
     const dialog = await openDialog();
-    expect(offeredItems(dialog).map((item) => item.id)).not.toContain('detailedDiagnostics');
+    expect((await offeredItems(dialog)).map((item) => item.id)).not.toContain(
+      'detailedDiagnostics',
+    );
   });
 
   test('a removed screenshot can be added back before sending', async () => {

@@ -16,7 +16,7 @@ import {
 } from '@inkeep/openknowledge-core/logger-types';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FileVideoIcon, VideoIcon } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AttachmentTile } from '@/components/ImageAttachments';
 import { Button } from '@/components/ui/base-button';
@@ -27,10 +27,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/base-dialog';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/base-tooltip';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { formatBundleSize } from '@/lib/bug-report-support';
 import { prepareVideoFile, type VideoFileFailure } from '@/lib/bug-report-video-file';
+import { cn } from '@/lib/utils';
 
 type RecordingSource = 'screen' | 'file';
 
@@ -384,31 +391,69 @@ export function RecordScreenButton({
     if (capture.takePendingFocus()) continueRef.current?.focus();
   });
 
+  const label =
+    state.accepted === null ? <Trans>Record screen</Trans> : <Trans>Record again</Trans>;
   return (
-    <Button
+    <ComposerToolButton
       ref={continueRef}
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="h-8 w-full rounded-none text-muted-foreground focus-visible:ring-inset"
       onClick={() => capture.start()}
       disabled={disabled || requesting}
-      aria-describedby={[
+      describedBy={[
         state.error === null ? null : recordingErrorId(hintId),
         state.accepted === null ? hintId : takeId,
       ]
         .filter((id) => id !== null)
         .join(' ')}
-    >
-      {requesting ? (
-        <Spinner className="size-3.5" aria-hidden="true" />
-      ) : (
-        <VideoIcon aria-hidden="true" />
-      )}
-      <span>
-        {state.accepted === null ? <Trans>Record screen</Trans> : <Trans>Record again</Trans>}
-      </span>
-    </Button>
+      icon={
+        requesting ? (
+          <Spinner className="size-4" aria-hidden="true" />
+        ) : (
+          <VideoIcon className="size-4" aria-hidden="true" />
+        )
+      }
+      label={label}
+    />
+  );
+}
+
+function ComposerToolButton({
+  ref,
+  onClick,
+  disabled,
+  describedBy,
+  icon,
+  label,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  onClick: () => void;
+  disabled: boolean;
+  describedBy: string;
+  icon: ReactNode;
+  label: ReactNode;
+}) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={<span className={cn('inline-flex', disabled && 'cursor-not-allowed')} />}
+        >
+          <Button
+            ref={ref}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7 text-muted-foreground"
+            onClick={onClick}
+            disabled={disabled}
+            aria-describedby={describedBy}
+          >
+            {icon}
+            <span className="sr-only">{label}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -450,7 +495,7 @@ export function AttachVideoButton({
         ) : null}
       </span>
       {preparing ? (
-        <div className="flex h-8 items-center justify-between gap-2 ps-3 pe-1 text-xs text-muted-foreground">
+        <div className="flex h-7 items-center gap-1 ps-1.5 text-xs text-muted-foreground">
           <span aria-hidden="true" className="flex items-center gap-2 tabular-nums">
             <Spinner className="size-3.5" aria-hidden="true" />
             <Trans>
@@ -470,30 +515,25 @@ export function AttachVideoButton({
         </div>
       ) : (
         <>
-          <Button
+          <ComposerToolButton
             ref={chooseRef}
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="h-8 w-full rounded-none text-muted-foreground focus-visible:ring-inset"
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled}
-            aria-describedby={[
+            describedBy={[
               state.error === null ? null : recordingErrorId(hintId),
               state.accepted === null ? hintId : takeId,
             ]
               .filter((id) => id !== null)
               .join(' ')}
-          >
-            <FileVideoIcon aria-hidden="true" />
-            <span>
-              {state.accepted === null ? (
+            icon={<FileVideoIcon className="size-4" aria-hidden="true" />}
+            label={
+              state.accepted === null ? (
                 <Trans>Attach a video</Trans>
               ) : (
                 <Trans>Choose another video</Trans>
-              )}
-            </span>
-          </Button>
+              )
+            }
+          />
           <Input
             ref={fileInputRef}
             type="file"
@@ -593,7 +633,7 @@ export function ScreenRecordingAttachment({
         <span id={takeId}>
           {formatRecordingClock(recording.durationMs)} · {formatBundleSize(recording.blob.size)}
           {recording.endReason === 'time-limit' && (
-            <span className="block">
+            <span className="block whitespace-normal">
               {file ? (
                 <Trans>Cut to {limit}.</Trans>
               ) : accepted.limitMs >= MAX_BUG_REPORT_RECORDING_MS ? (
@@ -604,12 +644,12 @@ export function ScreenRecordingAttachment({
             </span>
           )}
           {recording.endReason === 'size-limit' && (
-            <span className="block">
+            <span className="block whitespace-normal">
               {file ? <Trans>Cut to fit.</Trans> : <Trans>Stopped at the size limit.</Trans>}
             </span>
           )}
           {recording.endReason === 'incomplete' && (
-            <span className="block">
+            <span className="block whitespace-normal">
               <Trans>Ends early.</Trans>
             </span>
           )}
