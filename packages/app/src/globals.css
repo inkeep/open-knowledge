@@ -1217,6 +1217,10 @@ body:has([data-slot="shell-sidebar"] :focus-visible) .corner-card-column .floati
   transition: box-shadow 160ms var(--ease-out-strong);
 }
 
+.presence-stack > [data-presence-crossing] {
+  z-index: 5;
+}
+
 .presence-stack > :is(:hover, :focus-visible) {
   z-index: 10;
   --tw-shadow: 0 4px 10px -2px oklch(0 0 0 / 0.22);
@@ -2965,21 +2969,6 @@ body[data-editor-tab-dragging] * {
   [data-presence-badge="agent"][data-presence-mode="editing"] {
     animation: none;
     background: rgba(217, 119, 87, 0.08);
-  }
-}
-
-/* All presence badges fade in on mount — uses @starting-style where supported.
-   Fallback: no animation, just instant appearance (graceful degradation). */
-[data-presence-badge] {
-  transition: opacity 220ms var(--ease-out-strong);
-}
-
-@supports (transition-behavior: allow-discrete) {
-  [data-presence-badge] {
-    @starting-style {
-      opacity: 0;
-      transform: translateY(-2px);
-    }
   }
 }
 
