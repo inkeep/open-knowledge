@@ -7501,6 +7501,9 @@ msgstr "تصاویر، ویڈیوز، PDF اور دیگر اپ لوڈز"
 msgid "Import"
 msgstr "درآمد کریں"
 
+msgid "Import a base16 theme"
+msgstr "ایک base16 تھیم درآمد کریں"
+
 msgid "Import again"
 msgstr "دوبارہ درآمد کریں"
 
@@ -10951,9 +10954,6 @@ msgstr "اس فولڈر کا کچھ حصہ پڑھا نہیں جا سکتا۔"
 msgid "Paste"
 msgstr "چسپاں کریں"
 
-msgid "Paste a base16 theme"
-msgstr "ایک base16 تھیم چسپاں کریں"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "اپنے AI ٹول کی کنیکٹر ترتیبات میں MCP پتہ پیسٹ کریں۔"
 
@@ -10980,6 +10980,9 @@ msgstr "یہ MCP پتہ اپنے AI ٹول کی MCP یا کنیکٹر کی تر�
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "چسپاں کرنا نامکمل رہا — {totalChunks} میں سے {chunksCompleted} حصے پہنچے۔{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "اس تھیم کو اوور رائٹ کرنے کے لیے base16 کے کسی بھی خاکے میں YAML یا JSON چسپاں کریں۔ اسے برآمد کرنے کے لیے “YAML کے طور پر نقل کریں” استعمال کریں۔"
 
 msgid "Path"
 msgstr "راستہ"
@@ -16037,6 +16040,9 @@ msgstr "یہ متن اب صفحے میں نہیں ہے۔"
 msgid "This text now appears more than once in the page."
 msgstr "یہ متن اب صفحے میں ایک سے زیادہ بار موجود ہے۔"
 
+msgid "This theme as YAML"
+msgstr "YAML کے طور پر یہ تھیم"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "جب تک یہ تھیم ٹھیک نہ ہو، اسے استعمال نہیں کیا جا سکتا۔"
 
@@ -17613,9 +17619,6 @@ msgstr "چیٹ کی سرگزشت میں لکھنا ناکام رہا۔"
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "OpenKnowledge ایکسٹینشن لکھ دی گئی، لیکن فولڈر کو قابلِ اعتماد نشان زد نہیں کیا جا سکا، اس لیے یہ لوڈ نہیں ہوگی۔ اس تھریڈ میں OpenKnowledge ٹولز نہیں ہیں۔"
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML یا JSON، base16 کے کسی بھی خاکے میں۔"
 
 msgid "Yearly"
 msgstr "سالانہ"

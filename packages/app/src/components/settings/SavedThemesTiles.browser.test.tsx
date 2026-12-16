@@ -261,7 +261,7 @@ test('editing the active saved theme paints and saves the entered palette', asyn
   const editor = await screen.findByRole('region', { name: 'Editing Ocean' });
   const palette = { ...OCEAN.scheme.palette, base00: '#abcdef' };
   await userEvent.fill(
-    within(editor).getByLabelText('Paste a base16 theme'),
+    within(editor).getByLabelText('Import a base16 theme'),
     JSON.stringify({ ...OCEAN.scheme, palette }),
   );
   await userEvent.tab();

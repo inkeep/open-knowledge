@@ -40,6 +40,11 @@ const HARBOR_SCHEME: SettingsTheme['scheme'] = {
   ...DEFAULT_CUSTOM_SCHEME,
   name: 'Harbor',
 };
+const DOCK_ID = 'saved-dock';
+const DOCK_SCHEME: SettingsTheme['scheme'] = {
+  ...DEFAULT_CUSTOM_SCHEME,
+  name: 'Dock',
+};
 
 let fake: SettingsApiFake;
 
@@ -52,7 +57,12 @@ function EditorWithThemeChooser() {
   const loaded = themes.some((theme) => theme.id === HARBOR_ID);
   return (
     <>
-      {loaded ? <Button onClick={() => selectThemeToEdit(HARBOR_ID)}>Edit Harbor</Button> : null}
+      {loaded ? (
+        <>
+          <Button onClick={() => selectThemeToEdit(HARBOR_ID)}>Edit Harbor</Button>
+          <Button onClick={() => selectThemeToEdit(DOCK_ID)}>Edit Dock</Button>
+        </>
+      ) : null}
       <CustomThemeEditor />
     </>
   );
@@ -65,7 +75,12 @@ function renderCloudEditorChooser(): typeof screen {
         <EditorWithThemeChooser />
       </ShellAccountSettings>
     ),
-    { themes: [{ id: HARBOR_ID, scheme: HARBOR_SCHEME }] },
+    {
+      themes: [
+        { id: HARBOR_ID, scheme: HARBOR_SCHEME },
+        { id: DOCK_ID, scheme: DOCK_SCHEME },
+      ],
+    },
   ).fake;
   return screen;
 }
@@ -234,22 +249,65 @@ describe('CustomThemeEditor under the real Lingui runtime', () => {
     expect(view.getByTestId('custom-theme-import')).toHaveValue('');
   });
 
-  test('a refused copy as YAML puts the theme in the paste box, selects it, and says how to copy it by hand', async () => {
+  test('a refused copy as YAML shows the theme in a read-only box of its own, selects it, and leaves the import box empty', async () => {
     clipboardRefuses();
     const view = await renderEditor();
     await pasteIntoImport(view, PASTED_SCHEME);
-    const box = view.getByRole<HTMLTextAreaElement>('textbox', { name: 'Paste a base16 theme' });
-    expect(box.value).toBe('');
+    await vi.waitFor(() => expect(statusTexts(view)).toContain('Changes saved automatically.'));
+    const importBox = view.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Import a base16 theme',
+    });
 
     await driver.click(view.getByRole('button', { name: 'Copy as YAML' }));
 
     await vi.waitFor(() => expect(failureLine()).toMatchTextContent(MANUAL_COPY_INSTRUCTION));
-    expect(pastedPalette(box.value)).toEqual({ name: 'Ayu Dark', base00: '#0f1419' });
-    expect(document.activeElement).toBe(box);
-    expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
+    const yamlBox = view.getByRole<HTMLTextAreaElement>('textbox', { name: 'This theme as YAML' });
+    expect(pastedPalette(yamlBox.value)).toEqual({ name: 'Ayu Dark', base00: '#0f1419' });
+    expect(yamlBox).toHaveAttribute('readonly');
+    expect(document.activeElement).toBe(yamlBox);
+    expect([yamlBox.selectionStart, yamlBox.selectionEnd]).toEqual([0, yamlBox.value.length]);
+    expect(importBox.value).toBe('');
     expect(
       within(view.getByRole('button', { name: 'Copy as YAML' })).getByText("Couldn't copy"),
     ).toBeVisible();
+
+    const announced = recordStatusTexts();
+    await driver.click(view.getByRole('heading', { name: 'Editing Ayu Dark' }));
+
+    expect(document.activeElement).not.toBe(yamlBox);
+    expect(announced).not.toContain('Saving changes…');
+    expect(pastedPalette(yamlBox.value)).toEqual({ name: 'Ayu Dark', base00: '#0f1419' });
+  });
+
+  test('after a refused copy as YAML, editing another theme shows no YAML box', async () => {
+    clipboardRefuses();
+    const view = await renderEditor();
+    await driver.click(view.getByRole('button', { name: 'Copy as YAML' }));
+    await vi.waitFor(() => expect(failureLine()).toMatchTextContent(MANUAL_COPY_INSTRUCTION));
+    expect(view.getByRole('textbox', { name: 'This theme as YAML' })).toBeVisible();
+
+    await driver.click(view.getByRole('button', { name: 'Edit Dock' }));
+
+    expect(await view.findByRole('heading', { name: 'Editing Dock' })).toBeVisible();
+    expect(view.queryByRole('textbox', { name: 'This theme as YAML' })).toBeNull();
+    expect(view.getByRole('textbox', { name: 'Import a base16 theme' })).toHaveValue('');
+  });
+
+  test('after a refused copy as YAML, editing a color removes the YAML box', async () => {
+    clipboardRefuses();
+    const view = await renderEditor();
+    await driver.click(view.getByRole('button', { name: 'Copy as YAML' }));
+    await vi.waitFor(() => expect(failureLine()).toMatchTextContent(MANUAL_COPY_INSTRUCTION));
+    expect(view.getByRole('textbox', { name: 'This theme as YAML' })).toBeVisible();
+    await driver.click(view.getByRole('button', { name: /^Select base0A / }));
+
+    await driver.fill(view.getByRole('textbox', { name: 'base0A hex value' }), '#123456');
+
+    await vi.waitFor(() =>
+      expect(view.getByRole('textbox', { name: 'base0A hex value' })).toHaveValue('#123456'),
+    );
+    expect(view.queryByRole('textbox', { name: 'This theme as YAML' })).toBeNull();
+    expect(failureLine()).toBeNull();
   });
 
   test('copying a color writes its hex value and says "Copied" at its button', async () => {

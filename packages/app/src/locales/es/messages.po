@@ -7501,6 +7501,9 @@ msgstr "Imágenes, videos, PDF y otros archivos subidos"
 msgid "Import"
 msgstr "Importar"
 
+msgid "Import a base16 theme"
+msgstr "Importa un tema base16"
+
 msgid "Import again"
 msgstr "Importar de nuevo"
 
@@ -10951,9 +10954,6 @@ msgstr "Una parte de esta carpeta no se puede leer."
 msgid "Paste"
 msgstr "Pegar"
 
-msgid "Paste a base16 theme"
-msgstr "Pega un tema base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Pega una dirección MCP en los ajustes de conectores de tu herramienta de IA."
 
@@ -10980,6 +10980,9 @@ msgstr "Pega esta dirección MCP en los ajustes de MCP o de conectores de tu her
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "El pegado quedó incompleto: llegaron {chunksCompleted} de {totalChunks} fragmentos.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Pega YAML o JSON, en cualquiera de las dos disposiciones base16, para sobrescribir este tema. Usa «Copiar como YAML» para exportarlo."
 
 msgid "Path"
 msgstr "Ruta"
@@ -16037,6 +16040,9 @@ msgstr "Este texto ya no está en la página."
 msgid "This text now appears more than once in the page."
 msgstr "Este texto ahora aparece más de una vez en la página."
 
+msgid "This theme as YAML"
+msgstr "Este tema en YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Este tema no se puede usar hasta que se corrija."
 
@@ -17613,9 +17619,6 @@ msgstr "No se pudo escribir en el historial de chats."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "Se escribió la extensión de OpenKnowledge, pero no se pudo marcar la carpeta como de confianza, así que no se cargará. Este hilo no tiene herramientas de OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML o JSON, en cualquiera de las dos disposiciones base16."
 
 msgid "Yearly"
 msgstr "Anual"

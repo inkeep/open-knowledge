@@ -7501,6 +7501,9 @@ msgstr "Gambar, video, PDF, dan unggahan lainnya"
 msgid "Import"
 msgstr "Impor"
 
+msgid "Import a base16 theme"
+msgstr "Impor tema base16"
+
 msgid "Import again"
 msgstr "Impor lagi"
 
@@ -10951,9 +10954,6 @@ msgstr "Sebagian folder ini tidak dapat dibaca."
 msgid "Paste"
 msgstr "Tempel"
 
-msgid "Paste a base16 theme"
-msgstr "Tempel tema base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Tempel alamat MCP ke pengaturan konektor alat AI Anda."
 
@@ -10980,6 +10980,9 @@ msgstr "Tempelkan alamat MCP ini ke pengaturan MCP atau konektor di alat AI Anda
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "Penempelan belum lengkap — {chunksCompleted} dari {totalChunks} potongan sudah masuk.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Tempel YAML atau JSON dalam salah satu tata letak base16 untuk menimpa tema ini. Gunakan “Salin sebagai YAML” untuk mengekspornya."
 
 msgid "Path"
 msgstr "Jalur"
@@ -16037,6 +16040,9 @@ msgstr "Teks ini sudah tidak ada di halaman."
 msgid "This text now appears more than once in the page."
 msgstr "Teks ini sekarang muncul lebih dari sekali di halaman."
 
+msgid "This theme as YAML"
+msgstr "Tema ini sebagai YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Tema ini tidak dapat digunakan sampai diperbaiki."
 
@@ -17613,9 +17619,6 @@ msgstr "Gagal menulis ke riwayat chat."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "Ekstensi OpenKnowledge sudah ditulis, tetapi folder tidak bisa ditandai tepercaya, jadi ekstensi itu tidak akan dimuat. Utas ini tidak memiliki alat OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML atau JSON, dalam salah satu tata letak base16."
 
 msgid "Yearly"
 msgstr "Tahunan"

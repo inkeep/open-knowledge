@@ -7501,6 +7501,9 @@ msgstr "Imagens, vídeos, PDFs e outros arquivos enviados"
 msgid "Import"
 msgstr "Importar"
 
+msgid "Import a base16 theme"
+msgstr "Importe um tema base16"
+
 msgid "Import again"
 msgstr "Importar de novo"
 
@@ -10951,9 +10954,6 @@ msgstr "Parte desta pasta não pode ser lida."
 msgid "Paste"
 msgstr "Colar"
 
-msgid "Paste a base16 theme"
-msgstr "Cole um tema base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "Cole um endereço MCP nas configurações de conectores da sua ferramenta de IA."
 
@@ -10980,6 +10980,9 @@ msgstr "Cole este endereço MCP nas configurações de MCP ou de conectores da s
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "A colagem ficou incompleta — chegaram {chunksCompleted} de {totalChunks} pedaços.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "Cole YAML ou JSON, em qualquer um dos dois formatos base16, para sobrescrever este tema. Use “Copiar como YAML” para exportá-lo."
 
 msgid "Path"
 msgstr "Caminho"
@@ -16037,6 +16040,9 @@ msgstr "Este texto não está mais na página."
 msgid "This text now appears more than once in the page."
 msgstr "Este texto agora aparece mais de uma vez na página."
 
+msgid "This theme as YAML"
+msgstr "Este tema como YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "Este tema não pode ser usado até ser corrigido."
 
@@ -17613,9 +17619,6 @@ msgstr "Não foi possível gravar no histórico de chats."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "A extensão do OpenKnowledge foi gravada, mas não deu para marcar a pasta como confiável, então ela não vai carregar. Esta conversa não tem as ferramentas do OpenKnowledge."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML ou JSON, em qualquer um dos dois formatos base16."
 
 msgid "Yearly"
 msgstr "Anual"

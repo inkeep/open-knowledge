@@ -7501,6 +7501,9 @@ msgstr "الصور ومقاطع الفيديو وملفات PDF وغيرها م�
 msgid "Import"
 msgstr "استيراد"
 
+msgid "Import a base16 theme"
+msgstr "استيراد سمة base16"
+
 msgid "Import again"
 msgstr "استيراد مرة أخرى"
 
@@ -10951,9 +10954,6 @@ msgstr "تتعذّر قراءة جزء من هذا المجلد."
 msgid "Paste"
 msgstr "لصق"
 
-msgid "Paste a base16 theme"
-msgstr "الصق سمة base16"
-
 msgid "Paste an MCP address into your AI tool's connector settings."
 msgstr "الصق عنوان MCP في إعدادات الموصلات بأداة الذكاء الاصطناعي لديك."
 
@@ -10980,6 +10980,9 @@ msgstr "الصق عنوان MCP هذا في إعدادات MCP أو الموصل
 
 msgid "Paste was incomplete — {chunksCompleted} of {totalChunks} chunks landed.{restoreSuffix}"
 msgstr "كان اللصق ناقصًا — وصل {chunksCompleted} من {totalChunks} مقطع.{restoreSuffix}"
+
+msgid "Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it."
+msgstr "الصق YAML أو JSON بأي من تخطيطي base16 للكتابة فوق هذه السمة. استخدم «نسخ بصيغة YAML» لتصديرها."
 
 msgid "Path"
 msgstr "المسار"
@@ -16037,6 +16040,9 @@ msgstr "لم يعد هذا النص موجودًا في الصفحة."
 msgid "This text now appears more than once in the page."
 msgstr "يظهر هذا النص الآن أكثر من مرة في الصفحة."
 
+msgid "This theme as YAML"
+msgstr "هذه السمة بصيغة YAML"
+
 msgid "This theme can’t be used until it is fixed."
 msgstr "لا يمكن استخدام هذه السمة حتى يتم إصلاحها."
 
@@ -17613,9 +17619,6 @@ msgstr "تعذّرت الكتابة في سجل الدردشة."
 
 msgid "Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools."
 msgstr "تمت كتابة إضافة OpenKnowledge، لكن تعذّر تعليم المجلد كموثوق، لذا لن تُحمَّل. لا تتوفر أدوات OpenKnowledge في هذه السلسلة."
-
-msgid "YAML or JSON, in either base16 layout."
-msgstr "YAML أو JSON، بأي من تخطيطي base16."
 
 msgid "Yearly"
 msgstr "سنوي"

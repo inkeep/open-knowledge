@@ -64,7 +64,7 @@ function paste(editor: HTMLElement, text: string) {
   data.setData('text/plain', text);
   act(() => {
     within(editor)
-      .getByLabelText('Paste a base16 theme')
+      .getByLabelText('Import a base16 theme')
       .dispatchEvent(
         new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
       );
@@ -85,6 +85,15 @@ test('the editor names its region and exposes sixteen described swatches with on
       within(h.editor).getByRole('button', { name: `Select ${slot} — ${BASE16_SLOT_ROLES[slot]}` }),
     ).toBeVisible();
   }
+});
+
+test('the import box opens empty and says it overwrites the theme and where to export it', async () => {
+  const h = await renderEditor();
+  const box = within(h.editor).getByRole('textbox', { name: 'Import a base16 theme' });
+  expect(box).toHaveValue('');
+  expect(box).toHaveAccessibleDescription(
+    'Paste YAML or JSON in either base16 layout to overwrite this theme. Use Copy as YAML to export it. Browse hundreds of themes',
+  );
 });
 
 test('invalid hex stays in the field with an associated error and sends no update', async () => {
@@ -139,7 +148,7 @@ test('an invalid paste reports an error without saving and editing the paste cle
   expect(
     h.fake.requests.filter(({ operation }) => operation === 'me.settings.themes.update'),
   ).toEqual([]);
-  await userEvent.fill(within(h.editor).getByLabelText('Paste a base16 theme'), 'name: Active');
+  await userEvent.fill(within(h.editor).getByLabelText('Import a base16 theme'), 'name: Active');
   expect(within(h.editor).queryByTestId('custom-theme-import-error')).toBeNull();
 });
 
