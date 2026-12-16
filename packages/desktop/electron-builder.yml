@@ -9,7 +9,7 @@ copyright: Copyright © 2026 Inkeep
 # "electron" devDep in packages/desktop/package.json — that devDep is
 # pinned exact (no caret) so the packaged runtime and the version used by
 # electron-rebuild / native-module ABI compilation cannot drift.
-electronVersion: "45.7.0"
+electronVersion: "45.8.0"
 
 # @electron/rebuild stays enabled for mac and Windows from this config because
 # other native modules still use that pass. node-pty's N-API prebuilds do not
@@ -358,7 +358,7 @@ mac:
   # spawned server process without a Dock tile — without this, the
   # re-exec into the parent's MacOS binary triggers LaunchServices to
   # pin a stuck "exec" Dock placeholder for the child's lifetime.
-  # UPSTREAM(electron@45.7.0): Electron uses the executable's ` Helper` suffix
+  # UPSTREAM(electron@45.8.0): Electron uses the executable's ` Helper` suffix
   #   to find the outer app. Naming the cloned executable `<productName> Server`
   #   causes SIGTRAP during Node startup. See `build/helper-bundle/Info.plist`.
   extraFiles:

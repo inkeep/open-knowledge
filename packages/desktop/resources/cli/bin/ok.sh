@@ -34,7 +34,7 @@ if [ ! -f "$CLI" ] || [ ! -x "$ELECTRON" ]; then
   exit 69
 fi
 
-# UPSTREAM(electron@45.7.0): in Node mode the cloned helper needs the " Helper"
+# UPSTREAM(electron@45.8.0): in Node mode the cloned helper needs the " Helper"
 #   suffix to find the outer app. Using the Server bundle's name causes SIGTRAP.
 RUNTIME="$ELECTRON"
 case "$1" in

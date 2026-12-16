@@ -10,7 +10,7 @@ export interface PrivilegedSchemeRegistrar {
   ): void;
 }
 
-// UPSTREAM(electron@45.7.0): registerSchemesAsPrivileged runs once and only before ready, so every privileged scheme joins this one call.
+// UPSTREAM(electron@45.8.0): registerSchemesAsPrivileged runs once and only before ready, so every privileged scheme joins this one call.
 export function registerPrivilegedSchemes(protocol: PrivilegedSchemeRegistrar): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: CLOUD_RENDER_SCHEME, privileges: CLOUD_RENDER_SCHEME_PRIVILEGES },
