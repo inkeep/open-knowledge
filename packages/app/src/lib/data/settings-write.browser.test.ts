@@ -195,6 +195,12 @@ describe('the settings write helper', () => {
     },
     {
       operation: 'workspaces.update',
+      answer: 'a 503 under a code this build does not know',
+      failure: { status: 503, code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', uncheckedData: undefined },
+      expected: { kind: 'unanswered' },
+    },
+    {
+      operation: 'workspaces.update',
       answer: 'a 403',
       failure: { status: 403 },
       expected: { kind: 'refused' },

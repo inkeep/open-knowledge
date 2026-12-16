@@ -69,6 +69,7 @@ export interface NotificationsApiFake {
   failList: boolean;
   failCount: boolean;
   failMarkRead: boolean;
+  markReadFailureCode: string;
   loseMarkReadResponse: boolean;
   failCatalog: boolean;
   failBrainReads: number;
@@ -305,8 +306,8 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function unavailable(): Response {
-  return json({ code: 'UNAVAILABLE', status: 503, message: 'Try again later.' }, 503);
+function unavailable(code = 'UNAVAILABLE'): Response {
+  return json({ code, status: 503, message: 'Try again later.' }, 503);
 }
 
 function badRequest(
@@ -439,6 +440,7 @@ export function installNotificationsApi(
     failList: false,
     failCount: false,
     failMarkRead: false,
+    markReadFailureCode: 'SERVICE_UNAVAILABLE',
     loseMarkReadResponse: false,
     failCatalog: false,
     failBrainReads: 0,
@@ -515,7 +517,7 @@ export function installNotificationsApi(
       fake.markReadBodies.push(body);
       const hold = fake.holdMarkRead;
       if (hold !== null) await hold();
-      if (fake.failMarkRead) return unavailable();
+      if (fake.failMarkRead) return unavailable(fake.markReadFailureCode);
       const code = 'NOT_FOUND';
       const notFound = (message: string) =>
         json({ code, message, data: { type: publicApiErrorType(code, undefined) } }, 404);

@@ -2,7 +2,7 @@ import {
   classifyPublicApiError,
   decodeRefusal,
   type PublicApiOutputs,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiResponseIssueFields,
 } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -62,5 +62,5 @@ function reactivationFailure(error: unknown, offlineBeforeCall: boolean): Accoun
       publicApiResponseIssueFields(error),
     );
   warnUnlabelledPublicApiFailure('account-reactivation', REACTIVATE.procedure, failure, error);
-  return publicApiCallMayHaveApplied(failure) ? { kind: 'unconfirmed' } : { kind: 'failed' };
+  return publicApiChangeMayHaveApplied(failure) ? { kind: 'unconfirmed' } : { kind: 'failed' };
 }

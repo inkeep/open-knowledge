@@ -2337,6 +2337,24 @@ describe('WorkspaceMembersSection: confirmations', () => {
     expect(h.fake.violations).toEqual([]);
   });
 
+  test('a removal answered 503 under a code this build does not know, after it applied, says the person was removed', async () => {
+    const h = mountMembers(withPriyaOwningAlone(DIRECTORY, [WINE]));
+
+    await openRowAction(h, 'Priya Rao', 'Remove from workspace');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Priya Rao from Acme?' });
+    h.fake.failNext('workspaces.members.remove', {
+      status: 503,
+      code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW',
+      uncheckedData: undefined,
+      applied: true,
+    });
+
+    await h.user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Priya Rao removed' })).toBeTruthy();
+    expect(requestsFor(h.fake, 'workspaces.members.remove')).toHaveLength(1);
+  });
+
   test('retrying a removal that already applied says only that the person was removed', async () => {
     const h = mountMembers(withPriyaOwningAlone(DIRECTORY, [WINE]));
     await openRowAction(h, 'Priya Rao', 'Remove from workspace');

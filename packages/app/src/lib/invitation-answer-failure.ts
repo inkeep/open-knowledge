@@ -84,6 +84,7 @@ export function classifyInvitationAnswerFailure(
 ): ClassifiedAnswerFailure {
   if (offlineBeforeCall && failure.source === 'transport' && failure.kind === 'network')
     return { kind: 'offline' };
+  if (publicApi.publicApiChangeMayHaveApplied(failure)) return { kind: 'unconfirmed' };
   switch (failure.kind) {
     case 'unauthorized':
       return { kind: 'signed-out' };
@@ -96,8 +97,6 @@ export function classifyInvitationAnswerFailure(
     case 'rate-limited':
       return { kind: 'unavailable', seat: null };
     default:
-      return publicApi.publicApiCallMayHaveApplied(failure)
-        ? { kind: 'unconfirmed' }
-        : { kind: 'failed' };
+      return { kind: 'failed' };
   }
 }

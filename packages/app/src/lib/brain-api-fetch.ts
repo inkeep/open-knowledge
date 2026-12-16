@@ -203,7 +203,11 @@ function refusalOf(error: unknown): Refusal | undefined {
       : error instanceof Error && 'data' in error
         ? error.data
         : undefined;
-  const data = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const answered = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const data =
+    'laterCause' in failure && failure.laterCause !== undefined
+      ? { ...answered, laterCause: failure.laterCause }
+      : answered;
   return {
     status: failure.status,
     message:

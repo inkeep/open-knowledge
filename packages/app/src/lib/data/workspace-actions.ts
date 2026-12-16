@@ -10,7 +10,7 @@ import {
   MemberInvitationRefusalSchema,
   type PublicApiOutputs,
   paginate,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   REASON,
   scopeNotFoundResource,
   WorkspaceSubscriptionCancelledSchema,
@@ -23,6 +23,7 @@ import type { QueryClient, QueryKey, UseMutationOptions } from '@tanstack/react-
 import type { z } from 'zod';
 import { shellBrainPath } from '@/lib/cloud-brain-path';
 import { classifyInvitationEmail, type InvitationEmail } from '@/lib/invitation-email-state';
+import { answeredUnknownServerFault } from '@/lib/public-api-failure';
 import { classifyActionFailure } from './action-failure';
 import {
   BrainActionError,
@@ -125,6 +126,7 @@ export function classifyWorkspaceDeletionFailure(error: unknown): WorkspaceDelet
     return failure.code === 'BAD_REQUEST'
       ? { kind: 'name-changed', subscriptionCancelled: true }
       : { kind: 'subscription-cancelled', retryable: cancellation.retryable };
+  if (answeredUnknownServerFault(failure)) return { kind: 'unanswered' };
   if (failure.status === 500) return { kind: 'internal' };
   switch (failure.code) {
     case 'CONFLICT':
@@ -178,7 +180,7 @@ export function workspaceDeletionOptions(
         if (isPublicApiResourceMissing(error)) {
           outcome = 'unavailable';
         } else {
-          if (!publicApiCallMayHaveApplied(failure)) throw error;
+          if (!publicApiChangeMayHaveApplied(failure)) throw error;
           reconciled = await workspaceListWithout(host, scope.workspaceId);
           if (reconciled === undefined) throw error;
           outcome = 'unavailable';
@@ -419,7 +421,7 @@ export const memberRemoval: WorkspaceActionDefinition<
       const result = await host.accountApi.workspaces.members.remove(target);
       return result.takenOverBrains;
     } catch (error) {
-      if (publicApiCallMayHaveApplied(classifyPublicApiError(error))) {
+      if (publicApiChangeMayHaveApplied(classifyPublicApiError(error))) {
         if ((await readRemovalTarget(host, target)) === 'removed') return [];
         throw error;
       }
@@ -698,7 +700,7 @@ export function workspaceLeaveFailure(error: unknown): WorkspaceLeaveFailure {
     const failure =
       error.cause instanceof BrainActionError
         ? error.cause.failure
-        : classifyActionFailure(error.cause);
+        : classifyActionFailure(error.cause, 'read');
     if (failure.kind === 'superseded') return failure;
     return {
       kind: 'handover-failed',
@@ -725,7 +727,7 @@ async function listWithoutLeftWorkspace(
   before: { readonly items: readonly WorkspaceEntry[] } | undefined,
   error: unknown,
 ): Promise<{ items: WorkspaceEntry[] } | undefined> {
-  if (!publicApiCallMayHaveApplied(classifyPublicApiError(error))) return undefined;
+  if (!publicApiChangeMayHaveApplied(classifyPublicApiError(error))) return undefined;
   if (!before?.items.some((entry) => entry.id === workspaceId)) return undefined;
   return workspaceListWithout(host, workspaceId);
 }

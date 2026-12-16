@@ -67,6 +67,7 @@ const ANSWERS = {
   }),
   'seat billing unavailable': refusal(503, 'BILLING_UNAVAILABLE', { seat: true }),
   unavailable: refusal(503, 'SERVICE_UNAVAILABLE'),
+  'a 503 under a code this build does not know': refusal(503, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'),
   'rate limited': refusal(429, 'TOO_MANY_REQUESTS'),
   'server error': refusal(500, 'INTERNAL_SERVER_ERROR'),
   'invalid request': refusal(400, 'BAD_REQUEST'),
@@ -202,6 +203,11 @@ const EXPECTED: Record<Answer, Record<Caller, string>> = {
     'invitation page accept': 'unavailable',
     'inbox join': 'unavailable',
     'setup company join': 'unavailable',
+  },
+  'a 503 under a code this build does not know': {
+    'invitation page accept': 'unknown',
+    'inbox join': 'unconfirmed',
+    'setup company join': 'unconfirmed',
   },
   'rate limited': {
     'invitation page accept': 'unavailable',

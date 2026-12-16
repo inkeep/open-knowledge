@@ -370,9 +370,9 @@ async function classifyFailure(
 
 function requestFailure(publicApi: PublicApiModule, failure: PublicApiFailure): RequestFailure {
   if (failure.kind === 'unauthorized') return { reason: 'signed-out' };
+  if (publicApi.publicApiChangeMayHaveApplied(failure)) return { reason: 'unconfirmed' };
   if (failure.kind === 'unavailable' || failure.kind === 'rate-limited')
     return { reason: 'unavailable' };
-  if (publicApi.publicApiCallMayHaveApplied(failure)) return { reason: 'unconfirmed' };
   return { reason: 'failed' };
 }
 
@@ -463,7 +463,7 @@ async function approveCompanyAccess(
         : undefined;
     if (refusal !== undefined) return { kind: 'refused', domain, reason: refusal.domainRefusal };
     if (failure.kind === 'unauthorized') return { kind: 'signed-out', domain };
-    return publicApi.publicApiCallMayHaveApplied(failure)
+    return publicApi.publicApiChangeMayHaveApplied(failure)
       ? { kind: 'unconfirmed', domain }
       : { kind: 'failed', domain };
   }

@@ -78,6 +78,12 @@ describe('why setup writing could not be moved', () => {
     expect(writingMoveFailureOf(await importAnswered(status))).toBe(failure);
   });
 
+  test('an import answered 507 under a code this build does not know may have applied, so it is transient', async () => {
+    expect(writingMoveFailureOf(await importRefused(507, 'A_CODE_THIS_BUILD_DOES_NOT_KNOW'))).toBe(
+      'transient',
+    );
+  });
+
   test('a page the brain made again already holds with other writing is a name taken', () => {
     expect(writingMoveFailureOf(new PendingWritingTargetOccupiedError('b2', ['untitled']))).toBe(
       'name-taken',

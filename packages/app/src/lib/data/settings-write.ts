@@ -11,7 +11,7 @@ import {
   type PublicApiClient,
   type PublicApiOutputs,
   paginate,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   type WorkspaceRole,
 } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -144,7 +144,7 @@ export function classifySettingsChangeFailure(
   const paused = folderSyncPausedMessage(error);
   if (paused !== undefined) return { kind: 'folder-sync-paused', message: paused };
   const classified = classifyPublicApiError(error);
-  if (publicApiCallMayHaveApplied(classified)) return { kind: 'unanswered' };
+  if (publicApiChangeMayHaveApplied(classified)) return { kind: 'unanswered' };
   if (classified.source !== 'api') return { kind: 'failed' };
   const data = classified.defined ? classified.data : undefined;
   switch (classified.code) {

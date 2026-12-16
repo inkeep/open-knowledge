@@ -607,6 +607,48 @@ test('a readable direct roster without the caller confirms a lost leave response
   expect(send.mock.calls.map((args) => new Request(...args).method)).toEqual(['POST', 'GET']);
 });
 
+test('a leave answered 503 under a code this build does not know is checked against the roster, which confirms it', async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockImplementationOnce(async () =>
+      Response.json(
+        { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+        { status: 503 },
+      ),
+    )
+    .mockImplementationOnce(async () => Response.json({ items: [], nextCursor: null }));
+  const api = createPublicApiClient({
+    connection: { connectionType: 'cli' },
+    validation: 'full',
+    origin: 'https://app.test',
+    fetch: send,
+  });
+  await expect(
+    brainActions.executeBrainAction(
+      new QueryClient(),
+      { accountApi: api, brainApi: () => api },
+      brainLeave,
+      SCOPE,
+      { audience: 'team' },
+    ),
+  ).resolves.toBeUndefined();
+  expect(send.mock.calls.map((args) => new Request(...args).method)).toEqual(['POST', 'GET']);
+});
+
+test('an ownership handover whose roster lookup is answered 503 under a code this build does not know ends busy, since nothing was written', async () => {
+  const send = vi.fn<typeof fetch>(async () =>
+    Response.json(
+      { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+      { status: 503 },
+    ),
+  );
+  const handover = brainActions.brainOwnerAssignment;
+  expect(
+    await failureOfAction(handover, { owner: 'user_new', leaver: SCOPE.accountId }, send),
+  ).toEqual({ kind: 'busy' });
+  expect(send.mock.calls.map((args) => new Request(...args).method)).toEqual(['GET']);
+});
+
 test('a hidden member list cannot confirm a lost leave response', async () => {
   const send = vi
     .fn<typeof fetch>()

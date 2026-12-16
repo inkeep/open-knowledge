@@ -58,7 +58,7 @@ async function settleMissing<TInput, TResult, TRead>(
   try {
     await definition.read(connection);
   } catch (error) {
-    const failure = classifyActionFailure(error);
+    const failure = classifyActionFailure(error, 'read');
     if (failure.kind === 'superseded')
       throw new BrainActionError(definition.action, SUPERSEDED, error);
     throw new BrainActionError(
@@ -80,7 +80,7 @@ async function settleUnanswered<TInput, TResult, TRead>(
   try {
     read = await definition.read(connection);
   } catch (error) {
-    if (classifyActionFailure(error).kind === 'superseded')
+    if (classifyActionFailure(error, 'read').kind === 'superseded')
       throw new BrainActionError(definition.action, SUPERSEDED, error);
     throw new BrainActionError(definition.action, UNANSWERED, cause);
   }
@@ -105,7 +105,7 @@ async function sendBrainAction<TInput, TResult, TRead>(
     return await definition.send(connection, input);
   } catch (error) {
     if (error instanceof BrainActionError) throw error;
-    const failure = classifyActionFailure(error);
+    const failure = classifyActionFailure(error, 'write');
     if (failure.kind === 'unanswered')
       return settleUnanswered(definition, connection, input, error);
     if (definition.notFoundMayNameInput && failure.kind === 'hidden')

@@ -2,7 +2,7 @@ import {
   classifyPublicApiError,
   isPrincipalMismatchRefusal,
   isWorkspaceRuleRefusal,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   scopeNotFoundResource,
 } from '@inkeep/openknowledge-core/public-api';
 
@@ -48,7 +48,7 @@ export function classifyWorkspaceActionFailure<
 ): WorkspaceActionFailureBase | TRefusal {
   if (isPrincipalMismatchRefusal(error)) return { kind: 'superseded' };
   const classified = classifyPublicApiError(error);
-  if (publicApiCallMayHaveApplied(classified)) return { kind: 'unanswered' };
+  if (publicApiChangeMayHaveApplied(classified)) return { kind: 'unanswered' };
   if (classified.source !== 'api') return { kind: 'failed' };
   const data = classified.defined ? classified.data : undefined;
   switch (classified.code) {

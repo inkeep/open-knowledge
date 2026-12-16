@@ -3,12 +3,12 @@ import { expect, test } from 'vitest';
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { classifyWorkspaceActionFailure } from './workspace-action-failure';
 
-async function removalFailure(code: string, data: unknown) {
+async function removalFailure(code: string, data: unknown, status = 409) {
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
     origin: 'https://cloud.example.test',
     validation: 'except-outputs',
-    fetch: async () => publicApiError(409, code, code, data),
+    fetch: async () => publicApiError(status, code, code, data),
   });
   const error = await api.workspaces.companyDomains
     .remove({ workspaceId: 'w-1', domain: 'acme.test' })
@@ -35,4 +35,10 @@ test.each([
   ['a conflict that carries no refusal', 'busy', 'CONFLICT', undefined],
 ])('a conflict answering %s ends %s', async (_, kind, code, data) => {
   expect(await removalFailure(code, data)).toEqual({ kind });
+});
+
+test('a removal answered 503 under a code this build does not know may have applied', async () => {
+  expect(await removalFailure('A_CODE_THIS_BUILD_DOES_NOT_KNOW', undefined, 503)).toEqual({
+    kind: 'unanswered',
+  });
 });

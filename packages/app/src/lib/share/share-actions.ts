@@ -4,8 +4,8 @@ import {
   decodeRefusal,
   isPrincipalMismatchRefusal,
   type PublicApiClient,
-  publicApiCallMayHaveApplied,
   publicApiCallNotSent,
+  publicApiChangeMayHaveApplied,
   REASON,
 } from '@inkeep/openknowledge-core/public-api';
 import { CancelledError } from '@tanstack/react-query';
@@ -47,7 +47,7 @@ export function shareFailureOf(error: unknown): ShareActionFailure {
   if (error instanceof ShareActionError) return error.failure;
   if (isPrincipalMismatchRefusal(error)) return { kind: 'signed-out' };
   const classified = classifyPublicApiError(error);
-  if (publicApiCallMayHaveApplied(classified)) return { kind: 'unanswered' };
+  if (publicApiChangeMayHaveApplied(classified)) return { kind: 'unanswered' };
   if (classified.source !== 'api') return { kind: 'failed' };
   if (classified.cause === 'WORKSPACE_READ_ONLY') return { kind: 'read-only' };
   switch (classified.kind) {
