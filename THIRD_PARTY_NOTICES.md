@@ -17916,6 +17916,7 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `@testing-library/dom@10.4.1` | `patches/@testing-library__dom@10.4.1.patch` |
 | `@tiptap/core@3.30.5` | `patches/@tiptap%2Fcore@3.30.5.patch` |
 | `@tiptap/extension-drag-handle@3.30.5` | `patches/@tiptap%2Fextension-drag-handle@3.30.5.patch` |
+| `@tiptap/react@3.30.5` | `patches/@tiptap%2Freact@3.30.5.patch` |
 | `@tiptap/y-tiptap@3.0.7` | `patches/@tiptap%2Fy-tiptap@3.0.7.patch` |
 | `@vitest/browser@5.1.0` | `patches/@vitest__browser@5.1.0.patch` |
 | `@xterm/xterm@6.0.0` | `patches/@xterm%2Fxterm@6.0.0.patch` |

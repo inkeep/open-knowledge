@@ -1,0 +1,28 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -850,5 +850,9 @@
+ 			if (element && this.contentDOMElement && element.firstChild !== this.contentDOMElement) {
+ 				if (element.hasAttribute("data-node-view-wrapper")) element.removeAttribute("data-node-view-wrapper");
+-				const restoreSelection = captureDOMSelection(this.contentDOMElement);
++				const pos = this.getPos();
++				const { from, to } = this.editor.state.selection;
++				const restoreSelection = typeof pos === "number" && from > pos && to < pos + this.node.nodeSize
++					? captureDOMSelection(this.contentDOMElement)
++					: null;
+ 				element.appendChild(this.contentDOMElement);
+ 				restoreSelection === null || restoreSelection === void 0 || restoreSelection();
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -826,5 +826,9 @@
+ 			if (element && this.contentDOMElement && element.firstChild !== this.contentDOMElement) {
+ 				if (element.hasAttribute("data-node-view-wrapper")) element.removeAttribute("data-node-view-wrapper");
+-				const restoreSelection = captureDOMSelection(this.contentDOMElement);
++				const pos = this.getPos();
++				const { from, to } = this.editor.state.selection;
++				const restoreSelection = typeof pos === "number" && from > pos && to < pos + this.node.nodeSize
++					? captureDOMSelection(this.contentDOMElement)
++					: null;
+ 				element.appendChild(this.contentDOMElement);
+ 				restoreSelection === null || restoreSelection === void 0 || restoreSelection();
