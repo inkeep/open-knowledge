@@ -1,14 +1,12 @@
 # Known reds, quarantines and skips
 
-How OpenKnowledge marks a test that is expected to fail or that deliberately does not run.
+Run `pnpm known-reds` for pins, quarantines and CI-keyed skips, `--all` for the other skips and gates, or `--json` for [the full feed](#the-listing). It scans test files, so a clean listing says nothing about which tests a job executed.
 
-- **The listing command:** `pnpm known-reds` lists every such test.
-- **The checks:** `pnpm known-reds` exits 1 when a test breaks a rule below, and the guard test `scripts/check-known-reds.uncached.test.mjs` runs the same checks in the uncached test tier.
-- **The scanner and its data:** `scripts/known-reds.mjs` holds the scanner and the owner list, and `scripts/known-reds-allowlist.json` holds the CI-keyed skips still waiting to be removed.
+`scripts/known-reds.mjs` holds the scanner and owner list, `scripts/known-reds-allowlist.json` the temporary CI skips. Exit 1 means a violation and 2 means the scan could not run. The uncached guard `scripts/check-known-reds.uncached.test.mjs` applies the same checks.
 
 ## A known bug: pin it
 
-A test that fails because the product is wrong is still a working test. Write the assertion the product should satisfy, and wrap it in `expectKnownBug`. Its signature names the wrong outcome you observed:
+Assert the correct behavior inside `expectKnownBug`. Use the observed failure as its signature. Replace the example issue, owner and date with the ones for this bug.
 
 ```ts
 import { expectKnownBug } from '../../../test-support/known-bug.vitest.test-helper';
@@ -18,9 +16,9 @@ test(
   {
     tags: ['known-bug'],
     meta: {
-      issue: 'https://github.com/inkeep/open-knowledge/issues/123',
+      issue: 'https://github.com/inkeep/openknowledge/issues/123',
       owner: 'known-reds',
-      until: '2026-12-01',
+      until: '2027-01-15',
     },
   },
   async () => {
@@ -31,21 +29,18 @@ test(
 );
 ```
 
-**How a pin behaves:**
-- While the bug is present, the pin passes.
-- Once the bug is fixed, it fails with "known bug appears fixed".
-- If anything else goes wrong, it fails with the original error.
+The pin passes only on that failure. If the assertion starts passing, the pin fails with “known bug appears fixed”. Any other error propagates.
 
 **The signature** names the wrong outcome itself: the whole received value, or the Playwright call-log line that shows it. An assertion's name or a timeout alone is not enough, because a broken selector would match it too. The guard refuses a signature without at least 4 literal characters in a row, such as `/./`.
 
-**Before you pin,** run the test several times at the revision you pin, and state the count in the PR. Pin only a failure that shows the same wrong outcome on every run. A test that now passes needs no pin: un-skip it. One that fails only sometimes is a flake: quarantine it, as below. Parked tests are often already fixed, or fail only sometimes, by the time someone pins them.
+**Before you pin**, run the test several times at the revision you pin and state the count in the PR. Pin only the same wrong outcome on every run. Unskip a passing test. A failure that comes and goes is a [flake](#a-flake-quarantine-it).
 
 **The three fields:**
-- `issue` is a GitHub or Linear issue URL.
+- `issue` is a GitHub issue URL in the `inkeep` organization or a Linear issue URL in its `inkeep` workspace.
 - `owner` is one of the owners listed in `scripts/known-reds.mjs`.
-- `until` is a date no more than 90 days away.
+- `until` is a `YYYY-MM-DD` date no more than 90 days away.
 
-A date that has passed does not fail the guard: `pnpm known-reds` lists the entry under "Expired, reported and not failed" and in the feed's `expired`, and the owner either fixes the bug, or moves the date and records why on the issue. A missing or malformed field, or a date more than 90 days away on the day the guard runs, still fails. The listing shows every pin, quarantine and allowlist entry under "Expiring within 14 days" before its date passes.
+Missing or malformed fields and dates beyond that horizon fail the check. Pins, quarantines and allowlist entries appear under “Expiring within 14 days”, then “Expired, reported and not failed” and `expired` in the feed. The owner fixes the bug or extends the date and records why on the issue.
 
 **Where the tag and fields go:** in the details at the test's own declaration, written inline, as in the example. For a bug that shows only under a condition, such as on one product variant, write them, still inline, in one branch of a conditional there: `<condition> ? { <the tag, issue, owner and until> } : {}`. `pnpm known-reds` reads a pin or a quarantine only there, and refuses a known-bug or quarantine tag it finds in any other object, such as a named object passed to the test or spread into its details (`details-not-inline`).
 
@@ -65,13 +60,13 @@ This is not a known red. Assert today's behaviour in an ordinary test whose titl
 
 ## A flake: quarantine it
 
-Declare the test skipped, tag it `quarantine` (`@quarantine` in Playwright), and give it the same `issue`, `owner` and `until` fields. A flake is never pinned, because a pin has to fail on every run.
+Outside the uncached tier, declare the test with `.skip`, tag it `quarantine` (`@quarantine` in Playwright), and give it the same `issue`, `owner` and `until` fields. Never pin a flake. The [uncached tier](#a-test-that-cannot-run-here) requires every collected test to execute.
 
 ## A test that cannot run here
 
-Skip it with the runner's own conditional skip, and say why:
-- `test.skipIf(condition)` or `ctx.skip(condition, note)` in Vitest;
-- `test.skip(condition, reason)` in Playwright.
+Outside the uncached tier, use the runner’s conditional skip and say why.
+- Vitest supports `test.skipIf(condition)` or `ctx.skip(condition, note)`.
+- Playwright uses `test.skip(condition, reason)`.
 
 Never `return` early from a test body on an environment condition, such as the platform, an environment variable or a missing build: the runner reports that as a pass.
 
@@ -85,18 +80,18 @@ A skip in a desktop smoke spec (`packages/desktop/tests/smoke/`) that fires on a
 - Whoever rewords or removes a declared reason in a spec updates or removes its entry in the same change: `check:gate-exceptions` fails until they do.
 - A skip whose condition can come and go between runs of the lane, such as a missing build output, is not declared: the test has to run there.
 
-A skip keyed on CI (`process.env.CI`, `IS_CI` and the like) hides the test from the run that gates merges. It fails the guard unless `scripts/known-reds-allowlist.json` lists it with an `issue`, an `owner`, an `until` date, a `reason` and an `exit` (what removes it), each non-blank, the same five fields as any other temporary gate exception. An entry past its date is reported, not failed. Prefer to key the skip on the missing capability instead.
+Prefer a condition on the missing capability. A CI-keyed skip (`process.env.CI`, `IS_CI` and the like) fails the guard unless `scripts/known-reds-allowlist.json` matches its path and condition and supplies nonblank `issue`, `owner`, `until`, `reason` and `exit` (what removes it). Remove the matching entry with the skip. A stale entry fails. An expired date is reported.
 
 The guard follows a condition through names declared in the same file: a renamed or destructured `process.env`, a destructured `CI`, a constant key, a helper that takes no arguments and whose body is a single return expression, and `isCI` from `ci-info`. Anything else, such as a helper imported from another file, a longer helper body, a rest element or a nested destructuring, is labelled `unknown` and listed under "Gates with a condition the scanner cannot read", where a reviewer has to check it.
 
 ## A test not written yet
 
-Use `test.todo('title')`.
+Use `test.todo('title')` outside the uncached tier.
 
 ## The listing
 
-- `pnpm known-reds` prints the pins, the quarantines and the CI-keyed skips.
-- `--all` adds every test that does not run, every environment gate, and each gate whose condition the scanner cannot read. Without it, those groups show only their counts.
+- `pnpm known-reds` lists the pins, quarantines and CI-keyed skips.
+- `--all` expands the counts for skip, fixme and todo, environment gates and conditions the scanner cannot read.
 - `--json` prints the full feed (`schemaVersion` 4).
 
   Beyond the listing, it carries:
