@@ -77,7 +77,6 @@ export const RENDERER_DEDUPE: readonly string[] = [
   // Yjs intermediaries (continued).
   'y-codemirror.next',
   'y-indexeddb',
-  'y-prosemirror',
   'y-protocols',
   'yjs',
 ];

@@ -207,7 +207,6 @@ patchedDependencies:
   sirv@3.0.2: c18b28f0bc922fd0abed32545bae498c471d8f715f8d5fac40e84840d4e23842
   unist-util-visit-parents@6.0.2: 76098226d0b8d6e54134313ab242d828e27da7754cda05457556ec5500adc7ce
   y-indexeddb@9.0.12: 33183e5eae2397449d3756f2f49c63ddda6836e03ad38bdf62d4dd258c9af9c3
-  y-prosemirror@1.3.7: b77fc38bdf246f08f73b6bc5d12ec24d29408b663f0a4224758d3f776ef124e7
 
 importers:
 
@@ -1292,9 +1291,6 @@ importers:
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(happy-dom@21.0.4)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
-      y-prosemirror:
-        specifier: 1.3.7
-        version: 1.3.7(patch_hash=b77fc38bdf246f08f73b6bc5d12ec24d29408b663f0a4224758d3f776ef124e7)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.44.1(patch_hash=33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1))(y-protocols@1.0.7(yjs@13.6.31))(yjs@13.6.31)
       y-protocols:
         specifier: ^1.0.7
         version: 1.0.7(yjs@13.6.31)
@@ -17273,16 +17269,6 @@ packages:
     engines: {node: '>=16.0.0', npm: '>=8.0.0'}
     peerDependencies:
       yjs: ^13.0.0
-
-  y-prosemirror@1.3.7:
-    resolution: {integrity: sha512-NpM99WSdD4Fx4if5xOMDpPtU3oAmTSjlzh5U4353ABbRHl1HtAFUx6HlebLZfyFxXN9jzKMDkVbcRjqOZVkYQg==}
-    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
-    peerDependencies:
-      prosemirror-model: 1.25.12
-      prosemirror-state: ^1.2.3
-      prosemirror-view: 1.44.1
-      y-protocols: ^1.0.1
-      yjs: ^13.5.38
 
   y-protocols@1.0.7:
     resolution: {integrity: sha512-YSVsLoXxO67J6eE/nV4AtFtT3QEotZf5sK5BHxFBXso7VDUT3Tx07IfA6hsu5Q5OmBdMkQVmFZ9QOA7fikWvnw==}
@@ -34243,15 +34229,6 @@ snapshots:
   y-indexeddb@9.0.12(patch_hash=33183e5eae2397449d3756f2f49c63ddda6836e03ad38bdf62d4dd258c9af9c3)(yjs@13.6.31):
     dependencies:
       lib0: 0.2.119
-      yjs: 13.6.31
-
-  y-prosemirror@1.3.7(patch_hash=b77fc38bdf246f08f73b6bc5d12ec24d29408b663f0a4224758d3f776ef124e7)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.44.1(patch_hash=33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1))(y-protocols@1.0.7(yjs@13.6.31))(yjs@13.6.31):
-    dependencies:
-      lib0: 0.2.119
-      prosemirror-model: 1.25.12
-      prosemirror-state: 1.4.4
-      prosemirror-view: 1.44.1(patch_hash=33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1)
-      y-protocols: 1.0.7(yjs@13.6.31)
       yjs: 13.6.31
 
   y-protocols@1.0.7(yjs@13.6.31):

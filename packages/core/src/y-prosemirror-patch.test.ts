@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { parse } from 'yaml';
 
 function findRepoRoot(): string {
   return join(__dirname, '..', '..', '..');
@@ -94,17 +95,14 @@ function walkInstalledPackageDirs(
   }
 }
 
+function walkInstalledTree(visitPackageDir: (pkgDir: string) => void) {
+  const visited = new Set<string>();
+  for (const root of installedPackageRoots()) {
+    walkInstalledPackageDirs(root, visitPackageDir, visited);
+  }
+}
+
 const PATCHED_BUNDLES = [
-  {
-    label: 'y-prosemirror CJS',
-    packageName: 'y-prosemirror',
-    relativePath: ['dist', 'y-prosemirror.cjs'],
-  },
-  {
-    label: 'y-prosemirror ESM src',
-    packageName: 'y-prosemirror',
-    relativePath: ['src', 'plugins', 'sync-plugin.js'],
-  },
   {
     label: '@tiptap/y-tiptap CJS',
     packageName: '@tiptap/y-tiptap',
@@ -121,7 +119,7 @@ function resolvePatchedBundlePath(bundle: (typeof PATCHED_BUNDLES)[number]): str
   return join(resolveInstalledPackageDir(bundle.packageName), ...bundle.relativePath);
 }
 
-describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
+describe('R13 patch verification (@tiptap/y-tiptap)', () => {
   test('destructive-delete matcher matches the upstream shape it guards against', () => {
     const upstreamBlockContext = '/** @type {Y.Item} */ (el._item).delete(transaction)';
     const upstreamInlineContext = '/** @type {Y.Item} */ (text._item).delete(transaction)';
@@ -132,7 +130,7 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
     expect("schema.node('rawMdxFallback', { value: raw })").not.toMatch(DESTRUCTIVE_DELETE);
   });
 
-  test('both patches are registered in pnpm-workspace.yaml patchedDependencies', () => {
+  test('@tiptap/y-tiptap is registered in pnpm-workspace.yaml patchedDependencies', () => {
     const workspaceYaml = readFileSync(join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
     const block = workspaceYaml.match(/^patchedDependencies:\n((?:[ \t]+\S.*\n?)+)/m);
     expect(block).not.toBeNull();
@@ -141,10 +139,6 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
       const entry = line.match(/^\s+(['"]?)(.+?)\1:\s+(\S+)\s*$/);
       if (entry) patched[entry[2]] = entry[3];
     }
-
-    expect(patched['y-prosemirror@1.3.7']).toBeDefined();
-    expect(patched['y-prosemirror@1.3.7']).toContain('patches/');
-    expect(patched['y-prosemirror@1.3.7']).toContain('y-prosemirror');
 
     expect(patched['@tiptap/y-tiptap@3.0.7']).toBeDefined();
     expect(patched['@tiptap/y-tiptap@3.0.7']).toContain('patches/');
@@ -208,17 +202,6 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
     }
   }
 
-  test('y-prosemirror patch file exists on disk and references both artifacts', () => {
-    const patchPath = join(REPO_ROOT, 'patches', 'y-prosemirror@1.3.7.patch');
-    const patchContent = readFileSync(patchPath, 'utf8');
-    expect(patchContent).toContain('y-prosemirror.cjs');
-    expect(patchContent).toContain('src/plugins/sync-plugin.js');
-    expect(patchContent).toContain('R13 patch:');
-    expect(patchContent).toContain('rawMdxFallback');
-    expect(patchContent).toContain('__okYpsCounters');
-    expectYmarkEncoding(patchContent);
-  });
-
   test('@tiptap/y-tiptap patch file exists on disk and references both bundles', () => {
     const patchPath = join(REPO_ROOT, 'patches', '@tiptap%2Fy-tiptap@3.0.7.patch');
     const patchContent = readFileSync(patchPath, 'utf8');
@@ -266,25 +249,20 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
     function scanPackageDir(pkgDir: string) {
       const packageDirName = basename(pkgDir);
       reachedPackages.add(packageDirName);
-      if (packageDirName !== 'y-prosemirror' && packageDirName !== 'y-tiptap') return;
+      if (packageDirName !== 'y-tiptap') return;
       for (const artifactRoot of ARTIFACT_ROOTS) {
         scanArtifactDir(join(pkgDir, artifactRoot), 0);
       }
     }
 
-    const visited = new Set<string>();
-    for (const root of installedPackageRoots()) {
-      walkInstalledPackageDirs(root, scanPackageDir, visited);
-    }
+    walkInstalledTree(scanPackageDir);
 
-    for (const guarded of ['y-prosemirror', 'y-tiptap']) {
-      expect(
-        reachedPackages.has(guarded),
-        `dep-tree walk never reached "${guarded}" (visited ${reachedPackages.size} packages), ` +
-          `so a zero-offender result proves nothing. The node_modules layout has probably ` +
-          `changed — extend installedPackageRoots() to cover it.`,
-      ).toBe(true);
-    }
+    expect(
+      reachedPackages.has('y-tiptap'),
+      `dep-tree walk never reached @tiptap/y-tiptap (visited ${reachedPackages.size} packages), ` +
+        `so a zero-offender result proves nothing. The node_modules layout has probably ` +
+        `changed — extend installedPackageRoots() to cover it.`,
+    ).toBe(true);
 
     if (offending.length > 0) {
       const details = offending.map(({ path, line }) => `  ${path}:${line}`).join('\n');
@@ -297,4 +275,27 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
       );
     }
   }, 120_000);
+
+  test('the lockfile resolves no bare y-prosemirror for any importer or dependency', () => {
+    const lockfile = parse(readFileSync(join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8')) as {
+      packages?: Record<string, unknown>;
+      snapshots?: Record<string, unknown>;
+    } | null;
+    const resolvedNames = new Set(
+      [...Object.keys(lockfile?.packages ?? {}), ...Object.keys(lockfile?.snapshots ?? {})].map(
+        (key) => key.slice(0, key.indexOf('@', 1)),
+      ),
+    );
+
+    expect(
+      resolvedNames.has('@tiptap/y-tiptap'),
+      'pnpm-lock.yaml resolves no @tiptap/y-tiptap, so an empty result proves nothing',
+    ).toBe(true);
+    expect(
+      [...resolvedNames].filter(
+        (name) => name === 'y-prosemirror' || name.endsWith('/y-prosemirror'),
+      ),
+      'y-prosemirror has no registered patch, so any resolved copy ships the upstream destructive delete',
+    ).toEqual([]);
+  });
 });
