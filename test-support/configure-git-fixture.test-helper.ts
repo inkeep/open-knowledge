@@ -34,14 +34,18 @@ export function configureTestGitRepository<T>(
   return result;
 }
 
-export function isUnsupportedRefFormatOption(error: unknown): boolean {
+export function isUnsupportedReftableError(error: unknown): boolean {
+  if (
+    !(error instanceof Error) ||
+    !('status' in error) ||
+    !('stderr' in error) ||
+    typeof error.stderr !== 'string'
+  )
+    return false;
+  if (error.status === 129)
+    return /^error: unknown option [`']ref-format=reftable'/m.test(error.stderr);
   return (
-    error instanceof Error &&
-    'status' in error &&
-    error.status === 129 &&
-    'stderr' in error &&
-    typeof error.stderr === 'string' &&
-    error.stderr.includes('ref-format')
+    error.status === 128 && error.stderr.includes("fatal: unknown ref storage format 'reftable'")
   );
 }
 

@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { isUnsupportedRefFormatOption } from '../../../../test-support/configure-git-fixture.test-helper.ts';
+import { isUnsupportedReftableError } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import { resolveTrustedGit, type TrustedGit } from './git-read.ts';
 
 const FIXTURE_GIT_TIMEOUT_MS = 60_000;
@@ -67,6 +67,7 @@ export function createGitFixture(prefix = 'ok-git-coverage-'): GitFixture {
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: globalConfig,
     GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
   };
 
   const fixture: GitFixture = {
@@ -120,7 +121,7 @@ export function gitSupportsReftable(fixture: GitFixture): boolean {
     fixture.git(fixture.base, ['init', '-q', '--ref-format=reftable', probe]);
     return true;
   } catch (error) {
-    if (isUnsupportedRefFormatOption(error)) return false;
+    if (isUnsupportedReftableError(error)) return false;
     throw error;
   } finally {
     rmSync(probe, { recursive: true, force: true });

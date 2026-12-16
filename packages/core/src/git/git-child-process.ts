@@ -15,8 +15,8 @@ const PASSTHROUGH_ENV_KEYS = new Set([
   'ProgramData',
   'ALLUSERSPROFILE',
   'SystemRoot',
-  'WINDIR',
   'windir',
+  'WINDIR',
   'ComSpec',
   'TEMP',
   'TMP',
@@ -26,7 +26,17 @@ const PASSTHROUGH_ENV_KEYS = new Set([
   'PATHEXT',
   'XDG_CONFIG_HOME',
   'DEVELOPER_DIR',
+  'PATH',
 ]);
+
+const WINDOWS_ENV_KEYS = new Map(
+  Array.from(PASSTHROUGH_ENV_KEYS, (key) => [key.toUpperCase(), key]),
+);
+
+function allowedEnvName(key: string): string | undefined {
+  if (process.platform === 'win32') return WINDOWS_ENV_KEYS.get(key.toUpperCase());
+  return PASSTHROUGH_ENV_KEYS.has(key) ? key : undefined;
+}
 
 const FIXED_ENV = {
   LANG: 'C',
@@ -44,9 +54,12 @@ export function scrubbedGitEnvironment(
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   for (const key of Object.keys(env)) {
-    if (!PASSTHROUGH_ENV_KEYS.has(key)) delete env[key];
+    const allowed = allowedEnvName(key);
+    if (allowed === key) continue;
+    if (allowed !== undefined) env[allowed] ??= env[key];
+    delete env[key];
   }
-  const inherited = baseEnv.PATH ?? baseEnv.Path ?? '';
+  const inherited = env.PATH ?? baseEnv.Path ?? '';
   env.PATH = augmentPath
     ? augmentGitSpawnPath(inherited, {
         platform: process.platform,
