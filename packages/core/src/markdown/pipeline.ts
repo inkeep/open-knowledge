@@ -5,7 +5,7 @@ import {
   remarkProseMirror,
 } from '@handlewithcare/remark-prosemirror';
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
-import type { Nodes as MdastNode, Root as MdastRoot, RootContent } from 'mdast';
+import type { Root as MdastRoot, RootContent } from 'mdast';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkGfm from 'remark-gfm';
 import remarkGithubAlerts from 'remark-github-alerts';
@@ -33,18 +33,14 @@ import {
 import { emptyTaskItemUnmintPlugin, mintEmptyTaskItemContent } from './empty-task-item.ts';
 import { restoreEntityRefsPlugin } from './entity-ref-guard.ts';
 import { escapeProvenancePlugin } from './escape-provenance.ts';
+import { coalesceEscapedTextRuns } from './escaped-text-runs.ts';
 import { highlightPromoterPlugin } from './highlight-promoter.ts';
 import { imagePromoterPlugin } from './image-promoter.ts';
 import { indentedCodePromoterPlugin } from './indented-code-promoter.ts';
 import { insertInteriorBlankRunParagraphs } from './interior-blank-runs.ts';
 import { linkReferenceDestinationPlugin } from './link-reference-destination.ts';
 import { mathPromoterPlugin } from './math-promoter.ts';
-import {
-  type EntityReferenceSpan,
-  type EscapeProvenanceEntry,
-  hasEscapeProvenance,
-  type SourceDocBoundary,
-} from './mdast-augmentation.ts';
+import type { SourceDocBoundary } from './mdast-augmentation.ts';
 import { mergedPostParseWalkerPlugin } from './merged-walker.ts';
 import { mermaidPromoterPlugin } from './mermaid-promoter.ts';
 import { nonRenderingContextDemotePlugin } from './non-rendering-context-demote.ts';
@@ -349,47 +345,4 @@ export function serializeMd(doc: PmNode, processor: Processor, opts: SerializeMd
   }
   if (boundary?.bom) out = `\uFEFF${out}`;
   return out;
-}
-
-function coalesceEscapedTextRuns(node: MdastNode): void {
-  if (!('children' in node) || !Array.isArray(node.children)) return;
-  for (const child of node.children) coalesceEscapedTextRuns(child as MdastNode);
-  for (let index = 0; index + 1 < node.children.length; ) {
-    const left = node.children[index];
-    const right = node.children[index + 1];
-    const leftData = left?.data;
-    const rightData = right?.data;
-    const leftEscapedChars = hasEscapeProvenance(leftData) ? leftData.escapedChars : null;
-    const rightEscapedChars = hasEscapeProvenance(rightData) ? rightData.escapedChars : null;
-    if (
-      left?.type !== 'text' ||
-      right?.type !== 'text' ||
-      typeof left.data?.sourceRaw === 'string' ||
-      typeof right.data?.sourceRaw === 'string' ||
-      (leftEscapedChars === null && rightEscapedChars === null)
-    ) {
-      index += 1;
-      continue;
-    }
-    const leftLength = left.value.length;
-    left.value += right.value;
-    left.data ??= {};
-    left.data.escapedChars = [
-      ...(leftEscapedChars ?? []),
-      ...(rightEscapedChars ?? []).map((entry: EscapeProvenanceEntry) => ({
-        ...entry,
-        offset: entry.offset + leftLength,
-      })),
-    ];
-    if (right.data?.entityRefSpans?.length) {
-      left.data.entityRefSpans = [
-        ...(left.data.entityRefSpans ?? []),
-        ...right.data.entityRefSpans.map((span: EntityReferenceSpan) => ({
-          ...span,
-          offset: span.offset + leftLength,
-        })),
-      ];
-    }
-    node.children.splice(index + 1, 1);
-  }
 }

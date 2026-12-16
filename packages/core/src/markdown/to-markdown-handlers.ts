@@ -362,12 +362,7 @@ export const toMarkdownHandlers = {
         ? node.data.sourceFenceLength
         : 1;
 
-    const escaped = fenceChar === '`' ? '`' : '~';
-    let length = requestedLen;
-    while (new RegExp(`(^|[^${escaped}])${escaped.repeat(length)}([^${escaped}]|$)`).test(value)) {
-      length += 1;
-    }
-    const fence = fenceChar.repeat(length);
+    const fence = fenceChar.repeat(shortestAbsentRunLength(value, fenceChar, requestedLen));
 
     if (
       /[^ \r\n]/.test(value) &&
@@ -1288,6 +1283,23 @@ function encodeCharacterReference(code: number): string {
   return `&#x${code.toString(16).toUpperCase()};`;
 }
 
+function shortestAbsentRunLength(value: string, char: string, minimum: number): number {
+  const runLengths = new Set<number>();
+  let run = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === char) {
+      run += 1;
+    } else {
+      runLengths.add(run);
+      run = 0;
+    }
+  }
+  runLengths.add(run);
+  let length = minimum;
+  while (runLengths.has(Math.trunc(length))) length += 1;
+  return length;
+}
+
 function serializeInlineMath(
   node: Extract<Nodes, { type: 'inlineMath' }>,
   _parent: Parents | undefined,
@@ -1300,10 +1312,7 @@ function serializeInlineMath(
   if (size === 1 && !singleDollarMathReparses(value, info)) {
     size = 2;
   }
-  while (new RegExp(`(^|[^$])${'\\$'.repeat(size)}([^$]|$)`).test(value)) {
-    size++;
-  }
-  const sequence = '$'.repeat(size);
+  const sequence = '$'.repeat(shortestAbsentRunLength(value, '$', size));
   if (
     /[^ \r\n]/.test(value) &&
     ((/^[ \r\n]/.test(value) && /[ \r\n]$/.test(value)) || /^\$|\$$/.test(value))
