@@ -20,7 +20,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   configureTestGitRepository,
-  isUnsupportedRefFormatOption,
+  isUnsupportedReftableError,
 } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import {
   branchLogMark,
@@ -79,10 +79,10 @@ function temporary(prefix: string): string {
 function supportsReftable(): boolean {
   const probe = mkdtempSync(join(tmpdir(), 'ok-git-reftable-probe-'));
   try {
-    git(probe, 'init', '-q', '--ref-format=reftable');
+    gitWith({ LC_ALL: 'C' }, probe, 'init', '-q', '--ref-format=reftable');
     return true;
   } catch (error) {
-    if (isUnsupportedRefFormatOption(error)) return false;
+    if (isUnsupportedReftableError(error)) return false;
     throw error;
   } finally {
     rmSync(probe, { recursive: true, force: true });
@@ -410,7 +410,9 @@ describe.skipIf(!reftable)('a reftable repository read through git', () => {
   test.skipIf(!posix)('enforces passive reads for both the ref listing and unborn HEAD', () => {
     const root = unborn();
     const calls = join(temporary('ok-git-reftable-policy-'), 'calls');
-    vi.stubEnv('DEVELOPER_DIR', '/test/Selected Xcode');
+    const selected = process.env.DEVELOPER_DIR;
+    const expectedDir = selected ?? '/test/Selected Xcode';
+    vi.stubEnv('DEVELOPER_DIR', expectedDir);
     vi.stubEnv('OK_GIT_ENV_SENTINEL', 'parent-only');
     onTestFinished(() => vi.unstubAllEnvs());
     const recording = fakeGit(
@@ -418,7 +420,7 @@ describe.skipIf(!reftable)('a reftable repository read through git', () => {
         `printf '%s\\0' "$DEVELOPER_DIR" "\${OK_GIT_ENV_SENTINEL-unset}" "\${NODE_ENV-unset}" >> '${calls}'`,
         `printf '%s\\0' "$GIT_NO_LAZY_FETCH" "\${GIT_ALLOW_PROTOCOL-unset}" "$@" >> '${calls}'`,
         `printf '\\n' >> '${calls}'`,
-        'unset DEVELOPER_DIR',
+        selected === undefined ? 'unset DEVELOPER_DIR' : '',
         'exec git "$@"',
       ].join('\n'),
     );
@@ -428,7 +430,7 @@ describe.skipIf(!reftable)('a reftable repository read through git', () => {
     for (const invocation of invocations) {
       const [developerDir, sentinel, nodeEnv, noLazyFetch, protocols, ...args] =
         invocation.split('\0');
-      expect(developerDir).toBe('/test/Selected Xcode');
+      expect(developerDir).toBe(expectedDir);
       expect(sentinel).toBe('unset');
       expect(nodeEnv).toBe('unset');
       expect(noLazyFetch).toBe('1');
