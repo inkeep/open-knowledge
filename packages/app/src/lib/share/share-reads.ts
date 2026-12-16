@@ -36,7 +36,8 @@ export type ShareBrainRead = Omit<CloudBrain, 'capabilities'> & {
   readonly capabilities: BrainCapabilityList | null;
 };
 type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
-export type DirectoryMember = PublicApiOutputs['workspaces']['members']['list']['items'][number];
+export type DirectoryMember =
+  PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 
 export type GeneralAccess = DocumentGeneralAccess;
 

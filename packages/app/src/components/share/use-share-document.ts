@@ -14,7 +14,7 @@ import {
   brainMembersReadOptions,
   workspaceActiveMembersReadOptions,
 } from '@/lib/data/settings-reads';
-import { type ListedPerson, pickablePeoplePage } from '@/lib/data/workspace-people';
+import { pickablePeoplePage } from '@/lib/data/workspace-people';
 import { hashFromStudioDocName } from '@/lib/doc-hash';
 import {
   documentLink,
@@ -113,7 +113,7 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
   const directory = useQuery(
     {
       ...directoryRead,
-      select: pickablePeoplePage<ListedPerson>,
+      select: pickablePeoplePage,
       enabled: open && directoryReadable,
     },
     queryClient,

@@ -502,10 +502,12 @@ export function fakeShareApi({
               membershipChangeUnsettled: false,
             });
             return {
-              userId: member.userId,
-              name: member.name,
-              email: member.email ?? '',
-              image: null,
+              user: {
+                userId: member.userId,
+                name: member.name,
+                email: member.email ?? '',
+                image: null,
+              },
               role: 'member' as const,
               status: 'active' as const,
               removedAt: null,

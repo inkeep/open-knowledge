@@ -54,10 +54,7 @@ test('on a Cloud brain, a page summary names someone outside the members list fr
       if (pathname.endsWith('/members')) return Response.json(brainMemberPage([]));
       if (pathname === `/v1/workspaces/${WORKSPACE}/members/${jane}`)
         return Response.json({
-          userId: jane,
-          name: 'Jane Doe',
-          image: null,
-          email: 'jane@example.com',
+          user: { userId: jane, name: 'Jane Doe', image: null, email: 'jane@example.com' },
           role: 'member',
           status: 'active',
           removedAt: null,

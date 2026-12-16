@@ -2016,10 +2016,12 @@ describe('Brain People and access', () => {
               items: [
                 ...current.items,
                 {
-                  userId: CY.userId,
-                  name: CY.name,
-                  email: CY.email,
-                  image: null,
+                  user: {
+                    userId: CY.userId,
+                    name: CY.name,
+                    email: CY.email,
+                    image: null,
+                  },
                   role: 'member' as const,
                   status: 'active' as const,
                   removedAt: null,

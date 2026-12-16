@@ -271,7 +271,7 @@ describe('the settings API fake', () => {
     const [listed] = (await api.workspaces.list({})).items;
     const leaving = await failureOf(api.workspaces.leave({ workspaceId: 'ws_acme' }));
 
-    expect(roster.items.map(({ userId, role, status }) => [userId, role, status])).toEqual([
+    expect(roster.items.map(({ user, role, status }) => [user.userId, role, status])).toEqual([
       [me.userId, 'owner', 'active'],
       ['user_ada', 'owner', 'active'],
       ['user_bo', 'member', 'removed'],

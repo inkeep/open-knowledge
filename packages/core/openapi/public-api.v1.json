@@ -89,7 +89,7 @@
     {
       "name": "members",
       "x-displayName": "Members",
-      "description": "Find members by name or email and manage workspace and brain roles. Each member’s record shows which actions you can take. Only Owners and Admins can see removed workspace members."
+      "description": "Find members by name or email and manage workspace and brain roles. Workspace member replies put the profile under `user` and keep `role` and `capabilities` on the membership. Only Owners and Admins can list removed workspace members."
     },
     {
       "name": "invitations",
@@ -4857,34 +4857,8 @@
       "WorkspaceMember": {
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Registry user ID."
-          },
-          "name": {
-            "type": "string",
-            "description": "Display name, or `\"\"` if unset. Remains available after the person leaves."
-          },
-          "image": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2048,
-                "format": "uri"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Profile picture URL (HTTPS, up to 2048 characters), or `null` if unavailable."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Email address of the person.",
-            "examples": ["jordan@acme.com"]
+          "user": {
+            "$ref": "#/components/schemas/User"
           },
           "role": {
             "anyOf": [
@@ -4940,10 +4914,7 @@
           }
         },
         "required": [
-          "userId",
-          "name",
-          "image",
-          "email",
+          "user",
           "role",
           "status",
           "removedAt",
@@ -4996,34 +4967,8 @@
       "WorkspaceMemberRemoved": {
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Registry user ID."
-          },
-          "name": {
-            "type": "string",
-            "description": "Display name, or `\"\"` if unset. Remains available after the person leaves."
-          },
-          "image": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2048,
-                "format": "uri"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Profile picture URL (HTTPS, up to 2048 characters), or `null` if unavailable."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Email address of the person.",
-            "examples": ["jordan@acme.com"]
+          "user": {
+            "$ref": "#/components/schemas/User"
           },
           "role": {
             "anyOf": [
@@ -5086,10 +5031,7 @@
           }
         },
         "required": [
-          "userId",
-          "name",
-          "image",
-          "email",
+          "user",
           "role",
           "status",
           "removedAt",
@@ -36580,7 +36522,7 @@
       "get": {
         "operationId": "workspaces_members_list",
         "summary": "List workspace members",
-        "description": "Lists workspace members, profiles, roles and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.\n\nDefault order: `createdAt` descending, then `userId` descending.\n\n### Required permissions\n\nPermissions depend on `status`.\n\n- **`active` or `status` omitted** Requires `can_discover` on the workspace (Owner, Admin or Member).\n- **`removed` or `all`** Requires `can_view_admin` on the workspace (Owner or Admin).\n\nA brain grant is not required.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Lists workspace members with each person’s profile under `user`, their role and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\nPermissions depend on `status`.\n\n- **`active` or `status` omitted** Requires `can_discover` on the workspace (Owner, Admin or Member).\n- **`removed` or `all`** Requires `can_view_admin` on the workspace (Owner or Admin).\n\nA brain grant is not required.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -36712,7 +36654,7 @@
                 "direction": "desc"
               },
               {
-                "field": "userId",
+                "field": "user.userId",
                 "direction": "desc"
               }
             ]
@@ -36754,7 +36696,7 @@
             "next": "nextCursor"
           },
           "mcp": {
-            "summary": "List or find the people in a workspace by name or email, with their roles; owners and administrators can also list removed people with `status=removed`, or everyone with `status=all`"
+            "summary": "List or find the people in a workspace by name or email. Each row has a profile under `user` and a workspace role. Owners and administrators can also list removed people with `status=removed`, or everyone with `status=all`"
           }
         }
       }
@@ -36763,7 +36705,7 @@
       "get": {
         "operationId": "workspaces_members_get",
         "summary": "Get a current or former workspace member",
-        "description": "Returns a current or former member by user ID. Use this to identify the person in a mention such as `<@usr_7km2xp9qa4ls>`. Former members have status `removed`. To search by name, use `workspaces_members_list` with `query`.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owner, Admin or Member). If the user never belonged to the workspace, the API returns `404` with `data.resource` set to `member`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
+        "description": "Returns a current or former member by user ID, with their profile under `user`. Use this to identify the person in a mention such as `<@usr_7km2xp9qa4ls>`. Former members have status `removed`. To search by name, use `workspaces_members_list` with `query`.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owner, Admin or Member). If the user never belonged to the workspace, the API returns `404` with `data.resource` set to `member`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
         "tags": ["members"],
         "parameters": [
           {
@@ -36849,7 +36791,7 @@
             "text": "Requires `can_discover` on the workspace (Owner, Admin or Member). If the user never belonged to the workspace, the API returns `404` with `data.resource` set to `member`."
           },
           "mcp": {
-            "summary": "Read one workspace member's row by user ID, including someone who left; their workspace role and removal are changed in workspace settings, not by this tool's update and remove"
+            "summary": "Read a current or former member’s profile under `user`, role and status by user ID. Change workspace roles and remove members in workspace settings"
           }
         }
       },

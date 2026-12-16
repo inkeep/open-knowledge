@@ -1129,10 +1129,12 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
     h.fake.replaceEveryAnswer('workspaces.members.list', {
       items: [
         {
-          userId: SETTINGS_API_ACCOUNT.userId,
-          name: SETTINGS_API_ACCOUNT.name,
-          email: SETTINGS_API_ACCOUNT.email,
-          image: null,
+          user: {
+            userId: SETTINGS_API_ACCOUNT.userId,
+            name: SETTINGS_API_ACCOUNT.name,
+            email: SETTINGS_API_ACCOUNT.email,
+            image: null,
+          },
           role: 'member',
           status: 'active',
           removedAt: null,
@@ -1144,10 +1146,12 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
           },
         },
         {
-          userId: 'user_kim_0000000000000000000000000',
-          name: 'Kim',
-          email: 'kim@acme.test',
-          image: null,
+          user: {
+            userId: 'user_kim_0000000000000000000000000',
+            name: 'Kim',
+            email: 'kim@acme.test',
+            image: null,
+          },
           role: 'billing',
           status: 'active',
           removedAt: null,
@@ -3122,7 +3126,7 @@ describe('WorkspaceMembersSection: role menus', () => {
       }),
     );
     expect(
-      directory.items.find((person) => person.userId === SETTINGS_API_ACCOUNT.userId)?.role,
+      directory.items.find(({ user }) => user.userId === SETTINGS_API_ACCOUNT.userId)?.role,
     ).toBe('owner');
 
     await openRoleMenu(h, SETTINGS_API_ACCOUNT.name);

@@ -1033,6 +1033,9 @@ test('an unreachable Cloud is cloud-offline, retryable and nothing is sent', asy
 test('a workspace command reaches Cloud with its own arguments and no brain pin', async () => {
   const f = await fixture();
   await f.serveToken();
+  const user = { userId: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null };
+  const page = { items: [{ user, role: 'member', status: 'active' }], nextCursor: null };
+  f.answer('members', page);
   const dispatch = createBrainDispatcher(f.options);
   const result = await dispatch({
     ...call(),
@@ -1041,6 +1044,7 @@ test('a workspace command reaches Cloud with its own arguments and no brain pin'
     readOnly: true,
   });
   expect(content(result).error).toBeUndefined();
+  expect(result.structuredContent).toEqual(page);
   expect(f.requests).toMatchObject([
     { name: 'members', arguments: { op: { kind: 'list_workspace', workspaceId: 'acme' } } },
   ]);

@@ -127,7 +127,7 @@ import { WorkspaceLeaveFlow } from './WorkspaceLeaveFlow';
 
 type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type WorkspaceMember = PublicApiOutputs['workspaces']['members']['list']['items'][number];
-type ListedPerson = Pick<WorkspaceMember, 'userId' | 'name' | 'email' | 'image'>;
+type ListedPerson = WorkspaceMember['user'];
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 type WorkspaceInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
 type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
@@ -147,6 +147,11 @@ export interface WorkspaceMembersSectionProps {
 
 function isWorkspaceInvitation(invitation: ListedInvitation): invitation is WorkspaceInvitation {
   return invitation.kind === 'workspace';
+}
+
+function workspaceMemberOrder(accountId: string) {
+  const comparePeople = selfFirstThenName(accountId);
+  return (a: WorkspaceMember, b: WorkspaceMember) => comparePeople(a.user, b.user);
 }
 
 function membersMembershipPending(members: readonly WorkspaceMember[] | undefined): boolean {
@@ -305,7 +310,9 @@ export function WorkspaceMembersSection({
             members: roster.filter((member) => member.status === 'active'),
             invitations: invitations.data.items,
           }}
-          ownEmail={roster.find((member) => member.userId === scope.accountId)?.email ?? null}
+          ownEmail={
+            roster.find((member) => member.user.userId === scope.accountId)?.user.email ?? null
+          }
           request={invitation.request}
           close={invitation.close}
           settle={invitation.settle}
@@ -449,7 +456,8 @@ export function WorkspaceMemberDirectorySection({
                 }
           }
           ownEmail={
-            directory.data.items.find((person) => person.userId === scope.accountId)?.email ?? null
+            directory.data.items.find((person) => person.user.userId === scope.accountId)?.user
+              .email ?? null
           }
           request={invitation.request}
           close={invitation.close}
@@ -542,12 +550,12 @@ function MembersTable({
   const roleLabel = useRoleLabel();
   const narrow = useNarrowViewport();
   const shownMembers = members
-    .filter((member) => member.status === 'active' && matches(member.name, member.email))
-    .sort(selfFirstThenName(accountId));
+    .filter((member) => member.status === 'active' && matches(member.user.name, member.user.email))
+    .sort(workspaceMemberOrder(accountId));
   const removedMembers = new Map(
     members
       .filter((member) => member.status === 'removed')
-      .map((member) => [member.email.toLowerCase(), member]),
+      .map(({ user }) => [user.email.toLowerCase(), user]),
   );
   const openInvitations = invitations
     .filter(isWorkspaceInvitation)
@@ -564,18 +572,18 @@ function MembersTable({
     .filter(
       (member) =>
         member.status === 'removed' &&
-        !invitedEmails.has(member.email.toLowerCase()) &&
-        matches(member.name, member.email),
+        !invitedEmails.has(member.user.email.toLowerCase()) &&
+        matches(member.user.name, member.user.email),
     )
-    .sort(selfFirstThenName(accountId));
+    .sort(workspaceMemberOrder(accountId));
   const shownUnclassified = members
     .filter(
       (member) =>
         member.status !== 'active' &&
         member.status !== 'removed' &&
-        matches(member.name, member.email),
+        matches(member.user.name, member.user.email),
     )
-    .sort(selfFirstThenName(accountId));
+    .sort(workspaceMemberOrder(accountId));
   return (
     <MemberResults
       found={
@@ -594,7 +602,7 @@ function MembersTable({
         <TableBody>
           {shownMembers.map((member) => (
             <ManagedMemberRow
-              key={member.userId}
+              key={member.user.userId}
               member={member}
               accountId={accountId}
               controls={controls}
@@ -632,8 +640,8 @@ function MembersTable({
           })}
           {shownUnclassified.map((member) => (
             <MemberRow
-              key={member.userId}
-              member={member}
+              key={member.user.userId}
+              member={member.user}
               role={roleLabel(member.role)}
               actionsColumn
               leave={null}
@@ -641,7 +649,7 @@ function MembersTable({
           ))}
           {shownDeactivated.map((member) => (
             <DeactivatedMemberRow
-              key={member.userId}
+              key={member.user.userId}
               member={member}
               inviteAgain={controls.inviteAgain}
             />
@@ -662,11 +670,11 @@ function DeactivatedMemberRow({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <TableRow noHover>
-      <SettingsMembersTablePerson member={member} deactivated />
+      <SettingsMembersTablePerson member={member.user} deactivated />
       <TableCell />
       <TableCell>
         <MemberActions
-          name={member.name || member.email}
+          name={member.user.name || member.user.email}
           trigger={trigger}
           remove={null}
           leave={null}
@@ -689,8 +697,8 @@ function MemberDirectoryTable({
   const matches = useSettingsListFinderMatch();
   const roleLabel = useRoleLabel();
   const shown = people
-    .filter((person) => matches(person.name, person.email))
-    .sort(selfFirstThenName(accountId));
+    .filter((person) => matches(person.user.name, person.user.email))
+    .sort(workspaceMemberOrder(accountId));
   return (
     <MemberResults found={shown.length > 0}>
       <SettingsMembersTable caption={<Trans>Members</Trans>} accountId={accountId}>
@@ -702,11 +710,11 @@ function MemberDirectoryTable({
         <TableBody>
           {shown.map((person) => (
             <MemberRow
-              key={person.userId}
-              member={person}
+              key={person.user.userId}
+              member={person.user}
               role={roleLabel(person.role)}
               actionsColumn={leave !== null}
-              leave={person.userId === accountId ? leave : null}
+              leave={person.user.userId === accountId ? leave : null}
             />
           ))}
         </TableBody>
@@ -792,8 +800,8 @@ function ManagedMemberRow({
   const roleChanged = useRoleChangedMessage();
   const trigger = useRef<HTMLButtonElement>(null);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
-  const name = member.name || member.email;
-  const self = member.userId === accountId;
+  const name = member.user.name || member.user.email;
+  const self = member.user.userId === accountId;
   const leave = controls.leave;
   const workspaceName = controls.location;
   const write = useSettingsSavedWrite(controls.host, workspaceMemberRoleWrite, controls.scope, {
@@ -815,7 +823,7 @@ function ManagedMemberRow({
   const committed = useCommittedSetting(
     workspaceMemberRoleWrite,
     controls.scope,
-    workspaceMemberRolePath(member.userId),
+    workspaceMemberRolePath(member.user.userId),
   );
   const heldRole = memberWorkspaceRole(member.role);
   const shown = WORKSPACE_ROLES.find((role) => role === committed) ?? heldRole;
@@ -829,7 +837,7 @@ function ManagedMemberRow({
   const roles = offered.some((role) => role !== heldRole) ? offered : [];
   const changeRole = (role: WorkspaceRole) => {
     const change = classifyRoleChange({ self, from: shown, holdsOtherRoles, to: role });
-    const intent = { userId: member.userId, role };
+    const intent = { userId: member.user.userId, role };
     const confirmation = roleChanged(name, role, self);
     switch (change.kind) {
       case 'unchanged':
@@ -852,7 +860,7 @@ function ManagedMemberRow({
   };
   return (
     <TableRow noHover>
-      <SettingsMembersTablePerson member={member} />
+      <SettingsMembersTablePerson member={member.user} />
       <TableCell>
         <span className="flex flex-col gap-0.5">
           <span className="flex items-center gap-1.5">
@@ -904,7 +912,7 @@ function InviteMember({
   readonly searchBox: RefObject<HTMLInputElement | null>;
   readonly roster: InviteRoster;
   readonly ownEmail: string | null;
-  readonly request: ConfirmationRequest<{ readonly email: string } | null>;
+  readonly request: ConfirmationRequest<WorkspaceMember | null>;
   readonly close: () => void;
   readonly settle: () => void;
 }) {
@@ -922,7 +930,7 @@ function InviteMember({
         workspace={workspace}
         roster={roster}
         ownEmail={ownEmail}
-        returningEmail={request.target?.email ?? null}
+        returningEmail={request.target?.user.email ?? null}
         finalFocus={() => confirmationReturnFocus(request, searchBox.current)}
         sent={request.target === null ? close : settle}
         failed={settle}
@@ -1201,7 +1209,7 @@ function MemberRemovalConfirmation({
   readonly settle: () => void;
 }) {
   const { t, i18n } = useLingui();
-  const name = request.target.name || request.target.email;
+  const name = request.target.user.name || request.target.user.email;
   const removal = useMutation({
     ...workspaceActionOptions(host, memberRemoval, scope),
     onSuccess: (takenOver) => {
@@ -1311,7 +1319,7 @@ function MemberRemovalConfirmation({
           pendingAction={t`Removing`}
           destructive
           failure={failure()}
-          onConfirm={() => removal.mutate({ userId: request.target.userId, name })}
+          onConfirm={() => removal.mutate({ userId: request.target.user.userId, name })}
           finalFocus={finalFocus}
         />
       ) : (

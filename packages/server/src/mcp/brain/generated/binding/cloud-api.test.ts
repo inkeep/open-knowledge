@@ -269,13 +269,32 @@ describe('federated API tools', () => {
   });
 
   test('call a workspace operation with its own arguments and refuse a brain it does not take', async () => {
-    const hosted = answering(() => workspaces);
+    const member = {
+      user: { userId: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null },
+      role: 'member',
+      status: 'active',
+      removedAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: null,
+      capabilities: {
+        changeRole: { allowed: true, reasons: [], assignableRoles: ['admin'] },
+        remove: { allowed: true, reasons: [] },
+      },
+    };
+    const page = { items: [member], nextCursor: null };
+    const hosted = answering(({ path }) => (path.at(-1) === 'get' ? member : page));
     const client = await connect(hosted.projects);
 
-    await client.callTool({
+    const listed = await client.callTool({
       name: 'members',
       arguments: { op: { kind: 'list_workspace', workspaceId: 'acme' } },
     });
+    expect(listed.structuredContent).toEqual(page);
+    const found = await client.callTool({
+      name: 'members',
+      arguments: { op: { kind: 'get_workspace', workspaceId: 'acme', userId: member.user.userId } },
+    });
+    expect(found.structuredContent).toEqual(member);
     const withBrain = await client.callTool({
       name: 'brains',
       arguments: {
@@ -299,6 +318,10 @@ describe('federated API tools', () => {
       {
         path: ['workspaces', 'members', 'list'],
         input: { workspaceId: 'acme', limit: 50, status: 'active', includeTotalCount: false },
+      },
+      {
+        path: ['workspaces', 'members', 'get'],
+        input: { workspaceId: 'acme', userId: member.user.userId },
       },
     ]);
     expect(withBrain.isError).toBe(true);

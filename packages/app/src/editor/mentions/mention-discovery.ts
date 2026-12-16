@@ -186,7 +186,7 @@ async function readWorkspaceMember(
   try {
     const member = await api.workspaces.members.get({ workspaceId, userId });
     return {
-      person: { userId, displayName: member.name, removed: member.status === 'removed' },
+      person: { userId, displayName: member.user.name, removed: member.status === 'removed' },
     };
   } catch (error) {
     const { source, code } = classifyPublicApiError(error);

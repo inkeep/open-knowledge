@@ -289,9 +289,7 @@ describe('shareSuggestions', () => {
     userId: 'dana',
     name: 'Dana Kim',
     email: 'dana@example.test',
-    role: 'member',
-    status: 'active',
-    removedAt: null,
+    image: null,
   } as const;
 
   test('a person who already has access is offered but marked as having access', () => {
@@ -403,9 +401,7 @@ describe('chooseTypedRecipients', () => {
     userId: 'dana',
     name: 'Dana Kim',
     email: 'dana@example.test',
-    role: 'member',
-    status: 'active',
-    removedAt: null,
+    image: null,
   } as const;
   const sarah = { ...dana, userId: 'sarah', name: 'Sarah Lin', email: 'sarah@example.test' };
   const base = {
@@ -487,13 +483,12 @@ describe('chooseTypedRecipients', () => {
 
 describe('directoryImage', () => {
   const members = [
-    { userId: 'dana', name: 'Dana Kim', email: 'dana@example.test', image: null, role: 'member' },
+    { userId: 'dana', name: 'Dana Kim', email: 'dana@example.test', image: null },
     {
       userId: 'sarah',
       name: 'Sarah Lin',
       email: 'sarah@example.test',
       image: 'https://images.example.test/sarah.png',
-      role: 'member',
     },
   ] as const;
 

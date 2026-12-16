@@ -110,7 +110,7 @@ export function brainPreviewQuery({
                         { workspaceId: brain.workspaceId, userId },
                         { signal },
                       );
-                      names.set(userId, member.name);
+                      names.set(userId, member.user.name);
                     } catch (error) {
                       const { source, code } = classifyPublicApiError(error);
                       if (signal.aborted || source !== 'api' || code !== 'NOT_FOUND') throw error;

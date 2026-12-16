@@ -855,10 +855,6 @@
     "rules": ["record-has-id"],
     "reason": "`User` names a person by `userId` and carries no `id`. Remove this exception if the record gains its own `id`."
   },
-  "public record[\"userId\"][\"WorkspaceMember\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`WorkspaceMember` names the person by `userId`, the ID `workspaces_members_get` takes, and carries no `id`. Remove this exception if the record gains its own `id`."
-  },
   "public repeated[\"schema\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties\"]": {
     "rules": ["shared-components"],
     "reason": "`AccountSettings` repeats its new-chat setting value schema elsewhere in the public document. The `/v1/me/settings` snapshot test validates this new-chat setting schema on its own, without the document's components, so a `$ref` here would not resolve there."
@@ -953,6 +949,6 @@
   },
   "public workspaces_members_get": {
     "rules": ["get-has-id"],
-    "reason": "Answers `WorkspaceMember`, the row `workspaces_members_list` lists, which names the member by `userId`, with no `id`. Listed when this rule was added."
+    "reason": "A `WorkspaceMember` identifies the person by `user.userId`. The membership has no separate `id`."
   }
 }

@@ -33792,28 +33792,6 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
-                    "email": {
-                      "examples": [
-                        "jordan@acme.com"
-                      ],
-                      "format": "email",
-                      "type": "string"
-                    },
-                    "image": {
-                      "anyOf": [
-                        {
-                          "format": "uri",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "name": {
-                      "type": "string"
-                    },
                     "removedAt": {
                       "anyOf": [
                         {
@@ -33869,17 +33847,43 @@
                         }
                       ]
                     },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
+                    "user": {
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "maxLength": 2048,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "name",
+                        "image",
+                        "email"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
-                    "userId",
-                    "name",
-                    "image",
-                    "email",
+                    "user",
                     "role",
                     "status",
                     "removedAt",
@@ -33985,28 +33989,6 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                 "type": "string"
               },
-              "email": {
-                "examples": [
-                  "jordan@acme.com"
-                ],
-                "format": "email",
-                "type": "string"
-              },
-              "image": {
-                "anyOf": [
-                  {
-                    "format": "uri",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
               "removedAt": {
                 "anyOf": [
                   {
@@ -34062,17 +34044,43 @@
                   }
                 ]
               },
-              "userId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
+              "user": {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "anyOf": [
+                      {
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "userId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "userId",
+                  "name",
+                  "image",
+                  "email"
+                ],
+                "type": "object"
               }
             },
             "required": [
-              "userId",
-              "name",
-              "image",
-              "email",
+              "user",
               "role",
               "status",
               "removedAt",
@@ -35140,28 +35148,6 @@
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                     "type": "string"
                   },
-                  "email": {
-                    "examples": [
-                      "jordan@acme.com"
-                    ],
-                    "format": "email",
-                    "type": "string"
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "format": "uri",
-                        "maxLength": 2048,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "name": {
-                    "type": "string"
-                  },
                   "removedAt": {
                     "anyOf": [
                       {
@@ -35217,17 +35203,43 @@
                       }
                     ]
                   },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
+                  "user": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
                   }
                 },
                 "required": [
-                  "userId",
-                  "name",
-                  "image",
-                  "email",
+                  "user",
                   "role",
                   "status",
                   "removedAt",
@@ -35333,28 +35345,6 @@
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "type": "string"
             },
-            "email": {
-              "examples": [
-                "jordan@acme.com"
-              ],
-              "format": "email",
-              "type": "string"
-            },
-            "image": {
-              "anyOf": [
-                {
-                  "format": "uri",
-                  "maxLength": 2048,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "name": {
-              "type": "string"
-            },
             "removedAt": {
               "anyOf": [
                 {
@@ -35410,17 +35400,43 @@
                 }
               ]
             },
-            "userId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
+            "user": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "userId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "image",
+                "email"
+              ],
+              "type": "object"
             }
           },
           "required": [
-            "userId",
-            "name",
-            "image",
-            "email",
+            "user",
             "role",
             "status",
             "removedAt",
@@ -78577,12 +78593,12 @@
     "cli links list_orphans": "e6918bd5048b08e5",
     "cli login": "899a42bf5e26822e",
     "cli logout": "ea10784bea214bc4",
-    "cli members": "240fea4d92579880",
+    "cli members": "cc7bb33b841179b3",
     "cli members add": "3c5d6e0994fb787e",
     "cli members get": "4d7da8f2fc69b465",
-    "cli members get_workspace": "1e38835d28303ade",
+    "cli members get_workspace": "d1e4af08f6d0ce57",
     "cli members list": "5f30f2a2f0da07e7",
-    "cli members list_workspace": "03cd3111b82f52de",
+    "cli members list_workspace": "0c017c8df06ef325",
     "cli members remove": "5082f891a2af3967",
     "cli members update": "35e94c5fbb0b5a61",
     "cli open": "28e4cecf3ba9e0f6",
@@ -78676,7 +78692,7 @@
     "mcp exec": "d4a33beacf59f94a",
     "mcp invitations": "d7928382c9b0bc8f",
     "mcp links": "dac75c0d27692885",
-    "mcp members": "aa54d45b4c950ef5",
+    "mcp members": "d2845dca2caab4d7",
     "mcp properties": "434c884e94d98dd9",
     "mcp publish": "86ca2005401af4a0",
     "mcp read_asset": "3a4496c5a04851aa",
@@ -78923,35 +78939,35 @@
     },
     "cli members": {
       "input": "58b29f6c35788710",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members add": {
       "input": "90f4d1a2d9790686",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members get": {
       "input": "6bad068259b0b618",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members get_workspace": {
       "input": "e05b66b3703fe6db",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members list": {
       "input": "d49eacacc3467b74",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members list_workspace": {
       "input": "77cc0a4492f063c7",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members remove": {
       "input": "75d7beefdb07b56a",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli members update": {
       "input": "02b87c5d318fa844",
-      "output": "025659f6ef684a75"
+      "output": "288a672add079a8f"
     },
     "cli properties": {
       "input": "1ed31691255638b3",

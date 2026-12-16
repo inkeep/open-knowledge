@@ -230,7 +230,6 @@ const OWN_ID_ALIASES = {
   Me: ['userId'],
   UploadRequestPending: ['requestId'],
   WorkspaceInvitationDetail: ['invitationId'],
-  WorkspaceMember: ['userId'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 const SCHEMA_MAPS = ['properties', 'patternProperties', 'dependentSchemas'];
 const ALIASABLE_RESOURCE_INPUT =

@@ -76,7 +76,7 @@ import { useBrainRoleLabel } from '@/settings/kit/use-brain-role-label';
 import { departedFromWorkspace } from './departed-from-workspace';
 import { useInvitationFailure } from './invitation-failure';
 
-type DirectoryEntry = PublicApiOutputs['workspaces']['members']['list']['items'][number];
+type DirectoryEntry = PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 type PendingInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
 

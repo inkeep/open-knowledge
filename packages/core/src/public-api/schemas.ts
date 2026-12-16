@@ -609,32 +609,34 @@ export const WorkspaceRoleSchema = z.enum(WORKSPACE_ROLES).meta({
   description: WORKSPACE_ROLE_DESCRIPTION,
 });
 
-export const WorkspaceMemberSchema = UserSchema.extend({
-  email: emailSchema('Email address of the person.'),
-  role: responseEnum(WORKSPACE_ROLES).nullable().meta({
-    description:
-      'Highest assigned role, including pending additions. Former members retain their last role here. `null` means no role is recorded.',
-  }),
-  status: responseEnum(['active', 'removed'], {
-    description:
-      '`active` means the person has an active account and membership. `removed` covers departures, removals and deactivations without distinguishing them. This status updates immediately, even if access changes are pending.',
-  }),
-  removedAt: z.iso.datetime().nullable().meta({
-    description: 'When the person left or lost membership. Returns `null` for active members.',
-  }),
-  createdAt: timestampSchema('First join date. Rejoining preserves this timestamp.'),
-  updatedAt: z.iso.datetime().nullable().meta({
-    description:
-      'Most recent join, role change or departure, including account deactivation. Starts at `createdAt`. If `null`, the update time is unknown. Do not substitute `createdAt`.',
-  }),
-  capabilities: WorkspaceMemberCapabilitiesSchema.meta({
-    description:
-      'What you can do to this member; pending changes come before role limits. You cannot remove yourself (use `workspaces_leave`), former or pending members. Removing a sole brain Owner also needs `can_remove_owners`, which this does not report.',
-  }),
-}).meta({
-  id: 'WorkspaceMember',
-  description: 'A current or former workspace member.',
-});
+export const WorkspaceMemberSchema = z
+  .object({
+    user: UserSchema,
+    role: responseEnum(WORKSPACE_ROLES).nullable().meta({
+      description:
+        'Highest assigned role, including pending additions. Former members retain their last role here. `null` means no role is recorded.',
+    }),
+    status: responseEnum(['active', 'removed'], {
+      description:
+        '`active` means the person has an active account and membership. `removed` covers departures, removals and deactivations without distinguishing them. This status updates immediately, even if access changes are pending.',
+    }),
+    removedAt: z.iso.datetime().nullable().meta({
+      description: 'When the person left or lost membership. Returns `null` for active members.',
+    }),
+    createdAt: timestampSchema('First join date. Rejoining preserves this timestamp.'),
+    updatedAt: z.iso.datetime().nullable().meta({
+      description:
+        'Most recent join, role change or departure, including account deactivation. Starts at `createdAt`. If `null`, the update time is unknown. Do not substitute `createdAt`.',
+    }),
+    capabilities: WorkspaceMemberCapabilitiesSchema.meta({
+      description:
+        'What you can do to this member; pending changes come before role limits. You cannot remove yourself (use `workspaces_leave`), former or pending members. Removing a sole brain Owner also needs `can_remove_owners`, which this does not report.',
+    }),
+  })
+  .meta({
+    id: 'WorkspaceMember',
+    description: 'A current or former workspace member.',
+  });
 
 export const WorkspaceMemberRemovedSchema = WorkspaceMemberSchema.extend({
   takenOverBrains: z.array(BrainReferenceSchema).meta({
