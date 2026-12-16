@@ -39,8 +39,9 @@ if (!strict && process.env.CI && process.env.ELECTRON_SKIP_REBUILD !== '0') {
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STAGED_FOR_ELECTRON_BY_PREPARE_SQLITE = ['better-sqlite3'];
-const UNUSED_ON_LINUX = ['node-liblzma', '@mongodb-js/zstd'];
-const skippedOnThisPlatform = process.platform === 'linux' ? UNUSED_ON_LINUX : [];
+const UNUSED_ARCHIVE_CODECS = ['node-liblzma', '@mongodb-js/zstd'];
+const skippedOnThisPlatform =
+  process.platform === 'linux' || process.platform === 'win32' ? UNUSED_ARCHIVE_CODECS : [];
 
 function packageRoot(fromRoot, name) {
   return dirname(createRequire(join(fromRoot, 'package.json')).resolve(`${name}/package.json`));

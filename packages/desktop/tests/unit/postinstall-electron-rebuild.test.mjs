@@ -102,17 +102,20 @@ describe('desktop postinstall Electron rebuild', () => {
   });
 
   test.each([
-    ['linux', true],
-    ['darwin', false],
-    ['win32', false],
-  ])('on %s, leaves node-liblzma and @mongodb-js/zstd unbuilt: %s', (platform, skipped) => {
+    ['linux', true, []],
+    ['darwin', false, []],
+    ['win32', true, []],
+    ['win32', true, ['--strict']],
+  ])('on %s, skips archive codecs: %s (args: %j)', (platform, skipped, args) => {
     const fixture = desktopFixture();
-    const result = runPostinstall(fixture, {}, [], asPlatform(platform));
+    const result = runPostinstall(fixture, {}, args, asPlatform(platform));
     expect(result.status, result.stderr).toBe(0);
     const ignored = recordedOptions(fixture).ignoreModules;
     expect(ignored).toContain('better-sqlite3');
+    expect(ignored).not.toContain('node-pty');
+    expect(ignored).not.toContain('@parcel/watcher');
     for (const name of ['node-liblzma', '@mongodb-js/zstd']) {
-      expect(ignored.includes(name)).toBe(skipped);
+      expect(ignored.includes(name), name).toBe(skipped);
     }
   });
 
@@ -157,7 +160,7 @@ describe('desktop postinstall Electron rebuild', () => {
   test('a strict rebuild exits non-zero when the rebuild fails', () => {
     const fixture = desktopFixture();
     const result = runPostinstall(fixture, { OK_TEST_REBUILD_FAIL: '1' }, ['--strict']);
-    expect(result.status).not.toBe(0);
+    expect(result.status).toBe(1);
     expect(result.stderr).toContain('stub rebuild failed');
   });
 });
