@@ -17,7 +17,7 @@ function share(documentId: string, sharedAt: string): BrainDocumentShare {
     },
     role: 'viewer',
     sharedBy: null,
-    grantVersion: 'grant_1',
+    etag: '"grant_1"',
     sharedAt,
     createdAt: sharedAt,
   };
@@ -28,7 +28,7 @@ test('a changed list of shares restarts at page one and discards grants from the
   onTestFinished(() => vi.unstubAllGlobals());
   const scope = { accountId: 'user_me', brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0abcd' };
   const row = share('00000000-0000-4000-8000-000000000001', '2026-12-04T19:00:44Z');
-  const current = { ...row, grantVersion: 'replacement' };
+  const current = { ...row, etag: '"replacement"' };
   const cursors: (string | null)[] = [];
   const accountApi = createPublicApiClient({
     connection: { connectionType: 'cli' },

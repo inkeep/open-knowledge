@@ -76,7 +76,7 @@ function share(
     role: 'viewer',
     sharedBy: ALEX,
     sharedAt,
-    grantVersion: documentId,
+    etag: `"${documentId}"`,
     createdAt: sharedAt,
   };
 }
@@ -389,7 +389,7 @@ describe('Shared files on brain People and access', () => {
       expect.objectContaining({
         documentId: files[1]?.document.id,
         userId: RAVI.user.userId,
-        grantVersion: files[1]?.grantVersion,
+        ifMatch: files[1]?.etag,
       }),
     ]);
     await waitFor(async () =>
@@ -431,7 +431,7 @@ describe('Shared files on brain People and access', () => {
     await within(dialog).findByText("Couldn't load the shared files.");
     expect(stop).toBeDisabled();
     recover();
-    h.fake.documentShares.set(BRAIN_ID, [{ ...file, grantVersion: 'replacement' }]);
+    h.fake.documentShares.set(BRAIN_ID, [{ ...file, etag: '"replacement"' }]);
     await act(refresh);
     await within(dialog).findByText('Who has access changed. Check the list and try again.');
     expect(stop).toBeDisabled();
@@ -444,7 +444,7 @@ describe('Shared files on brain People and access', () => {
     const files = RAVI_FILES.slice(0, 2);
     const h = mount(files);
     await sharedFilesTable();
-    const replacement = files.map((file) => ({ ...file, grantVersion: 'replacement' }));
+    const replacement = files.map((file) => ({ ...file, etag: '"replacement"' }));
     h.fake.documentShares.set(BRAIN_ID, replacement);
 
     await h.user.click(
@@ -461,8 +461,8 @@ describe('Shared files on brain People and access', () => {
     expect(
       h.fake.requests
         .filter((request) => request.operation === 'brains.documents.access.remove')
-        .map((request) => request.params.grantVersion),
-    ).toEqual([files[1]?.grantVersion]);
+        .map((request) => request.params.ifMatch),
+    ).toEqual([files[1]?.etag]);
     expect(h.fake.documentShares.get(BRAIN_ID)).toEqual(replacement);
   });
 
@@ -530,7 +530,7 @@ describe('Shared files on brain People and access', () => {
     const samPlan = {
       ...plan,
       person: SAM,
-      grantVersion: 'sam_grant',
+      etag: '"sam_grant"',
       sharedAt: '2026-11-11T10:00:00.000Z',
       createdAt: '2026-11-11T10:00:00.000Z',
     };

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { AccessCurrentEtagSchema, accessEtagSchema } from './access-etag.ts';
 import { BRAIN_AUDIENCES, BrainAudienceSchema } from './brain-permissions.ts';
 import { BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
@@ -14,10 +15,9 @@ import {
   WorkspaceIdSchema,
 } from './schemas.ts';
 
-const audiencePreview = z.string().min(1).max(200).meta({
-  description:
-    'Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again.',
-});
+const audienceIfMatch = accessEtagSchema(
+  'The `etag` from `brains_audience_get`, or from the last `brains_audience_update` reply, including the double quotes. If access changed, review the audience again before trying again.',
+);
 
 const inheritedMembers = z.array(z.object({ userId: UserIdSchema })).max(1000);
 
@@ -30,9 +30,11 @@ export const BrainAudienceAccessSchema = z
     }),
     workspaceId: WorkspaceIdSchema.meta({
       description:
-        'The workspace this preview applies to. Check it before changing who can open the brain.',
+        'The workspace this audience applies to. Check it before changing who can open the brain.',
     }),
-    preview: audiencePreview,
+    etag: accessEtagSchema(
+      'Identifies the reviewed audience, including the workspace and the members who inherit access. Send it as `ifMatch` to change the audience.',
+    ),
     inheritedMembers: inheritedMembers.meta({
       description:
         'Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted.',
@@ -74,7 +76,7 @@ export const updateBrainAudience = procedure(
     operationId: 'brains_audience_update',
     summary: 'Change brain audience',
     description:
-      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` or a previous update reply (stale: `412`). Returns the audience in the same format as `brains_audience_get`, with the `preview` for the next change. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
+      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
   },
   {
     credentials: 'api-client',
@@ -90,7 +92,7 @@ export const updateBrainAudience = procedure(
   .errors({
     ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
-    PRECONDITION_FAILED: {},
+    PRECONDITION_FAILED: { data: AccessCurrentEtagSchema },
     ...causes(
       'PERSONAL_WORKSPACE',
       'MEMBERS_INELIGIBLE',
@@ -106,7 +108,7 @@ export const updateBrainAudience = procedure(
         description:
           'Team gives active workspace members Editor access. Restricted uses assigned roles.',
       }),
-      preview: audiencePreview,
+      ifMatch: audienceIfMatch,
       keep: brainAssignments(BrainMemberRoleSchema).meta({
         description:
           'Members to keep when switching to Restricted, each once with a `role`, assigned without notifications; empty removes all inherited access. Leave it empty for other changes.',

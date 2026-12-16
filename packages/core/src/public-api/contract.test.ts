@@ -427,7 +427,7 @@ describe('public API contract', () => {
     ]);
   });
 
-  it('requires path identity and accepts only role and roleVersion in a recipient patch body', () => {
+  it('requires path identity and accepts only role and ifMatch in a recipient patch body', () => {
     for (const entry of procedures.filter(
       ({ route }) => route.operationId === 'brains_members_update',
     )) {
@@ -435,7 +435,7 @@ describe('public API contract', () => {
         brainId: 'brain-one',
         userId: 'user-one',
       };
-      const body = { role: 'viewer', roleVersion: '3' };
+      const body = { role: 'viewer', ifMatch: '"3"' };
       expect(entry.input?.safeParse({ params, body }).success).toBe(true);
       for (const extra of [
         { brainId: 'other' },
@@ -448,11 +448,13 @@ describe('public API contract', () => {
         true,
       );
       expect(entry.input?.safeParse({ params, body: { role: 'viewer' } }).success).toBe(false);
+      for (const ifMatch of ['3', 'W/"3"', '"3" '])
+        expect(entry.input?.safeParse({ params, body: { ...body, ifMatch } }).success).toBe(false);
       expect(entry.input?.safeParse({ ...params, ...body }).success).toBe(false);
     }
   });
 
-  it('requires the roleVersion query parameter and rejects a recipient removal body', () => {
+  it('requires the ifMatch query parameter and rejects a recipient removal body', () => {
     for (const entry of procedures.filter(
       ({ route }) => route.operationId === 'brains_members_remove',
     )) {
@@ -460,11 +462,11 @@ describe('public API contract', () => {
         brainId: 'brain-one',
         userId: 'user-one',
       };
-      const input = { params, query: { roleVersion: '3' } };
+      const input = { params, query: { ifMatch: '"3"' } };
       expect(entry.input?.safeParse(input).success).toBe(true);
       expect(entry.input?.safeParse({ ...input, body: {} }).success).toBe(false);
       expect(entry.input?.safeParse({ params, query: {} }).success).toBe(false);
-      expect(entry.input?.safeParse({ params, body: { roleVersion: '3' } }).success).toBe(false);
+      expect(entry.input?.safeParse({ params, body: { ifMatch: '"3"' } }).success).toBe(false);
     }
   });
 
@@ -473,7 +475,7 @@ describe('public API contract', () => {
     const input = { brainId: 'brain-one' };
     expect(entry?.route.method).toBe('POST');
     expect(entry?.input?.safeParse(input).success).toBe(true);
-    for (const extra of [{ roleVersion: '3' }, { revision: '3' }, { userId: 'user-two' }])
+    for (const extra of [{ ifMatch: '"3"' }, { revision: '3' }, { userId: 'user-two' }])
       expect(entry?.input?.safeParse({ ...input, ...extra }).success).toBe(false);
     expect(entry?.procedure['~orpc'].errorMap).not.toHaveProperty('PRECONDITION_FAILED');
   });
@@ -783,15 +785,30 @@ describe('public API contract', () => {
     for (const entry of procedures.filter((item) =>
       [item.input, item.input?.shape?.body, item.input?.shape?.query].some(
         (schema) =>
-          schema instanceof z.ZodObject &&
-          ['revision', 'roleVersion', 'grantVersion', 'generalAccessVersion'].some(
-            (key) => schema.shape[key],
-          ),
+          schema instanceof z.ZodObject && ['revision', 'ifMatch'].some((key) => schema.shape[key]),
       ),
     )) {
       const errors = (entry.procedure['~orpc'] as { errorMap: Record<string, unknown> }).errorMap;
       expect(errors, entry.route.operationId).toHaveProperty('PRECONDITION_FAILED');
     }
+  });
+
+  it.each([
+    'brains_members_update',
+    'brains_members_remove',
+    'brains_documents_access_update',
+    'brains_documents_access_remove',
+    'brains_audience_update',
+  ])('answers a stale %s with the current etag in data', (operationId) => {
+    const entry = procedures.find(({ route }) => route.operationId === operationId);
+    const errors = entry?.procedure['~orpc'].errorMap as Record<
+      string,
+      { data?: z.ZodType } | undefined
+    >;
+    const data = errors.PRECONDITION_FAILED?.data;
+    expect(data?.safeParse({ etag: '"sha256-1"' }).success).toBe(true);
+    expect(data?.safeParse({}).success).toBe(false);
+    expect(data?.safeParse({ etag: 'sha256-1' }).success).toBe(false);
   });
 });
 

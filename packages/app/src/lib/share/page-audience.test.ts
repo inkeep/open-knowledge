@@ -15,7 +15,7 @@ const added: DocumentAccessPerson = {
   user: { userId: 'usr_jamie', name: 'Jamie', image: null, email: 'jamie@acme.co' },
   role: 'viewer',
   inheritedFrom: 'document',
-  direct: { role: 'viewer', grantVersion: 'grant_1' },
+  direct: { role: 'viewer', etag: '"grant_1"' },
 };
 const invite: PendingFileInvitation = {
   kind: 'document',

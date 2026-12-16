@@ -210,13 +210,13 @@ export function inviteByEmail(target: ShareTarget, email: string): Promise<Creat
 export function setGeneralAccess(
   target: ShareTarget,
   generalAccess: GeneralAccess,
-  generalAccessVersion: string,
+  generalAccessEtag: string,
 ): Promise<void> {
   return runAccessChange(target.documentId, (api) =>
     api.brains.documents.access.update({
       brainId: target.brainId,
       documentId: target.documentId,
-      generalAccessVersion,
+      ifMatch: generalAccessEtag,
       generalAccess,
     }),
   );
@@ -225,12 +225,12 @@ export function setGeneralAccess(
 export function removeViewer(
   target: ShareTarget,
   userId: string,
-  grantVersion: string,
+  grantEtag: string,
 ): Promise<void> {
   return runAccessChange(target.documentId, (api) =>
     api.brains.documents.access.remove({
       params: { brainId: target.brainId, documentId: target.documentId, userId },
-      query: { grantVersion },
+      query: { ifMatch: grantEtag },
     }),
   );
 }

@@ -1124,7 +1124,7 @@ function AccessRemoval({
     const removal =
       row.kind === 'invited'
         ? revokeInvitation(target, row.invitationId)
-        : removeViewer(target, row.userId, row.grantVersion);
+        : removeViewer(target, row.userId, row.grantEtag);
     await removal.then(
       () => {
         toast.show({ title: done, tone: 'success' });
@@ -1305,7 +1305,7 @@ function FileGeneralAccess({ model, docTitle }: { model: ShareDocumentModel; doc
     )
       return;
     setPending(next);
-    await setGeneralAccess(target, next, model.access.data.generalAccessVersion).then(
+    await setGeneralAccess(target, next, model.access.data.generalAccessEtag).then(
       () =>
         toast.show({
           title:

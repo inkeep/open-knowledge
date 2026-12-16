@@ -20,7 +20,7 @@ export interface BrainDocumentShares {
 
 export interface SharedFile {
   readonly documentId: string;
-  readonly grantVersion: string;
+  readonly grantEtag: string;
   readonly name: string;
   readonly path: string;
   readonly role: BrainDocumentShare['role'];
@@ -67,7 +67,7 @@ export function peopleWithSharedFiles(
     const { path } = share.document;
     entry.files.push({
       documentId: share.document.id,
-      grantVersion: share.grantVersion,
+      grantEtag: share.etag,
       name: pageTitleOf(path),
       path,
       role: share.role,
@@ -82,7 +82,7 @@ export function peopleWithSharedFiles(
 export interface StopSharing {
   readonly userId: string;
   readonly documentId: string;
-  readonly grantVersion: string;
+  readonly grantEtag: string;
 }
 
 export function stopSharingOptions(
@@ -95,10 +95,10 @@ export function stopSharingOptions(
     networkMode: 'offlineFirst',
     retry: false,
     meta: { staleReads, failureReads: () => staleReads },
-    mutationFn: async ({ userId, documentId, grantVersion }, { client }) => {
+    mutationFn: async ({ userId, documentId, grantEtag }, { client }) => {
       await host.brainApi(scope).brains.documents.access.remove({
         params: { brainId: scope.brainId, documentId, userId },
-        query: { grantVersion },
+        query: { ifMatch: grantEtag },
       });
       await patchCachedReads<BrainDocumentShares>(
         client,
@@ -109,7 +109,7 @@ export function stopSharingOptions(
             (share) =>
               share.person.user.userId !== userId ||
               share.document.id !== documentId ||
-              share.grantVersion !== grantVersion,
+              share.etag !== grantEtag,
           ),
         }),
       );

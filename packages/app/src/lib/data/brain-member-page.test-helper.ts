@@ -24,7 +24,7 @@ export function brainMemberPage(people: readonly ListedPerson[]): BrainMemberPag
       },
       role,
       inheritedFrom: 'workspace',
-      roleVersion: null,
+      etag: null,
       createdAt: null,
       updatedAt: null,
       capabilities: {
@@ -49,7 +49,7 @@ export function directBrainMembers(
     user: { userId: member.userId, name: member.name, email: member.email, image: null },
     role: member.role,
     inheritedFrom: 'brain' as const,
-    roleVersion: '1',
+    etag: '"role-1"',
     createdAt: null,
     updatedAt: null,
     ...brainMemberCapabilities({ callerRole, roster, member }),

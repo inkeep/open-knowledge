@@ -26,7 +26,7 @@ export type ShareRow =
     }
   | {
       readonly kind: 'added';
-      readonly grantVersion: string;
+      readonly grantEtag: string;
       readonly userId: string;
       readonly name: string;
       readonly email: string | null;
@@ -111,7 +111,7 @@ export function shareRows(
     if (person.direct === null) return;
     added.push({
       kind: 'added',
-      grantVersion: person.direct.grantVersion,
+      grantEtag: person.direct.etag,
       userId: person.user.userId,
       name,
       email: person.user.email,

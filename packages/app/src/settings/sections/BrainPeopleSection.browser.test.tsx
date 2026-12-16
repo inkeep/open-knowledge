@@ -442,7 +442,7 @@ describe('Brain People and access', () => {
         brainId: BRAIN_ID,
         workspaceId: SCOPE.workspaceId,
         audience: 'organization',
-        preview: 'preview_1',
+        etag: '"audience-1"',
         inheritedMembers: [],
       });
       await act(() => h.queries.invalidateQueries());
@@ -1038,7 +1038,7 @@ describe('Brain People and access', () => {
       const state = h.fake.brains.get(BRAIN_ID);
       if (state === undefined) throw new Error('Expected the Docs brain');
       if (change === 'audience') state.brain = { ...state.brain, audience: 'restricted' };
-      else state.roleVersions.set(SETTINGS_API_ACCOUNT.userId, 2);
+      else state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
       await act(() => h.queries.invalidateQueries());
       expect((await within(dialog).findByRole('alert')).textContent).toBe(
         'Who has access changed. Check the list and try again.',
@@ -1417,6 +1417,7 @@ describe('Brain People and access', () => {
     await keep(h, dialog, 'Cy', 'Editor');
     h.fake.failNext('brains.audience.update', {
       status: 412,
+      data: { etag: '"audience-2"' },
     });
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
@@ -2173,7 +2174,7 @@ describe('Brain People and access', () => {
     await vi.waitFor(() =>
       expect(
         sent(h.fake, 'brains.members.update').map(({ params, body }) => [params.userId, body]),
-      ).toEqual([[ALEX.userId, { role: 'owner', roleVersion: '1' }]]),
+      ).toEqual([[ALEX.userId, { role: 'owner', ifMatch: '"role-1"' }]]),
     );
     await vi.waitFor(async () => expect((await roleButton('Alex')).textContent).toContain('Owner'));
   });
@@ -2185,7 +2186,7 @@ describe('Brain People and access', () => {
     await vi.waitFor(() =>
       expect(
         sent(h.fake, 'brains.members.update').map(({ params, body }) => [params.userId, body]),
-      ).toEqual([[ALEX.userId, { role: 'editor', roleVersion: '1' }]]),
+      ).toEqual([[ALEX.userId, { role: 'editor', ifMatch: '"role-1"' }]]),
     );
     await vi.waitFor(async () =>
       expect((await roleButton('Alex')).textContent).toContain('Editor'),
@@ -2202,7 +2203,7 @@ describe('Brain People and access', () => {
     await vi.waitFor(() =>
       expect(
         sent(h.fake, 'brains.members.update').map(({ params, body }) => [params.userId, body]),
-      ).toEqual([[SETTINGS_API_ACCOUNT.userId, { role: 'viewer', roleVersion: '1' }]]),
+      ).toEqual([[SETTINGS_API_ACCOUNT.userId, { role: 'viewer', ifMatch: '"role-1"' }]]),
     );
     const ownRow = await screen.findByRole('row', { name: /Sam/ });
     expect(await within(ownRow).findByText('Viewer')).toBeTruthy();
@@ -2219,23 +2220,20 @@ describe('Brain People and access', () => {
     await h.user.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await vi.waitFor(() =>
       expect(
-        sent(h.fake, 'brains.members.remove').map(({ params }) => [
-          params.userId,
-          params.roleVersion,
-        ]),
-      ).toEqual([[ALEX.userId, '1']]),
+        sent(h.fake, 'brains.members.remove').map(({ params }) => [params.userId, params.ifMatch]),
+      ).toEqual([[ALEX.userId, '"role-1"']]),
     );
     await vi.waitFor(() => expect(peopleRows().some((row) => row.includes('Alex'))).toBe(false));
   });
 
-  test('a stale Owner change requires reopening the confirmation with the new role version', async () => {
+  test('a stale Owner change requires reopening the confirmation with the new member etag', async () => {
     const h = mountPeople(docs({ audience: 'restricted', people: [{ ...ALEX, role: 'editor' }] }));
     const menu = await openRoleMenu(h, 'Alex');
     await h.user.click(within(menu).getByRole('menuitemradio', { name: 'Owner' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Make Alex an Owner of Docs?' });
     const state = h.fake.brains.get(BRAIN_ID);
     if (state === undefined) throw new Error('Expected the Docs brain');
-    state.roleVersions.set(ALEX.userId, 2);
+    state.roleRevisions.set(ALEX.userId, 2);
     state.people = [{ ...ALEX, role: 'viewer' }];
     await h.user.click(within(dialog).getByRole('button', { name: 'Make Owner' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
@@ -2243,7 +2241,7 @@ describe('Brain People and access', () => {
     );
     expect(within(dialog).getByRole('button', { name: 'Make Owner' })).toBeDisabled();
     expect(sent(h.fake, 'brains.members.update').map(({ body }) => body)).toEqual([
-      { role: 'owner', roleVersion: '1' },
+      { role: 'owner', ifMatch: '"role-1"' },
     ]);
     await h.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await screen.findByRole('button', { name: 'Viewer, role for Alex' });
@@ -2253,8 +2251,8 @@ describe('Brain People and access', () => {
     await h.user.click(within(review).getByRole('button', { name: 'Make Owner' }));
     await vi.waitFor(() =>
       expect(sent(h.fake, 'brains.members.update').map(({ body }) => body)).toEqual([
-        { role: 'owner', roleVersion: '1' },
-        { role: 'owner', roleVersion: '2' },
+        { role: 'owner', ifMatch: '"role-1"' },
+        { role: 'owner', ifMatch: '"role-2"' },
       ]),
     );
   });
@@ -2264,7 +2262,7 @@ describe('Brain People and access', () => {
     const menu = await openRoleMenu(h, 'Bea');
     const state = h.fake.brains.get(BRAIN_ID);
     if (state === undefined) throw new Error('Expected the Docs brain');
-    state.roleVersions.set(BEA.userId, 2);
+    state.roleRevisions.set(BEA.userId, 2);
     h.fake.failNext('brains.members.list', { status: 500 });
     await h.user.click(within(menu).getByRole('menuitemradio', { name: 'Editor' }));
     const retry = await screen.findByRole('button', { name: 'Try again' });
@@ -2283,8 +2281,8 @@ describe('Brain People and access', () => {
     await h.user.click(within(current).getByRole('menuitemradio', { name: 'Editor' }));
     await vi.waitFor(() =>
       expect(sent(h.fake, 'brains.members.update').map(({ body }) => body)).toEqual([
-        { role: 'editor', roleVersion: '1' },
-        { role: 'editor', roleVersion: '2' },
+        { role: 'editor', ifMatch: '"role-1"' },
+        { role: 'editor', ifMatch: '"role-2"' },
       ]),
     );
   });
@@ -2324,6 +2322,7 @@ describe('Brain People and access', () => {
     const dialog = await screen.findByRole('alertdialog');
     h.fake.failNext('brains.audience.update', {
       status: 412,
+      data: { etag: '"audience-2"' },
     });
     await h.user.click(within(dialog).getByRole('button', { name: 'Open to everyone' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
@@ -2394,7 +2393,7 @@ describe('Brain People and access', () => {
     const dialog = await screen.findByRole('alertdialog');
     const state = h.fake.brains.get(BRAIN_ID);
     if (state === undefined) throw new Error('Expected the Docs brain');
-    state.roleVersions.set(SETTINGS_API_ACCOUNT.userId, 2);
+    state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
     h.fake.failNext('brains.audience.get', { status: 500 });
     const open = within(dialog).getByRole('button', { name: 'Open to everyone' });
     await h.user.click(open);

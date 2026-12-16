@@ -134,7 +134,11 @@ for (const scenario of scenarios) {
         request.method === 'PUT' &&
         new URL(request.url).pathname === `/v1/brains/${BRAIN_ID}/audience`
       ) {
-        expect(await request.json()).toEqual({ audience: target, preview: 'preview_1', keep: [] });
+        expect(await request.json()).toEqual({
+          audience: target,
+          ifMatch: '"audience-1"',
+          keep: [],
+        });
         audience = target;
         return Response.json({ brainId: BRAIN_ID, audience: target });
       }
@@ -180,10 +184,10 @@ for (const scenario of scenarios) {
         target === 'restricted'
           ? {
               audience: target,
-              preview: 'preview_1',
+              audienceEtag: '"audience-1"',
               keep: [],
             }
-          : { audience: target, preview: 'preview_1' },
+          : { audience: target, audienceEtag: '"audience-1"' },
       );
     });
     expect(audience).toBe(target);

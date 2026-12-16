@@ -61,7 +61,7 @@ function renderPersonalBrainGeneral(
               image: null,
               email: 'alex@acme.test',
             },
-            grantVersion: 'grant_1',
+            etag: '"grant_1"',
             sharedAt: '2026-11-21T10:00:00.000Z',
             createdAt: '2026-11-21T10:00:00.000Z',
           },

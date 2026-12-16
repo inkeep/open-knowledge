@@ -487,7 +487,7 @@ describe('Transfer to another workspace: who keeps access', () => {
     await ready(dialog);
     const state = h.fake.brains.get(DOCS.brainId);
     if (state === undefined) throw new Error('Docs is missing from the fake');
-    state.roleVersions.set(MORGAN_IN_ACME.userId, 2);
+    state.roleRevisions.set(MORGAN_IN_ACME.userId, 2);
 
     await h.user.click(within(dialog).getByRole('button', { name: 'Transfer' }));
 
@@ -507,7 +507,7 @@ describe('Transfer to another workspace: who keeps access', () => {
     const transfer = await ready(dialog);
     const state = h.fake.brains.get(DOCS.brainId);
     if (state === undefined) throw new Error('Docs is missing from the fake');
-    state.roleVersions.set(MORGAN_IN_ACME.userId, 2);
+    state.roleRevisions.set(MORGAN_IN_ACME.userId, 2);
     h.fake.failNext('brains.transfers.preview', { status: 400 });
     await h.user.click(transfer);
 

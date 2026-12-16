@@ -3,7 +3,7 @@ import { DocumentSchema } from '../schemas/api/document-read.ts';
 import { BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
 import {
-  DocumentGrantVersionSchema,
+  DocumentGrantEtagSchema,
   GuestUserSchema,
   PublicDocumentDirectRoleSchema,
   recipientKindDescription,
@@ -53,7 +53,7 @@ const BrainDocumentShareSchema = z
       },
     ),
     role: PublicDocumentDirectRoleSchema,
-    grantVersion: DocumentGrantVersionSchema,
+    etag: DocumentGrantEtagSchema,
     sharedBy: UserSchema.nullable().meta({
       description:
         'Who shared the document, or `null` if the original record lacks this information.',
@@ -91,7 +91,7 @@ export const listBrainDocumentShares = procedure(
     operationId: 'brains_documentShares_list',
     summary: 'List direct document shares',
     description:
-      'Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `grantVersion` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.',
+      'Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `etag` as `ifMatch` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.',
   },
   {
     credentials: 'api-client',

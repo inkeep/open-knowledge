@@ -155,7 +155,7 @@ function withRoleChanges(members: MemberList, changes: readonly BrainRoleChange[
     items: members.items.map((member) => {
       const change = changes.findLast(
         (candidate) =>
-          candidate.userId === member.user.userId && candidate.roleVersion === member.roleVersion,
+          candidate.userId === member.user.userId && candidate.memberEtag === member.etag,
       );
       return change === undefined ? member : { ...member, role: change.role };
     }),
@@ -588,13 +588,14 @@ function OpenToEveryoneDialog({
       pending={change.isPending}
       available={
         people.accessReady &&
-        (!isOutdatedBrainAction(change.error) || change.variables?.preview !== audienceRead.preview)
+        (!isOutdatedBrainAction(change.error) ||
+          change.variables?.audienceEtag !== audienceRead.etag)
       }
       failure={failure}
       onConfirm={() =>
         change.mutate({
           audience: 'team',
-          preview: audienceRead.preview,
+          audienceEtag: audienceRead.etag,
         })
       }
     >
@@ -650,7 +651,7 @@ function MakePrivateDialog({
     [...userIds].flatMap((userId) => picked.get(userId)?.name ?? []);
   const rejectedPreview =
     isOutdatedBrainAction(makePrivate.error) &&
-    makePrivate.variables?.preview === audienceRead.preview;
+    makePrivate.variables?.audienceEtag === audienceRead.etag;
   const pick = (entry: DirectoryEntry, role: BrainRole | null) => {
     if (!rejectedPreview) makePrivate.reset();
     setPicked((current) => {
@@ -726,7 +727,7 @@ function MakePrivateDialog({
       failure={failure}
       onConfirm={() =>
         makePrivate.mutate({
-          preview: audienceRead.preview,
+          audienceEtag: audienceRead.etag,
           keep: kept,
         })
       }
@@ -963,8 +964,8 @@ function PeopleWithAccess({
               people={people}
               accessChanged={
                 confirming.confirm.audience !== people.audience ||
-                members.items.find((member) => member.user.userId === accountId)?.roleVersion !==
-                  confirming.member.roleVersion
+                members.items.find((member) => member.user.userId === accountId)?.etag !==
+                  confirming.member.etag
               }
               finalFocus={() => returnFocus(confirming.returnTo)}
               closed={closed}
@@ -974,7 +975,7 @@ function PeopleWithAccess({
               people={people}
               person={{
                 userId: confirming.member.user.userId,
-                roleVersion: confirming.member.roleVersion,
+                memberEtag: confirming.member.etag,
                 name: confirming.member.user.name || confirming.member.user.email,
               }}
               finalFocus={() => returnFocus(confirming.returnTo)}
@@ -1081,7 +1082,7 @@ function MemberControls({
     memberChange.mutate({
       userId: member.user.userId,
       role: next,
-      roleVersion: member.roleVersion,
+      memberEtag: member.etag,
     });
   };
   const showsRoles = canChangeRole && roleChoices.some((role) => role !== member.role);
@@ -1215,7 +1216,7 @@ function MakeOwnerDialog({
   closed,
 }: {
   readonly people: PeopleContext;
-  readonly person: { readonly userId: string; readonly name: string; readonly roleVersion: string };
+  readonly person: { readonly userId: string; readonly name: string; readonly memberEtag: string };
   readonly finalFocus: () => HTMLElement | null;
   readonly closed: () => void;
 }) {
@@ -1266,9 +1267,7 @@ function MakeOwnerDialog({
       pending={roleChange.isPending}
       failure={failure}
       finalFocus={finalFocus}
-      onConfirm={() =>
-        roleChange.mutate({ userId, role: 'owner', roleVersion: person.roleVersion })
-      }
+      onConfirm={() => roleChange.mutate({ userId, role: 'owner', memberEtag: person.memberEtag })}
     >
       <AccessReadRetry people={people} />
     </ConfirmationDialogContent>
@@ -1353,7 +1352,7 @@ function OwnRoleDialog({
       failure={failure}
       finalFocus={finalFocus}
       onConfirm={() =>
-        change.mutate({ userId: member.user.userId, role: to, roleVersion: member.roleVersion })
+        change.mutate({ userId: member.user.userId, role: to, memberEtag: member.etag })
       }
     >
       <AccessReadRetry people={people} />
@@ -1479,9 +1478,7 @@ function RemoveDialog({
       pending={pending}
       failure={failure}
       finalFocus={() => (removedMember.current ? listHeading.current : finalFocus())}
-      onConfirm={() =>
-        removal.mutate({ userId: member.user.userId, roleVersion: member.roleVersion })
-      }
+      onConfirm={() => removal.mutate({ userId: member.user.userId, memberEtag: member.etag })}
     >
       <AccessReadRetry people={people} />
     </ConfirmationDialogContent>

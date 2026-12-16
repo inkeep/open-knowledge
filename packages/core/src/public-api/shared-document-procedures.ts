@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { procedure } from './define.ts';
-import { DocumentGrantVersionSchema } from './document-access.ts';
+import { DocumentGrantEtagSchema } from './document-access.ts';
 import { FileEntryLocatorSchema, StableDocumentIdSchema } from './file-entry.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import {
@@ -19,7 +19,10 @@ const SHARED_DOCUMENT_LIMIT_MAX = 50;
 const SharedDocumentSchema = z
   .object({
     id: StableDocumentIdSchema,
-    grantVersion: DocumentGrantVersionSchema,
+    etag: DocumentGrantEtagSchema.meta({
+      description:
+        'Identifies your direct share of this document, not its content. To leave, send it as `ifMatch` to `brains_documents_access_remove` with your own user ID.',
+    }),
     brainId: FileEntryLocatorSchema.shape.projectId.meta({
       description: 'ID of the brain containing the document.',
     }),

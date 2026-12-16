@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AccessCurrentEtagSchema } from './access-etag.ts';
 import { ACCESS_APPLIES, BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
 import {
@@ -55,7 +56,7 @@ const errors = {
     'BRAIN_ACCESS_BLOCKED',
   ),
 };
-const conditionalErrors = { ...errors, PRECONDITION_FAILED: {} };
+const conditionalErrors = { ...errors, PRECONDITION_FAILED: { data: AccessCurrentEtagSchema } };
 const addErrors = { ...errors, ...causes('INVITATION_REQUIRED') };
 const getErrors = {
   NOT_FOUND: errors.NOT_FOUND,
@@ -79,7 +80,7 @@ export const listDocumentAccess = procedure(
     operationId: 'brains_documents_access_list',
     summary: 'List who can access a document',
     description:
-      'Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Read `direct.grantVersion` to remove a direct share or `generalAccessVersion` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.',
+      'Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Send `direct.etag` as `ifMatch` to remove a direct share or the top-level `etag` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.',
   },
   {
     credentials: 'api-client',
@@ -157,7 +158,7 @@ export const updateDocumentAccess = procedure(
     path: base,
     operationId: 'brains_documents_access_update',
     summary: "Set a document's general access",
-    description: `Use \`workspace\` to let all workspace members except Guests view the document without joining the brain. Use \`restricted\` to limit access to people with direct or inherited access. Send \`generalAccessVersion\` from \`brains_documents_access_list\`. A stale setting returns \`412\`. For a deleted file, list with \`includeDeleted=true\` and use the returned version to set \`restricted\`.\n\nSetting \`workspace\` returns \`409\` in a Team brain (\`SHARING_CONFLICT\`) or Personal workspace (\`PERSONAL_WORKSPACE\`). ${ACCESS_APPLIES}`,
+    description: `Use \`workspace\` to let all workspace members except Guests view the document without joining the brain. Use \`restricted\` to limit access to people with direct or inherited access. Send the list's top-level \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\` in \`data\`. For a deleted file, list with \`includeDeleted=true\`.\n\nSetting \`workspace\` returns \`409\` in a Team brain (\`SHARING_CONFLICT\`) or Personal workspace (\`PERSONAL_WORKSPACE\`). ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
@@ -186,7 +187,7 @@ export const removeDocumentAccess = procedure(
     path: `${base}/{userId}`,
     operationId: 'brains_documents_access_remove',
     summary: 'Remove a direct document role',
-    description: `Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass \`direct.grantVersion\` from \`brains_documents_access_list\` as the \`grantVersion\` query parameter. List deleted files with \`includeDeleted=true\`. To leave this document, use \`userId\` from \`me_get\` and \`grantVersion\` from \`me_sharedDocuments_list\`. On \`412\`, review the changed share before retrying. ${ACCESS_APPLIES}`,
+    description: `Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass \`direct.etag\` from \`brains_documents_access_list\` as the \`ifMatch\` query parameter. List deleted files with \`includeDeleted=true\`. To leave this document, use \`userId\` from \`me_get\` and the \`etag\` from \`me_sharedDocuments_list\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the share before retrying. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
@@ -211,7 +212,7 @@ export const removeDocumentAccess = procedure(
   .input(
     z.strictObject({
       params: z.strictObject(recipient),
-      query: RemoveDocumentAccessInputSchema.pick({ grantVersion: true }),
+      query: RemoveDocumentAccessInputSchema.pick({ ifMatch: true }),
       headers: detailedInputHeaders,
       body: z.undefined().optional(),
     }),

@@ -34,7 +34,7 @@ function share(
     person,
     role: 'viewer',
     sharedBy: OWNER,
-    grantVersion: 'grant_1',
+    etag: '"grant_1"',
     sharedAt,
     createdAt: sharedAt,
   };

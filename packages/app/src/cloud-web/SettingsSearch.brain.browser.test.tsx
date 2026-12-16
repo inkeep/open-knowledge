@@ -157,7 +157,7 @@ test('a People page that cannot read who can open the brain shows the reload mes
       brainId: HANDBOOK_ID,
       workspaceId: ACME.workspaceId,
       audience: 'organization',
-      preview: 'preview_1',
+      etag: '"audience-1"',
       inheritedMembers: [],
     });
   });

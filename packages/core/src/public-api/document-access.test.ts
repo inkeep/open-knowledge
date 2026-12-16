@@ -49,7 +49,7 @@ test('the public remove route refuses the trusted service missing-target signal'
   const remove = {
     ...target,
     kind: 'remove',
-    grantVersion: 'grant',
+    ifMatch: '"grant"',
     userId: 'recipient',
     targetMissing: true,
   };
@@ -57,7 +57,7 @@ test('the public remove route refuses the trusted service missing-target signal'
   const schema = removeDocumentAccess['~orpc'].inputSchemas[0];
   const request = {
     params: { brainId: target.documentId, documentId: target.documentId, userId: 'recipient' },
-    query: { grantVersion: remove.grantVersion },
+    query: { ifMatch: remove.ifMatch },
   };
   expect((await schema['~standard'].validate(request)).issues).toBeUndefined();
   for (const query of [{}, { revision: '1' }]) {
@@ -112,14 +112,14 @@ const member: DocumentAccessEntry = {
   user: { userId: 'sam', name: 'Sam', image: null, email: 'sam@example.com' },
   role: 'editor',
   via: 'project',
-  direct: { role: 'viewer', grantVersion: 'grant-sam' },
+  direct: { role: 'viewer', etag: '"grant-sam"' },
 };
 const guest: DocumentAccessEntry = {
   kind: 'guest',
   user: { userId: 'gail', name: 'Gail', image: null, email: 'gail@example.com' },
   role: 'viewer',
   via: 'document',
-  direct: { role: 'viewer', grantVersion: 'grant-gail' },
+  direct: { role: 'viewer', etag: '"grant-gail"' },
 };
 const change = { projectId: 'brn_1', deliveries: [] };
 

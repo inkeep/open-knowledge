@@ -400,13 +400,13 @@ const addition = actionRun(brainMembersAddition, [{ userId: 'user_new', role: 'e
 const roleChange = actionRun(brainMemberRoleChange, {
   userId: 'user_member',
   role: 'owner',
-  roleVersion: 'role_1',
+  memberEtag: '"role-1"',
 });
-const removal = actionRun(brainMemberRemoval, { userId: 'user_member', roleVersion: 'role_1' });
+const removal = actionRun(brainMemberRemoval, { userId: 'user_member', memberEtag: '"role-1"' });
 const leave = actionRun(brainLeave, { audience: 'team' });
 const audience = actionRun(brainAudienceChange, {
   audience: 'team',
-  preview: 'preview_1',
+  audienceEtag: '"audience-1"',
 });
 const unpublish = actionRun(sitePageUnpublish, '7f8e2a10-4b2c-4d3e-9f10-1a2b3c4d5e6f');
 
@@ -459,7 +459,10 @@ test.each([roleChange, removal, audience])(
   '$action: a stale access decision requires another review without replaying the write',
   async ({ run }) => {
     const stale = vi.fn(async () =>
-      Response.json({ code: 'PRECONDITION_FAILED', message: 'Access changed.' }, { status: 412 }),
+      Response.json(
+        { code: 'PRECONDITION_FAILED', message: 'Access changed.', data: { etag: '"current"' } },
+        { status: 412 },
+      ),
     );
     expect(await run(stale)).toEqual({ kind: 'outdated' });
     expect(stale).toHaveBeenCalledTimes(1);
@@ -513,7 +516,7 @@ test('removing the displayed role preserves a later grant already in the member 
           image: null,
         },
         role: 'viewer',
-        roleVersion: 'original',
+        etag: '"original"',
         inheritedFrom: 'brain',
         createdAt: null,
         updatedAt: null,
@@ -527,17 +530,17 @@ test('removing the displayed role preserves a later grant already in the member 
   });
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const newer = { items: [{ user: { userId: 'user_member' }, roleVersion: 'new' }] };
+  const newer = { items: [{ user: { userId: 'user_member' }, etag: '"new"' }] };
   client.setQueryData(key, newer);
   await brainActions.executeBrainAction(
     client,
     { accountApi: api, brainApi: () => api },
     brainMemberRemoval,
     SCOPE,
-    { userId: 'user_member', roleVersion: 'original' },
+    { userId: 'user_member', memberEtag: '"original"' },
   );
   expect(requests.map((request) => [request.method, new URL(request.url).search])).toEqual([
-    ['DELETE', '?roleVersion=original'],
+    ['DELETE', '?ifMatch=%22original%22'],
   ]);
   expect(client.getQueryData(key)).toEqual(newer);
 });
@@ -558,7 +561,7 @@ test('a role visible after a lost leave response may be a new grant, so the outc
             user: { userId: member.userId, name: 'Test', email: 'member@example.com', image: null },
             role: member.role,
             inheritedFrom: 'brain',
-            roleVersion: 'new',
+            etag: '"new"',
             createdAt: null,
             updatedAt: null,
             ...brainMemberCapabilities({ callerRole: 'viewer', roster: [member], member }),
@@ -616,7 +619,7 @@ test('a hidden member list cannot confirm a lost leave response', async () => {
 test('a leave response preserves a new direct role cached while the request was in flight', async () => {
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const renewed = { items: [{ user: { userId: SCOPE.accountId }, roleVersion: 'new' }] };
+  const renewed = { items: [{ user: { userId: SCOPE.accountId }, etag: '"new"' }] };
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
     validation: 'full',
@@ -732,7 +735,7 @@ test.each([
     action: brainAudienceChange.action,
     settle: settlementRun(brainAudienceChange, {
       audience: 'team',
-      preview: 'preview_1',
+      audienceEtag: '"audience-1"',
     }),
     write: lostAnswer,
     brainRead: brainAnswer({ audience: 'team' }),
@@ -743,7 +746,7 @@ test.each([
     settle: settlementRun(brainMemberRoleChange, {
       userId: 'user_member',
       role: 'owner',
-      roleVersion: 'role_1',
+      memberEtag: '"role-1"',
     }),
     write: notFoundAnswer,
     brainRead: brainAnswer({}),
@@ -754,7 +757,7 @@ test.each([
     settle: settlementRun(brainMemberRoleChange, {
       userId: 'user_member',
       role: 'owner',
-      roleVersion: 'role_1',
+      memberEtag: '"role-1"',
     }),
     write: notFoundAnswer,
     brainRead: notFoundAnswer,

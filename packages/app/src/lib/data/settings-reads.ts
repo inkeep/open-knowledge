@@ -527,8 +527,8 @@ export async function readBrainMembers(
   const { items } = await readMemberPages(clients, { brainId, inheritedFrom: 'brain' }, signal);
   return {
     items: items.map((member) => {
-      if (member.roleVersion === null) throw new Error('Direct brain role has no version.');
-      return { ...member, roleVersion: member.roleVersion };
+      if (member.etag === null) throw new Error('Direct brain role has no etag.');
+      return { ...member, etag: member.etag };
     }),
   };
 }

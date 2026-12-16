@@ -2537,13 +2537,15 @@ describe('managing people who were added', () => {
     expect(titles('success')).toContain('Removed Jamie');
   });
 
-  test('a rejected grant version cannot be used to confirm removal again', async () => {
+  test('a rejected grant etag cannot be used to confirm removal again', async () => {
     const fake = fakeShareApi({ role: 'owner', audience: 'restricted', access: [owner, guest] });
     await renderShare(fake);
     const dialog = await openDialog();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Jamie: Viewer' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
-    fake.refuseNextWrite(publicApiError(412, 'PRECONDITION_FAILED', 'Stale grant'));
+    fake.refuseNextWrite(
+      publicApiError(412, 'PRECONDITION_FAILED', 'Stale grant', { etag: '"grant-9"' }),
+    );
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove access' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(

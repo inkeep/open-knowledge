@@ -60,7 +60,7 @@ export const NORTHWIND_SHARED_FILE = {
     image: null,
     email: 'sharer@example.test',
   },
-  grantVersion: 'grant_1',
+  etag: '"grant_1"',
   sharedAt: '2026-11-30T12:00:00.000Z',
   createdAt: '2026-11-30T12:00:00.000Z',
   workspace: { workspaceId: 'ws_northwind', alias: 'northwind', name: 'Northwind' },

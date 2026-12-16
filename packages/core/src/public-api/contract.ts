@@ -63,6 +63,7 @@ import {
   SettingsThemeSchema,
   settingsThemeInputs,
 } from '../theme/settings-themes.ts';
+import { AccessCurrentEtagSchema } from './access-etag.ts';
 import { endMySession, getMySession, listMySessions } from './account-session-procedures.ts';
 import { AGENT_IDENTITY_HEADERS } from './agent-headers.ts';
 import { editBrain } from './brain/actions.ts';
@@ -241,12 +242,12 @@ import {
   BrainIdSchema,
   BrainMemberAccessSourceSchema,
   BrainMemberAdditionInputShape,
+  BrainMemberIfMatchSchema,
   BrainMemberPageSchema,
   BrainMemberRoleSchema,
   BrainMemberSchema,
   BrainMembersAddedSchema,
   BrainPageSchema,
-  BrainRoleVersionSchema,
   BrainSchema,
   booleanQuery,
   CloudBrainAnswerSchema,
@@ -2920,7 +2921,7 @@ const brainSharingPermission = {
   text: brainMemberWriteText,
 };
 
-const brainMemberChangeText = `Removing or reducing a role cancels that person’s pending invitations that include this brain. An outdated \`roleVersion\` returns \`412\`.`;
+const brainMemberChangeText = `Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s \`etag\` as \`ifMatch\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the role before retrying.`;
 
 const brainMemberWriteErrors = {
   ...BRAIN_ACCESS_CAUSES,
@@ -2971,11 +2972,11 @@ const updateBrainMemberRole = procedure(
     idempotent: false,
   },
 )
-  .errors({ ...brainMemberWriteErrors, PRECONDITION_FAILED: {} })
+  .errors({ ...brainMemberWriteErrors, PRECONDITION_FAILED: { data: AccessCurrentEtagSchema } })
   .input(
     z.strictObject({
       params: z.strictObject({ brainId: BrainPathIdSchema, userId: UserIdSchema }),
-      body: z.strictObject({ role: BrainMemberRoleSchema, roleVersion: BrainRoleVersionSchema }),
+      body: z.strictObject({ role: BrainMemberRoleSchema, ifMatch: BrainMemberIfMatchSchema }),
       query: z.strictObject({}).optional(),
       headers: detailedInputHeaders,
     }),
@@ -2989,7 +2990,7 @@ const removeBrainMember = procedure(
     path: '/v1/brains/{brainId}/members/{userId}',
     operationId: 'brains_members_remove',
     summary: 'Remove a member’s direct brain access',
-    description: `Removes a member’s direct role. Other roles and content stay intact. At least one Owner must remain. Pass the direct member’s \`roleVersion\` as a query parameter. To remove your own role without sharing permission, use \`brains_leave\`. Returns the direct role as it was before removal. ${ACCESS_APPLIES}`,
+    description: `Removes a member’s direct role. Other roles and content stay intact. At least one Owner must remain. Pass the direct member’s \`etag\` as the \`ifMatch\` query parameter. To remove your own role without sharing permission, use \`brains_leave\`. Returns the direct role as it was before removal. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
@@ -2999,11 +3000,11 @@ const removeBrainMember = procedure(
     idempotent: false,
   },
 )
-  .errors({ ...brainMemberWriteErrors, PRECONDITION_FAILED: {} })
+  .errors({ ...brainMemberWriteErrors, PRECONDITION_FAILED: { data: AccessCurrentEtagSchema } })
   .input(
     z.strictObject({
       params: z.strictObject({ brainId: BrainPathIdSchema, userId: UserIdSchema }),
-      query: z.strictObject({ roleVersion: BrainRoleVersionSchema }),
+      query: z.strictObject({ ifMatch: BrainMemberIfMatchSchema }),
       headers: detailedInputHeaders,
       body: z.undefined().optional(),
     }),

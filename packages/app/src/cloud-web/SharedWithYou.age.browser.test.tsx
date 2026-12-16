@@ -71,7 +71,7 @@ test.each([
               image: null,
               email: 'sharer@example.test',
             },
-            grantVersion: 'grant_1',
+            etag: '"grant_1"',
             sharedAt: SHARED_AT,
             createdAt: SHARED_AT,
             workspace,

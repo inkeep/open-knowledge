@@ -39,7 +39,7 @@ test('a card first rendered after the shared clock sat idle shows the age at ren
       image: null,
       email: 'sharer@example.test',
     },
-    grantVersion: 'grant_1',
+    etag: '"grant_1"',
     sharedAt: new Date(renderedAt - ONE_MINUTE).toISOString(),
     createdAt: new Date(renderedAt - ONE_MINUTE).toISOString(),
     workspace: { workspaceId: 'ws_review', alias: 'review-crew', name: 'Review Crew' },
