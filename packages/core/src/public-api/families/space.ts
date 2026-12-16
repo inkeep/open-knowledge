@@ -164,8 +164,8 @@ export const getBrainSpace = procedure(
     method: 'GET',
     path: `${brainBase}/space`,
     operationId: 'brains_space_get',
-    summary: 'Get brain storage usage',
-    description: `Returns storage usage excluding assets, the current status and any limits. Set \`includeBreakdown\` to see current text, history, trash and other usage separately. For cloud asset usage, see \`brains_uploads_usage_get\`. Local servers have no limit and always return \`ok\`.\n\nUse \`brains_space_documents_list\` and \`brains_space_assets_list\` to find the largest items.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    summary: 'Get brain document storage',
+    description: `Returns document storage (current text, edit history, trash and other usage), its status and any limits. \`usedBytes\` can exceed \`usage.documentStorage.used\` from \`brains_get\`, which counts current text only. A \`full\` brain stays \`full\` below \`stopBytes\` until usage drops below \`resumeBelowBytes\`, so read \`state\`. Local servers have no limit and return \`ok\`. For cloud asset storage, see \`brains_uploads_usage_get\`.\n\nUse \`brains_space_documents_list\` and \`brains_space_assets_list\` to find the largest items.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
   {
     credentials: 'api-client',
@@ -175,7 +175,7 @@ export const getBrainSpace = procedure(
     earlierAnswer: nullFilledIn('resumeBelowBytes'),
     mcp: {
       summary:
-        'Get storage usage excluding assets. Set includeBreakdown for text, edit history, trash and other usage.',
+        'Get document storage: text, edit history, trash and other usage, excluding assets. Set includeBreakdown for each part.',
     },
   },
 )

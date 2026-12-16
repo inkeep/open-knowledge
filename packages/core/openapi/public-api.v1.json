@@ -6078,7 +6078,7 @@
           },
           "usage": {
             "x-openknowledge-omitted-when": "not_supported",
-            "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_space_get` for remaining capacity. Failed creations omit usage.",
+            "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_space_get` for document storage and `brains_uploads_usage_get` for asset storage. Failed creations omit usage.",
             "$ref": "#/components/schemas/BrainUsage"
           }
         },
@@ -18504,7 +18504,7 @@
         },
         "required": ["usedBytes", "reservedBytes", "limitBytes", "warnAtBytes"],
         "additionalProperties": {},
-        "description": "Brain storage figures, in bytes."
+        "description": "Brain asset storage figures, in bytes."
       },
       "FileTransferImportManifest": {
         "type": "object",
@@ -44012,8 +44012,8 @@
     "/v1/brains/{brainId}/space": {
       "get": {
         "operationId": "brains_space_get",
-        "summary": "Get brain storage usage",
-        "description": "Returns storage usage excluding assets, the current status and any limits. Set `includeBreakdown` to see current text, history, trash and other usage separately. For cloud asset usage, see `brains_uploads_usage_get`. Local servers have no limit and always return `ok`.\n\nUse `brains_space_documents_list` and `brains_space_assets_list` to find the largest items.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "summary": "Get brain document storage",
+        "description": "Returns document storage (current text, edit history, trash and other usage), its status and any limits. `usedBytes` can exceed `usage.documentStorage.used` from `brains_get`, which counts current text only. A `full` brain stays `full` below `stopBytes` until usage drops below `resumeBelowBytes`, so read `state`. Local servers have no limit and return `ok`. For cloud asset storage, see `brains_uploads_usage_get`.\n\nUse `brains_space_documents_list` and `brains_space_assets_list` to find the largest items.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -44189,7 +44189,7 @@
             "text": "Cloud requests require `can_view` on the brain. Local requests need no credentials."
           },
           "mcp": {
-            "summary": "Get storage usage excluding assets. Set includeBreakdown for text, edit history, trash and other usage."
+            "summary": "Get document storage: text, edit history, trash and other usage, excluding assets. Set includeBreakdown for each part."
           }
         }
       }
@@ -62226,7 +62226,7 @@
     "/v1/brains/{brainId}/uploads/usage": {
       "get": {
         "operationId": "brains_uploads_usage_get",
-        "summary": "Get brain storage usage",
+        "summary": "Get brain asset storage",
         "tags": ["File transfer"],
         "security": [
           {
@@ -62990,7 +62990,7 @@
             "$ref": "#/components/responses/ProblemWithRetryAfter2"
           }
         },
-        "description": "Returns storage usage for this brain. `usedBytes` includes space reserved for active uploads (`reservedBytes`). Deleted files count until cleanup finishes. Starting an upload that reaches `warnAtBytes` returns a `storage_near_limit` warning. Exceeding `limitBytes` returns `507` `storage-quota-exceeded`.\n\n### Required permissions\n\n`can_view` on the brain.",
+        "description": "Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `storage-quota-exceeded`. Unlike `stopBytes` in `brains_space_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_space_get`.\n\n### Required permissions\n\n`can_view` on the brain.",
         "x-openknowledge": {
           "permission": {
             "requires": {

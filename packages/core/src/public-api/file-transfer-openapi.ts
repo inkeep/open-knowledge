@@ -957,8 +957,8 @@ export const fileTransferOpenApi: {
     [FILE_TRANSFER_UPLOAD_USAGE.path]: {
       [FILE_TRANSFER_UPLOAD_USAGE.method]: operation(
         'brains_uploads_usage_get',
-        'Get brain storage usage',
-        'Returns storage usage for this brain. `usedBytes` includes space reserved for active uploads (`reservedBytes`). Deleted files count until cleanup finishes. Starting an upload that reaches `warnAtBytes` returns a `storage_near_limit` warning. Exceeding `limitBytes` returns `507` `storage-quota-exceeded`.',
+        'Get brain asset storage',
+        'Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `storage-quota-exceeded`. Unlike `stopBytes` in `brains_space_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_space_get`.',
         memberPermission,
         uploadErrors('usage'),
         {
