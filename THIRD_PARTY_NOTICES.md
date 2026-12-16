@@ -17956,7 +17956,6 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `sirv@3.0.2` | `patches/sirv@3.0.2.patch` |
 | `unist-util-visit-parents@6.0.2` | `patches/unist-util-visit-parents@6.0.2.patch` |
 | `y-indexeddb@9.0.12` | `patches/y-indexeddb@9.0.12.patch` |
-| `y-prosemirror@1.3.7` | `patches/y-prosemirror@1.3.7.patch` |
 
 ---
 

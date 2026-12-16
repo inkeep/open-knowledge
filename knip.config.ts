@@ -158,10 +158,7 @@ export default {
         'src/**/*.typelock.ts',
       ],
       project: 'src/**',
-      ignoreDependencies: [
-        'y-prosemirror',
-        ...differentialOnlyCoreDeps,
-      ],
+      ignoreDependencies: [...differentialOnlyCoreDeps],
     },
     docs: {
       entry: ['src/**/*.test.{ts,tsx}'],
@@ -174,9 +171,7 @@ export default {
         'src/bash/read-scoped-overlay-fs.type-tests.ts',
       ],
       project: 'src/**',
-      ignoreDependencies: [
-        '@types/shell-quote',
-      ],
+      ignoreDependencies: ['@types/shell-quote'],
     },
     'packages/daemon': {
       entry: ['src/**/*.test.ts', 'src/crash-daemon-entry.ts'],
