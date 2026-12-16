@@ -577,7 +577,9 @@ export function apiCallFailed(
         relayedFailure(labelled, 'call', read, voice),
         read,
         labelled.host === undefined
-          ? publicApiCallMayHaveApplied(labelled.api)
+          ? read
+            ? publicApiCallMayHaveApplied(labelled.api)
+            : publicApiChangeMayHaveApplied(labelled.api)
           : labelled.unsent !== true && HOST_MAY_HAVE_APPLIED.has(labelled.host),
       ),
     });

@@ -10,7 +10,7 @@ import {
   type PublicApiErrorClassification,
   type PublicApiErrorKind,
   type PublicApiErrorSource,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiContract,
   publicApiRefusalSavedChanges,
 } from '@inkeep/openknowledge-core/public-api';
@@ -82,7 +82,7 @@ export function publicApiFailureReason<Verdict extends string>(
   verdicts: ReadonlyMap<PublicApiErrorKind, Verdict>,
   call: PublicApiCall,
 ): SharedPublicApiFailureReason | Verdict | 'request-failed' {
-  if (call.effect === 'write' && publicApiCallMayHaveApplied(failure)) return 'unconfirmed';
+  if (call.effect === 'write' && publicApiChangeMayHaveApplied(failure)) return 'unconfirmed';
   if (failure.source === 'gateway') return 'gateway';
   return SHARED_REASONS.get(failure.kind) ?? verdicts.get(failure.kind) ?? 'request-failed';
 }
@@ -107,7 +107,7 @@ export function publicApiWriteDidNotApply(failure: PublicApiErrorClassification)
   if (!failure.defined) return failure.source === 'api' && failure.kind === 'payload-too-large';
   return (
     !writeOutcomeUnknown(failure) &&
-    !publicApiCallMayHaveApplied(failure) &&
+    !publicApiChangeMayHaveApplied(failure) &&
     !publicApiRefusalSavedChanges(failure.data)
   );
 }
@@ -116,7 +116,7 @@ export function thrownWriteMayHaveApplied(error: unknown): boolean {
   const failure = classifyPublicApiError(error);
   if (failure.kind === 'internal')
     return failure.source === 'unknown' && error instanceof TypeError;
-  return publicApiCallMayHaveApplied(failure);
+  return publicApiChangeMayHaveApplied(failure);
 }
 
 export function unreadableAnswerFacts(answer: unknown): PublicApiFailurePair {

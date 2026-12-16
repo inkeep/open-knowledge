@@ -1,6 +1,10 @@
-import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import {
+  classifyPublicApiError,
+  createPublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
 import { expect, test } from 'vitest';
-import { apiCallFailed } from './relay.ts';
+import { federatedFailure } from './failure.ts';
+import { apiCallFailed, keyedRetryAdvised } from './relay.ts';
 
 type PublicApi = ReturnType<typeof createPublicApiClient<'except-outputs'>>;
 
@@ -107,4 +111,28 @@ test('keeps its own retryable for a later reason on an operation that answers no
 
   expect(relayed.error).toMatchObject({ retryable: false, status: 409 });
   expect(relayed.error).not.toHaveProperty('data');
+});
+
+test('a change the Worker paced after a 503 under a code this build does not know keeps its same-key retry advice', async () => {
+  const api = createPublicApiClient({
+    connection: { connectionType: 'local_mcp' },
+    origin: 'https://cloud.example.test',
+    validation: 'except-outputs',
+    fetch: async () =>
+      Response.json(
+        { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+        { status: 503, headers: { 'retry-after': '2' } },
+      ),
+  });
+  const answered = await publishPage(api).then(
+    () => expect.unreachable('the refused call resolved'),
+    (error: unknown) => error,
+  );
+  const paced = federatedFailure(
+    { api: classifyPublicApiError(answered), retryAfterSeconds: 2 },
+    answered,
+  );
+  const relayed = apiCallFailed(paced, false).structuredContent;
+  expect(relayed.error).toMatchObject({ retryable: false });
+  expect(relayed.error === undefined ? false : keyedRetryAdvised(relayed.error)).toBe(true);
 });

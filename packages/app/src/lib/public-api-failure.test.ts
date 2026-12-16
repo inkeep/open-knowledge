@@ -293,3 +293,41 @@ describe('a failed public API read described for a log line', () => {
     });
   });
 });
+
+describe('a change answered 503 under a code this build does not know', () => {
+  async function laterOutage(): Promise<unknown> {
+    return createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      origin: 'https://app.example.test',
+      validation: 'full',
+      fetch: async () =>
+        Response.json(
+          { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+          { status: 503 },
+        ),
+    })
+      .brains.files.import({
+        brainId: 'brain-one',
+        path: 'notes/plan.md',
+        base64: 'IyBQbGFu',
+        idempotencyKey: '4ce02547-1d9b-4f47-8e8c-002c3b2e31fd',
+      })
+      .then(
+        () => expect.unreachable('the change should fail'),
+        (error: unknown) => error,
+      );
+  }
+
+  test('may have applied, so a recovery import does not resend it under a new key', async () => {
+    const error = await laterOutage();
+    expect(publicApiWriteDidNotApply(classifyPublicApiError(error))).toBe(false);
+    expect(thrownWriteMayHaveApplied(error)).toBe(true);
+    expect(
+      publicApiFailureReason(
+        classifyPublicApiError(error),
+        new Map(),
+        publicApiCall((api) => api.brains.files.import),
+      ),
+    ).toBe('unconfirmed');
+  });
+});

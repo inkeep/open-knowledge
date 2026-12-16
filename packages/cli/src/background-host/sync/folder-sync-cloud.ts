@@ -9,6 +9,7 @@ import {
   onlyCloudBrain,
   paginate,
   publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   readWorkspaceCapabilities,
   scopeNotFoundResource,
 } from '@inkeep/openknowledge-core/public-api';
@@ -78,11 +79,15 @@ function refusalOf(
   error: unknown,
   signInCode: FolderSyncRefusalCode,
   otherCode: FolderSyncRefusalCode,
+  change: boolean,
 ): CloudCall<never> {
   const failure = classifyPublicApiError(error);
   if (failure.source === 'unknown') throw error;
   const message = error instanceof Error ? error.message : String(error);
-  const sent = publicApiCallMayHaveApplied(failure) ? 'unknown' : 'not-applied';
+  const mayHaveApplied = change
+    ? publicApiChangeMayHaveApplied(failure)
+    : publicApiCallMayHaveApplied(failure);
+  const sent = mayHaveApplied ? 'unknown' : 'not-applied';
   const refused = (code: FolderSyncRefusalCode, retryable: boolean): CloudCall<never> => ({
     kind: 'refused',
     code,
@@ -135,11 +140,12 @@ export function folderSyncCloud(options: {
   const call = async <T>(
     work: () => Promise<T>,
     otherCode: FolderSyncRefusalCode = 'cloud-unavailable',
+    change = false,
   ): Promise<CloudCall<T>> => {
     try {
       return { kind: 'answered', value: await work() };
     } catch (error) {
-      return refusalOf(error, options.signInCode, otherCode);
+      return refusalOf(error, options.signInCode, otherCode, change);
     }
   };
   return {
@@ -166,12 +172,16 @@ export function folderSyncCloud(options: {
     previewAlias: (workspaceId, name) =>
       call(async () => (await api.workspaces.brainAliases.preview({ workspaceId, name })).alias),
     createBrain: (input) =>
-      call(async () => {
-        const created = await api.brains.create(input);
-        return created.status === 'failed'
-          ? { brainId: created.id, failed: true }
-          : { brainId: created.id };
-      }, 'brain-create-failed'),
+      call(
+        async () => {
+          const created = await api.brains.create(input);
+          return created.status === 'failed'
+            ? { brainId: created.id, failed: true }
+            : { brainId: created.id };
+        },
+        'brain-create-failed',
+        true,
+      ),
     creation: (brainId) =>
       call(async () => {
         const brain = onlyCloudBrain(await api.brains.get({ brainId }));

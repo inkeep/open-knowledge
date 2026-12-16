@@ -27,7 +27,7 @@ import {
   type PublicApiErrorClassification,
   type PublicApiOutputs,
   problemTypeName,
-  publicApiCallMayHaveApplied,
+  publicApiChangeMayHaveApplied,
   publicApiRefusalSavedChanges,
   type ReceivedWarning,
 } from '@inkeep/openknowledge-core/public-api';
@@ -903,7 +903,7 @@ function importFailure(error: unknown, fileName: string, path: string): CallTool
     );
   const refused = cloudRefusal(failure, error, fileName);
   if (refused !== undefined) return refused;
-  if (publicApiCallMayHaveApplied(failure))
+  if (publicApiChangeMayHaveApplied(failure))
     return cloudUnavailable(
       `${CLOUD} did not confirm whether it took ${file}, so it may already be in the brain at '${escapeNameForDisplay(path)}', or, if a different page already held that name, at a numbered name beside it such as '${escapeNameForDisplay(numberedBeside(path))}'. Check those paths before uploading it again.`,
       false,

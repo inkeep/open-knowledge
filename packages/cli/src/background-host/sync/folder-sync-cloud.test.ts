@@ -83,6 +83,25 @@ test('a create Cloud timed out may have run, so its key is kept for the retry', 
   });
 });
 
+test('a create answered 503 under a code this build does not know may have run, so its key is kept for the retry, while a read so answered applied nothing', async () => {
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async () =>
+      Response.json(
+        { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' },
+        { status: 503 },
+      ),
+  });
+  expect(await cloud.createBrain(CREATE)).toMatchObject({
+    kind: 'refused',
+    code: 'cloud-unavailable',
+    sent: 'unknown',
+  });
+  expect(await cloud.brain('b1')).toMatchObject({ kind: 'refused', sent: 'not-applied' });
+});
+
 test('an answer this build cannot read is a fault of its own, not a Cloud outage', async () => {
   const cloud = folderSyncCloud({
     origin: 'https://cloud.example',
