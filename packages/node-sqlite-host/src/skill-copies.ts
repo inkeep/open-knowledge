@@ -126,7 +126,10 @@ export function createFolderSkillCopies(options: FolderSkillCopyOptions): Folder
           if (retrying) arm(attempt + 1, edit);
           return;
         }
-        const refreshed = await resyncRecordedSkillCopies(options.brainDir, options.contentDir);
+        const { refreshed, refused } = await resyncRecordedSkillCopies(
+          options.brainDir,
+          options.contentDir,
+        );
         if (refreshed > 0) {
           log.info(
             { refreshed },
@@ -135,6 +138,7 @@ export function createFolderSkillCopies(options: FolderSkillCopyOptions): Folder
           resync.onRefreshed();
           if (!(await options.settleProjection(PROJECTION_BUDGET_MS))) return;
         }
+        if (refused > 0) return;
         await resync.conversion.convert(rows, async () => {
           await forgetAllSkillCopyPlacements(options.brainDir);
           await resync.conversion.markConverted();
@@ -196,7 +200,7 @@ export function createFolderSkillCopies(options: FolderSkillCopyOptions): Folder
           );
           return;
         }
-        const refreshed = await resyncRecordedSkillCopies(
+        const { refreshed } = await resyncRecordedSkillCopies(
           options.brainDir,
           options.contentDir,
           startupSkills,
@@ -209,10 +213,11 @@ export function createFolderSkillCopies(options: FolderSkillCopyOptions): Folder
     schedule();
     run(async () => {
       const home = resync.skillsHome;
-      const refreshed = await resyncRecordedSkillCopies(
+      const { refreshed } = await resyncRecordedSkillCopies(
         home,
         home,
         await scanGlobalInPlaceSkillsAsync(home),
+        'global',
       );
       if (refreshed > 0)
         log.info({ refreshed }, 'Recorded global skill copies were refreshed at startup');

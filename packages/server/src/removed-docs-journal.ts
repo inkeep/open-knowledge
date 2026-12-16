@@ -3,7 +3,12 @@ import { dirname, join } from 'node:path';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLocalDir } from './config/paths.ts';
-import { tracedMkdirSync, tracedRenameSync, tracedWriteFileSync } from './fs-traced.ts';
+import {
+  tracedMkdirSync,
+  tracedRenameSync,
+  tracedRmSync,
+  tracedWriteFileSync,
+} from './fs-traced.ts';
 import { getLogger } from './logger.ts';
 import type { RemovalEntry } from './recently-removed-docs.ts';
 
@@ -70,6 +75,7 @@ export function saveRemovedDocsJournal(
   };
   tracedMkdirSync(dirname(path), { recursive: true, mode: cloudStateDirectoryMode(dirname(path)) });
   const tmpPath = `${path}.tmp`;
-  tracedWriteFileSync(tmpPath, JSON.stringify(journal), 'utf-8');
+  tracedRmSync(tmpPath, { force: true });
+  tracedWriteFileSync(tmpPath, JSON.stringify(journal), { encoding: 'utf-8', flag: 'wx' });
   tracedRenameSync(tmpPath, path);
 }

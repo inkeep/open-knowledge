@@ -7,6 +7,7 @@ import {
   readlink,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,10 @@ import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
-import { recordSkillPlacement } from '@inkeep/openknowledge-server/skill-placements';
+import {
+  recordedSkillCopies,
+  recordSkillPlacement,
+} from '@inkeep/openknowledge-server/skill-placements';
 import type { DocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, expect, test, vi } from 'vitest';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
@@ -198,6 +202,44 @@ test('a boot over recorded copies refreshes an untouched stale copy into a link 
   expect(conversionRows()).toEqual(converted);
 });
 
+test('a recorded copy whose refresh is refused stays recorded and becomes a link once its skill no longer links outside the folder', async () => {
+  const box = await folder();
+  await writeSkillAt(box.folder, '.agents/skills/kept-in-sync', '# New\n');
+  await writeFile(join(box.root, 'outside.md'), 'outside\n');
+  const outsideLink = join(box.folder, '.agents/skills', NAME, 'outside.md');
+  await symlink(join(box.root, 'outside.md'), outsideLink);
+  const stale = await writeSkillAt(box.folder, '.codex/skills/kept-in-sync', '# Old\n');
+  await recordSkillPlacement(box.folder, NAME, {
+    path: '.codex/skills/kept-in-sync',
+    mode: 'copy',
+    hash: stale,
+  });
+  const settle = async (host: LocalFolderHost) => {
+    expect(await host.settleProjection(10_000)).toBe(true);
+    await host.runtime.skillCopySync?.settled();
+    expect(await host.settleProjection(10_000)).toBe(true);
+  };
+
+  let host = await boot(box);
+  await settle(host);
+
+  const codex = join(box.folder, '.codex/skills', NAME);
+  expect((await lstat(codex)).isDirectory()).toBe(true);
+  expect(await readFile(join(codex, 'SKILL.md'), 'utf8')).toContain('# Old');
+  expect((await ledger(box)).skills[NAME]).toEqual([
+    { path: '.codex/skills/kept-in-sync', mode: 'copy', hash: stale },
+  ]);
+
+  await host.close();
+  await rm(outsideLink);
+  host = await boot(box);
+  await settle(host);
+
+  expect((await lstat(codex)).isSymbolicLink()).toBe(true);
+  expect(await readlink(codex)).toBe(`../../.agents/skills/${NAME}`);
+  expect(await readFile(join(codex, 'SKILL.md'), 'utf8')).toContain('# New');
+});
+
 const notConverted = {
   converted: async () => false,
   convert: async () => false,
@@ -305,4 +347,101 @@ test('a same-hash copy present at startup stays paired when the canonical change
     ledgerPath: join(brainLockDir(root), 'skill-placements.json'),
   });
   expect(recorded.skills[NAME]?.map((entry) => entry.path)).toEqual(['.codex/skills/kept-in-sync']);
+});
+
+async function conversionRig(box: Folder) {
+  const conversions: { readonly given: string[]; readonly recorded: string[] }[] = [];
+  let edit: (id: DocId) => void = () => {};
+  const copies = createFolderSkillCopies({
+    brainDir: box.folder,
+    contentDir: box.folder,
+    settleProjection: async () => true,
+  });
+  closers.push(() => copies.close());
+  copies.startResync({
+    skillsHome: join(box.root, 'home'),
+    pathForId: () => `.agents/skills/${NAME}/SKILL.md`,
+    onAppended: (listener) => {
+      edit = listener;
+      return () => {};
+    },
+    onCatalogChange: () => () => {},
+    catalogPaths: () => [],
+    onRefreshed: () => {},
+    conversion: {
+      converted: async () => false,
+      convert: async (rows) => {
+        conversions.push({
+          given: rows.map((row) => row.copyPath).sort(),
+          recorded: recordedSkillCopies(box.folder, box.folder)
+            .map((row) => row.copyPath)
+            .sort(),
+        });
+        return false;
+      },
+      markConverted: async () => {},
+    },
+  });
+  await copies.recorder.settled();
+  return {
+    conversions,
+    edit: async () => {
+      edit('id' as DocId);
+      await copies.recorder.settled();
+    },
+  };
+}
+
+test('a recorded copy whose skill folder links outside the folder holds the copy-to-link conversion', async () => {
+  const box = await folder();
+  const outsideSkill = await writeSkillAt(box.root, `elsewhere/${NAME}`, '# New\n');
+  await mkdir(join(box.folder, '.agents/skills'), { recursive: true });
+  await symlink(join(box.root, 'elsewhere', NAME), join(box.folder, '.agents/skills', NAME));
+  const stale = await writeSkillAt(box.folder, `.codex/skills/${NAME}`, '# Old\n');
+  expect(stale).not.toBe(outsideSkill);
+  await recordSkillPlacement(box.folder, NAME, {
+    path: `.codex/skills/${NAME}`,
+    mode: 'copy',
+    hash: stale,
+  });
+
+  const rig = await conversionRig(box);
+
+  expect(rig.conversions).toEqual([]);
+  expect(await readFile(join(box.folder, '.codex/skills', NAME, 'SKILL.md'), 'utf8')).toContain(
+    '# Old',
+  );
+  expect((await ledger(box)).skills[NAME]).toEqual([
+    { path: `.codex/skills/${NAME}`, mode: 'copy', hash: stale },
+  ]);
+});
+
+test('once a refused refresh stops holding it, the copy-to-link conversion is given the copies recorded at startup and not a copy paired while it was held', async () => {
+  const box = await folder();
+  await writeSkillAt(box.folder, `.agents/skills/${NAME}`, '# New\n');
+  await writeFile(join(box.root, 'outside.md'), 'outside\n');
+  const outsideLink = join(box.folder, '.agents/skills', NAME, 'outside.md');
+  await symlink(join(box.root, 'outside.md'), outsideLink);
+  const stale = await writeSkillAt(box.folder, `.codex/skills/${NAME}`, '# Old\n');
+  await recordSkillPlacement(box.folder, NAME, {
+    path: `.codex/skills/${NAME}`,
+    mode: 'copy',
+    hash: stale,
+  });
+  const rig = await conversionRig(box);
+  expect(rig.conversions).toEqual([]);
+
+  await writeSkillAt(box.folder, `.opencode/skills/${NAME}`, '# New\n');
+  await rig.edit();
+  expect(rig.conversions).toEqual([]);
+  expect(recordedSkillCopies(box.folder, box.folder).map((row) => row.copyPath)).toContain(
+    `.opencode/skills/${NAME}`,
+  );
+
+  await rm(outsideLink);
+  await rig.edit();
+
+  expect(rig.conversions).toHaveLength(1);
+  expect(rig.conversions[0]?.given).toEqual([`.codex/skills/${NAME}`]);
+  expect(rig.conversions[0]?.recorded).toContain(`.opencode/skills/${NAME}`);
 });

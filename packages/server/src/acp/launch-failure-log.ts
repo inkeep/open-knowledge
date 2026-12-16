@@ -1,8 +1,8 @@
-import { stat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ACP_LAUNCH_FAILURE_LOG, spawnErrorLogOpenMode } from '@inkeep/openknowledge-core';
 import type { ThreadFailureDetail } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { tracedAppendFile, tracedWriteFile } from '../fs-traced.ts';
+import { tracedAppendNoFollowSync, tracedRmSync } from '../fs-traced.ts';
 import { redactDiagnostic } from './diagnostics.ts';
 
 export type AcpLaunchFailureReason = Extract<
@@ -51,12 +51,11 @@ export function recordAcpLaunchFailure(
   const text = formatAcpLaunchFailureEntry(entry);
   const previous = pendingWrites.get(path) ?? Promise.resolve();
   const write = previous.then(async () => {
-    const currentSize = await stat(path).then(
-      (stats) => stats.size,
-      () => undefined,
-    );
-    if (spawnErrorLogOpenMode(currentSize) === 'w') await tracedWriteFile(path, text);
-    else await tracedAppendFile(path, text);
+    const current = await lstat(path).catch(() => undefined);
+    if (current !== undefined && !current.isFile())
+      throw new Error(`not writing to ${path}: it is not a regular file`);
+    if (spawnErrorLogOpenMode(current?.size) === 'w') tracedRmSync(path, { force: true });
+    tracedAppendNoFollowSync(path, text, 0o666);
   });
   const settled = write.then(
     () => undefined,

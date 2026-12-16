@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SERVER_EXIT_LOG } from '@inkeep/openknowledge-core';
@@ -241,6 +249,28 @@ describe('createServerExitRecorder', () => {
     expect(record.pid).toBe(2);
     expect(record.code).toBe(1);
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'a link at the record path is replaced and the linked file is left unchanged',
+    () => {
+      const lockDir = makeLockDir();
+      const outside = join(makeLockDir(), 'notes.txt');
+      writeFileSync(outside, 'outside\n');
+      symlinkSync(outside, join(lockDir, SERVER_EXIT_LOG));
+      const clock = makeClock();
+      const { warnings, logger } = makeLogger();
+      const recorder = createServerExitRecorder({ now: clock.now, logger });
+
+      recorder.recordExit({ lockDir, pid: 7, code: 1, observer: 'utility-process' });
+      clock.tick(100);
+      recorder.noteGoneReason('oom');
+
+      expect(readFileSync(outside, 'utf8')).toBe('outside\n');
+      expect(lstatSync(join(lockDir, SERVER_EXIT_LOG)).isFile()).toBe(true);
+      expect(readRecord(lockDir)).toMatchObject({ pid: 7, code: 1, reason: 'oom' });
+      expect(warnings).toEqual([]);
+    },
+  );
 
   test('an unwritable lockDir warns instead of throwing', () => {
     const lockDir = makeLockDir();

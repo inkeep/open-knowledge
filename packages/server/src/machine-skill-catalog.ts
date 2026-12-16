@@ -21,7 +21,8 @@ export function createMachineSkillCatalog(home: string): MachineSkillCatalog {
     homeDirOverride: home,
     log,
   });
-  const syncCopies = () => resyncRecordedSkillCopies(home, home, scanGlobalInPlaceSkills(home));
+  const syncCopies = () =>
+    resyncRecordedSkillCopies(home, home, scanGlobalInPlaceSkills(home), 'global');
   return {
     home,
     catalog,
