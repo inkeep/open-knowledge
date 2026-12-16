@@ -237,7 +237,7 @@ describe('ok-linux.sh wrapper', () => {
 
   const CLI_ENTRIES = ['dist/cli.mjs', 'project/openknowledge.mjs'];
 
-  function runInstalled(executable: string, entries: readonly string[]) {
+  function runInstalled(executable: string, entries: readonly string[], args: readonly string[]) {
     const root = makeTempDir('ok-linux-wrapper-');
     const wrapper = join(root, 'resources', 'cli', 'bin', 'ok.sh');
     for (const entry of entries) {
@@ -248,30 +248,38 @@ describe('ok-linux.sh wrapper', () => {
     mkdirSync(dirname(wrapper), { recursive: true });
     copyFileSync(LINUX_WRAPPER, wrapper);
     writeFileSync(join(root, executable), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
-    return spawnSync(...posixFixtureCommand(wrapper, ['start', 'two words']), {
+    return spawnSync(...posixFixtureCommand(wrapper, args), {
       env: posixFixtureEnv(process.env, launcherScratch),
       encoding: 'utf8',
     });
   }
 
-  test.each([
-    ['openknowledge', 'dist/cli.mjs'],
-    ['openknowledge-beta', 'dist/cli.mjs'],
-    ['openknowledge-cloud', 'project/openknowledge.mjs'],
-  ])('%s runs %s', (executable, expected) => {
-    const result = runInstalled(executable, CLI_ENTRIES);
+  describe.each(['openknowledge', 'openknowledge-beta', 'openknowledge-cloud'])(
+    '%s',
+    (executable) => {
+      test('forwards arguments to the main CLI', () => {
+        const result = runInstalled(executable, CLI_ENTRIES, ['start', 'two words']);
 
-    expect(result.status, result.stderr).toBe(0);
-    const [entry = '', ...args] = result.stdout.trimEnd().split('\n');
-    expect(entry.split('/').slice(-2).join('/')).toBe(expected);
-    expect(args).toEqual(['start', 'two words']);
-  });
+        expect(result.status, result.stderr).toBe(0);
+        const [entry = '', ...args] = result.stdout.trimEnd().split('\n');
+        expect(entry.split('/').slice(-2).join('/')).toBe('dist/cli.mjs');
+        expect(args).toEqual(['start', 'two words']);
+      });
 
-  test.each(CLI_ENTRIES)('a Cloud install with only %s reads as removed', (present) => {
-    const result = runInstalled('openknowledge-cloud', [present]);
+      test('runs the main CLI without arguments or a project entry', () => {
+        const result = runInstalled(executable, ['dist/cli.mjs'], []);
 
-    expect(result.status).toBe(69);
-    expect(result.stderr).toContain('ok-bundle-missing');
-    expect(result.stdout).toBe('');
-  });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout.split('\n')).toEqual([expect.stringMatching(/\/dist\/cli\.mjs$/), '']);
+      });
+
+      test('a project entry alone cannot replace the missing main CLI', () => {
+        const result = runInstalled(executable, ['project/openknowledge.mjs'], []);
+
+        expect(result.status).toBe(69);
+        expect(result.stderr).toContain('ok-bundle-missing');
+        expect(result.stdout).toBe('');
+      });
+    },
+  );
 });

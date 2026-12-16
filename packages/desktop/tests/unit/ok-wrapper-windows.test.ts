@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-const WRAPPER_SPAWN_TIMEOUT_MS = 90_000;
+const WRAPPER_SPAWN_TIMEOUT_MS = 65_000;
 
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -91,7 +91,7 @@ describe.skipIf(!WINDOWS)('Windows openknowledge wrapper bundle-missing contract
 });
 
 describe.skipIf(!WINDOWS)('Windows openknowledge wrapper entry', () => {
-  test('openknowledge-cloud.cmd runs the Cloud command entry', () => {
+  test('openknowledge-cloud.cmd runs the main CLI', () => {
     const wrapper = stageInstalledWrapper(
       'ok.cmd',
       'openknowledge-cloud.cmd',
@@ -104,7 +104,7 @@ describe.skipIf(!WINDOWS)('Windows openknowledge wrapper entry', () => {
     });
 
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual(['project/openknowledge.mjs', 'start']);
+    expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs', 'start']);
   });
 
   test('openknowledge.cmd runs the main CLI', () => {
@@ -119,7 +119,7 @@ describe.skipIf(!WINDOWS)('Windows openknowledge wrapper entry', () => {
     expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs', 'start']);
   });
 
-  test('openknowledge-cloud.ps1 runs the Cloud command entry', () => {
+  test('openknowledge-cloud.ps1 runs the main CLI', () => {
     const wrapper = stageInstalledWrapper(
       'ok.ps1',
       'openknowledge-cloud.ps1',
@@ -141,6 +141,38 @@ describe.skipIf(!WINDOWS)('Windows openknowledge wrapper entry', () => {
     );
 
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual(['project/openknowledge.mjs', 'start', '--help']);
+    expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs', 'start', '--help']);
+  });
+
+  test('openknowledge-cloud.cmd runs the main CLI without arguments', () => {
+    const wrapper = stageInstalledWrapper(
+      'ok.cmd',
+      'openknowledge-cloud.cmd',
+      'OpenKnowledge Cloud.exe',
+    );
+    const result = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', wrapper], {
+      encoding: 'utf8',
+      env: envWithoutChannel(),
+      timeout: WRAPPER_SPAWN_TIMEOUT_MS,
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs']);
+  });
+
+  test('openknowledge-cloud.ps1 runs the main CLI without arguments', () => {
+    const wrapper = stageInstalledWrapper(
+      'ok.ps1',
+      'openknowledge-cloud.ps1',
+      'OpenKnowledge Cloud.exe',
+    );
+    const result = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wrapper],
+      { encoding: 'utf8', env: envWithoutChannel(), timeout: WRAPPER_SPAWN_TIMEOUT_MS },
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs']);
   });
 });

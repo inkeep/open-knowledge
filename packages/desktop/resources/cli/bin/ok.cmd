@@ -22,14 +22,11 @@ set "NODE_OPTIONS="
 
 set "ELECTRON_RUN_AS_NODE=1"
 
-if not exist "%~dp0..\dist\cli.mjs" goto :missing
-
 set "ELECTRON="
 for %%N in ("OpenKnowledge.exe" "OpenKnowledge Beta.exe" "OpenKnowledge Cloud.exe") do if exist "%~dp0..\..\..\%%~N" set "ELECTRON=%~dp0..\..\..\%%~N"
 if not defined ELECTRON goto :missing
 
 set "CLI=%~dp0..\dist\cli.mjs"
-if exist "%~dp0..\..\..\OpenKnowledge Cloud.exe" set "CLI=%~dp0..\project\openknowledge.mjs"
 if not exist "%CLI%" goto :missing
 
 "%ELECTRON%" "%CLI%" %*

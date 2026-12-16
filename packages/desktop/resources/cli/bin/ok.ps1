@@ -9,13 +9,9 @@ $electron = @('OpenKnowledge.exe', 'OpenKnowledge Beta.exe', 'OpenKnowledge Clou
   ForEach-Object { Join-Path $installDir $_ } |
   Where-Object { Test-Path $_ } |
   Select-Object -First 1
-$mainCli = Join-Path $PSScriptRoot '..\dist\cli.mjs'
-$cli = $mainCli
-if ($electron -and (Split-Path $electron -Leaf) -eq 'OpenKnowledge Cloud.exe') {
-  $cli = Join-Path $PSScriptRoot '..\project\openknowledge.mjs'
-}
+$cli = Join-Path $PSScriptRoot '..\dist\cli.mjs'
 
-if (-not $electron -or -not (Test-Path $mainCli) -or -not (Test-Path $cli)) {
+if (-not $electron -or -not (Test-Path $cli)) {
   # Mirrors ok.sh / ok.cmd's ok-bundle-missing contract: two-line stderr
   # (human-readable + machine-readable JSON), exit 69 (EX_UNAVAILABLE).
   [Console]::Error.WriteLine('OpenKnowledge has been removed. Reinstall from the OpenKnowledge installer.')

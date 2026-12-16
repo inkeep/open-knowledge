@@ -16,11 +16,9 @@ for NAME in openknowledge openknowledge-beta openknowledge-cloud; do
     break
   fi
 done
-MAIN_CLI="$BIN_DIR/../dist/cli.mjs"
-CLI="$MAIN_CLI"
-[ "$NAME" = openknowledge-cloud ] && CLI="$BIN_DIR/../project/openknowledge.mjs"
+CLI="$BIN_DIR/../dist/cli.mjs"
 
-if [ ! -f "$MAIN_CLI" ] || [ ! -f "$CLI" ] || [ ! -x "$ELECTRON" ]; then
+if [ ! -f "$CLI" ] || [ ! -x "$ELECTRON" ]; then
   echo "OpenKnowledge has been removed. Reinstall the OpenKnowledge package." >&2
   echo '{"error":"ok-bundle-missing","hint":"OpenKnowledge app appears to have been removed. Reinstall it, or remove OpenKnowledge entries from your MCP config."}' >&2
   exit 69
