@@ -69,6 +69,25 @@ export function skipInlineCode(line: string, start: number): number | null {
   return openEnd;
 }
 
+function forwardSearch(find: (from: number) => number): (from: number) => number {
+  let searchedFrom = Number.POSITIVE_INFINITY;
+  let found = -1;
+  return (from) => {
+    if (from < searchedFrom || (found !== -1 && found < from)) {
+      found = find(from);
+      searchedFrom = from;
+    }
+    return found;
+  };
+}
+
+function firstRawTagFrom(text: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    if (rawTagAt(text, i) !== null) return i;
+  }
+  return -1;
+}
+
 export function maskNonRenderingContextLines(lines: MaskableLine[]): MaskableLine[] {
   const inFence = createCodeFenceTracker();
   let inComment = false;
@@ -83,6 +102,9 @@ export function maskNonRenderingContextLines(lines: MaskableLine[]): MaskableLin
     }
 
     const out: MaskedText = { text, masked: '', maskedTo: 0 };
+    const commentStartFrom = forwardSearch((from) => text.indexOf('<!--', from));
+    const rawStartFrom = forwardSearch((from) => firstRawTagFrom(text, from));
+    const inlineCodeStartFrom = forwardSearch((from) => text.indexOf('`', from));
     let cursor = 0;
     while (cursor < text.length) {
       if (inComment) {
@@ -103,18 +125,10 @@ export function maskNonRenderingContextLines(lines: MaskableLine[]): MaskableLin
         continue;
       }
 
-      const commentStart = text.indexOf('<!--', cursor);
-      let rawStart = -1;
-      let nextRawTag: 'pre' | 'code' | null = null;
-      for (let i = cursor; i < text.length; i++) {
-        const found = rawTagAt(text, i);
-        if (found !== null) {
-          rawStart = i;
-          nextRawTag = found;
-          break;
-        }
-      }
-      const inlineCodeStart = text.indexOf('`', cursor);
+      const commentStart = commentStartFrom(cursor);
+      const rawStart = rawStartFrom(cursor);
+      const nextRawTag = rawStart < 0 ? null : rawTagAt(text, rawStart);
+      const inlineCodeStart = inlineCodeStartFrom(cursor);
       const firstHtmlStart =
         commentStart < 0
           ? rawStart

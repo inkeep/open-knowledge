@@ -7,9 +7,9 @@ import {
 import { parseMarkdownReferences } from '@inkeep/openknowledge-core/markdown';
 import {
   type HtmlImgMatch,
+  htmlImgScanner,
   type MarkdownLinkMatch,
   markdownLinkScanner,
-  readHtmlImgAt,
   readWikiLinkAt,
   type WikiLinkMatch,
 } from './link-syntax.ts';
@@ -174,6 +174,7 @@ function emitInline(ctx: ScanContext, match: MarkdownLinkMatch): void {
 function scanLine(ctx: ScanContext, line: string): void {
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: ctx.uses });
   const nestedLabelLinkAt = markdownLinkScanner(line, { nestedBracketLabels: true });
+  const htmlImgAt = htmlImgScanner(line);
   let idx = 0;
   while (idx < line.length) {
     const ch = line[idx];
@@ -192,7 +193,7 @@ function scanLine(ctx: ScanContext, line: string): void {
     }
 
     if (ch === '<') {
-      const img = readHtmlImgAt(line, idx);
+      const img = htmlImgAt(idx);
       if (img) {
         emitHtmlImg(ctx, img, idx);
         idx = img.end;

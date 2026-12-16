@@ -10,7 +10,7 @@ import { isMap, isScalar, parseDocument, type Scalar, type YAMLMap } from 'yaml'
 import {
   createJsxSrcAttrRe,
   isExternalJsxSrcValue,
-  readJsxSrcRefTagAt,
+  jsxSrcRefTagScanner,
 } from './jsx-src-ref-tags.ts';
 import {
   type MarkdownLinkMatch,
@@ -368,6 +368,7 @@ export function rewriteSourceMoveFileSitesInLine(
   const walk = startLineWalk(line, leadingMarkdownPrefixLength(line));
   let tagsFrom = 0;
   const tagEndAt = tagEndScanner(line);
+  const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: sites.referenceUses });
 
   while (walk.idx < line.length) {
@@ -391,7 +392,7 @@ export function rewriteSourceMoveFileSitesInLine(
     }
 
     if (line[idx] === '<' && idx >= tagsFrom) {
-      const srcRefTag = readJsxSrcRefTagAt(line, idx);
+      const srcRefTag = jsxSrcRefTagAt(idx);
       if (srcRefTag) {
         keepUntil(walk, idx + srcRefTag.matchLength);
         tagsFrom = walk.idx;
@@ -564,6 +565,7 @@ export function rewriteJsxSrcRefSitesInLine(
   rewriteValue: (spec: JsxSrcRefTagSpec, value: string) => string | null,
 ): RenameRewriteResult {
   const walk = startLineWalk(line, 0);
+  const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
 
   while (walk.idx < line.length) {
     const { idx } = walk;
@@ -574,7 +576,7 @@ export function rewriteJsxSrcRefSitesInLine(
     }
 
     if (line[idx] === '<') {
-      const tag = readJsxSrcRefTagAt(line, idx);
+      const tag = jsxSrcRefTagAt(idx);
       if (tag) {
         let rewrites = 0;
         const attrRe = createJsxSrcAttrRe(tag.spec.attrName);
