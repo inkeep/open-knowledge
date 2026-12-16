@@ -370,6 +370,33 @@ interface BudgetUse {
   bytes: number;
 }
 
+interface Tick {
+  readonly input: AssetPlanInput;
+  readonly ledger: Ledger;
+  readonly uploadOnly: boolean;
+  readonly manifest: readonly AssetRecord[];
+  readonly records: ReadonlyMap<AssetId, AssetRecord>;
+  readonly owners: ReadonlyMap<PathFold, AssetSettlement>;
+  readonly contested: ReadonlyMap<PathFold, PresentObservation>;
+  readonly heldPaths: ReadonlyMap<PathFold, AssetHold>;
+  readonly heldAssets: ReadonlyMap<AssetId, AssetHold>;
+  readonly mayLeave: ReadonlySet<PathFold>;
+}
+
+interface Pairing {
+  readonly pairs: ReadonlyMap<AssetId, PresentObservation>;
+  readonly claimed: Set<PathFold>;
+}
+
+interface RowOutcomes {
+  readonly pending: PendingMaterialize[];
+  readonly forgottenOnMint: Map<PathFold, AssetId>;
+}
+
+type SettledCloud = Exclude<CloudState, { readonly kind: 'deleted' }>;
+
+type AbsentLocal = Extract<LocalState, { readonly kind: 'unconfirmed-absent' | 'vanished' }>;
+
 class Ledger {
   readonly steps: MutableStep[] = [];
   readonly wants = new Map<PathFold, DigestWant>();
@@ -460,36 +487,49 @@ class Ledger {
 
 export function planAssetTick(input: AssetPlanInput): AssetPlan {
   if (input.manifest === null) return EMPTY_PLAN;
-  const uploadOnly = input.mode === 'upload-only';
+  const ledger = new Ledger(input);
   const records = new Map<AssetId, AssetRecord>(
     input.manifest.map((record) => [record.assetId, record]),
   );
-  const recordFolds = new Set<PathFold>(input.manifest.map((record) => pathFold(record.path)));
-  const settledFolds = new Set<PathFold>(
-    input.settlements.map((settlement) => settlement.relPathFold),
-  );
   const { owners, contested } = foldOwners(input.settlements, input.disk);
-  const settledIds = new Set<AssetId>(input.settlements.map((settlement) => settlement.assetId));
-  const parkOrigins = new Map<PathFold, RelPath>(
-    input.settlements.map((settlement) => [
-      pathFold(parkingPath(settlement.relPath, settlement.assetId)),
-      settlement.relPath,
-    ]),
-  );
-  const originOf = (relPath: RelPath, settlement: AssetSettlement): RelPath =>
-    parkedOriginOf(relPath, settlement.assetId) ?? relPath;
-  const isBusy = (settlement: AssetSettlement): boolean =>
-    input.busy.assetIds.has(settlement.assetId) || input.busy.folds.has(settlement.relPathFold);
-  const busyInodes = new Set<FileId>();
-  for (const settlement of input.settlements) {
-    if (isBusy(settlement) && settlement.hints !== null) busyInodes.add(settlement.hints.ino);
-  }
-  const siblingFolds = new Set<PathFold>(
-    input.divergences.map((divergence) => pathFold(divergence.siblingRelPath)),
-  );
-  const divergedIds = new Set<AssetId>(input.divergences.map((divergence) => divergence.assetId));
-  const ledger = new Ledger(input);
+  const { heldPaths, heldAssets } = planHolds(ledger, input, records);
+  planUploads(ledger, input, heldPaths);
+  noticeContested(ledger, contested);
+  const index = {
+    input,
+    ledger,
+    uploadOnly: input.mode === 'upload-only',
+    manifest: input.manifest,
+    records,
+    owners,
+    contested,
+    heldPaths,
+    heldAssets,
+  };
+  const { rows, excludedSettlements } = classifyRows(index);
+  const tick: Tick = { ...index, mayLeave: foldsThatMayLeave(rows) };
+  const candidates = uploadCandidates(tick);
+  const pairing = pairVanished(tick, rows, candidates);
+  const parked = parkRenameCycles(tick, rows, pairing.pairs);
+  const { pending: rowPending, forgottenOnMint } = planRows(tick, rows, pairing, parked);
+  const pending = rowPending.concat(manifestMaterializations(tick, excludedSettlements));
+  const adoptedVariants = planMaterializations(tick, pending, candidates);
+  planCreates(tick, rows, candidates, {
+    claimed: pairing.claimed,
+    adoptedVariants,
+    forgottenOnMint,
+  });
+  return ledger.finish();
+}
 
+function planHolds(
+  ledger: Ledger,
+  input: AssetPlanInput,
+  records: ReadonlyMap<AssetId, AssetRecord>,
+): {
+  readonly heldPaths: ReadonlyMap<PathFold, AssetHold>;
+  readonly heldAssets: ReadonlyMap<AssetId, AssetHold>;
+} {
   const contentFolds = new Set<PathFold>(
     input.settlements
       .filter((settlement) => hasContent(settlement.sha256))
@@ -522,18 +562,28 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       heldAssets.set(hold.subject.assetId, hold);
     }
   }
+  return { heldPaths, heldAssets };
+}
 
-  planUploads(ledger, input, heldPaths);
-
+function noticeContested(
+  ledger: Ledger,
+  contested: ReadonlyMap<PathFold, PresentObservation>,
+): void {
   for (const present of contested.values()) {
     if (present.digest.kind === 'unread') ledger.want(1, present);
     else ledger.notice('asset-path-contested', null, present.relPath, null);
   }
+}
 
+function classifyRows(tick: Omit<Tick, 'mayLeave'>): {
+  readonly rows: readonly Row[];
+  readonly excludedSettlements: ReadonlySet<AssetId>;
+} {
+  const { input, ledger, uploadOnly, records, owners, contested, heldAssets } = tick;
   const rows: Row[] = [];
   const excludedSettlements = new Set<AssetId>();
   for (const settlement of [...input.settlements].sort(byAssetId)) {
-    if (isBusy(settlement)) continue;
+    if (isBusy(input, settlement)) continue;
     const aliasOf = input.settledAliases.get(settlement.assetId);
     if (aliasOf !== undefined) {
       ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
@@ -578,13 +628,27 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       cloud: classifyCloud(settlement, records.get(settlement.assetId)),
     });
   }
+  return { rows, excludedSettlements };
+}
 
-  const mayLeave = new Set<PathFold>(
+function foldsThatMayLeave(rows: readonly Row[]): ReadonlySet<PathFold> {
+  return new Set<PathFold>(
     rows
       .filter(({ cloud }) => cloud.kind === 'deleted' || cloud.moved)
       .map(({ settlement }) => settlement.relPathFold),
   );
+}
 
+function uploadCandidates({ input, uploadOnly, manifest }: Tick): PresentObservation[] {
+  const recordFolds = new Set<PathFold>(manifest.map((record) => pathFold(record.path)));
+  const settledFolds = new Set<PathFold>(
+    input.settlements.map((settlement) => settlement.relPathFold),
+  );
+  const busyInodes = new Set<FileId>();
+  for (const settlement of input.settlements) {
+    if (isBusy(input, settlement) && settlement.hints !== null)
+      busyInodes.add(settlement.hints.ino);
+  }
   const candidates: PresentObservation[] = [];
   for (const observation of [...input.disk.values()].sort(byFold)) {
     const present = asPresent(observation);
@@ -601,77 +665,18 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
     }
     candidates.push(present);
   }
+  return candidates;
+}
+
+function pairVanished(
+  { input, ledger, uploadOnly }: Tick,
+  rows: readonly Row[],
+  candidates: readonly PresentObservation[],
+): Pairing {
+  const siblingFolds = new Set<PathFold>(
+    input.divergences.map((divergence) => pathFold(divergence.siblingRelPath)),
+  );
   const pairable = candidates.filter((candidate) => !siblingFolds.has(candidate.fold));
-
-  const occupancyAt = (fold: PathFold, record: AssetRecord, mode: OccupancyMode): Occupancy => {
-    if (input.busy.folds.has(fold) || contested.has(fold)) return { kind: 'busy' };
-    if (ledger.parkedFolds.get(fold) === record.assetId) return { kind: 'free' };
-    const observation = input.disk.get(fold);
-    if (observation === undefined) return { kind: 'unobserved' };
-    if (observation.state.kind === 'excluded') {
-      return mode === 'materialize' && observation.state.free ? { kind: 'free' } : { kind: 'busy' };
-    }
-    if (observation.state.kind === 'absent') return { kind: 'free' };
-    const present = asPresent(observation);
-    if (present === null) return { kind: 'busy' };
-    const occupantSettlement = owners.get(fold);
-    if (occupantSettlement !== undefined && occupantSettlement.assetId !== record.assetId) {
-      if (mode === 'materialize') {
-        return ledger.leavingFolds.has(fold) ? { kind: 'free' } : { kind: 'settled-other' };
-      }
-      return mayLeave.has(fold) ? { kind: 'leaving' } : { kind: 'settled-other' };
-    }
-    const spelling = mode === 'materialize' ? input.diskSpellings.get(fold) : undefined;
-    if (spelling !== undefined) {
-      const spellingOwner = owners.get(pathFold(spelling));
-      return spellingOwner !== undefined && spellingOwner.assetId !== record.assetId
-        ? { kind: 'variant', spelling }
-        : variantOccupancy(present, record, spelling);
-    }
-    switch (present.digest.kind) {
-      case 'known':
-        return present.digest.sha256 === record.sha256
-          ? { kind: 'own', observation: present, sha256: present.digest.sha256 }
-          : { kind: 'foreign', observation: present, sha256: present.digest.sha256 };
-      case 'oversize':
-        return { kind: 'foreign', observation: present, sha256: null };
-      case 'unread':
-        return { kind: 'unread', observation: present };
-    }
-  };
-
-  const settleRow = (
-    record: AssetRecord,
-    relPath: RelPath,
-    hints: StatHints,
-    prior: AssetSettlement | null,
-    sha256: Sha256Hex,
-  ): AssetSettlement => ({
-    assetId: record.assetId,
-    relPath,
-    relPathFold: pathFold(relPath),
-    sha256,
-    byteLength: record.byteLength ?? hints.size,
-    hints,
-    seq: prior?.seq ?? 0,
-    etag: record.etag ?? (prior?.sha256 === sha256 ? prior.etag : undefined),
-    ...cloudSpelledAs(relPath, record.path),
-  });
-
-  const pathOnly = (
-    { cloudPath: _prior, cloudSpellingUnknown: _unknown, ...settlement }: AssetSettlement,
-    relPath: RelPath,
-    record: AssetRecord,
-  ): AssetSettlement => ({
-    ...settlement,
-    relPath,
-    relPathFold: pathFold(relPath),
-    ...cloudSpelledAs(relPath, record.path),
-  });
-
-  const sibling = (relPath: RelPath): RelPath =>
-    conflictSiblingName(relPath, new Date(input.now), input.actor);
-
   const vanished = uploadOnly
     ? []
     : rows.filter(
@@ -712,7 +717,14 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       }
     }
   }
+  return { pairs, claimed };
+}
 
+function parkRenameCycles(
+  { ledger, uploadOnly }: Tick,
+  rows: readonly Row[],
+  pairs: ReadonlyMap<AssetId, PresentObservation>,
+): ReadonlySet<AssetId> {
   const movers = new Map<PathFold, Mover>();
   for (const row of uploadOnly ? [] : rows) {
     const { settlement, local, cloud } = row;
@@ -737,205 +749,18 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
     ledger.parkedFolds.set(settlement.relPathFold, taker);
     parked.add(settlement.assetId);
   }
+  return parked;
+}
 
-  const pendingMaterializations: PendingMaterialize[] = [];
-  const forgottenOnMint = new Map<PathFold, AssetId>();
-
-  const planContent = (row: Row, local: LocalState, at: RelPath | null): void => {
-    const { settlement, cloud } = row;
-    const relPath = at ?? settlement.relPath;
-    const fold = pathFold(relPath);
-    switch (local.kind) {
-      case 'clean': {
-        if (cloud.kind === 'same') {
-          const versionChanged =
-            cloud.record.etag !== undefined && cloud.record.etag !== settledEtag(settlement);
-          if ((local.rehint || versionChanged) && at === null) {
-            ledger.add('bookkeeping', {
-              kind: 'settle',
-              row: settleRow(
-                cloud.record,
-                settlement.relPath,
-                local.hints,
-                settlement,
-                settlement.sha256,
-              ),
-              cause: settlement.hints === null ? 'confirm' : 'rehint',
-            });
-          }
-        } else if (cloud.kind === 'replaced') {
-          if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
-            ledger.add('redownload', {
-              kind: 'redownload',
-              settlement,
-              record: cloud.record,
-              at: relPath,
-            });
-          }
-        } else if (at === null) {
-          const step = ledger.add('delete', { kind: 'trash-local', settlement });
-          ledger.trashByFold.set(fold, step);
-          ledger.leavingFolds.add(fold);
-        }
-        return;
-      }
-      case 'edited': {
-        const uploadable =
-          !heldOnBytes(heldPaths.get(fold), local.sha256) && uploadsAllowed(input, fold);
-        if (cloud.kind === 'same') {
-          if (uploadable && ledger.withinUploadBudget(0)) {
-            ledger.add('upload', {
-              kind: 'replace',
-              settlement,
-              record: cloud.record,
-              at: relPath,
-              sha256: local.sha256,
-              byteLength: local.hints.size,
-              hints: local.hints,
-              ifMatch: cloud.record.etag ?? settledEtag(settlement),
-            });
-          }
-        } else if (cloud.kind === 'replaced') {
-          if (local.sha256 === cloud.record.sha256) {
-            ledger.add('bookkeeping', {
-              kind: 'settle',
-              row: settleRow(cloud.record, relPath, local.hints, settlement, local.sha256),
-              cause: 'adopt',
-            });
-          } else if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
-            ledger.add('redownload', {
-              kind: 'diverge',
-              settlement,
-              record: cloud.record,
-              at: relPath,
-              localSha256: local.sha256,
-              siblingRelPath: sibling(originOf(relPath, settlement)),
-              cause: 'download',
-            });
-          }
-        } else if (uploadable && ledger.withinUploadBudget(0)) {
-          ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
-          ledger.add('upload', {
-            kind: 'mint',
-            relPath,
-            name: originOf(relPath, settlement),
-            sha256: local.sha256,
-            byteLength: local.hints.size,
-            hints: local.hints,
-            supersedes: settlement.assetId,
-          });
-        }
-        return;
-      }
-      case 'edited-unsendable': {
-        if (cloud.kind === 'replaced') {
-          if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
-            ledger.add('redownload', {
-              kind: 'diverge',
-              settlement,
-              record: cloud.record,
-              at: relPath,
-              localSha256: null,
-              siblingRelPath: sibling(originOf(relPath, settlement)),
-              cause: 'download',
-            });
-          }
-          return;
-        }
-        holdUnsendable(ledger, heldPaths, relPath, fold, local.hints, local.reason);
-        return;
-      }
-      case 'unknown':
-        ledger.want(3, local.observation);
-        return;
-      default:
-        return;
-    }
-  };
-
-  const respelledInPlace = (
-    from: { readonly relPath: RelPath; readonly fold: PathFold },
-    record: AssetRecord,
-  ): boolean => {
-    if (!isLeafFullCaseVariant(from.relPath, record.path)) return false;
-    const source = presentAt(input, from.fold);
-    const target = presentAt(input, pathFold(record.path));
-    return source !== null && target !== null && source.hints.ino === target.hints.ino;
-  };
-
-  const planMoveLocal = (
-    row: Row,
-    record: AssetRecord,
-    from: { readonly relPath: RelPath; readonly fold: PathFold },
-    local: LocalState,
-  ): Occupancy['kind'] => {
-    const { settlement } = row;
-    const target = respelledInPlace(from, record)
-      ? ({ kind: 'free' } as const)
-      : occupancyAt(pathFold(record.path), record, 'rename');
-    switch (target.kind) {
-      case 'free':
-        ledger.add('rename', {
-          kind: 'move-local',
-          settlement,
-          record,
-          from: from.relPath,
-          to: record.path,
-        });
-        ledger.leavingFolds.add(from.fold);
-        planContent(row, local, record.path);
-        break;
-      case 'own':
-        ledger.add('rename', {
-          kind: 'settle',
-          row: settleRow(
-            record,
-            target.observation.relPath,
-            target.observation.hints,
-            settlement,
-            target.sha256,
-          ),
-          cause: 'moved',
-        });
-        break;
-      case 'unread':
-        ledger.want(2, target.observation);
-        break;
-      case 'foreign':
-      case 'settled-other':
-        ledger.notice('asset-rename-target-occupied', record.assetId, record.path, from.relPath);
-        break;
-      case 'leaving':
-      case 'busy':
-      case 'unobserved':
-      case 'variant':
-        break;
-      default:
-        assertNeverOccupancy(target);
-    }
-    return target.kind;
-  };
-
-  const planCaseRename = (twin: Row, candidate: PresentObservation): void => {
-    const { settlement, cloud } = twin;
-    if (uploadOnly || cloud.kind === 'deleted' || cloud.moved) return;
-    if (input.caseRenames.get(candidate.fold) !== settlement.assetId) return;
-    if (candidate.fold === pathFold(cloud.record.path)) {
-      ledger.add('rename', {
-        kind: 'settle',
-        row: pathOnly(settlement, candidate.relPath, cloud.record),
-        cause: 'moved',
-      });
-      return;
-    }
-    ledger.add('rename', {
-      kind: 'rename-remote',
-      settlement,
-      record: cloud.record,
-      to: candidate.relPath,
-    });
-  };
-
+function planRows(
+  tick: Tick,
+  rows: readonly Row[],
+  { pairs, claimed }: Pairing,
+  parked: ReadonlySet<AssetId>,
+): RowOutcomes {
+  const { input, ledger, uploadOnly, heldPaths, heldAssets } = tick;
+  const divergedIds = new Set<AssetId>(input.divergences.map((divergence) => divergence.assetId));
+  const outcomes: RowOutcomes = { pending: [], forgottenOnMint: new Map() };
   for (const row of rows) {
     const { settlement, local, cloud } = row;
     if (uploadOnly) {
@@ -948,31 +773,10 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
     const paired = pairs.get(settlement.assetId);
     if (paired !== undefined) {
       if (cloud.kind === 'deleted') {
-        forgottenOnMint.set(paired.fold, settlement.assetId);
+        outcomes.forgottenOnMint.set(paired.fold, settlement.assetId);
         claimed.delete(paired.fold);
-        continue;
-      }
-      const { record } = cloud;
-      const localAtPair = classifyAgainst(settlement, paired);
-      if (
-        paired.fold === pathFold(record.path) ||
-        (cloud.moved && cloudEquivalent(paired.relPath, record.path))
-      ) {
-        ledger.add('rename', {
-          kind: 'settle',
-          row: pathOnly(settlement, paired.relPath, record),
-          cause: 'moved',
-        });
-        planContent(row, localAtPair, paired.relPath);
-      } else if (
-        local.kind === 'unconfirmed-absent' ||
-        cloud.moved ||
-        parkedOriginOf(paired.relPath, settlement.assetId) !== null
-      ) {
-        if (planMoveLocal(row, record, paired, localAtPair) === 'own') claimed.delete(paired.fold);
       } else {
-        ledger.add('rename', { kind: 'rename-remote', settlement, record, to: paired.relPath });
-        planContent(row, localAtPair, paired.relPath);
+        planPairedRow(tick, row, cloud, paired, claimed);
       }
       continue;
     }
@@ -980,34 +784,8 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
     if (local.kind === 'unobserved' || local.kind === 'busy') continue;
 
     if (local.kind === 'unconfirmed-absent' || local.kind === 'vanished') {
-      const settledLongEnough =
-        local.kind === 'unconfirmed-absent' || local.absentForMs >= input.pairWindowMs;
-      if (cloud.kind === 'deleted') {
-        if (settledLongEnough) {
-          ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
-        }
-        continue;
-      }
-      const { record } = cloud;
-      if (local.kind === 'unconfirmed-absent' || divergedIds.has(settlement.assetId)) {
-        pendingMaterializations.push({ record, cause: 'new', settlement });
-        continue;
-      }
-      if (!settledLongEnough) continue;
-      if (cloud.kind === 'same' && !cloud.moved) {
-        ledger.add('delete', { kind: 'tombstone-remote', settlement, record });
-      } else {
-        pendingMaterializations.push({
-          record,
-          cause: 'restore',
-          deletedNames: {
-            relPath: settlement.relPath,
-            cloudPath: settlement.cloudPath,
-            cloudSpellingUnknown: settlement.cloudSpellingUnknown,
-          },
-          settlement,
-        });
-      }
+      const materialize = planAbsentRow(tick, row, local, divergedIds.has(settlement.assetId));
+      if (materialize !== null) outcomes.pending.push(materialize);
       continue;
     }
 
@@ -1015,13 +793,14 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       if (cloud.kind === 'deleted') {
         ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
       } else {
-        pendingMaterializations.push({ record: cloud.record, cause: 'new', settlement });
+        outcomes.pending.push({ record: cloud.record, cause: 'new', settlement });
       }
       continue;
     }
 
     if (cloud.kind !== 'deleted' && cloud.moved) {
       planMoveLocal(
+        tick,
         row,
         cloud.record,
         { relPath: settlement.relPath, fold: settlement.relPathFold },
@@ -1030,14 +809,314 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       continue;
     }
 
-    planContent(row, local, null);
+    planContent(tick, row, local, null);
   }
+  return outcomes;
+}
 
-  for (const record of uploadOnly ? [] : [...input.manifest].sort(byAssetId)) {
+function planPairedRow(
+  tick: Tick,
+  row: Row,
+  cloud: SettledCloud,
+  paired: PresentObservation,
+  claimed: Set<PathFold>,
+): void {
+  const { ledger } = tick;
+  const { settlement, local } = row;
+  const { record } = cloud;
+  const localAtPair = classifyAgainst(settlement, paired);
+  if (
+    paired.fold === pathFold(record.path) ||
+    (cloud.moved && cloudEquivalent(paired.relPath, record.path))
+  ) {
+    ledger.add('rename', {
+      kind: 'settle',
+      row: pathOnly(settlement, paired.relPath, record),
+      cause: 'moved',
+    });
+    planContent(tick, row, localAtPair, paired.relPath);
+  } else if (
+    local.kind === 'unconfirmed-absent' ||
+    cloud.moved ||
+    parkedOriginOf(paired.relPath, settlement.assetId) !== null
+  ) {
+    if (planMoveLocal(tick, row, record, paired, localAtPair) === 'own') {
+      claimed.delete(paired.fold);
+    }
+  } else {
+    ledger.add('rename', { kind: 'rename-remote', settlement, record, to: paired.relPath });
+    planContent(tick, row, localAtPair, paired.relPath);
+  }
+}
+
+function planAbsentRow(
+  { input, ledger }: Tick,
+  { settlement, cloud }: Row,
+  local: AbsentLocal,
+  diverged: boolean,
+): PendingMaterialize | null {
+  const settledLongEnough =
+    local.kind === 'unconfirmed-absent' || local.absentForMs >= input.pairWindowMs;
+  if (cloud.kind === 'deleted') {
+    if (settledLongEnough) {
+      ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
+    }
+    return null;
+  }
+  const { record } = cloud;
+  if (local.kind === 'unconfirmed-absent' || diverged) {
+    return { record, cause: 'new', settlement };
+  }
+  if (!settledLongEnough) return null;
+  if (cloud.kind === 'same' && !cloud.moved) {
+    ledger.add('delete', { kind: 'tombstone-remote', settlement, record });
+    return null;
+  }
+  return {
+    record,
+    cause: 'restore',
+    deletedNames: {
+      relPath: settlement.relPath,
+      cloudPath: settlement.cloudPath,
+      cloudSpellingUnknown: settlement.cloudSpellingUnknown,
+    },
+    settlement,
+  };
+}
+
+function planContent(tick: Tick, row: Row, local: LocalState, at: RelPath | null): void {
+  const { input, ledger, heldPaths } = tick;
+  const { settlement, cloud } = row;
+  const relPath = at ?? settlement.relPath;
+  const fold = pathFold(relPath);
+  switch (local.kind) {
+    case 'clean': {
+      if (cloud.kind === 'same') {
+        const versionChanged =
+          cloud.record.etag !== undefined && cloud.record.etag !== settledEtag(settlement);
+        if ((local.rehint || versionChanged) && at === null) {
+          ledger.add('bookkeeping', {
+            kind: 'settle',
+            row: settleRow(
+              cloud.record,
+              settlement.relPath,
+              local.hints,
+              settlement,
+              settlement.sha256,
+            ),
+            cause: settlement.hints === null ? 'confirm' : 'rehint',
+          });
+        }
+      } else if (cloud.kind === 'replaced') {
+        if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
+          ledger.add('redownload', {
+            kind: 'redownload',
+            settlement,
+            record: cloud.record,
+            at: relPath,
+          });
+        }
+      } else if (at === null) {
+        const step = ledger.add('delete', { kind: 'trash-local', settlement });
+        ledger.trashByFold.set(fold, step);
+        ledger.leavingFolds.add(fold);
+      }
+      return;
+    }
+    case 'edited': {
+      const uploadable =
+        !heldOnBytes(heldPaths.get(fold), local.sha256) && uploadsAllowed(input, fold);
+      if (cloud.kind === 'same') {
+        if (uploadable && ledger.withinUploadBudget(0)) {
+          ledger.add('upload', {
+            kind: 'replace',
+            settlement,
+            record: cloud.record,
+            at: relPath,
+            sha256: local.sha256,
+            byteLength: local.hints.size,
+            hints: local.hints,
+            ifMatch: cloud.record.etag ?? settledEtag(settlement),
+          });
+        }
+      } else if (cloud.kind === 'replaced') {
+        if (local.sha256 === cloud.record.sha256) {
+          ledger.add('bookkeeping', {
+            kind: 'settle',
+            row: settleRow(cloud.record, relPath, local.hints, settlement, local.sha256),
+            cause: 'adopt',
+          });
+        } else if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
+          ledger.add('redownload', {
+            kind: 'diverge',
+            settlement,
+            record: cloud.record,
+            at: relPath,
+            localSha256: local.sha256,
+            siblingRelPath: siblingOf(input, originOf(relPath, settlement)),
+            cause: 'download',
+          });
+        }
+      } else if (uploadable && ledger.withinUploadBudget(0)) {
+        ledger.add('bookkeeping', { kind: 'forget', assetId: settlement.assetId });
+        ledger.add('upload', {
+          kind: 'mint',
+          relPath,
+          name: originOf(relPath, settlement),
+          sha256: local.sha256,
+          byteLength: local.hints.size,
+          hints: local.hints,
+          supersedes: settlement.assetId,
+        });
+      }
+      return;
+    }
+    case 'edited-unsendable': {
+      if (cloud.kind === 'replaced') {
+        if (ledger.withinDownloadBudget(cloud.record.byteLength ?? 0)) {
+          ledger.add('redownload', {
+            kind: 'diverge',
+            settlement,
+            record: cloud.record,
+            at: relPath,
+            localSha256: null,
+            siblingRelPath: siblingOf(input, originOf(relPath, settlement)),
+            cause: 'download',
+          });
+        }
+        return;
+      }
+      holdUnsendable(ledger, heldPaths, relPath, fold, local.hints, local.reason);
+      return;
+    }
+    case 'unknown':
+      ledger.want(3, local.observation);
+      return;
+    default:
+      return;
+  }
+}
+
+function planMoveLocal(
+  tick: Tick,
+  row: Row,
+  record: AssetRecord,
+  from: { readonly relPath: RelPath; readonly fold: PathFold },
+  local: LocalState,
+): Occupancy['kind'] {
+  const { input, ledger } = tick;
+  const { settlement } = row;
+  const target = respelledInPlace(input, from, record)
+    ? ({ kind: 'free' } as const)
+    : occupancyAt(tick, pathFold(record.path), record, 'rename');
+  switch (target.kind) {
+    case 'free':
+      ledger.add('rename', {
+        kind: 'move-local',
+        settlement,
+        record,
+        from: from.relPath,
+        to: record.path,
+      });
+      ledger.leavingFolds.add(from.fold);
+      planContent(tick, row, local, record.path);
+      break;
+    case 'own':
+      ledger.add('rename', {
+        kind: 'settle',
+        row: settleRow(
+          record,
+          target.observation.relPath,
+          target.observation.hints,
+          settlement,
+          target.sha256,
+        ),
+        cause: 'moved',
+      });
+      break;
+    case 'unread':
+      ledger.want(2, target.observation);
+      break;
+    case 'foreign':
+    case 'settled-other':
+      ledger.notice('asset-rename-target-occupied', record.assetId, record.path, from.relPath);
+      break;
+    case 'leaving':
+    case 'busy':
+    case 'unobserved':
+    case 'variant':
+      break;
+    default:
+      assertNeverOccupancy(target);
+  }
+  return target.kind;
+}
+
+function respelledInPlace(
+  input: AssetPlanInput,
+  from: { readonly relPath: RelPath; readonly fold: PathFold },
+  record: AssetRecord,
+): boolean {
+  if (!isLeafFullCaseVariant(from.relPath, record.path)) return false;
+  const source = presentAt(input, from.fold);
+  const target = presentAt(input, pathFold(record.path));
+  return source !== null && target !== null && source.hints.ino === target.hints.ino;
+}
+
+function occupancyAt(
+  { input, ledger, owners, contested, mayLeave }: Tick,
+  fold: PathFold,
+  record: AssetRecord,
+  mode: OccupancyMode,
+): Occupancy {
+  if (input.busy.folds.has(fold) || contested.has(fold)) return { kind: 'busy' };
+  if (ledger.parkedFolds.get(fold) === record.assetId) return { kind: 'free' };
+  const observation = input.disk.get(fold);
+  if (observation === undefined) return { kind: 'unobserved' };
+  if (observation.state.kind === 'excluded') {
+    return mode === 'materialize' && observation.state.free ? { kind: 'free' } : { kind: 'busy' };
+  }
+  if (observation.state.kind === 'absent') return { kind: 'free' };
+  const present = asPresent(observation);
+  if (present === null) return { kind: 'busy' };
+  const occupantSettlement = owners.get(fold);
+  if (occupantSettlement !== undefined && occupantSettlement.assetId !== record.assetId) {
+    if (mode === 'materialize') {
+      return ledger.leavingFolds.has(fold) ? { kind: 'free' } : { kind: 'settled-other' };
+    }
+    return mayLeave.has(fold) ? { kind: 'leaving' } : { kind: 'settled-other' };
+  }
+  const spelling = mode === 'materialize' ? input.diskSpellings.get(fold) : undefined;
+  if (spelling !== undefined) {
+    const spellingOwner = owners.get(pathFold(spelling));
+    return spellingOwner !== undefined && spellingOwner.assetId !== record.assetId
+      ? { kind: 'variant', spelling }
+      : variantOccupancy(present, record, spelling);
+  }
+  switch (present.digest.kind) {
+    case 'known':
+      return present.digest.sha256 === record.sha256
+        ? { kind: 'own', observation: present, sha256: present.digest.sha256 }
+        : { kind: 'foreign', observation: present, sha256: present.digest.sha256 };
+    case 'oversize':
+      return { kind: 'foreign', observation: present, sha256: null };
+    case 'unread':
+      return { kind: 'unread', observation: present };
+  }
+}
+
+function manifestMaterializations(
+  tick: Tick,
+  excludedSettlements: ReadonlySet<AssetId>,
+): PendingMaterialize[] {
+  const { input, ledger, uploadOnly, manifest, heldAssets } = tick;
+  const settledIds = new Set<AssetId>(input.settlements.map((settlement) => settlement.assetId));
+  const pending: PendingMaterialize[] = [];
+  for (const record of uploadOnly ? [] : [...manifest].sort(byAssetId)) {
     if (input.busy.assetIds.has(record.assetId)) continue;
     if (settledIds.has(record.assetId)) {
       if (!excludedSettlements.has(record.assetId)) continue;
-      if (occupancyAt(pathFold(record.path), record, 'materialize').kind !== 'free') continue;
+      if (occupancyAt(tick, pathFold(record.path), record, 'materialize').kind !== 'free') continue;
     }
     if (isRefusedInbound(record, input.hostNames)) continue;
     if (input.docClaimed.has(pathFold(record.path))) {
@@ -1045,13 +1124,21 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       continue;
     }
     if (heldAssets.has(record.assetId)) continue;
-    pendingMaterializations.push({ record, cause: 'new', settlement: null });
+    pending.push({ record, cause: 'new', settlement: null });
   }
+  return pending;
+}
 
+function planMaterializations(
+  tick: Tick,
+  pending: readonly PendingMaterialize[],
+  candidates: readonly PresentObservation[],
+): ReadonlySet<PathFold> {
+  const { input, ledger } = tick;
   const adoptedVariants = new Set<PathFold>();
-  for (const { record, settlement, ...context } of pendingMaterializations) {
+  for (const { record, settlement, ...context } of pending) {
     const fold = pathFold(record.path);
-    const target = occupancyAt(fold, record, 'materialize');
+    const target = occupancyAt(tick, fold, record, 'materialize');
     if (target.kind === 'own' && target.observation.fold !== fold) {
       adoptedVariants.add(target.observation.fold);
     }
@@ -1086,7 +1173,7 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
               relPath: target.observation.relPath,
               sha256: target.sha256,
               hints: target.observation.hints,
-              siblingRelPath: sibling(target.observation.relPath),
+              siblingRelPath: siblingOf(input, target.observation.relPath),
             },
             ...context,
           });
@@ -1095,26 +1182,9 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       case 'unread':
         ledger.want(2, target.observation);
         break;
-      case 'variant': {
-        const variantFold = pathFold(target.spelling);
-        const listedThere =
-          heldPaths.has(variantFold) ||
-          candidates.some((candidate) => candidate.fold === variantFold) ||
-          input.uploadViews.some(({ row }) => row.relPathFold === variantFold);
-        if (!listedThere) {
-          ledger.add('bookkeeping', {
-            kind: 'open-hold',
-            hold: {
-              subject: { kind: 'asset', assetId: record.assetId },
-              relPath: record.path,
-              reason: 'name-clash',
-              fingerprint: { kind: 'clash', path: record.path, clashesWith: target.spelling },
-              firstSeenMs: input.now,
-            },
-          });
-        }
+      case 'variant':
+        holdVariantClash(tick, record, target.spelling, candidates);
         break;
-      }
       case 'busy':
       case 'unobserved':
       case 'settled-other':
@@ -1124,14 +1194,61 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
         assertNeverOccupancy(target);
     }
   }
+  return adoptedVariants;
+}
 
+function holdVariantClash(
+  { input, ledger, heldPaths }: Tick,
+  record: AssetRecord,
+  spelling: RelPath,
+  candidates: readonly PresentObservation[],
+): void {
+  const variantFold = pathFold(spelling);
+  const listedThere =
+    heldPaths.has(variantFold) ||
+    candidates.some((candidate) => candidate.fold === variantFold) ||
+    input.uploadViews.some(({ row }) => row.relPathFold === variantFold);
+  if (listedThere) return;
+  ledger.add('bookkeeping', {
+    kind: 'open-hold',
+    hold: {
+      subject: { kind: 'asset', assetId: record.assetId },
+      relPath: record.path,
+      reason: 'name-clash',
+      fingerprint: { kind: 'clash', path: record.path, clashesWith: spelling },
+      firstSeenMs: input.now,
+    },
+  });
+}
+
+function planCreates(
+  tick: Tick,
+  rows: readonly Row[],
+  candidates: readonly PresentObservation[],
+  {
+    claimed,
+    adoptedVariants,
+    forgottenOnMint,
+  }: {
+    readonly claimed: ReadonlySet<PathFold>;
+    readonly adoptedVariants: ReadonlySet<PathFold>;
+    readonly forgottenOnMint: ReadonlyMap<PathFold, AssetId>;
+  },
+): void {
+  const { input, ledger, heldPaths } = tick;
+  const parkOrigins = new Map<PathFold, RelPath>(
+    input.settlements.map((settlement) => [
+      pathFold(parkingPath(settlement.relPath, settlement.assetId)),
+      settlement.relPath,
+    ]),
+  );
   const spellingTwins = rowsOnDiskByInode(rows);
   for (const candidate of createOrder(candidates, input)) {
     const first = input.uploadFirst.has(candidate.fold);
     if (claimed.has(candidate.fold) || adoptedVariants.has(candidate.fold)) continue;
     const twin = sameFileUnderAnotherSpelling(candidate, spellingTwins);
     if (twin !== null) {
-      planCaseRename(twin, candidate);
+      planCaseRename(tick, twin, candidate);
       continue;
     }
     if (heldPaths.has(candidate.fold)) continue;
@@ -1172,8 +1289,77 @@ export function planAssetTick(input: AssetPlanInput): AssetPlan {
       first,
     );
   }
+}
 
-  return ledger.finish();
+function planCaseRename(
+  { input, ledger, uploadOnly }: Tick,
+  twin: Row,
+  candidate: PresentObservation,
+): void {
+  const { settlement, cloud } = twin;
+  if (uploadOnly || cloud.kind === 'deleted' || cloud.moved) return;
+  if (input.caseRenames.get(candidate.fold) !== settlement.assetId) return;
+  if (candidate.fold === pathFold(cloud.record.path)) {
+    ledger.add('rename', {
+      kind: 'settle',
+      row: pathOnly(settlement, candidate.relPath, cloud.record),
+      cause: 'moved',
+    });
+    return;
+  }
+  ledger.add('rename', {
+    kind: 'rename-remote',
+    settlement,
+    record: cloud.record,
+    to: candidate.relPath,
+  });
+}
+
+function settleRow(
+  record: AssetRecord,
+  relPath: RelPath,
+  hints: StatHints,
+  prior: AssetSettlement | null,
+  sha256: Sha256Hex,
+): AssetSettlement {
+  return {
+    assetId: record.assetId,
+    relPath,
+    relPathFold: pathFold(relPath),
+    sha256,
+    byteLength: record.byteLength ?? hints.size,
+    hints,
+    seq: prior?.seq ?? 0,
+    etag: record.etag ?? (prior?.sha256 === sha256 ? prior.etag : undefined),
+    ...cloudSpelledAs(relPath, record.path),
+  };
+}
+
+function pathOnly(
+  { cloudPath: _prior, cloudSpellingUnknown: _unknown, ...settlement }: AssetSettlement,
+  relPath: RelPath,
+  record: AssetRecord,
+): AssetSettlement {
+  return {
+    ...settlement,
+    relPath,
+    relPathFold: pathFold(relPath),
+    ...cloudSpelledAs(relPath, record.path),
+  };
+}
+
+function siblingOf(input: AssetPlanInput, relPath: RelPath): RelPath {
+  return conflictSiblingName(relPath, new Date(input.now), input.actor);
+}
+
+function originOf(relPath: RelPath, settlement: AssetSettlement): RelPath {
+  return parkedOriginOf(relPath, settlement.assetId) ?? relPath;
+}
+
+function isBusy(input: AssetPlanInput, settlement: AssetSettlement): boolean {
+  return (
+    input.busy.assetIds.has(settlement.assetId) || input.busy.folds.has(settlement.relPathFold)
+  );
 }
 
 function planStagedRow(ledger: Ledger, { settlement, local, cloud }: Row, held: boolean): void {
