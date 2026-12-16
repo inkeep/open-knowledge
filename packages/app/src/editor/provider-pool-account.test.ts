@@ -4,7 +4,7 @@ import { parseHocuspocusAuthToken } from '@inkeep/openknowledge-server';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { CollaborationLifecycle } from '../lib/collaboration-lifecycle';
-import { createClientPersistence } from './client-persistence';
+import { clientPersistenceDbName, createClientPersistence } from './client-persistence';
 import { ProviderPool } from './provider-pool.test-helper';
 import { readReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
 import { cloudBrainScope, TEST_CLOUD_BRAIN_ID } from './stored-names.test-helper';
@@ -189,7 +189,9 @@ test('account-owned caches remain isolated between brains', async () => {
   expect(other.provider.document.getText('source').toString()).toBe('');
 });
 
-test('recreated cloud documents do not hydrate previous lineage edits', async () => {
+test('recreated cloud documents do not hydrate previous lineage edits', async ({
+  onTestFinished,
+}) => {
   const docName = `lineage-${randomUUID()}`;
   const originalPool = createPool('account-a');
   const original = await open(originalPool, docName);
@@ -200,15 +202,48 @@ test('recreated cloud documents do not hydrate previous lineage edits', async ()
     `ok@https%3A%2F%2Fapp.openknowledge.com/a/account-a/b/${TEST_CLOUD_BRAIN_ID}:doc-lineage-epochs-v1`,
   );
 
+  const dbName = clientPersistenceDbName({
+    accountId: 'account-a',
+    storageScope: cloudBrainScope('account-a'),
+    branch: original.persistenceBranch,
+    serverInstanceId: 'server-one',
+    docName,
+  });
+  if (dbName === undefined) throw new Error('Expected the account persistence database name');
+  const otherTab = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(dbName);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  onTestFinished(() => otherTab.close());
+
   const freshPool = createPool('account-a', 'server-two');
   const entry = freshPool.open(docName);
   if (entry?.kind !== 'active') throw new Error('Expected entry');
   entry.observerCleanup = () => {};
+
+  let entryWasAbsentDuringDelete = false;
+  otherTab.addEventListener(
+    'versionchange',
+    (event) => {
+      entryWasAbsentDuringDelete = event.newVersion === null && !freshPool.entries.has(docName);
+      otherTab.close();
+    },
+    { once: true },
+  );
+
   entry.provider.document.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-two');
   entry.provider.emit('synced', { state: true });
-  await expect.poll(() => freshPool.entries.get(docName)).not.toBe(entry);
-  const replacement = freshPool.entries.get(docName);
-  expect(replacement?.provider.document.getText('source').toString()).toBe('');
+  const replacement = await vi.waitFor(() => {
+    const current = freshPool.entries.get(docName);
+    if (current?.kind !== 'active' || current === entry) {
+      throw new Error('Expected a distinct active replacement');
+    }
+    expect(current.persistence?.synced).toBe(true);
+    return current;
+  });
+  expect(entryWasAbsentDuringDelete).toBe(true);
+  expect(replacement.provider.document.getText('source').toString()).toBe('');
 });
 
 test('restoring the original account reconnects the same pending document only once', async () => {
