@@ -109,7 +109,7 @@ function mount(html: string): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: html,
   });
-  setEditorDocName(editor, 'docs/note');
+  setEditorDocName(editor, 'docs/note.md');
   return editor;
 }
 
@@ -158,7 +158,7 @@ function mountShared(html: string): SharedPage {
       uploadDecoration,
     ],
   });
-  setEditorDocName(editor, 'docs/note');
+  setEditorDocName(editor, 'docs/note.md');
   editor.commands.setContent(html);
   return {
     editor,
@@ -458,7 +458,7 @@ async function untilFailureShown(): Promise<void> {
 
 beforeEach(() => {
   failureNotices.length = 0;
-  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note`);
+  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note.md`);
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
 });
 
