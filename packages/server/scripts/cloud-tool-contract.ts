@@ -900,8 +900,30 @@ export function readNewestStable(
   }
 }
 
-function reportedBeforeV1(tag: string): string {
-  return `Reported, not refused: the newest public stable tag is ${tag}, which is 0.x. This list holds every break between this tree and the newest Cloud release, and some may already be on main. A pull request declares only the breaks it introduces, with a changeset named \`breaking-<name>.md\`, which check:v1-compat checks against the pull request's base; during the beta such a break lands whole, with no deprecation or old shape kept beside the new one. Once a v1.x stable tag exists, this check refuses these breaks.`;
+function reportedBeforeV1(tag: string, base: string | undefined): string {
+  const scope =
+    base === undefined
+      ? 'This list holds every break between this tree and the newest Cloud release, and some may already be on main.'
+      : `This list holds only the breaks this change adds since ${base}.`;
+  return `Reported, not refused: the newest public stable tag is ${tag}, which is 0.x. ${scope} A pull request declares only the breaks it introduces, with a changeset named \`breaking-<name>.md\`, which check:v1-compat checks against the pull request's base; during the beta such a break lands whole, with no deprecation or old shape kept beside the new one. Once a v1.x stable tag exists, this check refuses these breaks.`;
+}
+
+function alreadyOnBase(lines: readonly string[], base: string, tag: string): string {
+  return `${lines.length} Cloud API (/v1) changes already on ${base} break ${tag}, so this change is not refused for them:\n${bullet(lines)}\nA run with no base, such as Inertia's on main or a local pnpm check, compares the whole tree and refuses them once a v1.x stable tag exists.`;
+}
+
+export interface PublicApiBase {
+  readonly ref: string;
+  readonly document: PublicApiDocument;
+  readonly accepted: AcceptedBreaks;
+  readonly approval?: { readonly releaseTag: string; readonly apiBreaks: readonly string[] };
+}
+
+function acknowledgedOnBase(base: PublicApiBase, tag: string): Set<string> {
+  return new Set([
+    ...(base.accepted[tag] ?? []),
+    ...(base.approval?.releaseTag === tag ? base.approval.apiBreaks : []),
+  ]);
 }
 
 function refusedFromV1(stable: NewestStable): string {
@@ -1072,6 +1094,7 @@ export function checkPublicApi(
   accepted: AcceptedBreaks | string = {},
   intentional: readonly string[] = [],
   newestStable?: () => NewestStable,
+  base?: PublicApiBase,
 ): { readonly status: 'current' | 'reported' | 'breaking'; readonly message: string } {
   if (typeof accepted === 'string') return { status: 'breaking', message: accepted };
   if (release.kind === 'failed') return { status: 'breaking', message: release.message };
@@ -1091,23 +1114,43 @@ export function checkPublicApi(
   }
   const acknowledged = new Set([...(accepted[release.tag] ?? []), ...intentional]);
   const found = publicApiBreaks(document, current);
-  const uncompared = found.filter((entry) => entry.endsWith(UNFOLLOWED_REF));
+  const baseAcknowledged =
+    base === undefined ? new Set<string>() : acknowledgedOnBase(base, release.tag);
+  const onBase = new Set(
+    base === undefined
+      ? []
+      : publicApiBreaks(document, base.document).filter((entry) => !baseAcknowledged.has(entry)),
+  );
+  const introduced = found.filter((entry) => !onBase.has(entry));
+  const uncompared = introduced.filter((entry) => entry.endsWith(UNFOLLOWED_REF));
   if (uncompared.length > 0)
     return {
       status: 'breaking',
       message: `Refused: part of the Cloud API could not be compared with ${release.tag}, whatever the newest stable tag is and whatever ${ACCEPTED_BREAKS_PATH} or a greenfield record acknowledges:\n${bullet(uncompared)}\nPoint each reference into ${COMPONENT_REF} so the comparison completes.`,
     };
-  const breaks = found.filter((entry) => !acknowledged.has(entry));
+  const breaks = introduced.filter((entry) => !acknowledged.has(entry));
+  const inheritedLines = found.filter((entry) => onBase.has(entry) && !acknowledged.has(entry));
+  const inherited =
+    base === undefined || inheritedLines.length === 0
+      ? undefined
+      : alreadyOnBase(inheritedLines, base.ref, release.tag);
+  const withInherited = (message: string) =>
+    inherited === undefined ? message : `${message}\n${inherited}`;
   if (breaks.length > 0) {
-    const listing = `These Cloud API (/v1) changes break ${release.tag}, the latest released OpenKnowledge Cloud app:\n${bullet(breaks)}`;
+    const since = base === undefined ? '' : ` since ${base.ref}`;
+    const listing = `These Cloud API (/v1) changes${since} break ${release.tag}, the latest released OpenKnowledge Cloud app:\n${bullet(breaks)}`;
     const advice = `Keep the old operation or field working and add the new one alongside it. ${RETIRE_ADVICE} If a change is safe and this check cannot tell (a widened pattern), add its line, without the bullet, to the "${release.tag}" list in ${ACCEPTED_BREAKS_PATH}.`;
     const refusal = `${listing}\n${advice}`;
-    if (newestStable === undefined) return { status: 'breaking', message: refusal };
+    if (newestStable === undefined) return { status: 'breaking', message: withInherited(refusal) };
     const stable = newestStable();
     if (stable.kind === 'read' && stable.major === 0)
-      return { status: 'reported', message: `${listing}\n${reportedBeforeV1(stable.tag)}` };
-    return { status: 'breaking', message: `${refusal}\n${refusedFromV1(stable)}` };
+      return {
+        status: 'reported',
+        message: withInherited(`${listing}\n${reportedBeforeV1(stable.tag, base?.ref)}`),
+      };
+    return { status: 'breaking', message: withInherited(`${refusal}\n${refusedFromV1(stable)}`) };
   }
+  if (inherited !== undefined) return { status: 'reported', message: inherited };
   if (intentional.length > 0)
     return {
       status: 'current',
@@ -1434,6 +1477,7 @@ function withRetries(run: Git, args: readonly string[]): GitResult {
 }
 
 const PUBLIC_API_SNAPSHOT_PATH = 'packages/core/openapi/public-api.v1.json';
+const PUBLIC_API_FROM_SERVER = '../core/openapi/public-api.v1.json';
 const ACCEPTED_BREAKS_PATH = 'packages/server/cloud-api-accepted-breaks.json';
 const ACCEPTED_BREAKS = fileURLToPath(
   new URL('../cloud-api-accepted-breaks.json', import.meta.url),
@@ -1503,7 +1547,7 @@ export function readLatestCloudRelease(
   const configured = configuredCloudReleaseTag(baselineTag, run);
   if (configured?.kind === 'failed') return configured;
   if (configured?.kind === 'configured') {
-    const snapshot = showAtRevision(run, configured.tag, '../core/openapi/public-api.v1.json');
+    const snapshot = showAtRevision(run, configured.tag, PUBLIC_API_FROM_SERVER);
     if (!snapshot.ok)
       return {
         kind: 'failed',
@@ -1541,7 +1585,7 @@ export function readLatestCloudRelease(
       kind: 'failed',
       message: `Could not fetch ${tag} from ${remote}, the latest OpenKnowledge Cloud release: ${fetched.stderr}`,
     };
-  const snapshot = showAtRevision(run, tag, '../core/openapi/public-api.v1.json');
+  const snapshot = showAtRevision(run, tag, PUBLIC_API_FROM_SERVER);
   if (!snapshot.ok)
     return {
       kind: 'failed',
@@ -1786,6 +1830,66 @@ export function readBaseSnapshot(
   return earlierListed.stdout.trim() === ''
     ? undefined
     : unreadable(describeFailure('git', earlierShown));
+}
+
+export function readBasePublicApi(
+  ref: string,
+  read: CheckerReader = checkerGitRead,
+): PublicApiBase | undefined {
+  const source = readBaseSnapshot(ref, PUBLIC_API_FROM_SERVER, read);
+  if (source === undefined) return undefined;
+  const unreadable = (what: string, problem: string): never => {
+    throw new ContractReadError(
+      `${what} at ${ref} ${problem}, so the breaks already there could not be told apart from this change's.`,
+    );
+  };
+  let document: PublicApiDocument;
+  try {
+    document = JSON.parse(source) as PublicApiDocument;
+  } catch (error) {
+    return unreadable(PUBLIC_API_SNAPSHOT_PATH, `is not valid JSON (${(error as Error).message})`);
+  }
+  const acceptedSource = readBaseSnapshot(ref, 'cloud-api-accepted-breaks.json', read);
+  const accepted = acceptedSource === undefined ? {} : parseAcceptedBreaks(acceptedSource);
+  if (typeof accepted === 'string')
+    return unreadable(ACCEPTED_BREAKS_PATH, `is unreadable: ${accepted}`);
+  const approvalSource = readBaseSnapshot(ref, 'cloud-greenfield-approval.json', read);
+  if (approvalSource === undefined) return { ref, document, accepted };
+  try {
+    const { releaseTag, apiBreaks } = parseGreenfieldApproval(approvalSource);
+    return { ref, document, accepted, approval: { releaseTag, apiBreaks } };
+  } catch (error) {
+    return unreadable(
+      'packages/server/cloud-greenfield-approval.json',
+      `is unreadable: ${(error as Error).message}`,
+    );
+  }
+}
+
+export function pullRequestBase(
+  env: Readonly<Record<string, string | undefined>>,
+  git: Git,
+): string | undefined {
+  if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_EVENT_NAME !== 'pull_request') return undefined;
+  const head = git(['cat-file', '-p', 'HEAD']);
+  if (!head.ok) return undefined;
+  const parents = head.stdout
+    .split('\n')
+    .filter((line) => line.startsWith('parent '))
+    .map((line) => line.slice('parent '.length));
+  const base = parents.length === 2 ? parents[0] : undefined;
+  if (base === undefined || git(['cat-file', '-e', `${base}^{commit}`]).ok) return base;
+  const fetched = withRetries(git, ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', base]);
+  if (!fetched.ok)
+    throw new ContractReadError(
+      `Could not fetch ${base}, the base of this pull request, to tell the /v1 breaks already there from this change's: ${fetched.stderr}`,
+    );
+  return base;
+}
+
+function publicApiBaseFor(ref: string | undefined): PublicApiBase | undefined {
+  const base = ref ?? pullRequestBase(process.env, runGit);
+  return base === undefined ? undefined : readBasePublicApi(base);
 }
 
 const GH_RETRY_DELAYS_MS = [2_000, 5_000] as const;
@@ -2391,7 +2495,7 @@ function main(): 0 | 1 {
     stderr: (text) => process.stderr.write(text),
     githubActions: process.env.GITHUB_ACTIONS === 'true',
   };
-  const ref = argv.find((arg) => arg.startsWith('--base='))?.slice('--base='.length);
+  const ref = argv.find((arg) => arg.startsWith('--base='))?.slice('--base='.length) || undefined;
   const base = ref ? { ref, snapshot: readBaseSnapshot(ref) } : undefined;
   const remote = process.env.OK_CLOUD_RELEASE_REMOTE || 'origin';
   const approvalPath = fileURLToPath(new URL('../cloud-greenfield-approval.json', import.meta.url));
@@ -2456,7 +2560,14 @@ function main(): 0 | 1 {
   const api =
     release === undefined || currentApi === undefined || accepted === undefined
       ? undefined
-      : checkPublicApi(release, currentApi, accepted, approval?.apiBreaks, readNewestStable);
+      : checkPublicApi(
+          release,
+          currentApi,
+          accepted,
+          approval?.apiBreaks,
+          readNewestStable,
+          release.kind === 'found' ? publicApiBaseFor(ref) : undefined,
+        );
   if (approval)
     process.stdout.write(
       `Intentional greenfield breaking changes authorized: ${approval.review}. Existing clients may be incompatible; production activation remains a separate decision.\n`,
