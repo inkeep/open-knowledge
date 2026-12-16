@@ -1883,9 +1883,10 @@ test('SUGGEST-ESCAPE: an item chosen before Escape is not picked when it comes b
   const docName = `suggest-escape-${runId}`;
   const source = `suggest-escape-source-${runId}`;
   const local = mirrorSources([['local', 'Local text.']]);
+  const savedMarkdown = `<Mirror src="${source}" name="saved" />\n`;
   await api.seedDocs([
     { name: source, markdown: local },
-    { name: docName, markdown: `<Mirror src="${source}" name="saved" />\n` },
+    { name: docName, markdown: savedMarkdown },
   ]);
   await openPage(page, docName);
   const panel = await openPanel(page, 'Mirror');
@@ -1903,10 +1904,13 @@ test('SUGGEST-ESCAPE: an item chosen before Escape is not picked when it comes b
   await expect(options(page)).toHaveCount(1);
   await name.press('Enter');
 
-  await expect(name).toHaveValue('saved');
-  await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toBe(`<Mirror src="${source}" name="saved" />\n`);
+  await expect(panel).toHaveCount(0);
+  const reopenedPanel = await openPanel(page, 'Mirror');
+  await expect(reopenedPanel.locator('#prop-name')).toHaveValue('saved');
+  await expect.poll(() => page.evaluate(() => window.__activeProvider?.unsyncedChanges)).toBe(0);
+  await expect(await page.request.post('/api/test-settle')).toBeOK();
+  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(savedMarkdown);
+  expect(readFileSync(join(workerServer.contentDir, `${docName}.md`), 'utf8')).toBe(savedMarkdown);
 });
 
 function limitsSources(count: number, exact: boolean): string {
