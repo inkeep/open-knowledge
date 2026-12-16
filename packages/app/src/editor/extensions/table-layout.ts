@@ -53,7 +53,9 @@ function tableLayoutPlugin(): Plugin {
       observer.observe(view.dom);
       const pane = view.dom.closest('.tiptap-editor');
       if (pane) observer.observe(pane);
+      const wrappers = view.dom.getElementsByClassName('tableWrapper');
       const reconcile = () => {
+        if (observed.size === 0 && !wrappers.item(0)) return;
         const live = new Set(view.dom.querySelectorAll<HTMLElement>(':scope > .tableWrapper'));
         for (const wrapper of observed) {
           if (!live.has(wrapper)) {
