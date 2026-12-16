@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { OpenAPIV3_1 } from '@orpc/openapi';
 import { z } from 'zod';
 import { CLIENT_CONNECTION_TYPES } from '../client-version.ts';
@@ -26,7 +27,6 @@ import { credentialPolicySecurity } from './credential-policy.ts';
 import { BRAIN_ACCESS_CAUSE_CODES } from './errors/causes/brain.ts';
 import { CAUSES, type CauseCode, ERROR_STATUSES, nameOf } from './errors/causes/index.ts';
 import type { ErrorName } from './errors/names.ts';
-import { withErrorList } from './errors/problem-type-field.ts';
 import { CapacityNoticeSchema } from './families/capacity.ts';
 import {
   FILE_TRANSFER_IMPORT_ROUTES,
@@ -50,11 +50,13 @@ import {
   ImportBatchSchema,
   ImportManifestSchema,
 } from './import-records.ts';
+import { PROBLEM_MODEL } from './openapi-unlisted.ts';
 import {
   brainRelationAction,
   type PublicApiPermission,
   renderPermissionDescription,
 } from './permission.ts';
+import { narrowedProblem, problemFamily, problemModelSchema } from './problem-model.ts';
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { responseEnum } from './response-enum.ts';
 
@@ -275,22 +277,19 @@ const uploadRefusals = {
   ],
 } as const satisfies Record<UploadTransferOperation, readonly UploadRefusalCode[]>;
 
-const uploadProblemComponents = {
-  usage: 'FileTransferUploadUsageProblem',
-  part: 'FileTransferUploadPartProblem',
-} as const satisfies Record<UploadTransferOperation, `FileTransferUpload${string}Problem`>;
+const UPLOAD_PROBLEM = problemFamily(
+  'UploadProblem',
+  UploadProblemSchema,
+  'Upload error in `application/problem+json` format. Optional fields depend on the error type.',
+);
 
-function uploadProblem(operation: UploadTransferOperation) {
-  return UploadProblemSchema.extend({
-    type: z.enum(problemTypes(uploadOperationRefusals(uploadRefusals[operation]))).meta({
-      description: withErrorList(
-        'Error URN formed by appending the error name to `urn:openknowledge:error:`.',
-      ),
+function uploadProblem(operation: UploadTransferOperation): OpenAPIV3_1.SchemaObject {
+  return narrowedProblem(
+    UploadProblemSchema.extend({
+      type: z.enum(problemTypes(uploadOperationRefusals(uploadRefusals[operation]))),
     }),
-  }).meta({
-    description:
-      'Upload error in `application/problem+json` format. Optional fields depend on the error type.',
-  });
+    { family: UPLOAD_PROBLEM },
+  );
 }
 
 const importBoundaryRefusals = [
@@ -369,44 +368,17 @@ const importRefusals = {
   ],
 } as const satisfies Record<FileTransferImportOperation, readonly ImportRefusalCode[]>;
 
-const importProblemComponents = {
-  register: 'FileTransferImportRegisterProblem',
-  cancel: 'FileTransferImportCancelProblem',
-  batch: 'FileTransferImportBatchProblem',
-  asset: 'FileTransferImportAssetProblem',
-  seal: 'FileTransferImportSealProblem',
-} as const satisfies Record<FileTransferImportOperation, `FileTransferImport${string}Problem`>;
-
-const handlerProblemComponents = [
-  ...Object.values(uploadProblemComponents),
-  ...Object.values(importProblemComponents),
-];
-
-const OR_GUARD_PROBLEM = 'OrGuardProblem';
-
-function orGuardProblem(handled: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.SchemaObject {
-  const name = (handled as { readonly $ref?: string }).$ref?.split('/').at(-1);
-  if (name === undefined || !handlerProblemComponents.some((component) => component === name))
-    throw new Error('A file-transfer refusal answers with one of its handler problem components');
-  return { $ref: `#/components/schemas/${name}${OR_GUARD_PROBLEM}` };
-}
-
 function importOperationRefusals(operation: FileTransferImportOperation): ImportRefusalCode[] {
   return declaredRefusals([...importRefusals[operation], ...actionRefusals]);
 }
 
-function importProblem(operation: FileTransferImportOperation) {
-  return DescribedProblemDetailsSchema.extend({
-    type: z.enum(problemTypes(importOperationRefusals(operation))).meta({
-      description: withErrorList(
-        'Error URN formed by appending the error name to `urn:openknowledge:error:`.',
-      ),
+function importProblem(operation: FileTransferImportOperation): OpenAPIV3_1.SchemaObject {
+  return narrowedProblem(
+    ImportProblemSchema.extend({
+      type: z.enum(problemTypes(importOperationRefusals(operation))),
     }),
-    ...importProblemDetails,
-  }).meta({
-    description:
-      'Import error in `application/problem+json` format. Optional fields depend on the error type.',
-  });
+    { family: IMPORT_PROBLEM },
+  );
 }
 
 const importProblemDetails = {
@@ -418,19 +390,10 @@ const importProblemDetails = {
   reasons: brainRefusalReasons(
     'a `type` naming a refused brain permission, such as `urn:openknowledge:error:insufficient-role`,',
   ).optional(),
-  capacity: z
-    .object({
-      ...CapacityNoticeSchema.shape,
-      message: CapacityNoticeSchema.shape.message.meta({
-        description: 'Suggested next step for the import. Matches `detail`.',
-      }),
-    })
-    .meta({
-      id: 'ImportRefusalCapacity',
-      description:
-        'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Earlier batches remain in place until you cancel the import.',
-    })
-    .optional(),
+  capacity: CapacityNoticeSchema.optional().meta({
+    description:
+      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain in place until you cancel the import.',
+  }),
   issues: z.array(string).optional().meta({
     description:
       'Up to 20 validation errors for `invalid-request`. Each entry uses `path: message`, where `path` identifies a request field such as `batch.records.3.createdAt`.',
@@ -465,6 +428,14 @@ const importProblemDetails = {
   }),
 };
 
+const ImportProblemSchema = DescribedProblemDetailsSchema.extend(importProblemDetails);
+
+const IMPORT_PROBLEM = problemFamily(
+  'ImportProblem',
+  ImportProblemSchema,
+  'Import error in `application/problem+json` format. Optional fields depend on the error type.',
+);
+
 function guardedTransfer(operation: FileTransferOperation): GuardedOperation {
   return {
     operationId: operation.operationId,
@@ -490,10 +461,15 @@ const GUARD_PROBLEM_TYPES = [...new Set(TRANSFER_GUARD_REFUSALS.map(guardProblem
   problemType,
 ) as [ProblemType, ...ProblemType[]];
 
+function guardRefusalProblem(): OpenAPIV3_1.SchemaObject {
+  return narrowedProblem(
+    DescribedProblemDetailsSchema.extend({ type: z.enum(GUARD_PROBLEM_TYPES) }),
+    { description: 'The request failed before the transfer began. Check `type` for the cause.' },
+  );
+}
+
 const schemas = {
   FileTransferUploadPart: UploadPartResponseSchema,
-  [uploadProblemComponents.usage]: uploadProblem('usage'),
-  [uploadProblemComponents.part]: uploadProblem('part'),
   FileTransferStorageUsage: StorageUsageSchema,
   FileTransferImportManifest: ImportManifestSchema,
   FileTransferImportBatch: ImportBatchSchema,
@@ -569,20 +545,6 @@ const schemas = {
     .meta({
       description: 'Verified import. Sealing the same import again returns the same response.',
     }),
-  FileTransferGuardProblem: DescribedProblemDetailsSchema.extend({
-    type: z.enum(GUARD_PROBLEM_TYPES).meta({
-      description: withErrorList(
-        'Error URN formed by appending the error name to `urn:openknowledge:error:`.',
-      ),
-    }),
-  }).meta({
-    description: 'The request failed before the transfer began. Check `type` for the cause.',
-  }),
-  [importProblemComponents.register]: importProblem('register'),
-  [importProblemComponents.cancel]: importProblem('cancel'),
-  [importProblemComponents.batch]: importProblem('batch'),
-  [importProblemComponents.asset]: importProblem('asset'),
-  [importProblemComponents.seal]: importProblem('seal'),
 };
 
 function ref(name: keyof typeof schemas): OpenAPIV3_1.SchemaObject {
@@ -627,9 +589,40 @@ const binaryHeaders = [
     },
   ),
 ];
-function openApiSchema(schema: z.ZodType, io: 'input' | 'output'): OpenAPIV3_1.SchemaObject {
+function convertedSchema(schema: z.ZodType, io: 'input' | 'output'): z.core.JSONSchema.BaseSchema {
   const { $schema: _dialect, ...converted } = z.toJSONSchema(schema, { io });
-  return converted as OpenAPIV3_1.SchemaObject;
+  return converted;
+}
+
+function openApiSchema(schema: z.ZodType, io: 'input' | 'output'): OpenAPIV3_1.SchemaObject {
+  return convertedSchema(schema, io) as OpenAPIV3_1.SchemaObject;
+}
+
+const REQUEST_FIELD_MODELS = [
+  { body: 'FileTransferImportRegister', field: 'manifest', model: 'FileTransferImportManifest' },
+  { body: 'FileTransferImportBatchRequest', field: 'batch', model: 'FileTransferImportBatch' },
+] as const satisfies readonly {
+  body: keyof typeof schemas;
+  field: string;
+  model: keyof typeof schemas;
+}[];
+
+function referringToFieldModels(
+  converted: Record<string, z.core.JSONSchema.BaseSchema>,
+): Record<string, OpenAPIV3_1.SchemaObject> {
+  for (const { body, field, model } of REQUEST_FIELD_MODELS) {
+    const properties = converted[body]?.properties;
+    const inlined = properties?.[field];
+    const published = converted[model];
+    if (properties === undefined || typeof inlined !== 'object' || published === undefined)
+      throw new Error(`${body}.${field} is not the ${model} model`);
+    const { description, ...inline } = inlined;
+    const { description: _modelDescription, $defs: _lifted, ...shape } = published;
+    if (!isDeepStrictEqual(inline, shape))
+      throw new Error(`${body}.${field} is not the ${model} model`);
+    properties[field] = { $ref: `#/components/schemas/${model}`, description };
+  }
+  return converted as Record<string, OpenAPIV3_1.SchemaObject>;
 }
 
 const uploadId: OpenAPIV3_1.ParameterObject = {
@@ -726,7 +719,7 @@ const uploadErrors = (operation: UploadTransferOperation) =>
     (_status, refused) => ({
       description: `Possible error names include ${refused.join(', ')}.`,
       content: {
-        'application/problem+json': { schema: ref(uploadProblemComponents[operation]) },
+        'application/problem+json': { schema: uploadProblem(operation) },
       },
       ...refusalHeaders(refused),
     }),
@@ -739,7 +732,7 @@ const importErrors = (operation: FileTransferImportOperation) =>
     (_status, refused) => ({
       description: `Possible error names include ${refused.join(', ')}.`,
       content: {
-        'application/problem+json': { schema: ref(importProblemComponents[operation]) },
+        'application/problem+json': { schema: importProblem(operation) },
       },
       ...refusalHeaders(refused),
     }),
@@ -772,7 +765,13 @@ function guardResponse(
     description: `Possible error names include ${[...handlerTypes, ...added].join(', ')}.`,
     content: {
       'application/problem+json': {
-        schema: handled === undefined ? ref('FileTransferGuardProblem') : orGuardProblem(handled),
+        schema:
+          handled === undefined
+            ? guardRefusalProblem()
+            : {
+                anyOf: [handled, guardRefusalProblem()],
+                description: 'Check `type` for the cause and `detail` for an explanation.',
+              },
       },
     },
     ...refusalHeaders(handlerTypes, refusals),
@@ -1122,29 +1121,25 @@ export const fileTransferOpenApi: {
   },
   components: {
     schemas: {
-      ...Object.fromEntries(
-        Object.entries(schemas).map(([name, schema]) => {
-          const io =
-            name.includes('Request') ||
-            name.endsWith('Create') ||
-            name.endsWith('Register') ||
-            name.endsWith('Seal') ||
-            name.endsWith('Manifest') ||
-            name.endsWith('Batch')
-              ? 'input'
-              : 'output';
-          return [name, openApiSchema(schema, io)];
-        }),
+      ...referringToFieldModels(
+        Object.fromEntries(
+          Object.entries(schemas).map(([name, schema]) => {
+            const io =
+              name.includes('Request') ||
+              name.endsWith('Create') ||
+              name.endsWith('Register') ||
+              name.endsWith('Seal') ||
+              name.endsWith('Manifest') ||
+              name.endsWith('Batch')
+                ? 'input'
+                : 'output';
+            return [name, convertedSchema(schema, io)];
+          }),
+        ),
       ),
-      ...Object.fromEntries(
-        handlerProblemComponents.map((name) => [
-          `${name}${OR_GUARD_PROBLEM}`,
-          {
-            anyOf: [ref(name), ref('FileTransferGuardProblem')],
-            description: 'Check `type` for the cause and `detail` for an explanation.',
-          },
-        ]),
-      ),
+      [PROBLEM_MODEL]: problemModelSchema(),
+      [UPLOAD_PROBLEM.name]: UPLOAD_PROBLEM.schema,
+      [IMPORT_PROBLEM.name]: IMPORT_PROBLEM.schema,
     },
   },
 };

@@ -1,69 +1,23 @@
 import { isDeepStrictEqual } from 'node:util';
-import * as z from 'zod';
-import { DescribedProblemDetailsSchema } from '../schemas/api/_envelope.ts';
 import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
 import { documentOperations } from './openapi-document-builders.ts';
+import { eachSchemaNode as eachNode, isRecord } from './openapi-error-lists.ts';
 import {
   COMPONENT_SCHEMA_REF,
-  UNDEFINED_ERROR,
+  ERROR_BODY_REF,
+  PROBLEM_MODEL,
   UNLISTED_ERROR_DESCRIPTION,
-  UNLISTED_PROBLEM,
   UNLISTED_STATUS_DESCRIPTION,
   UNLISTED_STATUS_RANGES,
 } from './openapi-unlisted.ts';
+import { PROBLEM_REF, problemModelSchema } from './problem-model.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
 
-const UNDEFINED_ERROR_REF = `${COMPONENT_SCHEMA_REF}${UNDEFINED_ERROR}`;
-
 const REQUEST_COPY_SUFFIX = 'Input';
 
 const PROBLEM_MEDIA = 'application/problem+json';
-
-const UNLISTED_PROBLEM_REF = `${COMPONENT_SCHEMA_REF}${UNLISTED_PROBLEM}`;
-
-const UnlistedProblemSchema = DescribedProblemDetailsSchema.extend({
-  type: DescribedProblemDetailsSchema.shape.type.meta({
-    description: 'Error URN formed by appending the error name to `urn:openknowledge:error:`.',
-  }),
-}).meta({
-  description:
-    'A problem type this operation does not list, such as one a later release added. Use the HTTP status and `type` to handle it, and retry it only if the response includes `Retry-After`.',
-});
-
-const SCHEMA_MAPS: ReadonlySet<string> = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'dependentSchemas',
-]);
-
-const VALUE_KEYWORDS: ReadonlySet<string> = new Set([
-  'const',
-  'default',
-  'enum',
-  'example',
-  'examples',
-]);
-
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function eachNode(node: unknown, visit: (node: JsonRecord) => void): void {
-  if (Array.isArray(node)) {
-    for (const item of node) eachNode(item, visit);
-    return;
-  }
-  if (!isRecord(node)) return;
-  visit(node);
-  for (const [key, value] of Object.entries(node)) {
-    if (SCHEMA_MAPS.has(key) && isRecord(value)) {
-      for (const child of Object.values(value)) eachNode(child, visit);
-    } else if (!VALUE_KEYWORDS.has(key)) eachNode(value, visit);
-  }
-}
 
 function componentNameOf(node: JsonRecord): string | undefined {
   const { $ref } = node;
@@ -175,6 +129,133 @@ export function openResponseObjects(
   openObjects(responses);
   for (const [name, schema] of Object.entries(schemas))
     if (!requestOnly.has(name)) openObjects(schema);
+  foldIdenticalDirectionTwins(paths, schemas);
+}
+
+const DIRECTION_SUFFIXES = ['Input', 'Output'] as const;
+
+function referencesTo(roots: unknown, name: string): JsonRecord[] {
+  const found: JsonRecord[] = [];
+  eachNode(roots, (node) => {
+    if (componentNameOf(node) === name) found.push(node);
+  });
+  return found;
+}
+
+function twinBaseOf(name: string, schemas: Readonly<Record<string, unknown>>): string | undefined {
+  const suffix = DIRECTION_SUFFIXES.find((candidate) => name.endsWith(candidate));
+  const base = suffix === undefined ? undefined : name.slice(0, -suffix.length);
+  return base !== undefined && Object.hasOwn(schemas, base) ? base : undefined;
+}
+
+function foldIdenticalDirectionTwins(
+  paths: Record<string, unknown>,
+  schemas: Record<string, unknown>,
+): void {
+  for (const name of Object.keys(schemas)) {
+    const base = twinBaseOf(name, schemas);
+    if (base === undefined || !isDeepStrictEqual(schemas[name], schemas[base])) continue;
+    for (const node of referencesTo([paths, schemas], name))
+      node.$ref = `${COMPONENT_SCHEMA_REF}${base}`;
+    delete schemas[name];
+  }
+}
+
+interface AddedProperty {
+  readonly key: string;
+  readonly schema: unknown;
+}
+
+function addedProperty(extended: unknown, plain: unknown): AddedProperty | undefined {
+  if (!isRecord(extended) || !isRecord(plain)) return undefined;
+  const { properties } = extended;
+  if (!isRecord(properties) || !isRecord(plain.properties)) return undefined;
+  const plainKeys = plain.properties;
+  const added = Object.keys(properties).filter((key) => !Object.hasOwn(plainKeys, key));
+  const [key] = added;
+  if (key === undefined || added.length > 1) return undefined;
+  if (Array.isArray(extended.required) && extended.required.includes(key)) return undefined;
+  const { [key]: schema, ...rest } = properties;
+  return isDeepStrictEqual({ ...extended, properties: rest }, plain) ? { key, schema } : undefined;
+}
+
+function addedToEveryBranch(
+  extended: unknown,
+  plain: unknown,
+  schemas: Readonly<Record<string, unknown>>,
+): AddedProperty | undefined {
+  const extendedBranches = branchesOf(extended);
+  const plainBranches = branchesOf(plain);
+  if (!isRecord(extended) || !isRecord(plain) || extendedBranches === undefined) return undefined;
+  if (plainBranches?.length !== extendedBranches.length) return undefined;
+  const keyword = Array.isArray(extended.oneOf) ? 'oneOf' : 'anyOf';
+  const { [keyword]: _extendedBranches, ...extendedRest } = extended;
+  const { [keyword]: _plainBranches, ...plainRest } = plain;
+  if (!isDeepStrictEqual(extendedRest, plainRest)) return undefined;
+  const added = extendedBranches.map((branch, index) => {
+    const twin = isRecord(branch) ? componentNameOf(branch) : undefined;
+    const member = plainBranches[index];
+    const base = isRecord(member) ? componentNameOf(member) : undefined;
+    return twin === `${base}Output` && base !== undefined
+      ? addedProperty(schemas[twin], schemas[base])
+      : undefined;
+  });
+  const [first] = added;
+  return first !== undefined && added.every((each) => isDeepStrictEqual(each, first))
+    ? first
+    : undefined;
+}
+
+const ADDED_PROPERTY_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  warnings: 'The `warnings` a reply can carry, such as for a brain close to its storage limit.',
+};
+
+function mixinFor(schemas: Record<string, unknown>, { key, schema }: AddedProperty): string {
+  const name = `With${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+  const description = ADDED_PROPERTY_DESCRIPTIONS[key];
+  if (description === undefined) throw new Error(`No description for a reply's added ${key}`);
+  const mixin = { type: 'object', properties: { [key]: schema }, description };
+  if (Object.hasOwn(schemas, name) && !isDeepStrictEqual(schemas[name], mixin))
+    throw new Error(`Two different ${key} properties would share the ${name} model`);
+  schemas[name] = mixin;
+  return name;
+}
+
+function extendReferences(roots: unknown, name: string, base: string, mixin: string): void {
+  for (const node of referencesTo(roots, name)) {
+    delete node.$ref;
+    node.allOf = [
+      { $ref: `${COMPONENT_SCHEMA_REF}${base}` },
+      { $ref: `${COMPONENT_SCHEMA_REF}${mixin}` },
+    ];
+  }
+}
+
+export function composeOutputTwins(
+  paths: Record<string, unknown>,
+  schemas: Record<string, unknown>,
+): void {
+  const roots = [paths, schemas];
+  const twins = Object.keys(schemas).flatMap((name) => {
+    const base = name.endsWith('Output') ? twinBaseOf(name, schemas) : undefined;
+    if (base === undefined) return [];
+    const extendsBase =
+      addedProperty(schemas[name], schemas[base]) ??
+      addedToEveryBranch(schemas[name], schemas[base], schemas);
+    if (extendsBase !== undefined) return [{ name, base, added: extendsBase, inverse: false }];
+    const extendsTwin = addedProperty(schemas[base], schemas[name]);
+    if (extendsTwin !== undefined) return [{ name, base, added: extendsTwin, inverse: true }];
+    throw new Error(`${name} differs from ${base} by more than one optional property`);
+  });
+  for (const { name, base, added, inverse } of twins) {
+    const mixin = mixinFor(schemas, added);
+    if (inverse) {
+      extendReferences(roots, base, base, mixin);
+      schemas[base] = schemas[name];
+      for (const node of referencesTo(roots, name)) node.$ref = `${COMPONENT_SCHEMA_REF}${base}`;
+    } else extendReferences(roots, name, base, mixin);
+    delete schemas[name];
+  }
 }
 
 function resolvedNode(node: unknown, schemas: Readonly<Record<string, unknown>>): unknown {
@@ -194,16 +275,25 @@ function branchesOf(node: unknown): unknown[] | undefined {
   return Array.isArray(branches) ? branches : undefined;
 }
 
-function literalsOf(
+export function literalsIn(
   node: unknown,
   property: string,
   schemas: Readonly<Record<string, unknown>>,
-  where: string,
-): string[] {
+): string[] | undefined {
   const schema = resolvedNode(node, schemas);
   const branches = branchesOf(schema);
-  if (branches !== undefined)
-    return branches.flatMap((branch) => literalsOf(branch, property, schemas, where));
+  if (branches !== undefined) {
+    const sets = branches.map((branch) => literalsIn(branch, property, schemas));
+    return sets.some((set) => set === undefined) ? undefined : sets.flatMap((set) => set ?? []);
+  }
+  if (isRecord(schema) && Array.isArray(schema.allOf)) {
+    const sets = schema.allOf.flatMap((member) => {
+      const set = literalsIn(member, property, schemas);
+      return set === undefined ? [] : [set];
+    });
+    const [first, ...rest] = sets;
+    return first?.filter((literal) => rest.every((set) => set.includes(literal)));
+  }
   const value =
     isRecord(schema) && isRecord(schema.properties) ? schema.properties[property] : undefined;
   if (isRecord(value) && typeof value.const === 'string') return [value.const];
@@ -213,7 +303,19 @@ function literalsOf(
     value.enum.every((item) => typeof item === 'string')
   )
     return value.enum;
-  throw new Error(`${where} has a branch whose ${property} is not a set of literals`);
+  return undefined;
+}
+
+function literalsOf(
+  node: unknown,
+  property: string,
+  schemas: Readonly<Record<string, unknown>>,
+  where: string,
+): string[] {
+  const literals = literalsIn(node, property, schemas);
+  if (literals === undefined)
+    throw new Error(`${where} has a branch whose ${property} is not a set of literals`);
+  return literals;
 }
 
 const UNLISTED_PROBLEM_TYPE_DESCRIPTION =
@@ -225,7 +327,7 @@ const PROBLEM_CHOICE_DESCRIPTION =
 function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
   return {
     allOf: [
-      { $ref: UNDEFINED_ERROR_REF },
+      { $ref: ERROR_BODY_REF },
       {
         not: {
           required: ['defined', 'code'],
@@ -240,7 +342,7 @@ function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
 function unlistedProblemBranch(listedTypes: readonly string[]): JsonRecord {
   return {
     allOf: [
-      { $ref: UNLISTED_PROBLEM_REF },
+      { $ref: PROBLEM_REF },
       { not: { required: ['type'], properties: { type: { enum: [...new Set(listedTypes)] } } } },
     ],
     description: UNLISTED_PROBLEM_TYPE_DESCRIPTION,
@@ -259,7 +361,7 @@ export function acceptUnlistedErrors(
   const roots = [operations.map(({ responses }) => responses), Object.values(schemas)];
   eachNode(roots, (node) => {
     const branches = branchesOf(node);
-    if (branches === undefined || !isPlainRef(branches.at(-1), UNDEFINED_ERROR_REF)) return;
+    if (branches === undefined || !isPlainRef(branches.at(-1), ERROR_BODY_REF)) return;
     const listed = branches.slice(0, -1);
     if (listed.length === 0) return;
     branches[branches.length - 1] = unlistedErrorBranch(
@@ -274,11 +376,6 @@ export function closeErrorEnvelopes(schemas: Record<string, unknown>): void {
     if (isRecord(schema) && ['defined', 'code', 'message'].every((key) => key in properties))
       schema.additionalProperties = false;
   }
-}
-
-function unlistedProblemSchema(): unknown {
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(UnlistedProblemSchema, { io: 'output' });
-  return schema;
 }
 
 function problemMediaOf(response: unknown): JsonRecord | undefined {
@@ -314,7 +411,7 @@ export function acceptUnlistedProblems(
       }
     }
   }
-  if (listed) schemas[UNLISTED_PROBLEM] = unlistedProblemSchema();
+  if (listed) schemas[PROBLEM_MODEL] = problemModelSchema();
 }
 
 export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
@@ -327,9 +424,8 @@ export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
         for (const type of Object.keys(response.content)) media.add(type);
     const content: JsonRecord = {};
     if (media.has('application/json'))
-      content['application/json'] = { schema: { $ref: UNDEFINED_ERROR_REF } };
-    if (media.has(PROBLEM_MEDIA))
-      content[PROBLEM_MEDIA] = { schema: { $ref: UNLISTED_PROBLEM_REF } };
+      content['application/json'] = { schema: { $ref: ERROR_BODY_REF } };
+    if (media.has(PROBLEM_MEDIA)) content[PROBLEM_MEDIA] = { schema: { $ref: PROBLEM_REF } };
     if (Object.keys(content).length === 0) continue;
     for (const range of UNLISTED_STATUS_RANGES)
       if (!Object.hasOwn(responses, range))

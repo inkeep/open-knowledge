@@ -127,10 +127,41 @@ function hasFields(schema: Schema) {
   return 'properties' in schema || 'prefixItems' in schema;
 }
 
+const PROPERTY_MIXIN_KEYS = new Set(['type', 'properties', 'required', ...ANNOTATIONS]);
+
+function isPropertyMixin(part: Schema): boolean {
+  return (
+    isObject(part.properties) &&
+    (part.type === undefined || part.type === 'object') &&
+    Object.keys(part).every((key) => PROPERTY_MIXIN_KEYS.has(key))
+  );
+}
+
+function withoutAnnotations(part: Schema): Schema {
+  return Object.fromEntries(Object.entries(part).filter(([key]) => !ANNOTATIONS.has(key)));
+}
+
+function fieldsOnEveryBranch(parts: Schema[]): Schema | undefined {
+  const unions = parts.filter((part) => Array.isArray(part.oneOf) || Array.isArray(part.anyOf));
+  const [union] = unions;
+  if (union === undefined || unions.length > 1) return undefined;
+  const fields = parts.filter((part) => part !== union);
+  if (fields.length === 0 || !fields.every(isPropertyMixin)) return undefined;
+  const keyword = Array.isArray(union.oneOf) ? 'oneOf' : 'anyOf';
+  const { [keyword]: branches, ...group } = union;
+  if (!Array.isArray(branches) || !branches.every(isObject)) return undefined;
+  if (!Object.keys(group).every((key) => GROUP_ANNOTATIONS.has(key))) return undefined;
+  const added = fields.map(withoutAnnotations);
+  const merged = branches.map((branch) => combineFields([branch, ...added]));
+  return merged.every(isObject) ? { ...group, [keyword]: merged } : undefined;
+}
+
 export function orderedReplyScope(schema: Schema): Schema {
   if (!Array.isArray(schema.allOf) || !schema.allOf.every(isObject)) return schema;
   const { allOf, ...own } = schema;
   const parts = [...allOf, own];
+  const distributed = fieldsOnEveryBranch(parts.filter((part) => Object.keys(part).length > 0));
+  if (distributed !== undefined) return distributed;
   const scoped = parts.some(
     (part) => 'additionalProperties' in part || 'unevaluatedProperties' in part,
   );

@@ -734,8 +734,9 @@ describe('API pattern rules', () => {
 
   describe('list-sort', () => {
     const schemas = {
-      UnsupportedSort: { type: 'object' },
-      CursorMismatch: { type: 'object' },
+      UnsupportedSort: { type: 'object', properties: { code: { const: 'UNSUPPORTED_SORT' } } },
+      CursorMismatch: { type: 'object', properties: { code: { const: 'CURSOR_MISMATCH' } } },
+      ErrorBody: { type: 'object', properties: { code: { type: 'string' } } },
       Refusal: {
         anyOf: [
           { $ref: '#/components/schemas/UnsupportedSort' },
@@ -923,6 +924,27 @@ describe('API pattern rules', () => {
           }),
         ),
       ).toEqual(['test things_list']);
+    });
+
+    it('read the sort refusals from a branch that lists codes, but not from a branch that excludes them', () => {
+      const listing = (codes: readonly string[]) => ({
+        allOf: [
+          { $ref: '#/components/schemas/ErrorBody' },
+          { properties: { code: { enum: codes } } },
+        ],
+      });
+      const excluding = {
+        allOf: [
+          { $ref: '#/components/schemas/ErrorBody' },
+          { not: { properties: { code: { enum: ['UNSUPPORTED_SORT', 'CURSOR_MISMATCH'] } } } },
+        ],
+      };
+      const replying = (...branches: unknown[]) =>
+        sortViolations(
+          sorted([sortBy(), sortOrder()], undefined, { '400': json({ oneOf: branches }) }),
+        );
+      expect(replying(listing(['UNSUPPORTED_SORT', 'CURSOR_MISMATCH']), excluding)).toEqual([]);
+      expect(replying(listing(['UNSUPPORTED_SORT']), excluding)).toEqual(['test things_list']);
     });
 
     it('refuse the other sort spellings on any list', () => {

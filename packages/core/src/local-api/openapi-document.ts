@@ -31,11 +31,14 @@ import {
   stripRedundantFormatPatterns,
   withoutDefinedFlags,
 } from '../public-api/openapi-document-builders.ts';
+import { listCodesWithoutData } from '../public-api/openapi-error-lists.ts';
+import { composeHttpKindErrors } from '../public-api/openapi-http-kind-errors.ts';
 import {
   acceptUnknownKinds,
   acceptUnlistedErrors,
   acceptUnlistedStatuses,
   closeErrorEnvelopes,
+  composeOutputTwins,
   openResponseObjects,
 } from '../public-api/openapi-response-evolution.ts';
 import { renderPermissionDescription } from '../public-api/permission.ts';
@@ -254,7 +257,10 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   acceptUnlistedStatuses(paths);
   openResponseObjects(paths, schemas);
   acceptUnknownKinds(paths, schemas);
+  composeOutputTwins(paths, schemas);
   closeErrorEnvelopes(schemas);
+  listCodesWithoutData(paths, schemas);
+  composeHttpKindErrors(paths, schemas, guardMeanings);
   withoutDefinedFlags(paths, schemas);
   return { ...document, paths, components: { ...document.components, schemas } };
 }

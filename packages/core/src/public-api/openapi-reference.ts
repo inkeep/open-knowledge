@@ -1,9 +1,6 @@
 import {
   COMPONENT_SCHEMA_REF,
   isUnlistedCatchAll,
-  UNDEFINED_ERROR,
-  UNLISTED_ERROR,
-  UNLISTED_ERROR_DESCRIPTION,
   UNLISTED_STATUS_DESCRIPTION,
   UNLISTED_STATUS_RANGES,
   unlistedAnswersGuide,
@@ -243,25 +240,41 @@ function refersTo(node: unknown, ref: string): boolean {
   return false;
 }
 
-function publishUnlistedErrorModel(document: ReferenceDocument): void {
-  const { schemas } = document.components;
-  const undefinedError = schemas[UNDEFINED_ERROR];
-  if (undefinedError === undefined) throw new Error(`No ${UNDEFINED_ERROR} model to publish`);
-  if (Object.hasOwn(schemas, UNLISTED_ERROR))
-    throw new Error(`${UNLISTED_ERROR} is already a model`);
-  schemas[UNLISTED_ERROR] = {
-    ...structuredClone(undefinedError),
-    title: UNLISTED_ERROR,
-    description: UNLISTED_ERROR_DESCRIPTION,
-  };
-  const { [UNDEFINED_ERROR]: _undefinedError, ...rest } = schemas;
-  if (
-    !refersTo(
-      [document.paths, { ...document.components, schemas: rest }],
-      `${COMPONENT_SCHEMA_REF}${UNDEFINED_ERROR}`,
-    )
-  )
-    document.components.schemas = rest;
+function narrowedModel(branch: unknown): string | undefined {
+  const [model] = isRecord(branch) && Array.isArray(branch.allOf) ? branch.allOf : [];
+  return isRecord(model) &&
+    Object.keys(model).length === 1 &&
+    typeof model.$ref === 'string' &&
+    model.$ref.startsWith(COMPONENT_SCHEMA_REF)
+    ? model.$ref.slice(COMPONENT_SCHEMA_REF.length)
+    : undefined;
+}
+
+function titleBranchesBy(schema: unknown): void {
+  for (const keyword of UNION_KEYWORDS) {
+    const branches = isRecord(schema) ? schema[keyword] : undefined;
+    if (!Array.isArray(branches)) continue;
+    for (const branch of branches) {
+      const model = narrowedModel(branch);
+      if (model !== undefined && isRecord(branch) && !isUnlistedCatchAll(branch))
+        branch.title ??= model;
+    }
+  }
+}
+
+function titleNarrowedErrorBranches(document: ReferenceDocument): void {
+  for (const { responses } of operationsOf(document))
+    for (const [status, response] of Object.entries(responses)) {
+      if (!/^[45]/.test(status)) continue;
+      const resolved =
+        isRecord(response) && typeof response.$ref === 'string'
+          ? referencedComponent(document, response.$ref)?.node
+          : response;
+      const content = isRecord(resolved) ? resolved.content : undefined;
+      if (!isRecord(content)) continue;
+      for (const media of Object.values(content))
+        titleBranchesBy(isRecord(media) ? media.schema : undefined);
+    }
 }
 
 function tagSlug(tag: string): string {
@@ -299,9 +312,9 @@ function sortModels(document: ReferenceDocument): void {
 export function apiReferenceView(document: unknown): JsonRecord {
   const view = referenceDocumentOf(document);
   groupModelsByArea(view);
+  titleNarrowedErrorBranches(view);
   removeUnlistedCatchAlls(view);
   removeUnlistedStatuses(view);
-  publishUnlistedErrorModel(view);
   describeUnlistedAnswers(view);
   pointAtMachineDocument(view);
   sortModels(view);

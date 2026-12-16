@@ -153,9 +153,6 @@ export function reversibleList<const Order extends DefaultOrder & { readonly kin
   } as const;
 }
 
-const UNSUPPORTED_SORT_ID = 'UnsupportedSort';
-const CURSOR_MISMATCH_ID = 'CursorMismatch';
+export const SORT_REFUSAL_CODES = ['UNSUPPORTED_SORT', 'CURSOR_MISMATCH'] as const;
 
-export const SORT_REFUSAL_COMPONENTS = [UNSUPPORTED_SORT_ID, CURSOR_MISMATCH_ID] as const;
-
-export const LIST_SORT_ERRORS = causes('UNSUPPORTED_SORT', 'CURSOR_MISMATCH');
+export const LIST_SORT_ERRORS = causes(...SORT_REFUSAL_CODES);
