@@ -44,28 +44,18 @@ minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
   - '@inkeep/*'
   - '@visimer/*'
-  - 'prosemirror-view@1.44.1'
 
 # Bootstrap is explicit; running a script must not trigger an implicit install.
 verifyDepsBeforeRun: false
 
-# Dependency build scripts are blocked by default. Every detected
-# script is explicitly allowed or denied. Electron ships no install script of
-# its own as of 43, but the entry stays so a future release that reintroduces one
-# is not silently blocked. The napi native addon
-# (@inkeep/openknowledge-native-config) builds via its own turbo `napi build`
-# task, not a dependency install script, so it needs no entry here. node-pty
-# publishes N-API prebuilds for the supported desktop platforms; its install
-# script remains allowlisted as a source-build fallback when no matching
-# prebuild is present.
+# pnpm 12 fails installation when it detects a dependency build script without
+# an explicit allow or deny decision. node-pty can build from source if needed.
 allowBuilds:
   '@modelcontextprotocol/inspector': false
   '@mongodb-js/zstd': false
   '@parcel/watcher': false
   '@sentry/cli': false
-  better-sqlite3: true
   core-js: false
-  electron: true
   electron-winstaller: false
   esbuild: false
   node-liblzma: false
