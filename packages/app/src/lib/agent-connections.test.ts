@@ -134,7 +134,6 @@ describe('applyAgentConnectionIntents', () => {
       agentId: 'claude',
       piece: 'mcp',
       scope: 'project',
-      kind: 'config-entry',
       desired: 'paused',
       action: 'queued',
     };
@@ -145,13 +144,20 @@ describe('applyAgentConnectionIntents', () => {
       },
       detection: { detected: ['claude'], probed: true },
     };
-    answer(() => Response.json({ actions: [step], conflicts: [], withheld: [], snapshot }));
+    answer(() =>
+      Response.json({
+        actions: [{ ...step, method: 'config-entry' }],
+        conflicts: [],
+        withheld: [],
+        snapshot,
+      }),
+    );
 
     const result = await applyAgentConnectionIntents([{ satisfierId, desired: 'present' }]);
 
     expect(result).toEqual({
       ok: true,
-      report: { actions: [step], conflicts: [], withheld: [] },
+      report: { actions: [{ ...step, kind: 'config-entry' }], conflicts: [], withheld: [] },
       snapshot,
     });
   });
@@ -179,7 +185,7 @@ describe('applyAgentConnectionIntents', () => {
         actions: [],
         conflicts: [
           {
-            kind: 'unknown-satisfier',
+            code: 'unknown-satisfier',
             satisfiers: [{ satisfierId: 'new-agent/mcp/user/config-entry' }],
             agents: [{ agentId: 'codex' }],
           },
@@ -192,8 +198,8 @@ describe('applyAgentConnectionIntents', () => {
     const result = await applyAgentConnectionIntents([]);
 
     expect(result.ok).toBe(false);
-    expect(result.report.conflicts[0]?.kind).toBe('unknown-satisfier');
-    expect(result.report.conflicts[0]).toMatchObject({
+    expect(result.report.conflicts[0]).toEqual({
+      kind: 'unknown-satisfier',
       satisfierIds: ['new-agent/mcp/user/config-entry'],
       agentIds: ['codex'],
     });
@@ -210,7 +216,7 @@ describe('applyAgentConnectionIntents', () => {
             agentId: 'claude',
             piece: 'mcp',
             scope: 'project',
-            kind: 'config-entry',
+            method: 'config-entry',
             desired: 'present',
             action: 'failed',
             errorId: 'write-failed',

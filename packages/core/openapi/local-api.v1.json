@@ -13806,8 +13806,9 @@
                           "scope": {
                             "type": "string"
                           },
-                          "kind": {
-                            "type": "string"
+                          "method": {
+                            "type": "string",
+                            "description": "How the agent connects. Current methods include config-entry, managed-file, skill-bundle-copy, central-store-copy, session-injection, cli-route."
                           },
                           "pathId": {
                             "type": "string"
@@ -13859,7 +13860,7 @@
                           "agentId",
                           "piece",
                           "scope",
-                          "kind",
+                          "method",
                           "desired",
                           "action"
                         ],
@@ -13871,8 +13872,9 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "kind": {
-                            "type": "string"
+                          "code": {
+                            "type": "string",
+                            "description": "Why the plan conflicts. Current codes include malformed-intent, unknown-satisfier, blocked-satisfier, contradictory-intents, unresolved-shared-copy, prerequisite-unavailable, prerequisite-removed, prerequisite-cycle."
                           },
                           "satisfiers": {
                             "type": "array",
@@ -13905,7 +13907,7 @@
                             "type": "string"
                           }
                         },
-                        "required": ["kind", "satisfiers", "agents"],
+                        "required": ["code", "satisfiers", "agents"],
                         "additionalProperties": {}
                       }
                     },

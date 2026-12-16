@@ -203,7 +203,7 @@ test('a shared brain entry is withheld while another owner still uses it', async
   expect(result.actions).toEqual([]);
   expect(result.conflicts).toContainEqual(
     expect.objectContaining({
-      kind: 'unresolved-shared-copy',
+      code: 'unresolved-shared-copy',
       satisfiers: [{ satisfierId: CLAUDE_PROJECT_MCP }, { satisfierId: COPILOT_PROJECT_MCP }],
     }),
   );

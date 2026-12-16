@@ -103,8 +103,12 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     const step = parsed.data.actions.find((a) => a.satisfierId === CLAUDE_PROJECT_MCP);
-    expect(step?.action).toBe('skipped_unsupported');
-    expect(step?.errorId).toBe('no-writer');
+    expect(step).toMatchObject({
+      method: 'config-entry',
+      action: 'skipped_unsupported',
+      errorId: 'no-writer',
+    });
+    expect(step).not.toHaveProperty('kind');
     expect(existsSync(join(server.contentDir, '.mcp.json'))).toBe(false);
   });
 
@@ -129,7 +133,8 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data.actions).toEqual([]);
-    expect(parsed.data.conflicts.map((c) => c.kind)).toContain('unknown-satisfier');
+    expect(parsed.data.conflicts).toMatchObject([{ code: 'unknown-satisfier' }]);
+    expect(parsed.data.conflicts[0]).not.toHaveProperty('kind');
   });
 
   test('reports contradictory intents as a conflict without executing an action', async () => {
@@ -143,7 +148,7 @@ describe('agent-integrations apply — a host with no writers injected', () => {
 
     const parsed = AgentIntegrationsApplySuccessSchema.parse(await res.json());
     expect(parsed.actions).toEqual([]);
-    expect(parsed.conflicts.map((conflict) => conflict.kind)).toContain('contradictory-intents');
+    expect(parsed.conflicts.map((conflict) => conflict.code)).toContain('contradictory-intents');
   });
 
   test('matches the exact path with a query but not a neighboring path', async () => {
