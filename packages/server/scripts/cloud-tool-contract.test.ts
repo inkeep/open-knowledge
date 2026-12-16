@@ -12,7 +12,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLOUD_API_RETIREMENT_ROUTE } from '@inkeep/openknowledge-core/cloud-constants';
 import { FRAGMENT_FORMAT_VERSION } from '@inkeep/openknowledge-core/protocol-version';
@@ -43,7 +43,9 @@ import {
   parseAcceptedBreaks,
   parseGreenfieldApproval,
   publicApiBreaks,
+  pullRequestBase,
   type ReadAppMajors,
+  readBasePublicApi,
   readBaseSnapshot,
   readLatestCloudRelease,
   readNewestStable,
@@ -4271,6 +4273,199 @@ describe('a break against the latest Cloud release where a change lands on main,
     }
   });
 
+  describe('a check with --base refuses only the breaks the change adds', () => {
+    const onBase = { ref: 'base0001', document: removed, accepted: {} };
+    const renamed = apiEdited((d) => {
+      delete d.paths['/v1/workspaces'];
+      delete d.paths['/v1/brains'].post;
+    });
+    const addedLine = '  - POST /v1/brains: operation removed or moved';
+
+    test('a break already on the base is reported, not refused, once the newest public stable is 1.x', () => {
+      const notRead = (): NewestStable => {
+        throw new Error('the newest public stable was read for a change that adds no break');
+      };
+      const api = checkPublicApi(found, removed, {}, [], notRead, onBase);
+      expect(api.status).toBe('reported');
+      expect(api.message).toContain(`\n${breakLine}\n`);
+      expect(api.message).toContain('already on base0001 break v0.84.1-cloud.1927');
+      expect(outcomes(api).passes).toBe(true);
+    });
+
+    test('a break the change adds is refused once the newest public stable is 1.x, and the breaks on the base are listed apart from it', () => {
+      const api = checkPublicApi(found, renamed, {}, [], stableAt('v1.0.0', 1), onBase);
+      expect(api.status).toBe('breaking');
+      const [refused, inherited] = api.message.split('already on base0001');
+      expect(refused).toContain('changes since base0001 break v0.84.1-cloud.1927');
+      expect(refused).toContain(`\n${addedLine}\n`);
+      expect(refused).not.toContain(breakLine);
+      expect(inherited).toContain(`\n${breakLine}\n`);
+      expect(outcomes(api).passes).toBe(false);
+    });
+
+    test('while the newest public stable is 0.x, the break the change adds is reported as its own', () => {
+      const api = checkPublicApi(found, renamed, {}, [], stableAt('v0.89.23', 0), onBase);
+      expect(api.status).toBe('reported');
+      expect(api.message).toContain('only the breaks this change adds since base0001');
+      expect(api.message).not.toContain('some may already be on main');
+    });
+
+    test('an acknowledged break on the base is neither refused nor listed', () => {
+      const accepted = {
+        'v0.84.1-cloud.1927': ['GET /v1/workspaces: operation removed or moved'],
+      };
+      expect(checkPublicApi(found, removed, accepted, [], stableAt('v1.0.0', 1), onBase)).toEqual(
+        checkPublicApi(found, removed, accepted, [], stableAt('v1.0.0', 1)),
+      );
+    });
+
+    test("a break the base acknowledged and the change no longer does is the change's own", () => {
+      const line = 'GET /v1/workspaces: operation removed or moved';
+      for (const acknowledgedOnBase of [
+        { ...onBase, accepted: { 'v0.84.1-cloud.1927': [line] } },
+        { ...onBase, approval: { releaseTag: 'v0.84.1-cloud.1927', apiBreaks: [line] } },
+      ]) {
+        const api = checkPublicApi(
+          found,
+          removed,
+          {},
+          [],
+          stableAt('v1.0.0', 1),
+          acknowledgedOnBase,
+        );
+        expect(api.status).toBe('breaking');
+        expect(api.message).toContain('changes since base0001 break v0.84.1-cloud.1927');
+        expect(api.message).toContain(`\n${breakLine}\n`);
+      }
+      const otherRelease = {
+        ...onBase,
+        approval: { releaseTag: 'v0.84.1-cloud.1900', apiBreaks: [line] },
+      };
+      expect(
+        checkPublicApi(found, removed, {}, [], stableAt('v1.0.0', 1), otherRelease).status,
+      ).toBe('reported');
+    });
+
+    test('a reference the base already could not follow does not refuse the change', () => {
+      const unfollowed = apiEdited((d) => {
+        d.paths['/v1/brains'].post.requestBody = { $ref: '#/components/requestBodies/Brain' };
+      });
+      const api = checkPublicApi(found, unfollowed, {}, [], stableAt('v1.0.0', 1), {
+        ref: 'base0001',
+        document: unfollowed,
+        accepted: {},
+      });
+      expect(api.status).toBe('reported');
+      expect(checkPublicApi(found, unfollowed, {}, [], stableAt('v1.0.0', 1)).status).toBe(
+        'breaking',
+      );
+    });
+
+    test("a pull request run without --base takes the merge commit's first parent as the base, fetching it when the checkout lacks it", () => {
+      const merge = 'tree t\nparent base0001\nparent head0001\nauthor a\n\nMerge';
+      const pr = { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'pull_request' };
+      const calls: string[] = [];
+      const git =
+        (has: boolean, fetches: boolean, headText = merge) =>
+        (args: readonly string[]) => {
+          calls.push(args.join(' '));
+          if (args[0] === 'cat-file' && args[1] === '-p')
+            return { ok: true, stdout: headText, stderr: '' };
+          if (args[0] === 'cat-file') return { ok: has, stdout: '', stderr: '' };
+          return { ok: fetches, stdout: '', stderr: fetches ? '' : 'fatal: unreachable' };
+        };
+      expect(pullRequestBase(pr, git(true, false))).toBe('base0001');
+      expect(calls.some((call) => call.startsWith('fetch'))).toBe(false);
+      expect(pullRequestBase(pr, git(false, true))).toBe('base0001');
+      expect(calls).toContain('fetch --quiet --no-tags --depth=1 origin base0001');
+      expect(() => pullRequestBase(pr, git(false, false))).toThrow(
+        'Could not fetch base0001, the base of this pull request',
+      );
+      expect(pullRequestBase(pr, git(true, true, 'tree t\nparent only0001\n'))).toBeUndefined();
+      const noHead = (args: readonly string[]) =>
+        args[1] === '-p'
+          ? { ok: false, stdout: '', stderr: 'fatal: Not a valid object name HEAD' }
+          : { ok: true, stdout: '', stderr: '' };
+      expect(pullRequestBase(pr, noHead)).toBeUndefined();
+      const unread = () => {
+        throw new Error('git was read outside a pull request run');
+      };
+      expect(
+        pullRequestBase({ GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' }, unread),
+      ).toBeUndefined();
+      expect(pullRequestBase({ GITHUB_EVENT_NAME: 'pull_request' }, unread)).toBeUndefined();
+    });
+
+    test('the base snapshot and acknowledgments are read from the commit, before the folder move too, and an absent snapshot reads as none', () => {
+      const document = JSON.stringify(removed);
+      const fromServer = {
+        api: '../core/openapi/public-api.v1.json',
+        accepted: 'cloud-api-accepted-breaks.json',
+        approval: 'cloud-greenfield-approval.json',
+      };
+      const earlier = (file: string) =>
+        preMovePath(posix.join('public/openknowledge/packages/server', file)) as string;
+      const done = (status: number, stdout = '', stderr = '') =>
+        ({ kind: 'completed', status, stdout, stderr }) as const;
+      const at =
+        (where: 'current' | 'earlier', files: Partial<Record<keyof typeof fromServer, string>>) =>
+        (args: readonly string[]) => {
+          if (args[0] === 'rev-parse') return done(0, 'public/openknowledge/packages/server/\n');
+          for (const [name, content] of Object.entries(files)) {
+            const file = fromServer[name as keyof typeof fromServer];
+            const spec = where === 'current' ? `base0001:./${file}` : `base0001:${earlier(file)}`;
+            if (args[0] === 'show' && args[1] === spec) return done(0, content);
+            if (
+              args[0] === 'ls-tree' &&
+              where === 'earlier' &&
+              args.includes('--full-tree') &&
+              args.at(-1)?.endsWith(earlier(file))
+            )
+              return done(0, `${earlier(file)}\n`);
+          }
+          if (args[0] === 'show') return done(128, '', 'fatal: not in base0001');
+          if (args[0] === 'ls-tree') return done(0);
+          return done(128, '', 'fatal: unexpected read');
+        };
+      const accepted = { 'v0.84.1-cloud.1927': ['GET /v1/workspaces: operation removed or moved'] };
+      expect(readBasePublicApi('base0001', at('current', { api: document }))).toEqual(onBase);
+      expect(readBasePublicApi('base0001', at('earlier', { api: document }))).toEqual(onBase);
+      expect(
+        readBasePublicApi(
+          'base0001',
+          at('current', { api: document, accepted: JSON.stringify(accepted) }),
+        ),
+      ).toEqual({ ...onBase, accepted });
+      expect(readBasePublicApi('base0001', at('current', {}))).toBeUndefined();
+      expect(() => readBasePublicApi('base0001', at('current', { api: '{' }))).toThrow(
+        'packages/core/openapi/public-api.v1.json at base0001 is not valid JSON',
+      );
+      expect(() =>
+        readBasePublicApi('base0001', at('current', { api: document, approval: '{}' })),
+      ).toThrow('packages/server/cloud-greenfield-approval.json at base0001 is unreadable');
+      const approval = {
+        version: 1,
+        decision: 'Greenfield launch',
+        reason: 'No released client calls it',
+        review: 'https://github.com/inkeep/agents-private/pull/1',
+        releaseTag: 'v0.84.1-cloud.1927',
+        toolBaselineSha256: 'a'.repeat(64),
+        apiBaselineSha256: 'b'.repeat(64),
+        toolBreaks: [],
+        apiBreaks: ['GET /v1/workspaces: operation removed or moved'],
+      };
+      expect(
+        readBasePublicApi(
+          'base0001',
+          at('current', { api: document, approval: JSON.stringify(approval) }),
+        ),
+      ).toEqual({
+        ...onBase,
+        approval: { releaseTag: approval.releaseTag, apiBreaks: approval.apiBreaks },
+      });
+    });
+  });
+
   test('when the newest public stable cannot be read, the break is refused as before', () => {
     const api = checkPublicApi(found, removed, {}, [], unreadable);
     expect(api.status).toBe('breaking');
@@ -4549,6 +4744,99 @@ describe('the check where a change lands', () => {
       }
     },
   );
+
+  test('with --base on a commit that already carries the break, a pull request into main passes under a 1.x stable and lists the break as already there', async (context) => {
+    await withScratchRepo(releasedApi(), async (repo) => {
+      const current = readFileSync(
+        new URL('../../core/openapi/public-api.v1.json', import.meta.url),
+        'utf8',
+      );
+      const mktree = (entries: string) => repo.git(['mktree'], `${entries}\n`);
+      const api = repo.git(['hash-object', '-w', '--stdin'], current);
+      const server = repo.git(['rev-parse', `${repo.commits.main}:packages/server`]);
+      const core = mktree(
+        `040000 tree ${mktree(`100644 blob ${api}\tpublic-api.v1.json`)}\topenapi`,
+      );
+      const root = mktree(
+        `040000 tree ${mktree(`040000 tree ${core}\tcore\n040000 tree ${server}\tserver`)}\tpackages`,
+      );
+      const broken = repo.git(['commit-tree', root, '-p', repo.commits.main, '-m', 'break']);
+      const scenario = {
+        ...pullRequestInto('main'),
+        ...publicStable(repo, 'v1.0.0'),
+        OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG,
+      };
+      const inherited = await check(context, repo, scenario, `--base=${broken}`);
+      expect(inherited.status, inherited.stderr).toBe(0);
+      expect(inherited.stdout).toContain(`already on ${broken} break ${RELEASE_TAG}`);
+      expect(inherited.stdout).toContain(`${breakLine}\n`);
+      const own = await check(context, repo, scenario, `--base=${repo.commits.main}`);
+      expect(own.status).toBe(1);
+      expect(own.stderr).toContain(`since ${repo.commits.main} break ${RELEASE_TAG}`);
+    });
+  });
+
+  test('a pull request run without --base takes its base from the merge commit, so a break its first parent carries does not fail it', async (context) => {
+    await withScratchRepo(releasedApi(), async (repo) => {
+      const current = readFileSync(
+        new URL('../../core/openapi/public-api.v1.json', import.meta.url),
+        'utf8',
+      );
+      const mktree = (entries: string) => repo.git(['mktree'], `${entries}\n`);
+      const api = repo.git(['hash-object', '-w', '--stdin'], current);
+      const server = repo.git(['rev-parse', `${repo.commits.main}:packages/server`]);
+      const core = mktree(
+        `040000 tree ${mktree(`100644 blob ${api}\tpublic-api.v1.json`)}\topenapi`,
+      );
+      const root = mktree(
+        `040000 tree ${mktree(`040000 tree ${core}\tcore\n040000 tree ${server}\tserver`)}\tpackages`,
+      );
+      const broken = repo.git(['commit-tree', root, '-p', repo.commits.main, '-m', 'break']);
+      const merge = repo.git([
+        'commit-tree',
+        root,
+        '-p',
+        broken,
+        '-p',
+        repo.commits.cloud,
+        '-m',
+        'merge',
+      ]);
+      const scenario = {
+        ...pullRequestInto('main'),
+        ...publicStable(repo, 'v1.0.0'),
+        OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG,
+      };
+      repo.checkout('pull-9-merge', merge);
+      const run = await check(context, repo, scenario);
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toContain(`already on ${broken} break ${RELEASE_TAG}`);
+      repo.checkout('pull-9-merge', repo.commits.cloudIntoMain);
+      const own = await check(context, repo, scenario);
+      expect(own.status).toBe(1);
+      expect(own.stderr).toContain(`since ${repo.commits.main} break ${RELEASE_TAG}`);
+    });
+  });
+
+  test('an empty --base compares the whole tree, never the index', async (context) => {
+    await withScratchRepo(releasedApi(), async (repo) => {
+      const run = await check(
+        context,
+        repo,
+        {
+          GITHUB_ACTIONS: 'true',
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          GITHUB_REF: 'refs/heads/main',
+          ...publicStable(repo, 'v1.0.0'),
+          OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG,
+        },
+        '--base=',
+      );
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(`${breakLine}\n`);
+      expect(run.stdout).not.toContain('already on');
+    });
+  });
 
   test('the CLI uses a configured baseline without consulting an unreachable remote', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
