@@ -310,7 +310,6 @@ const NOTICE_NEEDS_ATTENTION: Readonly<Record<CloudFolderInfoReason, boolean>> =
   'asset-rename-lost-to-rename': true,
   'asset-delete-lost-to-change': true,
   'asset-cloud-delete-reversed': true,
-  'asset-case-kept': false,
   'asset-rename-target-occupied': true,
   'asset-path-held-by-document': true,
   'asset-path-contested': true,

@@ -97,3 +97,70 @@ test.each([
   expect(registry.lookupForLoad(storedDocumentPath('occupied.md'))).toBeDefined();
   expect(registry.resolveAssetPath(targetPath)).toBeUndefined();
 });
+
+async function publishNewAsset(path: string, sha256: string) {
+  const association = {
+    bindingId: randomUUID(),
+    batchId: randomUUID(),
+    operationId: randomUUID(),
+  };
+  const uploadId = randomUUID();
+  const storedKey = `assets/sha256-${sha256}.png`;
+  const reserved = await registry.reserveUpload({
+    assertCurrent() {},
+    uploadId,
+    now: 10,
+    expiresAt: 20,
+    hardExpiresAt: 30,
+    declaredSize: 3,
+    declaredContentType: 'image/png',
+    declaredExt: 'png',
+    mode: 'single',
+    partSize: 3,
+    partCount: 1,
+    uploadedBy: 'tester',
+    uploadedVia: 'folder-sync-publication',
+    idempotencyKey: undefined,
+    requestHash: `request-${uploadId}`,
+    caps: { perMember: 64, perBrain: 512 },
+    quota: { limitBytes: CLOUD_BRAIN_STORAGE_QUOTA.limitBytes },
+    target: {
+      kind: 'folder-sync',
+      assetId: randomUUID(),
+      path,
+      filename: path,
+      storedKey,
+      association,
+      sha256Claim: sha256,
+    },
+  });
+  expect(reserved).toMatchObject({ kind: 'created', path });
+  return registry.publishFolderSyncUpload({
+    uploadId,
+    association,
+    target: { kind: 'create', path },
+    digest: { kind: 'sha256', value: sha256 },
+    storedKey,
+    byteLength: 3,
+    ext: 'png',
+    contentType: 'image/png',
+    now: 11,
+    attribution,
+    declaredSourceOf: () => 'synced-folder',
+    result: () => 'published',
+    sql() {},
+    complete() {},
+  });
+}
+
+test('folder sync publication refuses a name that folds onto a stored attachment name as a Mac disk folds ß onto ss', async () => {
+  expect(await publishNewAsset('Straße.png', 'cd'.repeat(32))).toMatchObject({
+    kind: 'published',
+  });
+
+  await expect(publishNewAsset('strasse.png', 'ef'.repeat(32))).resolves.toEqual({
+    kind: 'destination-taken',
+  });
+  expect(registry.resolveAssetPath('Straße.png')).toBeDefined();
+  expect(registry.resolveAssetPath('strasse.png')).toBeUndefined();
+});

@@ -57,19 +57,3 @@ export interface ApprovedBatchRunner {
   capabilities(): ApprovedBatchCapabilities;
   run(batch: ApprovedBatch): Promise<ApprovedBatchOutcome>;
 }
-
-const NO_EXECUTABLE_VARIANTS: ApprovedBatchCapabilities = Object.freeze({
-  executableVariants: Object.freeze([]),
-});
-
-const CONDITIONAL_OPERATIONS_UNAVAILABLE =
-  'the cloud cannot apply reviewed changes as conditional operations yet; folder sync stays paused';
-
-export const unavailableBatchRunner: ApprovedBatchRunner = Object.freeze({
-  capabilities: () => NO_EXECUTABLE_VARIANTS,
-  run: async (batch: ApprovedBatch): Promise<ApprovedBatchOutcome> => ({
-    kind: 'upgrade-required',
-    missingVariants: requiredVariants(batch.snapshot),
-    message: CONDITIONAL_OPERATIONS_UNAVAILABLE,
-  }),
-});

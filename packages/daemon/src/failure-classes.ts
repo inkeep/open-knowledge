@@ -6,9 +6,10 @@ import {
   type CloudFolderNotSyncedReason,
   RESIDENT_LIMIT_DETAIL,
 } from '@inkeep/openknowledge-core/desktop-bridge';
-import type {
-  FolderSyncOperationRefusalReason,
-  FolderSyncReceipt,
+import {
+  FOLDER_SYNC_LIMITS,
+  type FolderSyncOperationRefusalReason,
+  type FolderSyncReceipt,
 } from '@inkeep/openknowledge-core/public-api';
 import { isSafetyRefusal } from './binding-safety/safety-model.ts';
 import {
@@ -144,20 +145,6 @@ export class CloudConflictMarkersError extends Error {
   }
 }
 
-export class CloudCreateRejectedError extends Error {
-  constructor(relPath: string, status: number, detail: string) {
-    super(`create-page ${relPath} failed: ${status} ${detail}`.trim());
-    this.name = 'CloudCreateRejectedError';
-  }
-}
-
-export class CloudCreateNotProcessedError extends Error {
-  constructor(relPath: string, status: number, detail: string) {
-    super(`create-page ${relPath} failed: ${status} ${detail}`.trim());
-    this.name = 'CloudCreateNotProcessedError';
-  }
-}
-
 export class FolderSyncSnapshotBusyError extends Error {
   constructor(path: string) {
     super(
@@ -253,6 +240,24 @@ export class PageNameNotComposedError extends Error {
   }
 }
 
+export class PagePathRefusedError extends Error {
+  constructor(relPath: string) {
+    super(
+      `'${relPath}' stays on this computer because the cloud won't accept its path for a page: a page path holds no backslash and at most ${FOLDER_SYNC_LIMITS.pathLength} characters. Rename it or a folder it's in to sync it`,
+    );
+    this.name = 'PagePathRefusedError';
+  }
+}
+
+export class PageInReservedPathError extends Error {
+  constructor(relPath: string) {
+    super(
+      `'${relPath}' stays on this computer because the cloud reserves its path for the app. Move it to another folder or rename it to sync it`,
+    );
+    this.name = 'PageInReservedPathError';
+  }
+}
+
 export class DocumentAdmissionRefused extends Error {
   constructor() {
     super('Document path is excluded from folder sync');
@@ -323,16 +328,6 @@ const MISSING_CLOUD_DOC_SITES: ReadonlySet<FailureSite> = new Set<FailureSite>([
 
 const CLIENT_REJECTION = /failed:\s*4\d{2}\b/;
 
-const RETRYABLE_CLIENT_STATUSES: ReadonlySet<number> = new Set([408, 425, 429]);
-
-export function isUnprocessedStatus(status: number): boolean {
-  return status === 503 || RETRYABLE_CLIENT_STATUSES.has(status);
-}
-
-export function isTerminalClientStatus(status: number): boolean {
-  return status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status);
-}
-
 const SERVER_REJECTION = /(?:failed|response):\s*5\d{2}\b/;
 
 const SYNC_TIMEOUT = /^Timed out after \d+ms syncing/;
@@ -391,13 +386,13 @@ function requestNeverSent(err: unknown): boolean {
 
 export function creationNotCommitted(err: unknown): boolean {
   return (
-    err instanceof CloudCreateRejectedError ||
-    err instanceof CloudCreateNotProcessedError ||
     err instanceof FolderSyncSnapshotBusyError ||
     err instanceof TextSiblingSettlingError ||
     err instanceof FolderSyncCreateRefusedError ||
     err instanceof FolderSyncUnknownRefusalError ||
     err instanceof PageNameNotComposedError ||
+    err instanceof PagePathRefusedError ||
+    err instanceof PageInReservedPathError ||
     ((err instanceof FolderSyncNotReadyError ||
       err instanceof FolderSyncOutcomeUnknownError ||
       err instanceof FolderSyncOperationFailedError) &&
@@ -498,14 +493,14 @@ export function classifyFailure(err: unknown, site: FailureSite): FailureClassif
     return { reason: 'page-too-large', owner: 'user', detail, limitBytes: err.line };
   }
   if (err instanceof PageNotUtf8Error) return { reason: 'page-not-utf8', owner: 'user', detail };
-  if (err instanceof CloudCreateRejectedError) {
-    return { reason: 'cloud-rejected', owner: 'user', detail };
-  }
   if (
     err instanceof PageNameNotComposedError ||
+    err instanceof PagePathRefusedError ||
     (err instanceof FolderSyncCreateRefusedError && err.reason === 'invalid_name')
   )
     return { reason: 'name-refused', owner: 'user', detail };
+  if (err instanceof PageInReservedPathError)
+    return { reason: 'reserved-path', owner: 'user', detail };
   if (err instanceof FolderSyncCreateRefusedError && err.reason === 'batch_sealed')
     return { reason: 'cloud-rejected', owner: 'system', detail };
   if (err instanceof FolderSyncCreateRefusedError && err.reason === 'permission_changed')
@@ -553,7 +548,7 @@ export const FAILURE_FIXTURES: Readonly<Record<StuckReason, () => Error>> = {
   'too-large': () => new CloudDocumentTooLargeError(101, 100),
   'page-too-large': () => new PageTooLargeError(101, 100),
   'page-not-utf8': () => new PageNotUtf8Error(),
-  'cloud-rejected': () => new Error('rename-path locked->kept failed: 400 rejected by the project'),
+  'cloud-rejected': () => new Error('rename locked->kept failed: 400 rejected by the project'),
   unreachable: () => new TypeError('fetch failed'),
   internal: () => new Error('an unforeseen daemon failure'),
   'unsupported-file': () =>

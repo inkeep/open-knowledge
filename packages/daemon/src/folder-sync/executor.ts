@@ -151,6 +151,10 @@ export type ContentResult =
   | { readonly kind: 'content'; readonly content: FolderSyncOperationContent }
   | { readonly kind: 'changed'; readonly path: string };
 
+export type Readmission =
+  | { readonly kind: 'admitted' }
+  | Extract<ContentResult, { readonly kind: 'changed' }>;
+
 type PreparedOperation =
   | StopCause
   | {
@@ -164,6 +168,11 @@ export interface OperationHooks {
   readonly prepareTogether?: boolean;
   settled?(operation: JournalOperation, receipt: FolderSyncReceipt): Promise<void>;
   admit(operation: JournalOperation): SafetyPermit;
+  readmit?(
+    operation: JournalOperation,
+    permit: SafetyPermit,
+    signal: AbortSignal,
+  ): Promise<Readmission>;
   assertAdmitted?(operation: JournalOperation, permit: SafetyPermit): void;
   dispatched?(operation: JournalOperation, batchKey: string): void;
   content(
@@ -305,7 +314,7 @@ export class FolderSyncExecutor {
           this.#prepare(batch, operation, hooks, controller.signal));
         const stop =
           prepared.kind === 'ready'
-            ? await this.#publish(batch, operation, hooks, prepared)
+            ? await this.#publish(batch, operation, hooks, prepared, controller.signal)
             : prepared;
         batch = this.#read(batchKey);
         if (stop === null) continue;
@@ -585,7 +594,12 @@ export class FolderSyncExecutor {
         operation,
         batch,
         {
-          ...permit,
+          effect: permit.effect,
+          scope: permit.scope,
+          generation: permit.generation,
+          recheck: () => permit.recheck(),
+          settlingRefusal: () => permit.settlingRefusal(),
+          readmit: (waiting) => permit.readmit(waiting),
           cross: (effect) =>
             permit.cross(() => {
               admission.assert();
@@ -612,15 +626,38 @@ export class FolderSyncExecutor {
     if (requiresEditAccess !== null) this.#onWriteEditAccess?.(batchKey, requiresEditAccess);
   }
 
+  async #readmit(
+    operation: JournalOperation,
+    hooks: OperationHooks,
+    permit: SafetyPermit,
+    signal: AbortSignal,
+  ): Promise<StopCause | null> {
+    if (hooks.readmit === undefined) return null;
+    const { operationId } = operation;
+    try {
+      const readmitted = await hooks.readmit(operation, permit, signal);
+      return readmitted.kind === 'changed'
+        ? { kind: 'local-changed', operationId, path: readmitted.path }
+        : null;
+    } catch (error) {
+      if (isSafetyRefusal(error))
+        return { kind: 'held', operationId, message: error.message, error };
+      throw error;
+    }
+  }
+
   async #publish(
     batch: JournalBatch,
     operation: JournalOperation,
     hooks: OperationHooks,
     { content, permit, admission }: Extract<PreparedOperation, { kind: 'ready' }>,
+    signal: AbortSignal,
   ): Promise<StopCause | null> {
     const { operationId } = operation;
     const batchId = batch.batchId ?? '';
     for (let attempt = 0; ; attempt += 1) {
+      const readmitted = await this.#readmit(operation, hooks, permit, signal);
+      if (readmitted !== null) return readmitted;
       let result: Awaited<ReturnType<FolderSyncApi['execute']>>;
       try {
         result = await permit.cross(() => {

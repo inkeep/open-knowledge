@@ -98,14 +98,13 @@ const folderSyncExecutePermission = brainAction(
   `Losing access during execution returns \`permission_changed\`. ${bindingOwner}`,
 );
 
-function isForbiddenPathCharacter(code: number): boolean {
-  return code < 0x20 || code === 0x7f || code === 0x5c;
+function isControlCharacter(code: number): boolean {
+  return code < 0x20 || code === 0x7f;
 }
 
 function isNormalizedBrainPath(path: string): boolean {
   if (path.normalize('NFC') !== path) return false;
-  for (let index = 0; index < path.length; index += 1)
-    if (isForbiddenPathCharacter(path.charCodeAt(index))) return false;
+  if (path.includes('\0')) return false;
   return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
@@ -115,11 +114,24 @@ export const FolderSyncPathSchema = z
   .max(FOLDER_SYNC_LIMITS.pathLength)
   .refine(isNormalizedBrainPath, {
     error:
-      'A path must be brain-relative and NFC-normalized, separated by single slashes, with no empty, `.` or `..` segment, backslash or control character.',
+      'A path must be brain-relative and NFC-normalized, separated by single slashes, with no empty, `.` or `..` segment or NUL character.',
   })
   .meta({
     description:
-      'File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid.',
+      'Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`.',
+  });
+
+export const FolderSyncDocumentPathSchema = z
+  .string()
+  .min(1)
+  .max(FOLDER_SYNC_LIMITS.pathLength)
+  .refine((path) => isNormalizedBrainPath(path) && !path.includes('\\'), {
+    error:
+      'A document path must be brain-relative and NFC-normalized, separated by single slashes, with no empty, `.` or `..` segment, backslash or NUL character.',
+  })
+  .meta({
+    description:
+      'Brain-relative document path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..`, backslashes and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`.',
   });
 
 const FolderSyncFolderIdSchema = ResourceIdSchemas.folder.meta({
@@ -169,9 +181,9 @@ const ReportedOperationKindSchema = responseEnum(FOLDER_SYNC_OPERATION_KINDS, {
 });
 
 function isRelativeSymlinkTarget(target: string): boolean {
-  if (isAbsoluteLinkTarget(target)) return false;
+  if (isAbsoluteLinkTarget(target) || target.includes('\\')) return false;
   for (let index = 0; index < target.length; index += 1)
-    if (isForbiddenPathCharacter(target.charCodeAt(index))) return false;
+    if (isControlCharacter(target.charCodeAt(index))) return false;
   return true;
 }
 
@@ -460,6 +472,7 @@ export const FolderSyncOperationSchema = z
         }),
         ...operationFields,
         ...createFields,
+        path: FolderSyncDocumentPathSchema,
         content: DocumentContentSchema,
       })
       .meta({
@@ -484,6 +497,7 @@ export const FolderSyncOperationSchema = z
         }),
         ...operationFields,
         ...renameFields,
+        toPath: FolderSyncDocumentPathSchema,
       })
       .meta({
         id: 'FolderSyncDocumentRenameOperation',
@@ -506,6 +520,10 @@ export const FolderSyncOperationSchema = z
         ...createFields,
         content: AssetContentSchema,
         ...assetExecutableField('New assets are non-executable by default.'),
+        naming: z.enum(['exact', 'keep']).optional().meta({
+          description:
+            '`exact` (default) refuses the operation when `path` is in use as it runs. `keep` publishes at the first free numbered name instead, such as `photo-1.png`, and the receipt names the path.',
+        }),
       })
       .meta({
         id: 'FolderSyncAssetCreateOperation',
@@ -1732,7 +1750,8 @@ const SnapshotEntrySchema = closedResponseUnion(
       })
       .meta({
         id: 'FolderSyncDocumentSnapshotEntry',
-        description: 'Document with its saved edits.',
+        description:
+          'Document with its saved edits. For a path that names a page by its other extension, `.md` or `.mdx`, `path` is the page’s own path.',
       }),
     z
       .object({
@@ -1751,7 +1770,8 @@ const SnapshotEntrySchema = closedResponseUnion(
       })
       .meta({
         id: 'FolderSyncAssetSnapshotEntry',
-        description: 'Asset at the requested path or ID.',
+        description:
+          'Asset at the requested path or ID. For a path, it can be an asset whose name differs only in letter case or in a way a Mac disk ignores, and `path` is that asset’s own spelling.',
       }),
     z
       .object({

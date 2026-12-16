@@ -8138,12 +8138,6 @@ msgstr "콘텐츠를 보관했습니다"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "내 사본을 {detail}(으)로 보관했습니다. 클라우드 버전은 {path}에 있습니다"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "내 표기 {path}을(를) 유지했습니다. 클라우드의 표기는 {detail}입니다"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "내 표기 {path}을(를) 유지했습니다. 클라우드의 표기는 다릅니다"
-
 msgid "keyboard shortcuts"
 msgstr "키보드 단축키"
 

@@ -99,6 +99,7 @@ interface FolderSyncRegistry {
   pathForId: DocRegistry['pathForId'];
   resolvePath: DocRegistry['resolvePath'];
   checkSymlinkTarget?: DocRegistry['checkSymlinkTarget'];
+  clashingSibling?: DocRegistry['clashingSibling'];
   runExecCommit<T>(
     commit: (plan: ExecCatalogPlan) => Promise<T>,
     request: ExecCatalogRequest,
@@ -170,7 +171,7 @@ export interface FolderSyncAssetPublication {
   readonly reference: FolderSyncUploadReference;
   readonly object: FolderSyncStagedObject;
   readonly target:
-    | { readonly kind: 'create'; readonly path: string }
+    | { readonly kind: 'create'; readonly path: string; readonly naming?: 'exact' | 'keep' }
     | { readonly kind: 'update'; readonly assetId: string };
   readonly attribution: AgentWriteAttribution;
   readonly executable?: FolderSyncExecutableBit;

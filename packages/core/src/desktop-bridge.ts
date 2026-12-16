@@ -649,7 +649,6 @@ export const CLOUD_FOLDER_ASSET_NOTICE_REASONS = [
   'asset-rename-lost-to-rename',
   'asset-delete-lost-to-change',
   'asset-cloud-delete-reversed',
-  'asset-case-kept',
   'asset-uploads-waiting',
   'asset-storage-full',
   'asset-storage-quota-exceeded',

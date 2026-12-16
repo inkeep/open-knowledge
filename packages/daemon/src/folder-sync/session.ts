@@ -19,9 +19,11 @@ import { withSpan } from '@inkeep/openknowledge-server/telemetry';
 import { OPERATION_VARIANTS, type OperationVariant } from '../approved-batch.ts';
 import type { BindingSafetyGate } from '../binding-safety/binding-safety-gate.ts';
 import {
+  isSafetyRefusal,
   type SafetyEffectKind,
   type SafetyHoldDetail,
   type SafetyHoldKind,
+  type SafetyPermit,
   SafetyRefusedError,
 } from '../binding-safety/safety-model.ts';
 import {
@@ -216,6 +218,8 @@ export class FolderSyncSession {
   readonly #batchesWithUnknownStatus = new Set<string>();
   readonly #bindingStatusesLogged = new Set<string>();
   readonly #slot = new SerialSlot();
+  readonly #turnAway = new Set<(refusal: SafetyRefusedError) => void>();
+  readonly #parked = new Set<{ readonly permit: SafetyPermit }>();
   readonly #retryDelaysMs: readonly number[];
   readonly #startupBudgetMs: number;
   readonly #onStatus: () => void;
@@ -497,12 +501,56 @@ export class FolderSyncSession {
     }, body);
   }
 
+  async parked<T>(permit: SafetyPermit, wait: () => Promise<T>): Promise<T> {
+    const parking = { permit };
+    this.#parked.add(parking);
+    const turnAway = () => {
+      const refusal = this.#parkedRefusal();
+      if (refusal !== null) for (const turn of this.#turnAway) turn(refusal);
+    };
+    const unsubscribe = this.#gate.onChange(turnAway);
+    turnAway();
+    try {
+      return await wait();
+    } finally {
+      unsubscribe();
+      this.#parked.delete(parking);
+    }
+  }
+
+  #parkedRefusal(): SafetyRefusedError | null {
+    for (const { permit } of this.#parked) {
+      const refusal = permit.settlingRefusal();
+      if (refusal !== null) return new SafetyRefusedError(refusal);
+    }
+    return null;
+  }
+
+  async #acquireUnlessParked(acquire: () => Promise<() => void>): Promise<() => void> {
+    const refusal = this.#parkedRefusal();
+    if (refusal !== null) throw refusal;
+    const turned = Promise.withResolvers<never>();
+    this.#turnAway.add(turned.reject);
+    const acquiring = acquire();
+    try {
+      return await Promise.race([acquiring, turned.promise]);
+    } catch (error) {
+      void acquiring.then(
+        (release) => release(),
+        () => {},
+      );
+      throw error;
+    } finally {
+      this.#turnAway.delete(turned.reject);
+    }
+  }
+
   async #holdingSlot<T>(
     acquire: () => Promise<() => void>,
     body: (identity: FolderSyncBindingIdentity) => Promise<T>,
   ): Promise<T> {
     const identity = await this.ready();
-    const release = await acquire();
+    const release = await this.#acquireUnlessParked(acquire);
     try {
       await this.#recoverPending();
       if (this.#hasUnresolved())
@@ -520,7 +568,13 @@ export class FolderSyncSession {
     operations: readonly PlannedOperation[],
     hooks: Pick<
       OperationHooks,
-      'admit' | 'content' | 'assertAdmitted' | 'dispatched' | 'prepareTogether' | 'settled'
+      | 'admit'
+      | 'readmit'
+      | 'content'
+      | 'assertAdmitted'
+      | 'dispatched'
+      | 'prepareTogether'
+      | 'settled'
     >,
   ): Promise<AutomaticResult> {
     const registered = await this.#executor.register(
@@ -716,7 +770,16 @@ export class FolderSyncSession {
           }
         }
         if (this.#recoveryOwed || this.#hasUnresolved()) {
-          const release = await this.#slot.acquire();
+          const release = await this.#acquireUnlessParked(() => this.#slot.acquire()).catch(
+            (error: unknown) => {
+              if (isSafetyRefusal(error)) return null;
+              throw error;
+            },
+          );
+          if (release === null) {
+            this.#scheduleRetry();
+            return;
+          }
           try {
             await this.#recoverPending();
           } finally {

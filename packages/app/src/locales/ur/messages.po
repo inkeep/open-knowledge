@@ -8138,12 +8138,6 @@ msgstr "آپ کا مواد محفوظ رکھا گیا"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "آپ کی کاپی {detail} کے طور پر رکھ لی گئی۔ کلاؤڈ والا ورژن {path} پر ہے"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "آپ کے ہجے {path} رکھے گئے۔ کلاؤڈ میں اس کے ہجے {detail} ہیں"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "آپ کے ہجے {path} رکھے گئے۔ کلاؤڈ میں اس کے ہجے مختلف ہیں"
-
 msgid "keyboard shortcuts"
 msgstr "کی بورڈ شارٹ کٹس"
 

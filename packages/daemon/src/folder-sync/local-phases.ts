@@ -406,7 +406,7 @@ export class CustodyLocalPhases implements ApprovedLocalState {
     if (upload?.sha256 !== sha256) return this.#retained('asset');
     await this.#host.settleRecoveredAsset(upload, {
       assetId,
-      path: operation.path as RelPath,
+      path: (operation.kind === 'asset_create' ? receipt.result.path : operation.path) as RelPath,
       etag: uploadEtag ?? wholeFileEtag(upload.sha256),
     });
     return 'done';

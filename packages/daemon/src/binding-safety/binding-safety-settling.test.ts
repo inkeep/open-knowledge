@@ -114,6 +114,78 @@ describe('BindingSafetyGate settling', () => {
     expect(fresh.recheck()).toBeNull();
   });
 
+  test('a permit revoked only by local activity is readmitted once the binding settles at its generation', async () => {
+    const publication = gate.require('asset-publication', { relPath: 'a.png' });
+    const signal = new AbortController().signal;
+    await expect(publication.readmit(signal)).resolves.toBe(false);
+
+    gate.enterSettling();
+    let readmitted = false;
+    const readmission = publication.readmit(signal).then((renewed) => {
+      readmitted = true;
+      return renewed;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(readmitted).toBe(false);
+    expect(publication.recheck()).toMatchObject({ reason: 'phase', phase: 'settling' });
+
+    gate.finishSettling();
+    await expect(readmission).resolves.toBe(true);
+    expect(publication.recheck()).toBeNull();
+    expect(publication.cross(() => 'crossed')).toBe('crossed');
+  });
+
+  test('a hold raised while a permit waits out settling refuses its readmission', async () => {
+    const publication = gate.require('asset-publication', { relPath: 'a.png' });
+    gate.enterSettling();
+    const readmission = publication.readmit(new AbortController().signal);
+    gate.raise('branch-mismatch', { cause: 'test' });
+
+    await expect(readmission).rejects.toMatchObject({
+      refusal: { reason: 'held', holds: ['branch-mismatch'] },
+    });
+    gate.clear('branch-mismatch');
+    gate.finishSettling();
+    expect(publication.recheck()).toMatchObject({ reason: 'revoked' });
+  });
+
+  test('a revoked generation or a reviewed grant is never readmitted after activity', async () => {
+    const signal = new AbortController().signal;
+    const revoked = gate.require('asset-publication', { relPath: 'a.png' });
+    gate.revoke('test');
+    await expect(revoked.readmit(signal)).rejects.toMatchObject({
+      refusal: { reason: 'revoked' },
+    });
+
+    gate.raise('bulk-review-required', { cause: 'test' });
+    const issued = gate.issueGrant({
+      bindingId: gate.bindingId ?? '',
+      generation: gate.generation,
+      batchKey: 'review-1',
+      paths: ['b.png'],
+    });
+    if (issued.kind !== 'granted') throw new Error(`grant refused: ${issued.reason}`);
+    const granted = gate.require(
+      'asset-publication',
+      { relPath: 'b.png' },
+      { grant: issued.grant },
+    );
+    gate.enterSettling();
+    await expect(granted.readmit(signal)).rejects.toMatchObject({
+      refusal: { reason: 'revoked' },
+    });
+  });
+
+  test('a readmission waiting out settling ends when its signal aborts', async () => {
+    const publication = gate.require('asset-publication', { relPath: 'a.png' });
+    gate.enterSettling();
+    const stop = new AbortController();
+    const readmission = publication.readmit(stop.signal);
+    stop.abort(new Error('the lane stopped'));
+
+    await expect(readmission).rejects.toThrow('the lane stopped');
+  });
+
   test('later activity while already settling still revokes outbound permits but keeps one transition', () => {
     let changes = 0;
     gate.onChange(() => {

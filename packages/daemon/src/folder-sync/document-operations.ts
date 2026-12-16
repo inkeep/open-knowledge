@@ -1,13 +1,18 @@
-import { textSiblingOfPage } from '@inkeep/openknowledge-core';
+import { isReservedCatalogPath, textSiblingOfPage } from '@inkeep/openknowledge-core';
 import { decomposedPathSegment } from '@inkeep/openknowledge-core/asset-naming';
-import type { FolderSyncOperationRefusalReason } from '@inkeep/openknowledge-core/public-api';
+import {
+  FolderSyncDocumentPathSchema,
+  type FolderSyncOperationRefusalReason,
+} from '@inkeep/openknowledge-core/public-api';
 import type { SafetyPermit } from '../binding-safety/safety-model.ts';
 import {
   FolderSyncCreateRefusedError,
   FolderSyncOperationFailedError,
   FolderSyncSnapshotBusyError,
   FolderSyncUnknownRefusalError,
+  PageInReservedPathError,
   PageNameNotComposedError,
+  PagePathRefusedError,
   TextSiblingSettlingError,
 } from '../failure-classes.ts';
 import type { DaemonLogger } from '../logger.ts';
@@ -62,6 +67,25 @@ class FolderSyncDependencyError extends Error {
 
 type DocumentEntry = Extract<FolderSyncSnapshotEntry, { kind: 'document' }>;
 type CompleteDependency = Extract<FolderSyncRenameDependency, { kind: 'complete' }>;
+
+function decomposedNewName(relPath: string, view: SnapshotIndex): string | undefined {
+  const segments = relPath.split('/');
+  return segments.find((segment, index) => {
+    if (decomposedPathSegment(segment) === undefined) return false;
+    if (index === segments.length - 1) return true;
+    const folder = segments
+      .slice(0, index + 1)
+      .join('/')
+      .normalize('NFC');
+    return view.at(folder)?.kind !== 'folder';
+  });
+}
+
+export function pagePathRefusal(relPath: string): PagePathRefusedError | null {
+  return FolderSyncDocumentPathSchema.safeParse(relPath.normalize('NFC')).success
+    ? null
+    : new PagePathRefusedError(relPath);
+}
 
 function documentAt(view: SnapshotIndex, path: string): DocumentEntry | 'absent' | 'busy' {
   const entry = view.at(path);
@@ -145,6 +169,7 @@ export class FolderSyncDocuments {
         },
         'a conditional page delete was refused; the cloud page was read again',
       );
+      if (now === 'busy') throw new FolderSyncSnapshotBusyError(relPath);
       return {
         kind: 'stale',
         reason: result.reason,
@@ -274,6 +299,10 @@ export class FolderSyncDocuments {
     permit?: SafetyPermit,
   ): Promise<ConditionalCreateOutcome> {
     const cloudPath = relPath.normalize('NFC');
+    if (isReservedCatalogPath(cloudPath))
+      return Promise.reject(new PageInReservedPathError(relPath));
+    const refused = pagePathRefusal(relPath);
+    if (refused !== null) return Promise.reject(refused);
     return this.#session.exclusive(async (identity) => {
       const siblingPath = textSiblingOfPage(cloudPath);
       const view = new SnapshotIndex(
@@ -307,7 +336,7 @@ export class FolderSyncDocuments {
         if (error.problem.code === 'unavailable') throw new FolderSyncSnapshotBusyError(relPath);
         throw error;
       }
-      const decomposed = decomposedPathSegment(relPath);
+      const decomposed = decomposedNewName(relPath, view);
       if (decomposed !== undefined) throw new PageNameNotComposedError(relPath, decomposed);
       const result = await this.#session
         .runAutomatic(identity, plan(builder), {

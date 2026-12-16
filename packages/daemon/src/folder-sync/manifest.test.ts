@@ -135,4 +135,57 @@ describe('folder sync manifests', () => {
     }
     expect(builder.operations()).toEqual([]);
   });
+
+  test('an attachment is renamed onto another spelling of a name it holds itself, while a name another item holds stays occupied', () => {
+    const ASSET = 'ast_01m9xwr86qf8zbe6y27sar4c5g';
+    const OTHER = 'ast_01m9xwr86qf8zbe6y27sar4c5h';
+    const held = (index: number, path: string, itemId: string): FolderSyncSnapshotEntry => ({
+      index,
+      subject: { kind: 'path', path },
+      kind: 'asset',
+      item: { kind: 'asset', itemId },
+      version: `ofs1.asset-${itemId}`,
+      path: 'Photo.png',
+      parent: { kind: 'root' },
+      pathVersion: `ofs1.path-held-by-${itemId}`,
+      content: {
+        digest: { kind: 'sha256', value: 'b'.repeat(64) },
+        length: 4,
+        contentType: 'image/png',
+      },
+    });
+    const asset = { kind: 'asset', itemId: ASSET } as const;
+
+    const builder = new ManifestBuilder(new SnapshotIndex([held(0, 'photo.png', ASSET)]));
+    builder.rename('asset_rename', 'Photo.png', 'photo.png', asset, 'ofs1.asset-v0', null);
+    expect(builder.operations()).toEqual([
+      expect.objectContaining({
+        kind: 'asset_rename',
+        toPath: 'photo.png',
+        destination: {
+          resource: { kind: 'path', path: 'photo.png', parent: { kind: 'root' } },
+          predicate: 'absent',
+          expected: { kind: 'snapshot', version: `ofs1.path-held-by-${ASSET}` },
+        },
+      }),
+    ]);
+
+    const taken = new ManifestBuilder(new SnapshotIndex([held(0, 'photo.png', OTHER)]));
+    expect(() =>
+      taken.rename('asset_rename', 'Photo.png', 'photo.png', asset, 'ofs1.asset-v0', null),
+    ).toThrow(ManifestProblemError);
+
+    const page = new ManifestBuilder(new SnapshotIndex([document(0, 'readme.md')]));
+    expect(() =>
+      page.rename(
+        'document_rename',
+        'README.md',
+        'readme.md',
+        { kind: 'document', itemId: DOC },
+        'ofs1.doc-v0',
+        null,
+      ),
+    ).toThrow(ManifestProblemError);
+    expect([taken.operations(), page.operations()]).toEqual([[], []]);
+  });
 });

@@ -19,7 +19,15 @@ function publishAlone(
 ): Promise<UploadCreateOutcome> {
   const outcome = Promise.withResolvers<UploadCreateOutcome>();
   void assets
-    .publishGroup([{ input, options: {}, resolve: outcome.resolve, reject: outcome.reject }])
+    .publishGroup([
+      {
+        input,
+        options: {},
+        readmit: async () => 'admitted',
+        resolve: outcome.resolve,
+        reject: outcome.reject,
+      },
+    ])
     .catch(outcome.reject);
   return outcome.promise;
 }
@@ -88,6 +96,7 @@ test.each(['open', 'symlink', 'excluded', 'policy-unavailable'] as const)(
         name: 'a.png',
         size: bytes.length,
         contentType: 'image/png',
+        naming: 'exact',
         sha256: sha256Bytes(bytes),
         idempotencyKey: 'test',
         target: { kind: 'mint', folder: '' },
@@ -161,6 +170,66 @@ test('automatic attachment plans persist a folder-relative source path', async (
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test.each([
+  { name: 'CON.png', published: false },
+  { name: 'c\\d.png', published: false },
+  { name: 'photo.png ', published: false },
+  { name: 'photo.png', published: true },
+])(
+  'a new attachment named $name registers a batch and uploads its bytes only when every platform can hold the name',
+  async ({ name, published }) => {
+    const root = mkdtempSync(join(tmpdir(), 'ok-asset-portable-'));
+    const stopped = new Error('publication reached the batch');
+    const runAutomatic = vi.fn(async () => {
+      throw stopped;
+    });
+    try {
+      const session = {
+        gate: { rootPath: root },
+        exclusive: async (body: (identity: unknown) => unknown) => body({}),
+        api: {
+          snapshot: async () => ({
+            entries: [
+              {
+                index: 0,
+                subject: { kind: 'path', path: name },
+                kind: 'absent',
+                path: name,
+                pathVersion: 'ofs1.absent',
+                parent: { kind: 'root' },
+              },
+            ],
+          }),
+        },
+        runAutomatic,
+      } as unknown as FolderSyncSession;
+      const assets = new FolderSyncAssets({
+        channel: 'desktop_daemon',
+        session,
+        assertAdmitted: () => {},
+        serverUrl: 'https://cloud.test',
+        fetch: vi.fn(),
+        logger: createDaemonLogger('portable-test', { level: 'silent' }),
+      });
+      const bytes = Buffer.from('attachment');
+      const outcome = await publishAlone(assets, {
+        name,
+        size: bytes.length,
+        contentType: 'image/png',
+        naming: 'exact',
+        sha256: sha256Bytes(bytes),
+        idempotencyKey: 'portable',
+        target: { kind: 'mint', folder: '' },
+        localPath: join(root, name),
+      });
+      expect(outcome).toEqual(published ? { kind: 'transient' } : { kind: 'name-refused' });
+      expect(runAutomatic).toHaveBeenCalledTimes(published ? 1 : 0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test.each([
   { target: 'mint', executable: true },

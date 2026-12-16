@@ -15,6 +15,11 @@ import {
   uploadPartRange,
 } from '@inkeep/openknowledge-core/uploads';
 import {
+  clampRetryAfter,
+  UPLOAD_FAILURE_HANDLING,
+  type UploadCreateOutcome,
+} from '../asset-http.ts';
+import {
   type CloudEtag,
   type DaemonUploadChannel,
   etagOf,
@@ -29,20 +34,28 @@ import {
 } from '../transport.ts';
 import { AdmissionCheck } from './admission-check.ts';
 import type { FolderSyncFailure } from './api.ts';
-import { FolderSyncContentStop } from './executor.ts';
+import { FolderSyncContentStop, type Readmission } from './executor.ts';
 import { type FolderSyncBindingIdentity, identityHeaderValue } from './identity.ts';
 
-type UploadRefusal =
-  | 'too-large'
-  | 'unsupported'
-  | 'storage-full'
-  | 'over-quota'
-  | 'storage-limit'
-  | 'throttled'
-  | 'name-refused'
-  | 'lost-access'
-  | 'path-refused'
-  | 'key-reused';
+export type UploadRefusal =
+  | Extract<
+      UploadCreateOutcome,
+      {
+        readonly kind:
+          | 'too-large'
+          | 'unsupported'
+          | 'storage-full'
+          | 'over-quota'
+          | 'storage-limit'
+          | 'throttled'
+          | 'name-refused'
+          | 'lost-access'
+          | 'not-uploader'
+          | 'key-reused'
+          | 'unserved';
+      }
+    >
+  | { readonly kind: 'path-refused' };
 
 export type UploadAttempt =
   | {
@@ -114,6 +127,7 @@ export interface AssetUploadInput {
   readonly boundFolder: string;
   readonly relPath: string;
   readonly assertAdmitted: () => void;
+  readonly readmit?: () => Promise<Readmission>;
   readonly operation: FolderSyncAssetPublicationOperation;
   readonly association: FolderSyncUploadAssociation;
   readonly idempotencyKey: string;
@@ -130,55 +144,83 @@ function parsedBody(body: string): unknown {
   }
 }
 
-function refusalOf(failure: UploadCallFailure): UploadAttempt {
-  if (failure.kind === 'problem' && failure.problem.folderSyncStagingRefusal !== undefined)
-    return { kind: 'staging-refused', refusal: failure.problem.folderSyncStagingRefusal };
-  if (failure.kind === 'unexpected' && failure.clientOutdated !== undefined)
-    return { kind: 'client-outdated' };
-  if (failure.kind === 'unexpected' && failure.status === 409) {
-    const refused = folderSyncRefusalOfBody(parsedBody(failure.body));
-    if (refused !== null) return { kind: 'identity-refused', cause: refused.cause ?? refused.kind };
+function refused(refusal: UploadRefusal): UploadAttempt {
+  return { kind: 'refused', refusal };
+}
+
+function problemRefusal(failure: Extract<UploadCallFailure, { kind: 'problem' }>): UploadAttempt {
+  const { problem } = failure;
+  if (problem.folderSyncStagingRefusal !== undefined)
+    return { kind: 'staging-refused', refusal: problem.folderSyncStagingRefusal };
+  switch (problem.type) {
+    case 'urn:openknowledge:error:file-too-large':
+      return refused({ kind: 'too-large' });
+    case 'urn:openknowledge:error:unsupported-asset-type':
+      return refused({ kind: 'unsupported' });
+    case 'urn:openknowledge:error:storage-full':
+      return refused({ kind: 'storage-full' });
+    case 'urn:openknowledge:error:storage-quota-exceeded':
+      return refused({ kind: 'over-quota', limitBytes: problem.limitBytes ?? null });
+    case 'urn:openknowledge:error:storage-limit-reached':
+      return refused({ kind: 'storage-limit' });
+    case 'urn:openknowledge:error:asset-name-refused':
+    case 'urn:openknowledge:error:name-collision':
+      return refused({ kind: 'name-refused' });
+    case 'urn:openknowledge:error:idempotency-key-reused':
+      return refused({ kind: 'key-reused' });
+    case 'urn:openknowledge:error:content-mismatch':
+      return { kind: 'changed' };
   }
-  if (failure.kind === 'problem') {
-    switch (failure.problem.type) {
-      case 'urn:openknowledge:error:file-too-large':
-        return { kind: 'refused', refusal: 'too-large' };
-      case 'urn:openknowledge:error:unsupported-asset-type':
-        return { kind: 'refused', refusal: 'unsupported' };
-      case 'urn:openknowledge:error:storage-full':
-        return { kind: 'refused', refusal: 'storage-full' };
-      case 'urn:openknowledge:error:storage-quota-exceeded':
-        return { kind: 'refused', refusal: 'over-quota' };
-      case 'urn:openknowledge:error:storage-limit-reached':
-        return { kind: 'refused', refusal: 'storage-limit' };
-      case 'urn:openknowledge:error:rate-limited':
-        return { kind: 'refused', refusal: 'throttled' };
-      case 'urn:openknowledge:error:asset-name-refused':
-      case 'urn:openknowledge:error:name-collision':
-        return { kind: 'refused', refusal: 'name-refused' };
-      case 'urn:openknowledge:error:idempotency-key-reused':
-        return { kind: 'refused', refusal: 'key-reused' };
-      case 'urn:openknowledge:error:content-mismatch':
-        return { kind: 'changed' };
-      case 'urn:openknowledge:error:forbidden':
-        return { kind: 'refused', refusal: 'lost-access' };
-      default:
-        return { kind: 'transient' };
+  switch (UPLOAD_FAILURE_HANDLING[problem.type]) {
+    case 'lost-access':
+      return refused({ kind: 'lost-access' });
+    case 'not-uploader':
+      return refused({ kind: 'not-uploader' });
+    case 'backoff':
+      return refused({ kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) });
+    case 'retry-auth':
+    case 'operation':
+      return { kind: 'transient' };
+  }
+}
+
+function unexpectedRefusal(
+  failure: Extract<UploadCallFailure, { kind: 'unexpected' }>,
+): UploadAttempt {
+  if (failure.clientOutdated !== undefined) return { kind: 'client-outdated' };
+  switch (failure.status) {
+    case 409: {
+      const refusal = folderSyncRefusalOfBody(parsedBody(failure.body));
+      return refusal === null
+        ? { kind: 'transient' }
+        : { kind: 'identity-refused', cause: refusal.cause ?? refusal.kind };
     }
+    case 429:
+      return refused({ kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) });
+    case 507:
+      return refused({ kind: 'storage-full' });
+    default:
+      return { kind: 'transient' };
   }
-  if (failure.kind === 'unexpected' && failure.status === 507)
-    return { kind: 'refused', refusal: 'storage-full' };
-  if (failure.kind === 'unexpected' && failure.status === 429)
-    return { kind: 'refused', refusal: 'throttled' };
-  if (failure.kind === 'network')
-    return {
-      kind:
-        failure.error instanceof Error &&
-        ['AbortError', 'TimeoutError'].includes(failure.error.name)
-          ? 'transient'
-          : 'unreachable',
-    };
-  return { kind: 'transient' };
+}
+
+function refusalOf(failure: UploadCallFailure): UploadAttempt {
+  switch (failure.kind) {
+    case 'problem':
+      return problemRefusal(failure);
+    case 'unexpected':
+      return unexpectedRefusal(failure);
+    case 'unserved':
+      return refused({ kind: 'unserved' });
+    case 'network':
+      return {
+        kind:
+          failure.error instanceof Error &&
+          ['AbortError', 'TimeoutError'].includes(failure.error.name)
+            ? 'transient'
+            : 'unreachable',
+      };
+  }
 }
 
 export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadAttempt> {
@@ -210,7 +252,7 @@ export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadA
     admission.assert,
   );
   if (opened.kind === 'absent') return { kind: 'changed' };
-  if (opened.kind === 'refused') return { kind: 'refused', refusal: 'path-refused' };
+  if (opened.kind === 'refused') return refused({ kind: 'path-refused' });
   if (opened.kind === 'undetermined') throw opened.cause;
   const { handle } = opened;
   try {
@@ -219,6 +261,7 @@ export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadA
     const { executable } = input.operation;
     if (executable !== undefined && executableBitOf(stats.mode, process.platform) !== executable)
       return { kind: 'changed' };
+    if ((await input.readmit?.())?.kind === 'changed') return { kind: 'changed' };
     const created = await client.create(
       folderSyncUploadRequest(input.operation, input.association),
       {
@@ -230,49 +273,73 @@ export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadA
     admission.throwIfFailed();
     if (!created.ok) return refusalOf(created);
     if (created.value.kind !== 'upload') return { kind: 'transient' };
-    const { id: uploadId, mode, partSize, partCount } = created.value;
-    const discard = async (): Promise<void> => {
-      await clientFor(true)
+    const { id: uploadId, mode, partSize, partCount, maxConcurrentParts } = created.value;
+    const discard = () =>
+      clientFor(true)
         .delete(uploadId)
-        .catch(() => undefined);
-    };
+        .catch(() => null);
     try {
       input.onCreated?.(uploadId, partCount);
     } catch (error) {
       await discard();
       throw error;
     }
+    const stopParts = new AbortController();
+    const partSignal =
+      input.signal === undefined
+        ? stopParts.signal
+        : AbortSignal.any([input.signal, stopParts.signal]);
+    const sending = new Set<Promise<void>>();
+    const refusals: UploadCallFailure[] = [];
+    const send = (partNumber: number, bytes: Uint8Array<ArrayBuffer>, sha256: string): void => {
+      const sent: Promise<void> = client
+        .putPart(uploadId, partNumber, bytes, { sha256, signal: partSignal })
+        .then((answer) => {
+          if (answer.ok) return;
+          refusals.push(answer);
+          stopParts.abort();
+        })
+        .finally(() => sending.delete(sent));
+      sending.add(sent);
+    };
+    const abandon = async () => {
+      stopParts.abort();
+      await Promise.all(sending);
+      return discard();
+    };
     try {
       const whole = createHash('sha256');
       const partSha256s: string[] = [];
-      for (let partNumber = 1; partNumber <= partCount; partNumber += 1) {
+      for (let partNumber = 1; partNumber <= partCount && refusals.length === 0; partNumber += 1) {
         const range = uploadPartRange(
           { mode, size: content.length, partSize, partCount },
           partNumber,
         );
         if (range === undefined) {
-          await discard();
+          await abandon();
           return { kind: 'transient' };
         }
         const bytes = new Uint8Array(range.end - range.start);
-        admission.assert();
         const { bytesRead } = await handle.read(bytes, 0, bytes.byteLength, range.start);
-        if (bytesRead !== bytes.byteLength) {
-          await discard();
+        if (bytesRead !== bytes.byteLength || (await input.readmit?.())?.kind === 'changed') {
+          await abandon();
           return { kind: 'changed' };
         }
+        admission.assert();
         whole.update(bytes);
         const partSha256 = createHash('sha256').update(bytes).digest('hex');
         partSha256s.push(partSha256);
-        const sent = await client.putPart(uploadId, partNumber, bytes, {
-          sha256: partSha256,
-          ...(input.signal === undefined ? {} : { signal: input.signal }),
-        });
-        admission.throwIfFailed();
-        if (!sent.ok) {
-          await discard();
-          return refusalOf(sent);
-        }
+        send(partNumber, bytes, partSha256);
+        while (sending.size >= maxConcurrentParts) await Promise.race(sending);
+      }
+      await Promise.all(sending);
+      admission.throwIfFailed();
+      const [refusal] = refusals;
+      if (refusal !== undefined) {
+        const discarded = await discard();
+        return discarded?.ok === false && discarded.kind === 'unserved'
+          ? refused({ kind: 'unserved' })
+          : refusalOf(refusal);
       }
       if (`sha256:${whole.digest('hex')}` !== content.digest) {
         await discard();
@@ -281,7 +348,7 @@ export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadA
       const etag = etagOf(await uploadDigestOf(mode, partSha256s, partSize));
       return { kind: 'uploaded', uploadId, parts: partCount, etag };
     } catch (error) {
-      await discard();
+      await abandon();
       throw error;
     }
   } finally {

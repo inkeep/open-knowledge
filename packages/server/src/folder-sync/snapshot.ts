@@ -19,6 +19,7 @@ import {
   assetVersion,
   documentVersion,
   type FolderSyncParentResource,
+  namesSameDocument,
   parentResourceOf,
   pathVersion,
   referenceSetDigest,
@@ -292,10 +293,7 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
         item: { kind: 'document', itemId: settled.docId },
       };
     const { observed } = settled;
-    if (
-      expectedPath !== undefined &&
-      foldCatalogName(observed.path) !== foldCatalogName(expectedPath)
-    )
+    if (expectedPath !== undefined && !namesSameDocument(observed.path, expectedPath))
       return {
         ...base,
         kind: 'unavailable',
@@ -307,7 +305,7 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
       kind: 'document',
       item: { kind: 'document', itemId: observed.docId },
       version: documentVersion(brainId, observed),
-      ...pathFields(expectedPath ?? foldCatalogName(observed.path), settled.path),
+      ...pathFields(foldCatalogName(observed.path), settled.path),
       content: withDigest(settled.source),
     };
   };
@@ -319,6 +317,20 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
         ? undefined
         : { asset, path: store.catalog.path(transaction, asset.path) };
     });
+
+  const assetHoldingName = async (base: EntryBase, assetId: string): Promise<SnapshotEntry> => {
+    const read = await readAsset(assetId);
+    return read === undefined || foldCatalogName(read.asset.path) !== read.asset.path
+      ? { ...base, kind: 'unavailable', reason: 'unavailable' }
+      : assetEntry(base, read.asset, read.path);
+  };
+
+  const assetClashingWith = async (path: string): Promise<string | undefined> => {
+    const clash = registry.clashingSibling?.(path);
+    if (clash === undefined) return undefined;
+    const { occupant } = await observe((transaction) => store.catalog.path(transaction, clash));
+    return occupant?.kind === 'asset' ? occupant.itemId : undefined;
+  };
 
   const readSubject = async (
     base: EntryBase,
@@ -340,8 +352,12 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
     const observed = await observe((transaction) => store.catalog.path(transaction, subject.path));
     if (observed.contested) return { ...base, kind: 'unavailable', reason: 'unavailable' };
     const { occupant } = observed;
-    if (occupant === null)
-      return { ...base, kind: 'absent', ...pathFields(subject.path, observed) };
+    if (occupant === null) {
+      const clashing = await assetClashingWith(subject.path);
+      return clashing === undefined
+        ? { ...base, kind: 'absent', ...pathFields(subject.path, observed) }
+        : assetHoldingName(base, clashing);
+    }
     if (occupant.kind === 'folder')
       return {
         ...base,
@@ -356,12 +372,7 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
         target: occupant.target,
         ...pathFields(subject.path, observed),
       };
-    if (occupant.kind === 'asset') {
-      const read = await readAsset(occupant.itemId);
-      return read === undefined || read.asset.path !== subject.path
-        ? { ...base, kind: 'unavailable', reason: 'unavailable' }
-        : assetEntry(base, read.asset, read.path);
-    }
+    if (occupant.kind === 'asset') return assetHoldingName(base, occupant.itemId);
     const settled = await readSettledDocument(occupant.itemId, deadlineMs);
     const sibling = textSiblingOfPage(subject.path);
     if (sibling !== undefined && settled.kind === 'document' && settled.observed.path === sibling)

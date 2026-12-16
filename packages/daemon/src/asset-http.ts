@@ -8,7 +8,6 @@ import {
   RewriteAssetLinksSuccessSchema,
   retryAfterMs,
 } from '@inkeep/openknowledge-core';
-import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
 import {
   CLOUD_AUTH_ERROR,
@@ -78,7 +77,6 @@ const THROTTLE_DEFAULT_MS = 30_000;
 const THROTTLE_FLOOR_MS = 1_000;
 const THROTTLE_CEILING_MS = 15 * 60_000;
 
-const RESERVED_PATH_PROBLEM = 'urn:openknowledge:error:reserved-doc-name' satisfies ProblemType;
 const ASSET_NOT_FOUND_PROBLEM = 'urn:openknowledge:error:asset-not-found' satisfies ProblemType;
 
 type Transient = {
@@ -237,7 +235,6 @@ export type AssetRenameOutcome =
   | { readonly kind: 'renamed' }
   | { readonly kind: 'source-gone' }
   | { readonly kind: 'name-taken' }
-  | { readonly kind: 'case-only'; readonly cloudPath: RelPath }
   | { readonly kind: 'stale' }
   | { readonly kind: 'name-clash'; readonly clashesWith: RelPath }
   | { readonly kind: 'refused'; readonly reason: PathRefusalReason | 'too-many-references' }
@@ -368,11 +365,17 @@ export interface AssetHttp {
   uploadLimits(signal?: AbortSignal): Promise<AdvertisedUploadLimits>;
 }
 
-export type UploadGroupMemberOutcome = UploadCreateOutcome | { readonly kind: 'not-attempted' };
+export type AssetBaseHttp = Omit<AssetHttp, 'renamePath' | 'deletePath'>;
+
+export type UploadGroupMemberOutcome =
+  | UploadCreateOutcome
+  | { readonly kind: 'not-attempted' }
+  | { readonly kind: 'changed' };
 
 export interface UploadGroupMember {
   readonly input: UploadCreateInput;
   readonly options: UploadCallOptions;
+  readmit(signal: AbortSignal): Promise<'admitted' | 'changed'>;
   resolve(outcome: UploadGroupMemberOutcome | PromiseLike<UploadGroupMemberOutcome>): void;
   reject(error: unknown): void;
 }
@@ -412,7 +415,7 @@ export function parseRetryAfter(header: string | null, nowMs: number): number {
   return clampRetryAfter(delayMs);
 }
 
-function clampRetryAfter(delayMs: number | null | undefined): number {
+export function clampRetryAfter(delayMs: number | null | undefined): number {
   return Math.min(THROTTLE_CEILING_MS, Math.max(THROTTLE_FLOOR_MS, delayMs ?? THROTTLE_DEFAULT_MS));
 }
 
@@ -572,15 +575,6 @@ function createNameRefusal(problem: {
   return clashesWith === null ? { kind: 'name-refused' } : { kind: 'name-clash', clashesWith };
 }
 
-async function renameCollision(response: Response): Promise<AssetRenameOutcome> {
-  const body: unknown = await response.json().catch(() => null);
-  if (typeof body !== 'object' || body === null) return { kind: 'name-taken' };
-  const { reason, clashesWith } = body as Record<string, unknown>;
-  const clash =
-    reason === 'case-clash' && typeof clashesWith === 'string' ? parseRelPath(clashesWith) : null;
-  return clash === null ? { kind: 'name-taken' } : { kind: 'name-clash', clashesWith: clash };
-}
-
 interface RefusalAnswer {
   readonly problem: string | null;
   readonly code: string | null;
@@ -600,10 +594,6 @@ async function refusalAnswer(response: Response): Promise<RefusalAnswer> {
     problem: typeof type === 'string' ? type : null,
     code: typeof code === 'string' ? code : null,
   };
-}
-
-async function problemType(response: Response): Promise<string | null> {
-  return (await refusalAnswer(response)).problem;
 }
 
 const LinkEditStopSchema = z.object({
@@ -649,7 +639,7 @@ function throttled(failure: ProblemFailure): Throttled {
   return { kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) };
 }
 
-const UPLOAD_FAILURE_HANDLING = {
+export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:membership-unavailable': 'retry-auth',
   'urn:openknowledge:error:brain-action-credential': 'retry-auth',
   'urn:openknowledge:error:brain-action-permission': 'lost-access',
@@ -697,7 +687,7 @@ export function createAssetHttp(
   fetchImpl: FetchLike,
   log: DaemonLogger,
   options: AssetHttpOptions,
-): AssetHttp {
+): AssetBaseHttp {
   const base = brainUrl.endsWith('/') ? brainUrl.slice(0, -1) : brainUrl;
   const timeoutFor = options.transferTimeoutMs ?? transferTimeoutMs;
   const { channel } = options;
@@ -980,27 +970,6 @@ export function createAssetHttp(
       if (response !== undefined && !response.bodyUsed)
         await response.body?.cancel().catch(() => {});
     }
-  }
-
-  function postJson(route: 'rename-path' | 'delete-path', body: unknown) {
-    return {
-      url: `${base}/api/${route}`,
-      init: {
-        method: 'POST',
-        headers: traceHeaders({
-          'content-type': 'application/json',
-          [CONNECTION_TYPE_HEADER]: 'folder_sync',
-        }),
-        body: JSON.stringify(body),
-      },
-      timeout: httpTimeoutSignal(),
-    };
-  }
-
-  async function pathRefusal(response: Response): Promise<PathRefusalReason> {
-    return (await problemType(response)) === RESERVED_PATH_PROBLEM
-      ? 'reserved-path'
-      : 'invalid-path';
   }
 
   return {
@@ -1314,31 +1283,6 @@ export function createAssetHttp(
       );
     },
 
-    renamePath(fromPath, toPath, signal, _expected, assertAdmitted) {
-      return exchange(
-        'rename',
-        postJson('rename-path', { kind: 'asset', fromPath, toPath }),
-        signal,
-        async (response): Promise<AssetRenameOutcome> => {
-          switch (response.status) {
-            case 200:
-              return { kind: 'renamed' };
-            case 404:
-              return { kind: 'source-gone' };
-            case 409:
-              return renameCollision(response);
-            case 422:
-              return { kind: 'refused', reason: 'too-many-references' };
-            case 400:
-              return { kind: 'refused', reason: await pathRefusal(response) };
-            default:
-              return unexpected('rename', response.status);
-          }
-        },
-        assertAdmitted,
-      );
-    },
-
     rewriteAssetLinks(fromPath, toPath, docNames, signal) {
       return editLinks(
         'rewrite',
@@ -1409,27 +1353,6 @@ export function createAssetHttp(
 
     pageNames(pageIds, signal) {
       return listPageNames(pageIds, signal);
-    },
-
-    deletePath(path, signal, _expected, assertAdmitted) {
-      return exchange(
-        'delete',
-        postJson('delete-path', { kind: 'asset', path }),
-        signal,
-        async (response): Promise<AssetDeleteOutcome> => {
-          switch (response.status) {
-            case 200:
-              return { kind: 'deleted' };
-            case 404:
-              return { kind: 'already-gone' };
-            case 400:
-              return { kind: 'refused', reason: await pathRefusal(response) };
-            default:
-              return unexpected('delete', response.status);
-          }
-        },
-        assertAdmitted,
-      );
     },
 
     async uploadLimits(callerSignal) {

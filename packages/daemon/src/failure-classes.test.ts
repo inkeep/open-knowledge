@@ -11,8 +11,6 @@ import type { StuckReason } from './events.ts';
 import {
   AssetHoldError,
   CloudConflictMarkersError,
-  CloudCreateNotProcessedError,
-  CloudCreateRejectedError,
   CloudNameClashError,
   clashTargetOf,
   classifyFailure,
@@ -32,7 +30,6 @@ import {
   failureDetail,
   folderWideFailure,
   isAuthFailure,
-  isTerminalClientStatus,
   PageNameNotComposedError,
   RESIDENT_LIMIT,
   STUCK_REASONS,
@@ -223,27 +220,10 @@ describe('classifyFailure', () => {
     ).toBe('unreachable');
   });
 
-  test('a create-page rejection is terminal and user-owned while other 4xx stay system-owned', () => {
+  test('a plain cloud 4xx answer is a system-owned rejection', () => {
     expect(
-      classifyFailure(
-        new CloudCreateRejectedError(
-          'blogs/.openknowledge/templates/blog.md',
-          400,
-          'reserved-doc-name',
-        ),
-        'batch-op',
-      ),
-    ).toMatchObject({ reason: 'cloud-rejected', owner: 'user' });
-    expect(
-      classifyFailure(new Error('rename-path a->b failed: 404 not found'), 'batch-op'),
+      classifyFailure(new Error('rename a->b failed: 404 not found'), 'batch-op'),
     ).toMatchObject({ reason: 'cloud-rejected', owner: 'system' });
-  });
-
-  test('only a client status the cloud would answer the same way again is terminal', () => {
-    expect([400, 404, 410, 413, 415, 422].filter(isTerminalClientStatus)).toEqual([
-      400, 404, 410, 413, 415, 422,
-    ]);
-    expect([408, 425, 429, 500, 503].filter(isTerminalClientStatus)).toEqual([]);
   });
 
   test('the same-path rename guard is an internal backstop failure', () => {
@@ -466,8 +446,6 @@ describe('every reason is representable end to end', () => {
 
 describe('a create the cloud never committed', () => {
   test.each([
-    ['a create-page rejection', new CloudCreateRejectedError('a.md', 400, 'reserved-doc-name')],
-    ['a create the cloud did not process', new CloudCreateNotProcessedError('a.md', 429, '')],
     ['a busy folder sync snapshot', new FolderSyncSnapshotBusyError('a.md')],
     [
       'a text sibling still syncing',

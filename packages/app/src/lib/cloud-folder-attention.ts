@@ -136,10 +136,6 @@ const INFO_REASON_COPY: Record<
       : t`Brought back ${detail} as ${path} because it was renamed in the cloud`,
   'asset-cloud-delete-reversed': (path) =>
     t`Uploaded your local file ${path} because its cloud copy was deleted`,
-  'asset-case-kept': (path, detail) =>
-    detail === null
-      ? t`Kept your spelling ${path}. The cloud spells it differently`
-      : t`Kept your spelling ${path}. The cloud spells it ${detail}`,
   'asset-uploads-waiting': () => t`The cloud is busy. Uploads will resume on their own`,
   'asset-storage-full': () =>
     t`The cloud is out of storage. New files will upload once there's room`,

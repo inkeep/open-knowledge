@@ -407,6 +407,7 @@ export {
   FOLDER_SYNC_PROTOCOL,
   type FolderSyncBatch,
   type FolderSyncBinding,
+  FolderSyncDocumentPathSchema,
   type FolderSyncGuardResource,
   FolderSyncGuardResourceSchema,
   type FolderSyncManifestRule,

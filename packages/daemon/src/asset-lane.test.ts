@@ -93,6 +93,7 @@ import { CustodyStore } from './custody-store.ts';
 import { DISK_FULL, folderWideFailure } from './failure-classes.ts';
 import { type FileId, fileIdOf } from './file-id.ts';
 import { createFolderScope } from './folder-scope.ts';
+import { createFolderSyncApi } from './folder-sync/api.ts';
 import { FolderSyncAssets } from './folder-sync/asset-operations.ts';
 import { CustodyLocalPhases, type LocalPhaseHost } from './folder-sync/local-phases.ts';
 import { ManifestBuilder, SnapshotIndex } from './folder-sync/manifest.ts';
@@ -6740,6 +6741,40 @@ describe('AssetLane per-file upload events', () => {
     });
   }
 
+  async function describedRequest(request: Request): Promise<string> {
+    const { pathname } = new URL(request.url);
+    if (!pathname.endsWith('/snapshot')) return `${request.method} ${pathname}`;
+    const { subjects } = (await request.json()) as {
+      subjects: ({ kind: 'path'; path: string } | { kind: 'item'; item: { itemId: string } })[];
+    };
+    const named = subjects.map((subject) =>
+      subject.kind === 'path' ? subject.path : `asset ${subject.item.itemId}`,
+    );
+    return `snapshot of ${named.join(' and ')}`;
+  }
+
+  function refusingCloud(requests: string[]): AssetHttp {
+    const fetch: FetchLike = async (input, init) => {
+      requests.push(await describedRequest(new Request(input, init)));
+      throw refusedAssetRequest();
+    };
+    const base = createAssetHttp(assetBrainUrl, fetch, SILENT, { channel: 'desktop_daemon' });
+    const binding = { bindingId: randomUUID(), incarnationId: randomUUID() };
+    const session = {
+      api: createFolderSyncApi(assetBrainUrl, { fetch }),
+      exclusive: async (body: (identity: typeof binding) => unknown) => body(binding),
+    } as unknown as FolderSyncSession;
+    const { renamePath, deletePath } = new FolderSyncAssets({
+      channel: 'desktop_daemon',
+      session,
+      assertAdmitted: () => {},
+      serverUrl: assetBrainUrl,
+      fetch,
+      logger: SILENT,
+    }).decorate(base);
+    return { ...base, renamePath, deletePath };
+  }
+
   test.each(['rename', 'delete', 'upload'] as const)(
     'a failed %s request refreshes connectivity so offline Finder changes are reported without another listing timer',
     async (operation) => {
@@ -6747,22 +6782,13 @@ describe('AssetLane per-file upload events', () => {
       const requests: string[] = [];
       let listingRequests = 0;
       const rig = createRig({
-        http: createAssetHttp(
-          assetBrainUrl,
-          async (input, init) => {
-            const request = new Request(input, init);
-            requests.push(`${request.method} ${new URL(request.url).pathname}`);
-            throw refusedAssetRequest();
-          },
-          SILENT,
-          { channel: 'desktop_daemon' },
-        ),
+        http: refusingCloud(requests),
         requestListing: () => {
           listingRequests += 1;
           void rig.schedule(() => rig.lane.tick(null));
         },
       });
-      if (operation !== 'upload') rig.seedSettled('before.png', bytes(103, 100));
+      const before = operation === 'upload' ? null : rig.seedSettled('before.png', bytes(103, 100));
       await rig.start();
       await rig.drain();
       expect(requests).toEqual([]);
@@ -6783,12 +6809,12 @@ describe('AssetLane per-file upload events', () => {
       await elapse(PAIR_WINDOW_MS);
       await rig.drain();
 
-      const routes = {
-        rename: '/projects/p1/api/rename-path',
-        delete: '/projects/p1/api/delete-path',
-        upload: uploadRoute,
+      const sent = {
+        rename: 'snapshot of before.png and after.png',
+        delete: `snapshot of asset ${before?.assetId}`,
+        upload: `POST ${uploadRoute}`,
       };
-      expect(requests).toEqual([`POST ${routes[operation]}`]);
+      expect(requests).toEqual([sent[operation]]);
       expect(listingRequests).toBe(1);
       const expected = {
         rename: 'after.png pending-rename',
@@ -6886,31 +6912,22 @@ describe('AssetLane per-file upload events', () => {
     async ({ recovered }) => {
       useFakeClock();
       const cadenceMs = 60_000;
-      const renameRoute = '/projects/p1/api/rename-path';
-      const deleteRoute = '/projects/p1/api/delete-path';
+      const firstRename = 'snapshot of first.png and first-renamed.png';
       const requests: string[] = [];
       const rig = createRig({
         listingRefreshIntervalMs: () => cadenceMs,
-        http: createAssetHttp(
-          assetBrainUrl,
-          async (input, init) => {
-            requests.push(new URL(new Request(input, init).url).pathname);
-            throw refusedAssetRequest();
-          },
-          SILENT,
-          { channel: 'desktop_daemon' },
-        ),
+        http: refusingCloud(requests),
       });
       rig.seedSettled('first.png', bytes(105, 100));
       rig.seedSettled('second.png', bytes(106, 100));
-      rig.seedSettled('deleted.png', bytes(107, 100));
+      const deleted = rig.seedSettled('deleted.png', bytes(107, 100));
       await rig.start();
 
       renameSync(join(rig.folder, 'first.png'), join(rig.folder, 'first-renamed.png'));
       rig.lane.touch([rel('first.png'), rel('first-renamed.png')], [rel('first.png')]);
       await elapse(STABILITY_MS);
       await rig.drain();
-      expect(requests).toEqual([renameRoute]);
+      expect(requests).toEqual([firstRename]);
       expect(rig.listingRequests).toBe(1);
       const firstRequestAt = Date.now();
       if (recovered) {
@@ -6928,7 +6945,7 @@ describe('AssetLane per-file upload events', () => {
         await elapse(cadenceMs);
         await rig.drain();
       }
-      expect(requests).toEqual([renameRoute]);
+      expect(requests).toEqual([firstRename]);
 
       renameSync(join(rig.folder, 'second.png'), join(rig.folder, 'second-renamed.png'));
       rmSync(join(rig.folder, 'deleted.png'));
@@ -6942,7 +6959,10 @@ describe('AssetLane per-file upload events', () => {
       await rig.drain();
 
       if (recovered) expect(Date.now() - firstRequestAt).toBeLessThan(cadenceMs);
-      expect(requests.slice(1).sort()).toEqual([deleteRoute, renameRoute]);
+      expect(requests.slice(1).sort()).toEqual([
+        `snapshot of asset ${deleted.assetId}`,
+        'snapshot of second.png and second-renamed.png',
+      ]);
       expect(rig.listingRequests).toBe(2);
       await rig.schedule(() => rig.lane.tick(null));
       expect(trail(rig)).toEqual(
@@ -13305,36 +13325,6 @@ describe('asset effects under a binding safety hold', () => {
     return () => !armed;
   }
 
-  test('a same-item folder-sync rename keeps the local spelling and records the actual cloud spelling once', async () => {
-    useFakeClock();
-    const { rig } = createGatedRig();
-    const data = bytes(230, 90);
-    const record = rig.seedSettled('photo.png', data);
-    await rig.start();
-    await rig.settle();
-    const renamed = vi
-      .spyOn(rig.cloud, 'renamePath')
-      .mockResolvedValue({ kind: 'case-only', cloudPath: rel('photo.png') });
-    onTestFinished(() => renamed.mockRestore());
-    renameSync(join(rig.folder, 'photo.png'), join(rig.folder, 'Photo.png'));
-    rig.lane.touch([rel('Photo.png')], [rel('photo.png')]);
-    await rig.settle();
-    expect(rig.custody.byAssetId(WS, record.assetId)).toMatchObject({
-      relPath: 'Photo.png',
-      cloudPath: 'photo.png',
-    });
-    expect(rig.notices).toContainEqual({
-      reason: 'asset-case-kept',
-      relPath: 'Photo.png',
-      detail: 'photo.png',
-    });
-    expect(renamed).toHaveBeenCalledTimes(1);
-    await quietTicks(rig);
-    expect(renamed).toHaveBeenCalledTimes(1);
-    expect(rig.read('Photo.png')).toEqual(data);
-    expect(rig.cloud.byPath('photo.png')?.assetId).toBe(record.assetId);
-  });
-
   test.each(['open', 'held'] as const)(
     'a case-only cloud rename rechecks its local landing permit after probing the destination (%s)',
     async (mode) => {
@@ -14351,7 +14341,13 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
     };
   }
 
-  function recoverCreate(rig: Rig, localPath: string, appliedPath: string, data: Uint8Array) {
+  function recoverCreate(
+    rig: Rig,
+    localPath: string,
+    appliedPath: string,
+    data: Uint8Array,
+    landedPath = appliedPath,
+  ) {
     const sha256 = sha256Bytes(data);
     const builder = new ManifestBuilder(
       new SnapshotIndex([
@@ -14365,11 +14361,13 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
         } as FolderSyncSnapshotEntry,
       ]),
     );
-    builder.create('asset_create', appliedPath, {
+    const content = {
       digest: `sha256:${sha256}`,
       length: data.byteLength,
       contentType: 'image/png',
-    });
+    };
+    if (landedPath === appliedPath) builder.create('asset_create', appliedPath, content);
+    else builder.createKeepingName(appliedPath, content);
     const [operation] = builder.operations();
     if (operation?.kind !== 'asset_create') throw new Error('the builder produced no create');
     return new CustodyLocalPhases(recoveryHost(rig)).settle({
@@ -14377,7 +14375,7 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
       operation,
       receipt: {
         item: { kind: 'asset', itemId: APPLIED_ASSET },
-        result: { state: 'present', path: appliedPath, version: 'v1' },
+        result: { state: 'present', path: landedPath, version: 'v1' },
         produced: [],
         commitId: 'commit',
       },
@@ -14436,5 +14434,32 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
 
     expect(rig.custody.uploads(WS)).toEqual([]);
     expect(rig.custody.linksAt(WS, pathFold('drop.png'))).toEqual([]);
+  });
+
+  test('a recovered drop the cloud published under the next free name has its page pointed at that name, as when the answer arrives', async () => {
+    useFakeClock();
+    const rig = createRig({ mode: 'upload-only' });
+    const dropped = bytes(31, 72);
+    rig.write('drop.png', dropped);
+    openMint(rig, 'drop.png', 'drop.png', null);
+    rig.cloud.pages.set('notes', ['drop.png']);
+    rig.custody.recordLink(WS, {
+      relPath: rel('drop.png'),
+      docName: 'notes',
+      createdMs: 1,
+      sha256: sha256Bytes(dropped),
+      localHints: rig.hintsOf('drop.png'),
+    });
+
+    await expect(recoverCreate(rig, 'drop.png', 'drop.png', dropped, 'drop-1.png')).resolves.toBe(
+      'done',
+    );
+    await rig.settle({ until: () => rig.cloud.linkRewrites.length > 0 });
+
+    expect(rig.custody.uploads(WS)).toEqual([]);
+    expect(rig.cloud.linkRewrites).toEqual([
+      { from: 'drop.png', to: 'drop-1.png', docNames: ['notes'] },
+    ]);
+    expect(rig.cloud.pages.get('notes')).toEqual(['drop-1.png']);
   });
 });

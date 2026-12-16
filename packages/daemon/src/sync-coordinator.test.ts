@@ -18,6 +18,7 @@ import { DETECTOR_POLICY } from './bulk-policy.ts';
 import { CustodyStore } from './custody-store.ts';
 import { fileIdOf } from './file-id.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
+import { negotiatedFolderSync } from './folder-sync/negotiated.test-helper.ts';
 import { createLaneRouter, nameRouter } from './lane.ts';
 import { createDaemonLogger } from './logger.ts';
 import { manualTime } from './settler-time.test-helper.ts';
@@ -61,7 +62,7 @@ describe('coordinator asset admission composition', () => {
 
   async function bind(mode: SyncMode = 'upload-only') {
     coordinator = await SyncCoordinator.start({
-      folderSync: 'legacy-local',
+      folderSync: negotiatedFolderSync(),
       folder,
       stateDir,
       workspaceId: 'admission-composition',
@@ -93,25 +94,6 @@ describe('coordinator asset admission composition', () => {
       store.close();
     }
   }
-
-  test('an omitted operation mode refuses startup before opening custody or sending requests', async () => {
-    const fetch = vi.fn();
-    await expect(
-      Reflect.apply(SyncCoordinator.start, SyncCoordinator, [
-        {
-          folder,
-          stateDir,
-          workspaceId: 'missing-mode',
-          serverUrl: 'http://127.0.0.1:1',
-          transport: { fetch },
-        },
-      ]),
-    ).rejects.toThrow('folderSync must select');
-    expect(fetch).not.toHaveBeenCalled();
-    expect(() => lstatSync(join(stateDir, 'custody.db'))).toThrow();
-    const explicit = await bind();
-    expect(explicit.folderSync).toBeNull();
-  });
 
   test.each([
     {
@@ -869,7 +851,7 @@ describe('stopping a coordinator', () => {
       },
     };
     const coordinator = await SyncCoordinator.start({
-      folderSync: 'legacy-local',
+      folderSync: negotiatedFolderSync(),
       folder,
       serverUrl: 'http://127.0.0.1:1',
       workspaceId: 'ws-stop',
@@ -989,7 +971,7 @@ describe('a link removal and a later drop under the same name, both handed off w
     async ({ redropOnto, links }) => {
       const time = manualTime();
       const running = await SyncCoordinator.start({
-        folderSync: 'legacy-local',
+        folderSync: negotiatedFolderSync(),
         folder,
         stateDir,
         workspaceId,

@@ -1379,6 +1379,16 @@ export class AssetLane {
     this.#kick(0);
   }
 
+  awaitConnection(nudge: UploadNudge): void {
+    if (this.#stopped) return;
+    this.uploadNow(nudge, 'immediate');
+    this.#report(nudge.relPath, WAITING_FOR_CONNECTION);
+  }
+
+  handOverHints(relPath: string): StatHints | null {
+    return this.#nudged.get(pathFold(relPath))?.hints ?? null;
+  }
+
   inheritStatuses(relPaths: readonly RelPath[]): void {
     if (this.#stopped) return;
     for (const relPath of relPaths) {
@@ -4656,6 +4666,10 @@ export class AssetLane {
               ...options,
               assertAdmitted: () => crossWith(permit, () => options.assertAdmitted?.()),
             },
+            readmit: async (waiting) => {
+              await permit?.readmit(waiting);
+              return (await this.#unchangedProbe(row)) === null ? 'changed' : 'admitted';
+            },
             resolve: answer.resolve,
             reject: answer.reject,
           });
@@ -4956,6 +4970,7 @@ export class AssetLane {
     switch (result.kind) {
       case 'changed':
         this.#forgetUpload(current);
+        this.#forgetGoneDrop(current.relPathFold);
         this.#abandonedAttempt(current.relPathFold, current.relPath);
         return;
       case 'damaged':
@@ -5807,14 +5822,6 @@ export class AssetLane {
         this.#cloudChanged(settlement.assetId);
         countAssetRenamed('local');
         this.#emit({ kind: 'renamed', from: settlement.relPath, to, direction: 'local' });
-        return;
-      case 'case-only':
-        this.#custody.atomically(() => {
-          this.#custody.move(this.#ws, settlement.assetId, to);
-          this.#custody.adoptCloudSpelling(this.#ws, settlement.assetId, outcome.cloudPath);
-        });
-        this.#assetBackoff.delete(settlement.assetId);
-        this.#notice('asset-case-kept', to, outcome.cloudPath);
         return;
       case 'source-gone':
         this.#custody.forget(this.#ws, settlement.assetId);

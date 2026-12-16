@@ -8138,12 +8138,6 @@ msgstr "已保留你的内容"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "你的副本已保留为 {detail}。云端版本位于 {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "已保留你的拼写 {path}。云端的拼写为 {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "已保留你的拼写 {path}。云端的拼写不同"
-
 msgid "keyboard shortcuts"
 msgstr "键盘快捷键"
 

@@ -39,19 +39,17 @@ interface CloudPage {
   readonly text: string;
 }
 
+const STALE_REFUSAL_FUSE = 20;
+
 function conditionalCloud(initial: Record<string, CloudPage>) {
   const pages = new Map(Object.entries(initial));
   const deletedItems: string[] = [];
   const snapshotsOf: string[] = [];
   let busySnapshots = 0;
   let onExecute: (() => void) | null = null;
+  let refuseEvery = false;
+  let refusedSends = 0;
   const client: DeleteServerClient = {
-    fetchServerSource: async () => {
-      throw new Error('a conditional cloud is read through its snapshots');
-    },
-    deletePath: async () => {
-      throw new Error('a conditional cloud deletes only through conditional operations');
-    },
     conditionalDelete: async (
       relPath,
       accept,
@@ -69,6 +67,12 @@ function conditionalCloud(initial: Record<string, CloudPage>) {
       if (target !== undefined && decided.itemId !== target.itemId)
         return { kind: 'stale', reason: 'identity_changed', item: target, cloudText: decided.text };
       if (!accept(decided.text)) return { kind: 'kept', cloudText: decided.text };
+      if (refuseEvery) {
+        refusedSends += 1;
+        if (refusedSends > STALE_REFUSAL_FUSE)
+          throw new Error(`the delete was sent ${refusedSends} times against one refusal`);
+        return { kind: 'stale', reason: 'stale_version', item, cloudText: decided.text };
+      }
       const execute = onExecute;
       onExecute = null;
       execute?.();
@@ -97,15 +101,10 @@ function conditionalCloud(initial: Record<string, CloudPage>) {
     answerBusy(count: number) {
       busySnapshots = count;
     },
-  };
-}
-
-function fakeServer(sources: Record<string, string>, deleted: string[] = []): DeleteServerClient {
-  return {
-    fetchServerSource: async (docName) => sources[docName] ?? null,
-    deletePath: async (relPath) => {
-      deleted.push(relPath);
+    refuseEveryDeleteAsStale() {
+      refuseEvery = true;
     },
+    refusedSends: () => refusedSends,
   };
 }
 
@@ -200,14 +199,16 @@ describe('DeleteSync', () => {
 
   test('a local delete propagates when the server side is unchanged since base', async () => {
     seed('note', 'note.md', 'body');
-    const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
+    const cloud = conditionalCloud({
+      'note.md': { itemId: 'item-note', version: 1, text: 'body' },
+    });
+    const outcome = await makeSync(cloud.client).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       2,
     );
 
     expect(outcome).toEqual({ kind: 'propagated' });
-    expect(deleted).toEqual(['note.md']);
+    expect(cloud.deletedItems).toEqual(['item-note']);
     expect(custody.findMappingByPath('ws-1', 'note.md')).toBeNull();
     expect(custody.findTombstoneByHash('ws-1', contentHash('body'))?.docId).toBe('note');
   });
@@ -224,16 +225,16 @@ describe('DeleteSync', () => {
         2,
       );
       const before = custody.readConflicts(key);
-      const deleted: string[] = [];
-      const sync = makeSync(
-        fakeServer(direction === 'local' ? { 'note.md': 'body' } : {}, deleted),
-      );
+      const cloud = conditionalCloud({
+        'note.md': { itemId: 'item-note', version: 1, text: 'body' },
+      });
+      const sync = makeSync(cloud.client);
       const outcome =
         direction === 'local'
           ? await sync.resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 3)
           : await sync.applyRemoteDelete({ key, relPath: 'note.md', seq: 3 });
       expect(outcome.kind).toBe('skipped');
-      expect(deleted).toEqual([]);
+      expect(cloud.deletedItems).toEqual([]);
       expect(custody.readConflicts(key)).toEqual(before);
       expect(custody.readMapping(key)).not.toBeNull();
       if (direction === 'remote')
@@ -244,14 +245,14 @@ describe('DeleteSync', () => {
   test('a local delete of a file starting with a byte order mark propagates when the server side is unchanged', async () => {
     const body = '\uFEFF# Note\r\n\r\nbody\r\n';
     seed('note', 'note.md', body);
-    const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ 'note.md': body }, deleted)).resolveLocalDelete(
+    const cloud = conditionalCloud({ 'note.md': { itemId: 'item-note', version: 1, text: body } });
+    const outcome = await makeSync(cloud.client).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       2,
     );
 
     expect(outcome).toEqual({ kind: 'propagated' });
-    expect(deleted).toEqual(['note.md']);
+    expect(cloud.deletedItems).toEqual(['item-note']);
     expect(custody.findTombstoneByHash('ws-1', contentHash(body))?.docId).toBe('note');
   });
 
@@ -276,27 +277,29 @@ describe('DeleteSync', () => {
       holdReason: null,
     };
     custody.writePublication(key, publication);
-    const deleted: string[] = [];
+    const cloud = conditionalCloud({
+      'note.md': { itemId: 'item-note', version: 1, text: 'body' },
+    });
     await expect(
-      makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
-        { docId: 'note', relPath: 'note.md' },
-        3,
-      ),
+      makeSync(cloud.client).resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 3),
     ).resolves.toMatchObject({ kind: 'skipped' });
-    expect(deleted).toEqual([]);
+    expect(cloud.deletedItems).toEqual([]);
     expect(custody.readPublication(key)).toEqual(publication);
     expect(custody.readMapping(key)).not.toBeNull();
   });
 
   test('a local delete loses to a racing server edit: the doc survives and a notice is recorded', async () => {
     seed('note', 'note.md', 'body');
-    const deleted: string[] = [];
-    const outcome = await makeSync(
-      fakeServer({ 'note.md': 'body plus a server edit' }, deleted),
-    ).resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 2);
+    const cloud = conditionalCloud({
+      'note.md': { itemId: 'item-note', version: 2, text: 'body plus a server edit' },
+    });
+    const outcome = await makeSync(cloud.client).resolveLocalDelete(
+      { docId: 'note', relPath: 'note.md' },
+      2,
+    );
 
     expect(outcome.kind).toBe('kept');
-    expect(deleted).toEqual([]);
+    expect(cloud.deletedItems).toEqual([]);
     expect(custody.findMappingByPath('ws-1', 'note.md')?.docId).toBe('note');
     const notices = custody.readNotices('ws-1');
     expect(notices).toHaveLength(1);
@@ -313,14 +316,57 @@ describe('DeleteSync', () => {
       relPath: 'note.md',
       contentHash: 'x',
     });
-    const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
+    const cloud = conditionalCloud({
+      'note.md': { itemId: 'item-note', version: 1, text: 'body' },
+    });
+    const outcome = await makeSync(cloud.client).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       6,
     );
 
     expect(outcome).toEqual({ kind: 'skipped', reason: 'identity-fence' });
-    expect(deleted).toEqual([]);
+    expect(cloud.deletedItems).toEqual([]);
+  });
+
+  test('a local delete is sent again once when the cloud page took a new version with the same text while it was sent', async () => {
+    const text = '# Touched\n\nSaved again with the same text.\n';
+    seed('touched', 'touched.md', text);
+    const cloud = conditionalCloud({ 'touched.md': { itemId: 'item-touched', version: 1, text } });
+    cloud.duringNextExecute(() => {
+      cloud.pages.set('touched.md', { itemId: 'item-touched', version: 2, text });
+    });
+
+    const outcome = await makeSync(cloud.client).resolveLocalDelete(
+      { docId: 'touched', relPath: 'touched.md' },
+      2,
+    );
+
+    expect(outcome).toEqual({ kind: 'propagated' });
+    expect(cloud.deletedItems).toEqual(['item-touched']);
+  });
+
+  test('a local delete the cloud refuses as stale on every send while its text stays unchanged ends after one fresh read, keeping the page on both sides for a later retry', async () => {
+    const key = { workspaceId: 'ws-1', docId: 'note' };
+    seed('note', 'note.md', 'body');
+    const cloud = conditionalCloud({
+      'note.md': { itemId: 'item-note', version: 1, text: 'body' },
+    });
+    cloud.refuseEveryDeleteAsStale();
+
+    const settled = await makeSync(cloud.client)
+      .resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 2)
+      .then(
+        (outcome) => ({ kind: 'resolved', outcome }),
+        (error: unknown) => ({ kind: 'rejected', error }),
+      );
+
+    expect(cloud.refusedSends()).toBe(2);
+    expect(settled.kind).toBe('rejected');
+    expect(cloud.pages.get('note.md')?.itemId).toBe('item-note');
+    expect(cloud.deletedItems).toEqual([]);
+    expect(custody.readMapping(key)?.relPath).toBe('note.md');
+    expect(custody.findTombstoneByHash('ws-1', contentHash('body'))).toBeNull();
+    expect(custody.readNotices('ws-1')).toEqual([]);
   });
 
   test('a replayed local delete leaves alone a same-text page a collaborator put at the path after the first attempt was refused and its retry found the cloud busy', async () => {
@@ -415,7 +461,7 @@ describe('DeleteSync', () => {
     writeFileSync(join(folder, 'note.md'), `body${'a'.repeat(1024 * 1024)}`);
     const growing = growingAfterStat('body'.length);
 
-    const outcome = await makeSync(fakeServer({}), growing.fs).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client, growing.fs).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'note' },
       relPath: 'note.md',
       seq: 3,
@@ -452,7 +498,7 @@ describe('DeleteSync', () => {
 
       try {
         const outcome = await Promise.race([
-          makeSync(fakeServer({}), fs)
+          makeSync(conditionalCloud({}).client, fs)
             .applyRemoteDelete({
               key: { workspaceId: 'ws-1', docId: 'note' },
               relPath: 'note.md',
@@ -486,7 +532,7 @@ describe('DeleteSync', () => {
         symlinkSync(join(outside, 'kept.md'), join(folder, 'note.md'));
       });
 
-      const outcome = await makeSync(fakeServer({}), fs)
+      const outcome = await makeSync(conditionalCloud({}).client, fs)
         .applyRemoteDelete({
           key: { workspaceId: 'ws-1', docId: 'note' },
           relPath: 'note.md',
@@ -505,7 +551,7 @@ describe('DeleteSync', () => {
     seed('note', 'note.md', 'body');
     writeFileSync(join(folder, 'note.md'), 'body');
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'note' },
       relPath: 'note.md',
       seq: 3,
@@ -527,7 +573,7 @@ describe('DeleteSync', () => {
     seed('stock', 'stock.md', body);
     writeFileSync(join(folder, 'stock.md'), body);
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'stock' },
       relPath: 'stock.md',
       seq: 3,
@@ -561,7 +607,7 @@ describe('DeleteSync', () => {
     };
     custody.writePublication(key, publication);
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key,
       relPath: 'note.md',
       seq: 3,
@@ -579,7 +625,7 @@ describe('DeleteSync', () => {
     seed('note', 'note.md', 'body');
     writeFileSync(join(folder, 'note.md'), 'body edited locally');
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'note' },
       relPath: 'note.md',
       seq: 3,
@@ -603,7 +649,7 @@ describe('DeleteSync', () => {
     symlinkSync(outside, join(folder, 'vault'));
     seed('vault/precious', 'vault/precious.md', 'USER FILE OUTSIDE THE FOLDER');
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'vault/precious' },
       relPath: 'vault/precious.md',
       seq: 3,
@@ -634,7 +680,7 @@ describe('DeleteSync', () => {
     symlinkSync(loop, loop);
     seed('sub/loop', 'sub/loop.md', 'body');
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'sub/loop' },
       relPath: 'sub/loop.md',
       seq: 3,
@@ -652,7 +698,7 @@ describe('DeleteSync', () => {
       contentHash: contentHash('body'),
     });
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'note' },
       relPath: 'note.md',
       seq: 6,
@@ -665,7 +711,7 @@ describe('DeleteSync', () => {
   test('a remote delete whose file is already gone settles custody and recovers nothing', async () => {
     seed('note', 'note.md', 'body');
 
-    const outcome = await makeSync(fakeServer({})).applyRemoteDelete({
+    const outcome = await makeSync(conditionalCloud({}).client).applyRemoteDelete({
       key: { workspaceId: 'ws-1', docId: 'note' },
       relPath: 'note.md',
       seq: 3,

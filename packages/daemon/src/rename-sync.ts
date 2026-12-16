@@ -1,10 +1,5 @@
 import { mkdir, rename as nodeRename, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
-import {
-  type RenamedDocMapping,
-  RenamePathSuccessSchema,
-} from '@inkeep/openknowledge-core/schemas/api';
 import { pathFold } from './asset-model.ts';
 import { ensureDirectoryInRoot } from './binding-safety/root-directory.ts';
 import { crossWith, type EffectGate, type SafetyPermit } from './binding-safety/safety-model.ts';
@@ -15,10 +10,8 @@ import type { FileId } from './file-id.ts';
 import { isWithinFolder, WriteEscapeError } from './folder-escape.ts';
 import type { ConditionalRenameOutcome } from './folder-sync/document-operations.ts';
 import { fileStatHints, probeFsIdentity, sameFsIdentity } from './fs-identity.ts';
-import { httpTimeoutSignal } from './http-timeout.ts';
 import type { IdentityLookup, PathIdentity } from './rename-detect.ts';
-import { countRenameGuard, traceHeaders } from './telemetry.ts';
-import { type DaemonTransport, withRequestAdmission } from './transport.ts';
+import { countRenameGuard } from './telemetry.ts';
 
 const encoder = new TextEncoder();
 
@@ -96,21 +89,8 @@ export class RenameGuardError extends Error {
   }
 }
 
-export type RenamedDoc = Readonly<RenamedDocMapping>;
-
-const RenameReceiptSchema = RenamePathSuccessSchema.pick({ renamed: true });
-
-export interface RenamePathResponse {
-  readonly renamed: readonly RenamedDoc[];
-}
-
 export interface RenameServerClient {
-  renamePath(
-    fromPath: string,
-    toPath: string,
-    assertAdmitted?: () => void,
-  ): Promise<RenamePathResponse>;
-  conditionalRename?(
+  conditionalRename(
     fromPath: string,
     toPath: string,
     permit: SafetyPermit | undefined,
@@ -131,37 +111,6 @@ class ConditionalRenameRefusedError extends Error {
     this.name = 'ConditionalRenameRefusedError';
     this.outcome = outcome;
   }
-}
-
-export function httpRenameClient(
-  serverUrl: string,
-  transport?: DaemonTransport,
-): RenameServerClient {
-  const base = serverUrl.endsWith('/') ? serverUrl.slice(0, -1) : serverUrl;
-  return {
-    async renamePath(fromPath, toPath, assertAdmitted): Promise<RenamePathResponse> {
-      const send = transport?.fetch ?? fetch;
-      const admittedSend =
-        assertAdmitted === undefined ? send : withRequestAdmission(send, assertAdmitted);
-      const res = await admittedSend(`${base}/api/rename-path`, {
-        method: 'POST',
-        headers: traceHeaders({
-          'content-type': 'application/json',
-          [CONNECTION_TYPE_HEADER]: 'folder_sync',
-        }),
-        body: JSON.stringify({ kind: 'file', fromPath, toPath }),
-        signal: httpTimeoutSignal(),
-      });
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        throw new Error(
-          `rename-path ${fromPath}->${toPath} failed: ${res.status} ${detail}`.trim(),
-        );
-      }
-      const { renamed } = RenameReceiptSchema.parse(await res.json());
-      return { renamed };
-    },
-  };
 }
 
 function landingTaken(fromAbs: string, toAbs: string): boolean {
@@ -230,7 +179,7 @@ export class RenameSync {
     this.#ownDirectory = config.ownDirectory;
   }
 
-  async propagateDiskRename(rename: DiskRename, seq: number): Promise<RenamePathResponse> {
+  async propagateDiskRename(rename: DiskRename, seq: number): Promise<void> {
     const key: DocKey = { workspaceId: this.#workspaceId, docId: rename.docId };
     const permit = this.#safety?.require('remote-document-rename', {
       docId: rename.docId,
@@ -243,20 +192,9 @@ export class RenameSync {
       countRenameGuard();
       throw new RenameGuardError(rename.toPath);
     }
-    let response: RenamePathResponse;
-    if (this.#server.conditionalRename !== undefined) {
-      const outcome = await this.#server.conditionalRename(rename.fromPath, rename.toPath, permit);
-      if (outcome.kind !== 'renamed')
-        throw new ConditionalRenameRefusedError(rename.fromPath, rename.toPath, outcome.kind);
-      response = { renamed: [{ fromPath: rename.fromPath, toPath: rename.toPath }] };
-    } else {
-      response = await crossWith(permit, () =>
-        this.#server.renamePath(rename.fromPath, rename.toPath, () => {
-          this.#assertAdmitted?.(rename.fromPath);
-          this.#assertAdmitted?.(rename.toPath);
-        }),
-      );
-    }
+    const outcome = await this.#server.conditionalRename(rename.fromPath, rename.toPath, permit);
+    if (outcome.kind !== 'renamed')
+      throw new ConditionalRenameRefusedError(rename.fromPath, rename.toPath, outcome.kind);
 
     const hints = await this.#statHints(join(this.#boundFolder, rename.toPath));
     this.#custody.commitMapping({ workspaceId: this.#workspaceId, docId: rename.docId }, seq, {
@@ -264,7 +202,6 @@ export class RenameSync {
       contentHash: rename.contentHash,
       ...hints,
     });
-    return response;
   }
 
   async applyServerRename(

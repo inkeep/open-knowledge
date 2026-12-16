@@ -85,7 +85,7 @@ export const LOCAL_CALLER_FLOORS = {
   'packages/app/src': 11,
   'packages/cli/src': 0,
   'packages/core/src': 0,
-  'packages/daemon/src': 6,
+  'packages/daemon/src': 1,
   'packages/desktop/src': 0,
   'packages/server/src': 1,
   'docs/content': 2,

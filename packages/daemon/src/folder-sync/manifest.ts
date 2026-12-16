@@ -158,7 +158,21 @@ export class ManifestBuilder {
     content: DocumentContent | AssetContent,
     dependsOn: readonly string[] = [],
   ): string {
-    const target = this.#destination(path);
+    return this.#create(kind, path, content, dependsOn, 'exact');
+  }
+
+  createKeepingName(path: string, content: AssetContent): string {
+    return this.#create('asset_create', path, content, [], 'keep');
+  }
+
+  #create(
+    kind: 'document_create' | 'asset_create',
+    path: string,
+    content: DocumentContent | AssetContent,
+    dependsOn: readonly string[],
+    naming: 'exact' | 'keep',
+  ): string {
+    const target = this.#destination(path, { occupiable: naming === 'keep' });
     const operationId = this.#id();
     const deps = new Set(dependsOn);
     const destination = {
@@ -189,6 +203,7 @@ export class ManifestBuilder {
             ...base,
             dependsOn: [],
             ...assetFields(content as AssetContent),
+            ...(naming === 'keep' ? { naming } : {}),
           };
     return this.#push(operation, deps);
   }
@@ -283,7 +298,7 @@ export class ManifestBuilder {
     dependsOn: readonly string[] = [],
   ): string {
     const deps = new Set(dependsOn);
-    const target = this.#destination(toPath);
+    const target = this.#destination(toPath, kind === 'asset_rename' ? { renamed: item } : {});
     const resource = { kind: item.kind, itemId: item.itemId };
     const guards: Guard[] = target.guards.map((guard) => ({
       resource: guard.resource,
@@ -422,7 +437,13 @@ export class ManifestBuilder {
     return snapshotExpectation(version);
   }
 
-  #destination(path: string): {
+  #destination(
+    path: string,
+    {
+      occupiable = false,
+      renamed,
+    }: { readonly occupiable?: boolean; readonly renamed?: ItemRef } = {},
+  ): {
     readonly resource: PathResource;
     readonly version: string | null;
     readonly createsFolders: string[];
@@ -436,7 +457,12 @@ export class ManifestBuilder {
     if (entry === undefined) throw new ManifestProblemError({ code: 'unobserved', path });
     if (entry.kind === 'unavailable') throw new ManifestProblemError({ code: 'unavailable', path });
     if (entry.kind === 'missing') throw new ManifestProblemError({ code: 'unobserved', path });
-    if (entry.kind !== 'absent' && !producedHere)
+    const heldByRenamed =
+      renamed !== undefined &&
+      'item' in entry &&
+      entry.item.kind === renamed.kind &&
+      entry.item.itemId === renamed.itemId;
+    if (entry.kind !== 'absent' && !producedHere && !occupiable && !heldByRenamed)
       throw new ManifestProblemError({ code: 'occupied', path });
     const createsFolders: string[] = [];
     const guards: { resource: PathResource; version: string | null }[] = [];

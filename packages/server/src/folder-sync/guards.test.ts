@@ -1,12 +1,13 @@
 import { FolderSyncOperationSchema } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test } from 'vitest';
 import type {
+  FolderSyncAssetObservation,
   FolderSyncCatalog,
   FolderSyncDocumentObservation,
   FolderSyncFence,
 } from '../storage/folder-sync-store.ts';
 import { checkFolderSyncGuards, type FolderSyncGuardContext } from './guards.ts';
-import { documentVersion, pathVersion } from './versions.ts';
+import { assetVersion, documentVersion, pathVersion } from './versions.ts';
 
 const BRAIN = 'project';
 const ITEM = '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a01';
@@ -207,6 +208,69 @@ describe('a rename that changes only the kind of a document under the same name'
   });
 });
 
+describe('an attachment rename onto another spelling of its own name', () => {
+  const photo: FolderSyncAssetObservation = {
+    assetId: ITEM,
+    contentRevision: 1,
+    pathRevision: 2,
+    deleted: false,
+    parentFolderId: null,
+    path: 'Photo.png',
+    sha256: 'a'.repeat(64),
+    digestKind: 'sha256',
+    partSize: null,
+    byteLength: 4,
+    contentType: 'image/png',
+  };
+  const heldBy = (itemId: string) => ({
+    parent: { kind: 'root' } as const,
+    occupant: { kind: 'asset', itemId } as const,
+  });
+  const assetContext = (occupant: string): FolderSyncGuardContext => ({
+    ...context(),
+    catalog: {
+      document: () => undefined,
+      asset: (_transaction, assetId) => (assetId === ITEM ? photo : undefined),
+      path: () => heldBy(occupant),
+      folderHolds: () => false,
+    },
+  });
+  const respell = (toPath: string, expectedOccupant: string) =>
+    FolderSyncOperationSchema.parse({
+      operationId: 'rename',
+      kind: 'asset_rename',
+      dependsOn: [],
+      guards: [],
+      fromPath: photo.path,
+      toPath,
+      item: {
+        resource: { kind: 'asset', itemId: ITEM },
+        expected: { kind: 'snapshot', version: assetVersion(BRAIN, photo) },
+      },
+      destination: {
+        resource: { kind: 'path', path: toPath, parent: { kind: 'root' } },
+        predicate: 'absent',
+        expected: { kind: 'snapshot', version: pathVersion(BRAIN, heldBy(expectedOccupant)) },
+      },
+      effects: { createsFolders: [] },
+    });
+
+  test('is not refused while the attachment itself holds the name', () => {
+    expect(
+      checkFolderSyncGuards(assetContext(ITEM), undefined, respell('photo.png', ITEM)),
+    ).toBeUndefined();
+  });
+
+  test('is refused when another item holds the name', () => {
+    expect(checkFolderSyncGuards(assetContext(OTHER), undefined, respell('photo.png', ITEM))).toBe(
+      'destination_conflict',
+    );
+    expect(checkFolderSyncGuards(assetContext(OTHER), undefined, respell('photo.png', OTHER))).toBe(
+      'destination_conflict',
+    );
+  });
+});
+
 function deleteAt(path: string, observed: FolderSyncDocumentObservation) {
   return FolderSyncOperationSchema.parse({
     operationId: 'delete',
@@ -244,5 +308,21 @@ describe('a document stored under the decomposed (NFD) spelling of its name', ()
         deleteAt('café.md'.normalize('NFC'), stored),
       ),
     ).toBe('stale_version');
+  });
+});
+
+describe('a page stored under one page extension', () => {
+  test('is matched by its path with the other page extension', () => {
+    const stored = document({ name: 'Guide', path: 'Guide.mdx' });
+    expect(
+      checkFolderSyncGuards(context(stored), undefined, deleteAt('Guide.md', stored)),
+    ).toBeUndefined();
+  });
+
+  test('is not matched by the text file path its name spells', () => {
+    const stored = document({ name: 'notes.txt', path: 'notes.txt.md' });
+    expect(checkFolderSyncGuards(context(stored), undefined, deleteAt('notes.txt', stored))).toBe(
+      'stale_version',
+    );
   });
 });

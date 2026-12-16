@@ -213,26 +213,6 @@ describe('runCli', () => {
     expect(result.daemon?.safety.holds()).toContain('access-unavailable');
   });
 
-  test('only a legacy harness can start the CLI without folder sync operations', async () => {
-    const result = await runCli(
-      [
-        '--folder',
-        folder,
-        '--server',
-        'http://127.0.0.1:1',
-        '--workspace',
-        'ws',
-        '--state-dir',
-        stateDir,
-      ],
-      { logger: capturingLogger().logger, legacyOperations: true },
-    );
-    expect(result.code).toBe(0);
-    if (result.daemon) running.push(result.daemon);
-    expect(result.daemon?.folderSync).toBeNull();
-    expect(result.daemon?.safety.holds()).toEqual([]);
-  });
-
   test('binding an already-bound folder exits 1 with a clear error', async () => {
     heldLocks.push(FolderLock.acquire({ folder, stateDir }));
 

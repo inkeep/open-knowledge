@@ -120,7 +120,6 @@ export {
   type RemoteDeleteIntent,
   type RemoteDeleteOutcome,
   resolveDeleteVsEdit,
-  serverDeleteClient,
 } from './delete-sync.ts';
 export {
   createDesktopAuthHeaders,
@@ -299,11 +298,8 @@ export {
 export {
   custodyLookup,
   type DiskRename,
-  httpRenameClient,
-  type RenamedDoc,
   type RenameFsAdapter,
   RenameGuardError,
-  type RenamePathResponse,
   type RenameServerClient,
   RenameSync,
   type RenameSyncConfig,

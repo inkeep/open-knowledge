@@ -106,16 +106,6 @@ describe('Folder sync settings notices', () => {
       "Kept your copy as media/photo (1).png. The cloud's version is at media/photo.png",
     ],
     [
-      'asset-case-kept',
-      'media/Photo.png',
-      'Kept your spelling media/photo.png. The cloud spells it media/Photo.png',
-    ],
-    [
-      'asset-case-kept',
-      null,
-      'Kept your spelling media/photo.png. The cloud spells it differently',
-    ],
-    [
       'asset-rename-target-occupied',
       'media/old.png',
       "Couldn't move media/old.png to media/photo.png because another file is already there",

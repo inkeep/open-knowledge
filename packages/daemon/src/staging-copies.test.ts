@@ -21,6 +21,7 @@ import { runningAsRoot } from '../../../test-support/capabilities.test-helper.ts
 import { CustodyStore } from './custody-store.ts';
 import { fileIdOf } from './file-id.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
+import { FolderSyncIdentitySlot } from './folder-sync/identity.ts';
 import type { DaemonLogger } from './logger.ts';
 import { StagingCopies } from './staging-copies.ts';
 import { SyncCoordinator } from './sync-coordinator.ts';
@@ -411,7 +412,7 @@ describe('recovering the staging copies an earlier run left in the bound folder'
     try {
       await expect(
         SyncCoordinator.start({
-          folderSync: 'legacy-local',
+          folderSync: { identity: new FolderSyncIdentitySlot() },
           folder,
           serverUrl: 'http://127.0.0.1:1',
           workspaceId: WS,

@@ -8140,12 +8140,6 @@ msgstr "Ваше содержимое сохранено"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "Ваша копия сохранена как {detail}. Версия из облака: {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "Сохранено ваше написание: {path}. В облаке используется написание {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "Сохранено ваше написание: {path}. В облаке оно отличается"
-
 msgid "keyboard shortcuts"
 msgstr "сочетания клавиш"
 
