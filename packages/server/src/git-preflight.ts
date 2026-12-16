@@ -1,9 +1,21 @@
 import { type SpawnSyncOptions, spawnSync } from 'node:child_process';
-import { accessSync, existsSync, constants as fsConstants, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { isAbsolute, join, delimiter as PATH_DELIM } from 'node:path';
+import {
+  type DeveloperToolShim,
+  developerToolGitShim,
+  fallbackPaths,
+  isGitShimWithoutDeveloperTools,
+  isRunnableFile,
+} from '@inkeep/openknowledge-core/git-repository';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
-import { canonicalizeForCompare } from './home-brain-root.ts';
+
+export {
+  type DeveloperToolShim,
+  developerToolGitShim,
+  fallbackPaths,
+  isGitShimWithoutDeveloperTools,
+};
 
 export const MIN_GIT_VERSION = '2.31.0';
 
@@ -130,16 +142,6 @@ function commandFileNames(name: string): readonly string[] {
     : extensions.map((ext) => `${name}${ext}`);
 }
 
-function isRunnableFile(path: string): boolean {
-  try {
-    if (!statSync(path).isFile()) return false;
-    if (process.platform !== 'win32') accessSync(path, fsConstants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function resolveOnPath(name: string, pathOverride?: string): string | null {
   return findOnPath(name, pathOverride, isRunnableFile);
 }
@@ -173,46 +175,9 @@ function findOnPath(
   return null;
 }
 
-export interface DeveloperToolShim {
-  readonly path: string;
-  readonly developerDirectoryGits: readonly string[];
-}
-
 export interface GitLocations {
   readonly standard: readonly string[];
   readonly developerToolShim: DeveloperToolShim | null;
-}
-
-const MAC_DEVELOPER_DIRECTORIES = [
-  '/var/db/xcode_select_link',
-  '/var/select/developer_dir',
-  '/Applications/Xcode.app/Contents/Developer',
-  '/Library/Developer/CommandLineTools',
-] as const;
-
-export function developerToolGitShim(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): DeveloperToolShim | null {
-  if (process.platform !== 'darwin') return null;
-  const selected = env.DEVELOPER_DIR?.trim();
-  const directories = selected
-    ? [selected, join(selected, 'Contents', 'Developer'), ...MAC_DEVELOPER_DIRECTORIES]
-    : MAC_DEVELOPER_DIRECTORIES;
-  return {
-    path: '/usr/bin/git',
-    developerDirectoryGits: directories.map((directory) => join(directory, 'usr', 'bin', 'git')),
-  };
-}
-
-export function isGitShimWithoutDeveloperTools(
-  path: string,
-  shim: DeveloperToolShim | null,
-): boolean {
-  return (
-    shim !== null &&
-    canonicalizeForCompare(path) === canonicalizeForCompare(shim.path) &&
-    !shim.developerDirectoryGits.some(isRunnableFile)
-  );
 }
 
 let gitLocationsForTests: GitLocations | null = null;
@@ -244,31 +209,6 @@ export function gitExecutable(): string {
   const notShim = (path: string) =>
     !isGitShimWithoutDeveloperTools(path, locations.developerToolShim);
   return locations.standard.find(usable) ?? locations.standard.find(notShim) ?? 'git';
-}
-
-export function fallbackPaths(platform: NodeJS.Platform): readonly string[] {
-  switch (platform) {
-    case 'darwin':
-      return [
-        '/opt/homebrew/bin/git',
-        '/usr/local/bin/git',
-        '/Library/Developer/CommandLineTools/usr/bin/git',
-        '/usr/bin/git',
-      ];
-    case 'win32':
-      return [
-        'C:\\Program Files\\Git\\cmd\\git.exe',
-        'C:\\Program Files (x86)\\Git\\cmd\\git.exe',
-        join(homedir(), 'scoop', 'apps', 'git', 'current', 'cmd', 'git.exe'),
-      ];
-    default:
-      return [
-        '/usr/bin/git',
-        '/usr/local/bin/git',
-        join(homedir(), '.local', 'bin', 'git'),
-        '/snap/bin/git',
-      ];
-  }
 }
 
 export function compareSemver(a: string, b: string): number {

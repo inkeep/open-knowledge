@@ -16,9 +16,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
+import {
+  configureTestGitRepository,
+  isUnsupportedRefFormatOption,
+} from '../../../test-support/configure-git-fixture.test-helper.ts';
 import {
   branchLogMark,
   discoverGitRepository,
@@ -78,8 +81,9 @@ function supportsReftable(): boolean {
   try {
     git(probe, 'init', '-q', '--ref-format=reftable');
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isUnsupportedRefFormatOption(error)) return false;
+    throw error;
   } finally {
     rmSync(probe, { recursive: true, force: true });
   }
@@ -385,6 +389,64 @@ describe.skipIf(!reftable)('a reftable repository read through git', () => {
       expect(readFileSync(calls, 'utf8').trim().split('\n')).toHaveLength(2);
     },
   );
+
+  test.skipIf(!posix)('skips a Git wrapper whose interpreter is missing', () => {
+    const root = unborn();
+    const bin = temporary('ok-git-reftable-stale-');
+    writeFileSync(join(bin, 'git'), '#!/missing-interpreter-for-git-test\n', { mode: 0o755 });
+    vi.stubEnv('PATH', [bin, process.env.PATH].join(delimiter));
+    onTestFinished(() => vi.unstubAllEnvs());
+    expect(headOf(root)).toBe('refs/heads/main');
+  });
+
+  test.skipIf(!posix)('keeps a real Git failure even when another Git is on PATH', () => {
+    const root = unborn();
+    const first = fakeGit('exit 128');
+    vi.stubEnv('PATH', [dirname(first), process.env.PATH].join(delimiter));
+    onTestFinished(() => vi.unstubAllEnvs());
+    expect(storageOf(root)).toEqual({ kind: 'failed', cause: 'git-exit-128' });
+  });
+
+  test.skipIf(!posix)('enforces passive reads for both the ref listing and unborn HEAD', () => {
+    const root = unborn();
+    const calls = join(temporary('ok-git-reftable-policy-'), 'calls');
+    vi.stubEnv('DEVELOPER_DIR', '/test/Selected Xcode');
+    vi.stubEnv('OK_GIT_ENV_SENTINEL', 'parent-only');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const recording = fakeGit(
+      [
+        `printf '%s\\0' "$DEVELOPER_DIR" "\${OK_GIT_ENV_SENTINEL-unset}" "\${NODE_ENV-unset}" >> '${calls}'`,
+        `printf '%s\\0' "$GIT_NO_LAZY_FETCH" "\${GIT_ALLOW_PROTOCOL-unset}" "$@" >> '${calls}'`,
+        `printf '\\n' >> '${calls}'`,
+        'unset DEVELOPER_DIR',
+        'exec git "$@"',
+      ].join('\n'),
+    );
+    expect(headOf(root, { git: recording })).toBe('refs/heads/main');
+    const invocations = readFileSync(calls, 'utf8').trimEnd().split('\n');
+    expect(invocations).toHaveLength(2);
+    for (const invocation of invocations) {
+      const [developerDir, sentinel, nodeEnv, noLazyFetch, protocols, ...args] =
+        invocation.split('\0');
+      expect(developerDir).toBe('/test/Selected Xcode');
+      expect(sentinel).toBe('unset');
+      expect(nodeEnv).toBe('unset');
+      expect(noLazyFetch).toBe('1');
+      expect(protocols).toBe('');
+      expect(args).toEqual(
+        expect.arrayContaining([
+          '--no-pager',
+          '--no-optional-locks',
+          'core.fsmonitor=false',
+          'core.hooksPath=/dev/null',
+          'core.untrackedCache=false',
+          'submodule.recurse=false',
+          'protocol.allow=never',
+          'protocol.ext.allow=never',
+        ]),
+      );
+    }
+  });
 
   test.skipIf(!posix)('runs git from outside the project folder', () => {
     const root = reftableRepository();

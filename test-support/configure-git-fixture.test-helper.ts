@@ -34,6 +34,17 @@ export function configureTestGitRepository<T>(
   return result;
 }
 
+export function isUnsupportedRefFormatOption(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'status' in error &&
+    error.status === 129 &&
+    'stderr' in error &&
+    typeof error.stderr === 'string' &&
+    error.stderr.includes('ref-format')
+  );
+}
+
 function succeeds(args: readonly string[]): boolean {
   try {
     runFixtureGit(args);

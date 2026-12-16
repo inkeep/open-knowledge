@@ -1,8 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { gitFailureCause, scrubbedGitEnvironment } from './git/git-child-process.ts';
+import { join } from 'node:path';
+import { createSyncGitReader, isObjectId, type SyncGitReadResult } from './git/git-read.ts';
 import { boundedErrnoCode } from './util/cause-code.ts';
 
 export interface ReftableReaderOptions {
@@ -78,45 +77,6 @@ function reftableKey(gitDir: string, commonDir: string): string {
   ].join('|');
 }
 
-type GitRun =
-  | { readonly ok: true; readonly stdout: string; readonly status: number }
-  | { readonly ok: false; readonly cause: string };
-
-function runGit(
-  gitDir: string,
-  args: readonly string[],
-  options: ReftableReaderOptions,
-  allowedExit: readonly number[] = [0],
-): GitRun {
-  let env: NodeJS.ProcessEnv;
-  try {
-    env = scrubbedGitEnvironment();
-  } catch (cause) {
-    return { ok: false, cause: `environment-${boundedErrnoCode(cause) ?? 'unknown'}` };
-  }
-  const result = spawnSync(options.git ?? 'git', ['--no-pager', `--git-dir=${gitDir}`, ...args], {
-    cwd: dirname(process.execPath),
-    env,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    killSignal: 'SIGKILL',
-    maxBuffer: MAX_OUTPUT_BYTES,
-    windowsHide: true,
-  });
-  if (result.error !== undefined)
-    return { ok: false, cause: gitFailureCause({ kind: 'spawn-error', error: result.error }) };
-  if (result.signal !== null)
-    return { ok: false, cause: gitFailureCause({ kind: 'signal', signal: result.signal }) };
-  if (result.status === null || !allowedExit.includes(result.status))
-    return { ok: false, cause: gitFailureCause({ kind: 'exit', status: result.status }) };
-  return { ok: true, stdout: result.stdout, status: result.status };
-}
-
-export function isObjectId(value: string): boolean {
-  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
-}
-
 function failed(cause: string): ReftableFailure {
   return { kind: 'failed', cause };
 }
@@ -134,7 +94,7 @@ function keyOrFailure(
 
 function parseSnapshot(
   listing: string,
-  unbornHead: () => GitRun,
+  unbornHead: () => SyncGitReadResult,
 ): ReftableSnapshot | ReftableFailure {
   const refs = new Map<string, GitRefValue>();
   const rootRefs = new Set<string>();
@@ -181,14 +141,18 @@ export function readReftable(
     remember(failures, before.key, { cause, at: performance.now() });
     return failed(cause);
   };
-  const listing = runGit(
-    gitDir,
-    ['for-each-ref', '--include-root-refs', '--format=%(refname)%00%(objectname)%00%(symref)'],
-    options,
+  const reader = createSyncGitReader(
+    {
+      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      maxOutputBytes: MAX_OUTPUT_BYTES,
+    },
+    options.git,
   );
+  if (!reader.ok) return hold(reader.cause);
+  const listing = reader.read({ kind: 'reftable-refs', gitDir });
   if (!listing.ok) return hold(listing.cause);
   const snapshot = parseSnapshot(listing.stdout, () =>
-    runGit(gitDir, ['symbolic-ref', '-q', 'HEAD'], options, [0, 1]),
+    reader.read({ kind: 'head-symref', gitDir }),
   );
   if (snapshot.kind === 'failed') return hold(snapshot.cause);
   const after = keyOrFailure(gitDir, commonDir);

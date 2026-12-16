@@ -837,7 +837,7 @@ describe('GitCoverageGuard against real Git, custody and gate', () => {
     const repo = fixture.initRepo(fixture.path('repo'));
     const binding = await bind(repo, { busySettleMs: 60 });
     mkdirSync(join(repo, '.git', 'rebase-merge'));
-    binding.guard.noteGitEntry('.git');
+    binding.guard.signal('operation-started');
     await vi.waitFor(() => expect(kinds(binding.gate)).toEqual(['git-unverified']), WAIT);
     await vi.waitFor(() => expect(storedPaused(binding)).toBe(true), WAIT);
 
@@ -858,7 +858,7 @@ describe('GitCoverageGuard against real Git, custody and gate', () => {
     const repo = fixture.initRepo(fixture.path('repo'));
     const first = await bind(repo, { busySettleMs: 60 });
     writeFileSync(join(repo, '.git', 'MERGE_HEAD'), `${'a'.repeat(40)}\n`);
-    first.guard.noteGitEntry('.git');
+    first.guard.signal('operation-started');
     await vi.waitFor(() => expect(kinds(first.gate)).toEqual(['git-unverified']), WAIT);
     await vi.waitFor(() => expect(storedPaused(first)).toBe(true), WAIT);
     release(first);
@@ -878,7 +878,7 @@ describe('GitCoverageGuard against real Git, custody and gate', () => {
     const binding = await bind(repo, { busySettleMs: 60 });
     const marker = join(repo, '.git', 'MERGE_HEAD');
     writeFileSync(marker, `${'a'.repeat(40)}\n`);
-    binding.guard.noteGitEntry('.git');
+    binding.guard.signal('operation-started');
     await vi.waitFor(() => expect(storedPaused(binding)).toBe(true), WAIT);
     rmSync(marker);
     binding.guard.signal('operation-finished');
