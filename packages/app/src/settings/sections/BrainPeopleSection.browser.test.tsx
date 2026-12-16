@@ -1,4 +1,3 @@
-import { brainMemberCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { notifyManager } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -6,6 +5,7 @@ import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { Button } from '@/components/ui/base-button';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
+import { directBrainMembers } from '@/lib/data/brain-member-page.test-helper';
 import {
   SETTINGS_API_ACCOUNT,
   type SettingsApiBrainSeed,
@@ -576,34 +576,14 @@ describe('Brain People and access', () => {
   test('a brain role this version does not know shows no role, and its menu is named for the person', async () => {
     const h = mountPeople(docs({ audience: 'restricted', people: [{ ...ALEX, role: 'editor' }] }));
     await roleButton('Alex');
-    const roster = [
-      {
-        userId: SETTINGS_API_ACCOUNT.userId,
-        name: SETTINGS_API_ACCOUNT.name,
-        email: SETTINGS_API_ACCOUNT.email,
-        image: null,
-        role: 'owner' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-      {
-        userId: ALEX.userId,
-        name: ALEX.name,
-        email: ALEX.email,
-        image: null,
-        role: 'editor' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-    ];
+    const members = directBrainMembers('owner', [
+      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...ALEX, role: 'editor' },
+    ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
-      items: roster.map((member) => ({
-        ...member,
-        inheritedFrom: 'brain' as const,
-        roleVersion: '1',
-        ...brainMemberCapabilities({ callerRole: 'owner', roster, member }),
-        role: member.userId === ALEX.userId ? 'commenter' : member.role,
-      })),
+      items: members.map((member) =>
+        member.user.userId === ALEX.userId ? { ...member, role: 'commenter' } : member,
+      ),
       nextCursor: null,
     });
     await act(() => h.queries.invalidateQueries());
@@ -843,33 +823,12 @@ describe('Brain People and access', () => {
   test('a named Viewer of a Team brain who makes themselves Editor is not told they will only read it', async () => {
     const h = mountPeople(docs({ audience: 'team', people: [{ ...ALEX, role: 'owner' }] }));
     await roleButton('Alex');
-    const roster = [
-      {
-        userId: SETTINGS_API_ACCOUNT.userId,
-        name: SETTINGS_API_ACCOUNT.name,
-        email: SETTINGS_API_ACCOUNT.email,
-        image: null,
-        role: 'viewer' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-      {
-        userId: ALEX.userId,
-        name: ALEX.name,
-        email: ALEX.email,
-        image: null,
-        role: 'owner' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-    ];
+    const members = directBrainMembers('editor', [
+      { ...SETTINGS_API_ACCOUNT, role: 'viewer' },
+      { ...ALEX, role: 'owner' },
+    ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
-      items: roster.map((member) => ({
-        ...member,
-        inheritedFrom: 'brain' as const,
-        roleVersion: '1',
-        ...brainMemberCapabilities({ callerRole: 'editor', roster, member }),
-      })),
+      items: members,
       nextCursor: null,
     });
     await act(() => h.queries.invalidateQueries());
@@ -884,42 +843,22 @@ describe('Brain People and access', () => {
   test('a role menu with no role this version knows to change to shows the role without a menu', async () => {
     const h = mountPeople(docs({ audience: 'restricted', people: [{ ...ALEX, role: 'editor' }] }));
     await roleButton('Alex');
-    const roster = [
-      {
-        userId: SETTINGS_API_ACCOUNT.userId,
-        name: SETTINGS_API_ACCOUNT.name,
-        email: SETTINGS_API_ACCOUNT.email,
-        image: null,
-        role: 'owner' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-      {
-        userId: ALEX.userId,
-        name: ALEX.name,
-        email: ALEX.email,
-        image: null,
-        role: 'editor' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-    ];
+    const members = directBrainMembers('owner', [
+      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...ALEX, role: 'editor' },
+    ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
-      items: roster.map((member) => {
-        const capabilities = brainMemberCapabilities({ callerRole: 'owner', roster, member });
-        return member.userId === ALEX.userId
+      items: members.map((member) =>
+        member.user.userId === ALEX.userId
           ? {
               ...member,
-              inheritedFrom: 'brain' as const,
-              roleVersion: '1',
-              ...capabilities,
               capabilities: {
-                ...capabilities.capabilities,
+                ...member.capabilities,
                 changeRole: { allowed: true, reasons: [], assignableRoles: ['commenter'] },
               },
             }
-          : { ...member, inheritedFrom: 'brain' as const, roleVersion: '1', ...capabilities };
-      }),
+          : member,
+      ),
       nextCursor: null,
     });
     await act(() => h.queries.invalidateQueries());

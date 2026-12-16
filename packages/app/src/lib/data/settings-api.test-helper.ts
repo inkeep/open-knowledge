@@ -2346,18 +2346,19 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     const roster = brainRoster(state);
     return userIds.flatMap((userId) => {
       const member = roster.find((entry) => entry.userId === userId);
-      return member === undefined
-        ? []
-        : [
-            {
-              ...member,
-              inheritedFrom: 'brain' as const,
-              roleVersion: roleVersionOf(state, member.userId),
-              createdAt: FAKE_CREATED_AT,
-              updatedAt: FAKE_CREATED_AT,
-              ...brainMemberCapabilities({ callerRole: state.role, roster, member }),
-            },
-          ];
+      if (member === undefined) return [];
+      const { role, ...user } = member;
+      return [
+        {
+          user,
+          role,
+          inheritedFrom: 'brain' as const,
+          roleVersion: roleVersionOf(state, userId),
+          createdAt: FAKE_CREATED_AT,
+          updatedAt: FAKE_CREATED_AT,
+          ...brainMemberCapabilities({ callerRole: state.role, roster, member }),
+        },
+      ];
     });
   };
 

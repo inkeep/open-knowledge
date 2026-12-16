@@ -236,7 +236,7 @@ export function BrainInviteForm({
     if (directoryLoaded) inputRef.current?.focus();
   }, [directoryLoaded]);
 
-  const roleOf = new Map(members.map((member) => [member.userId, member.role]));
+  const roleOf = new Map(members.map(({ user, role }) => [user.userId, role]));
   const directoryPeople = (directory.data?.items ?? []).filter(
     (entry) => entry.userId !== scope.accountId,
   );

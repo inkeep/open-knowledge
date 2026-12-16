@@ -7106,34 +7106,8 @@
       "BrainMember": {
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Identifier of the person."
-          },
-          "name": {
-            "type": "string",
-            "description": "Display name of the person."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Email address of the person.",
-            "examples": ["jordan@acme.com"]
-          },
-          "image": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2048,
-                "format": "uri"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "HTTPS URL of the person's profile picture, up to 2048 characters. Google and GitHub sign-ins refresh it. `null` if it is hidden, or the last sign-in gave none (Microsoft and email-only never do) or the URL is invalid."
+          "user": {
+            "$ref": "#/components/schemas/User"
           },
           "role": {
             "type": "string",
@@ -7191,10 +7165,7 @@
           }
         },
         "required": [
-          "userId",
-          "name",
-          "email",
-          "image",
+          "user",
           "role",
           "roleVersion",
           "inheritedFrom",
@@ -40594,7 +40565,7 @@
       "get": {
         "operationId": "brains_members_list",
         "summary": "List who can access a brain",
-        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `inheritedFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `userId` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
+        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `inheritedFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
         "tags": ["members"],
         "parameters": [
           {
@@ -40717,7 +40688,7 @@
                 "direction": "desc"
               },
               {
-                "field": "userId",
+                "field": "user.userId",
                 "direction": "desc"
               }
             ]

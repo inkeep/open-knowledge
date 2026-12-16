@@ -472,11 +472,8 @@ describe('federated API tools', () => {
 
   test('let an agent undo a member change, sending params, query and body where the API reads them', async () => {
     const userId = 'user_2';
-    const hosted = answering(() => ({
-      userId,
-      name: 'Member',
-      email: 'member@example.test',
-      image: null,
+    const member = {
+      user: { userId, name: 'Member', email: 'member@example.test', image: null },
       role: 'editor',
       roleVersion: '4',
       inheritedFrom: 'brain',
@@ -487,7 +484,8 @@ describe('federated API tools', () => {
         roster: [{ userId, role: 'editor' }],
         member: { userId, role: 'editor' },
       }),
-    }));
+    };
+    const hosted = answering(() => member);
     const client = await connect(hosted.projects);
 
     const tools = await client.listTools();
@@ -497,11 +495,11 @@ describe('federated API tools', () => {
       'roleVersion',
       'userId',
     ]);
-    await client.callTool({
+    const removed = await client.callTool({
       name: 'members',
       arguments: { brain: 'acme/wine', op: { kind: 'remove', userId, roleVersion: '3' } },
     });
-    await client.callTool({
+    const updated = await client.callTool({
       name: 'members',
       arguments: {
         brain: 'acme/wine',
@@ -509,6 +507,8 @@ describe('federated API tools', () => {
       },
     });
 
+    expect(removed.structuredContent).toEqual(member);
+    expect(updated.structuredContent).toEqual(member);
     expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
       {
         path: ['brains', 'members', 'remove'],

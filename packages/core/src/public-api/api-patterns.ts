@@ -224,7 +224,6 @@ const INCLUDE_PARAMETER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   includeContent: ['body', 'files', 'frontmatter'],
 };
 const OWN_ID_ALIASES = {
-  BrainMember: ['userId'],
   DocumentInvitationManagement: ['invitationId'],
   DocumentInvitationPreview: ['invitationId'],
   InvitationPreview: ['invitationId'],

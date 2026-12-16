@@ -353,7 +353,7 @@
   },
   "public brains_members_get": {
     "rules": ["get-has-id"],
-    "reason": "Answers `BrainMember`, the row `brains_members_list` lists, which names the member by `userId`, with no `id`. Listed when this operation was added."
+    "reason": "Answers `BrainMember`, the row `brains_members_list` lists, which identifies the person by `user.userId` and has no separate membership `id`."
   },
   "public brains_site_snapshots_get": {
     "rules": ["get-has-list"],
@@ -854,10 +854,6 @@
   "public record[\"itemId\"][\"FolderSyncItem\"]": {
     "rules": ["record-has-id"],
     "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
-  },
-  "public record[\"userId\"][\"BrainMember\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`BrainMember` names the person by `userId`, the ID `brains_members_get` takes, and carries no `id`. Remove this exception if the record gains its own `id`."
   },
   "public record[\"userId\"][\"Me\"]": {
     "rules": ["record-has-id"],
