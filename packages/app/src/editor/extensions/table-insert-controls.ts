@@ -96,9 +96,9 @@ class TableInsertControlsView {
   update(view: EditorView, prevState: EditorState): void {
     const editableChanged = this.editor.isEditable !== this.lastEditable;
     this.lastEditable = this.editor.isEditable;
+    if (!editableChanged && prevState.doc.eq(view.state.doc)) return;
     if (this.overlays.size === 0 && !view.dom.getElementsByClassName('tableWrapper').item(0))
       return;
-    if (!editableChanged && prevState.doc.eq(view.state.doc)) return;
     this.reconcile();
     this.schedulePositionAll();
   }

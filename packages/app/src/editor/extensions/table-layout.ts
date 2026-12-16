@@ -47,7 +47,7 @@ function tableLayoutPlugin(): Plugin {
         }
       };
       const schedule = () => {
-        if (frame === null) frame = requestAnimationFrame(run);
+        if (observed.size > 0 && frame === null) frame = requestAnimationFrame(run);
       };
       const observer = new ResizeObserver(schedule);
       observer.observe(view.dom);
