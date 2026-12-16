@@ -2775,6 +2775,17 @@ describe('the release App credential never shares a job with installed packages'
       grants(permissionsOf(workflow, job)).some(
         (grant) => grant === 'contents: write' || grant === 'write-all',
       );
+    const stepSeesDraftReleases = (workflow, job, step, stepIndex) =>
+      seesDraftReleases(workflow, job) ||
+      steps(job)
+        .slice(0, stepIndex)
+        .some(
+          (mint) =>
+            mint.uses?.startsWith('actions/create-github-app-token@') &&
+            Boolean(mint.id) &&
+            step.env?.GH_TOKEN === `\${{ steps.${mint.id}.outputs.token }}` &&
+            (mint.if === undefined || mint.if === step.if),
+        );
     const releaseViolations = (workflow, root) => {
       const jobs = Object.entries(workflow.jobs);
       const violations = [];
@@ -2811,8 +2822,11 @@ describe('the release App credential never shares a job with installed packages'
       }
       for (const [id, job] of jobs) {
         if (
-          steps(job).some((step) => READS_RELEASES.test(commands(step))) &&
-          !seesDraftReleases(workflow, job)
+          steps(job).some(
+            (step, stepIndex) =>
+              READS_RELEASES.test(commands(step)) &&
+              !stepSeesDraftReleases(workflow, job, step, stepIndex),
+          )
         ) {
           violations.push(`${id} reads Releases with gh but cannot see draft Releases`);
         }
@@ -2905,7 +2919,11 @@ describe('the release App credential never shares a job with installed packages'
       expect(credentialsOf(releaseWorkflow, build)).toEqual([]);
       expect(build.permissions).toEqual({ contents: 'read' });
       expect(releasePackageRoutes(releaseWorkflow, release)).toEqual([]);
-      expect(release.permissions).toEqual({ contents: 'write' });
+      expect(release.permissions).toEqual({ contents: 'read' });
+      expect(credentialsOf(releaseWorkflow, release)).toEqual([
+        'secrets.INTERNAL_CI_APP_PRIVATE_KEY',
+        'App token',
+      ]);
       expect(releasePackageRoutes(releaseWorkflow, publish)).toEqual([]);
       expect(publish.permissions).toEqual({ 'id-token': 'write' });
       expect(publish.environment).toBe('npm-publish');
@@ -2995,9 +3013,9 @@ describe('the release App credential never shares a job with installed packages'
       [
         'id-token on the release job',
         (w) => {
-          w.jobs.release.permissions = { contents: 'write', 'id-token': 'write' };
+          w.jobs.release.permissions = { contents: 'read', 'id-token': 'write' };
         },
-        'release can mint an OIDC token and also holds contents: write',
+        'release can mint an OIDC token and also holds secrets.INTERNAL_CI_APP_PRIVATE_KEY, App token',
       ],
       [
         'a checkout that persists its token',
@@ -3026,6 +3044,47 @@ describe('the release App credential never shares a job with installed packages'
           w.jobs['read-releases'].permissions = { contents: 'read' };
         },
         'read-releases reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'release tag step reading Releases with GITHUB_TOKEN instead of the App token',
+        (w) => {
+          stepNamed(w.jobs.release, 'Tag + create prerelease GitHub Release').env.GH_TOKEN =
+            '${{ secrets.GITHUB_TOKEN }}';
+        },
+        'release reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'a beta-gated gh release read before the App token is minted in release',
+        (w) => {
+          const mintIndex = w.jobs.release.steps.findIndex(
+            (step) => step.name === 'Generate GitHub App token',
+          );
+          w.jobs.release.steps.splice(mintIndex, 0, {
+            name: 'Peek before mint',
+            if: BETA_IF,
+            env: { GH_TOKEN: '${{ steps.app-token.outputs.token }}' },
+            run: 'gh release list --repo "$GITHUB_REPOSITORY"',
+          });
+        },
+        'release reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'an unconditional gh release read after a conditional App token mint in release',
+        (w) => {
+          w.jobs.release.steps.push({
+            name: 'Peek without beta gate',
+            env: { GH_TOKEN: '${{ steps.app-token.outputs.token }}' },
+            run: 'gh release list --repo "$GITHUB_REPOSITORY"',
+          });
+        },
+        'release reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'an App token mint in release that Actions always skips',
+        (w) => {
+          stepNamed(w.jobs.release, 'Generate GitHub App token').if = false;
+        },
+        'release reads Releases with gh but cannot see draft Releases',
       ],
       [
         'a checkout in read-releases',
@@ -3149,6 +3208,7 @@ describe('the release App credential never shares a job with installed packages'
         `steps > ${RESOLVE} > env > BASE_VERSION: needs.build.outputs.base_version`,
         `steps > Refuse a beta the build job resolved differently > if: ${BETA_IF}`,
         'steps > Refuse a beta the build job resolved differently > env > BUILD_VERSION: needs.build.outputs.version',
+        `steps > Generate GitHub App token > if: ${BETA_IF}`,
         `steps > Tag + create prerelease GitHub Release > if: ${BETA_IF}`,
         'steps > Tag + create prerelease GitHub Release > env > NOTES_B64: needs.build.outputs.notes_b64',
         'steps > Tag + create prerelease GitHub Release > env > CUT_REF: needs.cut-commit.outputs.ref || github.sha',
@@ -3319,10 +3379,10 @@ describe('the release App credential never shares a job with installed packages'
       }
     });
 
-    describe('the release job pushes its tag with the job token through a one-command credential helper', () => {
+    describe('the release job pushes its tag with the App token through a one-command credential helper', () => {
       const TAG_STEP = 'Tag + create prerelease GitHub Release';
       const TAG = 'v0.82.0-beta.9';
-      const TOKEN = 'placeholder-job-token';
+      const TOKEN = 'placeholder-app-token';
       const CUT_REF = '1'.repeat(40);
       const root = mkdtempSync(join(tmpdir(), 'release-tag-push-'));
       afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -3396,7 +3456,7 @@ describe('the release App credential never shares a job with installed packages'
 
       test('the helper answers with the GH_TOKEN the step is given, and a helper configured beforehand is not consulted', () => {
         const { calls, stepEnv } = tagStepRun(releaseWorkflow);
-        expect(stepEnv.GH_TOKEN).toBe('${{ secrets.GITHUB_TOKEN }}');
+        expect(stepEnv.GH_TOKEN).toBe('${{ steps.app-token.outputs.token }}');
         const push = calls.find((call) => call[0] === 'git' && call.includes('push'));
         const configured = push.slice(1, push.indexOf('push'));
         const env = Object.fromEntries(
@@ -3414,6 +3474,30 @@ describe('the release App credential never shares a job with installed packages'
         const filled = credentialFill([...preconfigured, ...configured], env);
         expect(filled).not.toContain('persisted-credential');
         expect(filled).toContain(`password=${TOKEN}\n`);
+      });
+
+      test('the release job mints INTERNAL_CI_APP after the version refusal checks and binds it to both beta write steps', () => {
+        const { release } = releaseWorkflow.jobs;
+        const jobSteps = steps(release);
+        const mint = stepNamed(release, 'Generate GitHub App token');
+        const refusal = stepNamed(release, 'Refuse a beta the build job resolved differently');
+        const tagStep = stepNamed(release, TAG_STEP);
+        const dispatchStep = stepNamed(
+          release,
+          'Trigger desktop-release.yml to build + upload the desktop installers',
+        );
+        expect(mint.id).toBe('app-token');
+        expect(mint.if).toBe(BETA_IF);
+        expect(mint.uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
+        expect(mint.with).toEqual({
+          'client-id': 'Iv23liNt1mrrdgVKHn8K',
+          'private-key': '${{ secrets.INTERNAL_CI_APP_PRIVATE_KEY }}',
+        });
+        expect(jobSteps.indexOf(refusal)).toBeLessThan(jobSteps.indexOf(mint));
+        expect(jobSteps.indexOf(mint)).toBeLessThan(jobSteps.indexOf(tagStep));
+        expect(tagStep.env.GH_TOKEN).toBe('${{ steps.app-token.outputs.token }}');
+        expect(dispatchStep.env.GH_TOKEN).toBe('${{ steps.app-token.outputs.token }}');
+        expect(JSON.stringify(jobSteps)).not.toContain('secrets.GITHUB_TOKEN');
       });
     });
 

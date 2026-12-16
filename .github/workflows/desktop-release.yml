@@ -34,16 +34,14 @@ run-name: Desktop release ${{ github.event.client_payload.release_tag || inputs.
 # publish mode, so the fan-in uploads those alongside the installers.
 #
 #   - repository_dispatch (event_type: desktop-release) — primary cascade
-#     from release.yml (beta) and promote-stable.yml (stable). The
-#     upstream creates the GitHub Release as --draft (so it stays out
-#     of the .atom feed until every installer + channel manifest is
-#     uploaded) and dispatches this workflow with
-#     client_payload.{release_tag, ref}. We do not use `release: published`
-#     for the cascade because the upstream gh release create runs as
-#     GITHUB_TOKEN, and GitHub suppresses workflow runs from
-#     GITHUB_TOKEN-authored release events. repository_dispatch is the
-#     documented exemption.
-#     See https://docs.github.com/en/actions/concepts/security/github_token.
+#     from release.yml (beta) and promote-stable.yml (stable). Both
+#     upstreams create the GitHub Release as --draft (so it stays out of
+#     the .atom feed until every installer + channel manifest is uploaded)
+#     and dispatch this workflow with client_payload.{release_tag, ref}.
+#     `release: published` does not fire on draft creation; it fires only
+#     when this workflow later promotes the draft to published, and that
+#     promotion runs under GITHUB_TOKEN, so the event starts no workflow
+#     run (https://docs.github.com/en/actions/concepts/security/github_token).
 # Required secrets, held in the release-signing environment (main and v0):
 #   macOS (identical shape to desktop-build.yml):
 #     CSC_LINK / CSC_KEY_PASSWORD
@@ -83,9 +81,9 @@ on:
   # Primary cascade from release.yml (beta) and promote-stable.yml (stable).
   # Both fire repository_dispatch event_type=desktop-release with
   # client_payload.{release_tag, ref} after creating the GitHub Release
-  # as --draft. We cannot use `release: published` for this cascade
-  # because GitHub suppresses workflow runs from GITHUB_TOKEN-authored
-  # release events; repository_dispatch is the documented exemption.
+  # as --draft (`release: published` does not fire on draft creation; this
+  # workflow promotes the draft after uploading the installers, under
+  # GITHUB_TOKEN, so that `release: published` event starts no workflow run).
   repository_dispatch:
     types: [desktop-release]
   workflow_dispatch:
