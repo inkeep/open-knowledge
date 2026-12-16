@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { findMirrorSource, renderMirrorSubtree } from './use-mirror-source.ts';
+import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
+import { findMirrorSource, type MdastNodeLike, renderMirrorSubtree } from './use-mirror-source.ts';
 
 function mirrorSourceNode(
   name: string,
@@ -149,5 +150,79 @@ describe('renderMirrorSubtree', () => {
     expect(html).toContain('Release 0.7.0');
     expect(html).toContain('<ul>');
     expect(html).toContain('item one');
+  });
+});
+
+describe('renderMirrorSubtree on parsed source text', () => {
+  function renderSource(lines: readonly string[]): string {
+    const source = ['<MirrorSource name="shared">', '', ...lines, '', '</MirrorSource>', ''];
+    const tree = getSharedMarkdownManager().parseToMdast(source.join('\n'));
+    const node = findMirrorSource(tree as MdastNodeLike, 'shared');
+    if (node === null) throw new Error('the parsed source holds no MirrorSource named shared');
+    return renderMirrorSubtree(node);
+  }
+
+  function elementAttributes(html: string, tagName: string): Array<Record<string, string>> {
+    return [...html.matchAll(new RegExp(`<${tagName}\\b([^>]*)>`, 'g'))].map(([, attributes]) =>
+      Object.fromEntries(
+        [...attributes.matchAll(/\s([^\s=/>]+)(?:="([^"]*)")?/g)].map(([, name, value]) => [
+          name,
+          value ?? '',
+        ]),
+      ),
+    );
+  }
+
+  test('mirrored images, media and highlights carry no author style, class, id or name', () => {
+    const html = renderSource([
+      '<img src="/block.png" alt="Block image" style="color: red" class="note" id="intro" name="intro" />',
+      '',
+      'Inline <img src="/inline.png" alt="Inline image" style="color: red" class="note" id="lead" /> image.',
+      '',
+      '<mark style="color: red" class="note" id="summary">',
+      '',
+      'Highlighted block',
+      '',
+      '</mark>',
+      '',
+      'Some <u style="color: red" class="note" id="term">underlined</u> and <ins style="color: red" class="note" id="added">inserted</ins> text.',
+      '',
+      '<video src="/clip.mp4" style="color: red" class="note" id="clip" name="clip" />',
+      '',
+      '<audio src="/sound.mp3" style="color: red" class="note" id="sound" />',
+      '',
+      '<CommonMarkImage src="/compat.png" alt="Compat image" style="color: red" class="note" id="compat" name="compat" />',
+      '',
+      '<img src="/spelled.png" alt="Other spellings" className="note" Style="color: red" ID="caps" NAME="caps" />',
+      '',
+      'A note[^1] beside [[Release Plan]].',
+      '',
+      '[^1]: The footnote.',
+    ]);
+
+    expect(elementAttributes(html, 'img')).toEqual([
+      { src: '/block.png', alt: 'Block image' },
+      { src: '/inline.png', alt: 'Inline image' },
+      { src: '/compat.png', alt: 'Compat image' },
+      { src: '/spelled.png', alt: 'Other spellings' },
+    ]);
+    expect(elementAttributes(html, 'video')).toEqual([{ src: '/clip.mp4' }]);
+    expect(elementAttributes(html, 'audio')).toEqual([{ src: '/sound.mp3' }]);
+    expect(elementAttributes(html, 'mark')).toEqual([{}]);
+    expect(elementAttributes(html, 'u')).toEqual([{}]);
+    expect(elementAttributes(html, 'ins')).toEqual([{}]);
+    expect(html).toContain('Highlighted block');
+    expect(elementAttributes(html, 'sup')).toEqual([expect.objectContaining({ id: 'fnref-1' })]);
+    expect(elementAttributes(html, 'aside')).toEqual([expect.objectContaining({ id: 'fn-1' })]);
+    expect(elementAttributes(html, 'a')).toContainEqual(
+      expect.objectContaining({ class: 'wiki-link' }),
+    );
+  });
+
+  test('a tag with a computed attribute still shows as its source text', () => {
+    const html = renderSource(['<img src="/computed.png" style={{ color: "red" }} />']);
+
+    expect(elementAttributes(html, 'img')).toEqual([]);
+    expect(html).toContain('img src="/computed.png" style={{ color: "red" }} /');
   });
 });
