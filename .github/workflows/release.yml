@@ -88,19 +88,23 @@ run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
 #    point-release.yml; it lands the stable DMG + `latest-mac.yml` on the
 #    stable Release and then sends this one.
 #
-# Why explicit `repository_dispatch` for the beta path here instead of
-# relying on `release: published` to cascade: GitHub deliberately
-# suppresses downstream workflow runs from GITHUB_TOKEN-authored
-# events. This workflow's `gh release create` runs under GITHUB_TOKEN,
-# so a `release: published` event from it would NOT cascade to desktop-release.yml.
-# `repository_dispatch` and `workflow_dispatch` are the documented
-# exemption that cascade even when fired via GITHUB_TOKEN.
+# Token model & cascade: on the beta path, `release` mints an
+# `INTERNAL_CI_APP` installation token via `actions/create-github-app-token`
+# for the tag push, draft prerelease creation/update, and `desktop-release`
+# dispatch (matching `promote-stable.yml` and `point-release.yml`).
+# Workflow-default `GITHUB_TOKEN` cannot be granted `workflows: write`
+# (`workflows` is not a valid `permissions:` key), so pushing a tag at an
+# Inertia-proved commit whose `.github/workflows/` tree differs from `main`
+# HEAD fails under `GITHUB_TOKEN`. The installation grant (`workflows: write`
+# on `INTERNAL_CI_APP`) is the same one-time admin setting documented in
+# `promote-stable.yml`.
 #
-# `promote-stable.yml` reaches the same place via a different route:
-# it uses an App-minted token (which DOES cascade) but creates the
-# release as `--draft`, so `release: published` doesn't fire until
-# desktop-release.yml later promotes the draft. Its dispatch comment
-# documents that path.
+# Explicit `repository_dispatch` is still required even with the App token
+# because `gh release create --draft` does not emit `release: published`
+# until `desktop-release.yml` uploads the installers and promotes the draft
+# (same reason as `promote-stable.yml`), and that promotion runs under
+# `desktop-release.yml`'s GITHUB_TOKEN, so its `release: published` event
+# starts no workflow run.
 #
 # Why ONE workflow handles both beta and stable: npm Trusted Publishing
 # only allows ONE trusted publisher per package. Both
@@ -684,7 +688,7 @@ jobs:
     cache-mode: none
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     outputs:
       version: ${{ steps.resolve-beta.outputs.version }}
     steps:
@@ -783,10 +787,18 @@ jobs:
           fi
           echo "The build job packed the beta this job resolved: ${RESOLVED}"
 
+      - name: Generate GitHub App token
+        if: needs.build.outputs.run_beta == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          client-id: Iv23liNt1mrrdgVKHn8K
+          private-key: ${{ secrets.INTERNAL_CI_APP_PRIVATE_KEY }}
+
       - name: Tag + create prerelease GitHub Release
         if: needs.build.outputs.run_beta == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ steps.resolve-beta.outputs.tag }}
           NOTES_B64: ${{ needs.build.outputs.notes_b64 }}
           CUT_REF: ${{ needs.cut-commit.outputs.ref || github.sha }}
@@ -834,7 +846,7 @@ jobs:
       - name: Trigger desktop-release.yml to build + upload the desktop installers
         if: needs.build.outputs.run_beta == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ steps.resolve-beta.outputs.tag }}
         run: |
           set -euo pipefail
