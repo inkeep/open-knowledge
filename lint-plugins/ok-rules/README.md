@@ -1157,7 +1157,7 @@ Current production suppressions:
 | `no-unwrapped-user-facing-string` | 1 | 0 |
 | `no-hand-rolled-spinner` | 1 | 0 |
 | `no-raw-error-toast` | 0 | 7 |
-| `no-raw-uuid-validator` | 29 | 0 |
+| `no-raw-uuid-validator` | 16 | 0 |
 
 The file-level counts track suppressions. The [raw-error backlog](#no-raw-error-toast) also lists notices outside the matcher.
 
