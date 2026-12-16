@@ -16359,7 +16359,7 @@ Homepage: https://github.com/unjs/unctx
 
 Copyright (c) 2022 - Pooya Parsa <pooya@pi0.io>
 
-### `undici@7.30.2`
+### `undici@7.30.5`
 Homepage: https://undici.nodejs.org
 
 Copyright (c) Matteo Collina and Undici contributors
