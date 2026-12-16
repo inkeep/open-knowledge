@@ -283,15 +283,14 @@ export {
   type DocumentGeneralAccess,
   type DocumentGeneralAccessChange,
   DocumentGeneralAccessChangeSchema,
-  type PublicDocumentAccessChange,
-  PublicDocumentAccessChangeSchema,
   type PublicDocumentAccessList,
   PublicDocumentAccessListSchema,
   type PublicDocumentGeneralAccessChange,
   PublicDocumentGeneralAccessChangeSchema,
-  publicDocumentAccessChange,
+  publicDocumentAccessAdded,
   publicDocumentAccessEntry,
   publicDocumentAccessList,
+  publicDocumentAccessRemoved,
   publicDocumentGeneralAccessChange,
 } from './public-api/document-access.ts';
 export {

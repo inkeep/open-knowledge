@@ -44,10 +44,13 @@ const SHARES = [
   share(
     '00000000-0000-4000-8000-000000000001',
     {
-      userId: 'user_ravi_00000000000000000000000',
-      name: 'Ravi Menon',
-      email: 'ravi@vendor.test',
       kind: 'guest',
+      user: {
+        userId: 'user_ravi_00000000000000000000000',
+        name: 'Ravi Menon',
+        image: null,
+        email: 'ravi@vendor.test',
+      },
     },
     'Launch',
     '2026-11-21T10:00:00.000Z',
@@ -55,10 +58,13 @@ const SHARES = [
   share(
     '00000000-0000-4000-8000-000000000002',
     {
-      userId: 'user_gia_000000000000000000000000',
-      name: 'Gia Outside',
-      email: null,
       kind: 'guest',
+      user: {
+        userId: 'user_gia_000000000000000000000000',
+        name: 'Gia Outside',
+        image: null,
+        email: 'gia@outside.test',
+      },
     },
     'Budget',
     '2026-11-20T10:00:00.000Z',

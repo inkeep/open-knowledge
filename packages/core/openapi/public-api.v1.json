@@ -6926,40 +6926,7 @@
             "$ref": "#/components/schemas/Document"
           },
           "person": {
-            "type": "object",
-            "properties": {
-              "userId": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200,
-                "description": "User identifier."
-              },
-              "name": {
-                "type": "string",
-                "description": "Recipient’s display name."
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "format": "email"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Always includes a member’s email. For a Guest, returns their current email only if they accepted an invitation sent to that address for a document in this brain. Otherwise returns `null`.",
-                "examples": ["jordan@acme.com"]
-              },
-              "kind": {
-                "type": "string",
-                "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them.",
-                "x-extensible-enum": ["member", "guest"],
-                "examples": ["member", "guest"]
-              }
-            },
-            "required": ["userId", "name", "email", "kind"],
-            "description": "The person who received access."
+            "$ref": "#/components/schemas/ShareRecipient"
           },
           "role": {
             "type": "string",
@@ -7102,6 +7069,91 @@
         "required": ["edit", "comment", "share"],
         "additionalProperties": {},
         "description": "What you can do with the document; ignore unknown actions. Reasons: `insufficient_role`: ask a brain owner. `document_share_only`: a document share allows viewing only. `workspace_read_only`: until an owner subscribes."
+      },
+      "ShareRecipient": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MemberShareRecipient"
+          },
+          {
+            "$ref": "#/components/schemas/GuestShareRecipient"
+          }
+        ],
+        "description": "The person who received access. Check `kind` for a member or a Guest.",
+        "x-openknowledge-closed-union": true
+      },
+      "MemberShareRecipient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "member",
+            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": ["kind", "user"],
+        "description": "A workspace member who received access."
+      },
+      "GuestShareRecipient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "guest",
+            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
+          },
+          "user": {
+            "$ref": "#/components/schemas/GuestUser"
+          }
+        },
+        "required": ["kind", "user"],
+        "description": "A Guest who received access. Guests open only documents shared with them."
+      },
+      "GuestUser": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Registry user ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name, or `\"\"` if unset. Remains available after the person leaves."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Profile picture URL (HTTPS, up to 2048 characters), or `null` if unavailable."
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Guest’s current email if they accepted an invitation sent to that address for a document in this brain, otherwise `null`.",
+            "examples": ["jordan@acme.com"]
+          }
+        },
+        "required": ["userId", "name", "image", "email"],
+        "description": "A Guest with an account. Their email is shown only once they accept an invitation sent to it for a document in this brain."
       },
       "BrainMember": {
         "type": "object",
@@ -8904,7 +8956,7 @@
             "items": {
               "$ref": "#/components/schemas/DocumentAccessEntry"
             },
-            "description": "Members and Guests with direct or inherited access, with any direct role; in a Restricted brain, not those with only workspace-wide document access. A Guest’s email appears once they accept an invitation to it for a document here."
+            "description": "Members and Guests with direct or inherited access, with any direct role; in a Restricted brain, not those with only workspace-wide document access."
           },
           "generalAccessVersion": {
             "type": "string",
@@ -8934,36 +8986,27 @@
         "description": "A page of document access records and the document’s general access setting."
       },
       "DocumentAccessEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MemberDocumentAccessEntry"
+          },
+          {
+            "$ref": "#/components/schemas/GuestDocumentAccessEntry"
+          }
+        ],
+        "description": "A person’s document role and how they received access. Check `kind` for a member or a Guest.",
+        "x-openknowledge-closed-union": true
+      },
+      "MemberDocumentAccessEntry": {
         "type": "object",
         "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "User identifier."
-          },
-          "name": {
-            "type": "string",
-            "description": "Display name of the member or Guest."
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "email"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always includes a member’s email. For a Guest, returns their current email only if they accepted an invitation sent to that address for a document in this brain. Otherwise returns `null`.",
-            "examples": ["jordan@acme.com"]
-          },
           "kind": {
             "type": "string",
-            "description": "Whether the person is a workspace member or a Guest with access only to shared documents.",
-            "x-extensible-enum": ["member", "guest"],
-            "examples": ["member", "guest"]
+            "const": "member",
+            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
           },
           "role": {
             "type": "string",
@@ -8989,8 +9032,8 @@
             "examples": ["workspace", "brain", "document"]
           }
         },
-        "required": ["userId", "name", "email", "kind", "role", "direct", "inheritedFrom"],
-        "description": "A person’s document role and how they received access."
+        "required": ["kind", "user", "role", "direct", "inheritedFrom"],
+        "description": "A workspace member’s document role and how they received access."
       },
       "DocumentDirectGrant": {
         "type": "object",
@@ -9011,70 +9054,60 @@
         "required": ["role", "grantVersion"],
         "description": "Viewer access assigned directly on the document."
       },
-      "DocumentAccessChange": {
+      "GuestDocumentAccessEntry": {
         "type": "object",
         "properties": {
-          "brainId": {
+          "kind": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Brain ID. Opaque; new IDs start with `brn_`."
+            "const": "guest",
+            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
           },
-          "remainingAccess": {
-            "$ref": "#/components/schemas/DocumentAccessRemainingAccess"
+          "user": {
+            "$ref": "#/components/schemas/GuestUser"
+          },
+          "role": {
+            "type": "string",
+            "description": "Document role including inherited access. For deleted files, this describes sharing settings only. Check `direct` for a retained share.",
+            "x-extensible-enum": ["owner", "editor", "viewer"],
+            "examples": ["owner", "editor", "viewer"]
+          },
+          "direct": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentDirectGrant"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Direct Viewer access, or `null` if the person has no direct role."
+          },
+          "inheritedFrom": {
+            "type": "string",
+            "description": "- `workspace` Workspace members inherit Editor access in a Team brain.\n- `brain` Access comes from an assigned brain role.\n- `document` Direct Viewer access applies because the person has no inherited access.",
+            "x-extensible-enum": ["workspace", "brain", "document"],
+            "examples": ["workspace", "brain", "document"]
+          }
+        },
+        "required": ["kind", "user", "role", "direct", "inheritedFrom"],
+        "description": "A Guest’s document role. Guests have only the documents shared with them directly."
+      },
+      "DocumentAccessAdded": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentAccessEntry"
+            },
+            "description": "One entry per person in the request, in request order, with their access after the change. Access can take a moment to apply."
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["brainId", "remainingAccess"],
-        "description": "The sharing update and each affected person’s inherited access."
-      },
-      "DocumentAccessRemainingAccess": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "userId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "User identifier."
-            },
-            "access": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/InheritedDocumentAccess"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Inherited access, or `null` if none."
-            }
-          },
-          "required": ["userId", "access"]
-        },
-        "description": "One entry per affected person. `access` shows inherited access, or `null` if they have none."
-      },
-      "InheritedDocumentAccess": {
-        "type": "object",
-        "properties": {
-          "inheritedFrom": {
-            "type": "string",
-            "description": "- `workspace` Workspace members inherit Editor access in a Team brain.\n- `brain` Access comes from an assigned brain role.",
-            "x-extensible-enum": ["brain", "workspace"],
-            "examples": ["brain", "workspace"]
-          },
-          "role": {
-            "type": "string",
-            "description": "Inherited effective brain role.",
-            "x-extensible-enum": ["owner", "editor", "viewer"],
-            "examples": ["owner", "editor", "viewer"]
-          }
-        },
-        "required": ["inheritedFrom", "role"],
-        "description": "Access inherited from the brain or workspace."
+        "required": ["items"],
+        "description": "The access of each person the document was shared with."
       },
       "InvitationRequired": {
         "title": "InvitationRequired",
@@ -9130,6 +9163,20 @@
         },
         "required": ["brainId", "generalAccess"],
         "description": "The change to a document’s general access."
+      },
+      "DocumentAccessRemoved": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "description": "The person’s access as it was before removal. If `inheritedFrom` is `brain` or `workspace`, they keep that inherited `role`; if it is `document`, they no longer have access.",
+            "$ref": "#/components/schemas/DocumentAccessEntry"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/Warnings"
+          }
+        },
+        "required": ["entry"],
+        "description": "The direct share that was removed."
       },
       "ReservedDocName": {
         "title": "ReservedDocName",
@@ -40438,7 +40485,7 @@
       "get": {
         "operationId": "brains_documentShares_list",
         "summary": "List direct document shares",
-        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `grantVersion` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `person.userId` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
+        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `grantVersion` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `person.user.userId` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
         "tags": ["brains"],
         "parameters": [
           {
@@ -40534,7 +40581,7 @@
                 "direction": "desc"
               },
               {
-                "field": "person.userId",
+                "field": "person.user.userId",
                 "direction": "desc"
               }
             ]
@@ -46976,7 +47023,7 @@
       "get": {
         "operationId": "brains_documents_access_list",
         "summary": "List who can access a document",
-        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Read `direct.grantVersion` to remove a direct share or `generalAccessVersion` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `userId` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Read `direct.grantVersion` to remove a direct share or `generalAccessVersion` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `user.userId` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -47163,7 +47210,7 @@
             "kind": "fields",
             "keys": [
               {
-                "field": "userId",
+                "field": "user.userId",
                 "direction": "asc"
               }
             ]
@@ -47242,7 +47289,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentAccessChange"
+                  "$ref": "#/components/schemas/DocumentAccessAdded"
                 }
               }
             }
@@ -47803,7 +47850,7 @@
       "delete": {
         "operationId": "brains_documents_access_remove",
         "summary": "Remove a direct document role",
-        "description": "Removes one direct role. Other shares remain. Check `remainingAccess` for inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass `direct.grantVersion` from `brains_documents_access_list` as the `grantVersion` query parameter. List deleted files with `includeDeleted=true`. To leave this document, use `userId` from `me_get` and `grantVersion` from `me_sharedDocuments_list`. On `412`, review the changed share before retrying. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Removes one direct role. Other shares remain. The reply shows inherited roles. Guests leave the workspace guest list when their last direct role ends.\n\nPass `direct.grantVersion` from `brains_documents_access_list` as the `grantVersion` query parameter. List deleted files with `includeDeleted=true`. To leave this document, use `userId` from `me_get` and `grantVersion` from `me_sharedDocuments_list`. On `412`, review the changed share before retrying. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -47859,7 +47906,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentAccessChange"
+                  "$ref": "#/components/schemas/DocumentAccessRemoved"
                 }
               }
             }

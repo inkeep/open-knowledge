@@ -8,20 +8,27 @@ import {
 } from './share-people';
 import type { DocumentAccess, DocumentAccessPerson, PendingFileInvitation } from './share-reads';
 
-function person(
-  userId: string,
-  overrides: Partial<DocumentAccessPerson> = {},
-): DocumentAccessPerson {
-  return {
-    userId,
-    name: userId,
-    email: `${userId}@example.test`,
-    kind: 'member',
+type PersonOverrides = Partial<Pick<DocumentAccessPerson, 'role' | 'inheritedFrom' | 'direct'>> & {
+  readonly kind?: DocumentAccessPerson['kind'];
+  readonly email?: string | null;
+};
+
+function person(userId: string, overrides: PersonOverrides = {}): DocumentAccessPerson {
+  const { kind = 'member', email, ...rest } = overrides;
+  const fields = {
     role: 'viewer',
     inheritedFrom: 'document',
     direct: { role: 'viewer', grantVersion: 'grant_1' },
-    ...overrides,
-  };
+    ...rest,
+  } as const;
+  const user = { userId, name: userId, image: null };
+  return kind === 'guest'
+    ? {
+        kind,
+        user: { ...user, email: email === undefined ? `${userId}@example.test` : email },
+        ...fields,
+      }
+    : { kind: 'member', user: { ...user, email: email ?? `${userId}@example.test` }, ...fields };
 }
 
 function access(
@@ -201,10 +208,10 @@ describe('shareRows', () => {
     ]);
   });
 
-  test('keeps a direct share removable when its access source is unknown, and claims no recipient kind or grant role this version does not know', () => {
+  test('keeps a direct share removable when its access source is unknown, and claims no grant role this version does not know', () => {
     const rows = shareRows(
       access('restricted', [
-        person('kai', { inheritedFrom: 'service', kind: 'contractor', role: 'viewer' }),
+        person('kai', { inheritedFrom: 'service', kind: 'guest', role: 'viewer' }),
         person('noa', {
           inheritedFrom: 'document',
           direct: { role: 'commenter', grantVersion: 'grant_1' },
@@ -220,7 +227,7 @@ describe('shareRows', () => {
         userId: 'kai',
         name: 'kai',
         email: 'kai@example.test',
-        recipient: null,
+        recipient: 'guest',
         role: 'viewer',
         raised: false,
         sourceUnrecognized: true,

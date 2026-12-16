@@ -3970,7 +3970,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const selected = shares.find(
           (share) =>
             share.document.id === input.params.documentId &&
-            share.person.userId === input.params.userId,
+            share.person.user.userId === input.params.userId,
         );
         if (selected === undefined) return refusal(operation, 'NOT_FOUND', 'File access not found');
         if (selected.grantVersion !== input.query.grantVersion)
@@ -3980,8 +3980,13 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           shares.filter((share) => share !== selected),
         );
         return ok({
-          brainId: state.brain.id,
-          remainingAccess: [{ userId: input.params.userId, access: null }],
+          entry: {
+            kind: selected.person.kind,
+            user: selected.person.user,
+            role: selected.role,
+            direct: { role: selected.role, grantVersion: selected.grantVersion },
+            inheritedFrom: 'document',
+          },
         });
       }
       case 'brains.trash.list': {

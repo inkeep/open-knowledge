@@ -25,7 +25,7 @@ export type FakeRole = 'owner' | 'editor' | 'viewer' | 'guest';
 interface FakePerson {
   readonly userId: string;
   readonly name: string;
-  readonly email: string | null;
+  readonly email: string;
   readonly kind: 'member' | 'guest';
 }
 
@@ -171,6 +171,18 @@ export function fakeShareApi({
     grantVersions.set(userId, issued);
     return issued;
   };
+  const wireEntry = (
+    entry: FakeAccessEntry,
+  ): PublicApiOutputs['brains']['documents']['access']['list']['items'][number] => ({
+    kind: entry.kind,
+    user: { userId: entry.userId, name: entry.name, image: null, email: entry.email },
+    role: entry.role,
+    inheritedFrom: entry.inheritedFrom,
+    direct:
+      (entry.direct ?? entry.inheritedFrom === 'document')
+        ? { role: entry.directRole ?? 'viewer', grantVersion: grantVersion(entry.userId) }
+        : null,
+  });
   let currentRole = role;
   let fileGeneralAccess = generalAccess;
   let refusal: Response | null = null;
@@ -293,21 +305,7 @@ export function fakeShareApi({
               ? 'workspace'
               : fileGeneralAccess,
           brain: { audience, inheritedCount: 0 },
-          items: state.access.slice(start, end).map((entry) => ({
-            userId: entry.userId,
-            name: entry.name,
-            email: entry.email,
-            kind: entry.kind,
-            role: entry.role,
-            inheritedFrom: entry.inheritedFrom,
-            direct:
-              (entry.direct ?? entry.inheritedFrom === 'document')
-                ? {
-                    role: entry.directRole ?? 'viewer',
-                    grantVersion: grantVersion(entry.userId),
-                  }
-                : null,
-          })),
+          items: state.access.slice(start, end).map(wireEntry),
           nextCursor: end < state.access.length ? String(end) : null,
         } satisfies PublicApiOutputs['brains']['documents']['access']['list']);
       }
@@ -323,8 +321,9 @@ export function fakeShareApi({
           state.access.push({ ...known, role: 'viewer', inheritedFrom: 'document' });
         }
         return json({
-          brainId: BRAIN_ID,
-          remainingAccess: body.grants.map((grant) => ({ userId: grant.userId, access: null })),
+          items: state.access
+            .filter((entry) => body.grants.some((grant) => grant.userId === entry.userId))
+            .map(wireEntry),
         } satisfies PublicApiOutputs['brains']['documents']['access']['add']);
       }
       if (path === accessBase && method === 'PATCH') {
@@ -348,11 +347,13 @@ export function fakeShareApi({
         if (sent !== grantVersions.get(userId))
           return publicApiError(412, 'PRECONDITION_FAILED', 'Stale grant');
         const index = state.access.findIndex((entry) => entry.userId === userId);
-        if (index >= 0) state.access.splice(index, 1);
+        const removed = state.access[index];
+        if (removed === undefined) return publicApiError(404, 'NOT_FOUND', 'Share not found');
+        const entry = wireEntry(removed);
+        state.access.splice(index, 1);
         grantVersions.delete(userId);
         return json({
-          brainId: BRAIN_ID,
-          remainingAccess: [{ userId, access: null }],
+          entry,
         } satisfies PublicApiOutputs['brains']['documents']['access']['remove']);
       }
       if (

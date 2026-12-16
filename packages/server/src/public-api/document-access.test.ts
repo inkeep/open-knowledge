@@ -25,13 +25,18 @@ function fixture(
   let path = storedDocumentPath('guide.md');
   let exists = true;
   const owner = {
-    userId: 'owner',
-    name: 'Owner',
-    email: 'owner@example.test',
     kind: 'member',
+    user: { userId: 'owner', name: 'Owner', image: null, email: 'owner@example.test' },
     role: 'owner',
     via: 'project',
     direct: null,
+  } as const;
+  const guest = {
+    kind: 'guest',
+    user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+    role: 'viewer',
+    via: 'document',
+    direct: { role: 'viewer', grantVersion: 'guest-share' },
   } as const;
   const list = vi.fn<DocumentAccessService['list']>(async () => ({
     documentId,
@@ -42,7 +47,7 @@ function fixture(
     nextCursor: null,
   }));
   const get = vi.fn<DocumentAccessService['get']>(async (input) => {
-    if (input.userId !== owner.userId)
+    if (input.userId !== owner.user.userId)
       throw new ORPCError('NOT_FOUND', { message: 'Document access not found' });
     return owner;
   });
@@ -51,7 +56,7 @@ function fixture(
     deliveries: [
       { deliveryId: '44444444-4444-4444-8444-444444444444', projectId, status: 'pending' },
     ],
-    remainingAccess: [],
+    entries: [guest],
   }));
   const removeAccess = vi.fn<DocumentAccessService['remove']>(async (input) => {
     if (input.userId === 'stranger')
@@ -61,7 +66,7 @@ function fixture(
       deliveries: [
         { deliveryId: '55555555-5555-4555-8555-555555555555', projectId, status: 'pending' },
       ],
-      remainingAccess: [],
+      entries: [guest],
     };
   });
   const setGeneralAccess = vi.fn<DocumentAccessService['setGeneralAccess']>(async (input) => ({
@@ -223,7 +228,14 @@ it('serves typed list and both grant mutation shapes through the same document I
     documentId,
     grants: [{ userId: 'guest-a', role: 'viewer' }],
   });
-  expect(added).not.toHaveProperty('revision');
+  const publicGuest = {
+    kind: 'guest',
+    user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+    role: 'viewer',
+    direct: { role: 'viewer', grantVersion: 'guest-share' },
+    inheritedFrom: 'document',
+  };
+  expect(added).toEqual({ items: [publicGuest] });
   expect(f.change).toHaveBeenLastCalledWith({
     kind: 'add',
     documentId,
@@ -233,7 +245,7 @@ it('serves typed list and both grant mutation shapes through the same document I
     params: { brainId: projectId, documentId, userId: 'guest-a' },
     query: { grantVersion: 'guest-share' },
   });
-  expect(removed).not.toHaveProperty('revision');
+  expect(removed).toEqual({ entry: publicGuest });
   expect(f.removeAccess).toHaveBeenLastCalledWith({
     kind: 'remove',
     targetMissing: false,

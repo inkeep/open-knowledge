@@ -8,6 +8,7 @@ import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
 import { STABLE_DOCUMENT_ID_DESCRIPTION } from './resource-id-descriptions.ts';
 import { responseEnum } from './response-enum.ts';
+import { closedResponseUnion } from './response-union.ts';
 import {
   BrainMembershipChangeSchema,
   CursorSchema,
@@ -16,6 +17,7 @@ import {
   PublicBrainMembershipChangeSchema,
   publicBrainMembershipChange,
   UserIdSchema,
+  UserSchema,
 } from './schemas.ts';
 import { nullableEmailSchema } from './string-formats.ts';
 
@@ -135,8 +137,6 @@ export const DocumentDirectRoleSchema = z
 export const PublicDocumentDirectRoleSchema = responseEnum(['viewer'], {
   description: directRoleDescription,
 });
-const recipientKindDescription =
-  'Whether the person is a workspace member or a Guest with access only to shared documents.';
 const effectiveRoleDescription =
   'Document role including inherited access. For deleted files, this describes sharing settings only. Check `direct` for a retained share.';
 const directGrantDescription = 'Direct Viewer access, or `null` if the person has no direct role.';
@@ -148,48 +148,78 @@ const generalAccessVersionSchema = z.string().min(1).max(128).meta({
   description:
     'Version of this document’s general access setting. Send it with a change to that setting.',
 });
-const documentAccessEntryFields = {
-  userId: UserIdSchema,
-  name: z.string().meta({ description: 'Display name of the member or Guest.' }),
+export const GuestUserSchema = UserSchema.extend({
   email: nullableEmailSchema(
-    'Always includes a member’s email. For a Guest, returns their current email only if they accepted an invitation sent to that address for a document in this brain. Otherwise returns `null`.',
+    'The Guest’s current email if they accepted an invitation sent to that address for a document in this brain, otherwise `null`.',
   ),
-  kind: z.enum(['member', 'guest']).meta({ description: recipientKindDescription }),
+}).meta({
+  id: 'GuestUser',
+  description:
+    'A Guest with an account. Their email is shown only once they accept an invitation sent to it for a document in this brain.',
+});
+export type GuestUser = z.infer<typeof GuestUserSchema>;
+const documentAccessEntryFields = {
   role: BrainRoleSchema.meta({ description: effectiveRoleDescription }),
   direct: z
     .strictObject({ role: DocumentDirectRoleSchema, grantVersion: DocumentGrantVersionSchema })
     .nullable()
     .meta({ description: directGrantDescription }),
-};
-const accessViaDescription = `${inheritedAccessSourceDescription}\n- \`document\` Direct Viewer access applies because the person has no inherited access.`;
-export const DocumentAccessEntrySchema = z.strictObject({
-  ...documentAccessEntryFields,
   via: z.enum(['workspace', 'project', 'document']),
-});
-export const PublicDocumentAccessEntrySchema = z
-  .strictObject({
-    ...documentAccessEntryFields,
-    kind: responseEnum(['member', 'guest'], { description: recipientKindDescription }),
-    role: responseEnum(['owner', 'editor', 'viewer'], { description: effectiveRoleDescription }),
-    direct: z
+};
+export const DocumentAccessEntrySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('member'), user: UserSchema, ...documentAccessEntryFields }),
+  z.strictObject({ kind: z.literal('guest'), user: GuestUserSchema, ...documentAccessEntryFields }),
+]);
+const accessViaDescription = `${inheritedAccessSourceDescription}\n- \`document\` Direct Viewer access applies because the person has no inherited access.`;
+const publicDocumentAccessEntryFields = {
+  role: responseEnum(['owner', 'editor', 'viewer'], { description: effectiveRoleDescription }),
+  direct: z
+    .strictObject({
+      role: PublicDocumentDirectRoleSchema,
+      grantVersion: DocumentGrantVersionSchema,
+    })
+    .meta({
+      id: 'DocumentDirectGrant',
+      description: 'Viewer access assigned directly on the document.',
+    })
+    .nullable()
+    .meta({ description: directGrantDescription }),
+  inheritedFrom: responseEnum(['workspace', 'brain', 'document'], {
+    description: accessViaDescription,
+  }),
+};
+export const recipientKindDescription =
+  'A `member` belongs to the workspace. A `guest` can open only documents shared with them.';
+export const PublicDocumentAccessEntrySchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    z
       .strictObject({
-        role: PublicDocumentDirectRoleSchema,
-        grantVersion: DocumentGrantVersionSchema,
+        kind: z.literal('member').meta({ description: recipientKindDescription }),
+        user: UserSchema,
+        ...publicDocumentAccessEntryFields,
       })
       .meta({
-        id: 'DocumentDirectGrant',
-        description: 'Viewer access assigned directly on the document.',
+        id: 'MemberDocumentAccessEntry',
+        description: 'A workspace member’s document role and how they received access.',
+      }),
+    z
+      .strictObject({
+        kind: z.literal('guest').meta({ description: recipientKindDescription }),
+        user: GuestUserSchema,
+        ...publicDocumentAccessEntryFields,
       })
-      .nullable()
-      .meta({ description: directGrantDescription }),
-    inheritedFrom: responseEnum(['workspace', 'brain', 'document'], {
-      description: accessViaDescription,
-    }),
-  })
-  .meta({
+      .meta({
+        id: 'GuestDocumentAccessEntry',
+        description:
+          'A Guest’s document role. Guests have only the documents shared with them directly.',
+      }),
+  ]),
+  {
     id: 'DocumentAccessEntry',
-    description: 'A person’s document role and how they received access.',
-  });
+    description:
+      'A person’s document role and how they received access. Check `kind` for a member or a Guest.',
+  },
+);
 export const DocumentGeneralAccessSchema = z.enum(['restricted', 'workspace']).meta({
   description:
     'In a Restricted brain, `restricted` keeps direct and inherited access only, and `workspace` lets every signed-in workspace member, now or later, view the document; Guests gain nothing. Team brains always allow workspace access.',
@@ -214,7 +244,7 @@ const documentAccessGeneralAccess = responseEnum(['restricted', 'workspace'], {
     'General sharing setting. A deleted file cannot be opened through this setting. Team brains always use `workspace`. For Restricted brains, use `brains_documents_access_update` to change this setting.',
 });
 const documentAccessItemsDescription =
-  'Members and Guests with direct or inherited access, with any direct role; in a Restricted brain, not those with only workspace-wide document access. A Guest’s email appears once they accept an invitation to it for a document here.';
+  'Members and Guests with direct or inherited access, with any direct role; in a Restricted brain, not those with only workspace-wide document access.';
 export const DocumentAccessListSchema = z.strictObject({
   documentId: DocumentIdSchema,
   generalAccess: DocumentGeneralAccessSchema,
@@ -240,47 +270,31 @@ export const PublicDocumentAccessListSchema = z
     id: 'DocumentAccessList',
     description: 'A page of document access records and the document’s general access setting.',
   });
-const remainingAccessDescription =
-  'One entry per affected person. `access` shows inherited access, or `null` if they have none.';
-const remainingAccessEntryDescription = 'Inherited access, or `null` if none.';
-const inheritedRoleSchema = responseEnum(['owner', 'editor', 'viewer'], {
-  description: 'Inherited effective brain role.',
-});
 export const DocumentAccessChangeSchema = BrainMembershipChangeSchema.extend({
-  remainingAccess: z.array(
-    z.strictObject({
-      userId: UserIdSchema,
-      access: z
-        .strictObject({ via: z.enum(['project', 'workspace']), role: BrainRoleSchema })
-        .nullable(),
+  entries: z.array(DocumentAccessEntrySchema),
+});
+export const PublicDocumentAccessAddedSchema = z
+  .strictObject({
+    items: z.array(PublicDocumentAccessEntrySchema).meta({
+      description:
+        'One entry per person in the request, in request order, with their access after the change. Access can take a moment to apply.',
     }),
-  ),
-});
-export const PublicDocumentAccessChangeSchema = PublicBrainMembershipChangeSchema.extend({
-  remainingAccess: z
-    .array(
-      z.strictObject({
-        userId: UserIdSchema,
-        access: z
-          .strictObject({
-            inheritedFrom: responseEnum(['brain', 'workspace'], {
-              description: inheritedAccessSourceDescription,
-            }),
-            role: inheritedRoleSchema,
-          })
-          .meta({
-            id: 'InheritedDocumentAccess',
-            description: 'Access inherited from the brain or workspace.',
-          })
-          .nullable()
-          .meta({ description: remainingAccessEntryDescription }),
-      }),
-    )
-    .meta({ id: 'DocumentAccessRemainingAccess', description: remainingAccessDescription }),
-}).meta({
-  id: 'DocumentAccessChange',
-  description: 'The sharing update and each affected person’s inherited access.',
-});
+  })
+  .meta({
+    id: 'DocumentAccessAdded',
+    description: 'The access of each person the document was shared with.',
+  });
+export const PublicDocumentAccessRemovedSchema = z
+  .strictObject({
+    entry: PublicDocumentAccessEntrySchema.meta({
+      description:
+        'The person’s access as it was before removal. If `inheritedFrom` is `brain` or `workspace`, they keep that inherited `role`; if it is `document`, they no longer have access.',
+    }),
+  })
+  .meta({
+    id: 'DocumentAccessRemoved',
+    description: 'The direct share that was removed.',
+  });
 export const DocumentGeneralAccessChangeSchema = BrainMembershipChangeSchema.extend({
   generalAccess: DocumentGeneralAccessSchema,
 });
@@ -294,11 +308,9 @@ export const PublicDocumentGeneralAccessChangeSchema = PublicBrainMembershipChan
   description: 'The change to a document’s general access.',
 });
 
-function publicInheritedFrom(via: 'project' | 'workspace'): 'brain' | 'workspace';
 function publicInheritedFrom(
   via: 'project' | 'workspace' | 'document',
-): 'brain' | 'workspace' | 'document';
-function publicInheritedFrom(via: 'project' | 'workspace' | 'document') {
+): 'brain' | 'workspace' | 'document' {
   return via === 'project' ? 'brain' : via;
 }
 
@@ -312,23 +324,19 @@ export function publicDocumentAccessList(list: DocumentAccessList): PublicDocume
   return { ...rest, brain: project, items: items.map(publicDocumentAccessEntry) };
 }
 
-function publicRemainingAccess(
-  remainingAccess: DocumentAccessChange['remainingAccess'],
-): PublicDocumentAccessChange['remainingAccess'] {
-  return remainingAccess.map(({ userId, access }) => ({
-    userId,
-    access:
-      access === null
-        ? null
-        : { inheritedFrom: publicInheritedFrom(access.via), role: access.role },
-  }));
+export function publicDocumentAccessAdded(
+  change: DocumentAccessChange,
+): z.input<typeof PublicDocumentAccessAddedSchema> {
+  return { items: change.entries.map(publicDocumentAccessEntry) };
 }
 
-export function publicDocumentAccessChange(
+export function publicDocumentAccessRemoved(
   change: DocumentAccessChange,
-): z.input<typeof PublicDocumentAccessChangeSchema> {
-  const { remainingAccess, ...rest } = publicBrainMembershipChange(change);
-  return { ...rest, remainingAccess: publicRemainingAccess(remainingAccess) };
+): z.input<typeof PublicDocumentAccessRemovedSchema> {
+  const [entry, ...rest] = change.entries;
+  if (entry === undefined || rest.length > 0)
+    throw new Error('A document access removal answers exactly one entry');
+  return { entry: publicDocumentAccessEntry(entry) };
 }
 
 export function publicDocumentGeneralAccessChange(
@@ -395,7 +403,6 @@ export type DocumentAccessList = z.infer<typeof DocumentAccessListSchema>;
 export type DocumentAccessChange = z.infer<typeof DocumentAccessChangeSchema>;
 export type PublicDocumentAccessEntry = z.input<typeof PublicDocumentAccessEntrySchema>;
 export type PublicDocumentAccessList = z.input<typeof PublicDocumentAccessListSchema>;
-export type PublicDocumentAccessChange = z.input<typeof PublicDocumentAccessChangeSchema>;
 export type PublicDocumentGeneralAccessChange = z.input<
   typeof PublicDocumentGeneralAccessChangeSchema
 >;

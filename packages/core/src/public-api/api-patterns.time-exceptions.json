@@ -4,7 +4,6 @@
   },
   "computed on each read, not stored records": {
     "local local_comments_mentionCandidates_list": ["list-created-at"],
-    "public brains_documents_access_list": ["list-created-at"],
     "public brains_documents_versions_list": ["list-created-at"],
     "public brains_links_backlinks_list": ["list-created-at"],
     "public brains_links_forward_list": ["list-created-at"],

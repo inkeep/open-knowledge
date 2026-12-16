@@ -2,39 +2,56 @@ import * as z from 'zod';
 import { DocumentSchema } from '../schemas/api/document-read.ts';
 import { BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
-import { DocumentGrantVersionSchema, PublicDocumentDirectRoleSchema } from './document-access.ts';
+import {
+  DocumentGrantVersionSchema,
+  GuestUserSchema,
+  PublicDocumentDirectRoleSchema,
+  recipientKindDescription,
+} from './document-access.ts';
 import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { brainRelationAction } from './permission.ts';
-import { responseEnum } from './response-enum.ts';
+import { closedResponseUnion } from './response-union.ts';
 import {
   CursorSchema,
   LimitSchema,
   NextCursorSchema,
   PAGE_PAGINATION,
-  UserIdSchema,
   UserSchema,
 } from './schemas.ts';
-import { nullableEmailSchema } from './string-formats.ts';
 import { timestampSchema } from './timestamps.ts';
 
 const BrainDocumentShareSchema = z
   .object({
     document: DocumentSchema,
-    person: z
-      .object({
-        userId: UserIdSchema,
-        name: z.string().meta({ description: 'Recipient’s display name.' }),
-        email: nullableEmailSchema(
-          'Always includes a member’s email. For a Guest, returns their current email only if they accepted an invitation sent to that address for a document in this brain. Otherwise returns `null`.',
-        ),
-        kind: responseEnum(['member', 'guest'], {
-          description:
-            'A `member` belongs to the workspace. A `guest` can open only documents shared with them.',
-        }),
-      })
-      .meta({ description: 'The person who received access.' }),
+    person: closedResponseUnion(
+      z.discriminatedUnion('kind', [
+        z
+          .object({
+            kind: z.literal('member').meta({ description: recipientKindDescription }),
+            user: UserSchema,
+          })
+          .meta({
+            id: 'MemberShareRecipient',
+            description: 'A workspace member who received access.',
+          }),
+        z
+          .object({
+            kind: z.literal('guest').meta({ description: recipientKindDescription }),
+            user: GuestUserSchema,
+          })
+          .meta({
+            id: 'GuestShareRecipient',
+            description:
+              'A Guest who received access. Guests open only documents shared with them.',
+          }),
+      ]),
+      {
+        id: 'ShareRecipient',
+        description: 'The person who received access. Check `kind` for a member or a Guest.',
+      },
+    ),
     role: PublicDocumentDirectRoleSchema,
     grantVersion: DocumentGrantVersionSchema,
     sharedBy: UserSchema.nullable().meta({
@@ -83,7 +100,7 @@ export const listBrainDocumentShares = procedure(
       keys: [
         { field: 'sharedAt', direction: 'desc' },
         { field: 'document.id', direction: 'desc' },
-        { field: 'person.userId', direction: 'desc' },
+        { field: 'person.user.userId', direction: 'desc' },
       ],
     },
     permission: {

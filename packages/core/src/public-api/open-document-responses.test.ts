@@ -21,10 +21,8 @@ it('a fully validating client keeps file access values this version does not kno
     brain: { audience: 'company', inheritedCount: 1 },
     items: [
       {
-        userId: 'user_kai',
-        name: 'Kai',
-        email: 'kai@example.com',
-        kind: 'contractor',
+        kind: 'guest',
+        user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         role: 'commenter',
         direct: { role: 'commenter', grantVersion: 'direct' },
         inheritedFrom: 'group',
@@ -47,10 +45,8 @@ it('a fully validating client keeps file access values this version does not kno
     generalAccess: 'anyone_with_link',
     audience: 'company',
     item: {
-      userId: 'user_kai',
-      name: 'Kai',
-      email: 'kai@example.com',
-      kind: 'contractor',
+      kind: 'guest',
+      user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
       role: 'commenter',
       direct: { role: 'commenter', grantVersion: 'direct' },
       inheritedFrom: 'group',
@@ -92,7 +88,7 @@ it('a fully validating client keeps move reasons this version does not know', as
   ]);
 });
 
-it('a fully validating client keeps a document share person kind and role this version does not know', async () => {
+it('a fully validating client keeps a document share role this version does not know', async () => {
   const api = answering({
     items: [
       {
@@ -114,7 +110,10 @@ it('a fully validating client keeps a document share person kind and role this v
             workspaceReadOnly: false,
           }).capabilities,
         },
-        person: { userId: 'user_kai', name: 'Kai', email: 'kai@example.com', kind: 'contractor' },
+        person: {
+          kind: 'guest',
+          user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
+        },
         role: 'commenter',
         grantVersion: 'direct',
         sharedBy: null,
@@ -127,5 +126,5 @@ it('a fully validating client keeps a document share person kind and role this v
 
   const page = await api.brains.documentShares.list({ brainId: BRAIN_ID });
 
-  expect([page.items[0]?.person.kind, page.items[0]?.role]).toEqual(['contractor', 'commenter']);
+  expect([page.items[0]?.person.kind, page.items[0]?.role]).toEqual(['guest', 'commenter']);
 });
