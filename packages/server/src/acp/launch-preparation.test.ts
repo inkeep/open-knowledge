@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -7,7 +7,7 @@ import { getLogger } from '../logger.ts';
 import { type LaunchConsent, LaunchPreparation } from './launch-preparation.ts';
 import { OpenTimeline } from './open-timeline.ts';
 import { installNodeFixture, writeExecutable } from './package-acquisition.test-helper.ts';
-import { AcpRegistry, type RegistryAgent } from './registry.ts';
+import { AcpRegistry, createBrainAcpRegistry, type RegistryAgent } from './registry.ts';
 import { AcpThreadManager } from './thread-manager.ts';
 
 const log = getLogger('launch-preparation-test');
@@ -196,6 +196,46 @@ test('a start attempt refuses an agent that left the registry after the chat was
     code: 'unknown-agent',
     message: 'agent vanished',
   });
+});
+
+test('offline with no catalog copy saved on this machine, a launch fails as registry unavailable and runs nothing', async () => {
+  const { home, agent, npxRuns } = projectWithNpxAgent();
+  const lockDir = join(home, 'brain', '.openknowledge', 'local');
+  mkdirSync(lockDir, { recursive: true });
+  writeFileSync(join(lockDir, 'acp-registry-cache.json'), JSON.stringify({ agents: [agent] }));
+  const launches = new LaunchPreparation({
+    registry: createBrainAcpRegistry({
+      lockDir,
+      homeDir: home,
+      log,
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    }),
+    localDir: lockDir,
+    projectSkillSourceDir: null,
+    resolveLoginShellPath: async () => null,
+    log,
+  });
+
+  const outcome = await launches
+    .prepare(AGENT)
+    .launch({
+      openTimeline: new OpenTimeline(() => performance.now()),
+      logContext: { agentId: AGENT.id },
+      acquisition: {},
+      stillWanted: () => true,
+    })
+    .then(
+      (launch) => ({ resolvedLaunch: launch?.kind }),
+      (err: unknown) => err,
+    );
+
+  expect(outcome).toMatchObject({
+    code: 'install-failed',
+    message: 'agent registry unavailable: offline',
+  });
+  expect(npxRuns()).toEqual([]);
 });
 
 function chatManagerWithCatalog(catalogAtRead: (read: number) => RegistryAgent[]) {

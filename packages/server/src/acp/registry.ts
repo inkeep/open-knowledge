@@ -179,7 +179,6 @@ export interface CatalogReadOptions {
 
 export class AcpRegistry {
   private readonly cacheDir: string;
-  private readonly cacheReadDirs: readonly string[];
   private readonly log: PinoLogger;
   private readonly ttlMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -203,8 +202,6 @@ export class AcpRegistry {
   }) {
     this.catalogFile = opts.catalogFile;
     this.cacheDir = opts.sharedCacheDir ?? opts.localDir;
-    this.cacheReadDirs =
-      opts.sharedCacheDir === undefined ? [opts.localDir] : [opts.sharedCacheDir, opts.localDir];
     this.log = opts.log;
     this.ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
     this.fetchImpl = opts.fetchImpl ?? fetch;
@@ -316,21 +313,19 @@ export class AcpRegistry {
   }
 
   private async readDiskCache(): Promise<CatalogResult | null> {
-    for (const dir of this.cacheReadDirs) {
-      const path = join(dir, REGISTRY_CACHE_FILE);
-      let text: string;
-      try {
-        text = await readFile(path, 'utf8');
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-          this.log.warn({ err, path }, '[acp-registry] saved registry copy could not be read');
-        }
-        continue;
+    const path = join(this.cacheDir, REGISTRY_CACHE_FILE);
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.log.warn({ err, path }, '[acp-registry] saved registry copy could not be read');
       }
-      const agents = parseCatalogJson(text, path, this.log);
-      if (agents !== null) return { agents, fetchedAt: 0, stale: true };
-      this.log.warn({ path }, '[acp-registry] saved registry copy is not a catalog');
+      return null;
     }
+    const agents = parseCatalogJson(text, path, this.log);
+    if (agents !== null) return { agents, fetchedAt: 0, stale: true };
+    this.log.warn({ path }, '[acp-registry] saved registry copy is not a catalog');
     return null;
   }
 }

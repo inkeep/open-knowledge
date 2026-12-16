@@ -293,19 +293,28 @@ describe('AcpRegistry', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  test('offline with an empty shared cache, serves the copy the project saved earlier', async () => {
+  test('with a shared cache dir, offline reads the saved copy only from the shared cache dir', async () => {
     const localDir = tmp();
+    const sharedCacheDir = tmp();
     writeFileSync(join(localDir, 'acp-registry-cache.json'), CATALOG);
-    const result = await new AcpRegistry({
+    const registry = new AcpRegistry({
       localDir,
-      sharedCacheDir: tmp(),
+      sharedCacheDir,
       log,
       fetchImpl: (async () => {
         throw new Error('offline');
       }) as typeof fetch,
-    }).getCatalog();
-    expect(result.stale).toBe(true);
-    expect(result.agents[0]?.id).toBe('gemini');
+    });
+
+    await expect(registry.getCatalog()).rejects.toThrow('offline');
+    await expect(registry.getAgent('gemini', { ignoreCachedFailure: true })).rejects.toThrow(
+      'offline',
+    );
+
+    writeFileSync(join(sharedCacheDir, 'acp-registry-cache.json'), CATALOG);
+    await expect(registry.getAgent('gemini', { ignoreCachedFailure: true })).resolves.toMatchObject(
+      { id: 'gemini' },
+    );
   });
 
   test('offline with no saved copy, fails fast for a minute before trying the registry again', async () => {
