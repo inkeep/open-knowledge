@@ -30,7 +30,7 @@ import {
 } from './crdt-fs.ts';
 import { grepNeedles } from './grep-needles.ts';
 import { htmlToMarkdownCommand } from './html-to-markdown.ts';
-import { namedOperandPaths, redirectedOutputPaths } from './named-operands.ts';
+import { namedOperands, type OperandEndings, redirectsOutputTo } from './named-operands.ts';
 import { execSettled, type Refusal, type RefusalCode, RefusalLog } from './refusals.ts';
 import { rgNeedles } from './rg-needles.ts';
 import { SearchClock } from './search-clock.ts';
@@ -459,11 +459,12 @@ function overflowingWrite(
   const target = project.openedWriteTarget();
   const writer = OVERFLOWING_WRITER.exec(stderr)?.[1];
   if (target === undefined || writer === undefined) return undefined;
-  return redirectedOutputPaths(
+  return redirectsOutputTo(
     script,
     cwd ?? BRAIN_ROOT,
+    `${BRAIN_ROOT}/${target}`,
     writer === REDIRECT_WRITER ? undefined : writer,
-  ).includes(`${BRAIN_ROOT}/${target}`)
+  )
     ? target
     : undefined;
 }
@@ -560,7 +561,7 @@ function filesReadBy(command: string, cwd: string, project: CrdtFileSystem): Fil
     .assetReads()
     .filter((note) => note.outcome === 'binary' || note.outcome === 'not-utf8');
   if (binary.length === 0) return [];
-  const named = new Set(namedOperandPaths(command, cwd));
+  const named = namedOperands(command, cwd);
   return binary
     .filter((note) => named.has(`${BRAIN_ROOT}/${note.path}`))
     .map(({ path, type, size }) => {
@@ -627,32 +628,20 @@ function uncopiedFileLine(line: string): readonly [shown: string, path: string] 
   return [line.slice(UNCOPIED_PREFIX.length, at), line.slice(at + UNCOPIED_SEPARATOR.length, -1)];
 }
 
-function uniqueSuffixes(paths: ReadonlySet<string>): ReadonlyMap<string, string | undefined> {
-  const owners = new Map<string, string | undefined>();
-  for (const path of paths) {
-    for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1)) {
-      const suffix = path.slice(at);
-      owners.set(suffix, owners.has(suffix) ? undefined : path);
-    }
-  }
-  return owners;
-}
-
 function shownPathReason(
   shown: string,
   cwd: string,
-  named: ReadonlySet<string>,
-  namedBySuffix: ReadonlyMap<string, string | undefined>,
+  named: Pick<ReadonlySet<string>, 'has'>,
+  operandEndings: OperandEndings,
   reasons: ReadonlyMap<string, string>,
 ): string | undefined {
   const resolved = posix.resolve(cwd, shown);
   const direct = brainRelative(resolved);
   if (direct !== undefined && reasons.has(direct)) return reasons.get(direct);
   if (shown.startsWith('/') || named.has(resolved)) return undefined;
-  const suffix = `/${posix.normalize(shown)}`;
-  if (!namedBySuffix.has(suffix)) return reasonOfNoteEndingIn(shown, reasons);
-  const match = namedBySuffix.get(suffix);
-  const carried = match === undefined ? undefined : brainRelative(match);
+  const ending = operandEndings.endingIn(`/${posix.normalize(shown)}`);
+  if (ending.kind === 'no-operand') return reasonOfNoteEndingIn(shown, reasons);
+  const carried = ending.listedPath === undefined ? undefined : brainRelative(ending.listedPath);
   return carried === undefined ? undefined : reasons.get(carried);
 }
 
@@ -717,9 +706,11 @@ function explainAssetReads(
 ): { stdout: string; stderr: string } {
   const reasons = assetReadReasons(notes, filesRead);
   if (reasons.size === 0) return { ...output };
-  const named = new Set(namedOperandPaths(command, cwd));
-  const namedBySuffix = uniqueSuffixes(named);
-  const reasonOf = (shown: string) => shownPathReason(shown, cwd, named, namedBySuffix, reasons);
+  const named = namedOperands(command, cwd);
+  const operandEndings = named.endingsOf(
+    [...reasons.keys()].map((path) => `${BRAIN_ROOT}/${path}`),
+  );
+  const reasonOf = (shown: string) => shownPathReason(shown, cwd, named, operandEndings, reasons);
   return {
     stdout: explainAssetReadLines(output.stdout, 'stdout', reasonOf, reasons),
     stderr: explainAssetReadLines(output.stderr, 'stderr', reasonOf, reasons),

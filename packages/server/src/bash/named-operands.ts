@@ -27,14 +27,63 @@ function tokensOf(command: string): readonly ParseEntry[] | undefined {
   }
 }
 
+interface PathNode {
+  readonly name: string;
+  readonly parent: PathNode | undefined;
+  children: PathNode | Map<string, PathNode> | undefined;
+}
+
 interface StageRedirect {
   readonly head: string | undefined;
-  readonly path: string;
+  readonly node: PathNode;
 }
 
 interface CommandOperands {
-  readonly named: readonly string[];
+  readonly root: PathNode;
+  readonly named: ReadonlySet<PathNode>;
   readonly redirectedTo: readonly StageRedirect[];
+}
+
+function existingChildOf(node: PathNode, name: string): PathNode | undefined {
+  const { children } = node;
+  if (children instanceof Map) return children.get(name);
+  return children?.name === name ? children : undefined;
+}
+
+function childOf(node: PathNode, name: string): PathNode {
+  const known = existingChildOf(node, name);
+  if (known !== undefined) return known;
+  const child: PathNode = { name, parent: node, children: undefined };
+  const { children } = node;
+  if (children === undefined) node.children = child;
+  else if (children instanceof Map) children.set(name, child);
+  else
+    node.children = new Map([
+      [children.name, children],
+      [name, child],
+    ]);
+  return child;
+}
+
+function resolvedFrom(root: PathNode, dir: PathNode, path: string): PathNode {
+  let node = path.startsWith('/') ? root : dir;
+  for (const name of path.split('/')) {
+    if (name === '..') node = node.parent ?? root;
+    else if (name !== '' && name !== '.') node = childOf(node, name);
+  }
+  return node;
+}
+
+function nodeAt(root: PathNode, path: string): PathNode | undefined {
+  if (path === '/') return root;
+  if (!path.startsWith('/')) return undefined;
+  let node = root;
+  for (const name of path.slice(1).split('/')) {
+    const child = existingChildOf(node, name);
+    if (child === undefined) return undefined;
+    node = child;
+  }
+  return node;
 }
 
 interface CommandStage {
@@ -76,35 +125,128 @@ function stagesOf(tokens: readonly ParseEntry[]): CommandStage[] {
 }
 
 function commandOperands(command: string, cwd: string): CommandOperands {
-  const named: string[] = [];
+  const root: PathNode = { name: '', parent: undefined, children: undefined };
+  const named = new Set<PathNode>();
   const redirectedTo: StageRedirect[] = [];
-  let dir = cwd;
+  let dir = resolvedFrom(root, root, posix.resolve(cwd));
   for (const { words, redirects } of stagesOf(tokensOf(command) ?? [])) {
     const [head] = words;
     for (const { op, target } of redirects) {
-      if (op === READ_REDIRECT) named.push(posix.resolve(dir, target));
+      if (op === READ_REDIRECT) named.add(resolvedFrom(root, dir, target));
       else if (WRITE_REDIRECTS.has(op))
-        redirectedTo.push({ head, path: posix.resolve(dir, target) });
+        redirectedTo.push({ head, node: resolvedFrom(root, dir, target) });
     }
     if (head === undefined) continue;
     const paths = pathArgs({ command: head, args: words });
     if (head === 'cd') {
-      if (paths.length === 1) dir = posix.resolve(dir, paths[0]);
+      if (paths.length === 1) dir = resolvedFrom(root, dir, paths[0]);
     } else {
-      for (const path of paths) named.push(posix.resolve(dir, path));
+      for (const path of paths) named.add(resolvedFrom(root, dir, path));
     }
   }
-  return { named, redirectedTo };
+  return { root, named, redirectedTo };
 }
 
-export function namedOperandPaths(command: string, cwd: string): string[] {
-  return [...commandOperands(command, cwd).named];
+interface SuffixNode {
+  readonly children: Map<string, SuffixNode>;
+  spells: string | undefined;
+  owner: PathNode | undefined;
+  shared: boolean;
 }
 
-export function redirectedOutputPaths(command: string, cwd: string, head?: string): string[] {
-  return commandOperands(command, cwd)
-    .redirectedTo.filter((redirect) => head === undefined || redirect.head === head)
-    .map((redirect) => redirect.path);
+function suffixNode(): SuffixNode {
+  return { children: new Map(), spells: undefined, owner: undefined, shared: false };
+}
+
+function suffixChildOf(node: SuffixNode, name: string): SuffixNode {
+  const known = node.children.get(name);
+  if (known !== undefined) return known;
+  const child = suffixNode();
+  node.children.set(name, child);
+  return child;
+}
+
+function namesFromTheEnd(path: string): string[] {
+  return path.split('/').slice(1).reverse();
+}
+
+export type OperandEnding =
+  | { readonly kind: 'no-operand' }
+  | { readonly kind: 'operand'; readonly listedPath: string | undefined };
+
+export interface OperandEndings {
+  endingIn(ending: string): OperandEnding;
+}
+
+const NO_OPERAND: OperandEnding = { kind: 'no-operand' };
+
+function endingsOf(named: ReadonlySet<PathNode>, paths: Iterable<string>): OperandEndings {
+  const suffixes = suffixNode();
+  for (const path of paths) {
+    let node = suffixes;
+    for (const name of namesFromTheEnd(path)) node = suffixChildOf(node, name);
+    if (path.startsWith('/')) node.spells = path;
+  }
+  const spelled = new Map<PathNode, string>();
+  for (const operand of named) {
+    let suffix = suffixes;
+    let at = operand;
+    while (at.parent !== undefined) {
+      const next = suffix.children.get(at.name);
+      if (next === undefined) break;
+      suffix = next;
+      if (suffix.owner === undefined) suffix.owner = operand;
+      else suffix.shared = true;
+      at = at.parent;
+    }
+    if (at.parent === undefined && suffix.spells !== undefined) spelled.set(operand, suffix.spells);
+  }
+  const found = (suffix: string): SuffixNode | undefined => {
+    if (!suffix.startsWith('/')) return undefined;
+    let node = suffixes;
+    for (const name of namesFromTheEnd(suffix)) {
+      const next = node.children.get(name);
+      if (next === undefined) return undefined;
+      node = next;
+    }
+    return node;
+  };
+  return {
+    endingIn: (ending) => {
+      const node = found(ending);
+      if (node?.owner === undefined) return NO_OPERAND;
+      return { kind: 'operand', listedPath: node.shared ? undefined : spelled.get(node.owner) };
+    },
+  };
+}
+
+export interface NamedOperands {
+  has(path: string): boolean;
+  endingsOf(paths: Iterable<string>): OperandEndings;
+}
+
+export function namedOperands(command: string, cwd: string): NamedOperands {
+  const { root, named } = commandOperands(command, cwd);
+  return {
+    has: (path) => {
+      const node = nodeAt(root, path);
+      return node !== undefined && named.has(node);
+    },
+    endingsOf: (paths) => endingsOf(named, paths),
+  };
+}
+
+export function redirectsOutputTo(
+  command: string,
+  cwd: string,
+  path: string,
+  head?: string,
+): boolean {
+  const { root, redirectedTo } = commandOperands(command, cwd);
+  const target = nodeAt(root, path);
+  return redirectedTo.some(
+    (redirect) => redirect.node === target && (head === undefined || redirect.head === head),
+  );
 }
 
 export type ExecSearch = NonNullable<OperationAttributes['exec_search']>;

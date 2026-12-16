@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { execSearchOf, namedOperandPaths, redirectedOutputPaths } from './named-operands.ts';
+import { execSearchOf, namedOperands, redirectsOutputTo } from './named-operands.ts';
 
 describe('the search commands an exec invokes', () => {
   test.each([
@@ -90,17 +90,33 @@ describe('the search commands an exec invokes', () => {
 
 describe('the operands a command names', () => {
   test('resolves read redirects and path operands against the cwd and each cd', () => {
-    expect(new Set(namedOperandPaths('cat a.md < b.md && cd notes && cat c.md', '/brain'))).toEqual(
-      new Set(['/brain/a.md', '/brain/b.md', '/brain/notes/c.md']),
-    );
+    const named = namedOperands('cat a.md < b.md && cd notes && cat c.md', '/brain');
+    const candidates = [
+      '/brain/a.md',
+      '/brain/b.md',
+      '/brain/notes/c.md',
+      '/brain/c.md',
+      '/brain/notes/a.md',
+      '/brain/notes',
+      '/brain/notes/c.md/',
+      'notes/c.md',
+    ];
+    expect(candidates.filter((path) => named.has(path))).toEqual([
+      '/brain/a.md',
+      '/brain/b.md',
+      '/brain/notes/c.md',
+    ]);
   });
 
   test('names the targets each stage writes to, by the stage command', () => {
-    expect(
-      new Set(redirectedOutputPaths('cat a.md > out.md; cd notes && echo x >> log.md', '/brain')),
-    ).toEqual(new Set(['/brain/notes/log.md', '/brain/out.md']));
-    expect(redirectedOutputPaths('cat a.md > out.md; echo x > log.md', '/brain', 'echo')).toEqual([
-      '/brain/log.md',
+    const command = 'cat a.md > out.md; cd notes && echo x >> log.md';
+    const candidates = ['/brain/out.md', '/brain/notes/log.md', '/brain/log.md', '/brain/a.md'];
+    expect(candidates.filter((path) => redirectsOutputTo(command, '/brain', path))).toEqual([
+      '/brain/out.md',
+      '/brain/notes/log.md',
     ]);
+    const byEcho = (path: string) =>
+      redirectsOutputTo('cat a.md > out.md; echo x > log.md', '/brain', path, 'echo');
+    expect(['/brain/log.md', '/brain/out.md'].filter(byEcho)).toEqual(['/brain/log.md']);
   });
 });

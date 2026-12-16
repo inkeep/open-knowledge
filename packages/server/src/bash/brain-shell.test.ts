@@ -502,6 +502,14 @@ describe('reading assets never refuses the command', () => {
     expect(result.stderr).not.toContain('cat: x.png: binary file');
   });
 
+  test('a missing file whose path ends in a binary upload’s whole path still reads as No such file or directory', async () => {
+    const result = await run('cat img/*.png; cd other/brain/img; cat x.png');
+
+    expect(result.assetReads.map((read) => read.path)).toEqual(['img/x.png']);
+    expect(result.stderr).toContain('cat: x.png: No such file or directory\n');
+    expect(result.stderr).not.toContain('cat: x.png: binary file');
+  });
+
   test('a printed name that two uploads with different reasons end in is left as printed', async () => {
     const result = await run('cd img && cat *.png; cd ../up && cat *.png', {
       assets: { 'img/x.png': png(), 'up/x.png': { byteLength: 10, state: 'uploading' } },
