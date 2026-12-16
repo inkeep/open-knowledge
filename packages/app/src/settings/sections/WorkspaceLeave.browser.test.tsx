@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createShellRouter } from '@/cloud-web/router';
 import { readShellQuery, shellQueries } from '@/cloud-web/shell-data';
@@ -1168,6 +1168,109 @@ describe('an unanswered leave from the Members page', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
     expect(screen.queryByText(/You no longer have access/)).toBeNull();
     expect(leaveRequests(installed)).toHaveLength(1);
+  });
+});
+
+function recordedLeaveTimings() {
+  const info = vi.spyOn(console, 'info');
+  onTestFinished(() => info.mockRestore());
+  return () =>
+    info.mock.calls.flatMap(([line]) => {
+      if (typeof line !== 'string' || !line.startsWith('{')) return [];
+      const parsed: unknown = JSON.parse(line);
+      return typeof parsed === 'object' &&
+        parsed !== null &&
+        'event' in parsed &&
+        parsed.event === 'workspace-leave-timing'
+        ? [parsed]
+        : [];
+    });
+}
+
+describe('how long a leave took', () => {
+  test('a leave that lands logs its total time and the time the leave call itself took', async () => {
+    installed = installShellApis({ workspaces: [ACME, DOCS] });
+    const timings = recordedLeaveTimings();
+    const router = openAddress('/acme/~/settings/members');
+    await chooseLeave(userEvent);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+    const leave = installed.hold('workspaces.leave');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    await leave.reached;
+    const heldAt = performance.now();
+    await within(dialog).findByRole('button', { name: 'Leaving' });
+    const heldFor = Math.floor(performance.now() - heldAt);
+    leave.release();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/docs'));
+    const [timing, ...more] = timings();
+    expect(more).toEqual([]);
+    expect(timing).toEqual({
+      event: 'workspace-leave-timing',
+      outcome: 'left',
+      totalMs: expect.any(Number),
+      handoverMs: [],
+      leaveMs: expect.any(Number),
+      listUpdateMs: expect.any(Number),
+    });
+    const { leaveMs, totalMs } = timing as { leaveMs: number; totalMs: number };
+    expect(leaveMs).toBeGreaterThanOrEqual(heldFor);
+    expect(totalMs).toBeGreaterThanOrEqual(leaveMs);
+  });
+
+  test('a leave nobody answered logs that it failed, with the time spent checking whether it landed', async () => {
+    installed = installShellApis({ workspaces: [ACME, DOCS] });
+    const timings = recordedLeaveTimings();
+    openAddress('/acme/~/settings/members');
+    await chooseLeave(userEvent);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+    installed.failNext('workspaces.leave', { answer: 'none', applied: false });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+
+    await within(dialog).findByText(
+      "It isn't clear whether you left this workspace. Reload the page to check.",
+    );
+    expect(timings()).toEqual([
+      {
+        event: 'workspace-leave-timing',
+        outcome: 'failed',
+        failure: 'unanswered',
+        totalMs: expect.any(Number),
+        handoverMs: [],
+        leaveMs: expect.any(Number),
+        rereadMs: expect.any(Number),
+      },
+    ]);
+  });
+
+  test('a refused leave logs that it failed, and no reread, since the refusal says it did not apply', async () => {
+    installed = installShellApis({ workspaces: [ACME, DOCS] });
+    const timings = recordedLeaveTimings();
+    openAddress('/acme/~/settings/members');
+    await chooseLeave(userEvent);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+    installed.failNext('workspaces.leave', {
+      status: 409,
+      data: { reason: 'busy', retryable: true },
+    });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      "Couldn't leave Acme. Try again.",
+    );
+    expect(timings()).toEqual([
+      {
+        event: 'workspace-leave-timing',
+        outcome: 'failed',
+        failure: 'busy',
+        totalMs: expect.any(Number),
+        handoverMs: [],
+        leaveMs: expect.any(Number),
+      },
+    ]);
   });
 });
 

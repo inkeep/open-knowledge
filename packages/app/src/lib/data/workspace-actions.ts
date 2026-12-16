@@ -721,15 +721,42 @@ export function workspaceLeaveFailure(error: unknown): WorkspaceLeaveFailure {
   });
 }
 
-async function listWithoutLeftWorkspace(
-  host: SettingsWriteClients,
+interface DepartureTiming {
+  readonly handoverMs: number[];
+  leaveMs?: number;
+  rereadMs?: number;
+  listUpdateMs?: number;
+}
+
+function elapsedSince(started: number): number {
+  return Math.round(performance.now() - started);
+}
+
+function reportDepartureTiming(
+  started: number,
+  timing: DepartureTiming,
+  failure: WorkspaceLeaveFailure['kind'] | undefined,
+): void {
+  console.info(
+    JSON.stringify({
+      event: 'workspace-leave-timing',
+      outcome: failure === undefined ? 'left' : 'failed',
+      ...(failure === undefined ? {} : { failure }),
+      totalMs: elapsedSince(started),
+      ...timing,
+    }),
+  );
+}
+
+function leaveMayHaveApplied(
   workspaceId: string,
   before: { readonly items: readonly WorkspaceEntry[] } | undefined,
   error: unknown,
-): Promise<{ items: WorkspaceEntry[] } | undefined> {
-  if (!publicApiChangeMayHaveApplied(classifyPublicApiError(error))) return undefined;
-  if (!before?.items.some((entry) => entry.id === workspaceId)) return undefined;
-  return workspaceListWithout(host, workspaceId);
+): boolean {
+  return (
+    publicApiChangeMayHaveApplied(classifyPublicApiError(error)) &&
+    before?.items.some((entry) => entry.id === workspaceId) === true
+  );
 }
 
 export function workspaceLeaveOptions(
@@ -773,47 +800,67 @@ export function workspaceLeaveOptions(
       },
     },
     mutationFn: async (handovers, { client }) => {
+      const started = performance.now();
+      const timing: DepartureTiming = { handoverMs: [] };
       const resolved: SettledHandovers['resolved'][number][] = [];
       const granted: BrainHandover[] = [];
       const settled: SettledHandovers = { resolved, granted };
-      for (const handover of handovers) {
-        const brainScope = {
-          ...scope,
-          layer: 'project' as const,
-          brainId: handover.brainId,
-          brainPath: shellBrainPath(scope.workspaceId, handover.brainId),
-        };
-        try {
-          await client.query(brainReadOptions(host, brainScope));
-          const chosenIsOwner = await executeBrainAction(
-            client,
-            host,
-            brainOwnerAssignment,
-            brainScope,
-            { owner: handover.owner.userId, leaver: scope.accountId },
-          );
-          resolved.push({ ...handover, at: serverReadsLanded() });
-          if (chosenIsOwner === true) granted.push(handover);
-        } catch (cause) {
-          throw new BrainHandoverError(handover, settled, cause);
-        }
-      }
-      const before = client.getQueryData(listKey);
-      let reread: { items: WorkspaceEntry[] } | undefined;
       try {
-        await host.accountApi.workspaces.leave({ workspaceId: scope.workspaceId });
+        for (const handover of handovers) {
+          const brainScope = {
+            ...scope,
+            layer: 'project' as const,
+            brainId: handover.brainId,
+            brainPath: shellBrainPath(scope.workspaceId, handover.brainId),
+          };
+          const handoverStarted = performance.now();
+          try {
+            await client.query(brainReadOptions(host, brainScope));
+            const chosenIsOwner = await executeBrainAction(
+              client,
+              host,
+              brainOwnerAssignment,
+              brainScope,
+              { owner: handover.owner.userId, leaver: scope.accountId },
+            );
+            resolved.push({ ...handover, at: serverReadsLanded() });
+            if (chosenIsOwner === true) granted.push(handover);
+          } catch (cause) {
+            throw new BrainHandoverError(handover, settled, cause);
+          } finally {
+            timing.handoverMs.push(elapsedSince(handoverStarted));
+          }
+        }
+        const before = client.getQueryData(listKey);
+        let reread: { items: WorkspaceEntry[] } | undefined;
+        const leaveStarted = performance.now();
+        try {
+          await host.accountApi.workspaces.leave({ workspaceId: scope.workspaceId });
+          timing.leaveMs = elapsedSince(leaveStarted);
+        } catch (error) {
+          timing.leaveMs = elapsedSince(leaveStarted);
+          if (leaveMayHaveApplied(scope.workspaceId, before, error)) {
+            const rereadStarted = performance.now();
+            reread = await workspaceListWithout(host, scope.workspaceId);
+            timing.rereadMs = elapsedSince(rereadStarted);
+          }
+          if (reread === undefined) throw new BrainHandoverError(null, settled, error);
+        }
+        const listUpdateStarted = performance.now();
+        await client.cancelQueries({ queryKey: listKey });
+        const listed = client.getQueryData(listKey);
+        const remaining = ((reread ?? listed)?.items ?? []).filter(
+          (entry) => entry.id !== scope.workspaceId,
+        );
+        if (listed !== undefined)
+          client.setQueryData(listKey, { items: remaining, nextCursor: null });
+        timing.listUpdateMs = elapsedSince(listUpdateStarted);
+        reportDepartureTiming(started, timing, undefined);
+        return remaining;
       } catch (error) {
-        reread = await listWithoutLeftWorkspace(host, scope.workspaceId, before, error);
-        if (reread === undefined) throw new BrainHandoverError(null, settled, error);
+        reportDepartureTiming(started, timing, workspaceLeaveFailure(error).kind);
+        throw error;
       }
-      await client.cancelQueries({ queryKey: listKey });
-      const listed = client.getQueryData(listKey);
-      const remaining = ((reread ?? listed)?.items ?? []).filter(
-        (entry) => entry.id !== scope.workspaceId,
-      );
-      if (listed !== undefined)
-        client.setQueryData(listKey, { items: remaining, nextCursor: null });
-      return remaining;
     },
   };
 }
