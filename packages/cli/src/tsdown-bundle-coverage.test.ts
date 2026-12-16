@@ -1,14 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import type { UserConfig } from 'tsdown';
 import { describe, expect, test } from 'vitest';
+import cliPkg from '../package.json' with { type: 'json' };
 import cliConfig from '../tsdown.config';
 
-const cliRoot = resolve(import.meta.dirname, '..');
-const cliPkg = JSON.parse(readFileSync(resolve(cliRoot, 'package.json'), 'utf8')) as {
-  dependencies: Record<string, string>;
-};
-const declaredDeps = Object.keys(cliPkg.dependencies).sort();
+const bundledInputs = cliPkg.bundledBuildInputs;
+const buildTooling = ['ts-morph', 'tsdown', 'tsrs', 'typescript'];
 const nativeDeps = ['better-sqlite3', '@parcel/watcher', '@napi-rs/keyring'];
 const fileTypeClosure = [
   '@borewit/text-codec',
@@ -57,37 +53,68 @@ function bundleDiagnostic(dep: string, entry: string): string {
 
 describe('tsdown alwaysBundle covers every cli runtime dep', () => {
   test('cli package.json and both build configs load', () => {
-    expect(declaredDeps.length).toBeGreaterThan(0);
+    expect(cliPkg.name).toBe('@inkeep/openknowledge');
     expect(cliConfig).toHaveLength(2);
     expect(buildFor('cli').entry).toHaveProperty('parse-worker');
     expect(buildFor('cli').entry).toHaveProperty('imported-folder-check-worker');
     expect(buildFor('index').entry).not.toHaveProperty('cli');
   });
 
-  test.each([
-    ...new Set([
-      ...declaredDeps.filter((dep) => !nativeDeps.includes(dep)),
-      ...fileTypeClosure,
-      ...serverInlinedClosure,
-    ]),
-  ])('bundles %s in the standalone build and non-yjs library closure', (dep) => {
-    for (const entry of dep === 'yjs' ? ['cli'] : ['cli', 'index']) {
-      const config = buildFor(entry);
-      const diagnostic = bundleDiagnostic(dep, entry);
-      expect(matchesBundleRule(config.deps?.alwaysBundle, dep), diagnostic).toBe(true);
-      expect(matchesBundleRule(config.deps?.alwaysBundle, `${dep}/subpath`), diagnostic).toBe(true);
-      for (const unrelated of [`${dep}-unrelated`, `x-${dep}`]) {
-        expect(
-          matchesBundleRule(config.deps?.alwaysBundle, unrelated),
-          `Anchor the ${dep} alwaysBundle rule to the package root or a subpath. ${diagnostic}`,
-        ).toBe(false);
-      }
+  test('every devDependency is a bundled input, workspace package, type package or build tool', () => {
+    const unclassified = Object.entries(cliPkg.devDependencies)
+      .filter(
+        ([name, range]) =>
+          !bundledInputs.includes(name) &&
+          !buildTooling.includes(name) &&
+          !name.startsWith('@types/') &&
+          !range.startsWith('workspace:'),
+      )
+      .map(([name]) => name);
+    expect(
+      unclassified,
+      'tsdown inlines every imported devDependency. Add a runtime package to bundledBuildInputs in packages/cli/package.json so THIRD_PARTY_NOTICES.md and the ACP D2 guard cover it, or add a build-only tool to buildTooling in this test.',
+    ).toEqual([]);
+  });
+
+  test('bundled inputs are build dependencies only and remain visible to notices', () => {
+    for (const name of bundledInputs) {
+      expect(Object.hasOwn(cliPkg.devDependencies, name), name).toBe(true);
+      expect(Object.hasOwn(cliPkg.dependencies, name), name).toBe(false);
     }
   });
 
+  test('pins only the required native addons, with an optional watcher', () => {
+    const exact = expect.stringMatching(/^\d+\.\d+\.\d+$/);
+    expect(cliPkg.dependencies).toEqual({
+      '@napi-rs/keyring': exact,
+      'better-sqlite3': exact,
+    });
+    expect(cliPkg.optionalDependencies).toEqual({ '@parcel/watcher': exact });
+  });
+
+  test.each([...bundledInputs, ...fileTypeClosure, ...serverInlinedClosure])(
+    'bundles %s in the standalone build and non-yjs library closure',
+    (dep) => {
+      for (const entry of dep === 'yjs' ? ['cli'] : ['cli', 'index']) {
+        const config = buildFor(entry);
+        const diagnostic = bundleDiagnostic(dep, entry);
+        expect(matchesBundleRule(config.deps?.alwaysBundle, dep), diagnostic).toBe(true);
+        expect(matchesBundleRule(config.deps?.alwaysBundle, `${dep}/subpath`), diagnostic).toBe(
+          true,
+        );
+        for (const unrelated of [`${dep}-unrelated`, `x-${dep}`]) {
+          expect(
+            matchesBundleRule(config.deps?.alwaysBundle, unrelated),
+            `Anchor the ${dep} alwaysBundle rule to the package root or a subpath. ${diagnostic}`,
+          ).toBe(false);
+        }
+      }
+    },
+  );
+
   test.each(['cli', 'index'])('%s keeps native addons external', (entry) => {
     const config = buildFor(entry);
-    expect(config.deps?.neverBundle).toEqual(expect.arrayContaining(nativeDeps));
+    expect(config.deps?.neverBundle).toEqual(entry === 'cli' ? nativeDeps : [...nativeDeps, 'yjs']);
     for (const dep of nativeDeps)
       expect(
         matchesBundleRule(config.deps?.alwaysBundle, dep),
@@ -97,8 +124,8 @@ describe('tsdown alwaysBundle covers every cli runtime dep', () => {
 });
 
 describe('yjs split-bundling policy', () => {
-  test('yjs is a declared runtime dependency (library consumers resolve the external import)', () => {
-    expect(declaredDeps).toContain('yjs');
+  test('the standalone CLI imposes no peer dependency on installers', () => {
+    expect(cliPkg).not.toHaveProperty('peerDependencies');
   });
 
   test('the library externalizes yjs without force-inlining it', () => {

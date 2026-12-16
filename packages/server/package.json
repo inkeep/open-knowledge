@@ -263,6 +263,12 @@
       "types": "./dist/brain-forwarding.d.mts",
       "default": "./dist/brain-forwarding.mjs"
     },
+    "./cli-support": {
+      "@inkeep/source": "./src/cli-support.ts",
+      "development": "./src/cli-support.ts",
+      "types": "./dist/cli-support.d.mts",
+      "default": "./dist/cli-support.mjs"
+    },
     "./server-discovery": {
       "@inkeep/source": "./src/server-discovery.ts",
       "development": "./src/server-discovery.ts",

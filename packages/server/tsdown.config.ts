@@ -36,6 +36,7 @@ export default defineConfig({
     'brain-reads-rpc': 'src/brain-reads/rpc.ts',
     'remote-shell': 'src/bash/remote-shell/index.ts',
     'brain-forwarding': 'src/brain-forwarding.ts',
+    'cli-support': 'src/cli-support.ts',
     'server-discovery': 'src/server-discovery.ts',
     'brain-tool-definitions': 'src/mcp/brain/definitions.ts',
     'brain-mcp-request-body': 'src/mcp/brain/shared/request-body.ts',

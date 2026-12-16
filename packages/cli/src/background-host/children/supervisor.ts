@@ -62,7 +62,7 @@ import {
   retireSecretPath,
   type ServerLockMetadata,
   withHiddenWindowsConsole,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import { endProcessAdvice } from '../../commands/end-process-advice.ts';
 import { folderServerLaunch } from '../../commands/server-process.ts';
 import { BRAIN_KEEPALIVE_TTL_MS } from '../../constants.ts';

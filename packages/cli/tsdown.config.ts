@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { UserConfig } from 'tsdown';
 import { defineConfig } from 'tsdown';
+import { libraryBundleGuard } from './scripts/library-bundle-guard.ts';
 
 // jsonc-parser's package `main` is a UMD bundle whose `require('./impl/format')`
 // submodule loads are not statically inlinable — bundling it leaves bare
@@ -24,12 +25,6 @@ const nativeConfigStaticShim = fileURLToPath(
   new URL('./src/native/native-config-static.ts', import.meta.url),
 );
 
-// tsdown defaults to externalizing entries in `dependencies`, but the
-// desktop install ships no node_modules/ next to dist/cli.mjs, so bare
-// specifiers crash on resolve. Force-inline every pure-JS runtime dep in the
-// standalone (cli / parse-worker) build. Keep this in sync with
-// packages/cli/package.json `dependencies` (tsdown-bundle-coverage.test.ts
-// enforces).
 const alwaysBundlePureJsDeps = [
   /^@inkeep\/openknowledge-local-brain(\/|$)/,
   /^@inkeep\/openknowledge-daemon(\/|$)/,
@@ -179,19 +174,13 @@ export default defineConfig([
     },
   },
   {
-    // Library entry (package export "."). Same inlining as the standalone
-    // build EXCEPT yjs, which stays a bare `import 'yjs'` so every consumer
-    // process resolves the one copy in its node_modules — the desktop's
-    // main/utility processes then share that copy with
-    // `@inkeep/openknowledge-server` and yjs's singleton stays intact.
-    // Backed by `yjs` in package.json `dependencies`.
     entry: { index: 'src/index.ts' },
     unbundle: false,
     format: 'esm',
     dts: { tsconfig: 'tsconfig.build.json' },
     clean: false,
     minify: true,
-    plugins: sharedPlugins,
+    plugins: [...sharedPlugins, libraryBundleGuard(nativeAddonNeverBundle)],
     inputOptions: sharedInputOptions,
     deps: {
       neverBundle: [...nativeAddonNeverBundle, 'yjs'],

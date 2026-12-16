@@ -922,57 +922,12 @@ importers:
 
   packages/cli:
     dependencies:
-      '@inquirer/checkbox':
-        specifier: ^5.0.11
-        version: 5.2.1(@types/node@24.13.3)
-      '@inquirer/select':
-        specifier: ^5.2.0
-        version: 5.2.1(@types/node@24.13.3)
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.32.2
-        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@napi-rs/keyring':
         specifier: 2.1.2
         version: 2.1.2
       better-sqlite3:
-        specifier: ^13.0.3
+        specifier: 13.0.3
         version: 13.0.3
-      cli-boxes:
-        specifier: ^4.0.1
-        version: 4.0.1
-      commander:
-        specifier: ^14.0.0
-        version: 14.0.3
-      jsonc-parser:
-        specifier: ^3.3.1
-        version: 3.3.1
-      picocolors:
-        specifier: ^1.1.1
-        version: 1.1.1
-      pino:
-        specifier: ^10.3.1
-        version: 10.3.1
-      proper-lockfile:
-        specifier: ^4.1.2
-        version: 4.1.2
-      smol-toml:
-        specifier: ^1.6.1
-        version: 1.9.0
-      ws:
-        specifier: ~8.23.2
-        version: 8.23.2
-      yaml:
-        specifier: ^2.7.1
-        version: 2.9.1
-      yazl:
-        specifier: ^3.3.1
-        version: 3.3.1
-      yjs:
-        specifier: ^13.6.30
-        version: 13.6.31
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@inkeep/openknowledge-app':
         specifier: workspace:*
@@ -995,6 +950,15 @@ importers:
       '@inkeep/openknowledge-server':
         specifier: workspace:*
         version: link:../server
+      '@inquirer/checkbox':
+        specifier: ^5.0.11
+        version: 5.2.1(@types/node@24.13.3)
+      '@inquirer/select':
+        specifier: ^5.2.0
+        version: 5.2.1(@types/node@24.13.3)
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@types/node':
         specifier: ^24.7.0
         version: 24.13.3
@@ -1007,6 +971,27 @@ importers:
       '@types/yazl':
         specifier: ^3.3.1
         version: 3.3.1
+      cli-boxes:
+        specifier: ^4.0.1
+        version: 4.0.1
+      commander:
+        specifier: ^14.0.0
+        version: 14.0.3
+      jsonc-parser:
+        specifier: ^3.3.1
+        version: 3.3.1
+      picocolors:
+        specifier: ^1.1.1
+        version: 1.1.1
+      pino:
+        specifier: ^10.3.1
+        version: 10.3.1
+      proper-lockfile:
+        specifier: ^4.1.2
+        version: 4.1.2
+      smol-toml:
+        specifier: ^1.6.1
+        version: 1.9.0
       ts-morph:
         specifier: ^28.0.0
         version: 28.0.0
@@ -1019,9 +1004,24 @@ importers:
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
+      ws:
+        specifier: ~8.23.2
+        version: 8.23.2
+      yaml:
+        specifier: ^2.7.1
+        version: 2.9.1
+      yazl:
+        specifier: ^3.3.1
+        version: 3.3.1
+      yjs:
+        specifier: ^13.6.30
+        version: 13.6.31
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     optionalDependencies:
       '@parcel/watcher':
-        specifier: ^2.5.6
+        specifier: 2.5.6
         version: 2.5.6
 
   packages/core:

@@ -147,7 +147,7 @@ export function partitionOutput(tscOutput) {
 
 export function classifyRun({ status, signal, diagnostics, residual }) {
   if (signal) {
-    return `tsc was killed by ${signal} before it could report on the published declaration.`;
+    return `tsc was killed by ${signal} before it could report on the workspace declaration.`;
   }
   if (residual.length > 0) {
     return `tsc printed ${residual.length} line(s) this check cannot read as diagnostics, so the pin reconciliation below would have run against a partial picture:\n\n  ${residual.join('\n  ')}`;
@@ -287,12 +287,12 @@ export function checkSurface(surface, baseline) {
   const dropped = baseline.exportedSymbols.filter((name) => !surface.exported.has(name));
   if (dropped.length > 0) {
     violations.push(
-      `${dropped.length} of the ${baseline.exportedSymbols.length} baseline exported symbols are gone from the published surface: ${dropped.join(', ')}. Removing a published export is a consumer-visible break; restore it or land the removal as its own versioned change and re-capture the baseline.`,
+      `${dropped.length} of the ${baseline.exportedSymbols.length} baseline exported symbols are gone from the workspace surface: ${dropped.join(', ')}. Restore the missing exports or migrate Desktop and review the baseline change together.`,
     );
   }
   if (surface.inkeepLines.length > 0) {
     violations.push(
-      `${surface.inkeepLines.length} line(s) reference \`@inkeep/\`, so the published declaration is not self-contained. Sibling packages are devDependencies and are \`private: true\`, so an npm consumer cannot resolve them:\n\n  ${surface.inkeepLines.slice(0, 5).join('\n  ')}`,
+      `${surface.inkeepLines.length} line(s) reference \`@inkeep/\`, so the workspace declaration is not self-contained. Bundle sibling types into the declaration Desktop consumes:\n\n  ${surface.inkeepLines.slice(0, 5).join('\n  ')}`,
     );
   }
   if (surface.anyCount > baseline.anyCeiling) {
@@ -321,7 +321,7 @@ export function checkProjectFences(read) {
   const project = read.value;
   if (project?.compilerOptions?.skipLibCheck !== false) {
     problems.push(
-      `${CHECK_PROJECT} does not set \`skipLibCheck: false\`. The base tsconfig sets it true, and with it on tsc skips every declaration file — including the only file this project lists — so the run would pass without reading the published surface at all.`,
+      `${CHECK_PROJECT} does not set \`skipLibCheck: false\`. The base tsconfig sets it true, and with it on tsc skips every declaration file, including the only file this project lists, so the run would pass without reading the workspace surface at all.`,
     );
   }
   if (!(project?.files ?? []).includes(PUBLISHED_DECLARATION_NAME)) {
@@ -332,7 +332,7 @@ export function checkProjectFences(read) {
   const conditions = project?.compilerOptions?.customConditions;
   if (!Array.isArray(conditions) || conditions.length !== 0) {
     problems.push(
-      `${CHECK_PROJECT} does not reset \`customConditions\` to [], so a sibling specifier inside the published declaration would resolve through the base tsconfig's source condition rather than the way an npm consumer's compiler resolves it. The "standalone" claim in the success line rests on that reset.`,
+      `${CHECK_PROJECT} does not reset \`customConditions\` to [], so a sibling specifier inside the workspace declaration would resolve through the base tsconfig's source condition and hide missing built declarations. The "standalone" claim in the success line rests on that reset.`,
     );
   }
   return problems;
@@ -402,7 +402,7 @@ export function evaluate({ declarationText, run, pins, baseline, root, rootSourc
       surfaceViolations,
       err: [],
       out: [
-        `check:dts: OK at ${root}${rootSource === null ? '' : ` [from ${rootSource}]`} — ${PUBLISHED_DECLARATION_NAME} type-checks standalone with skipLibCheck disabled (${pinnedOccurrences(pins)} pinned third-party inlining artifacts across ${pins.length} pin(s), 0 unexpected) and keeps the published surface (${baseline.exportedSymbols.length}/${baseline.exportedSymbols.length} baseline symbols present of ${surface.exported.size} exported, 0 \`@inkeep/\` references, any ${surface.anyCount}/${baseline.anyCeiling}, unknown ${surface.unknownCount}/${baseline.unknownCeiling}).`,
+        `check:dts: OK at ${root}${rootSource === null ? '' : ` [from ${rootSource}]`} - ${PUBLISHED_DECLARATION_NAME} type-checks standalone with skipLibCheck disabled (${pinnedOccurrences(pins)} pinned third-party inlining artifacts across ${pins.length} pin(s), 0 unexpected) and keeps the workspace surface (${baseline.exportedSymbols.length}/${baseline.exportedSymbols.length} baseline symbols present of ${surface.exported.size} exported, 0 \`@inkeep/\` references, any ${surface.anyCount}/${baseline.anyCeiling}, unknown ${surface.unknownCount}/${baseline.unknownCeiling}).`,
       ],
     };
   }
@@ -412,16 +412,16 @@ export function evaluate({ declarationText, run, pins, baseline, root, rootSourc
     surface.hasStarExport || surface.namedExportBlocks === 0 || surface.exported.size === 0;
   const err = [
     unenumerable
-      ? `check:dts: the published declaration surface could not be enumerated, so it was never compared against the baseline (${census}). Refusing to report a pass. Baseline: ${baseline.capturedFrom}\n`
+      ? `check:dts: the workspace declaration surface could not be enumerated, so it was never compared against the baseline (${census}). Refusing to report a pass. Baseline: ${baseline.capturedFrom}\n`
       : surfaceViolations.length > 0
-        ? `check:dts: the published declaration surface changed (${census}). Baseline: ${baseline.capturedFrom}\n`
-        : `check:dts: the published declaration did not type-check as expected (surface unchanged: ${census}).\n`,
+        ? `check:dts: the workspace declaration surface changed (${census}). Baseline: ${baseline.capturedFrom}\n`
+        : `check:dts: the workspace declaration did not type-check as expected (surface unchanged: ${census}).\n`,
   ];
   for (const violation of surfaceViolations) err.push(`  ${violation}\n`);
 
   if (unexpected.length > 0) {
     err.push(
-      'UNEXPECTED diagnostics in the published declaration. This is the fence: a symbol that no longer resolves, a sibling type left dangling, or an internally inconsistent inlined declaration. Fix the exporting package rather than widening the pin.\n',
+      'UNEXPECTED diagnostics in the workspace declaration. This is the fence: a symbol that no longer resolves, a sibling type left dangling, or an internally inconsistent inlined declaration. Fix the exporting package rather than widening the pin.\n',
     );
     for (const entry of unexpected) err.push(`  x${entry.count}  ${entry.signature}`);
     err.push('');
@@ -435,7 +435,7 @@ export function evaluate({ declarationText, run, pins, baseline, root, rootSourc
 
   if (missing.length > 0) {
     err.push(
-      `PINNED diagnostics that no longer appear (${diagnostics.length} diagnostic(s) were observed in total, so tsc did run). An upstream fix or a bundler change resolved them; delete the matching entries from PINNED_THIRD_PARTY_INLINING_ARTIFACTS so the pin keeps meaning what it says. With no pins, --listFiles must include the published declaration.\n`,
+      `PINNED diagnostics that no longer appear (${diagnostics.length} diagnostic(s) were observed in total, so tsc did run). An upstream fix or a bundler change resolved them. Delete the matching entries from PINNED_THIRD_PARTY_INLINING_ARTIFACTS so the pin keeps meaning what it says. With no pins, --listFiles must include the workspace declaration.\n`,
     );
     for (const entry of missing) {
       err.push(`  x${entry.count}  ${entry.signature}`);

@@ -5,7 +5,10 @@ import {
   currentDesktopProduct,
   openKnowledgeSkillTextFor,
 } from '@inkeep/openknowledge-core';
-import { BUNDLE_SKILL_NAME, resolveBundledSkillDir } from '@inkeep/openknowledge-server';
+import {
+  BUNDLE_SKILL_NAME,
+  resolveBundledSkillDir,
+} from '@inkeep/openknowledge-server/cli-support';
 import type { EditorId } from '../commands/editors.ts';
 import {
   assertSkillTargetContained,

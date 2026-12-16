@@ -178,7 +178,6 @@ export {
   withHiddenWindowsConsole,
 } from './child-process-windows-hide.ts';
 export {
-  ATTACH_PROBE_ROUTE,
   COLLAB_UPGRADE_ROUTES,
   type CollaborationHost,
   type CollaborationHostOptions,
@@ -752,6 +751,7 @@ export {
 } from './server-content-policy.ts';
 export { createServerDiagnosticsEndpoint } from './server-diagnostics.ts';
 export { sendServerDiagnostics } from './server-diagnostics-client.ts';
+export { ATTACH_PROBE_ROUTE } from './server-discovery.ts';
 export {
   DESTROY_STEP_TIMEOUT_MS,
   type ServerExitDetail,

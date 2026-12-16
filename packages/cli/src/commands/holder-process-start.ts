@@ -6,7 +6,7 @@ import {
   type ProcessStart,
   type ProcessStartCause,
   readProcessStart,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import { confirmBeforeEnding } from './end-process-advice.ts';
 import {
   type NativeFailure,

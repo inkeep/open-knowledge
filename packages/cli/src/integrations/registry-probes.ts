@@ -16,7 +16,7 @@ import {
   type SkillRootScope,
   skillRootsReadBy,
 } from '@inkeep/openknowledge-core';
-import { BUNDLE_SKILL_NAME, type BundleId } from '@inkeep/openknowledge-server';
+import { BUNDLE_SKILL_NAME, type BundleId } from '@inkeep/openknowledge-server/cli-support';
 import { ownServerMatcherFor } from '../commands/acp-harness-probe.ts';
 import {
   canonicalEntryFor,

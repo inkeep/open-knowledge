@@ -33,7 +33,7 @@ import {
   openKnowledgeUserHomeDir,
 } from '@inkeep/openknowledge-core/server';
 import { errnoCodeOrUnknown } from '@inkeep/openknowledge-core/util/cause-code';
-import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server';
+import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server/cli-support';
 import type { ZipFile } from 'yazl';
 import type { DesktopMetadata } from '../diagnose/bundle.ts';
 import {

@@ -61,7 +61,7 @@ const sig = (pin: Pin) => `${pin.file}: ${pin.code}: ${pin.message}`;
 
 const exportStatement = (names: string[]) => `export { ${names.join(', ')} };`;
 
-describe('published declaration reconciliation', () => {
+describe('workspace declaration reconciliation', () => {
   it('accepts a build whose diagnostics are exactly the pinned third-party artifacts', () => {
     const result = reconcile(asDiagnostics(PINS), PINS);
 
@@ -112,7 +112,7 @@ describe('published declaration reconciliation', () => {
     expect(reconcile(withThird, PINS).unexpected).toEqual([{ signature: sig(tiptap), count: 1 }]);
   });
 
-  it('does not let the same message from a dependency declaration cover a pin on the published file', () => {
+  it('does not let the same message from a dependency declaration cover a pin on the workspace declaration', () => {
     const movedToDependency = asDiagnostics(PINS).map((diagnostic: Diagnostic) => ({
       ...diagnostic,
       file: 'node_modules/@tiptap/core/dist/index.d.ts',
@@ -258,7 +258,7 @@ describe('refusing to report a pass on a run this check could not read', () => {
   });
 });
 
-describe('published surface fences', () => {
+describe('workspace surface fences', () => {
   const declarationWith = (exportLine: string, body = 'declare const a: string;\n') =>
     `${body}${exportLine}\n`;
 
@@ -279,7 +279,7 @@ describe('published surface fences', () => {
     expect(checkSurface(surface, BASELINE)).toEqual([]);
   });
 
-  it('names every baseline symbol the published file stopped exporting', () => {
+  it('names every baseline symbol the workspace declaration stopped exporting', () => {
     const kept = BASELINE.exportedSymbols.slice(1);
     const violations = checkSurface(
       readPublishedSurface(declarationWith(exportStatement(kept))),
@@ -314,7 +314,7 @@ describe('published surface fences', () => {
     expect(checkSurface(surface, BASELINE).join('\n')).toContain('export *');
   });
 
-  it('fails a published file that still references a sibling workspace package', () => {
+  it('fails a workspace declaration that still references a sibling workspace package', () => {
     const surface = readPublishedSurface(
       `import type { Doc } from '@inkeep/openknowledge-core';\n${exportStatement(BASELINE.exportedSymbols)}\n`,
     );
@@ -342,7 +342,7 @@ describe('published surface fences', () => {
   });
 });
 
-describe('the published-declaration pass condition', () => {
+describe('the workspace declaration pass condition', () => {
   const tally = [{ signature: 'dist/index.d.mts: TS2304: x', count: 1 }];
 
   it('passes only when all three fences are empty', () => {
@@ -455,7 +455,7 @@ describe('the pass condition main() routes through', () => {
     });
 
     expect(result.code).toBe(0);
-    expect(result.out.join(' ')).toContain('keeps the published surface');
+    expect(result.out.join(' ')).toContain('keeps the workspace surface');
   });
 
   it('fails on a dropped baseline export even though tsc reported only the pinned artifacts', () => {
@@ -518,7 +518,7 @@ describe('the pass condition main() routes through', () => {
     expect(result.code).toBe(1);
     expect(result.missing).toHaveLength(1);
     expect(result.missing[0]?.signature).toContain('TS2636');
-    expect(result.err.join('\n')).toContain('--listFiles must include the published declaration');
+    expect(result.err.join('\n')).toContain('--listFiles must include the workspace declaration');
   });
 
   it('does not claim the surface changed when only the diagnostics failed', () => {
@@ -607,10 +607,10 @@ describe('checkProjectFences', () => {
   it('rejects a project that leaves skipLibCheck at the base value', () => {
     const [problem] = fence({ ...sound, compilerOptions: { customConditions: [] } });
     expect(problem).toContain('skipLibCheck: false');
-    expect(problem).toContain('would pass without reading the published surface');
+    expect(problem).toContain('would pass without reading the workspace surface');
   });
 
-  it('rejects a project that fences a file other than the published declaration', () => {
+  it('rejects a project that fences a file other than the workspace declaration', () => {
     const [problem] = fence({ ...sound, files: [] });
     expect(problem).toContain('does not list dist/index.d.mts');
   });
@@ -708,7 +708,7 @@ describe('the success line names the tree it checked', () => {
     const result = evaluate(cleanArgs());
     expect(result.code).toBe(0);
     expect(result.out[0]).toMatch(
-      /^check:dts: OK at \/tree — dist\/index\.d\.mts type-checks standalone/,
+      /^check:dts: OK at \/tree - dist\/index\.d\.mts type-checks standalone/,
     );
     expect(result.out[0]).not.toContain('[from');
   });
@@ -716,7 +716,7 @@ describe('the success line names the tree it checked', () => {
   it('prints the root and the variable it came from when a source is declared', () => {
     const result = evaluate({ ...cleanArgs(), rootSource: 'OK_PUBLISHED_DTS_ROOT' });
     expect(result.code).toBe(0);
-    expect(result.out[0]).toMatch(/^check:dts: OK at \/tree \[from OK_PUBLISHED_DTS_ROOT\] — /);
+    expect(result.out[0]).toMatch(/^check:dts: OK at \/tree \[from OK_PUBLISHED_DTS_ROOT\] - /);
   });
 });
 
@@ -753,7 +753,7 @@ describe('the refusals main() reaches before it ever runs tsc', () => {
     }
   };
 
-  it('refuses when the published declaration has not been built', () => {
+  it('refuses when the workspace declaration has not been built', () => {
     refusalCase({}, (root) => [
       join(root, 'dist/index.d.mts'),
       'does not exist',

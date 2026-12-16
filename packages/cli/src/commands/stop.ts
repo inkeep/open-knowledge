@@ -16,7 +16,7 @@ import {
   type ProcessStart,
   type RetireOutcome,
   type UnverifiedLockHolderCause,
-} from '@inkeep/openknowledge-server';
+} from '@inkeep/openknowledge-server/cli-support';
 import type { Logger as PinoLoggerInstance } from 'pino';
 import { retireBrainServer } from '../background-host/children/supervisor.ts';
 import { getCliLogger } from '../cli-logger.ts';
