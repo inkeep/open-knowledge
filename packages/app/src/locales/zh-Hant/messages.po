@@ -1738,6 +1738,9 @@ msgstr "每個席位每月 <0>{0}</0>"
 msgid "<0>{0}</0> per seat a year"
 msgstr "每個席位每年 <0>{0}</0>"
 
+msgid "<0>{accountEmail}</0>, so we can follow up."
+msgstr "<0>{accountEmail}</0>，以便我們後續聯絡。"
+
 msgid "<0>{alias}</0> · Anyone at <1>{domain}</1>"
 msgstr "<0>{alias}</0> · <1>{domain}</1> 的任何人"
 
@@ -2246,8 +2249,8 @@ msgstr "新增選單列圖示並在登入時啟動"
 msgid "Add more"
 msgstr "新增更多"
 
-msgid "Add more detail (optional)"
-msgstr "加入更多詳細資料（選填）"
+msgid "Add more detail"
+msgstr "加入更多詳細資料"
 
 msgid "Add people by email"
 msgstr "依電子郵件新增成員"
@@ -2365,8 +2368,8 @@ msgstr "將 OpenKnowledge 加入 {agent} 自己的 MCP 設定，這台機器上�
 msgid "guidance.mcp.project-config"
 msgstr "將 OpenKnowledge 加入 {agent} 在這個專案中讀取的 MCP 設定，讓它可以讀取、搜尋和編輯這些文件。"
 
-msgid "Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted)."
-msgstr "在可取得時附上遙測資料、伺服器狀態和執行階段資訊。憑證一律會移除；如果包含文件名稱，它們會以明文出現（不做遮蔽）。"
+msgid "Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear."
+msgstr "在可取得時附上遙測資料、伺服器狀態和執行階段詳細資訊。憑證會被移除，但可能出現文件名稱。"
 
 msgid "Adds these folders"
 msgstr "新增這些資料夾"
@@ -5118,6 +5121,12 @@ msgstr "封面焦點位置"
 msgid "Cover images can't be uploaded on this server."
 msgstr "此伺服器上無法上傳封面圖片。"
 
+msgid "Crash and hang records from the past week, and the times of shutdowns, restarts and power losses."
+msgstr "過去一週的當機和無回應記錄，以及關機、重新啟動和斷電的時間。"
+
+msgid "Crash and low-memory reports from the past week, with your account uid and Mac model."
+msgstr "過去一週的當機和記憶體不足報告，包含你的帳號 uid 和 Mac 機型。"
+
 msgid "Crash dump"
 msgstr "當機傾印"
 
@@ -5811,15 +5820,6 @@ msgstr "將一個檔案拖放或貼上到這裡，或"
 msgid "Drop, paste, or attach up to {MAX_ATTACHMENTS} images."
 msgstr "拖放、貼上或附加最多 {MAX_ATTACHMENTS} 張圖片。"
 
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted."
-msgstr "拖放、貼上或附加最多 {MAX_IMAGE_ATTACHMENTS} 張圖片，或一段最長一分鐘的影片。此瀏覽器無法錄製螢幕，請使用裝置內建的螢幕錄影功能錄製後附加影片。圖片和影片不會遮蔽敏感資訊。"
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted."
-msgstr "拖放、貼上或附加最多 {MAX_IMAGE_ATTACHMENTS} 張圖片，或錄製最多一分鐘的螢幕。錄影時也會記錄你的按鍵和點按，但絕不記錄你輸入的文字。錄影時也會測量頁面執行的流暢程度。圖片和錄影不會遮蔽敏感資訊。"
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. Images and recordings aren't redacted."
-msgstr "拖放、貼上或附加最多 {MAX_IMAGE_ATTACHMENTS} 張圖片，或錄製最多一分鐘的螢幕。圖片和錄影不會遮蔽敏感資訊。"
-
 msgid "Duplicate"
 msgstr "建立副本"
 
@@ -5873,9 +5873,6 @@ msgstr "每位接受邀請的新成員都會增加一個付費席位。"
 
 msgid "Each new person who accepts adds a seat, free until {trialEnd}."
 msgstr "每位接受邀請的新成員都會增加一個席位，{trialEnd} 之前免費。"
-
-msgid "Each of these is sent only if you tick it."
-msgstr "以下每一項只有在你勾選後才會傳送。"
 
 msgid "Each person who accepts adds a paid seat."
 msgstr "每位接受邀請的人都會增加一個付費席位。"
@@ -6987,6 +6984,12 @@ msgstr "來自 {harnessLabel}"
 msgid "From a synced folder"
 msgstr "來自同步資料夾"
 
+msgid "From Linux"
+msgstr "來自 Linux"
+
+msgid "From macOS"
+msgstr "來自 macOS"
+
 msgid "From the {0} plugin"
 msgstr "來自 {0} 外掛"
 
@@ -6998,6 +7001,9 @@ msgstr "來自你上次登入所用的帳號"
 
 msgid "From the brain"
 msgstr "來自大腦"
+
+msgid "From Windows"
+msgstr "來自 Windows"
 
 msgid "Full details"
 msgstr "完整詳細資料"
@@ -7483,9 +7489,6 @@ msgstr "找不到圖片：{errorLabel}"
 msgid "Image preview"
 msgstr "圖片預覽"
 
-msgid "Images aren't redacted."
-msgstr "圖片不會遮蔽敏感資訊。"
-
 msgid "Images from anywhere · non-image files must be in the workspace"
 msgstr "圖片可以來自任何地方 · 非圖片檔案必須位於工作區中"
 
@@ -7566,9 +7569,6 @@ msgstr "收件匣 ({unread, plural, other {# 則未讀}})"
 
 msgid "Inbox for {workspaceName}"
 msgstr "{workspaceName} 的收件匣"
-
-msgid "Included with every report"
-msgstr "每份回報都會包含"
 
 msgid "Indent or outdent list item"
 msgstr "增加或減少清單項目縮排"
@@ -7750,29 +7750,8 @@ msgstr "正在邀請"
 msgid "Is this a brain? Feels like a brain."
 msgstr "這是大腦嗎？感覺像大腦。"
 
-msgid "It also adds any display-connection errors OpenKnowledge wrote to your user journal in the past week, each message cut to 200 characters."
-msgstr "它還會加入 OpenKnowledge 在過去一週內寫入你的使用者日誌的顯示連線錯誤，每則訊息截斷為 200 個字元。"
-
-msgid "It also adds the crash and hang records Windows logged for OpenKnowledge in the past week, without file paths, and the times of every shutdown, restart, power loss, and low-memory warning on this computer in that week, whatever caused them."
-msgstr "它還會加入 Windows 在過去一週內為 OpenKnowledge 記錄的當機與沒有回應記錄（不含檔案路徑），以及這台電腦在那一週內每次關機、重新啟動、斷電和記憶體不足警告的時間，無論原因為何。"
-
-msgid "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote."
-msgstr "還會加入 macOS 為 OpenKnowledge 及其輔助處理程序記錄的當機報告，絕不包含其他應用程式的報告，不過我們自己的報告會列出與之同時執行的處理程序。每份報告都含有 macOS 寫入所有報告的機器資訊：你的帳戶 uid、Mac 機型，以及啟動該應用程式的處理程序名稱。在受管理的裝置上，該啟動處理程序可能是內部工具。會先替換掉可能將你提交的多份問題報告相互關聯的識別碼，因此收集到的報告與 macOS 寫入的原文並非逐位元組相同。"
-
-msgid "It also adds the low-memory reports macOS wrote in the past week that list OpenKnowledge's processes, with each one's memory use and whether macOS ended it."
-msgstr "它還會加入 macOS 在過去一週內寫下、列出 OpenKnowledge 處理程序的記憶體不足報告，包括每個處理程序的記憶體用量以及 macOS 是否結束了它。"
-
-msgid "It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded in the past week, without the machine name, account id, or folder paths."
-msgstr "它還會加入系統日誌在過去一週內記錄的 OpenKnowledge 因記憶體耗盡被終止的事件，不含電腦名稱、帳戶 ID 或資料夾路徑。"
-
-msgid "It also adds the recording this app keeps for this brain: the last half hour of console messages and errors, connection and sync events, timings, the kind of address each request went to, the edits made in pages, yours and other people's, by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, clicks, copy and paste commands, and scrolling. Recognized secrets are removed and the names of pages opened in this window are replaced by labels where they are recognized, but page names and other text can still appear in messages and errors, and a label can sometimes confirm a guessed page name. Keys that type text, the labels of what you click and clipboard contents are never recorded."
-msgstr "它還會加入此應用程式為這個大腦保留的記錄：最近半小時的主控台訊息與錯誤、連線與同步事件、耗時、每個請求所前往位址的類型、你和其他人在頁面中所做編輯的類型、大小與位置（不含文字）以及突然的捲動跳動，以及最近 10 分鐘的快速鍵、Home、End、Page Up 與 Page Down 鍵、與修飾鍵一起按下的方向鍵、與 Control 或 Command 一起按下的 F 或 G 鍵、點按、複製與貼上指令以及捲動。辨識出的機密會被移除，此視窗中開啟過的頁面名稱在被辨識時會換成標籤，但訊息與錯誤中仍可能出現頁面名稱和其他文字，而且標籤有時可以驗證猜測的頁面名稱。輸入文字的按鍵、你點按項目的標籤以及剪貼簿內容絕不會被記錄。"
-
 msgid "It also marks {0} as trusted, which is what makes the extension load. That trust covers the whole folder — {1} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain."
 msgstr "這同時會將 {0} 標記為受信任，擴充功能正是因此才會載入。該信任涵蓋整個資料夾：{1} 會載入其中的每一個擴充功能，而不僅是 OpenKnowledge 的；在你將 OpenKnowledge 從此大腦移除之前，兩者都會一直保留。"
-
-msgid "It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view."
-msgstr "它也會記錄每則「問 AI」訊息是已傳送還是被暫緩（從不記錄訊息文字），以及編輯器每次在原始碼與格式化檢視之間切換某個區塊時，該區塊原始碼的簡短指紋。"
 
 msgid "It can take a moment to show here."
 msgstr "可能需要一點時間才會顯示在這裡。"
@@ -8506,6 +8485,9 @@ msgstr "找出資料夾"
 
 msgid "Location"
 msgstr "位置"
+
+msgid "Logs"
+msgstr "記錄檔"
 
 msgid "Logs & system info"
 msgstr "記錄與系統資訊"
@@ -9955,9 +9937,6 @@ msgstr "試用結束前不會產生任何費用。"
 msgid "Nothing is recorded in this browser yet, so nothing would be added."
 msgstr "此瀏覽器中尚無任何記錄，因此不會加入任何內容。"
 
-msgid "Nothing leaves your computer until you review and send the report."
-msgstr "在您檢查並傳送報告之前，任何資訊都不會離開您的電腦。"
-
 msgid "Nothing new to add. Those skills are already here."
 msgstr "沒有可新增的新技能。這些技能已經在這裡了。"
 
@@ -10170,9 +10149,6 @@ msgstr "僅用於跟進此回報。"
 
 msgid "Only want to leave a workspace? <0>Go to Workspaces</0>."
 msgstr "只想退出某個工作區？<0>前往工作區</0>。"
-
-msgid "Only what's listed here is sent, and only when you choose Send report."
-msgstr "只會傳送這裡列出的內容，而且只在你選擇「傳送回報」時傳送。"
 
 msgid "Only you can open it."
 msgstr "只有你可以開啟它。"
@@ -10622,6 +10598,9 @@ msgstr "OpenKnowledge 未修改此檔案，因為無法安全地解析它。請�
 msgid "OpenKnowledge listed the installed skills"
 msgstr "OpenKnowledge 列出了已安裝的技能"
 
+msgid "OpenKnowledge logs from this computer, including other brains."
+msgstr "這部電腦上的 OpenKnowledge 記錄檔，包括其他大腦的。"
+
 msgid "OpenKnowledge logs from this computer, with document names hidden."
 msgstr "這部電腦上的 OpenKnowledge 記錄，已遮蔽文件名稱。"
 
@@ -10800,6 +10779,9 @@ msgstr "{workspaceName} 中的其他人"
 msgid "Our records don't show your payment yet."
 msgstr "我們的記錄中還沒有你的付款。"
 
+msgid "Out-of-memory kills and display-connection errors from the past week."
+msgstr "過去一週因記憶體不足被終止的記錄和顯示連線錯誤。"
+
 msgid "Outdated"
 msgstr "已過時"
 
@@ -10860,6 +10842,9 @@ msgstr "已建立頁面"
 
 msgid "Page link"
 msgstr "頁面連結"
+
+msgid "Page names and other text inside messages and errors."
+msgstr "訊息和錯誤中的頁面名稱及其他文字。"
 
 msgid "Page names and words from a page inside messages and errors."
 msgstr "頁面名稱，以及訊息和錯誤中出現的頁面文字。"
@@ -12502,6 +12487,15 @@ msgstr "螢幕錄影預覽"
 msgid "Screenshot preview"
 msgstr "螢幕截圖預覽"
 
+msgid "Screenshots and images are sent as they are, so check them first."
+msgstr "螢幕擷圖和圖片會按原樣傳送，請先檢查。"
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first."
+msgstr "螢幕擷圖、圖片和錄影會按原樣傳送，請先檢查。"
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs."
+msgstr "螢幕擷圖、圖片和錄影會按原樣傳送，請先檢查。錄影時也會記錄你的按鍵和點按（絕不記錄你輸入的文字），並測量頁面執行的流暢程度。"
+
 msgid "Scroll to end"
 msgstr "捲動到結尾"
 
@@ -12789,6 +12783,9 @@ msgstr "已傳送"
 
 msgid "Sent privately to the OpenKnowledge team, along with your note and app version. Never posted publicly."
 msgstr "會連同你的備註和應用程式版本一起私下寄給 OpenKnowledge 團隊。絕不會公開發布。"
+
+msgid "Sent with every report"
+msgstr "每份回報都會傳送"
 
 msgid "Separator"
 msgstr "分隔線"
@@ -13499,9 +13496,6 @@ msgstr "某人"
 
 msgid "Someone may have already resolved {path} — check the document's current content before redoing your edit."
 msgstr "可能已有人解決了 {path} 的衝突 — 請先查看文件的目前內容，再重做你的編輯。"
-
-msgid "Someone who guesses a block's exact source can check the guess against its fingerprint."
-msgstr "猜出某個區塊確切原始碼的人，可以用其指紋驗證自己的猜測。"
 
 msgid "Someone's agent"
 msgstr "某人的智慧代理"
@@ -14716,6 +14710,12 @@ msgstr "最大的頁面和其他可編輯檔案會顯示在這裡。"
 msgid "The largest uploaded files show up here."
 msgstr "最大的上傳檔案會顯示在這裡。"
 
+msgid "The last half hour of errors, sync events, timings and page edits, and the last 10 minutes of clicks, shortcuts and scrolling."
+msgstr "最近半小時的錯誤、同步事件、耗時和頁面編輯，以及最近 10 分鐘的點擊、快速鍵和捲動。"
+
+msgid "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy."
+msgstr "此瀏覽器最近半小時的主控台訊息和錯誤、同步事件、耗時，以及你如何使用頁面。已知機密會被移除，但仍可能出現頁面名稱和其他文字。絕不包含你輸入或複製的文字。"
+
 msgid "The link to this file expired before it finished loading."
 msgstr "此檔案的連結在載入完成前已過期。"
 
@@ -14808,9 +14808,6 @@ msgstr "回報可能已經送出，但無法確認，因此不會再次送出。
 
 msgid "The report was too large to send. Download it to send it another way."
 msgstr "回報太大，無法傳送。請下載回報，改用其他方式傳送。"
-
-msgid "The report's README lists every file it adds, including logs that cover other brains on this computer."
-msgstr "回報的 README 列出它加入的每個檔案，包括涵蓋這部電腦上其他大腦的記錄。"
 
 msgid "The repository at {path}"
 msgstr "位於 {path} 的儲存庫"
@@ -15340,14 +15337,11 @@ msgstr "無法讀取此大腦的設定檔"
 msgid "This browser can't prepare videos for a report."
 msgstr "此瀏覽器無法為回報準備影片。"
 
+msgid "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first."
+msgstr "此瀏覽器無法錄製螢幕，請改為附加用裝置螢幕錄影功能錄製的影片。螢幕擷圖、圖片和影片會按原樣傳送，請先檢查。"
+
 msgid "This browser signed in before the account was deleted. Sign out, then sign in again to reactivate it."
 msgstr "這個瀏覽器在帳戶刪除前就已登入。請登出，然後重新登入以重新啟用帳戶。"
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded."
-msgstr "此瀏覽器最近半小時的記錄：主控台訊息和錯誤、連線和同步事件、耗時，以及你如何使用頁面。辨識出的機密會被移除，但訊息和錯誤中仍可能包含頁面名稱和其他文字。輸入文字的按鍵和剪貼簿內容從不記錄。"
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view. Someone who guesses a block's exact source can check the guess against its fingerprint. To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "此瀏覽器的記錄：最近半小時的主控台訊息和錯誤、連線和同步事件、耗時、顯示過的畫面、頁面中所做編輯的類型、大小和位置（不含文字）以及突然的捲動跳動，以及最近 10 分鐘的點按、快速鍵、Home、End、Page Up 與 Page Down 鍵、與修飾鍵一起按下的方向鍵、與 Control 或 Command 一起按下的 F 或 G 鍵、捲動、複製和貼上。輸入文字的按鍵、你點按項目的標籤以及剪貼簿內容絕不會被記錄。在訊息和錯誤中，辨識出的機密會被移除，此分頁中開啟過的頁面名稱在被辨識時會換成標籤，但頁面名稱和其他文字仍可能出現，而且標籤有時可以驗證猜測的頁面名稱。猜出某個區塊確切原始碼的人，可以用其指紋驗證自己的猜測。為了協助區分當機與正常關閉，它也會記錄分頁的健康狀況。每 30 秒以及你切換到其他分頁或視窗時，它會記錄分頁的記憶體用量、元素數量和它在記憶體中保留的編輯器。它會記錄分頁何時被隱藏或顯示，瀏覽器何時凍結、恢復或還原它，以及你何時關閉它、重新載入它或在其中開啟其他位址。分頁載入時，它會記錄分頁是如何開啟的，以及瀏覽器是否曾為節省記憶體而將其卸載。它也會記錄分頁上一次載入是否在你未關閉、未重新載入也未前往別處的情況下就結束了，以及那次載入的開始時間、最後一次出現的時間和凍結時間，它最後一次出現時的記憶體用量，以及它在視覺化編輯器中最後一次「尋找」的搜尋長度、相符數、文件大小和耗時。在視覺化編輯器、技能檢視器或技能預覽中每次使用「尋找」，都會依搜尋長度和相符數記錄（從不記錄搜尋的文字），同時記錄文件大小；在視覺化編輯器中還會記錄是否開啟了「區分大小寫」或「全字相符」。"
 
 #. Toast after first-launch setup ends without connecting AI tools; agentConnectionsLabel is the Settings sidebar pane name
 msgid "This can be configured in Settings > {agentConnectionsLabel}"
@@ -16282,9 +16276,6 @@ msgstr "待辦"
 
 msgid "To do."
 msgstr "待辦。"
-
-msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "為了協助區分當機與正常關閉，它也會記錄視窗的健康狀況。每 30 秒以及視窗被隱藏時，它會記錄視窗的記憶體用量、元素數量和它在記憶體中保留的編輯器。它會記錄視窗何時被隱藏或顯示、凍結、恢復或還原，以及何時關閉、重新載入或前往其他位址。視窗載入時，它會記錄視窗是如何開啟的，以及是否曾為節省記憶體而被卸載。它也會記錄視窗上一次載入是否在未關閉、未重新載入也未前往別處的情況下就結束了，以及那次載入的開始時間、最後一次出現的時間和凍結時間，它最後一次出現時的記憶體用量，以及它在視覺化編輯器中最後一次「尋找」的搜尋長度、相符數、文件大小和耗時。在視覺化編輯器、技能檢視器或技能預覽中每次使用「尋找」，都會依搜尋長度和相符數記錄（從不記錄搜尋的文字），同時記錄文件大小；在視覺化編輯器中還會記錄是否開啟了「區分大小寫」或「全字相符」。"
 
 msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
 msgstr "為了協助追蹤問題，OpenKnowledge 會在此瀏覽器中保留一段 30 分鐘的執行紀錄。只有在你將其加入問題回報時才會傳送；分頁當機時也可能傳送一則簡短的狀態說明。"
@@ -17406,6 +17397,9 @@ msgstr "你想建立什麼？"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "你分享的內容會寄給 OpenKnowledge 團隊。"
 
+msgid "What you type, copy or paste, and your Ask AI messages."
+msgstr "你輸入、複製或貼上的內容，以及你的 Ask AI 訊息。"
+
 msgid "What you type, copy, paste or search for, or ask Ask AI."
 msgstr "你輸入、複製、貼上或搜尋的內容，以及你在問 AI 中提出的問題。"
 
@@ -17417,6 +17411,9 @@ msgstr "新功能"
 
 msgid "What's recorded"
 msgstr "記錄哪些內容"
+
+msgid "What's sent"
+msgstr "傳送的內容"
 
 msgid "What's your email?"
 msgstr "你的電子郵件是什麼？"
@@ -18093,6 +18090,15 @@ msgstr "你的評論已發佈，但無法重新整理此畫面。你的文字仍
 
 msgid "Your comment was posted. Sign in, then choose Try again to refresh this view. Your text is kept here."
 msgstr "你的評論已發佈。請先登入，再選擇「再試一次」來重新整理此檢視。你的文字會保留在這裡。"
+
+msgid "Your conversation called <0>{title}</0>."
+msgstr "你的對話「<0>{title}</0>」。"
+
+msgid "Your conversation with <0>{agent}</0> called <1>{title}</1>."
+msgstr "你與 <0>{agent}</0> 的對話「<1>{title}</1>」。"
+
+msgid "Your conversation with <0>{agent}</0>."
+msgstr "你與 <0>{agent}</0> 的對話。"
 
 msgid "Your current version is saved first, so this is reversible."
 msgstr "你目前的版本會先存起來，所以這一步可以回復。"

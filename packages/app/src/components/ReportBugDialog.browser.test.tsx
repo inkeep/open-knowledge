@@ -65,6 +65,11 @@ const BOOT_INVITE: OkBugReportCrashDetectedEvent = {
 };
 const SHARE_EMAIL = 'Share your email for followups';
 
+async function openWhatsSent(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole('button', { name: "What's sent" }));
+  return screen.findByRole('dialog', { name: 'Sent with every report' });
+}
+
 type CreateRequest = {
   level: 'standard' | 'full';
   note?: string;
@@ -247,47 +252,55 @@ describe('ReportBugDialog', () => {
     await renderDialog();
 
     expect(screen.getByRole('heading', { name: 'Report a bug' })).not.toBeNull();
-    expect(
-      screen.getByText('Nothing leaves your computer until you review and send the report.'),
-    ).not.toBeNull();
     const note = screen.getByRole('textbox', { name: /what happened\? \(optional\)/i });
     expect(note.getAttribute('placeholder')).toBe(
       'e.g. The editor froze after I pasted a large table',
     );
 
-    const included = screen.getByRole('region', { name: 'Included with every report' });
+    const included = await openWhatsSent();
     expect(within(included).getByText('Logs & system info')).not.toBeNull();
     expect(
       within(included).getByText(
         'OpenKnowledge logs from this computer, with document names hidden.',
       ),
     ).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sent with every report' })).toBeNull(),
+    );
 
-    const optional = screen.getByRole('group', { name: 'Add more detail (optional)' });
-    expect(within(optional).getByText('Each of these is sent only if you tick it.')).not.toBeNull();
+    const optional = screen.getByRole('group', { name: 'Add more detail' });
     const diagnostics = within(optional).getByRole('checkbox', { name: 'Detailed diagnostics' });
     expect(diagnostics.getAttribute('aria-disabled')).not.toBe('true');
     expect(
       within(optional).getByText(
-        'Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted).',
+        'Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear.',
       ),
     ).not.toBeNull();
-    expect(screen.queryByText(/The report's README lists every file/)).toBeNull();
+    expect(
+      screen.queryByText(/OpenKnowledge logs from this computer, including other brains/),
+    ).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: "What's included" }));
     expect(diagnostics.getAttribute('aria-checked')).toBe('false');
+    const whatsIncluded = await screen.findByRole('dialog', { name: "What's included" });
     expect(
-      screen.getByText(
-        "The report's README lists every file it adds, including logs that cover other brains on this computer.",
-        { exact: false },
+      within(whatsIncluded).getByText(
+        'OpenKnowledge logs from this computer, including other brains.',
       ),
     ).not.toBeNull();
     expect(
-      screen.getByText(
-        "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote.",
-        { exact: false },
+      within(whatsIncluded).getByText(
+        'Crash and low-memory reports from the past week, with your account uid and Mac model.',
       ),
     ).not.toBeNull();
+    expect(
+      within(whatsIncluded)
+        .getByRole('link', { name: /Full details/ })
+        .getAttribute('href'),
+    ).toBe(
+      'https://openknowledge.ai/docs/reference/what-openknowledge-writes#what-leaves-your-machine',
+    );
 
     expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Create report' })).not.toBeNull();
@@ -298,24 +311,22 @@ describe('ReportBugDialog', () => {
     await renderDialog();
     await userEvent.click(screen.getByRole('button', { name: "What's included" }));
 
-    expect(screen.getByText(/The report's README lists every file it adds/)).not.toBeNull();
-    expect(screen.queryByText(/crash reports macOS recorded/)).toBeNull();
+    expect(
+      screen.getByText(/OpenKnowledge logs from this computer, including other brains/),
+    ).not.toBeNull();
+    expect(screen.queryByText(/with your account uid and Mac model/)).toBeNull();
   });
 
   test.each([
-    ['darwin', /low-memory reports macOS wrote/],
-    ['linux', /out-of-memory kills of OpenKnowledge that the system journal recorded/],
-    ['win32', /crash and hang records Windows logged/],
+    ['darwin', /From macOS/],
+    ['linux', /From Linux/],
+    ['win32', /From Windows/],
   ])('shows only the %s operating-system records sentence', async (platform, own) => {
     installBridge({ platform });
     await renderDialog();
     await userEvent.click(screen.getByRole('button', { name: "What's included" }));
 
-    const sentences = [
-      /low-memory reports macOS wrote/,
-      /out-of-memory kills of OpenKnowledge that the system journal recorded/,
-      /crash and hang records Windows logged/,
-    ];
+    const sentences = [/From macOS/, /From Linux/, /From Windows/];
     for (const sentence of sentences) {
       if (sentence.source === own.source) expect(screen.getByText(sentence)).not.toBeNull();
       else expect(screen.queryByText(sentence)).toBeNull();
@@ -326,7 +337,7 @@ describe('ReportBugDialog', () => {
     installBridge();
     await renderDialog({ systemWide: true });
 
-    const included = screen.getByRole('region', { name: 'Included with every report' });
+    const included = await openWhatsSent();
     expect(
       within(included).getByText(
         'OpenKnowledge logs from this computer, with document names hidden. No brain is open, so brain server logs are not included.',
@@ -992,6 +1003,37 @@ describe('ReportBugDialog', () => {
     ).toBe(SCREENSHOT.dataUrl);
   });
 
+  test('pressing inside an attachment preview keeps the browser default and leaves focus alone', async () => {
+    installBridge();
+    await renderDialog({ capture: WITH_SCREENSHOT });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enlarge automatic screenshot' }));
+    const preview = await screen.findByRole('dialog', { name: 'Screenshot preview' });
+    const image = within(preview).getByRole('img', { name: 'Preview of the screenshot' });
+    const focused = document.activeElement;
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    image.dispatchEvent(press);
+
+    expect(press.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(focused);
+  });
+
+  test('pressing empty space below the note moves focus into the note', async () => {
+    installBridge();
+    await renderDialog();
+    const addon = noteBox()
+      .closest('[data-slot="input-group"]')
+      ?.querySelector<HTMLElement>('[data-slot="input-group-addon"] > div');
+    if (!addon) throw new Error('Missing the attachment row below the note.');
+    noteBox().blur();
+    expect(document.activeElement).not.toBe(noteBox());
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    addon.dispatchEvent(press);
+
+    expect(press.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(noteBox());
+  });
+
   test('an image pasted into the note attaches and is announced', async () => {
     installBridge();
     await renderDialog();
@@ -1066,22 +1108,14 @@ describe('ReportBugDialog', () => {
     installBridge();
     await renderDialog({ capture: { screenshot: SCREENSHOT, pointerMarked: true } });
 
-    expect(
-      screen.getByText(
-        "Captured before this dialog. Not redacted. Check the image before sharing. The pointer's position is marked.",
-      ),
-    ).not.toBeNull();
+    expect(screen.getByText("The pointer's position is marked.")).not.toBeNull();
   });
 
   test('with no marker drawn, the screenshot hint does not mention one', async () => {
     installBridge();
     await renderDialog({ capture: WITH_SCREENSHOT });
 
-    expect(
-      screen.getByText(
-        'Captured before this dialog. Not redacted. Check the image before sharing.',
-      ),
-    ).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Enlarge automatic screenshot' })).not.toBeNull();
     expect(screen.queryByText(/pointer's position is marked/)).toBeNull();
   });
 
@@ -1242,9 +1276,6 @@ describe('ReportBugDialog review before sending', () => {
     const log = installBridge();
     await renderDialog();
 
-    expect(
-      screen.getByText('Nothing leaves your computer until you review and send the report.'),
-    ).not.toBeNull();
     expect(checkbox(SHARE_EMAIL)).not.toBeNull();
     expect(screen.queryByRole('checkbox', { name: /without reviewing/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
@@ -1383,10 +1414,11 @@ describe('ReportBugDialog signed-in account email', () => {
     installBridge({ cloudServer: CLOUD_SERVER });
     signIn();
     await renderDialog();
+    await openWhatsSent();
 
     const row = accountEmailRow();
     expect(row?.textContent).toContain('Your account email');
-    expect(row?.textContent).toContain(ACCOUNT_EMAIL);
+    expect(row?.textContent).toContain(`${ACCOUNT_EMAIL}, so we can follow up.`);
     expect(screen.queryByRole('checkbox', { name: SHARE_EMAIL })).toBeNull();
   });
 
@@ -1407,6 +1439,7 @@ describe('ReportBugDialog signed-in account email', () => {
     const log = installBridge({ cloudServer: CLOUD_SERVER });
     signIn();
     await renderDialog();
+    await openWhatsSent();
     expect(accountEmailRow()).not.toBeNull();
 
     signOut();
@@ -1422,6 +1455,7 @@ describe('ReportBugDialog signed-in account email', () => {
     const log = installBridge({ cloudServer: CLOUD_SERVER });
     signInLikeADesktopWindow(() => Response.json(READER));
     await renderDialog();
+    await openWhatsSent();
 
     await vi.waitFor(() => expect(accountEmailRow()?.textContent).toContain(ACCOUNT_EMAIL));
     expect(screen.queryByRole('checkbox', { name: SHARE_EMAIL })).toBeNull();
@@ -1438,6 +1472,7 @@ describe('ReportBugDialog signed-in account email', () => {
       return new Response(null, { status: 503 });
     });
     await renderDialog();
+    await openWhatsSent();
 
     await vi.waitFor(() => expect(profileReads).toBeGreaterThan(0));
     expect(accountEmailRow()).toBeNull();
@@ -1451,6 +1486,7 @@ describe('ReportBugDialog signed-in account email', () => {
     installBridge({ cloudServer: CLOUD_SERVER });
     await renderDialog();
     expect(checkbox(SHARE_EMAIL)).not.toBeNull();
+    await openWhatsSent();
 
     signIn();
 
@@ -1470,12 +1506,12 @@ describe('ReportBugDialog reporter attachments', () => {
     return input;
   }
 
-  test('the row explains that reporter images are not redacted', async () => {
+  test('the row explains that reporter images are sent unredacted', async () => {
     installBridge();
     await renderDialog();
 
     expect(
-      screen.getByText("Drop, paste, or attach up to 3 images. Images aren't redacted."),
+      screen.getByText('Screenshots and images are sent as they are, so check them first.'),
     ).not.toBeNull();
   });
 

@@ -1738,6 +1738,9 @@ msgstr "<0>{0}</0> per kursi per bulan"
 msgid "<0>{0}</0> per seat a year"
 msgstr "<0>{0}</0> per kursi per tahun"
 
+msgid "<0>{accountEmail}</0>, so we can follow up."
+msgstr "<0>{accountEmail}</0>, agar kami bisa menindaklanjuti."
+
 msgid "<0>{alias}</0> · Anyone at <1>{domain}</1>"
 msgstr "<0>{alias}</0> · Siapa pun di <1>{domain}</1>"
 
@@ -2246,8 +2249,8 @@ msgstr "Tambahkan ikon bilah menu dan mulai saat masuk"
 msgid "Add more"
 msgstr "Tambah lagi"
 
-msgid "Add more detail (optional)"
-msgstr "Tambahkan detail lain (opsional)"
+msgid "Add more detail"
+msgstr "Tambahkan detail lain"
 
 msgid "Add people by email"
 msgstr "Tambahkan orang berdasarkan email"
@@ -2365,8 +2368,8 @@ msgstr "Menambahkan OpenKnowledge ke konfigurasi MCP milik {agent}, sehingga sem
 msgid "guidance.mcp.project-config"
 msgstr "Menambahkan OpenKnowledge ke konfigurasi MCP yang dibaca {agent} di proyek ini, sehingga ia dapat membaca, mencari, dan mengedit dokumen-dokumen ini."
 
-msgid "Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted)."
-msgstr "Menambahkan telemetri, keadaan server, dan info runtime bila tersedia. Kredensial selalu dihapus; nama dokumen, jika disertakan, muncul sebagai teks biasa (tidak disunting)."
+msgid "Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear."
+msgstr "Menambahkan telemetri, keadaan server, dan detail runtime bila tersedia. Kredensial dihapus, tetapi nama dokumen dapat muncul."
 
 msgid "Adds these folders"
 msgstr "Menambahkan folder ini"
@@ -5118,6 +5121,12 @@ msgstr "Posisi fokus sampul"
 msgid "Cover images can't be uploaded on this server."
 msgstr "Gambar sampul tidak dapat diunggah di server ini."
 
+msgid "Crash and hang records from the past week, and the times of shutdowns, restarts and power losses."
+msgstr "Catatan crash dan hang dari seminggu terakhir, serta waktu shutdown, restart, dan kehilangan daya."
+
+msgid "Crash and low-memory reports from the past week, with your account uid and Mac model."
+msgstr "Laporan crash dan memori rendah dari seminggu terakhir, dengan uid akun dan model Mac Anda."
+
 msgid "Crash dump"
 msgstr "Crash dump"
 
@@ -5811,15 +5820,6 @@ msgstr "Letakkan atau tempel satu berkas di sini, atau"
 msgid "Drop, paste, or attach up to {MAX_ATTACHMENTS} images."
 msgstr "Letakkan, tempel, atau lampirkan hingga {MAX_ATTACHMENTS} gambar."
 
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted."
-msgstr "Letakkan, tempel, atau lampirkan hingga {MAX_IMAGE_ATTACHMENTS} gambar, atau video berdurasi hingga satu menit. Browser ini tidak dapat merekam layar, jadi gunakan perekam layar perangkat Anda lalu lampirkan videonya. Gambar dan video tidak disamarkan."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted."
-msgstr "Letakkan, tempel, atau lampirkan hingga {MAX_IMAGE_ATTACHMENTS} gambar, atau rekam layar Anda hingga satu menit. Rekaman juga mencatat tombol yang Anda tekan dan klik Anda, tidak pernah teks yang Anda ketik. Rekaman juga mengukur seberapa lancar halaman berjalan. Gambar dan rekaman tidak disamarkan."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. Images and recordings aren't redacted."
-msgstr "Letakkan, tempel, atau lampirkan hingga {MAX_IMAGE_ATTACHMENTS} gambar, atau rekam layar Anda hingga satu menit. Gambar dan rekaman tidak disamarkan."
-
 msgid "Duplicate"
 msgstr "Gandakan"
 
@@ -5873,9 +5873,6 @@ msgstr "Setiap orang baru yang menerima menambahkan satu kursi berbayar."
 
 msgid "Each new person who accepts adds a seat, free until {trialEnd}."
 msgstr "Setiap orang baru yang menerima menambahkan satu kursi, gratis hingga {trialEnd}."
-
-msgid "Each of these is sent only if you tick it."
-msgstr "Masing-masing hanya dikirim jika Anda mencentangnya."
 
 msgid "Each person who accepts adds a paid seat."
 msgstr "Setiap orang yang menerima menambahkan satu kursi berbayar."
@@ -6987,6 +6984,12 @@ msgstr "Dari {harnessLabel}"
 msgid "From a synced folder"
 msgstr "Dari folder yang disinkronkan"
 
+msgid "From Linux"
+msgstr "Dari Linux"
+
+msgid "From macOS"
+msgstr "Dari macOS"
+
 msgid "From the {0} plugin"
 msgstr "Dari plugin {0}"
 
@@ -6998,6 +7001,9 @@ msgstr "Dari akun yang terakhir Anda pakai untuk masuk"
 
 msgid "From the brain"
 msgstr "Dari otak"
+
+msgid "From Windows"
+msgstr "Dari Windows"
 
 msgid "Full details"
 msgstr "Detail lengkap"
@@ -7483,9 +7489,6 @@ msgstr "Gambar tidak ditemukan: {errorLabel}"
 msgid "Image preview"
 msgstr "Pratinjau gambar"
 
-msgid "Images aren't redacted."
-msgstr "Gambar tidak disamarkan."
-
 msgid "Images from anywhere · non-image files must be in the workspace"
 msgstr "Gambar dari mana saja · berkas non-gambar harus berada di ruang kerja"
 
@@ -7566,9 +7569,6 @@ msgstr "Kotak masuk ({unread, plural, other {# belum dibaca}})"
 
 msgid "Inbox for {workspaceName}"
 msgstr "Kotak masuk {workspaceName}"
-
-msgid "Included with every report"
-msgstr "Disertakan di setiap laporan"
 
 msgid "Indent or outdent list item"
 msgstr "Tambah atau kurangi indentasi item daftar"
@@ -7750,29 +7750,8 @@ msgstr "Mengundang"
 msgid "Is this a brain? Feels like a brain."
 msgstr "Ini otak? Rasanya seperti otak."
 
-msgid "It also adds any display-connection errors OpenKnowledge wrote to your user journal in the past week, each message cut to 200 characters."
-msgstr "Ini juga menambahkan galat koneksi layar yang ditulis OpenKnowledge ke jurnal pengguna Anda dalam seminggu terakhir, dengan setiap pesan dipotong menjadi 200 karakter."
-
-msgid "It also adds the crash and hang records Windows logged for OpenKnowledge in the past week, without file paths, and the times of every shutdown, restart, power loss, and low-memory warning on this computer in that week, whatever caused them."
-msgstr "Ini juga menambahkan catatan crash dan macet yang dicatat Windows untuk OpenKnowledge dalam seminggu terakhir, tanpa jalur file, serta waktu setiap pematian, mulai ulang, listrik padam, dan peringatan memori rendah di komputer ini selama minggu itu, apa pun penyebabnya."
-
-msgid "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote."
-msgstr "Juga menambahkan laporan kerusakan yang dicatat macOS untuk OpenKnowledge dan proses pembantunya, tidak pernah laporan aplikasi lain, meskipun laporan kami menyebutkan proses-proses yang berjalan berdampingan dengannya. Masing-masing memuat detail mesin yang dicantumkan macOS di setiap laporan: uid akun Anda, model Mac, dan nama proses yang meluncurkan aplikasi. Pada mesin terkelola, proses peluncur itu bisa berupa perkakas internal. Pengidentifikasi yang akan menghubungkan laporan bug yang Anda kirim satu sama lain diganti terlebih dahulu, sehingga laporan yang dikumpulkan tidak identik byte per byte dengan yang ditulis macOS."
-
-msgid "It also adds the low-memory reports macOS wrote in the past week that list OpenKnowledge's processes, with each one's memory use and whether macOS ended it."
-msgstr "Ini juga menambahkan laporan memori rendah yang ditulis macOS dalam seminggu terakhir yang mencantumkan proses OpenKnowledge, beserta penggunaan memori masing-masing dan apakah macOS menghentikannya."
-
-msgid "It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded in the past week, without the machine name, account id, or folder paths."
-msgstr "Ini juga menambahkan penghentian OpenKnowledge karena kehabisan memori yang dicatat jurnal sistem dalam seminggu terakhir, tanpa nama mesin, ID akun, atau jalur folder."
-
-msgid "It also adds the recording this app keeps for this brain: the last half hour of console messages and errors, connection and sync events, timings, the kind of address each request went to, the edits made in pages, yours and other people's, by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, clicks, copy and paste commands, and scrolling. Recognized secrets are removed and the names of pages opened in this window are replaced by labels where they are recognized, but page names and other text can still appear in messages and errors, and a label can sometimes confirm a guessed page name. Keys that type text, the labels of what you click and clipboard contents are never recorded."
-msgstr "Laporan juga menambahkan rekaman yang disimpan aplikasi untuk otak ini: setengah jam terakhir pesan konsol dan galat, peristiwa koneksi dan sinkronisasi, catatan waktu, jenis alamat tujuan setiap permintaan, perubahan pada halaman, milik Anda dan orang lain, menurut jenis, ukuran, dan posisi, tanpa teksnya, serta lompatan gulir yang tiba-tiba, ditambah 10 menit terakhir pintasan, tombol Home, End, Page Up, dan Page Down, tombol panah yang ditekan bersama tombol pengubah, tombol F atau G yang ditekan bersama Control atau Command, klik, perintah salin dan tempel, serta guliran. Rahasia yang dikenali dihapus dan nama halaman yang dibuka di jendela ini diganti dengan label jika dikenali, tetapi nama halaman dan teks lainnya masih dapat muncul dalam pesan dan galat, dan label terkadang dapat memastikan nama halaman yang ditebak. Tombol yang mengetik teks, label dari yang Anda klik, dan isi papan klip tidak pernah direkam."
-
 msgid "It also marks {0} as trusted, which is what makes the extension load. That trust covers the whole folder — {1} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain."
 msgstr "Ini juga menandai {0} sebagai tepercaya, yang membuat ekstensi itu dimuat. Kepercayaan itu mencakup seluruh folder: {1} akan memuat setiap ekstensi di dalamnya, bukan hanya milik OpenKnowledge, dan keduanya tetap ada sampai Anda menghapus OpenKnowledge dari otak ini."
-
-msgid "It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view."
-msgstr "Rekaman ini juga mencatat apakah setiap pesan Tanya AI terkirim atau ditahan, tanpa pernah mencatat teksnya, serta sidik singkat dari sumber sebuah blok setiap kali editor mengalihkannya antara sumber mentah dan tampilan berformatnya."
 
 msgid "It can take a moment to show here."
 msgstr "Mungkin perlu beberapa saat untuk muncul di sini."
@@ -8506,6 +8485,9 @@ msgstr "Temukan folder"
 
 msgid "Location"
 msgstr "Lokasi"
+
+msgid "Logs"
+msgstr "Log"
 
 msgid "Logs & system info"
 msgstr "Log & info sistem"
@@ -9955,9 +9937,6 @@ msgstr "Tidak ada tagihan sampai uji coba Anda berakhir."
 msgid "Nothing is recorded in this browser yet, so nothing would be added."
 msgstr "Belum ada yang direkam di browser ini, jadi tidak ada yang akan ditambahkan."
 
-msgid "Nothing leaves your computer until you review and send the report."
-msgstr "Tidak ada yang dikirim dari komputer sampai laporan ditinjau dan dikirim."
-
 msgid "Nothing new to add. Those skills are already here."
 msgstr "Tidak ada yang baru untuk ditambahkan. Keterampilan itu sudah ada di sini."
 
@@ -10170,9 +10149,6 @@ msgstr "Hanya digunakan untuk menindaklanjuti laporan ini."
 
 msgid "Only want to leave a workspace? <0>Go to Workspaces</0>."
 msgstr "Hanya ingin keluar dari ruang kerja? <0>Buka Ruang kerja</0>."
-
-msgid "Only what's listed here is sent, and only when you choose Send report."
-msgstr "Hanya yang tercantum di sini yang dikirim, dan hanya saat Anda memilih \"Kirim laporan\"."
 
 msgid "Only you can open it."
 msgstr "Hanya Anda yang dapat membukanya."
@@ -10622,6 +10598,9 @@ msgstr "OpenKnowledge tidak mengubah file ini karena tidak dapat mengurainya den
 msgid "OpenKnowledge listed the installed skills"
 msgstr "OpenKnowledge menampilkan daftar keterampilan yang terpasang"
 
+msgid "OpenKnowledge logs from this computer, including other brains."
+msgstr "Log OpenKnowledge dari komputer ini, termasuk brain lain."
+
 msgid "OpenKnowledge logs from this computer, with document names hidden."
 msgstr "Log OpenKnowledge dari komputer ini, dengan nama dokumen disamarkan."
 
@@ -10800,6 +10779,9 @@ msgstr "Lainnya di {workspaceName}"
 msgid "Our records don't show your payment yet."
 msgstr "Catatan kami belum menunjukkan pembayaran Anda."
 
+msgid "Out-of-memory kills and display-connection errors from the past week."
+msgstr "Penghentian karena kehabisan memori dan kesalahan koneksi layar dari seminggu terakhir."
+
 msgid "Outdated"
 msgstr "Usang"
 
@@ -10860,6 +10842,9 @@ msgstr "Halaman dibuat"
 
 msgid "Page link"
 msgstr "Tautan halaman"
+
+msgid "Page names and other text inside messages and errors."
+msgstr "Nama halaman dan teks lain di dalam pesan dan kesalahan."
 
 msgid "Page names and words from a page inside messages and errors."
 msgstr "Nama halaman dan kata dari halaman di dalam pesan dan error."
@@ -12502,6 +12487,15 @@ msgstr "Pratinjau rekaman layar"
 msgid "Screenshot preview"
 msgstr "Pratinjau tangkapan layar"
 
+msgid "Screenshots and images are sent as they are, so check them first."
+msgstr "Tangkapan layar dan gambar dikirim apa adanya, jadi periksa dulu."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first."
+msgstr "Tangkapan layar, gambar, dan rekaman dikirim apa adanya, jadi periksa dulu."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs."
+msgstr "Tangkapan layar, gambar, dan rekaman dikirim apa adanya, jadi periksa dulu. Rekaman juga mencatat tombol yang Anda tekan dan klik Anda (tidak pernah teks yang Anda ketik) serta seberapa lancar halaman berjalan."
+
 msgid "Scroll to end"
 msgstr "Gulir ke akhir"
 
@@ -12789,6 +12783,9 @@ msgstr "Terkirim"
 
 msgid "Sent privately to the OpenKnowledge team, along with your note and app version. Never posted publicly."
 msgstr "Dikirim secara pribadi ke tim OpenKnowledge, beserta catatan Anda dan versi aplikasinya. Tidak pernah dipublikasikan."
+
+msgid "Sent with every report"
+msgstr "Dikirim dengan setiap laporan"
 
 msgid "Separator"
 msgstr "Pemisah"
@@ -13499,9 +13496,6 @@ msgstr "Seseorang"
 
 msgid "Someone may have already resolved {path} — check the document's current content before redoing your edit."
 msgstr "Mungkin seseorang sudah menyelesaikan {path} — periksa isi dokumen saat ini sebelum mengulangi suntingan Anda."
-
-msgid "Someone who guesses a block's exact source can check the guess against its fingerprint."
-msgstr "Siapa pun yang menebak sumber persis sebuah blok dapat memeriksa tebakannya dengan sidiknya."
 
 msgid "Someone's agent"
 msgstr "Agen seseorang"
@@ -14716,6 +14710,12 @@ msgstr "Halaman dan berkas lain yang dapat diedit yang terbesar muncul di sini."
 msgid "The largest uploaded files show up here."
 msgstr "Berkas unggahan terbesar muncul di sini."
 
+msgid "The last half hour of errors, sync events, timings and page edits, and the last 10 minutes of clicks, shortcuts and scrolling."
+msgstr "Setengah jam terakhir kesalahan, peristiwa sinkronisasi, pengukuran waktu, dan suntingan halaman, serta 10 menit terakhir klik, pintasan, dan gulir."
+
+msgid "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy."
+msgstr "Setengah jam terakhir pesan konsol dan kesalahan, peristiwa sinkronisasi, pengukuran waktu, dan cara Anda menggunakan halaman di browser ini. Rahasia yang dikenali dihapus, tetapi nama halaman dan teks lain masih dapat muncul. Tidak pernah teks yang Anda ketik atau salin."
+
 msgid "The link to this file expired before it finished loading."
 msgstr "Tautan ke file ini kedaluwarsa sebelum selesai dimuat."
 
@@ -14808,9 +14808,6 @@ msgstr "Laporan mungkin sudah terkirim, tetapi tidak dapat dikonfirmasi, jadi la
 
 msgid "The report was too large to send. Download it to send it another way."
 msgstr "Laporan terlalu besar untuk dikirim. Unduh laporan untuk mengirimnya dengan cara lain."
-
-msgid "The report's README lists every file it adds, including logs that cover other brains on this computer."
-msgstr "README laporan mencantumkan setiap berkas yang ditambahkannya, termasuk log yang mencakup otak lain di komputer ini."
 
 msgid "The repository at {path}"
 msgstr "Repositori di {path}"
@@ -15340,14 +15337,11 @@ msgstr "Berkas pengaturan otak ini tidak dapat dibaca"
 msgid "This browser can't prepare videos for a report."
 msgstr "Browser ini tidak dapat menyiapkan video untuk laporan."
 
+msgid "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first."
+msgstr "Browser ini tidak dapat merekam layar, jadi lampirkan video dari perekam layar perangkat Anda. Tangkapan layar, gambar, dan video dikirim apa adanya, jadi periksa dulu."
+
 msgid "This browser signed in before the account was deleted. Sign out, then sign in again to reactivate it."
 msgstr "Browser ini masuk sebelum akun dihapus. Keluar, lalu masuk lagi untuk mengaktifkannya kembali."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded."
-msgstr "Rekaman setengah jam terakhir di browser ini: pesan konsol dan kesalahan, peristiwa koneksi dan sinkronisasi, pengukuran waktu, dan cara Anda menggunakan halaman. Rahasia yang dikenali dihapus, tetapi pesan dan kesalahan masih dapat berisi nama halaman dan teks lain. Tombol yang mengetik teks dan isi papan klip tidak pernah direkam."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view. Someone who guesses a block's exact source can check the guess against its fingerprint. To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "Rekaman setengah jam terakhir di browser ini: pesan konsol dan kesalahan, peristiwa koneksi dan sinkronisasi, pengukuran waktu, layar yang ditampilkan, suntingan pada halaman menurut jenis, ukuran, dan posisinya, tanpa teksnya, serta lompatan gulir yang tiba-tiba, ditambah 10 menit terakhir klik, pintasan, tombol Home, End, Page Up, dan Page Down, tombol panah yang ditekan bersama tombol pengubah, tombol F atau G yang ditekan bersama Control atau Command, gulir, serta salin dan tempel. Tombol yang mengetik teks, label dari yang Anda klik, dan isi papan klip tidak pernah direkam. Dalam pesan dan kesalahan, rahasia yang dikenali dihapus dan nama halaman yang dibuka di tab ini diganti dengan label jika dikenali, tetapi nama halaman dan teks lainnya masih dapat muncul, dan label terkadang dapat memastikan nama halaman yang ditebak. Rekaman ini juga mencatat apakah setiap pesan Tanya AI terkirim atau ditahan, tanpa pernah mencatat teksnya, serta sidik singkat dari sumber sebuah blok setiap kali editor mengalihkannya antara sumber mentah dan tampilan berformatnya. Siapa pun yang menebak sumber persis sebuah blok dapat memeriksa tebakannya dengan sidiknya. Untuk membantu membedakan tab yang mogok dari penutupan biasa, rekaman ini juga mencatat kondisi tab. Setiap 30 detik dan saat Anda beralih ke tab atau jendela lain, rekaman mencatat penggunaan memori tab, jumlah elemennya, dan editor yang disimpannya di memori. Rekaman mencatat kapan tab disembunyikan atau ditampilkan, kapan browser membekukan, melanjutkan, atau memulihkannya, dan kapan Anda menutupnya, memuatnya ulang, atau membuka alamat lain di dalamnya. Saat tab dimuat, rekaman mencatat cara tab dibuka dan apakah browser sebelumnya telah melepasnya dari memori untuk menghemat memori. Rekaman juga mencatat apakah pemuatan terakhir tab berakhir tanpa Anda menutup, memuat ulang, atau berpindah ke tempat lain, serta kapan pemuatan itu dimulai, terakhir terlihat, dan dibekukan, penggunaan memorinya saat terakhir terlihat, serta panjang pencarian, jumlah kecocokan, ukuran dokumen, dan durasi Cari terakhirnya di penyunting visual. Setiap Cari di penyunting visual, penampil keterampilan, atau pratinjau keterampilan dicatat berdasarkan panjang pencarian dan jumlah kecocokannya, tanpa pernah mencatat teks yang dicari, beserta ukuran dokumen dan, di penyunting visual, apakah Cocokkan huruf besar-kecil atau Kata utuh aktif."
 
 #. Toast after first-launch setup ends without connecting AI tools; agentConnectionsLabel is the Settings sidebar pane name
 msgid "This can be configured in Settings > {agentConnectionsLabel}"
@@ -16282,9 +16276,6 @@ msgstr "Akan dikerjakan"
 
 msgid "To do."
 msgstr "Akan dikerjakan."
-
-msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "Untuk membantu membedakan jendela yang mogok dari penutupan biasa, rekaman ini juga mencatat kondisi jendela. Setiap 30 detik dan saat jendela disembunyikan, rekaman mencatat penggunaan memorinya, jumlah elemennya, dan editor yang disimpannya di memori. Rekaman mencatat kapan jendela disembunyikan atau ditampilkan, dibekukan, dilanjutkan, atau dipulihkan, dan kapan jendela ditutup, dimuat ulang, atau berpindah ke alamat lain. Saat jendela dimuat, rekaman mencatat cara jendela dibuka dan apakah sebelumnya telah dilepas dari memori untuk menghemat memori. Rekaman juga mencatat apakah pemuatan terakhir jendela berakhir tanpa ditutup, dimuat ulang, atau berpindah ke tempat lain, serta kapan pemuatan itu dimulai, terakhir terlihat, dan dibekukan, penggunaan memorinya saat terakhir terlihat, serta panjang pencarian, jumlah kecocokan, ukuran dokumen, dan durasi Cari terakhirnya di penyunting visual. Setiap Cari di penyunting visual, penampil keterampilan, atau pratinjau keterampilan dicatat berdasarkan panjang pencarian dan jumlah kecocokannya, tanpa pernah mencatat teks yang dicari, beserta ukuran dokumen dan, di penyunting visual, apakah Cocokkan huruf besar-kecil atau Kata utuh aktif."
 
 msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
 msgstr "Untuk membantu melacak bug, OpenKnowledge menyimpan rekaman 30 menit tentang cara aplikasi berjalan di browser ini. Rekaman hanya dikirim jika Anda menambahkannya ke laporan bug, atau sebagai catatan kondisi singkat jika tab mogok."
@@ -17406,6 +17397,9 @@ msgstr "Apa yang ingin Anda buat?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "Apa yang Anda bagikan dikirim ke tim OpenKnowledge."
 
+msgid "What you type, copy or paste, and your Ask AI messages."
+msgstr "Apa yang Anda ketik, salin, atau tempel, dan pesan Ask AI Anda."
+
 msgid "What you type, copy, paste or search for, or ask Ask AI."
 msgstr "Apa yang Anda ketik, salin, tempel, atau cari, dan apa yang Anda tanyakan di Tanya AI."
 
@@ -17417,6 +17411,9 @@ msgstr "Yang baru"
 
 msgid "What's recorded"
 msgstr "Apa yang direkam"
+
+msgid "What's sent"
+msgstr "Yang dikirim"
 
 msgid "What's your email?"
 msgstr "Apa email Anda?"
@@ -18093,6 +18090,15 @@ msgstr "Komentar Anda telah diposting, tetapi tampilan ini tidak dapat diperbaru
 
 msgid "Your comment was posted. Sign in, then choose Try again to refresh this view. Your text is kept here."
 msgstr "Komentar Anda sudah diposting. Masuk, lalu pilih “Coba lagi” untuk menyegarkan tampilan ini. Teks Anda tetap disimpan di sini."
+
+msgid "Your conversation called <0>{title}</0>."
+msgstr "Percakapan Anda berjudul <0>{title}</0>."
+
+msgid "Your conversation with <0>{agent}</0> called <1>{title}</1>."
+msgstr "Percakapan Anda dengan <0>{agent}</0> berjudul <1>{title}</1>."
+
+msgid "Your conversation with <0>{agent}</0>."
+msgstr "Percakapan Anda dengan <0>{agent}</0>."
 
 msgid "Your current version is saved first, so this is reversible."
 msgstr "Versi Anda saat ini disimpan lebih dulu, jadi ini bisa dikembalikan."

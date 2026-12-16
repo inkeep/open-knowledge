@@ -33,7 +33,6 @@ describe('bug report consent copy', () => {
           id,
           label: messages.label.message,
           description: messages.description.message,
-          details: messages.details?.message,
         }).toEqual({ host, id, ...bugReportItemCopy(id, host) });
       }
   });

@@ -1,5 +1,5 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
-import { Paperclip, Upload, X } from 'lucide-react';
+import { Paperclip, X } from 'lucide-react';
 import {
   type ClipboardEvent,
   type ComponentProps,
@@ -49,6 +49,7 @@ import {
 } from './ui/base-dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/base-tooltip';
 import { Input } from './ui/input';
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from './ui/input-group';
 import { Textarea } from './ui/textarea';
 
 const ImageAttachmentPreview: FC<{ file: File }> = ({ file }) => {
@@ -65,6 +66,7 @@ interface ImageAttachmentPickerProps {
   files: readonly File[];
   onPick: (picked: FileList | null) => void;
   disabled?: boolean;
+  describedBy?: string;
   className?: string;
 }
 
@@ -72,6 +74,7 @@ const ImageAttachmentPicker: FC<ImageAttachmentPickerProps> = ({
   files,
   onPick,
   disabled = false,
+  describedBy,
   className,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -91,6 +94,8 @@ const ImageAttachmentPicker: FC<ImageAttachmentPickerProps> = ({
               variant="ghost"
               size="icon"
               disabled={blocked}
+              aria-describedby={describedBy}
+              data-attachment-drop=""
               onClick={() => fileInputRef.current?.click()}
               className="size-7 text-muted-foreground"
             >
@@ -135,6 +140,7 @@ export interface AttachmentTileProps {
   disabled?: boolean;
   focusAfterRemove?: 'neighbour' | 'owner';
   'data-attachment'?: string;
+  'data-consent-item'?: string;
 }
 
 export function AttachmentTile({
@@ -148,17 +154,19 @@ export function AttachmentTile({
   disabled = false,
   focusAfterRemove = 'neighbour',
   'data-attachment': kind,
+  'data-consent-item': consentItem,
 }: AttachmentTileProps) {
   return (
     <Attachment
-      orientation="vertical"
-      className="w-full has-data-[slot=attachment-content]:w-full"
+      size="xs"
+      className="max-w-60 min-w-0 gap-2.5 bg-background"
       data-attachment={kind}
+      data-consent-item={consentItem}
       data-focus-after-remove={focusAfterRemove}
     >
       <AttachmentMedia
         variant="image"
-        className="aspect-[4/3] bg-muted/50 *:[img]:aspect-auto *:[img]:size-full *:[img]:object-contain"
+        className="aspect-[24/17] w-12! rounded-sm! border bg-muted/50 *:[img]:aspect-auto *:[img]:size-full *:[img]:object-cover *:[video]:size-full *:[video]:object-cover"
       >
         {media}
       </AttachmentMedia>
@@ -167,15 +175,12 @@ export function AttachmentTile({
         {preview}
       </Dialog>
       <AttachmentContent>
-        <AttachmentTitle className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">
-          {title}
-        </AttachmentTitle>
+        <AttachmentTitle className="text-1sm">{title}</AttachmentTitle>
         <AttachmentDescription>{description}</AttachmentDescription>
       </AttachmentContent>
       <AttachmentActions>
         <AttachmentAction
           type="button"
-          variant="secondary"
           aria-label={removeLabel}
           disabled={disabled}
           onClick={onRemove}
@@ -222,53 +227,6 @@ const ImageAttachmentTile: FC<{ file: File; onRemove: () => void; disabled: bool
       onRemove={onRemove}
       disabled={disabled}
     />
-  );
-};
-
-const ImageAttachmentDropTile: FC<{
-  intake: ImageAttachmentIntake;
-  disabled: boolean;
-  describedBy: string;
-  footer: ReactNode;
-}> = ({ intake, disabled, describedBy, footer }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- file drop target only; keyboard users paste or use the attach button.
-        onDragOver={intake.onDragOver}
-        onDragLeave={intake.onDragLeave}
-        onDrop={intake.onDrop}
-        className={cn(
-          "col-span-full flex min-h-24 flex-col overflow-hidden rounded-lg border border-dashed border-border bg-muted/30 min-[720px]:[:where([class~='group/attach']):has([data-slot=attachment])_&]:col-span-1",
-          intake.dragging && 'border-primary bg-primary/5',
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={disabled}
-          aria-describedby={describedBy}
-          data-attachment-drop=""
-          onClick={() => fileInputRef.current?.click()}
-          className="h-auto flex-1 flex-col gap-1 rounded-none py-3 font-normal whitespace-normal focus-visible:ring-inset"
-        >
-          <Upload className="size-5" aria-hidden="true" />
-          <Trans>Attach images</Trans>
-        </Button>
-        {footer !== null && <div className="border-t border-dashed border-border">{footer}</div>}
-      </div>
-      <Input
-        ref={fileInputRef}
-        type="file"
-        accept={ACCEPTED_IMAGE_TYPES.join(',')}
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          intake.add(e.target.files);
-          e.target.value = '';
-        }}
-      />
-    </>
   );
 };
 
@@ -437,8 +395,16 @@ export interface ImageAttachmentTextareaProps
   intro?: ReactNode;
   hint?: ReactNode;
   leadingAttachments?: ReactNode;
-  dropTileFooter?: ReactNode;
-  layout?: 'chips' | 'tiles';
+  tools?: ReactNode;
+  layout?: 'chips' | 'composer';
+}
+
+function focusComposerText(event: MouseEvent<HTMLDivElement>) {
+  const target = event.target;
+  if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+  if (target.closest('button')) return;
+  event.preventDefault();
+  event.currentTarget.parentElement?.querySelector('textarea')?.focus();
 }
 
 export function ImageAttachmentTextarea({
@@ -447,7 +413,7 @@ export function ImageAttachmentTextarea({
   intro,
   hint,
   leadingAttachments = null,
-  dropTileFooter = null,
+  tools = null,
   layout = 'chips',
   className,
   'aria-describedby': describedBy,
@@ -480,6 +446,75 @@ export function ImageAttachmentTextarea({
       grid.querySelector<HTMLElement>('[data-attachment-drop]');
     target?.focus();
   });
+  const describedByIds = [describedBy, hintId].filter(Boolean).join(' ');
+  const problem =
+    error ??
+    (intake.problem === null ? null : (
+      <>
+        <Trans>No images added.</Trans> <span>{problemMessage(intake.problem)}</span>
+      </>
+    ));
+  const hintLine = (
+    <p
+      id={hintId}
+      className={cn('text-muted-foreground', layout === 'composer' ? 'text-1sm' : 'text-xs')}
+    >
+      {intro ?? <Trans>Drop, paste, or attach up to {MAX_ATTACHMENTS} images.</Trans>}
+      {hint !== undefined && <> {hint}</>}
+    </p>
+  );
+  if (layout === 'composer')
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <InputGroup
+          ref={tileGridRef}
+          onClickCapture={noteTileRemoval}
+          onDragOver={intake.onDragOver}
+          onDragLeave={intake.onDragLeave}
+          onDrop={intake.onDrop}
+          className={cn(
+            'has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30',
+            intake.dragging && 'border-primary bg-primary/5',
+          )}
+        >
+          <InputGroupTextarea
+            {...textareaProps}
+            disabled={intake.disabled}
+            aria-describedby={describedByIds}
+            className={cn('px-2.5', className)}
+          />
+          <InputGroupAddon
+            align="block-end"
+            className="cursor-default items-end gap-2 px-1.5 pb-1.5 font-normal"
+            onMouseDown={focusComposerText}
+          >
+            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+              {leadingAttachments}
+              {intake.files.map((file, index) => (
+                <ImageAttachmentTile
+                  key={`${file.name}:${file.size}`}
+                  file={file}
+                  disabled={intake.disabled}
+                  onRemove={() => intake.setFiles(intake.files.filter((_, i) => i !== index))}
+                />
+              ))}
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <ImageAttachmentPicker
+                files={intake.files}
+                onPick={intake.add}
+                disabled={intake.disabled}
+                describedBy={hintId}
+              />
+              {tools}
+            </div>
+          </InputGroupAddon>
+          <ImageAttachmentAnnouncer count={intake.files.length} />
+        </InputGroup>
+        {hintLine}
+        <ImageAttachmentList files={[]} onChange={intake.setFiles} error={problem} />
+      </div>
+    );
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- file drop target only; keyboard users paste or use the attach button.
@@ -491,64 +526,28 @@ export function ImageAttachmentTextarea({
         <Textarea
           {...textareaProps}
           disabled={intake.disabled}
-          aria-describedby={[describedBy, hintId].filter(Boolean).join(' ')}
+          aria-describedby={describedByIds}
           className={cn(
-            'resize-none',
-            layout === 'chips' && 'pb-9',
+            'resize-none pb-9',
             className,
             intake.dragging && 'border-primary bg-primary/5',
           )}
         />
-        {layout === 'chips' && (
-          <div className="absolute bottom-1.5 start-1.5 flex items-center gap-1">
-            <ImageAttachmentPicker
-              files={intake.files}
-              onPick={intake.add}
-              disabled={intake.disabled}
-            />
-          </div>
-        )}
+        <div className="absolute bottom-1.5 start-1.5 flex items-center gap-1">
+          <ImageAttachmentPicker
+            files={intake.files}
+            onPick={intake.add}
+            disabled={intake.disabled}
+          />
+        </div>
         <ImageAttachmentAnnouncer count={intake.files.length} />
       </div>
-      <p id={hintId} className="text-xs text-muted-foreground">
-        {intro ?? <Trans>Drop, paste, or attach up to {MAX_ATTACHMENTS} images.</Trans>}
-        {hint !== undefined && <> {hint}</>}
-      </p>
-      {layout === 'tiles' ? (
-        <div
-          ref={tileGridRef}
-          onClickCapture={noteTileRemoval}
-          className="group/attach grid grid-cols-3 gap-2.5 min-[720px]:has-data-[slot=attachment]:grid-cols-4"
-        >
-          <ImageAttachmentDropTile
-            intake={intake}
-            disabled={intake.disabled || intake.files.length >= MAX_ATTACHMENTS}
-            describedBy={hintId}
-            footer={dropTileFooter}
-          />
-          {leadingAttachments}
-          {intake.files.map((file, index) => (
-            <ImageAttachmentTile
-              key={`${file.name}:${file.size}`}
-              file={file}
-              disabled={intake.disabled}
-              onRemove={() => intake.setFiles(intake.files.filter((_, i) => i !== index))}
-            />
-          ))}
-        </div>
-      ) : null}
+      {hintLine}
       <ImageAttachmentList
-        files={layout === 'tiles' ? [] : intake.files}
+        files={intake.files}
         onChange={intake.setFiles}
-        leading={layout === 'tiles' ? null : leadingAttachments}
-        error={
-          error ??
-          (intake.problem === null ? null : (
-            <>
-              <Trans>No images added.</Trans> <span>{problemMessage(intake.problem)}</span>
-            </>
-          ))
-        }
+        leading={leadingAttachments}
+        error={problem}
       />
     </div>
   );

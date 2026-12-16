@@ -1738,6 +1738,9 @@ msgstr "시트당 월 <0>{0}</0>"
 msgid "<0>{0}</0> per seat a year"
 msgstr "시트당 연 <0>{0}</0>"
 
+msgid "<0>{accountEmail}</0>, so we can follow up."
+msgstr "<0>{accountEmail}</0>, 후속 연락에 사용합니다."
+
 msgid "<0>{alias}</0> · Anyone at <1>{domain}</1>"
 msgstr "<0>{alias}</0> · <1>{domain}</1>의 누구나"
 
@@ -2246,8 +2249,8 @@ msgstr "메뉴 막대 아이콘 추가 및 로그인 시 시작"
 msgid "Add more"
 msgstr "더 추가"
 
-msgid "Add more detail (optional)"
-msgstr "세부 정보 더 추가(선택 사항)"
+msgid "Add more detail"
+msgstr "세부 정보 더 추가"
 
 msgid "Add people by email"
 msgstr "이메일로 사람 추가"
@@ -2365,8 +2368,8 @@ msgstr "{agent} 자체 MCP 설정에 OpenKnowledge를 추가하여 이 컴퓨터
 msgid "guidance.mcp.project-config"
 msgstr "{agent}이(가) 이 프로젝트에서 읽는 MCP 설정에 OpenKnowledge를 추가하여 이 문서들을 읽고, 검색하고, 편집할 수 있게 합니다."
 
-msgid "Adds telemetry, server state, and runtime info when available. Credentials are always removed; document names, if included, appear in cleartext (not redacted)."
-msgstr "사용 가능한 경우 텔레메트리, 서버 상태, 런타임 정보를 추가합니다. 자격 증명은 항상 제거되며, 포함된 문서 이름은 비공개 처리되지 않은 일반 텍스트로 표시됩니다."
+msgid "Adds telemetry, server state and runtime details when available. Credentials are removed, but document names can appear."
+msgstr "사용 가능한 경우 텔레메트리, 서버 상태, 런타임 세부 정보를 추가합니다. 자격 증명은 제거되지만 문서 이름은 표시될 수 있습니다."
 
 msgid "Adds these folders"
 msgstr "다음 폴더를 추가합니다"
@@ -5118,6 +5121,12 @@ msgstr "표지 초점 위치"
 msgid "Cover images can't be uploaded on this server."
 msgstr "이 서버에서는 커버 이미지를 업로드할 수 없습니다."
 
+msgid "Crash and hang records from the past week, and the times of shutdowns, restarts and power losses."
+msgstr "지난 한 주의 충돌 및 응답 없음 기록과 종료, 재시작, 전원 끊김 시각."
+
+msgid "Crash and low-memory reports from the past week, with your account uid and Mac model."
+msgstr "지난 한 주의 충돌 및 메모리 부족 보고서로, 계정 uid와 Mac 모델이 포함됩니다."
+
 msgid "Crash dump"
 msgstr "크래시 덤프"
 
@@ -5811,15 +5820,6 @@ msgstr "여기에 파일 하나를 놓거나 붙여넣거나"
 msgid "Drop, paste, or attach up to {MAX_ATTACHMENTS} images."
 msgstr "이미지를 최대 {MAX_ATTACHMENTS}개까지 놓거나 붙여넣거나 첨부하세요."
 
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or a video of up to a minute. This browser can't record the screen, so use your device's screen recorder and attach the video. Images and videos aren't redacted."
-msgstr "이미지를 최대 {MAX_IMAGE_ATTACHMENTS}개까지 놓거나 붙여넣거나 첨부하거나, 최대 1분 길이의 동영상을 첨부하세요. 이 브라우저는 화면을 녹화할 수 없으니 기기의 화면 녹화 기능으로 녹화한 뒤 동영상을 첨부하세요. 이미지와 동영상에서는 민감 정보가 가려지지 않습니다."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. A recording also logs your keys and clicks, never the text you type. It also measures how smoothly the page runs. Images and recordings aren't redacted."
-msgstr "이미지를 최대 {MAX_IMAGE_ATTACHMENTS}개까지 놓거나 붙여넣거나 첨부하거나, 화면을 최대 1분 동안 녹화하세요. 녹화 중에는 누른 키와 클릭도 기록되지만, 입력한 텍스트는 기록되지 않습니다. 페이지가 얼마나 부드럽게 동작하는지도 측정됩니다. 이미지와 녹화에서는 민감 정보가 가려지지 않습니다."
-
-msgid "Drop, paste, or attach up to {MAX_IMAGE_ATTACHMENTS} images, or record up to a minute of your screen. Images and recordings aren't redacted."
-msgstr "이미지를 최대 {MAX_IMAGE_ATTACHMENTS}개까지 놓거나 붙여넣거나 첨부하거나, 화면을 최대 1분 동안 녹화하세요. 이미지와 녹화에서는 민감 정보가 가려지지 않습니다."
-
 msgid "Duplicate"
 msgstr "복제"
 
@@ -5873,9 +5873,6 @@ msgstr "수락하는 새 사람마다 유료 시트가 하나 추가됩니다."
 
 msgid "Each new person who accepts adds a seat, free until {trialEnd}."
 msgstr "수락하는 새 사람마다 시트가 하나 추가되며, {trialEnd}까지는 무료입니다."
-
-msgid "Each of these is sent only if you tick it."
-msgstr "각 항목은 선택한 경우에만 전송됩니다."
 
 msgid "Each person who accepts adds a paid seat."
 msgstr "수락하는 사람마다 유료 시트가 하나 추가됩니다."
@@ -6987,6 +6984,12 @@ msgstr "{harnessLabel}에서"
 msgid "From a synced folder"
 msgstr "동기화된 폴더에서"
 
+msgid "From Linux"
+msgstr "Linux에서"
+
+msgid "From macOS"
+msgstr "macOS에서"
+
 msgid "From the {0} plugin"
 msgstr "{0} 플러그인에서"
 
@@ -6998,6 +7001,9 @@ msgstr "마지막으로 로그인한 계정에서 가져옴"
 
 msgid "From the brain"
 msgstr "브레인에서"
+
+msgid "From Windows"
+msgstr "Windows에서"
 
 msgid "Full details"
 msgstr "전체 세부 정보"
@@ -7483,9 +7489,6 @@ msgstr "이미지를 찾을 수 없음: {errorLabel}"
 msgid "Image preview"
 msgstr "이미지 미리보기"
 
-msgid "Images aren't redacted."
-msgstr "이미지는 민감 정보가 가려지지 않습니다."
-
 msgid "Images from anywhere · non-image files must be in the workspace"
 msgstr "어디서든 가져온 이미지 · 이미지 외 파일, 워크스페이스 필요"
 
@@ -7566,9 +7569,6 @@ msgstr "받은 편지함 ({unread, plural, other {읽지 않음 #개}})"
 
 msgid "Inbox for {workspaceName}"
 msgstr "{workspaceName} 받은 편지함"
-
-msgid "Included with every report"
-msgstr "모든 보고서에 포함"
 
 msgid "Indent or outdent list item"
 msgstr "목록 항목을 들여쓰거나 내어씁니다."
@@ -7750,29 +7750,8 @@ msgstr "초대하는 중"
 msgid "Is this a brain? Feels like a brain."
 msgstr "이게 브레인이야? 브레인 같은데."
 
-msgid "It also adds any display-connection errors OpenKnowledge wrote to your user journal in the past week, each message cut to 200 characters."
-msgstr "또한 지난 한 주 동안 OpenKnowledge가 사용자 저널에 기록한 디스플레이 연결 오류를 각 메시지를 200자로 줄여 추가합니다."
-
-msgid "It also adds the crash and hang records Windows logged for OpenKnowledge in the past week, without file paths, and the times of every shutdown, restart, power loss, and low-memory warning on this computer in that week, whatever caused them."
-msgstr "또한 지난 한 주 동안 Windows가 OpenKnowledge에 대해 기록한 충돌 및 응답 없음 기록을 파일 경로 없이 추가하고, 그 주에 이 컴퓨터에서 발생한 모든 종료, 다시 시작, 전원 손실, 메모리 부족 경고의 시각을 원인과 관계없이 추가합니다."
-
-msgid "It also adds the crash reports macOS recorded for OpenKnowledge and its helper processes, never another app's report, though ours do name the processes they were running alongside. Each one carries machine details macOS puts in every report: your account uid, the Mac model, and the name of the process that launched the app. On a managed machine, that launching process can be internal tooling. The identifiers that would link the bug reports you file to each other are replaced first, so a collected report is not byte-identical to the one macOS wrote."
-msgstr "macOS가 OpenKnowledge와 그 보조 프로세스에 대해 기록한 충돌 보고서도 추가합니다. 다른 앱의 보고서는 절대 포함하지 않지만, 우리 보고서에는 함께 실행 중이던 프로세스의 이름이 담깁니다. 각 보고서에는 macOS가 모든 보고서에 기록하는 머신 정보가 담깁니다: 계정 uid, Mac 모델, 앱을 실행한 프로세스 이름입니다. 관리되는 기기에서는 그 실행 프로세스가 내부 도구일 수 있습니다. 사용자가 보내는 버그 신고들을 서로 연결할 수 있는 식별자는 먼저 대체되므로, 수집된 보고서는 macOS가 작성한 것과 바이트 단위로 동일하지 않습니다."
-
-msgid "It also adds the low-memory reports macOS wrote in the past week that list OpenKnowledge's processes, with each one's memory use and whether macOS ended it."
-msgstr "또한 지난 한 주 동안 macOS가 작성한 메모리 부족 보고서 중 OpenKnowledge 프로세스가 포함된 보고서를 각 프로세스의 메모리 사용량 및 macOS가 종료했는지 여부와 함께 추가합니다."
-
-msgid "It also adds the out-of-memory kills of OpenKnowledge that the system journal recorded in the past week, without the machine name, account id, or folder paths."
-msgstr "또한 지난 한 주 동안 시스템 저널에 기록된 메모리 부족으로 인한 OpenKnowledge 강제 종료를 컴퓨터 이름, 계정 ID, 폴더 경로 없이 추가합니다."
-
-msgid "It also adds the recording this app keeps for this brain: the last half hour of console messages and errors, connection and sync events, timings, the kind of address each request went to, the edits made in pages, yours and other people's, by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, clicks, copy and paste commands, and scrolling. Recognized secrets are removed and the names of pages opened in this window are replaced by labels where they are recognized, but page names and other text can still appear in messages and errors, and a label can sometimes confirm a guessed page name. Keys that type text, the labels of what you click and clipboard contents are never recorded."
-msgstr "이 브레인에 대해 앱이 보관하는 기록도 추가합니다. 최근 30분 동안의 콘솔 메시지와 오류, 연결 및 동기화 이벤트, 소요 시간, 각 요청이 향한 주소의 종류, 내가 하거나 다른 사람이 한 페이지 편집의 종류·크기·위치(텍스트는 제외), 갑작스러운 스크롤 이동과 함께 최근 10분 동안의 단축키, Home·End·Page Up·Page Down 키, 보조 키와 함께 누른 화살표 키, Control 또는 Command와 함께 누른 F 또는 G 키, 클릭, 복사 및 붙여넣기 명령, 스크롤이 포함됩니다. 인식된 비밀 정보는 제거되고 이 창에서 연 페이지의 이름은 인식되는 경우 레이블로 바뀌지만, 메시지와 오류에는 페이지 이름과 나머지 텍스트가 여전히 나타날 수 있으며, 레이블로 추측한 페이지 이름이 확인될 때도 있습니다. 텍스트를 입력하는 키, 클릭한 항목의 레이블, 클립보드 내용은 기록하지 않습니다."
-
 msgid "It also marks {0} as trusted, which is what makes the extension load. That trust covers the whole folder — {1} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain."
 msgstr "또한 {0}을(를) 신뢰하는 폴더로 표시하며, 그래야 확장이 로드됩니다. 이 신뢰는 폴더 전체에 적용됩니다. {1}은(는) OpenKnowledge의 것뿐 아니라 그 폴더의 모든 확장을 로드하며, 이 브레인에서 OpenKnowledge를 제거할 때까지 둘 다 유지됩니다."
-
-msgid "It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view."
-msgstr "또한 각 AI에게 묻기 메시지가 전송되었는지 보류되었는지를 기록하며 메시지 내용은 기록하지 않습니다. 편집기가 블록을 원본 소스와 서식이 적용된 보기 사이에서 전환할 때마다 해당 블록 소스의 짧은 지문도 기록합니다."
 
 msgid "It can take a moment to show here."
 msgstr "여기에 표시되기까지 잠시 걸릴 수 있습니다."
@@ -8506,6 +8485,9 @@ msgstr "폴더 찾기"
 
 msgid "Location"
 msgstr "위치"
+
+msgid "Logs"
+msgstr "로그"
 
 msgid "Logs & system info"
 msgstr "로그 및 시스템 정보"
@@ -9955,9 +9937,6 @@ msgstr "체험판이 끝날 때까지 요금이 청구되지 않습니다."
 msgid "Nothing is recorded in this browser yet, so nothing would be added."
 msgstr "이 브라우저에는 아직 기록된 내용이 없으므로 추가될 내용이 없습니다."
 
-msgid "Nothing leaves your computer until you review and send the report."
-msgstr "보고서를 검토하고 보내기 전에는 어떤 정보도 컴퓨터 밖으로 전송되지 않습니다."
-
 msgid "Nothing new to add. Those skills are already here."
 msgstr "새로 추가할 항목이 없습니다. 해당 스킬이 이미 있습니다."
 
@@ -10170,9 +10149,6 @@ msgstr "이 보고서에 대한 후속 연락에만 사용됩니다."
 
 msgid "Only want to leave a workspace? <0>Go to Workspaces</0>."
 msgstr "워크스페이스에서 나가기만 하시겠어요? <0>워크스페이스로 이동</0>."
-
-msgid "Only what's listed here is sent, and only when you choose Send report."
-msgstr "여기에 나열된 항목만, ‘보고서 보내기’를 선택할 때만 전송됩니다."
 
 msgid "Only you can open it."
 msgstr "본인만 열 수 있습니다."
@@ -10622,6 +10598,9 @@ msgstr "OpenKnowledge가 이 파일을 안전하게 파싱할 수 없어 파일�
 msgid "OpenKnowledge listed the installed skills"
 msgstr "OpenKnowledge에서 설치된 스킬 목록 확인"
 
+msgid "OpenKnowledge logs from this computer, including other brains."
+msgstr "다른 브레인을 포함한 이 컴퓨터의 OpenKnowledge 로그."
+
 msgid "OpenKnowledge logs from this computer, with document names hidden."
 msgstr "이 컴퓨터의 OpenKnowledge 로그이며, 문서 이름은 가려집니다."
 
@@ -10800,6 +10779,9 @@ msgstr "{workspaceName}의 다른 사용자"
 msgid "Our records don't show your payment yet."
 msgstr "아직 저희 기록에 결제가 표시되지 않습니다."
 
+msgid "Out-of-memory kills and display-connection errors from the past week."
+msgstr "지난 한 주의 메모리 부족으로 인한 종료와 디스플레이 연결 오류."
+
 msgid "Outdated"
 msgstr "오래됨"
 
@@ -10860,6 +10842,9 @@ msgstr "페이지를 만들었습니다"
 
 msgid "Page link"
 msgstr "페이지 링크"
+
+msgid "Page names and other text inside messages and errors."
+msgstr "메시지와 오류 안의 페이지 이름 및 기타 텍스트."
 
 msgid "Page names and words from a page inside messages and errors."
 msgstr "페이지 이름과 메시지 및 오류 안에 포함된 페이지의 단어."
@@ -12502,6 +12487,15 @@ msgstr "화면 녹화 미리 보기"
 msgid "Screenshot preview"
 msgstr "스크린샷 미리 보기"
 
+msgid "Screenshots and images are sent as they are, so check them first."
+msgstr "스크린샷과 이미지는 그대로 전송되므로 먼저 확인하세요."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first."
+msgstr "스크린샷, 이미지, 녹화는 그대로 전송되므로 먼저 확인하세요."
+
+msgid "Screenshots, images and recordings are sent as they are, so check them first. A recording also logs your keys and clicks (never the text you type) and how smoothly the page runs."
+msgstr "스크린샷, 이미지, 녹화는 그대로 전송되므로 먼저 확인하세요. 녹화 중에는 누른 키와 클릭(입력한 텍스트는 제외), 페이지가 얼마나 부드럽게 동작하는지도 기록됩니다."
+
 msgid "Scroll to end"
 msgstr "끝으로 스크롤"
 
@@ -12789,6 +12783,9 @@ msgstr "전송됨"
 
 msgid "Sent privately to the OpenKnowledge team, along with your note and app version. Never posted publicly."
 msgstr "사용자 메모 및 앱 버전과 함께 OpenKnowledge 팀에 비공개로 전송되었습니다. 공개적으로 게시되지 않습니다."
+
+msgid "Sent with every report"
+msgstr "모든 보고서와 함께 전송"
 
 msgid "Separator"
 msgstr "구분선"
@@ -13499,9 +13496,6 @@ msgstr "누군가"
 
 msgid "Someone may have already resolved {path} — check the document's current content before redoing your edit."
 msgstr "누군가 이미 {path}의 충돌을 해결했을 수 있습니다 — 편집을 다시 하기 전에 문서의 현재 내용을 확인하세요."
-
-msgid "Someone who guesses a block's exact source can check the guess against its fingerprint."
-msgstr "블록의 정확한 소스를 추측한 사람은 그 지문과 비교해 추측을 확인할 수 있습니다."
 
 msgid "Someone's agent"
 msgstr "누군가의 에이전트"
@@ -14716,6 +14710,12 @@ msgstr "가장 큰 페이지 및 기타 편집 가능한 파일이 여기에 표
 msgid "The largest uploaded files show up here."
 msgstr "가장 큰 업로드 파일이 여기에 표시됩니다."
 
+msgid "The last half hour of errors, sync events, timings and page edits, and the last 10 minutes of clicks, shortcuts and scrolling."
+msgstr "최근 30분간의 오류, 동기화 이벤트, 소요 시간, 페이지 편집, 그리고 최근 10분간의 클릭, 단축키, 스크롤."
+
+msgid "The last half hour of this browser's console messages and errors, sync events, timings and how you used the page. Known secrets are removed, but page names and other text can still appear. Never the text you type or copy."
+msgstr "이 브라우저의 최근 30분 동안의 콘솔 메시지와 오류, 동기화 이벤트, 소요 시간, 페이지 사용 방식입니다. 알려진 비밀 정보는 제거되지만 페이지 이름과 기타 텍스트는 남아 있을 수 있습니다. 입력하거나 복사한 텍스트는 포함되지 않습니다."
+
 msgid "The link to this file expired before it finished loading."
 msgstr "이 파일의 링크가 로드를 마치기 전에 만료되었습니다."
 
@@ -14808,9 +14808,6 @@ msgstr "보고서가 이미 전송되었을 수 있지만 확인할 수 없어 �
 
 msgid "The report was too large to send. Download it to send it another way."
 msgstr "보고서가 너무 커서 보낼 수 없었습니다. 보고서를 다운로드하여 다른 방법으로 보내세요."
-
-msgid "The report's README lists every file it adds, including logs that cover other brains on this computer."
-msgstr "보고서의 README에는 추가되는 모든 파일이 나열되며, 이 컴퓨터의 다른 브레인에 관한 로그도 포함됩니다."
 
 msgid "The repository at {path}"
 msgstr "{path}의 저장소"
@@ -15340,14 +15337,11 @@ msgstr "이 브레인의 설정 파일을 읽을 수 없습니다"
 msgid "This browser can't prepare videos for a report."
 msgstr "이 브라우저에서는 보고서용 동영상을 준비할 수 없습니다."
 
+msgid "This browser can't record the screen, so attach a video from your device's screen recorder instead. Screenshots, images and videos are sent as they are, so check them first."
+msgstr "이 브라우저는 화면을 녹화할 수 없으니 기기의 화면 녹화 기능으로 만든 동영상을 대신 첨부하세요. 스크린샷, 이미지, 동영상은 그대로 전송되므로 먼저 확인하세요."
+
 msgid "This browser signed in before the account was deleted. Sign out, then sign in again to reactivate it."
 msgstr "이 브라우저는 계정이 삭제되기 전에 로그인했습니다. 다시 활성화하려면 로그아웃한 후 다시 로그인하세요."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings and how you used the page. Recognized secrets are removed, but messages and errors can still contain page names and other text. Keys that type text and clipboard contents are never recorded."
-msgstr "이 브라우저의 최근 30분 기록입니다. 콘솔 메시지와 오류, 연결 및 동기화 이벤트, 소요 시간, 페이지 사용 방식이 포함됩니다. 알려진 비밀 정보는 제거되지만, 메시지와 오류에는 페이지 이름과 그 밖의 텍스트가 남아 있을 수 있습니다. 텍스트를 입력하는 키와 클립보드 내용은 기록되지 않습니다."
-
-msgid "This browser's recording of the last half hour: console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. It also notes whether each Ask AI message was sent or held, never its text, and a short fingerprint of a block's source each time the editor switches it between raw source and its formatted view. Someone who guesses a block's exact source can check the guess against its fingerprint. To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "이 브라우저의 기록입니다. 최근 30분 동안의 콘솔 메시지와 오류, 연결 및 동기화 이벤트, 소요 시간, 표시된 화면, 페이지에서 이루어진 편집의 종류·크기·위치(텍스트는 제외), 갑작스러운 스크롤 이동과 함께 최근 10분 동안의 클릭, 단축키, Home·End·Page Up·Page Down 키, 보조 키와 함께 누른 화살표 키, Control 또는 Command와 함께 누른 F 또는 G 키, 스크롤, 복사 및 붙여넣기가 포함됩니다. 텍스트를 입력하는 키, 클릭한 항목의 레이블, 클립보드 내용은 기록되지 않습니다. 메시지와 오류에서 알려진 비밀 정보는 제거되고 이 탭에서 연 페이지의 이름은 인식되는 경우 레이블로 바뀌지만, 페이지 이름과 그 밖의 텍스트가 여전히 나타날 수 있으며, 레이블로 추측한 페이지 이름이 확인될 때도 있습니다. 또한 각 AI에게 묻기 메시지가 전송되었는지 보류되었는지를 기록하며 메시지 내용은 기록하지 않습니다. 편집기가 블록을 원본 소스와 서식이 적용된 보기 사이에서 전환할 때마다 해당 블록 소스의 짧은 지문도 기록합니다. 블록의 정확한 소스를 추측한 사람은 그 지문과 비교해 추측을 확인할 수 있습니다. 비정상 종료와 정상 종료를 구별하는 데 도움이 되도록 탭의 상태도 기록합니다. 30초마다, 그리고 다른 탭이나 창으로 전환할 때 탭의 메모리 사용량, 요소 수, 메모리에 유지하는 편집기를 기록합니다. 탭이 숨겨지거나 표시될 때, 브라우저가 탭을 정지하거나 재개하거나 복원할 때, 그리고 탭을 닫거나 새로 고치거나 탭에서 다른 주소로 이동할 때를 기록합니다. 탭이 로드되면 탭이 어떻게 열렸는지와 브라우저가 메모리를 아끼려고 탭을 언로드했었는지를 기록합니다. 또한 탭의 마지막 로드가 닫기, 새로 고침, 다른 곳으로의 이동 없이 끝났는지와 그 로드가 시작된 시각, 마지막으로 확인된 시각, 정지된 시각, 마지막으로 확인되었을 때의 메모리 사용량, 그리고 비주얼 편집기에서 마지막으로 한 찾기의 검색어 길이, 일치 항목 수, 문서 크기, 소요 시간도 기록합니다. 비주얼 편집기, 스킬 뷰어 또는 스킬 미리 보기에서 찾기를 할 때마다 검색어 길이와 일치 항목 수를 기록하며, 검색한 텍스트는 기록하지 않습니다. 이때 문서 크기도 함께 기록하며, 비주얼 편집기에서는 대소문자 구분 또는 전체 단어가 켜져 있었는지도 기록합니다."
 
 #. Toast after first-launch setup ends without connecting AI tools; agentConnectionsLabel is the Settings sidebar pane name
 msgid "This can be configured in Settings > {agentConnectionsLabel}"
@@ -16282,9 +16276,6 @@ msgstr "할 일"
 
 msgid "To do."
 msgstr "할 일"
-
-msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "비정상 종료와 정상 종료를 구별하는 데 도움이 되도록 창의 상태도 기록합니다. 30초마다, 그리고 창이 숨겨질 때 창의 메모리 사용량, 요소 수, 메모리에 유지하는 편집기를 기록합니다. 창이 숨겨지거나 표시되거나 정지되거나 재개되거나 복원될 때, 그리고 창이 닫히거나 새로 고쳐지거나 다른 주소로 이동할 때를 기록합니다. 창이 로드되면 창이 어떻게 열렸는지와 메모리를 아끼려고 언로드되었었는지를 기록합니다. 또한 창의 마지막 로드가 닫기, 새로 고침, 다른 곳으로의 이동 없이 끝났는지와 그 로드가 시작된 시각, 마지막으로 확인된 시각, 정지된 시각, 마지막으로 확인되었을 때의 메모리 사용량, 그리고 비주얼 편집기에서 마지막으로 한 찾기의 검색어 길이, 일치 항목 수, 문서 크기, 소요 시간도 기록합니다. 비주얼 편집기, 스킬 뷰어 또는 스킬 미리 보기에서 찾기를 할 때마다 검색어 길이와 일치 항목 수를 기록하며, 검색한 텍스트는 기록하지 않습니다. 이때 문서 크기도 함께 기록하며, 비주얼 편집기에서는 대소문자 구분 또는 전체 단어가 켜져 있었는지도 기록합니다."
 
 msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
 msgstr "버그 추적을 돕기 위해 OpenKnowledge는 이 브라우저에서 앱이 실행되는 방식을 30분 동안 기록합니다. 버그 신고에 추가한 경우에만 전송되며, 탭이 비정상 종료되면 짧은 상태 메모가 전송될 수 있습니다."
@@ -17406,6 +17397,9 @@ msgstr "무엇을 만들까요?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "공유하신 내용은 OpenKnowledge 팀에 전송됩니다."
 
+msgid "What you type, copy or paste, and your Ask AI messages."
+msgstr "입력, 복사 또는 붙여넣은 내용과 Ask AI 메시지."
+
 msgid "What you type, copy, paste or search for, or ask Ask AI."
 msgstr "입력하거나 복사, 붙여넣기, 검색하는 내용과 AI에게 묻기에서 묻는 내용."
 
@@ -17417,6 +17411,9 @@ msgstr "새로운 기능"
 
 msgid "What's recorded"
 msgstr "기록되는 항목"
+
+msgid "What's sent"
+msgstr "전송되는 항목"
 
 msgid "What's your email?"
 msgstr "이메일 주소가 무엇인가요?"
@@ -18093,6 +18090,15 @@ msgstr "댓글이 게시되었지만 이 보기를 새로고침할 수 없습니
 
 msgid "Your comment was posted. Sign in, then choose Try again to refresh this view. Your text is kept here."
 msgstr "댓글이 게시되었습니다. 로그인한 다음 ‘다시 시도’를 선택하여 이 보기를 새로고침하세요. 입력한 내용은 여기에 보관됩니다."
+
+msgid "Your conversation called <0>{title}</0>."
+msgstr "<0>{title}</0> 대화."
+
+msgid "Your conversation with <0>{agent}</0> called <1>{title}</1>."
+msgstr "<0>{agent}</0>와(과) 나눈 <1>{title}</1> 대화."
+
+msgid "Your conversation with <0>{agent}</0>."
+msgstr "<0>{agent}</0>와(과) 나눈 대화."
 
 msgid "Your current version is saved first, so this is reversible."
 msgstr "현재 버전이 먼저 저장되므로 되돌릴 수 있습니다."
