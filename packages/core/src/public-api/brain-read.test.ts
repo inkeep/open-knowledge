@@ -131,10 +131,7 @@ describe('brain member role versions', () => {
     ['future-source', null, true],
   ] as const)('checks version %s / %s', (inheritedFrom, roleVersion, valid) => {
     const result = BrainMemberSchema.safeParse({
-      userId: 'user-1',
-      name: 'Kai',
-      email: 'kai@example.com',
-      image: null,
+      user: { userId: 'user-1', name: 'Kai', email: 'kai@example.com', image: null },
       role: 'editor',
       inheritedFrom,
       roleVersion,

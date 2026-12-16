@@ -155,7 +155,7 @@ function withRoleChanges(members: MemberList, changes: readonly BrainRoleChange[
     items: members.items.map((member) => {
       const change = changes.findLast(
         (candidate) =>
-          candidate.userId === member.userId && candidate.roleVersion === member.roleVersion,
+          candidate.userId === member.user.userId && candidate.roleVersion === member.roleVersion,
       );
       return change === undefined ? member : { ...member, role: change.role };
     }),
@@ -888,7 +888,8 @@ function PeopleWithAccess({
 }) {
   const headingId = useId();
   const accountId = people.scope.accountId;
-  const shown = members.items.toSorted(selfFirstThenName(accountId));
+  const compareUsers = selfFirstThenName(accountId);
+  const shown = members.items.toSorted((a, b) => compareUsers(a.user, b.user));
   const [confirming, setConfirming] = useState<RowConfirmation | null>(null);
   const confirmingAction =
     useIsMutating({ mutationKey: brainActionKey(brainMemberRemoval, people.scope) }) +
@@ -929,12 +930,12 @@ function PeopleWithAccess({
           </SettingsTableHeader>
           <TableBody>
             {shown.map((member) => (
-              <TableRow noHover key={member.userId}>
-                <SettingsMembersTablePerson member={member} />
+              <TableRow noHover key={member.user.userId}>
+                <SettingsMembersTablePerson member={member.user} />
                 <MemberControls
                   people={people}
                   member={member}
-                  you={member.userId === accountId}
+                  you={member.user.userId === accountId}
                   fallbackFocus={heading}
                   confirm={(confirm, returnTo) => setConfirming({ confirm, member, returnTo })}
                 />
@@ -962,7 +963,7 @@ function PeopleWithAccess({
               people={people}
               accessChanged={
                 confirming.confirm.audience !== people.audience ||
-                members.items.find((member) => member.userId === accountId)?.roleVersion !==
+                members.items.find((member) => member.user.userId === accountId)?.roleVersion !==
                   confirming.member.roleVersion
               }
               finalFocus={() => returnFocus(confirming.returnTo)}
@@ -972,9 +973,9 @@ function PeopleWithAccess({
             <MakeOwnerDialog
               people={people}
               person={{
-                userId: confirming.member.userId,
+                userId: confirming.member.user.userId,
                 roleVersion: confirming.member.roleVersion,
-                name: confirming.member.name || confirming.member.email,
+                name: confirming.member.user.name || confirming.member.user.email,
               }}
               finalFocus={() => returnFocus(confirming.returnTo)}
               closed={closed}
@@ -1030,7 +1031,7 @@ function MemberControls({
   const trigger = useRef<HTMLButtonElement>(null);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const [explainingLeave, setExplainingLeave] = useState(false);
-  const name = member.name || member.email;
+  const name = member.user.name || member.user.email;
   const roleName = roleLabel(shownRole(member.role, people.workspaceEdits));
   const raised = isRaisedRole(member.role, people.workspaceEdits);
   const { workspaceName } = people;
@@ -1077,7 +1078,11 @@ function MemberControls({
       confirm({ kind: 'owner' }, trigger);
       return;
     }
-    memberChange.mutate({ userId: member.userId, role: next, roleVersion: member.roleVersion });
+    memberChange.mutate({
+      userId: member.user.userId,
+      role: next,
+      roleVersion: member.roleVersion,
+    });
   };
   const showsRoles = canChangeRole && roleChoices.some((role) => role !== member.role);
   return (
@@ -1289,7 +1294,7 @@ function OwnRoleDialog({
   const roleLabel = useBrainRoleLabel();
   const failureMessage = useActionFailure();
   const lostBrain = useLostBrain(people);
-  const name = member.name || member.email;
+  const name = member.user.name || member.user.email;
   const { brainName } = people;
   const role = roleLabel(to);
   const change = useMutation({
@@ -1348,7 +1353,7 @@ function OwnRoleDialog({
       failure={failure}
       finalFocus={finalFocus}
       onConfirm={() =>
-        change.mutate({ userId: member.userId, role: to, roleVersion: member.roleVersion })
+        change.mutate({ userId: member.user.userId, role: to, roleVersion: member.roleVersion })
       }
     >
       <AccessReadRetry people={people} />
@@ -1417,7 +1422,7 @@ function RemoveDialog({
   const { t } = useLingui();
   const failureMessage = useActionFailure();
   const lostBrain = useLostBrain(people);
-  const name = member.name || member.email;
+  const name = member.user.name || member.user.email;
   const { brainName, workspaceName } = people;
   const restricted = people.audience === 'restricted';
   const removedMember = useRef(false);
@@ -1474,7 +1479,9 @@ function RemoveDialog({
       pending={pending}
       failure={failure}
       finalFocus={() => (removedMember.current ? listHeading.current : finalFocus())}
-      onConfirm={() => removal.mutate({ userId: member.userId, roleVersion: member.roleVersion })}
+      onConfirm={() =>
+        removal.mutate({ userId: member.user.userId, roleVersion: member.roleVersion })
+      }
     >
       <AccessReadRetry people={people} />
     </ConfirmationDialogContent>

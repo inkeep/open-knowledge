@@ -34164,25 +34164,6 @@
                         }
                       ]
                     },
-                    "email": {
-                      "examples": [
-                        "jordan@acme.com"
-                      ],
-                      "format": "email",
-                      "type": "string"
-                    },
-                    "image": {
-                      "anyOf": [
-                        {
-                          "format": "uri",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "inheritedFrom": {
                       "examples": [
                         "brain",
@@ -34193,9 +34174,6 @@
                         "brain",
                         "workspace"
                       ]
-                    },
-                    "name": {
-                      "type": "string"
                     },
                     "role": {
                       "examples": [
@@ -34234,17 +34212,43 @@
                         }
                       ]
                     },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
+                    "user": {
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "maxLength": 2048,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "name",
+                        "image",
+                        "email"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
-                    "userId",
-                    "name",
-                    "email",
-                    "image",
+                    "user",
                     "role",
                     "roleVersion",
                     "inheritedFrom",
@@ -34357,25 +34361,6 @@
                   }
                 ]
               },
-              "email": {
-                "examples": [
-                  "jordan@acme.com"
-                ],
-                "format": "email",
-                "type": "string"
-              },
-              "image": {
-                "anyOf": [
-                  {
-                    "format": "uri",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -34386,9 +34371,6 @@
                   "brain",
                   "workspace"
                 ]
-              },
-              "name": {
-                "type": "string"
               },
               "role": {
                 "examples": [
@@ -34427,17 +34409,43 @@
                   }
                 ]
               },
-              "userId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
+              "user": {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "anyOf": [
+                      {
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "userId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "userId",
+                  "name",
+                  "image",
+                  "email"
+                ],
+                "type": "object"
               }
             },
             "required": [
-              "userId",
-              "name",
-              "email",
-              "image",
+              "user",
               "role",
               "roleVersion",
               "inheritedFrom",
@@ -34529,25 +34537,6 @@
                         }
                       ]
                     },
-                    "email": {
-                      "examples": [
-                        "jordan@acme.com"
-                      ],
-                      "format": "email",
-                      "type": "string"
-                    },
-                    "image": {
-                      "anyOf": [
-                        {
-                          "format": "uri",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "inheritedFrom": {
                       "examples": [
                         "brain",
@@ -34558,9 +34547,6 @@
                         "brain",
                         "workspace"
                       ]
-                    },
-                    "name": {
-                      "type": "string"
                     },
                     "role": {
                       "examples": [
@@ -34599,17 +34585,43 @@
                         }
                       ]
                     },
-                    "userId": {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
+                    "user": {
+                      "properties": {
+                        "email": {
+                          "type": "string"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "maxLength": 2048,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "name",
+                        "image",
+                        "email"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
-                    "userId",
-                    "name",
-                    "email",
-                    "image",
+                    "user",
                     "role",
                     "roleVersion",
                     "inheritedFrom",
@@ -34706,25 +34718,6 @@
                   }
                 ]
               },
-              "email": {
-                "examples": [
-                  "jordan@acme.com"
-                ],
-                "format": "email",
-                "type": "string"
-              },
-              "image": {
-                "anyOf": [
-                  {
-                    "format": "uri",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -34735,9 +34728,6 @@
                   "brain",
                   "workspace"
                 ]
-              },
-              "name": {
-                "type": "string"
               },
               "role": {
                 "examples": [
@@ -34776,17 +34766,43 @@
                   }
                 ]
               },
-              "userId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
+              "user": {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "anyOf": [
+                      {
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "userId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "userId",
+                  "name",
+                  "image",
+                  "email"
+                ],
+                "type": "object"
               }
             },
             "required": [
-              "userId",
-              "name",
-              "email",
-              "image",
+              "user",
               "role",
               "roleVersion",
               "inheritedFrom",
@@ -34875,25 +34891,6 @@
                   }
                 ]
               },
-              "email": {
-                "examples": [
-                  "jordan@acme.com"
-                ],
-                "format": "email",
-                "type": "string"
-              },
-              "image": {
-                "anyOf": [
-                  {
-                    "format": "uri",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "inheritedFrom": {
                 "examples": [
                   "brain",
@@ -34904,9 +34901,6 @@
                   "brain",
                   "workspace"
                 ]
-              },
-              "name": {
-                "type": "string"
               },
               "role": {
                 "examples": [
@@ -34945,17 +34939,43 @@
                   }
                 ]
               },
-              "userId": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
+              "user": {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "anyOf": [
+                      {
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "userId": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "userId",
+                  "name",
+                  "image",
+                  "email"
+                ],
+                "type": "object"
               }
             },
             "required": [
-              "userId",
-              "name",
-              "email",
-              "image",
+              "user",
               "role",
               "roleVersion",
               "inheritedFrom",
@@ -35492,25 +35512,6 @@
                       }
                     ]
                   },
-                  "email": {
-                    "examples": [
-                      "jordan@acme.com"
-                    ],
-                    "format": "email",
-                    "type": "string"
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "format": "uri",
-                        "maxLength": 2048,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "inheritedFrom": {
                     "examples": [
                       "brain",
@@ -35521,9 +35522,6 @@
                       "brain",
                       "workspace"
                     ]
-                  },
-                  "name": {
-                    "type": "string"
                   },
                   "role": {
                     "examples": [
@@ -35562,17 +35560,43 @@
                       }
                     ]
                   },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
+                  "user": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
                   }
                 },
                 "required": [
-                  "userId",
-                  "name",
-                  "email",
-                  "image",
+                  "user",
                   "role",
                   "roleVersion",
                   "inheritedFrom",
@@ -35685,25 +35709,6 @@
                 }
               ]
             },
-            "email": {
-              "examples": [
-                "jordan@acme.com"
-              ],
-              "format": "email",
-              "type": "string"
-            },
-            "image": {
-              "anyOf": [
-                {
-                  "format": "uri",
-                  "maxLength": 2048,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -35714,9 +35719,6 @@
                 "brain",
                 "workspace"
               ]
-            },
-            "name": {
-              "type": "string"
             },
             "role": {
               "examples": [
@@ -35755,17 +35757,43 @@
                 }
               ]
             },
-            "userId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
+            "user": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "userId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "image",
+                "email"
+              ],
+              "type": "object"
             }
           },
           "required": [
-            "userId",
-            "name",
-            "email",
-            "image",
+            "user",
             "role",
             "roleVersion",
             "inheritedFrom",
@@ -35857,25 +35885,6 @@
                       }
                     ]
                   },
-                  "email": {
-                    "examples": [
-                      "jordan@acme.com"
-                    ],
-                    "format": "email",
-                    "type": "string"
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "format": "uri",
-                        "maxLength": 2048,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "inheritedFrom": {
                     "examples": [
                       "brain",
@@ -35886,9 +35895,6 @@
                       "brain",
                       "workspace"
                     ]
-                  },
-                  "name": {
-                    "type": "string"
                   },
                   "role": {
                     "examples": [
@@ -35927,17 +35933,43 @@
                       }
                     ]
                   },
-                  "userId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
+                  "user": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "maxLength": 2048,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "userId": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "name",
+                      "image",
+                      "email"
+                    ],
+                    "type": "object"
                   }
                 },
                 "required": [
-                  "userId",
-                  "name",
-                  "email",
-                  "image",
+                  "user",
                   "role",
                   "roleVersion",
                   "inheritedFrom",
@@ -36034,25 +36066,6 @@
                 }
               ]
             },
-            "email": {
-              "examples": [
-                "jordan@acme.com"
-              ],
-              "format": "email",
-              "type": "string"
-            },
-            "image": {
-              "anyOf": [
-                {
-                  "format": "uri",
-                  "maxLength": 2048,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -36063,9 +36076,6 @@
                 "brain",
                 "workspace"
               ]
-            },
-            "name": {
-              "type": "string"
             },
             "role": {
               "examples": [
@@ -36104,17 +36114,43 @@
                 }
               ]
             },
-            "userId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
+            "user": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "userId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "image",
+                "email"
+              ],
+              "type": "object"
             }
           },
           "required": [
-            "userId",
-            "name",
-            "email",
-            "image",
+            "user",
             "role",
             "roleVersion",
             "inheritedFrom",
@@ -36203,25 +36239,6 @@
                 }
               ]
             },
-            "email": {
-              "examples": [
-                "jordan@acme.com"
-              ],
-              "format": "email",
-              "type": "string"
-            },
-            "image": {
-              "anyOf": [
-                {
-                  "format": "uri",
-                  "maxLength": 2048,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "inheritedFrom": {
               "examples": [
                 "brain",
@@ -36232,9 +36249,6 @@
                 "brain",
                 "workspace"
               ]
-            },
-            "name": {
-              "type": "string"
             },
             "role": {
               "examples": [
@@ -36273,17 +36287,43 @@
                 }
               ]
             },
-            "userId": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
+            "user": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "userId": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "image",
+                "email"
+              ],
+              "type": "object"
             }
           },
           "required": [
-            "userId",
-            "name",
-            "email",
-            "image",
+            "user",
             "role",
             "roleVersion",
             "inheritedFrom",
@@ -77318,7 +77358,7 @@
     "cli brains transfer": "9091bc08be31e305",
     "cli brains update": "598e8c8f49588c10",
     "cli bug_report": "d9b797173fb205e3",
-    "cli comments": "6dfae5e6fc747a28",
+    "cli comments": "63a6afe0288e0b54",
     "cli comments create": "d61cb1e476ba5f3e",
     "cli comments create_message": "7fe719e3e43e7915",
     "cli comments delete": "8bca60b03bfdc99e",
@@ -77371,7 +77411,7 @@
     "cli links list_orphans": "e6918bd5048b08e5",
     "cli login": "899a42bf5e26822e",
     "cli logout": "ea10784bea214bc4",
-    "cli members": "2cba9265efbbeada",
+    "cli members": "240fea4d92579880",
     "cli members add": "3c5d6e0994fb787e",
     "cli members get": "4d7da8f2fc69b465",
     "cli members get_workspace": "1e38835d28303ade",
@@ -77466,11 +77506,11 @@
     "mcp account": "ed22ee67e5adf534",
     "mcp brains": "640511a2e44e437b",
     "mcp bug_report": "60b521c1ef7a461e",
-    "mcp comments": "be37f1823c1bd7ae",
+    "mcp comments": "9a8f17d371481b5e",
     "mcp exec": "d4a33beacf59f94a",
     "mcp invitations": "d7928382c9b0bc8f",
     "mcp links": "dac75c0d27692885",
-    "mcp members": "27fca8e5953135fb",
+    "mcp members": "aa54d45b4c950ef5",
     "mcp properties": "434c884e94d98dd9",
     "mcp publish": "86ca2005401af4a0",
     "mcp read_asset": "3a4496c5a04851aa",
@@ -77717,35 +77757,35 @@
     },
     "cli members": {
       "input": "58b29f6c35788710",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members add": {
       "input": "90f4d1a2d9790686",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members get": {
       "input": "6bad068259b0b618",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members get_workspace": {
       "input": "e05b66b3703fe6db",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members list": {
       "input": "d49eacacc3467b74",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members list_workspace": {
       "input": "77cc0a4492f063c7",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members remove": {
       "input": "75d7beefdb07b56a",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli members update": {
       "input": "02b87c5d318fa844",
-      "output": "c22114cef922caf2"
+      "output": "025659f6ef684a75"
     },
     "cli properties": {
       "input": "1ed31691255638b3",

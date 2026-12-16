@@ -4,14 +4,12 @@ import {
   type CommentThread,
   commentAgentMentionToken,
 } from '@inkeep/openknowledge-core/comments-api';
-import {
-  brainMemberCapabilities,
-  type PublicApiOutputs,
-} from '@inkeep/openknowledge-core/public-api';
+import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { getAgentThreadClient } from '@/lib/acp/thread-client';
+import { directBrainMembers } from '@/lib/data/brain-member-page.test-helper';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
 import { installDesktopBridgeStandIn } from '@/lib/desktop-bridge-stand-in.test-helper';
@@ -77,18 +75,14 @@ function renderPanel(place: CloudPlace) {
 }
 
 function installCommentDirectory(place: CloudPlace) {
-  const member = { userId: place.accountId, role: 'editor' } as const;
-  const namedMember = {
-    ...member,
-    name: place.accountId,
-    email: 'surveyor@example.com',
-    image: null,
-    inheritedFrom: 'brain' as const,
-    roleVersion: '1',
-    createdAt: null,
-    updatedAt: null,
-    ...brainMemberCapabilities({ callerRole: member.role, roster: [member], member }),
-  };
+  const members = directBrainMembers('editor', [
+    {
+      userId: place.accountId,
+      name: place.accountId,
+      email: 'surveyor@example.com',
+      role: 'editor',
+    },
+  ]);
   const brain = `/v1/brains/${place.brainId}`;
   const fetch = globalThis.fetch;
   const directory = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -110,7 +104,7 @@ function installCommentDirectory(place: CloudPlace) {
       )
         return Promise.resolve(
           Response.json({
-            items: url.search ? [] : [namedMember],
+            items: url.search ? [] : members,
             nextCursor: null,
           } satisfies PublicApiOutputs['brains']['members']['list']),
         );

@@ -2128,7 +2128,7 @@ export const listBrainMembers = procedure(
   },
   {
     credentials: 'api-client',
-    defaultOrder: newestFirst('createdAt', 'userId'),
+    defaultOrder: newestFirst('createdAt', 'user.userId'),
     permission: {
       requires: brainRelationAction('can_view'),
       text: `\`can_view\` on the brain. Workspace administration does not grant access to the member list.`,

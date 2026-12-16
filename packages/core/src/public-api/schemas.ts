@@ -2039,10 +2039,7 @@ export const BrainRoleVersionSchema = z.string().min(1).max(200).meta({
 
 export const BrainMemberSchema = z
   .object({
-    userId: UserIdSchema.meta({ description: 'Identifier of the person.' }),
-    name: z.string().meta({ description: 'Display name of the person.' }),
-    email: emailSchema('Email address of the person.'),
-    image: profileImageSchema("the person's"),
+    user: UserSchema,
     role: responseEnum(BRAIN_ROLES, {
       description:
         'Direct role or inherited Editor access, all requiring active workspace membership. Viewers read content, with thread anchors but no comments; Editors also comment, edit and share; Owners also manage Owners and delete the brain.',

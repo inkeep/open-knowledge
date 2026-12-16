@@ -1,6 +1,5 @@
 import {
   brainCapabilities,
-  brainMemberCapabilities,
   type CloudBrain,
   type PublicApiOutputs,
   type WorkspacePermission,
@@ -8,6 +7,10 @@ import {
   workspaceCapabilityInputs,
   workspaceMemberCapabilities,
 } from '@inkeep/openknowledge-core/public-api';
+import {
+  type DirectBrainMemberSeed,
+  directBrainMembers,
+} from '@/lib/data/brain-member-page.test-helper';
 import { TEAMS_PRO_PLAN } from '@/lib/plan-offers.test-helper';
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 
@@ -31,13 +34,6 @@ interface FakeAccessEntry extends FakePerson {
   readonly inheritedFrom: 'workspace' | 'brain' | 'document' | (string & {});
   readonly direct?: boolean;
   readonly directRole?: string;
-}
-
-interface FakeBrainMember {
-  readonly userId: string;
-  readonly name: string;
-  readonly email: string;
-  readonly role: 'owner' | 'editor' | 'viewer';
 }
 
 interface FakeInvitation {
@@ -162,7 +158,7 @@ export function fakeShareApi({
   members?: readonly FakePerson[];
   callerId?: string;
   accessPageSize?: number;
-  brainMembers?: readonly FakeBrainMember[];
+  brainMembers?: readonly DirectBrainMemberSeed[];
   invitationEmailSent?: boolean | ((email: string) => boolean);
 }): FakeShareApi {
   let generalAccessVersion = 1;
@@ -270,17 +266,8 @@ export function fakeShareApi({
         const failure = failedRead('members');
         if (failure !== null) return failure;
         if (currentRole === 'guest') return publicApiError(403, 'FORBIDDEN', 'Forbidden');
-        const callerRole = currentRole;
         return json({
-          items: brainMembers.map((member) => ({
-            ...member,
-            inheritedFrom: 'brain',
-            roleVersion: 'role_1',
-            image: null,
-            createdAt: null,
-            updatedAt: null,
-            ...brainMemberCapabilities({ callerRole, roster: brainMembers, member }),
-          })),
+          items: directBrainMembers(currentRole, brainMembers),
           nextCursor: null,
         });
       }

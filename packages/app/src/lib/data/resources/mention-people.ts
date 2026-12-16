@@ -71,17 +71,17 @@ function unavailable(message: string): ResourceError {
 type BrainMemberRow = Awaited<ReturnType<typeof readEveryoneWithBrainAccess>>['items'][number];
 
 export function mentionPeopleFromMembers(
-  items: readonly Pick<BrainMemberRow, 'userId' | 'name' | 'email' | 'role'>[],
+  items: readonly Pick<BrainMemberRow, 'user' | 'role'>[],
   workspaceAccess: ReadonlySet<string> = new Set(),
 ): MentionPeopleAnswer {
   return {
     candidates: items
       .filter(
-        ({ userId, role }) =>
+        ({ user: { userId }, role }) =>
           isUserMentionId(userId) &&
           (role === 'editor' || role === 'owner' || workspaceAccess.has(userId)),
       )
-      .map(({ userId, name, email }) => ({
+      .map(({ user: { userId, name, email } }) => ({
         userId,
         displayName: name,
         email,
@@ -89,7 +89,7 @@ export function mentionPeopleFromMembers(
       }))
       .sort(byNameThenId),
     people: items
-      .map(({ userId, name }) => ({ userId, displayName: name, removed: false }))
+      .map(({ user: { userId, name } }) => ({ userId, displayName: name, removed: false }))
       .sort(byNameThenId),
     peopleComplete: false,
   };
@@ -106,7 +106,7 @@ export async function readMentionPeople(
   ]);
   return mentionPeopleFromMembers(
     everyone.items,
-    new Set(workspace.items.map(({ userId }) => userId)),
+    new Set(workspace.items.map(({ user }) => user.userId)),
   );
 }
 

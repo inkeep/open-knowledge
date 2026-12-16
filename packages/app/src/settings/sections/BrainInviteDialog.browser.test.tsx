@@ -1,9 +1,9 @@
-import { brainMemberCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { act, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Button } from '@/components/ui/base-button';
 import { shownNotices as shownToasts } from '@/components/ui/base-toast.test-helper';
+import { directBrainMembers } from '@/lib/data/brain-member-page.test-helper';
 import {
   SETTINGS_API_ACCOUNT,
   type SettingsApiBrainSeed,
@@ -206,34 +206,14 @@ describe('Invite people to a brain', () => {
   test('a person on the brain with a role this version does not know is offered as already in it', async () => {
     const h = mountPeople();
     await screen.findByRole('button', { name: 'Invite people' });
-    const roster = [
-      {
-        userId: SETTINGS_API_ACCOUNT.userId,
-        name: SETTINGS_API_ACCOUNT.name,
-        email: SETTINGS_API_ACCOUNT.email,
-        image: null,
-        role: 'owner' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-      {
-        userId: ANA.userId,
-        name: ANA.name,
-        email: ANA.email,
-        image: null,
-        role: 'editor' as const,
-        createdAt: null,
-        updatedAt: null,
-      },
-    ];
+    const members = directBrainMembers('owner', [
+      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...ANA, role: 'editor' },
+    ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
-      items: roster.map((member) => ({
-        ...member,
-        inheritedFrom: 'brain' as const,
-        roleVersion: '1',
-        ...brainMemberCapabilities({ callerRole: 'owner', roster, member }),
-        role: member.userId === ANA.userId ? 'commenter' : member.role,
-      })),
+      items: members.map((member) =>
+        member.user.userId === ANA.userId ? { ...member, role: 'commenter' } : member,
+      ),
       nextCursor: null,
     });
     await act(() => h.queries.invalidateQueries());

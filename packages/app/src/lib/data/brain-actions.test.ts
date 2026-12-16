@@ -506,10 +506,12 @@ test('removing the displayed role preserves a later grant already in the member 
     fetch: async (...args: Parameters<typeof fetch>) => {
       requests.push(new Request(...args));
       return Response.json({
-        userId: 'user_member',
-        name: 'Member',
-        email: 'member@example.test',
-        image: null,
+        user: {
+          userId: 'user_member',
+          name: 'Member',
+          email: 'member@example.test',
+          image: null,
+        },
         role: 'viewer',
         roleVersion: 'original',
         inheritedFrom: 'brain',
@@ -525,7 +527,7 @@ test('removing the displayed role preserves a later grant already in the member 
   });
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const newer = { items: [{ userId: 'user_member', roleVersion: 'new' }] };
+  const newer = { items: [{ user: { userId: 'user_member' }, roleVersion: 'new' }] };
   client.setQueryData(key, newer);
   await brainActions.executeBrainAction(
     client,
@@ -553,10 +555,8 @@ test('a role visible after a lost leave response may be a new grant, so the outc
       Response.json({
         items: [
           {
-            ...member,
-            name: 'Test',
-            email: 'member@example.com',
-            image: null,
+            user: { userId: member.userId, name: 'Test', email: 'member@example.com', image: null },
+            role: member.role,
             inheritedFrom: 'brain',
             roleVersion: 'new',
             createdAt: null,
@@ -616,7 +616,7 @@ test('a hidden member list cannot confirm a lost leave response', async () => {
 test('a leave response preserves a new direct role cached while the request was in flight', async () => {
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const renewed = { items: [{ userId: SCOPE.accountId, roleVersion: 'new' }] };
+  const renewed = { items: [{ user: { userId: SCOPE.accountId }, roleVersion: 'new' }] };
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
     validation: 'full',
