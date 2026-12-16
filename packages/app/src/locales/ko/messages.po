@@ -1987,6 +1987,9 @@ msgstr "편집이 거부되어 {docName}의 복구 사본이 이 기기에 저�
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}에 다음 스킬의 불필요한 중복 사본이 남았습니다: {names}. 각 원본이 변경되지 않았음을 확인했으니 그 사본을 삭제한 뒤 이동을 다시 시도하세요."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "보고서는 원인을 찾는 데 도움이 됩니다. ‘보고서 보내기’를 선택하기 전에는 아무것도 전송되지 않습니다."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "보고서는 원인을 찾는 데 도움이 됩니다. 검토할 때까지 아무것도 전송되지 않습니다."
 
@@ -13328,6 +13331,12 @@ msgstr "건너뛰기"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "나중에 하기"
+
+msgid "Skip the review step and send right away"
+msgstr "검토 단계를 건너뛰고 바로 보내기"
+
+msgid "Skip this review step next time"
+msgstr "다음에는 이 검토 단계 건너뛰기"
 
 msgid "Skip to content"
 msgstr "콘텐츠로 건너뛰기"

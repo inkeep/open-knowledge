@@ -1987,6 +1987,9 @@ msgstr "Une copie de récupération de {docName} est enregistrée sur cet appare
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "Une copie redondante a été conservée dans {scopeLabel} pour : {names}. Chaque original a été vérifié comme inchangé : supprimez ces copies, puis réessayez le déplacement."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "Un rapport nous aide à trouver la cause. Rien n'est envoyé tant que vous ne choisissez pas « Envoyer le rapport »."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "Un rapport nous aide à trouver la cause. Rien n'est envoyé avant que vous l'ayez relu."
 
@@ -13328,6 +13331,12 @@ msgstr "Ignorer"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Ignorer pour l'instant"
+
+msgid "Skip the review step and send right away"
+msgstr "Ignorer l'étape de relecture et envoyer directement"
+
+msgid "Skip this review step next time"
+msgstr "Ignorer cette étape de relecture la prochaine fois"
 
 msgid "Skip to content"
 msgstr "Aller au contenu"

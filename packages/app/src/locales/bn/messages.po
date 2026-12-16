@@ -1987,6 +1987,9 @@ msgstr "সম্পাদনা প্রত্যাখ্যাত হওয�
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}-এ এগুলোর একটি অপ্রয়োজনীয় কপি রাখা হয়েছে: {names}। যাচাই করে দেখা গেছে প্রতিটি মূল অপরিবর্তিত আছে, তাই ওই কপিগুলো মুছে ফেলুন এবং সরানোর কাজটি আবার চেষ্টা করুন।"
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "একটি রিপোর্ট আমাদের কারণ খুঁজে পেতে সাহায্য করে। আপনি \"রিপোর্ট পাঠান\" বেছে না নেওয়া পর্যন্ত কিছুই পাঠানো হয় না।"
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "একটি রিপোর্ট আমাদের কারণ খুঁজে পেতে সাহায্য করে। আপনার পর্যালোচনার আগে কিছুই পাঠানো হয় না।"
 
@@ -13328,6 +13331,12 @@ msgstr "এড়িয়ে যান"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "এখন থাক"
+
+msgid "Skip the review step and send right away"
+msgstr "পর্যালোচনার ধাপ এড়িয়ে সরাসরি পাঠান"
+
+msgid "Skip this review step next time"
+msgstr "পরের বার এই পর্যালোচনার ধাপ এড়িয়ে যান"
 
 msgid "Skip to content"
 msgstr "বিষয়বস্তুতে যান"

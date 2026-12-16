@@ -1987,6 +1987,9 @@ msgstr "ترمیم مسترد ہونے کے بعد {docName} کی بحالی ک�
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel} میں اِن کی ایک غیر ضروری کاپی رکھی گئی ہے: {names}۔ جانچ میں ہر اصل غیر تبدیل شدہ پایا گیا، اس لیے وہ کاپیاں حذف کریں اور منتقلی دوبارہ آزمائیں۔"
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "رپورٹ ہمیں وجہ جاننے میں مدد دیتی ہے۔ جب تک آپ \"رپورٹ بھیجیں\" منتخب نہ کریں، کچھ نہیں بھیجا جاتا۔"
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "رپورٹ ہمیں وجہ جاننے میں مدد دیتی ہے۔ آپ کے جائزے سے پہلے کچھ نہیں بھیجا جاتا۔"
 
@@ -13328,6 +13331,12 @@ msgstr "چھوڑ دیں"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "ابھی چھوڑ دیں"
+
+msgid "Skip the review step and send right away"
+msgstr "جائزے کا مرحلہ چھوڑیں اور فوراً بھیجیں"
+
+msgid "Skip this review step next time"
+msgstr "اگلی بار جائزے کا یہ مرحلہ چھوڑ دیں"
 
 msgid "Skip to content"
 msgstr "مواد پر جائیں"

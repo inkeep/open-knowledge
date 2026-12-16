@@ -1989,6 +1989,9 @@ msgstr "Правка документа {docName} была отклонена, �
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "В области «{scopeLabel}» оставлена лишняя копия для: {names}. Все оригиналы проверены и не изменились, поэтому удалите эти копии и повторите перемещение."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "Отчёт поможет нам найти причину. Ничего не будет отправлено, пока вы не выберете «Отправить отчёт»."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "Отчёт поможет нам найти причину. Ничего не будет отправлено, пока вы его не проверите."
 
@@ -13330,6 +13333,12 @@ msgstr "Пропустить"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Пропустить пока"
+
+msgid "Skip the review step and send right away"
+msgstr "Пропускать шаг проверки и отправлять сразу"
+
+msgid "Skip this review step next time"
+msgstr "Пропускать этот шаг проверки в следующий раз"
 
 msgid "Skip to content"
 msgstr "Перейти к содержимому"

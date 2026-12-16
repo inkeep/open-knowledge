@@ -1987,6 +1987,9 @@ msgstr "Hay una copia de recuperación de {docName} guardada en este dispositivo
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "Se conservó una copia redundante en {scopeLabel} de: {names}. Se verificó que cada original no cambió, así que elimina esas copias y vuelve a intentar el movimiento."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "Un informe nos ayuda a encontrar la causa. No se envía nada hasta que elijas «Enviar el informe»."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "Un informe nos ayuda a encontrar la causa. No se envía nada hasta que lo revises."
 
@@ -13328,6 +13331,12 @@ msgstr "Omitir"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Omitir por ahora"
+
+msgid "Skip the review step and send right away"
+msgstr "Omitir el paso de revisión y enviar de inmediato"
+
+msgid "Skip this review step next time"
+msgstr "Omitir este paso de revisión la próxima vez"
 
 msgid "Skip to content"
 msgstr "Saltar al contenido"

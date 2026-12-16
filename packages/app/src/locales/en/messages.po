@@ -1987,6 +1987,9 @@ msgstr "A recovery copy of {docName} is saved on this device after an edit was r
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "A report helps us find the cause. Nothing is sent until you choose Send report."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "A report helps us find the cause. Nothing is sent until you review it."
 
@@ -13328,6 +13331,12 @@ msgstr "Skip"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Skip for now"
+
+msgid "Skip the review step and send right away"
+msgstr "Skip the review step and send right away"
+
+msgid "Skip this review step next time"
+msgstr "Skip this review step next time"
 
 msgid "Skip to content"
 msgstr "Skip to content"
