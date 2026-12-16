@@ -437,13 +437,13 @@ describe('drizzle results', () => {
     const missing = await db.drizzle
       .select()
       .from(brains)
-      .where(eq(brains.projectId, 'absent'))
+      .where(eq(brains.brainId, 'absent'))
       .get();
     expect(missing).toBeUndefined();
 
-    await db.query('INSERT INTO brains (brain_id, name) VALUES ($1, $2)', ['w', 'w']);
-    const found = await db.drizzle.select().from(brains).where(eq(brains.projectId, 'w')).get();
-    expect(found?.name).toBe('w');
+    await db.query('INSERT INTO brains (brain_id, name) VALUES ($1, $2)', ['w', 'Work']);
+    const found = await db.drizzle.select().from(brains).where(eq(brains.brainId, 'w')).get();
+    expect(found).toMatchObject({ brainId: 'w', name: 'Work' });
   });
 });
 

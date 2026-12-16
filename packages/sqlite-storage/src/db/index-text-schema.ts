@@ -4,7 +4,7 @@ export const folders = sqliteTable(
   'folders',
   {
     folderId: text('folder_id').primaryKey().notNull(),
-    projectId: text('brain_id').notNull(),
+    brainId: text('brain_id').notNull(),
     parentFolderId: text('parent_folder_id'),
     name: text('name').notNull(),
     deletedAt: integer('deleted_at'),
@@ -17,7 +17,7 @@ export const docs = sqliteTable(
   'docs',
   {
     docId: text('doc_id').primaryKey().notNull(),
-    projectId: text('brain_id').notNull(),
+    brainId: text('brain_id').notNull(),
     parentFolderId: text('parent_folder_id'),
     name: text('name').notNull(),
     deletedAt: integer('deleted_at'),
@@ -31,7 +31,7 @@ export const assets = sqliteTable(
   'assets',
   {
     assetId: text('asset_id').primaryKey().notNull(),
-    projectId: text('brain_id').notNull(),
+    brainId: text('brain_id').notNull(),
     parentFolderId: text('parent_folder_id'),
     name: text('name').notNull(),
     ext: text('ext').notNull(),

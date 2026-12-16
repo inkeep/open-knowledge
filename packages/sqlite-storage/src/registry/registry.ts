@@ -909,7 +909,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const row = await this.db.drizzle
       .select({ bindingId: localProjectionBindings.bindingId })
       .from(localProjectionBindings)
-      .where(eq(localProjectionBindings.projectId, this.brainId))
+      .where(eq(localProjectionBindings.brainId, this.brainId))
       .limit(1);
     return row.length > 0;
   }
@@ -924,7 +924,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         createdAt: folders.createdAt,
       })
       .from(folders)
-      .where(and(eq(folders.projectId, this.brainId), isNull(folders.deletedAt)));
+      .where(and(eq(folders.brainId, this.brainId), isNull(folders.deletedAt)));
     const docRows = await this.db.drizzle
       .select({
         docId: docs.docId,
@@ -936,7 +936,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         createdAt: docs.createdAt,
       })
       .from(docs)
-      .where(and(eq(docs.projectId, this.brainId), isNull(docs.deletedAt)));
+      .where(and(eq(docs.brainId, this.brainId), isNull(docs.deletedAt)));
 
     const assetRows = await this.db.drizzle
       .select({
@@ -958,7 +958,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         contentModifiedAt: assets.contentModifiedAt,
       })
       .from(assets)
-      .where(and(eq(assets.projectId, this.brainId), isNull(assets.deletedAt)));
+      .where(and(eq(assets.brainId, this.brainId), isNull(assets.deletedAt)));
     const heldUploads = await this.db.transaction((conn) => sqlReadHeldUploads(conn, this.brainId));
     const symlinkRows = await this.db.drizzle
       .select({
@@ -971,7 +971,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         createdAt: symlinks.createdAt,
       })
       .from(symlinks)
-      .where(and(eq(symlinks.projectId, this.brainId), isNull(symlinks.deletedAt)));
+      .where(and(eq(symlinks.brainId, this.brainId), isNull(symlinks.deletedAt)));
     this.#locallyProjected = await this.#hasLocalProjectionBinding();
     const next = NamespaceReplica.fromRows(
       folderRows.map(({ nameFold, createdAt, ...row }) => ({
@@ -2242,7 +2242,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       .from(assets)
       .where(
         and(
-          eq(assets.projectId, this.brainId),
+          eq(assets.brainId, this.brainId),
           eq(assets.sha256, sha256),
           eq(assets.digestKind, 'sha256'),
         ),
