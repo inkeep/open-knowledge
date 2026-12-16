@@ -15,7 +15,10 @@ import {
   editorTabSessionItem,
   writeEditorTabSession,
 } from '@/editor/editor-tabs';
-import { pageListRefreshInFlightAttempt } from '@/editor/page-list-cache';
+import {
+  pageListRefreshInFlightAttempt,
+  subscribePageListRefreshes,
+} from '@/editor/page-list-cache';
 import { pushRoute } from '@/lib/app-route';
 import { registerBrainSessionRecovery } from '@/lib/brain-session-ended';
 import { clients } from '@/lib/data/clients/installed-clients';
@@ -552,9 +555,14 @@ async function openDuringInitialSelection(
   const lookup = Promise.withResolvers<void>();
   const listing = Promise.withResolvers<void>();
   if (!restoringAttachment) listing.resolve();
+  const listingApplied = Promise.withResolvers<void>();
+  const stopWatchingListing = subscribePageListRefreshes(({ snapshot }) => {
+    if (snapshot.confirmed) listingApplied.resolve();
+  });
   let bootstrapAsked = false;
   let linkAsked = false;
   releaseHeldWork = async () => {
+    stopWatchingListing();
     bootstrap.resolve();
     lookup.resolve();
     listing.resolve();
@@ -659,11 +667,15 @@ async function openDuringInitialSelection(
     noteLookup() {
       linkAsked = true;
     },
-    releaseListing: listing.resolve,
+    releaseListing() {
+      listing.resolve();
+      return listingApplied.promise;
+    },
     releaseLookup: lookup.resolve,
     async allowInitialSelection() {
       await expect.poll(() => linkAsked).toBe(true);
       bootstrap.resolve();
+      if (selection === 'readme') await listingApplied.promise;
     },
     async follow(
       target: Parameters<typeof goToWindowTarget>[1],
@@ -865,7 +877,7 @@ test('a Cloud link survives removal of a missing attachment from the restored ta
   await start.follow({ kind: 'brain', brain: TEAM_PLANS, destination: Q4_REVIEW }, async () => {
     await start.allowInitialSelection();
     await expect.poll(() => visited.some((address) => address.endsWith('/deleted.pdf'))).toBe(true);
-    start.releaseListing();
+    await start.releaseListing();
     await start.desktop.shownAt('/acme/team-plans/~/before-kill.md');
   });
 
@@ -879,7 +891,7 @@ test('a Cloud link survives automatic reconciliation at the same visible address
     await start.allowInitialSelection();
     await start.desktop.shownAt(remapped);
     const restored = start.desktop.router.history.location;
-    start.releaseListing();
+    await start.releaseListing();
     await expect
       .poll(() => start.desktop.router.history.location.state.__TSR_index)
       .toBe(restored.state.__TSR_index + 1);
