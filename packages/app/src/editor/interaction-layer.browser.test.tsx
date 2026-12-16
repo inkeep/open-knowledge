@@ -4,7 +4,7 @@ import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import type { ReactNode } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { FileAccessContext } from '@/cloud-web/file-access';
 import { InteractionPropPanel } from '@/components/InteractionPropPanel';
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/base-select';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { PropPanel } from './components/PropPanel';
 import { scopeExtensionsToDocument, sharedExtensions } from './extensions/shared';
@@ -30,6 +31,10 @@ vi.mock('../components/PageListContext', () => ({
   usePageList: () => listed.pageList,
   useOptionalPageList: () => listed.pageList,
 }));
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 let editor: Editor | undefined;
 

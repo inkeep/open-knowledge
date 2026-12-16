@@ -31,7 +31,7 @@ async function openBrainEditor() {
     address,
     { workspaces: [workspace], brains: [sibling, brain] },
     (url, init) => {
-      if (url.pathname.endsWith('/api/config')) {
+      if (/\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url.pathname)) {
         return Promise.resolve(
           Response.json({
             projectId: brain.brainId,

@@ -127,11 +127,11 @@ beforeAll(async () => {
   const opening = await fetchApiConfig();
   expect(opening.status).toBe('ok');
   firstBrain = z.string().parse(getCollaborationBrainId(false));
-  expect(wire[0]).toEqual({ path: '/api/config', name: null });
-  const config = await fetch('/api/config');
+  expect(wire[0]).toEqual({ path: '/v1/brains/local/bootstrap', name: null });
+  const config = await fetch('/v1/brains/local/bootstrap');
   expect(config.status).toBe(200);
   expect(await config.json()).toMatchObject({ projectId: firstBrain });
-  expect(wire.at(-1)).toEqual({ path: '/api/config', name: firstBrain });
+  expect(wire.at(-1)).toEqual({ path: '/v1/brains/local/bootstrap', name: firstBrain });
   expect(await readDocument()).toMatchObject({ content: 'First brain\n' });
   expect(wire.at(-1)).toEqual({
     path: `/v1/brains/${firstBrain}/documents/content`,
@@ -160,7 +160,7 @@ beforeAll(async () => {
   host = undefined;
   host = await start('second', 'Second brain\n', port);
   secondFolderFiles = await contentFiles(host.contentDir);
-  const current = await nativeFetch(new URL('/api/config', origin));
+  const current = await nativeFetch(new URL('/v1/brains/local/bootstrap', origin));
   expect(current.status).toBe(200);
   expect(z.object({ projectId: z.string() }).parse(await current.json()).projectId).not.toBe(
     firstBrain,
@@ -180,14 +180,13 @@ async function refused(response: Response) {
   expect(response.status).toBe(421);
   const body = await response.text();
   expect(JSON.parse(body)).toMatchObject({
-    status: 421,
-    type: 'urn:openknowledge:error:brain-mismatch',
+    code: 'BRAIN_MISMATCH',
   });
   expect(body).not.toContain('Second brain');
 }
 
 test('another brain refuses the page configuration read before returning its configuration', async () => {
-  await refused(await fetch('/api/config'));
+  await refused(await fetch('/v1/brains/local/bootstrap'));
   expect(await fetchApiConfig()).toEqual({ status: 'error', code: 421 });
 });
 

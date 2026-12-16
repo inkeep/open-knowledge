@@ -31,7 +31,7 @@ async function expectLocatedCause(
   const error: unknown = await operation.catch((reason: unknown) => reason);
   expect(error).toBeInstanceOf(Error);
   const failure = error as Error & { cause?: unknown };
-  expect(failure.message).toContain(new URL('/api/config', baseURL).href);
+  expect(failure.message).toContain(new URL('/v1/brains/local/bootstrap', baseURL).href);
   expect(failure.cause).toBeInstanceOf(Error);
   return failure;
 }
@@ -56,7 +56,9 @@ async function withConfigResponse(
   onTestFinished(close);
   try {
     await use(baseURL);
-    expect(requests).toEqual([{ method: 'GET', path: '/api/config', accept: 'application/json' }]);
+    expect(requests).toEqual([
+      { method: 'GET', path: '/v1/brains/local/bootstrap', accept: 'application/json' },
+    ]);
   } finally {
     await close();
   }

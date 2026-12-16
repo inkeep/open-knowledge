@@ -103,7 +103,7 @@ test('a run leaves server state that no reset can account for', async ({ workerS
 test('the supervisor shuts down while a test holds its lease', async ({ workerServer }) => {
   const socketPath = process.env[REUSE_SOCKET_ENV];
   if (socketPath === undefined) throw new Error(`${REUSE_SOCKET_ENV} is required`);
-  expect((await fetch(`${workerServer.baseURL}/api/config`)).status).toBe(200);
+  expect((await fetch(`${workerServer.baseURL}/v1/brains/local/bootstrap`)).status).toBe(200);
   const client = await connectLeaseClient(socketPath, 5_000);
   try {
     await client.shutdown(60_000);

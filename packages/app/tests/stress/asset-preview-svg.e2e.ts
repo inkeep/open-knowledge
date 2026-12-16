@@ -205,7 +205,9 @@ test.describe('an image file opened in the asset viewer is drawn', () => {
 
     expect(svgSignals()).toEqual({ requests: [], dialogs: [] });
 
-    const { projectId: brainId } = (await (await page.request.get('/api/config')).json()) as {
+    const { projectId: brainId } = (await (
+      await page.request.get('/v1/brains/local/bootstrap')
+    ).json()) as {
       projectId: string;
     };
     const assetAddress = `/v1/brains/${brainId}/assets/download?path=${encodeURIComponent(name)}`;

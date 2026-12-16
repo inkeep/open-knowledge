@@ -224,7 +224,7 @@ test('opening a brain after a member entry takes the account the entry read and 
     Response.json(
       url.pathname === '/v1/me'
         ? account
-        : url.pathname.endsWith('/api/config')
+        : /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url.pathname)
           ? config
           : editorBrain,
     );
@@ -237,7 +237,8 @@ test('opening a brain after a member entry takes the account the entry read and 
   ).toEqual([
     '/v1/me',
     BRAIN_READ,
-    `/brains/${cloudBrainId}/api/config`,
+    `/brains/${cloudBrainId}/v1/brains/${cloudBrainId}/bootstrap`,
+    '/v1/workspaces/team/brains/project/bootstrap',
     `/v1/brains/${cloudBrainId}`,
   ]);
   expect(getBrowserBrainPrincipal()).toMatchObject({
@@ -525,7 +526,10 @@ test('offline brain entry answers offline without drawing the saved brain, then 
   expect((await fetchApiConfig()).status).toBe('ok');
   expect(getBrowserBrainId()).toBe(cloudBrainId);
   expect(getBrainDataPath()).toBe(`/brains/${cloudBrainId}`);
-  expect(requests.map(({ url }) => url.pathname)).toEqual(['/v1/me']);
+  expect(requests.map(({ url }) => url.pathname)).toEqual([
+    '/v1/me',
+    `/brains/${cloudBrainId}/v1/brains/${cloudBrainId}/bootstrap`,
+  ]);
 });
 
 test('a brain opened before on this device is drawn from what it saved once the account read answers, before its membership read does, and the next entry takes the answer of that one check', async () => {
@@ -825,7 +829,9 @@ test.for([
 
     expect((await entry()).access).toMatchObject({ kind });
     expect(
-      requests.map(({ url }) => url.pathname).includes(`/brains/${cloudBrainId}/api/config`),
+      requests
+        .map(({ url }) => url.pathname)
+        .includes(`/brains/${cloudBrainId}/v1/brains/${cloudBrainId}/bootstrap`),
     ).toBe(started);
   },
 );
@@ -982,17 +988,19 @@ test('a Brain marked ready stays open as pending when the Brain read fails', asy
 });
 test('a pending Brain is configured from this device, and the live configuration is read once it is ready', async () => {
   const configReads: string[] = [];
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), location.origin);
+  const liveAnswer = answer;
+  answer = (url) => {
+    if (!/\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url.pathname))
+      return liveAnswer(url);
     configReads.push(url.pathname);
-    return url.pathname.endsWith('/api/config')
+    return /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url.pathname)
       ? Response.json({
           projectId: cloudBrainId,
           projectName: 'Roadmap',
           collabUrl: `${location.origin.replace(/^http/, 'ws')}/brains/${cloudBrainId}/collab`,
         })
       : new Response(null, { status: 404 });
-  });
+  };
   switchBrainScope({ brainPath: '/team/project' });
   setBrowserBrainId(cloudBrainId);
   const pending = pendingBrainAccess(
@@ -1031,6 +1039,10 @@ test('a pending Brain is configured from this device, and the live configuration
   expect(configReads).toEqual([]);
   presentBrainBootstrap(cloudBrainId, null);
   await vi.waitFor(() =>
-    expect(configReads.some((path) => path.endsWith('/api/config'))).toBe(true),
+    expect(
+      configReads.some((path) =>
+        /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(path),
+      ),
+    ).toBe(true),
   );
 });

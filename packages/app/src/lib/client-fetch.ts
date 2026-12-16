@@ -1,14 +1,19 @@
 import { CLIENT_RUNTIME_VERSION_FALLBACK } from '@inkeep/openknowledge-core/client-version';
+import { isCloudBrainPath } from '@inkeep/openknowledge-core/cloud-brain-url';
 import {
   CLOUD_AUTH_ERROR,
   CLOUD_REQUEST_HEADER,
   CLOUD_RESPONSE_HEADER,
 } from '@inkeep/openknowledge-core/cloud-request-headers';
 import {
+  brainBootstrapPath,
   FILE_TRANSFER_UPLOAD_PART,
   FILE_TRANSFER_UPLOAD_USAGE,
+  isBrainBootstrapPath,
+  PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
   publicApiAnswerEndsSession,
 } from '@inkeep/openknowledge-core/public-api';
+import * as z from 'zod';
 import { BROWSER_RUNTIME_VERSION, browserClientVersionHeaders } from '@/lib/client-version';
 import { reportAppUpdateRequired } from './app-update-required';
 import { getBrowserBrainId, getBrowserBrainPrincipal, isCloudHost } from './brain-capabilities';
@@ -87,8 +92,31 @@ const fileTransferBrainRefusal: ResponseVerdict = async (response) => {
     : false;
 };
 
+const BootstrapNotFoundSchema = z.object({
+  code: z.literal('NOT_FOUND'),
+  message: z.literal(PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE),
+  data: z.object({ type: z.literal(BRAIN_NOT_FOUND_PROBLEM) }),
+});
+
+const bootstrapBrainRefusal: ResponseVerdict = async (response) => {
+  if (response.status !== 404 || response.redirected) return false;
+  const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (type !== 'application/json') return false;
+  let body: unknown;
+  try {
+    body = await response.clone().json();
+  } catch {
+    return false;
+  }
+  return BootstrapNotFoundSchema.safeParse(body).success;
+};
+
 const publicApiBrainRefusal = (url: URL | string): ResponseVerdict =>
-  isUploadFileTransfer(url) ? fileTransferBrainRefusal : plainTextBrainRefusal;
+  isUploadFileTransfer(url)
+    ? fileTransferBrainRefusal
+    : isBrainBootstrapPath(new URL(url, window.location.href).pathname)
+      ? bootstrapBrainRefusal
+      : plainTextBrainRefusal;
 
 type ScopedApiFetch = (
   input: RequestInfo | URL,
@@ -167,9 +195,19 @@ export function installClientFetchWrapper(config: ClientFetchConfig = {}): void 
     scope.brainPrefix !== null || scope.cloudBrain;
   const sessionVerdict = (scope: RequestScope, verdict: ResponseVerdict): ResponseVerdict =>
     scope.brainPrefix !== null ? verdict : desktopOwnsSession;
-  const addressedToScope = (scope: RequestScope, url: URL | string): boolean =>
-    scope.brainPrefix === null ||
-    new URL(url, window.location.origin).pathname.startsWith(`${scope.brainPrefix}/`);
+  const addressedToScope = (scope: RequestScope, url: URL | string): boolean => {
+    if (scope.brainPrefix === null) return true;
+    const { pathname } = new URL(url, window.location.origin);
+    if (pathname.startsWith(`${scope.brainPrefix}/`)) return true;
+    const alias = scope.brainPrefix.split('/');
+    return (
+      !isCloudBrainPath(scope.brainPrefix) &&
+      alias.length === 3 &&
+      alias[1] !== undefined &&
+      alias[2] !== undefined &&
+      pathname === brainBootstrapPath(alias[2], alias[1])
+    );
+  };
 
   const origFetch = window.fetch.bind(window);
   const versionHeaders = browserClientVersionHeaders();
@@ -311,6 +349,20 @@ export function installClientFetchWrapper(config: ClientFetchConfig = {}): void 
     binding?: BrainRequestScope,
   ): Promise<Response> => {
     const scope = requestScope(binding);
+    if (scope.local?.brainId !== undefined) {
+      const url = new URL(input instanceof Request ? input.url : String(input), scope.local.origin);
+      if (url.origin === scope.local.origin && url.pathname === brainBootstrapPath('local')) {
+        return input instanceof Request
+          ? origFetch(
+              input,
+              nameLocalBrainRequest(
+                { ...init, headers: init?.headers ?? input.headers },
+                scope.local.brainId,
+              ),
+            )
+          : origFetch(input, nameLocalBrainRequest(init ?? {}, scope.local.brainId));
+      }
+    }
     const target = resolveApiTarget(input, scope.apiOrigin);
     if (!target.isApi) return origFetch(input, init);
     if (scope.brainPrefix !== null) {

@@ -1696,12 +1696,6 @@ msgstr "/{0} اس ایجنٹ کی پیش کردہ کمانڈ نہیں ہے — �
 msgid "// note"
 msgstr "// نوٹ"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config نے ناقص باڈی لوٹائی"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config نے HTTP {code} لوٹایا"
-
 msgid "+ {overflow} more"
 msgstr "+ {overflow} مزید"
 
@@ -14858,6 +14852,12 @@ msgstr "سرور ابھی بند ہو رہا ہے اور اس دماغ کو مح
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "سرور نے جواب دیا مگر server.lock میں ابھی کوئی پورٹ نہیں"
+
+msgid "The server returned HTTP {code}"
+msgstr "سرور نے HTTP {code} واپس کیا"
+
+msgid "The server returned invalid connection information"
+msgstr "سرور نے کنکشن کی غلط معلومات واپس کیں"
 
 msgid "The server stopped before the import finished."
 msgstr "درآمد مکمل ہونے سے پہلے سرور رک گیا۔"

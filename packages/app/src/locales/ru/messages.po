@@ -1698,12 +1698,6 @@ msgstr "Этот агент не поддерживает команду /{0} �
 msgid "// note"
 msgstr "// заметка"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config вернул некорректный ответ"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config вернул HTTP {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ ещё {overflow}"
 
@@ -14860,6 +14854,12 @@ msgstr "Сервер ещё завершает работу и сохраняе�
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "сервер ответил, но в server.lock ещё не указан порт"
+
+msgid "The server returned HTTP {code}"
+msgstr "Сервер вернул HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "Сервер вернул неверные сведения о подключении"
 
 msgid "The server stopped before the import finished."
 msgstr "Сервер остановлен до завершения импорта."

@@ -60,7 +60,7 @@ test('only provider authentication resets the reopen backoff', async () => {
   const bBefore = await start();
   const { projectId: brainId } = z
     .object({ projectId: z.string() })
-    .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/api/config`)).json());
+    .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/v1/brains/local/bootstrap`)).json());
   const docName = `follow-auth-${randomUUID()}.md`;
   writeFileSync(join(a.contentDir, docName), '# First brain\n');
   writeFileSync(join(bBefore.contentDir, docName), '# Second brain\n');

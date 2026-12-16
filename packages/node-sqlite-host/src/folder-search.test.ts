@@ -398,7 +398,7 @@ test('a document an agent creates with content after the index drains becomes se
 });
 
 test('the folder host names its search provider in the connection config', async () => {
-  const response = await fetch(`${host.url}/api/config`, {
+  const response = await fetch(`${host.url}/v1/brains/local/bootstrap`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status, await response.clone().text()).toBe(200);

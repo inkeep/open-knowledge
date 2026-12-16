@@ -26,7 +26,7 @@ const BRAIN_CONFIG = {
 
 function serveConfig(body: Record<string, unknown>): void {
   stubApiRoutes({
-    '/api/config': () => Response.json(body),
+    '/v1/brains/local/bootstrap': () => Response.json(body),
   });
 }
 

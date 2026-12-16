@@ -56,6 +56,14 @@ export const BRAIN_PUBLIC_API_ROUTE_TABLE = [
     credentials: 'api-client',
   },
   {
+    family: 'bootstrap',
+    method: 'GET',
+    suffix: 'bootstrap',
+    operationId: 'brains_bootstrap_get',
+    effect: 'read',
+    credentials: 'api-client',
+  },
+  {
     family: 'server',
     method: 'GET',
     suffix: 'server',

@@ -13,7 +13,7 @@ test('a startup part keeps what it carries', () => {
 
 test('a startup part keeps how long after the startup request it may be served', () => {
   const part = {
-    path: '/brains/brn_1/api/config',
+    path: '/brains/brn_1/v1/brains/brn_1/bootstrap',
     status: 503,
     headers: [['retry-after', '2']],
     body: '{}',
@@ -37,7 +37,7 @@ test.each([
 
 test('the brain startup paths name the configuration and the whole-brain file list', () => {
   expect(brainStartupPaths('brn_1', 5000)).toEqual([
-    '/brains/brn_1/api/config',
+    '/brains/brn_1/v1/brains/brn_1/bootstrap',
     '/brains/brn_1/v1/brains/brn_1/files?recursive=true&limit=5000',
   ]);
 });

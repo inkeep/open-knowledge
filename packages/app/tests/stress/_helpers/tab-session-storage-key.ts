@@ -20,7 +20,7 @@ function editorTabsName(rawBrainId: string | undefined): string {
 }
 
 export async function browserTabSessionStorageKey(baseURL: string): Promise<string> {
-  const url = new URL('/api/config', baseURL);
+  const url = new URL('/v1/brains/local/bootstrap', baseURL);
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },

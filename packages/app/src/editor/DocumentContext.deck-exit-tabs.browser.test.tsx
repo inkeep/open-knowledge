@@ -24,6 +24,7 @@ import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 vi.mock('@/lib/use-collab-url', () => ({
@@ -175,6 +176,10 @@ async function openDeckBesidePlan(opening = 'Open the deck'): Promise<string> {
   await waitFor(() => expect(shown('surface')).toBe('source'));
   return shown('active-editor');
 }
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 let cloudWebMark: HTMLMetaElement | null = null;
 

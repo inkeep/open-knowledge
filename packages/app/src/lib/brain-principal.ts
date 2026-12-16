@@ -1,9 +1,14 @@
 import { type LocalIdentity, LocalIdentitySchema } from '@inkeep/openknowledge-core/config-api';
-import { brainCapabilities, type CloudBrain } from '@inkeep/openknowledge-core/public-api';
+import {
+  brainBootstrapPath,
+  brainCapabilities,
+  type CloudBrain,
+} from '@inkeep/openknowledge-core/public-api';
 import type { PrincipalSuccess as Principal } from '@inkeep/openknowledge-core/schemas/api';
 import { principalCreatedAtOf } from '@inkeep/openknowledge-core/schemas/api';
 import { knownSignedInAccount, type SignedInAccount } from '@/cloud-web/shell-data';
 import { signedInPrincipal } from '@/cloud-web/signed-in-principal';
+import { bootstrapRequestPath } from './brain-bootstrap';
 import {
   type BrainAccess,
   bindBrowserBrainPrincipal,
@@ -14,7 +19,7 @@ import {
 } from './brain-capabilities';
 import { getShownBrain, registerBrainScopeReset } from './brain-scope';
 import { clients } from './data/clients/installed-clients';
-import { connectPublicApi } from './public-api-client';
+import { connectPublicApi, publicApiFetch } from './public-api-client';
 
 const LOCAL_IDENTITY_READ_TIMEOUT_MS = 30_000;
 
@@ -66,9 +71,14 @@ export async function readLocalBrainPrincipal(signal?: AbortSignal): Promise<Pri
     headers: { Accept: 'application/json' },
   };
   const response =
-    transport === undefined
-      ? await fetch('/api/config', init)
-      : await transport.fetch(`${transport.origin}/api/config`, init);
+    shown?.kind === 'lone-file'
+      ? await fetch(new URL(brainBootstrapPath('local'), shown.server), {
+          ...init,
+          credentials: 'omit',
+        })
+      : transport === undefined
+        ? await publicApiFetch('project')(bootstrapRequestPath(), init)
+        : await transport.fetch(`${transport.origin}${brainBootstrapPath('local')}`, init);
   if (!response.ok) throw new LocalIdentityReadError('http', response.status);
   const body: unknown = await response.json().catch((error: unknown) => {
     if (error instanceof SyntaxError) throw new LocalIdentityReadError('malformed');

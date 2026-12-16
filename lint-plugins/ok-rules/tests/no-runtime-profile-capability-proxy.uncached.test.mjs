@@ -150,7 +150,6 @@ describe(`${RULE} oxlint rule`, () => {
       ...ALLOWLISTED,
       'packages/app/src/lib/runtime-profile.test.ts',
       'packages/app/src/components/DocPanel.dom.test.tsx',
-      'packages/server/src/http/config-api-node.ts',
     ]) {
       expect(isInScope(RULE, path), path).toBe(false);
     }

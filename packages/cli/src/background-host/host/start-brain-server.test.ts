@@ -83,7 +83,7 @@ test('the app opens a folder that was never served, then the same brain by its i
       folder,
       server: { channel: 'cloud' },
     });
-    const config = await fetch(`${reply.server.apiOrigin}/api/config`);
+    const config = await fetch(`${reply.server.apiOrigin}/v1/brains/local/bootstrap`);
     expect(config.status).toBe(200);
     const { projectId: brainId } = (await config.json()) as { projectId?: string };
     expect(brainId).toEqual(expect.any(String));

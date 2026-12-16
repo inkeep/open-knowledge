@@ -18,6 +18,7 @@ import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
 import { localPinResolver } from '../identity/principal-resolver.ts';
 import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
+import { createBrainBootstrapPublicApi } from '../public-api/bootstrap.ts';
 import { localBrainAuthorizer } from '../public-api/brain-authorization.ts';
 import { brainServerOf, createBrainServerPublicApi } from '../public-api/brain-server.ts';
 import { createBrainSettingsPublicApi } from '../public-api/brain-settings.ts';
@@ -273,6 +274,16 @@ describe('createPublicApiNodeHandler route labels', () => {
       {
         log: log as never,
         projectPublicApi: brainPublicApiFamilies({
+          bootstrap: createBrainBootstrapPublicApi({
+            ...project,
+            bootstrap: () => ({
+              collabUrl: null,
+              previewUrl: null,
+              port: 4000,
+              singleFile: false,
+              runtimeProfile: 'store-backed',
+            }),
+          }),
           settings: createBrainSettingsPublicApi({
             ...project,
             settings: {

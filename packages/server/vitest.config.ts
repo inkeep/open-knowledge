@@ -18,7 +18,6 @@ const testAuthorityRegistryDefault = fileURLToPath(
 );
 
 export const SERVER_ISOLATED_TEST_FILES: readonly string[] = [
-  'src/config-api-telemetry.test.ts',
   'src/config-file-watcher-readiness.test.ts',
   'src/content-divergence-telemetry.test.ts',
   'src/content-filter.test.ts',

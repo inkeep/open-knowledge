@@ -128,7 +128,7 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
 
     expect(readdirSync(notesDir).sort()).toEqual(['other.md', 'pic.png', 'todo.md']);
 
-    const res = await fetch(`http://127.0.0.1:${lock.port}/api/config`, {
+    const res = await fetch(`http://127.0.0.1:${lock.port}/v1/brains/local/bootstrap`, {
       headers: { Accept: 'application/json', Host: `127.0.0.1:${lock.port}` },
     });
     expect(res.status).toBe(200);

@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { BrainBootstrapSchema } from '@inkeep/openknowledge-core/public-api';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import type { Principal } from '@inkeep/openknowledge-server';
-import { ConfigApiResponseSchema } from '@inkeep/openknowledge-server/config-api';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { expect, test } from 'vitest';
@@ -47,7 +47,7 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
   };
   let host = await bootNodeBrain(options);
   try {
-    const config = await fetch(`${host.url}/api/config`, {
+    const config = await fetch(`${host.url}/v1/brains/local/bootstrap`, {
       headers: { 'openknowledge-connection-type': 'cli', origin: host.url },
     });
     expect(config.status).toBe(200);
@@ -413,7 +413,7 @@ test('the config carries the identity of the caller the host admitted, using the
       });
       try {
         const config = await brain.fetch(
-          new Request('http://127.0.0.1/api/config', {
+          new Request('http://127.0.0.1/v1/brains/local/bootstrap', {
             headers: {
               'openknowledge-connection-type': 'cli',
               authorization: 'Bearer config-secret',
@@ -421,7 +421,7 @@ test('the config carries the identity of the caller the host admitted, using the
           }),
         );
         expect(config.status).toBe(200);
-        identities.push(ConfigApiResponseSchema.parse(await config.json()).localIdentity);
+        identities.push(BrainBootstrapSchema.parse(await config.json()).localIdentity);
       } finally {
         await brain.close();
       }
@@ -470,7 +470,7 @@ test('the config advertises the search provider only when the host mounts search
       });
       try {
         const config = await brain.fetch(
-          new Request('http://127.0.0.1/api/config', {
+          new Request('http://127.0.0.1/v1/brains/local/bootstrap', {
             headers: { 'openknowledge-connection-type': 'cli' },
           }),
         );
@@ -480,7 +480,7 @@ test('the config advertises the search provider only when the host mounts search
         await brain.close();
       }
     }
-    expect(advertised).toEqual([undefined, 'sqlite-fts5']);
+    expect(advertised).toEqual([null, 'sqlite-fts5']);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -521,7 +521,7 @@ test('attachment leaves other routes and upgrades to its listener and releases o
     expect(message.toString()).toBe('hmr');
     ws.close();
     await once(ws, 'close');
-    for (const path of ['/api/config', comments, '/mcp']) {
+    for (const path of ['/v1/brains/local/bootstrap', comments, '/mcp']) {
       for (const origin of [
         'https://evil.example',
         'null',
@@ -692,7 +692,7 @@ test('a local route that throws answers a 500 problem or breaks its response, an
     const partial = await get('/v1/local/partial');
     expect(partial.status).toBe(200);
     await expect(partial.text()).rejects.toThrow();
-    const config = await get('/api/config');
+    const config = await get('/v1/brains/local/bootstrap');
     expect(config.status).toBe(200);
     expect(await config.json()).toMatchObject({ projectId: brainId });
   } finally {

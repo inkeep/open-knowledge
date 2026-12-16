@@ -671,7 +671,7 @@ describe('bootStartServer (integration)', () => {
     try {
       booted = await start();
       expect(booted.port).not.toBe(firstPort);
-      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+      expect((await fetchText(booted.port, '/v1/brains/local/bootstrap')).status).toBe(200);
     } finally {
       blocker.close();
       await once(blocker, 'close');
@@ -731,7 +731,7 @@ describe('bootStartServer (integration)', () => {
         expect.any(String),
       );
       expect(booted.port).not.toBe(recordedPort);
-      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+      expect((await fetchText(booted.port, '/v1/brains/local/bootstrap')).status).toBe(200);
     } finally {
       if (blocker.listening) {
         blocker.close();
@@ -771,7 +771,7 @@ describe('bootStartServer (integration)', () => {
         skipAutoInit: true,
       });
 
-      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+      expect((await fetchText(booted.port, '/v1/brains/local/bootstrap')).status).toBe(200);
       expect(booted.port).not.toBe(address.port);
       expect(readFileSync(target, 'utf-8')).toBe(linkedPort);
       expect(lstatSync(record).isFile()).toBe(true);
@@ -2565,7 +2565,7 @@ describe('bootStartServer boots the store-backed host', () => {
   }
 
   async function runtimeProfile(port: number): Promise<unknown> {
-    return JSON.parse((await fetchText(port, '/api/config')).body).runtimeProfile;
+    return JSON.parse((await fetchText(port, '/v1/brains/local/bootstrap')).body).runtimeProfile;
   }
 
   test('a sandboxed folder boots on the store-backed host', async () => {

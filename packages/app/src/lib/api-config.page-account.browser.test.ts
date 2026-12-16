@@ -30,7 +30,8 @@ async function openBrainPage() {
     if (path === '/v1/me') return page.window.Response.json(accountAnswerFor(person));
     if (path === `/v1/brains/${brainId}`)
       return page.window.Response.json(brainAnswerFor(brainId, person));
-    if (url.endsWith('/api/config')) return page.window.Response.json(brainConfig);
+    if (/\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url))
+      return page.window.Response.json(brainConfig);
     return page.window.Response.json({});
   });
   page.window.fetch = network;
@@ -162,7 +163,7 @@ test('a page bound to an account enters a brain as that account and names it on 
   expect((await page.fetchApiConfig()).status).toBe('ok');
 
   expect(page.requestedPaths()).toEqual([
-    `${pathname}api/config`,
+    `${pathname}v1/brains/${brainId}/bootstrap`,
     '/v1/me',
     `/v1/brains/${brainId}`,
   ]);

@@ -131,16 +131,12 @@ function BrainOpenedByTryAgain() {
   );
 }
 
-function refuseConfigReads(status: number): { readonly reads: () => number } {
-  let reads = 0;
-  const answered = globalThis.fetch;
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-    if (url.pathname !== '/api/config') return answered(input, init);
-    reads += 1;
-    return Promise.resolve(Response.json({ message: 'refused' }, { status }));
-  });
-  return { reads: () => reads };
+function refuseConfigReads(api: SettingsApiFake, status: number): { readonly reads: () => number } {
+  api.failEvery('brains.bootstrap.get', { status });
+  return {
+    reads: () =>
+      api.requests.filter(({ operation }) => operation === 'brains.bootstrap.get').length,
+  };
 }
 
 function openBrain(Brain: FunctionComponent = ConnectingBrain) {
@@ -191,7 +187,7 @@ describe('a Brain whose config read the cloud keeps refusing', () => {
     async ({ status, cause }) => {
       onTestFinished(enterCloudWebPage());
       installed = installSettingsApi({ workspaces: [ACME] });
-      const config = refuseConfigReads(status);
+      const config = refuseConfigReads(installed, status);
       showHandbook();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 

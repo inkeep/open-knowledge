@@ -153,7 +153,7 @@ describe('fetchApiConfig without a separate brain-open write', () => {
       calls.push(`${request.method} ${request.url}`);
       const access = cloudAccessRead(input);
       if (access !== undefined) return access;
-      if (typeof input === 'string' && input.startsWith('/api/'))
+      if (/\/v1\/brains\/[^/]+\/bootstrap$/.test(url.pathname))
         return Response.json({ projectId: configBrainId, localIdentity: LOCAL_IDENTITY });
       return Response.json({});
     });
@@ -173,10 +173,10 @@ describe('fetchApiConfig without a separate brain-open write', () => {
     });
     expect((await fetchApiConfig()).status).toBe('ok');
     expect(calls).toEqual([
-      'GET https://cloud.test/api/config',
+      `GET https://cloud.test/projects/${brainId}/v1/brains/${brainId}/bootstrap`,
       'GET https://cloud.test/v1/me',
       `GET https://cloud.test/v1/brains/${brainId}`,
-      'GET https://cloud.test/api/config',
+      `GET https://cloud.test/brains/${brainId}/v1/brains/${brainId}/bootstrap`,
       `GET https://cloud.test/v1/brains/${brainId}`,
     ]);
   });
@@ -190,8 +190,8 @@ describe('fetchApiConfig without a separate brain-open write', () => {
     stubCloudApi(calls, brainId);
     expect((await fetchApiConfig()).status).toBe('ok');
     expect(calls).toEqual([
-      'GET https://cloud.test/api/config',
-      'GET https://cloud.test/api/config',
+      'GET https://cloud.test/v1/brains/local/bootstrap',
+      `GET https://cloud.test/projects/${brainId}/v1/brains/${brainId}/bootstrap`,
       'GET https://cloud.test/v1/me',
       `GET https://cloud.test/v1/brains/${brainId}`,
     ]);
@@ -208,7 +208,7 @@ describe('fetchApiConfig on a local page', () => {
       return Response.json({ projectId: brainId, localIdentity: LOCAL_IDENTITY });
     });
     expect((await fetchApiConfig()).status).toBe('ok');
-    expect(calls).toEqual(['/api/config']);
+    expect(calls).toEqual(['/v1/brains/local/bootstrap']);
     const bound = getBrowserBrainPrincipal();
     expect(bound).toMatchObject(LOCAL_IDENTITY);
     expect(Object.values(bound?.capabilities ?? {}).every((capability) => capability.allowed)).toBe(
@@ -314,19 +314,18 @@ describe('fetchApiConfig', () => {
   });
 
   it('tells a brain still importing its content apart from other unavailable answers', async () => {
-    stubFetch(async () =>
-      Response.json(
-        { code: 'brain-importing', message: 'This brain is still being set up' },
-        { status: 503, headers: { 'retry-after': '5' } },
-      ),
-    );
-    expect(await fetchApiConfig()).toEqual({ status: 'error', code: 'brain-importing' });
-    stubFetch(async () =>
-      Response.json(
-        { code: 'project-importing', message: 'This project is still being set up' },
-        { status: 503, headers: { 'retry-after': '5' } },
-      ),
-    );
+    stubFetch(async () => {
+      const refused = publicApiErrorEnvelope(
+        'BRAIN_IMPORTING',
+        'This brain is still being set up',
+        {
+          defined: true,
+        },
+      );
+      const headers = new Headers(refused.headers);
+      headers.set('retry-after', '5');
+      return new Response(refused.body, { status: refused.status, headers });
+    });
     expect(await fetchApiConfig()).toEqual({ status: 'error', code: 'brain-importing' });
     stubFetch(async () => Response.json({ code: 'storage-busy' }, { status: 503 }));
     expect(await fetchApiConfig()).toEqual({ status: 'error', code: 503 });
@@ -441,7 +440,7 @@ describe('fetchApiConfig', () => {
     expect(hasBrainRuntime()).toBe(true);
   });
 
-  it('returns parsed payload when /api/config returns 200 with full shape', async () => {
+  it('returns parsed payload when /v1/brains/local/bootstrap returns 200 with full shape', async () => {
     stubFetch(
       async () =>
         new Response(
@@ -678,7 +677,7 @@ it('retains the authenticated bootstrap name and clears it on brain changes and 
   expect(getBrowserBrainName()).toBeNull();
 });
 
-it.each([12, null, '', '   '])('rejects malformed bootstrap brain names: %s', async (brainName) => {
+it.each([12, '', '   '])('rejects malformed bootstrap brain names: %s', async (brainName) => {
   stubFetch(async () => Response.json({ projectName: brainName }));
   expect(await fetchApiConfig()).toEqual({ status: 'error', code: 'invalid-body' });
 });
@@ -769,7 +768,7 @@ const DESKTOP_OPEN_REQUESTS = [
   `GET /v1/brains/${DESKTOP_BRAIN_ID}`,
 ];
 
-it('binds a Desktop Cloud brain bootstrap to the principal, reading the brain server instead of /api/config', async () => {
+it('binds a Desktop Cloud brain bootstrap to the principal, reading the brain server instead of /v1/brains/local/bootstrap', async () => {
   const endpoint = showDesktopCloudBrain();
   const pageFetch = vi.fn(async () => Response.json({}));
   stubFetch(pageFetch);
@@ -1093,4 +1092,10 @@ it('keeps the authoritative pending brain presented while releasing only its adm
   } finally {
     switchBrainScope({ brainPath: null });
   }
+});
+
+it('accepts an explicitly unnamed bootstrap brain', async () => {
+  stubFetch(async () => Response.json({ projectName: null, localIdentity: LOCAL_IDENTITY }));
+  expect((await fetchApiConfig()).status).toBe('ok');
+  expect(getBrowserBrainName()).toBeNull();
 });

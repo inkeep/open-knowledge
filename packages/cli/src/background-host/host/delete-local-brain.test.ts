@@ -187,7 +187,7 @@ async function openedBrain(app: App, name: string, parent = hostHome.home) {
       }),
     ),
   );
-  const config = await fetch(`${ready.server.apiOrigin}/api/config`);
+  const config = await fetch(`${ready.server.apiOrigin}/v1/brains/local/bootstrap`);
   const { projectId } = (await config.json()) as { projectId: string };
   return { brainId: projectId, folder, ready };
 }

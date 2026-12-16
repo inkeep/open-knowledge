@@ -23,7 +23,7 @@ afterAll(async () => {
 
 describe('route dispatch and precedence — normal mode (no React shell)', () => {
   test('known API route answers JSON on the composed port', async () => {
-    const res = await fetch(`${normal.url}/api/config`, {
+    const res = await fetch(`${normal.url}/v1/brains/local/bootstrap`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(res.status).toBe(200);
@@ -42,7 +42,7 @@ describe('route dispatch and precedence — normal mode (no React shell)', () =>
   });
 
   test('route matching is exact: a trailing slash misses the route table', async () => {
-    const res = await fetch(`${normal.url}/api/config/`, {
+    const res = await fetch(`${normal.url}/api/create-page/`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(res.status).toBe(404);

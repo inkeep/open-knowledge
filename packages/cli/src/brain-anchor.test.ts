@@ -275,7 +275,7 @@ describe('CLI preAction brain anchoring (cold spawn)', () => {
           await import('./src/cli.ts');
           started = true;
           const lock = JSON.parse(readFileSync(projectDir + '/.openknowledge/local/server.lock', 'utf8'));
-          const response = await fetch('http://127.0.0.1:' + lock.port + '/api/config');
+          const response = await fetch('http://127.0.0.1:' + lock.port + '/v1/brains/local/bootstrap');
           const config = await response.json();
           process.stdout.write('single-file-witness:' + JSON.stringify({
             status: response.status, singleFile: config.singleFile, worktreeRoot: lock.worktreeRoot,

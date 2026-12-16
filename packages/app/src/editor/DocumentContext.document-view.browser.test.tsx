@@ -206,6 +206,21 @@ beforeEach(() => {
   const beneath = globalThis.fetch;
   const me = brainPrincipalFor('editor');
   const answers: Record<string, unknown> = {
+    '/v1/brains/local/bootstrap': {
+      projectId: RAW_BRAIN_ID,
+      projectName: 'Shared',
+      collabUrl: null,
+      previewUrl: null,
+      port: 443,
+      singleFile: false,
+      runtimeProfile: 'store-backed',
+      localIdentity: {
+        id: me.id,
+        displayName: me.display_name,
+        displayEmail: me.display_email,
+        source: 'authenticated',
+      },
+    },
     '/v1/me': accountAnswerFor(me),
     '/v1/brains/local': brainAnswerFor(RAW_BRAIN_ID, me),
   };

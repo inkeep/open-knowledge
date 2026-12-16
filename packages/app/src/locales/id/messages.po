@@ -1696,12 +1696,6 @@ msgstr "/{0} bukan perintah yang ditawarkan agen ini — akan dikirim sebagai te
 msgid "// note"
 msgstr "// catatan"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config mengembalikan isi yang salah bentuk"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config mengembalikan HTTP {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ {overflow} lagi"
 
@@ -14858,6 +14852,12 @@ msgstr "Server masih dimatikan dan sedang menyimpan otak ini. Tunggu hingga sele
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "server merespons tetapi server.lock belum memiliki port"
+
+msgid "The server returned HTTP {code}"
+msgstr "Server mengembalikan HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "Server mengembalikan informasi koneksi yang tidak valid"
 
 msgid "The server stopped before the import finished."
 msgstr "Server berhenti sebelum impor selesai."

@@ -438,7 +438,8 @@ describe('reading the configuration of a Brain that finished setting up', () => 
   }
 
   const configReads = (reads: readonly string[]) =>
-    reads.filter((url) => url.endsWith('/api/config')).length;
+    reads.filter((url) => /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url))
+      .length;
 
   it('reads it again after a failed read, and applies the answer', async () => {
     let configAnswers = 0;
@@ -529,7 +530,8 @@ describe('a Brain drawn from the configuration saved on this device', () => {
   }
 
   const configReads = (reads: readonly string[]) =>
-    reads.filter((url) => url.endsWith('/api/config')).length;
+    reads.filter((url) => /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url))
+      .length;
 
   it('starts from the saved configuration and account, and reads nothing while its access is checked', async () => {
     const reads = drawSavedBrain(async () => Response.json(cloudConfig));
@@ -653,7 +655,9 @@ describe('reading the configuration of a Brain that finished setting up, in a de
     });
     expect(serverReads(reads)).toBe(1);
     expect(commentsAvailable()).toBe(true);
-    expect(reads.some((url) => url.endsWith('/api/config'))).toBe(false);
+    expect(
+      reads.some((url) => /\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url)),
+    ).toBe(false);
 
     await vi.advanceTimersByTimeAsync(2_000);
 

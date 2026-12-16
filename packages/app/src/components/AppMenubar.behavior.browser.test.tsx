@@ -3,7 +3,7 @@ import type {
   OkMenuUiDispatchRequest,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { installDesktopCloudHost } from '@/lib/desktop-cloud-host.test-helper';
 import { setStoreOwnsDocIdentity } from '@/lib/doc-identity-capability-store';
@@ -14,6 +14,7 @@ import {
 } from '@/lib/file-ops-capability-store';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import { subscribeSyncedFolderActive, syncedFolderActive } from '@/lib/synced-folder';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import {
   brainWindow,
   type Platform,
@@ -61,6 +62,10 @@ async function openMenu(name: string) {
     return screen.getByRole('menu', { name });
   });
 }
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 afterEach(() => {
   cleanup();

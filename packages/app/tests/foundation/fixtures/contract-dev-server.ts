@@ -102,7 +102,7 @@ function contractReadiness(): Plugin {
         failing.add(check);
         res.end(`failing ${check}`);
       });
-      server.middlewares.use('/api/config', (_req, res) => {
+      server.middlewares.use('/v1/brains/local/bootstrap', (_req, res) => {
         const address = server.httpServer?.address();
         if (failing.has('api-config') || typeof address !== 'object' || address === null) {
           res.statusCode = 503;

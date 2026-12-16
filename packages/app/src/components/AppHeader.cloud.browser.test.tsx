@@ -19,6 +19,7 @@ import {
   installNotificationsApi,
   unreadNotifications,
 } from '@/notifications/notifications-api.test-helper';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 
 type ControlPlane = { kind: 'none' } | { kind: 'cloud'; links: Record<string, string> };
 
@@ -163,6 +164,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  serveLocalBrainBootstrap();
   runnerUrl = location.href;
 });
 

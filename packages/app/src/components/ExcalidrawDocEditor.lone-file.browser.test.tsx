@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest
 import * as Y from 'yjs';
 import { serializeScene } from '@/lib/excalidraw-scene.ts';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { ExcalidrawDocEditor } from './ExcalidrawDocEditor';
 
@@ -70,6 +71,7 @@ function closeBoards(): void {
 }
 
 beforeAll(async () => {
+  serveLocalBrainBootstrap({ singleFile: true });
   const document = new Y.Doc();
   document
     .getText('source')
@@ -81,6 +83,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  serveLocalBrainBootstrap({ singleFile: true });
   Object.defineProperty(window, 'okDesktop', {
     configurable: true,
     value: { windowKind: 'lone-file', config: {} },

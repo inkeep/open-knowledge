@@ -5,6 +5,7 @@ import {
 import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import { brainBootstrapPath } from '@inkeep/openknowledge-core/public-api';
 import { brainPathPrefix } from '@inkeep/openknowledge-core/utils/asset-href';
 import { type Query, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { notFound, redirect } from '@tanstack/react-router';
@@ -197,7 +198,7 @@ function startBrainData(brainId: string, principalId: string): void {
     const basePath = canonicalCloudBrainPath(brainId);
     const headers = { [CLOUD_REQUEST_HEADER.expectedPrincipalId]: principalId };
     return {
-      config: publicApiFetch('project')(`${basePath}/api/config`, {
+      config: publicApiFetch('project')(`${basePath}${brainBootstrapPath(brainId)}`, {
         signal: getBrainScopeSignal(),
         headers: { ...headers, Accept: 'application/json' },
       }),

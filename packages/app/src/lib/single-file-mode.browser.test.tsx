@@ -19,12 +19,12 @@ afterEach(() => {
   }
 });
 
-describe('SingleFileModeProvider — browser /api/config channel', () => {
+describe('SingleFileModeProvider — browser /v1/brains/local/bootstrap channel', () => {
   beforeEach(() => {
     (window as { okDesktop?: unknown }).okDesktop = undefined;
   });
 
-  test('resolves singleFile:true from /api/config', async () => {
+  test('resolves singleFile:true from /v1/brains/local/bootstrap', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -48,7 +48,7 @@ describe('SingleFileModeProvider — browser /api/config channel', () => {
     await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('single-file'));
   });
 
-  test('stays project mode when /api/config reports singleFile:false', async () => {
+  test('stays project mode when /v1/brains/local/bootstrap reports singleFile:false', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -72,7 +72,7 @@ describe('SingleFileModeProvider — browser /api/config channel', () => {
     expect(screen.getByTestId('probe').textContent).toBe('project');
   });
 
-  test('a /api/config error leaves project mode (no chrome stripped on a flaky endpoint)', async () => {
+  test('a /v1/brains/local/bootstrap error leaves project mode (no chrome stripped on a flaky endpoint)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 500 }));
     render(
       <SingleFileModeProvider>

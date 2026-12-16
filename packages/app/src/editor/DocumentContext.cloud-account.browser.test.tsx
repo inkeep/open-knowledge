@@ -88,7 +88,7 @@ async function openCloudBrainAs(accountId: string) {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string) =>
-      input === '/api/config'
+      /\/v1\/brains\/[^/]+\/bootstrap$/.test(new URL(input, location.href).pathname)
         ? Promise.resolve(
             Response.json({
               projectId: RAW_BRAIN_ID,

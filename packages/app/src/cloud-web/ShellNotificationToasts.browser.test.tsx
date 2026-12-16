@@ -1,6 +1,6 @@
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import { expectToastExpiresIn, shownNoticeCards } from '@/components/ui/base-toast.test-helper';
 import { testUploadClient } from '@/editor/image-upload/cloud-lifecycle.test-helper';
@@ -14,6 +14,7 @@ import { reportBrainAccountChanged } from '@/lib/brain-session-ended';
 import { queryClient } from '@/lib/data/query-client';
 import { resetLeaveRequestsForTests } from '@/lib/leave-requests';
 import { notification, threadIdFor } from '@/notifications/notifications-api.test-helper';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { recordDocumentNavigations } from '@/test-utils/document-navigations.test-helper';
 import {
   ACME,
@@ -24,6 +25,10 @@ import {
   openShellAt,
   ROADMAP,
 } from './shell-notification-toasts.test-helper';
+
+beforeEach(() => {
+  serveLocalBrainBootstrap();
+});
 
 afterEach(resetLeaveRequestsForTests);
 
@@ -212,6 +217,23 @@ test('Open routes within the brain without reading the mention before its thread
   const navigations = recordDocumentNavigations();
   act(() => switchBrainScope(brainScopeFromPath('/acme/roadmap/')));
   const shell = await openShellAt('/acme/roadmap/');
+  const beneath = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = new URL(input instanceof Request ? input.url : String(input), location.href)
+      .pathname;
+    return pathname.endsWith(`/comments/${threadIdFor('thread-kim')}`)
+      ? Promise.resolve(
+          Response.json(
+            {
+              code: 'NOT_FOUND',
+              message: 'Comment thread not found',
+              data: { resource: 'comment-thread' },
+            },
+            { status: 404 },
+          ),
+        )
+      : beneath(input, init);
+  });
   await waitFor(() => expect(shell.router.state.status).toBe('idle'));
   const before = navigations.all.length;
   await shell.poll(mention('kim'));

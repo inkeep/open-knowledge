@@ -102,7 +102,7 @@ test('after a failed check, Import again copies every file again on the same por
   const failed = host.localBrain.project;
   const configBrain = async () =>
     (
-      (await fetch(`${host.url}/api/config`, {
+      (await fetch(`${host.url}/v1/brains/local/bootstrap`, {
         headers: { 'openknowledge-connection-type': 'cli' },
       }).then((response) => response.json())) as {
         projectId?: unknown;
@@ -160,7 +160,7 @@ test('each move of the host between serving, importing again and closing is logg
   const { host } = await failedHost();
 
   expect(await retried(host)).toEqual({ started: true });
-  const heldUntilImported = await fetch(`${host.url}/api/config`, {
+  const heldUntilImported = await fetch(`${host.url}/v1/brains/local/bootstrap`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(heldUntilImported.status).toBe(200);
@@ -584,7 +584,7 @@ const APP_ORIGIN_PREFLIGHTED = [
   ...DOWNLOAD_PREFLIGHTED,
   { path: '/v1/brains/local/uploads', method: 'POST' },
   { path: '/v1/brains/local/uploads/upl_00000000000000000000000000/parts/1', method: 'PUT' },
-  { path: '/api/config', method: 'GET' },
+  { path: '/v1/brains/local/bootstrap', method: 'GET' },
   { path: '/v1/brains/local/documents/content/write', method: 'POST' },
 ] as const;
 

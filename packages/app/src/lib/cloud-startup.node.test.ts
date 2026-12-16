@@ -40,7 +40,7 @@ function part(path: string, body: unknown, status = 200) {
 const ANSWER = [
   part('/v1/me', { userId: 'usr_1' }),
   part(LOOKUP, { id: BRAIN, status: 'ready' }),
-  part(`/brains/${BRAIN}/api/config`, { projectId: BRAIN }),
+  part(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, { projectId: BRAIN }),
   {
     ...part(FILES, { items: [], nextCursor: null, folderRevision: null }),
     headers: [
@@ -151,7 +151,10 @@ describe('cloud startup answer', () => {
     const { page, network, answer } = startupPage();
     answer();
     await page.fetch(LOOKUP);
-    const config = await page.fetch(`/brains/${BRAIN}/api/config`, asAccount('usr_1'));
+    const config = await page.fetch(
+      `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`,
+      asAccount('usr_1'),
+    );
     const listing = await page.fetch(
       `/brains/${BRAIN}/v1/brains/${BRAIN}/files?limit=5000&recursive=true`,
       asAccount('usr_1'),
@@ -196,7 +199,7 @@ describe('cloud startup answer', () => {
     expect(await (await page.fetch('/v1/me')).json()).toEqual({ userId: 'usr_1' });
     stream.send(ANSWER[1]);
     await page.fetch(LOOKUP);
-    const config = page.fetch(`/brains/${BRAIN}/api/config`, asAccount('usr_1'));
+    const config = page.fetch(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, asAccount('usr_1'));
     stream.send(ANSWER[2]);
     expect(await (await config).json()).toEqual({ projectId: BRAIN });
     stream.end();
@@ -209,15 +212,20 @@ describe('cloud startup answer', () => {
     stream.send(ANSWER[0], ANSWER[1]);
     await page.fetch(LOOKUP);
     let settled = false;
-    const config = page.fetch(`/brains/${BRAIN}/api/config`, asAccount('usr_1')).then(() => {
-      settled = true;
-    });
+    const config = page
+      .fetch(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, asAccount('usr_1'))
+      .then(() => {
+        settled = true;
+      });
     await Promise.resolve();
     expect(settled).toBe(false);
     expect(network).not.toHaveBeenCalled();
     stream.end();
     await config;
-    expect(network).toHaveBeenCalledWith(`/brains/${BRAIN}/api/config`, asAccount('usr_1'));
+    expect(network).toHaveBeenCalledWith(
+      `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`,
+      asAccount('usr_1'),
+    );
   });
 
   it('sends a second read of a part it already served to the network while the answer is still open', async () => {
@@ -234,8 +242,11 @@ describe('cloud startup answer', () => {
     const { page, network, answer } = startupPage();
     answer();
     await page.fetch(LOOKUP);
-    await page.fetch(`/brains/${BRAIN}/api/config`, asAccount('usr_2'));
-    expect(network).toHaveBeenCalledWith(`/brains/${BRAIN}/api/config`, asAccount('usr_2'));
+    await page.fetch(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, asAccount('usr_2'));
+    expect(network).toHaveBeenCalledWith(
+      `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`,
+      asAccount('usr_2'),
+    );
   });
 
   it('sends the waiting reads to the network when the startup answer fails', async () => {
@@ -330,7 +341,7 @@ describe('cloud startup answer', () => {
       const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
       onTestFinished(() => now.mockRestore());
       const { page, network, answer } = startupPage('/acme/notes/', true, () => 1_000);
-      const config = `/brains/${BRAIN}/api/config`;
+      const config = `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`;
       clock = 3_500;
       answer([
         ...ANSWER.filter((sent) => sent.path !== config),
@@ -364,7 +375,7 @@ describe('cloud startup answer', () => {
       const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
       onTestFinished(() => now.mockRestore());
       const { page, network, answer } = startupPage('/acme/notes/', true, () => 1_300);
-      const config = `/brains/${BRAIN}/api/config`;
+      const config = `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`;
       clock = 1_400;
       answer([
         ...ANSWER.filter((sent) => sent.path !== config),
@@ -440,8 +451,11 @@ describe('collaboration socket opened at page load', () => {
     stream.send(part('/v1/me', {}, 401), part(LOOKUP, { id: BRAIN, status: 'ready' }));
     await page.fetch('/v1/me');
     expect(sockets[0]?.closed).toBe(true);
-    await page.fetch(`/brains/${BRAIN}/api/config`);
-    expect(network).toHaveBeenCalledWith(`/brains/${BRAIN}/api/config`, undefined);
+    await page.fetch(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`);
+    expect(network).toHaveBeenCalledWith(
+      `/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`,
+      undefined,
+    );
     stream.end();
   });
 

@@ -388,10 +388,6 @@ export {
   answerUndispatchedPublicApi,
   brainPublicApiBoundary,
 } from './http/brain-http-boundary.ts';
-export {
-  type ConfigApiNodeHandlerOptions,
-  createConfigApiNodeHandler,
-} from './http/config-api-node.ts';
 export { SHELL_BUNDLE_PREFIXES } from './http/content-dispatch.ts';
 export {
   type ApiProblemRecordOptions,

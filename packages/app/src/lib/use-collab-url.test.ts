@@ -114,7 +114,7 @@ function makeDeps(overrides?: {
 }
 
 describe('runCollabUrlPoll', () => {
-  test('resolves healthy /api/config with a real collabUrl on first tick', async () => {
+  test('resolves healthy /v1/brains/local/bootstrap with a real collabUrl on first tick', async () => {
     const { deps, scheduler, states } = makeDeps();
     const handle = runCollabUrlPoll(deps);
     await wait(0);
@@ -129,7 +129,7 @@ describe('runCollabUrlPoll', () => {
     handle.cancel();
   });
 
-  test('falls back to same-origin WS URL when /api/config is absent (404)', async () => {
+  test('falls back to same-origin WS URL when /v1/brains/local/bootstrap is absent (404)', async () => {
     const { deps, states } = makeDeps({
       fetchConfig: async (): Promise<FetchApiConfigResult> => ({ status: 'absent' }),
       fallbackUrl: () => 'ws://localhost:5173/collab',

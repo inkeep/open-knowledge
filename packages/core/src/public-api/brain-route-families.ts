@@ -1,4 +1,5 @@
 export const BRAIN_PUBLIC_API_FAMILY_SEGMENTS = {
+  bootstrap: 'bootstrap',
   space: 'space',
   server: 'server',
   settings: 'settings',

@@ -1,8 +1,9 @@
+import { PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE } from '@inkeep/openknowledge-core/public-api';
 import { getOpenAPIMeta } from '@orpc/openapi';
 import { type AnyMiddleware, type AnyProcedure, type Context, os } from '@orpc/server';
 import { type BrainIdOptions, brainIdMatcher } from './brain-id.ts';
 
-export const BRAIN_NOT_FOUND_MESSAGE = 'Project not found';
+export const BRAIN_NOT_FOUND_MESSAGE = PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE;
 
 const ownershipChecks = new WeakSet<AnyMiddleware>();
 

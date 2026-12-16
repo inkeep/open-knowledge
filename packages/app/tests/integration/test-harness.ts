@@ -39,7 +39,11 @@ export { type BridgeInvariantViolation, BridgeInvariantViolationError, type Inva
 
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
-import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
+import {
+  BrainBootstrapSchema,
+  SESSION_ID_HEADER,
+  SESSION_NAME_HEADER,
+} from '@inkeep/openknowledge-core/public-api';
 import {
   isInsideLocalHostSandbox,
   LOCAL_HOST_SANDBOX_MARKER,
@@ -61,7 +65,6 @@ import {
   seedEphemeralBrainDir,
   validateAgentId,
 } from '@inkeep/openknowledge-server';
-import { ConfigApiResponseSchema } from '@inkeep/openknowledge-server/config-api';
 import { createDeviceSkillsApi } from '@inkeep/openknowledge-server/device-skills-api';
 import type {
   SkillImportRecordStore,
@@ -2414,10 +2417,12 @@ export async function seedPoolServerInstanceId(
 }
 
 export async function fetchPrincipalId(server: { port: number }): Promise<string> {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/config`);
-  if (!res.ok) throw new Error(`fetchPrincipalId: /api/config returned ${res.status}`);
-  const identity = ConfigApiResponseSchema.parse(await res.json()).localIdentity;
-  if (identity === undefined) throw new Error('fetchPrincipalId: /api/config names no identity');
+  const res = await fetch(`http://127.0.0.1:${server.port}/v1/brains/local/bootstrap`);
+  if (!res.ok)
+    throw new Error(`fetchPrincipalId: /v1/brains/local/bootstrap returned ${res.status}`);
+  const identity = BrainBootstrapSchema.parse(await res.json()).localIdentity;
+  if (identity === null)
+    throw new Error('fetchPrincipalId: /v1/brains/local/bootstrap names no identity');
   return identity.id;
 }
 

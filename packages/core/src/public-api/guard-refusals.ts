@@ -48,9 +48,9 @@ const GUARDED_PROCEDURES: ReadonlySet<string> = new Set(
 );
 
 const RATE_LIMITED_BRAIN_OPERATIONS: ReadonlySet<string> = new Set(
-  BRAIN_PUBLIC_API_ROUTES.filter((route) => route.family !== 'uploads').map(
-    (route) => route.operationId,
-  ),
+  BRAIN_PUBLIC_API_ROUTES.filter(
+    (route) => route.family !== 'uploads' && route.family !== 'bootstrap',
+  ).map((route) => route.operationId),
 );
 
 export function usesBrainRequestLimit(operationId: string | undefined): boolean {

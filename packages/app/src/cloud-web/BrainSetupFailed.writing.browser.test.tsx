@@ -577,7 +577,17 @@ describe('writing a brain made again could not take', () => {
     const { router, shownAt } = renderCloudWebAt(
       '/acme',
       { workspaces: [ACME], brains: [{ ...READY_AGAIN, alias: RENAMED_ALIAS }] },
-      importsInto(AGAIN.brainId, imported),
+      (url, init) => {
+        if (url.pathname.endsWith(`/brains/${AGAIN.brainId}/bootstrap`))
+          return Promise.resolve(
+            Response.json({
+              projectId: AGAIN.brainId,
+              projectName: READY_AGAIN.name,
+              collabUrl: cloudCollaborationAddress(pageCloudServer(), AGAIN.brainId),
+            }),
+          );
+        return importsInto(AGAIN.brainId, imported)(url, init);
+      },
     );
     await shownAt('/acme');
     const move = await screen.findByRole('button', { name: 'Move it into Field Notes' });
@@ -741,7 +751,7 @@ describe('the notice inside a ready brain made again', () => {
       `/acme/${AGAIN.alias}/`,
       { workspaces: [ACME], brains: [READY_AGAIN] },
       (url, init) => {
-        if (url.pathname.endsWith('/api/config'))
+        if (/\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/bootstrap$/.test(url.pathname))
           return Promise.resolve(
             Response.json({
               projectId: AGAIN.brainId,

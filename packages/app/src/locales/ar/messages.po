@@ -1696,12 +1696,6 @@ msgstr "/{0} ليس أمرًا يقدمه هذا الوكيل — سيُرسل �
 msgid "// note"
 msgstr "// ملاحظة"
 
-msgid "/api/config returned a malformed body"
-msgstr "أعاد /api/config جسمًا غير صالح"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "أعاد /api/config الرمز {code}"
-
 msgid "+ {overflow} more"
 msgstr "+ {overflow} إضافية"
 
@@ -14858,6 +14852,12 @@ msgstr "لا يزال الخادم يتوقف ويحفظ هذا الدماغ. ا
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "استجاب الخادم لكن server.lock لا يحتوي على منفذ بعد"
+
+msgid "The server returned HTTP {code}"
+msgstr "أعاد الخادم HTTP {code}"
+
+msgid "The server returned invalid connection information"
+msgstr "أعاد الخادم معلومات اتصال غير صالحة"
 
 msgid "The server stopped before the import finished."
 msgstr "توقّف الخادم قبل انتهاء الاستيراد."

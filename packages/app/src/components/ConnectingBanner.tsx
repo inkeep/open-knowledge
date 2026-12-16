@@ -40,9 +40,9 @@ export function describeError(err: CollabError): string {
     const cliCommand = okCliCommandName();
     return t`network error (is \`${cliCommand} start\` running?)`;
   }
-  if (err.code === 'invalid-body') return t`/api/config returned a malformed body`;
+  if (err.code === 'invalid-body') return t`The server returned invalid connection information`;
   const code = err.code;
-  return t`/api/config returned HTTP ${code}`;
+  return t`The server returned HTTP ${code}`;
 }
 
 export function cloudConnectingCopy(err: CollabError): string {

@@ -1,11 +1,11 @@
 import { cloudAccountLinks, LocalIdentitySchema } from '@inkeep/openknowledge-core/config-api';
-import type { BrainServer } from '@inkeep/openknowledge-core/public-api';
+import type { BrainBootstrapSchema, BrainServer } from '@inkeep/openknowledge-core/public-api';
 import type { PrincipalSuccess as Principal } from '@inkeep/openknowledge-core/schemas/api';
 import { RuntimeProfileWireSchema } from '@inkeep/openknowledge-core/schemas/api';
-import type { ConfigApiResponseSchema } from '@inkeep/openknowledge-server/config-api';
 import type { z } from 'zod';
 import { setCommentsAvailable } from '@/comments/provider';
 import { parseAccountLinks } from './account-links';
+import { bootstrapRequestPath } from './brain-bootstrap';
 import {
   bindBrowserBrainPrincipal,
   bindPendingBrainPrincipal,
@@ -41,6 +41,7 @@ import { readOfflineBootstrap, saveOfflineBootstrap } from './offline-bootstrap'
 import { rememberRouteBrain } from './offline-routes';
 import { pageAccountId } from './page-account';
 import type { PrincipalIdentity } from './principal-identity';
+import { publicApiFetch } from './public-api-client';
 import { setBrainRuntime } from './runtime-profile';
 import {
   isAgentThreadCapabilityPending,
@@ -167,7 +168,7 @@ function stopReadyBrainRefresh(): void {
   readyBrainRefresh = null;
 }
 
-type CloudConfigShape = typeof ConfigApiResponseSchema.shape;
+type CloudConfigShape = typeof BrainBootstrapSchema.shape;
 type CloudConfigBody = { [K in keyof CloudConfigShape]: z.input<CloudConfigShape[K]> };
 type DesktopOnlyConfigField = 'serverSkillMoves' | 'agentThreads';
 
@@ -227,10 +228,17 @@ const DEFAULT_SERVER_CAPABILITIES: ServerCapabilities = {
 
 function readServerCapabilities(obj: Record<string, unknown>): ServerCapabilities | null {
   const { agentThreads, commentsProvider, searchProvider } = obj;
-  if (agentThreads !== undefined && typeof agentThreads !== 'boolean') return null;
-  if (commentsProvider !== undefined && commentsProvider !== 'sqlite-comments-v1') return null;
+  if (agentThreads !== undefined && agentThreads !== null && typeof agentThreads !== 'boolean')
+    return null;
+  if (
+    commentsProvider !== undefined &&
+    commentsProvider !== null &&
+    commentsProvider !== 'sqlite-comments-v1'
+  )
+    return null;
   if (
     searchProvider !== undefined &&
+    searchProvider !== null &&
     searchProvider !== 'orama' &&
     searchProvider !== 'sqlite-fts5'
   )
@@ -383,7 +391,7 @@ async function readLiveApiConfig(
     signal?.throwIfAborted();
     res =
       early ??
-      (await fetch('/api/config', {
+      (await publicApiFetch('project')(bootstrapRequestPath(), {
         signal,
         headers: { Accept: 'application/json' },
       }));
@@ -402,7 +410,7 @@ async function readLiveApiConfig(
     return { status: 'absent' };
   }
   if (!res.ok) {
-    if (res.status === 503 && IMPORTING_CODES.has(await answeredErrorCode(res)))
+    if (res.status === 503 && (await answeredErrorCode(res)) === 'BRAIN_IMPORTING')
       return { status: 'error', code: 'brain-importing' };
     return { status: 'error', code: res.status };
   }
@@ -437,8 +445,6 @@ function rememberShownRoute(principal: Principal | null): void {
   if (principal?.id !== shown.brain.account.accountId) return;
   rememberRouteBrain(brainPath, shown.brain);
 }
-
-const IMPORTING_CODES: ReadonlySet<unknown> = new Set(['brain-importing', 'project-importing']);
 
 async function answeredErrorCode(res: Response): Promise<unknown> {
   const body: unknown = await res.json().catch(() => null);
@@ -548,7 +554,11 @@ async function applyApiConfigBody(
   ) {
     return { status: 'error', code: 'invalid-body' };
   }
-  if (obj.collabLiveness !== undefined && obj.collabLiveness !== 'ping') {
+  if (
+    obj.collabLiveness !== undefined &&
+    obj.collabLiveness !== null &&
+    obj.collabLiveness !== 'ping'
+  ) {
     return { status: 'error', code: 'invalid-body' };
   }
   const runtimeProfile =
@@ -562,11 +572,12 @@ async function applyApiConfigBody(
   if (capabilities === null) {
     return { status: 'error', code: 'invalid-body' };
   }
-  if (obj.projectId !== undefined && typeof obj.projectId !== 'string') {
+  if (obj.projectId !== undefined && obj.projectId !== null && typeof obj.projectId !== 'string') {
     return { status: 'error', code: 'invalid-body' };
   }
   if (
     obj.projectName !== undefined &&
+    obj.projectName !== null &&
     (typeof obj.projectName !== 'string' || obj.projectName.trim().length === 0)
   ) {
     return { status: 'error', code: 'invalid-body' };

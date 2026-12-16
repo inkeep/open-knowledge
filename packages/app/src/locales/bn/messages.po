@@ -1696,12 +1696,6 @@ msgstr "/{0} এই এজেন্টের দেওয়া কোনো ক
 msgid "// note"
 msgstr "// নোট"
 
-msgid "/api/config returned a malformed body"
-msgstr "/api/config ত্রুটিপূর্ণ বডি ফিরিয়েছে"
-
-msgid "/api/config returned HTTP {code}"
-msgstr "/api/config HTTP {code} ফিরিয়েছে"
-
 msgid "+ {overflow} more"
 msgstr "+ আরও {overflow}"
 
@@ -14858,6 +14852,12 @@ msgstr "সার্ভারটি এখনও বন্ধ হচ্ছে �
 
 msgid "the server responded but server.lock has no port yet"
 msgstr "সার্ভার সাড়া দিয়েছে কিন্তু server.lock-এ এখনো কোনো পোর্ট নেই"
+
+msgid "The server returned HTTP {code}"
+msgstr "সার্ভার HTTP {code} ফেরত দিয়েছে"
+
+msgid "The server returned invalid connection information"
+msgstr "সার্ভার সংযোগের অবৈধ তথ্য ফেরত দিয়েছে"
 
 msgid "The server stopped before the import finished."
 msgstr "আমদানি শেষ হওয়ার আগেই সার্ভার বন্ধ হয়ে গেছে।"

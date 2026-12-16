@@ -108,12 +108,13 @@ test('a local browser file gives its name priority over folders and keeps action
   vi.stubGlobal('WebSocket', brainDocumentSocket(markdown));
   routePublicApiRequests(window, async (_scope, input) => {
     const { pathname } = new URL(input, location.href);
+    if (pathname.endsWith('/bootstrap')) return fetch(input);
     if (pathname.endsWith('/files'))
       return filePageAnswer([documentItem(`${docName}.md`, { title, size: 22 })]);
     return brainServerReadAnswer(input) ?? new Response(null, { status: 404 });
   });
   stubApiRoutes({
-    '/api/config': () =>
+    '/v1/brains/local/bootstrap': () =>
       Response.json({
         collabUrl: 'ws://127.0.0.1:45123/collab',
         singleFile: true,

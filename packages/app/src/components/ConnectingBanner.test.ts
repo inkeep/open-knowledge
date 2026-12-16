@@ -66,13 +66,13 @@ describe('describeError', () => {
 
   test('invalid-body error describes the malformed response', () => {
     expect(describeError({ kind: 'error', code: 'invalid-body' })).toBe(
-      '/api/config returned a malformed body',
+      'The server returned invalid connection information',
     );
   });
 
   test('HTTP status code renders the numeric code verbatim', () => {
-    expect(describeError({ kind: 'error', code: 404 })).toBe('/api/config returned HTTP 404');
-    expect(describeError({ kind: 'error', code: 500 })).toBe('/api/config returned HTTP 500');
+    expect(describeError({ kind: 'error', code: 404 })).toBe('The server returned HTTP 404');
+    expect(describeError({ kind: 'error', code: 500 })).toBe('The server returned HTTP 500');
   });
 });
 

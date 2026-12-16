@@ -77,7 +77,7 @@ function observeNetwork() {
       name: req.headers.get('openknowledge-brain-id'),
     });
     return Response.json(
-      url.pathname === '/api/config'
+      url.pathname === '/v1/brains/local/bootstrap'
         ? {
             projectId: a,
             singleFile: false,
@@ -156,13 +156,16 @@ async function startUpload(): Promise<void> {
 test('a local tab names its brain on subsequent configuration, typed calls, uploads and media', async () => {
   const { sent } = observeNetwork();
   expect((await fetchApiConfig()).status).toBe('ok');
-  expect(sent[0]).toEqual({ path: '/api/config', origin: location.origin, name: null });
+  expect(sent[0]).toEqual({
+    path: '/v1/brains/local/bootstrap',
+    origin: location.origin,
+    name: null,
+  });
   expect(pageBrain()).toMatchObject({ kind: 'local', brain: { brainId: a } });
   expect((await fetchApiConfig()).status).toBe('ok');
-  expect(sent.filter((req) => req.path === '/api/config').map((req) => req.name)).toEqual([
-    null,
-    a,
-  ]);
+  expect(
+    sent.filter((req) => req.path === '/v1/brains/local/bootstrap').map((req) => req.name),
+  ).toEqual([null, a]);
   const scope = takeBrainRequestScope();
   const { api, brainId } = await connectBrainApi('except-outputs', { scope });
   await api.brains.server.get({ brainId });
@@ -186,10 +189,10 @@ test('a local tab names its brain on subsequent configuration, typed calls, uplo
     origin: location.origin,
     name: a,
   });
-  await brainApiFetch('/api/config', { scope });
+  await brainApiFetch('/api/create-page', { scope });
   await startUpload();
   expect(sent.slice(-2).map((req) => [req.path, req.name])).toEqual([
-    ['/api/config', a],
+    ['/api/create-page', a],
     [`/v1/brains/${a}/uploads`, a],
   ]);
   checkAssets(location.origin, a, a);
@@ -212,7 +215,7 @@ test('a local tab names its brain on subsequent configuration, typed calls, uplo
   render(createElement(AgentThreadClientBinder));
   await vi.waitFor(() => expect(sockets).toContain(`${collab}/thread?openknowledge-brain-id=${a}`));
   expect(keepaliveBaseFromCollabUrl('wss://other.example/collab')).toBe('wss://other.example');
-  await fetch('https://other.example/api/config');
+  await fetch('https://other.example/v1/brains/local/bootstrap');
   expect(sent.at(-1)?.name).toBeNull();
 });
 
@@ -236,11 +239,11 @@ test('a shell names its bound local brain, also after another library rewraps fe
   const wrapped = window.fetch;
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => wrapped(input, init));
   await bound?.clientLogs.submit({ entries: [] });
-  await brainApiFetch('/api/config', { scope });
+  await brainApiFetch('/api/create-page', { scope });
   await startUpload();
   expect(sent.slice(-3)).toEqual([
     { path: '/v1/local/client-logs/submit', origin: first, name: a },
-    { path: '/api/config', origin: first, name: a },
+    { path: '/api/create-page', origin: first, name: a },
     { path: `/v1/brains/${b}/uploads`, origin: second, name: b },
   ]);
   expect(threadUrlFromCollabUrl(collabUrl, localServer)).toBe(
@@ -268,7 +271,7 @@ test('a shell names its bound local brain, also after another library rewraps fe
     name: 'Cloud',
   });
   checkAssets(cloudServer, null, b);
-  await fetch('/api/config');
+  await fetch('/v1/brains/local/bootstrap');
   expect(sent.at(-1)?.name).toBeNull();
 });
 

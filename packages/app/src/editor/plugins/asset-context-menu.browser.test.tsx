@@ -1411,7 +1411,7 @@ describe('image menu in single-file sessions', () => {
   function serveConfig(singleFile: boolean): { readonly asked: () => number } {
     let asked = 0;
     stubApiRoutes({
-      '/api/config': () => {
+      '/v1/brains/local/bootstrap': () => {
         asked += 1;
         return Response.json({ collabUrl: null, previewUrl: null, port: 0, singleFile });
       },

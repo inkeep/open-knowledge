@@ -170,7 +170,7 @@ describe('loopback bind discipline (cli test sources)', () => {
   test('dial predicate fires on planted violations and not on adjacent negatives', () => {
     expect(
       findAmbiguousLocalhostDials([
-        `  const res = await fetch(\`http://localhost:\${handle.port}/api/config\`);`,
+        `  const res = await fetch(\`http://localhost:\${handle.port}/v1/brains/local/bootstrap\`);`,
       ]).length,
     ).toBe(1);
     expect(

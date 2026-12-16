@@ -27,7 +27,7 @@ const test = base.extend<object, { workerServer: WorkerServer }>({
 });
 
 test('owned worker server owns its advertised endpoint', async ({ workerServer }) => {
-  const response = await fetch(`${workerServer.baseURL}/api/config`);
+  const response = await fetch(`${workerServer.baseURL}/v1/brains/local/bootstrap`);
   expect(response.ok).toBe(true);
   const config = (await response.json()) as { port: number };
   expect(config.port).toBe(workerServer.port);

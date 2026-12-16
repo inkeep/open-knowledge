@@ -179,7 +179,7 @@ test('the typed clients read a v1 refusal naming another brain as an answer that
 test.each([
   { path: '/hello.md', expectRefusal: expectMismatch },
   { path: '/v1/brains/local/assets/download?path=attachment.txt', expectRefusal: expectV1Mismatch },
-  { path: '/api/config', expectRefusal: expectMismatch },
+  { path: '/v1/brains/local/bootstrap', expectRefusal: expectV1Mismatch },
 ])('$path refuses another brain without returning its content', async ({ path, expectRefusal }) => {
   const positive = await rawRequest(rig.port, path);
   expect(positive.status, positive.body).toBe(200);
@@ -214,7 +214,7 @@ test('the server accepts its own id in headers, queries and v1 paths', async () 
     docPath(brain, 'hello'),
     '/hello.md',
     '/v1/brains/local/assets/download?path=attachment.txt',
-    '/api/config',
+    '/v1/brains/local/bootstrap',
   ]) {
     const response = await rawRequest(rig.port, path, { headers });
     expect(response.status, response.body).toBe(200);
@@ -262,10 +262,10 @@ test.each([
   ['file://', false],
 ])('the mismatch response grants only the admitted origin %s', async (page, granted) => {
   const origin = page === 'own page' ? rig.url : page;
-  const response = await rawRequest(rig.port, '/api/config', {
+  const response = await rawRequest(rig.port, '/v1/brains/local/bootstrap', {
     headers: { Origin: origin, 'openknowledge-brain-id': OTHER_BRAIN },
   });
-  expectMismatch(response);
+  expectV1Mismatch(response);
   expect(response.headers['access-control-allow-origin']).toBe(granted ? origin : undefined);
   expect(response.headers.vary).toBe(granted ? 'Origin' : undefined);
 });
@@ -282,7 +282,7 @@ test('a v1 refusal that grants a page lets it read the request ID it echoes', as
   ).toContain('x-request-id');
 });
 
-test.each(['/v1/brains/local/documents', '/api/config'])(
+test.each(['/v1/brains/local/documents', '/v1/brains/local/bootstrap'])(
   'preflight permits the brain header on %s',
   async (path) => {
     const response = await rawRequest(rig.port, path, {

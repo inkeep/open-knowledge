@@ -67,7 +67,9 @@ test("waits for the brain before restoring tabs, and restores only that brain's 
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string) =>
-      input === '/api/config' ? configuration.promise : new Promise<Response>(() => {}),
+      input === '/v1/brains/local/bootstrap'
+        ? configuration.promise
+        : new Promise<Response>(() => {}),
     ),
   );
   const loading = fetchApiConfig();

@@ -389,7 +389,9 @@ function readyServer(reply: StartBrainServerReply) {
 }
 
 async function reportedBrainId(apiOrigin: string): Promise<string> {
-  const config = (await (await fetch(`${apiOrigin}/api/config`)).json()) as { projectId?: unknown };
+  const config = (await (await fetch(`${apiOrigin}/v1/brains/local/bootstrap`)).json()) as {
+    projectId?: unknown;
+  };
   if (typeof config.projectId !== 'string')
     throw new Error(`the server reported no project id: ${JSON.stringify(config)}`);
   return config.projectId;
@@ -519,7 +521,7 @@ describe('the start-brain-server operation', () => {
     expect(agentUrl).toBe(server.apiOrigin);
     expect(server.pid).toBe(readServerLock(resolveLockDir(folder))?.pid);
     expect(server.collabUrl).toBe(`${server.apiOrigin.replace(/^http/, 'ws')}/collab`);
-    expect((await fetch(`${server.apiOrigin}/api/config`)).status).toBe(200);
+    expect((await fetch(`${server.apiOrigin}/v1/brains/local/bootstrap`)).status).toBe(200);
   }, 90_000);
 
   test("a folder whose brain database is gone answers project-database-missing from the server's own output", async () => {
@@ -707,7 +709,7 @@ describe('the start-brain-server operation', () => {
     const url = await agent;
     expect(gated.spawned).toHaveLength(1);
     expect(readServerLock(brain.lockDir)?.pid).toBe(gated.spawned[0]?.pid);
-    expect((await fetch(`${url}/api/config`)).status).toBe(200);
+    expect((await fetch(`${url}/v1/brains/local/bootstrap`)).status).toBe(200);
   }, 60_000);
 
   test('an agent that asks while a canceled start is still stopping gets a new start, not the cancel', async () => {
@@ -728,7 +730,7 @@ describe('the start-brain-server operation', () => {
     const url = await agent;
     expect(gated.spawned).toHaveLength(2);
     expect(readServerLock(brain.lockDir)?.pid).toBe(gated.spawned[1]?.pid);
-    expect((await fetch(`${url}/api/config`)).status).toBe(200);
+    expect((await fetch(`${url}/v1/brains/local/bootstrap`)).status).toBe(200);
   }, 60_000);
 
   test("another channel's server is refused, and is stopped only for the holder the person agreed to stop", async () => {
@@ -902,7 +904,7 @@ describe('the start-brain-server operation', () => {
     expect(await supervisor.startFolder(brain)).toBe(url);
     expect(gated.spawned).toHaveLength(1);
     expect(readServerLock(brain.lockDir)?.pid).toBe(gated.spawned[0]?.pid);
-    expect((await fetch(`${url}/api/config`)).status).toBe(200);
+    expect((await fetch(`${url}/v1/brains/local/bootstrap`)).status).toBe(200);
   }, 60_000);
 
   test("a stop that lands while a window's start waits for its server is answered as a stop, not as the window's cancel", async () => {
@@ -1035,7 +1037,9 @@ describe('the start-brain-server operation', () => {
       folder: brain.contentRoot,
       projectId: brain.projectId,
     });
-    expect((await fetch(`${readyServer(reply).apiOrigin}/api/config`)).status).toBe(200);
+    expect((await fetch(`${readyServer(reply).apiOrigin}/v1/brains/local/bootstrap`)).status).toBe(
+      200,
+    );
   }, 60_000);
 
   test("a folder brain opened by its id reuses the folder's running server and answers with the folder", async () => {

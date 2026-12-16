@@ -50,6 +50,7 @@ export interface LocalV1Routes {
   readonly openedBrains: SliceOf<{ me: { brains: PublicContract['me']['brains'] } }>;
   readonly brainSettings: SliceOf<{ brains: { settings: BrainsContract['settings'] } }>;
   readonly space: SliceOf<{ brains: { space: BrainsContract['space'] } }>;
+  readonly bootstrap: SliceOf<{ brains: { bootstrap: BrainsContract['bootstrap'] } }>;
   readonly server: SliceOf<{ brains: { server: BrainsContract['server'] } }>;
   readonly search: SliceOf<{ brains: { search: BrainsContract['search'] } }>;
   readonly documents: SliceOf<{
@@ -132,6 +133,10 @@ export const localV1Routes: LocalV1Routes = {
   },
   space: {
     contract: { brains: { space: publicApiContract.brains.space } },
+    servedWhen: 'always',
+  },
+  bootstrap: {
+    contract: { brains: { bootstrap: publicApiContract.brains.bootstrap } },
     servedWhen: 'always',
   },
   server: {

@@ -901,7 +901,7 @@ test('during a first import the background process starts, the reads made on `br
   );
   if (reply.kind !== 'ready') throw new Error(`expected ready, got ${JSON.stringify(reply)}`);
   const config = (await (
-    await fetch(`${reply.server.apiOrigin}/api/config`, {
+    await fetch(`${reply.server.apiOrigin}/v1/brains/local/bootstrap`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     })
   ).json()) as {

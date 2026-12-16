@@ -61,6 +61,9 @@ const LINK_INDEX: UnexposedOperation = {
 
 // oxlint-disable-next-line ok/no-hand-kept-operation-list -- MCP exposure exceptions, each with its reason; no route metadata field declares this yet
 export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> = {
+  brains_bootstrap_get: appOnly(
+    'the app reads connection and identity information before opening a brain',
+  ),
   brains_comments_messages_get: {
     exposure: 'own-tool-shape',
     reason:

@@ -241,6 +241,7 @@ export type SettingsApiOperation =
   | 'brains.documents.lookup'
   | 'brains.documents.get'
   | 'brains.skills.list'
+  | 'brains.bootstrap.get'
   | 'brains.server.get'
   | 'brains.server.status.get'
   | 'brains.documentShares.list'
@@ -934,6 +935,11 @@ const ROUTES = {
     procedure: publicApiContract.brains.documents.get,
     method: 'GET',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/documents/(?<documentId>(?!lookup$|content$)[^/]+)$`),
+  },
+  'brains.bootstrap.get': {
+    procedure: publicApiContract.brains.bootstrap.get,
+    method: 'GET',
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/bootstrap$`),
   },
   'brains.server.get': {
     procedure: publicApiContract.brains.server.get,
@@ -3545,6 +3551,32 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         return destinationBrain(params.brainId, destination) === undefined
           ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })
           : refusal(operation, 'NOT_FOUND', 'Document not found', { resource: 'document' });
+      case 'brains.bootstrap.get': {
+        const state = destinationBrain(params.brainId, destination);
+        return state === undefined
+          ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })
+          : ok({
+              projectId: state.brain.id,
+              projectName: state.brain.name,
+              collabUrl: 'ws://127.0.0.1:9/collab',
+              previewUrl: null,
+              port: 443,
+              singleFile: false,
+              runtimeProfile: 'store-backed',
+              searchProvider: null,
+              commentsProvider: null,
+              suspendHiddenCollaboration: false,
+              collabLiveness: null,
+              serverSkillMoves: false,
+              account: null,
+              localIdentity: {
+                id: SETTINGS_API_ACCOUNT.userId,
+                displayName: SETTINGS_API_ACCOUNT.name,
+                displayEmail: SETTINGS_API_ACCOUNT.email,
+                source: 'authenticated',
+              },
+            });
+      }
       case 'brains.server.get':
       case 'brains.server.status.get':
         return destinationBrain(params.brainId, destination) === undefined
