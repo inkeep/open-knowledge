@@ -257,6 +257,50 @@ describe('the stable gate is upstream of everything that ships', () => {
   });
 });
 
+describe('Windows signing signs in to Azure over GitHub OIDC', () => {
+  const AZURE_IDENTITY = ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'];
+  test.each([
+    ['desktop-release.yml', 'Package NSIS installers (x64 + arm64, signed)', undefined],
+    [
+      'desktop-build-win-linux.yml',
+      'Package NSIS installers (x64 + arm64)',
+      "steps.azure-signing.outputs.requested == 'true'",
+    ],
+  ])(
+    '%s build-windows logs in, caches the signing token, then packages with no Azure identity in its env',
+    (file, packageStep, condition) => {
+      const workflow = parse(read(file));
+      const job = workflow.jobs['build-windows'];
+      const names = job.steps.map((step) => step.name);
+      const login = names.indexOf('Sign in to Azure through the GitHub OIDC federated credential');
+      const token = names.indexOf(
+        'Fetch the Trusted Signing token while the OIDC assertion is fresh',
+      );
+      const pack = names.indexOf(packageStep);
+      expect(job.permissions['id-token']).toBe('write');
+      expect(job.steps[login].uses).toMatch(/^azure\/login@[0-9a-f]{40}$/);
+      expect(job.steps[login].with).toEqual({
+        'client-id': '${{ secrets.AZURE_CLIENT_ID }}',
+        'tenant-id': '${{ secrets.AZURE_TENANT_ID }}',
+        'allow-no-subscriptions': true,
+      });
+      expect(job.steps[login].if).toBe(condition);
+      expect(job.steps[token].if).toBe(condition);
+      expect(job.steps[token].run).toContain(
+        'az account get-access-token --resource https://codesigning.azure.net',
+      );
+      expect([login + 1, token + 1]).toEqual([token, pack]);
+      for (const env of [workflow.env ?? {}, job.env ?? {}, job.steps[pack].env]) {
+        expect(Object.keys(env).filter((name) => AZURE_IDENTITY.includes(name))).toEqual([]);
+      }
+      if (condition) {
+        expect(job.steps.some((step) => step.id === 'azure-signing')).toBe(true);
+      }
+      expect(JSON.stringify(job)).not.toContain('AZURE_CLIENT_SECRET');
+    },
+  );
+});
+
 describe('the Azure signing flag set satisfies the schema', () => {
   test('every schema-required azureSignOptions field is passed by both Windows packagers', () => {
     const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
