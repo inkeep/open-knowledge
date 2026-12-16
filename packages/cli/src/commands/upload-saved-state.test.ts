@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, type FileHandle, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -54,6 +54,7 @@ afterAll(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
@@ -628,4 +629,279 @@ describe('a page upload whose import was sent but whose answer Cloud never confi
     expect(run.exit).toBe(69);
     expect(run.err).toEqual([expect.stringContaining('running the command again is safe')]);
   });
+});
+
+const insufficientRole = () =>
+  Response.json(
+    {
+      code: 'INSUFFICIENT_ROLE',
+      status: 403,
+      message: 'This action needs edit access. Ask a brain Owner or Editor to grant it.',
+      data: { permission: 'can_edit', reasons: ['insufficient_role'] },
+    },
+    { status: 403 },
+  );
+
+describe('upload --json says whether a refusal is worth retrying, as the MCP upload tool does', () => {
+  test.each([
+    { answer: 'a bare 403', reply: () => new Response(null, { status: 403 }), retryable: false },
+    { answer: 'a brain action refusal', reply: insufficientRole, retryable: false },
+    { answer: 'a bare 418', reply: () => new Response('x', { status: 418 }), retryable: false },
+    {
+      answer: 'an older Cloud',
+      reply: () => new Response('not an upload answer', { status: 404 }),
+      retryable: false,
+    },
+    { answer: 'a bare 503', reply: () => new Response('x', { status: 503 }), retryable: true },
+  ])(
+    'a file upload refused by $answer carries retryable $retryable',
+    async ({ reply, retryable }) => {
+      const run = await upload(file, (async () => reply()) as typeof fetch, ['--json']);
+
+      expect(run.out.map((line) => JSON.parse(line).error.retryable)).toEqual([retryable]);
+    },
+  );
+
+  test('a page upload refused with 403 carries retryable false', async () => {
+    const cloud = pageImportAnswering(async () =>
+      Response.json({ code: 'FORBIDDEN', message: 'Insufficient role.' }, { status: 403 }),
+    );
+
+    const run = await upload(page, cloud.fetch, ['--folder', 'notes', '--json']);
+
+    expect(run.out.map((line) => JSON.parse(line).error)).toEqual([
+      expect.objectContaining({ code: 'brain-access-denied', retryable: false }),
+    ]);
+  });
+
+  test('a file the CLI refuses before sending anything carries retryable false', async () => {
+    const run = await upload(
+      file,
+      (async () => new Response(null, { status: 500 })) as typeof fetch,
+      ['--json', '--placement', 'nowhere'],
+    );
+
+    expect(run.out.map((line) => JSON.parse(line).error)).toEqual([
+      expect.objectContaining({ code: 'invalid-arguments', retryable: false }),
+    ]);
+  });
+});
+
+test('a file refused by a brain action refusal says nothing was uploaded, as the MCP upload tool does', async () => {
+  const run = await upload(file, (async () => insufficientRole()) as typeof fetch);
+
+  expect(run).toEqual({
+    exit: 65,
+    out: [],
+    err: [
+      'error: This action needs edit access. Ask a brain Owner or Editor to grant it. Nothing was uploaded. [urn:openknowledge:error:brain-action-permission]',
+    ],
+  });
+});
+
+const problemJson = (status: number, body: Record<string, unknown>, headers: HeadersInit = {}) =>
+  Response.json(
+    { status, ...body },
+    { status, headers: { 'content-type': 'application/problem+json', ...headers } },
+  );
+
+describe('upload --json says retryable true only when sending the same upload again can succeed', () => {
+  test.each([
+    {
+      answer: 'a credential refusal Cloud marks not retryable',
+      reply: () =>
+        Response.json({ code: 'UNAUTHORIZED', message: 'Sign in again.' }, { status: 401 }),
+      exit: 69,
+      retryable: false,
+    },
+    {
+      answer: 'a bare 429 with Retry-After',
+      reply: () => new Response('x', { status: 429, headers: { 'retry-after': '1' } }),
+      exit: 75,
+      retryable: true,
+    },
+    {
+      answer: 'a bare 507',
+      reply: () => new Response('x', { status: 507 }),
+      exit: 65,
+      retryable: false,
+    },
+    {
+      answer: "a cap held by the member's own agent uploads",
+      reply: () =>
+        Response.json(
+          {
+            code: 'TOO_MANY_REQUESTS',
+            message: 'Too many open uploads.',
+            data: { capScope: 'member', agentHolds: 3 },
+          },
+          { status: 429 },
+        ),
+      exit: 75,
+      retryable: true,
+    },
+  ])('$answer prints retryable $retryable', async ({ reply, exit, retryable }) => {
+    const run = await upload(file, (async () => reply()) as typeof fetch, ['--json']);
+
+    expect({
+      exit: run.exit,
+      retryable: run.out.map((line) => JSON.parse(line).error.retryable),
+    }).toEqual({
+      exit,
+      retryable: [retryable],
+    });
+  });
+
+  test('a file that cannot be read while it is sent prints upload-failed with retryable true, as the MCP path upload does', async () => {
+    const target = await stat(file);
+    const probe = await open(file, 'r');
+    const handles = Object.getPrototypeOf(probe) as {
+      read(this: FileHandle, ...args: unknown[]): Promise<unknown>;
+    };
+    await probe.close();
+    const read = handles.read;
+    const cloud = cloudAnswering({
+      complete: async () => lost(),
+      status: lost,
+      discard: () => Response.json(UPLOADING),
+    });
+    let injected = 0;
+    vi.spyOn(handles, 'read').mockImplementation(async function (
+      this: FileHandle,
+      ...args: unknown[]
+    ) {
+      if (cloud.sent.includes('POST /v1/uploads')) {
+        const opened = await this.stat();
+        if (opened.dev === target.dev && opened.ino === target.ino) {
+          injected++;
+          throw Object.assign(new Error('EIO: i/o error, read'), {
+            code: 'EIO',
+            errno: -5,
+            syscall: 'read',
+          });
+        }
+      }
+      return read.apply(this, args);
+    });
+
+    const run = await upload(file, cloud.fetch, ['--json']);
+
+    expect({
+      injected: injected > 0,
+      partSent: cloud.sent.some((line) => line.startsWith('PUT ')),
+      error: run.out.map((line) => JSON.parse(line).error),
+    }).toEqual({
+      injected: true,
+      partSent: false,
+      error: [
+        expect.objectContaining({
+          code: 'upload-failed',
+          message: expect.stringContaining('EIO: i/o error, read'),
+          retryable: true,
+        }),
+      ],
+    });
+  });
+
+  test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'a file that cannot be opened before sign-in prints upload-failed with retryable false',
+    async () => {
+      const locked = join(scratch, 'locked.bin');
+      await writeFile(locked, FILE_BYTES);
+      await chmod(locked, 0o000);
+      const sent: string[] = [];
+
+      try {
+        const run = await upload(
+          locked,
+          (async (input: RequestInfo | URL) => {
+            sent.push(String(input));
+            return new Response(null, { status: 500 });
+          }) as typeof fetch,
+          ['--json'],
+        );
+
+        expect({ sent, error: run.out.map((line) => JSON.parse(line).error) }).toEqual({
+          sent: [],
+          error: [
+            expect.objectContaining({
+              code: 'upload-failed',
+              message: expect.stringContaining('EACCES'),
+              retryable: false,
+            }),
+          ],
+        });
+      } finally {
+        await chmod(locked, 0o600);
+      }
+    },
+  );
+});
+
+describe('a permission refusal with a problem body prints its title, the remedy Cloud sent, and that nothing was uploaded', () => {
+  test('a read-only workspace refusal, a 409 with its remedy in detail as Cloud sends it', async () => {
+    const cloud = cloudAnswering({
+      part: () =>
+        problemJson(409, {
+          type: 'urn:openknowledge:error:brain-action-permission',
+          title: 'This workspace is read-only.',
+          detail: 'Ask a workspace Owner to subscribe in Billing.',
+          retryable: false,
+        }),
+      complete: async () => lost(),
+      status: lost,
+      discard: () => Response.json(UPLOADING),
+    });
+
+    const run = await upload(file, cloud.fetch);
+
+    expect(run).toEqual({
+      exit: 65,
+      out: [],
+      err: [
+        'error: This workspace is read-only. Ask a workspace Owner to subscribe in Billing. Nothing was uploaded. [urn:openknowledge:error:brain-action-permission]',
+      ],
+    });
+  });
+
+  test('the membership gate refusal, which sends no remedy, gets the access advice', async () => {
+    const run = await upload(file, (async () =>
+      Response.json(
+        { code: 'FORBIDDEN', message: 'Project access denied' },
+        { status: 403 },
+      )) as typeof fetch);
+
+    expect(run).toEqual({
+      exit: 65,
+      out: [],
+      err: [
+        'error: Project access denied. Ask someone who manages the workspace or brain for access. Nothing was uploaded. [urn:openknowledge:error:forbidden]',
+      ],
+    });
+  });
+});
+
+test('a page upload refused at sign-in prints retryable false, as the MCP upload tool does', async () => {
+  const cloud = pageImportAnswering(async () =>
+    Response.json({ code: 'UNAUTHORIZED', message: 'Sign in again.' }, { status: 401 }),
+  );
+
+  const run = await upload(page, cloud.fetch, ['--folder', 'notes', '--json']);
+
+  expect(run.out.map((line) => JSON.parse(line).error.retryable)).toEqual([false]);
+});
+
+test('a page upload refused because the brain is reopening prints retryable true, from the registered cause', async () => {
+  const cloud = pageImportAnswering(async () =>
+    Response.json(
+      { code: 'BRAIN_REOPENING', message: 'The brain is reopening.', data: {} },
+      { status: 409 },
+    ),
+  );
+
+  const run = await upload(page, cloud.fetch, ['--folder', 'notes', '--json']);
+
+  expect(run.out.map((line) => JSON.parse(line).error)).toEqual([
+    expect.objectContaining({ retryable: true }),
+  ]);
 });

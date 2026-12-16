@@ -142,3 +142,18 @@ describe('a /v1 upload error read back as its upload problem', () => {
     expect(uploadProblemOfAnswer('SERVICE_UNAVAILABLE', {})).toBeUndefined();
   });
 });
+
+test.each([
+  ['BRAIN_SETTING_UP', true],
+  ['BRAIN_REOPENING', true],
+  ['INSUFFICIENT_ROLE', false],
+  ['WORKSPACE_READ_ONLY', false],
+])(
+  'a brain-action-permission answer under %s carries its registered retryability %s',
+  (code, retryable) => {
+    expect(uploadProblemOfAnswer(code, {})).toMatchObject({
+      type: 'urn:openknowledge:error:brain-action-permission',
+      retryable,
+    });
+  },
+);

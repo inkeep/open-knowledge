@@ -114,9 +114,12 @@ import {
   watchingCompletion,
 } from '../brain/upload-ending.ts';
 import {
+  BRAIN_ACTION_PERMISSION,
+  nothingUploaded,
   numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
+  uploadFailureRetryable,
   uploadForbiddenMessage,
 } from '../brain/upload-failure-code.ts';
 import {
@@ -149,7 +152,7 @@ function uploadFailureReporter(io: CloudCliIo, json: boolean): Fail {
   return ({ code, message, exit, detail, shown, text }) => {
     if (reported) return exit;
     reported = true;
-    if (json) io.out(JSON.stringify({ error: { code, message, ...detail } }));
+    if (json) io.out(JSON.stringify({ error: { code, message, retryable: false, ...detail } }));
     else io.err(text ?? `error: ${message}${shown === undefined ? '' : ` [${shown}]`}`);
     return exit;
   };
@@ -243,6 +246,7 @@ const CLOUD_UNREACHABLE: UploadFailure = {
   code: 'cloud-unavailable',
   message: UNREACHABLE,
   exit: EXIT.service,
+  detail: { retryable: true },
 };
 const OLDER_CLOUD = `${CLOUD} runs an older version than this app, so it does not take uploads from it yet. Nothing was uploaded. Try again once ${CLOUD} is updated.`;
 
@@ -369,6 +373,7 @@ async function resolveBrainId(
         code: 'brains-unavailable',
         message: `${CLOUD} could not list brains. Try again shortly.`,
         exit: EXIT.service,
+        detail: { retryable: true },
       });
     const { code, message, ...detail } = error;
     return failed({
@@ -613,7 +618,12 @@ const PROBLEM_MEMBERS: ReadonlySet<string> = new Set([
   'retryable',
 ]);
 
-function problemFailure(problem: UploadProblem, message: string, exit: number): UploadFailure {
+function problemFailure(
+  problem: UploadProblem,
+  message: string,
+  exit: number,
+  retryable: boolean,
+): UploadFailure {
   const data = Object.fromEntries(
     Object.entries(problem).filter(([member]) => !PROBLEM_MEMBERS.has(member)),
   );
@@ -623,7 +633,7 @@ function problemFailure(problem: UploadProblem, message: string, exit: number): 
     shown: problem.type,
     exit,
     detail: {
-      ...(problem.retryable === undefined ? {} : { retryable: problem.retryable }),
+      retryable,
       ...(Object.keys(data).length === 0 ? {} : { data }),
     },
   };
@@ -637,13 +647,16 @@ function refusalExit(
 ): number {
   const failure = outcome.failure;
   const code = uploadFailureCode(failure);
+  const retryable = uploadFailureRetryable(failure);
   if (failure.kind === 'network') return fail(CLOUD_UNREACHABLE);
-  if (failure.kind === 'unserved') return fail({ code, message: OLDER_CLOUD, exit: EXIT.service });
+  if (failure.kind === 'unserved')
+    return fail({ code, message: OLDER_CLOUD, exit: EXIT.service, detail: { retryable } });
   if (failure.kind === 'unexpected' && failure.clientOutdated !== undefined)
     return fail({
       code,
       message: `${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`,
       exit: EXIT.outdated,
+      detail: { retryable },
     });
   const exit =
     failure.kind === 'problem'
@@ -654,21 +667,33 @@ function refusalExit(
       code,
       message: `${cloudAuthGuidance().unauthorized.what} ${signInHint()}`,
       exit,
-      detail: { status: failure.status },
+      detail: { retryable, status: failure.status },
     });
-  if (failure.status === 403)
+  if (failure.status === 403) {
+    if (failure.kind === 'problem') {
+      const refused = problemFailure(
+        failure.problem,
+        nothingUploaded(failure.problem),
+        exit,
+        retryable,
+      );
+      return fail({ ...refused, detail: { ...refused.detail, status: failure.status } });
+    }
     return fail({
       code,
       message: uploadForbiddenMessage(),
       exit,
-      detail: { status: failure.status },
+      detail: { retryable, status: failure.status },
     });
+  }
+
   if (failure.kind === 'problem' && isChangedWhileSent(outcome))
     return fail(
       problemFailure(
         failure.problem,
         `${file} changed while it was sent, so it was not uploaded. Upload it again once it stops changing.`,
         EXIT.retry,
+        true,
       ),
     );
   if (failure.kind === 'problem')
@@ -677,15 +702,18 @@ function refusalExit(
         failure.problem,
         isCapacityWaitExhausted(outcome)
           ? `${CLOUD} stayed busy for too long, so ${file} was not uploaded. Run the upload again later.`
-          : problemMessage(failure.problem, name),
+          : failure.problem.type === BRAIN_ACTION_PERMISSION
+            ? nothingUploaded(failure.problem)
+            : problemMessage(failure.problem, name),
         exit,
+        retryable,
       ),
     );
   return fail({
     code,
     message: `${CLOUD} answered HTTP ${failure.status}.`,
     exit,
-    detail: { status: failure.status },
+    detail: { retryable, status: failure.status },
   });
 }
 
@@ -734,7 +762,10 @@ function importFailureExit(error: unknown, name: string, fail: Fail): number {
       message,
       shown: code,
       exit: invalidRequest ? EXIT.usage : EXIT.refused,
-      ...(failure.data === undefined ? {} : { detail: { data: failure.data } }),
+      detail: {
+        retryable: relayedApiRetryable(error, false),
+        ...(failure.data === undefined ? {} : { data: failure.data }),
+      },
     });
   }
   if (failure.source === 'api' && failure.kind === 'forbidden')
@@ -892,9 +923,19 @@ export async function runCloudUpload(
   }
 }
 
+const failedWhileSending = new WeakSet<object>();
+
 function thrownFailure(error: unknown): UploadFailure {
   const { code, message, exitCode } = classifyCloudCommandError(error, 'upload-failed');
-  return { code, message, exit: exitCode };
+  const sentPartly = typeof error === 'object' && error !== null && failedWhileSending.has(error);
+  return {
+    code,
+    message,
+    exit: exitCode,
+    detail: {
+      retryable: code === 'cloud-unavailable' || (code === 'upload-failed' && sentPartly),
+    },
+  };
 }
 
 const invalidArguments = (message: string): UploadFailure => ({
@@ -1199,7 +1240,12 @@ async function uploadParsed(
         size: stats.size,
         readPart: async ({ start, end }: { readonly start: number; readonly end: number }) => {
           const bytes = new Uint8Array(end - start);
-          const { bytesRead } = await handle.read(bytes, 0, bytes.byteLength, start);
+          const { bytesRead } = await handle
+            .read(bytes, 0, bytes.byteLength, start)
+            .catch((error: unknown) => {
+              if (typeof error === 'object' && error !== null) failedWhileSending.add(error);
+              throw error;
+            });
           return bytesRead === bytes.byteLength ? bytes : bytes.slice(0, bytesRead);
         },
       },
