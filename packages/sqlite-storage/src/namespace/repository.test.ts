@@ -209,10 +209,17 @@ describe('SqliteNamespaceRepository', () => {
        VALUES ('~root', ?, NULL, 'imported'), ('child', ?, '~root', 'nested')`,
       [brainId, brainId],
     );
+    const imageId = await createImage('', 'inside.png');
+    await db.query(`UPDATE assets SET parent_folder_id = '~root' WHERE asset_id = ?`, [imageId]);
     const root = await repository.listFiles({ folder: null, recursive: false });
     const folder = await repository.listFiles({ folder: { id: '~root' }, recursive: false });
     expect(paths(root.rows)).toEqual(['imported']);
-    expect(paths(folder.rows)).toEqual(['imported/nested']);
+    expect(paths(folder.rows)).toEqual(['imported/inside.png', 'imported/nested']);
+    expect(await repository.fileAtPath('asset', 'imported/inside.png')).toMatchObject({
+      id: imageId,
+      path: 'imported/inside.png',
+    });
+    expect(await repository.fileAtPath('asset', 'inside.png')).toBeUndefined();
   });
 
   test('lists a folder by its ID or its path with the full paths of what it holds', async () => {
@@ -386,6 +393,7 @@ describe('SqliteNamespaceRepository', () => {
     const imageId = await createImage('img', 'logo.png');
     await createDoc(storedDocumentPath('img/readme.md'));
     await link('logo-link.png', 'img/logo.png');
+    await link('img/alias.png', 'logo.png');
     const uploadingId = await reserveHeldUpload('clip.mp4', 'mp4');
 
     expect(await repository.fileAtPath('folder', '')).toBeUndefined();
@@ -404,6 +412,11 @@ describe('SqliteNamespaceRepository', () => {
       id: imageId,
       path: 'img/logo.png',
     });
+    expect(await repository.fileAtPath('asset', 'img/ALIAS.png')).toMatchObject({
+      kind: 'asset',
+      id: imageId,
+      path: 'img/logo.png',
+    });
     expect(await repository.fileAtPath('asset', 'clip.mp4')).toMatchObject({
       id: uploadingId,
       state: 'uploading',
@@ -411,6 +424,40 @@ describe('SqliteNamespaceRepository', () => {
     expect(await repository.fileAtPath('folder', 'img/readme.md')).toBeUndefined();
     expect(await repository.fileAtPath('asset', 'img/readme.md')).toBeUndefined();
     expect(await repository.fileAtPath('asset', 'img/missing.png')).toBeUndefined();
+  });
+
+  test('reads an asset at a path only in its own folder, matching its name in any case', async () => {
+    const topId = await createImage('', 'top.png');
+    const logoId = await createImage('img', 'logo.png');
+
+    expect(await repository.fileAtPath('asset', 'top.png')).toMatchObject({
+      kind: 'asset',
+      state: 'complete',
+      id: topId,
+      path: 'top.png',
+    });
+    expect(await repository.fileAtPath('asset', 'TOP.png')).toMatchObject({ id: topId });
+    expect(await repository.fileAtPath('asset', 'img/logo.png')).toMatchObject({ id: logoId });
+    expect(await repository.fileAtPath('asset', 'missing.png')).toBeUndefined();
+    expect(await repository.fileAtPath('asset', 'logo.png')).toBeUndefined();
+    expect(await repository.fileAtPath('asset', 'img/top.png')).toBeUndefined();
+  });
+
+  test('reads nothing at the path of a deleted asset', async () => {
+    const topId = await createImage('', 'top.png');
+    const logoId = await createImage('img', 'logo.png');
+    expect(await repository.fileAtPath('asset', 'top.png')).toMatchObject({ id: topId });
+    expect(await repository.fileAtPath('asset', 'img/logo.png')).toMatchObject({ id: logoId });
+
+    expect(await registry.deleteAssetRecord({ path: 'top.png', attribution })).toMatchObject({
+      ok: true,
+    });
+    expect(await registry.deleteAssetRecord({ path: 'img/logo.png', attribution })).toMatchObject({
+      ok: true,
+    });
+
+    expect(await repository.fileAtPath('asset', 'top.png')).toBeUndefined();
+    expect(await repository.fileAtPath('asset', 'img/logo.png')).toBeUndefined();
   });
 
   test('resolves a working link to what it reaches and a broken link to null', async () => {
@@ -590,6 +637,48 @@ describe('SqliteNamespaceRepository', () => {
     expect(plan.rows.map((row) => row.detail).join('\n')).toContain(
       'USING INDEX folders_brain_parent_name_live_unique',
     );
+  });
+
+  test('looks up a file by path through the sibling-name index of each table in a folder of many entries, with or without planner statistics', async () => {
+    for (let n = 0; n < 16; n += 1) {
+      await createImage('', `top-${n}.png`);
+      await link(`top-link-${n}.png`, `top-${n}.png`);
+      await reserveHeldUpload(`clip-${n}.mp4`, 'mp4');
+    }
+    const plans = async () => {
+      statements.length = 0;
+      expect(await repository.fileAtPath('asset', 'missing.png')).toBeUndefined();
+      const lookups = statements.filter((text) =>
+        /FROM (assets|uploads|symlinks) WHERE/.test(text),
+      );
+      return Promise.all(
+        lookups.map(async (text) =>
+          (
+            await db.query<{ detail: string }>(`EXPLAIN QUERY PLAN ${text}`, [
+              brainId,
+              '~root',
+              null,
+              'missing.png',
+            ])
+          ).rows.map((row) => row.detail),
+        ),
+      );
+    };
+    const indexed = [
+      [
+        'SEARCH assets USING INDEX assets_brain_parent_name_fold_live_unique (brain_id=? AND <expr>=? AND name_fold=?)',
+      ],
+      [
+        'SEARCH uploads USING INDEX uploads_brain_parent_name_fold_held_unique (brain_id=? AND <expr>=? AND name_fold=?)',
+      ],
+      [
+        'SEARCH symlinks USING INDEX symlinks_brain_parent_name_fold_live_unique (brain_id=? AND <expr>=? AND name_fold=?)',
+      ],
+    ];
+
+    expect(await plans()).toEqual(indexed);
+    await db.query('ANALYZE');
+    expect(await plans()).toEqual(indexed);
   });
 
   test('lists entries under their current names after a rename, a restore and a held upload', async () => {

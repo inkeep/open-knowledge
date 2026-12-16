@@ -222,16 +222,14 @@ export class SqliteNamespaceRepository {
         const parentId = folder.directory.folderId;
         const fold = foldAssetName(leaf);
         const named = (extra: string) =>
-          `brain_id = ? AND parent_folder_id IS ? AND name_fold = ? AND ${extra}`;
+          `brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
+           AND parent_folder_id IS ? AND name_fold = ? AND ${extra}`;
+        const params = [this.#brainId, parentId ?? ROOT_PARENT_SENTINEL, parentId, fold];
         const asset =
-          this.#assetRows(tx, named('deleted_at IS NULL'), [this.#brainId, parentId, fold])[0] ??
-          this.#uploadRows(tx, named(HELD_UPLOAD), [this.#brainId, parentId, fold])[0];
+          this.#assetRows(tx, named('deleted_at IS NULL'), params)[0] ??
+          this.#uploadRows(tx, named(HELD_UPLOAD), params)[0];
         if (asset !== undefined) return { ...asset, path: joinPath(folder.path, leaf) };
-        const link = this.#symlinkRows(tx, named('deleted_at IS NULL'), [
-          this.#brainId,
-          parentId,
-          fold,
-        ])[0];
+        const link = this.#symlinkRows(tx, named('deleted_at IS NULL'), params)[0];
         return link === undefined ? undefined : { link: joinPath(folder.path, link.path) };
       },
     );
