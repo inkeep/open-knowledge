@@ -3,11 +3,11 @@ title: Skills OpenKnowledge ships
 description: What each built-in skill does, and where to add or remove it.
 ---
 
-OpenKnowledge ships skills that teach an AI how to work with OpenKnowledge itself. Installing them into your AI tools is optional and requires your choice. In-app agent threads receive the `openknowledge` skill automatically, as described below.
+OpenKnowledge ships skills that teach an AI how to work with OpenKnowledge itself. Installing them into your AI tools is optional and requires your choice. In-app agent threads served by `openknowledge start` receive the `openknowledge` skill automatically, as described below.
 
 | Skill | Use it to | Where |
 | --- | --- | --- |
-| `openknowledge` | Help an AI find available brains and read, search and change them through OpenKnowledge. | **Settings → This Mac → Agent connections**, and in-app chats |
+| `openknowledge` | Help an AI find available brains and read, search and change them through OpenKnowledge. | **Settings → This Mac → Agent connections**, and `openknowledge start` in-app chats |
 | `openknowledge-write-skill` | Have an AI draft and install a new skill. | **Explore skills**, optional |
 
 ## The openknowledge skill [#the-discovery-skill]
@@ -22,4 +22,4 @@ OpenKnowledge does not install or update a copy of the skill inside a brain. If 
 
 ## In-app chats [#brain-scope]
 
-In a folder brain, agents started inside OpenKnowledge receive the `openknowledge` skill on the first non-command message of each new in-app agent session, naming the command of the app the brain is open in. This uses a [runtime copy under `.openknowledge/local/`](../../reference/what-openknowledge-writes.mdx) and leaves editor skill folders unchanged. Gemini receives the skill text inline; other agents receive a path to read it.
+In a folder brain served by `openknowledge start`, agents started inside OpenKnowledge receive the `openknowledge` skill on the first non-command message of each new in-app agent session, naming the command serving the brain. This uses a [runtime copy under `openknowledge start` in the CLI tab](../../reference/what-openknowledge-writes.mdx#ok-install-cli) and leaves editor skill folders unchanged. Gemini receives the skill text inline; other agents receive a path to read it.
