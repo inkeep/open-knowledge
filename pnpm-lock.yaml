@@ -180,7 +180,6 @@ patchedDependencies:
   '@handlewithcare/remark-prosemirror@0.1.5': a0b94402db1b8d6327d17dad2020c80d3f9069646f63cb05cef0f409d5a0a06e
   '@hocuspocus/provider@4.7.1': 155b35193a13cda539b8a806824c6fa960c96a563726c7c3d34d54d5042137b3
   '@hocuspocus/server@4.6.0': f165ca67793ce096dec3cebd2f7d535975c63a01d474d2c538ccacdc16215198
-  '@lingui/core@6.12.0': 73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3
   '@pierre/diffs@1.3.6': 9dd16154cbc58bdf6c65ad2b85b6b729fbc178e3d2aae780e42f195b4c68a79a
   '@pierre/trees@1.0.0-beta.4': 4b32a053683a3566a9c49e39c0b3688bfeb6a6076cde3c0e11bf7862cbbb2854
   '@radix-ui/react-tooltip@1.2.8': 5d4ea102eea90276ca8b51ca48dcba85d73ad2152956555b3c7974fed6436584
@@ -538,11 +537,11 @@ importers:
         specifier: ^1.6.3
         version: 1.7.1
       '@lingui/core':
-        specifier: ^6.12.0
-        version: 6.12.0(patch_hash=73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3)(@babel/core@7.29.7(supports-color@7.2.0))
+        specifier: ^6.13.0
+        version: 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
       '@lingui/react':
-        specifier: ^6.12.0
-        version: 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))(react@19.2.5)
+        specifier: ^6.13.0
+        version: 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))(react@19.2.5)
       '@opentelemetry/api':
         specifier: ^1.9.0
         version: 1.9.1
@@ -776,14 +775,14 @@ importers:
         specifier: workspace:*
         version: link:../local-brain
       '@lingui/cli':
-        specifier: ^6.12.0
-        version: 6.12.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)
+        specifier: ^6.13.0
+        version: 6.13.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)
       '@lingui/format-po':
-        specifier: ^6.12.0
-        version: 6.12.0
+        specifier: ^6.13.0
+        version: 6.13.0
       '@lingui/vite-plugin':
-        specifier: ^6.12.0
-        version: 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
+        specifier: ^6.13.0
+        version: 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.13.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
       '@opentelemetry/context-async-hooks':
         specifier: ^2.0.0
         version: 2.9.0(@opentelemetry/api@1.9.1)
@@ -1386,11 +1385,11 @@ importers:
         specifier: workspace:*
         version: link:../sqlite-storage
       '@lingui/core':
-        specifier: ^6.12.0
-        version: 6.12.0(patch_hash=73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3)(@babel/core@7.29.7(supports-color@7.2.0))
+        specifier: ^6.13.0
+        version: 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
       '@lingui/message-utils':
-        specifier: ^6.12.0
-        version: 6.12.0
+        specifier: ^6.13.0
+        version: 6.13.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -1453,8 +1452,8 @@ importers:
         specifier: workspace:*
         version: link:../slidev-toolchain
       '@lingui/vite-plugin':
-        specifier: ^6.12.0
-        version: 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
+        specifier: ^6.13.0
+        version: 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.13.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
       '@playwright/test':
         specifier: ^1.65.0
         version: 1.65.0
@@ -4148,12 +4147,12 @@ packages:
   '@lillallol/outline-pdf@4.0.0':
     resolution: {integrity: sha512-tILGNyOdI3ukZfU19TNTDVoS0W1nSPlMxCKAm9FPV4OPL786Ur7e1CRLQZWKJP6uaMQsUqSDBCTzISs6lXWdAQ==}
 
-  '@lingui/babel-plugin-extract-messages@6.12.0':
-    resolution: {integrity: sha512-myPdUHwEFY1OUhn3PKSqkmyl55a+Htzae7F1ksiS9dCjsxQQYvjC3LoCeLQadKrhu+PbG0zOUPQ/vF+ZWt1wJw==}
+  '@lingui/babel-plugin-extract-messages@6.13.0':
+    resolution: {integrity: sha512-0sy8z6wZc3PK3Hf2UXqANPp7PDh6mUieS7ppSSKaajntgP8r0VDBUQs514eUPDNvpUL3wvksZ3TKvB+VvW0jXQ==}
     engines: {node: '>=22.19.0'}
 
-  '@lingui/babel-plugin-lingui-macro@6.12.0':
-    resolution: {integrity: sha512-hG7KVmE8loEOJwDQyjheJzrtpxKbvFFJ+wQ5k0N7dO9ED03mRG0HO2XCjZUsB+UZEu0CUn/k3yrwJAQ8/4/dEQ==}
+  '@lingui/babel-plugin-lingui-macro@6.13.0':
+    resolution: {integrity: sha512-5SzW1Sm9m26kzA/PxvQT3L5TRyWCi3zj+vRUKOXnDoXpQsT/K5GbkU5bvhPRd+1pOC9e0kb0Pz3tzTtetVtZGw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       '@babel/core': ~7.29.6
@@ -4161,8 +4160,8 @@ packages:
       '@babel/core':
         optional: true
 
-  '@lingui/cli@6.12.0':
-    resolution: {integrity: sha512-XXUC7ii3EP9GtG3KxZds4W59Wl2LUxuNxy6bSjCr5o27RTf7UUz66f0wtk+ohuMwtin7lTQNYVZ8tSrXTMACOw==}
+  '@lingui/cli@6.13.0':
+    resolution: {integrity: sha512-N8meeUZRpS5MlSZmVS9RZr/lB035+vZryBw3acj1hkmuBsYK/Yt1NnFwFKybKAy0xehiTJoU/bJrapAcCxsqiA==}
     engines: {node: '>=22.19.0'}
     hasBin: true
     peerDependencies:
@@ -4174,12 +4173,12 @@ packages:
       rolldown:
         optional: true
 
-  '@lingui/conf@6.12.0':
-    resolution: {integrity: sha512-A4Xcip2Mcgd0iN/rs3RpxDc8MPlYiET9elP44knC7IVpJwH5zb7feK8NFsdtFQ3YlJebdLz6Qk6zjrCbq5TZKg==}
+  '@lingui/conf@6.13.0':
+    resolution: {integrity: sha512-k7rcL0Wc6h++y1otg0Y3yrfVgOSd1Ay5PS04YS5D1Gz1IOVUdmn8P85+2oNptTKbqqnZZUo4wfN+Kf2YdAmbHQ==}
     engines: {node: '>=22.19.0'}
 
-  '@lingui/core@6.12.0':
-    resolution: {integrity: sha512-ya/N3Jb64MiaovtEy58NleSsKFL0iTRqRxEZDXtzNllbd47yOFe3hENFD4OaI2wJByjZMZfJprfw4p9jQeYPTQ==}
+  '@lingui/core@6.13.0':
+    resolution: {integrity: sha512-D0d6lI2CHqEjWpN5ae4h68GpDfIDymOrig5F1H7dY4ZqqrLylLg6sCmqcswevCYfKT6pZf1xVbYRBUmGXNXt2A==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       babel-plugin-macros: 2 || 3
@@ -4187,12 +4186,12 @@ packages:
       babel-plugin-macros:
         optional: true
 
-  '@lingui/format-po@6.12.0':
-    resolution: {integrity: sha512-rdMwkwmoVv5gfG4k7nVjbmIdv/4F3WkiCyW2Ur0s1+5oVGVZz7OYbo/i5QiVQnCHy8c/wi+hBFsZwqiZQxL9eg==}
+  '@lingui/format-po@6.13.0':
+    resolution: {integrity: sha512-zbYxFYqRPFjrFE2+P+jkmWhBCwAEEqb3bxe/sI3sqHPnz8HDvaU/HJPQPASvH70GvsSb7K2eYszbeEm0CAtQgQ==}
     engines: {node: '>=22.19.0'}
 
-  '@lingui/message-utils@6.12.0':
-    resolution: {integrity: sha512-WIRy9tnthJVudnEcNdnNNh2ZMyeSoM1eTrB8BDK5A/+BefWoHSH/Pue7wEAhRlepPgVNp+lv+/ax5O16EEqlBg==}
+  '@lingui/message-utils@6.13.0':
+    resolution: {integrity: sha512-/Ht+nqqwkFZ52Tce/yf/LGpmDNLw9T4pDDvYX6Qck50A+AoAggD0Pxh5vm09G6sUJGObyUz5e+erBTYMWr7QPQ==}
     engines: {node: '>=22.19.0'}
 
   '@lingui/native-tools-android-arm64@0.2.0':
@@ -4259,8 +4258,8 @@ packages:
     peerDependencies:
       '@lingui/conf': ^6.0.1
 
-  '@lingui/react@6.12.0':
-    resolution: {integrity: sha512-p+s6wPInjPUA4y/V5ywNzY2ZRBCQgmtMczDHBQVLat24hBO5vMRNBY5uz4xKjC3xTDRPlUKWasRL3BgRKbbU+w==}
+  '@lingui/react@6.13.0':
+    resolution: {integrity: sha512-GUeYUH0GJ5EHH+WNZHVrsgsF8pskOdwTWmjLn7QTymqDBQCXKZo6M4kr9lYYHbNU6sIfNE5NI7IXi/fTYkDPcw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       babel-plugin-macros: 2 || 3
@@ -4269,8 +4268,8 @@ packages:
       babel-plugin-macros:
         optional: true
 
-  '@lingui/vite-plugin@6.12.0':
-    resolution: {integrity: sha512-Xw/TXWixlOURVdl9nqxYFlHgLyGh33HUJDf0jCvB6axkTrlihdLn0xkXPjuhzLcrJBGT1Lldf9FGevXoXEaJeg==}
+  '@lingui/vite-plugin@6.13.0':
+    resolution: {integrity: sha512-1UiOA+LWkfkCsUEm3XX1VIczXqjZXlVjrbPywi3ZnPJANsgKULGtk8XrlDe9XENox/8XBhj4wJ/AKnkx04grQA==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       '@babel/core': ~7.29.6
@@ -19737,30 +19736,30 @@ snapshots:
       '@lillallol/outline-pdf-data-structure': 1.0.3
       pdf-lib: 1.17.1
 
-  '@lingui/babel-plugin-extract-messages@6.12.0':
+  '@lingui/babel-plugin-extract-messages@6.13.0':
     dependencies:
-      '@lingui/conf': 6.12.0
+      '@lingui/conf': 6.13.0
 
-  '@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.7(supports-color@7.2.0))':
+  '@lingui/babel-plugin-lingui-macro@6.13.0(@babel/core@7.29.7(supports-color@7.2.0))':
     dependencies:
-      '@lingui/conf': 6.12.0
-      '@lingui/message-utils': 6.12.0
+      '@lingui/conf': 6.13.0
+      '@lingui/message-utils': 6.13.0
     optionalDependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
 
-  '@lingui/cli@6.12.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)':
+  '@lingui/cli@6.13.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/generator': 7.29.8
       '@babel/parser': 7.29.9
       '@babel/types': 7.29.8
-      '@lingui/babel-plugin-extract-messages': 6.12.0
-      '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))
-      '@lingui/conf': 6.12.0
-      '@lingui/core': 6.12.0(patch_hash=73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3)(@babel/core@7.29.7(supports-color@7.2.0))
-      '@lingui/format-po': 6.12.0
-      '@lingui/message-utils': 6.12.0
-      '@lingui/native-tools': 0.2.0(@lingui/conf@6.12.0)
+      '@lingui/babel-plugin-extract-messages': 6.13.0
+      '@lingui/babel-plugin-lingui-macro': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/conf': 6.13.0
+      '@lingui/core': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/format-po': 6.13.0
+      '@lingui/message-utils': 6.13.0
+      '@lingui/native-tools': 0.2.0(@lingui/conf@6.13.0)
       chokidar: 5.0.0(patch_hash=0e269b7a697bafce0547a382ed5067c6f553fdcf6434079a15c7087e25c41ae4)
       cli-table3: 0.6.5
       commander: 14.0.3
@@ -19779,27 +19778,27 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  '@lingui/conf@6.12.0':
+  '@lingui/conf@6.13.0':
     dependencies:
       jest-validate: 29.7.0
       jiti: 2.7.0
       lilconfig: 3.1.3
       normalize-path: 3.0.0
 
-  '@lingui/core@6.12.0(patch_hash=73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3)(@babel/core@7.29.7(supports-color@7.2.0))':
+  '@lingui/core@6.13.0(@babel/core@7.29.7(supports-color@7.2.0))':
     dependencies:
-      '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))
-      '@lingui/message-utils': 6.12.0
+      '@lingui/babel-plugin-lingui-macro': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/message-utils': 6.13.0
     transitivePeerDependencies:
       - '@babel/core'
 
-  '@lingui/format-po@6.12.0':
+  '@lingui/format-po@6.13.0':
     dependencies:
-      '@lingui/conf': 6.12.0
-      '@lingui/message-utils': 6.12.0
+      '@lingui/conf': 6.13.0
+      '@lingui/message-utils': 6.13.0
       pofile-ts: 4.0.3
 
-  '@lingui/message-utils@6.12.0':
+  '@lingui/message-utils@6.13.0':
     dependencies:
       '@messageformat/date-skeleton': 1.1.0
       '@messageformat/parser': 5.1.1
@@ -19832,9 +19831,9 @@ snapshots:
   '@lingui/native-tools-win32-x64-msvc@0.2.0':
     optional: true
 
-  '@lingui/native-tools@0.2.0(@lingui/conf@6.12.0)':
+  '@lingui/native-tools@0.2.0(@lingui/conf@6.13.0)':
     dependencies:
-      '@lingui/conf': 6.12.0
+      '@lingui/conf': 6.13.0
       '@swc/types': 0.1.28
     optionalDependencies:
       '@lingui/native-tools-android-arm64': 0.2.0
@@ -19847,24 +19846,24 @@ snapshots:
       '@lingui/native-tools-win32-arm64-msvc': 0.2.0
       '@lingui/native-tools-win32-x64-msvc': 0.2.0
 
-  '@lingui/react@6.12.0(@babel/core@7.29.7(supports-color@7.2.0))(react@19.2.5)':
+  '@lingui/react@6.13.0(@babel/core@7.29.7(supports-color@7.2.0))(react@19.2.5)':
     dependencies:
-      '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))
-      '@lingui/core': 6.12.0(patch_hash=73181f97d511ba7d1949fbc010be9885d56d99a678e16cfafcf9cfdaa4ab5fe3)(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/babel-plugin-lingui-macro': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/core': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
       react: 19.2.5
       use-sync-external-store: 1.7.0(react@19.2.5)
     transitivePeerDependencies:
       - '@babel/core'
 
-  '@lingui/vite-plugin@6.12.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))':
+  '@lingui/vite-plugin@6.13.0(@babel/core@7.29.7(supports-color@7.2.0))(@lingui/babel-plugin-lingui-macro@6.13.0(@babel/core@7.29.7(supports-color@7.2.0)))(@rolldown/plugin-babel@0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)))(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))':
     dependencies:
-      '@lingui/cli': 6.12.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)
-      '@lingui/conf': 6.12.0
-      '@lingui/native-tools': 0.2.0(@lingui/conf@6.12.0)
+      '@lingui/cli': 6.13.0(esbuild@0.28.1)(rolldown@1.2.16)(supports-color@7.2.0)
+      '@lingui/conf': 6.13.0
+      '@lingui/native-tools': 0.2.0(@lingui/conf@6.13.0)
       vite: 8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1)
     optionalDependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
-      '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.7(supports-color@7.2.0))
+      '@lingui/babel-plugin-lingui-macro': 6.13.0(@babel/core@7.29.7(supports-color@7.2.0))
       '@rolldown/plugin-babel': 0.2.2(@babel/core@7.29.7(supports-color@7.2.0))(@babel/runtime@7.29.7)(rolldown@1.2.16)(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0)(yaml@2.9.1))
       rolldown: 1.2.16
     transitivePeerDependencies:
