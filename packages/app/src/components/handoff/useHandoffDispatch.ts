@@ -251,27 +251,18 @@ export function buildAskHandoffInput(args: {
   };
 }
 
-export function buildComposerHandoffInput(args: {
+interface ComposerRequest {
   readonly docName: string | null;
   readonly docRelativePath?: string;
   readonly folderRelativePath?: string;
-  readonly workspace: Brain | null;
   readonly instruction: string;
   readonly mentions: readonly string[];
   readonly selection?: ComposeSelection;
   readonly attachments?: readonly AttachmentPart[];
   readonly attachmentDraftId?: string;
-}): HandoffDispatchInput | null {
-  const workspace = composerBrain(args.workspace);
-  if (workspace === null) return null;
-  const { contentDir, pathSeparator } = workspace;
-  const brainField = cloudBrainField(workspace);
-  const draftField =
-    args.attachmentDraftId === undefined ? {} : { attachmentDraftId: args.attachmentDraftId };
-  const attachmentsField =
-    args.attachments !== undefined && args.attachments.length > 0
-      ? { attachments: args.attachments }
-      : {};
+}
+
+function composerContext(args: ComposerRequest): ComposeContext {
   if (args.docName) {
     const relativePath = args.docRelativePath ?? args.docName;
     const base = {
@@ -280,46 +271,46 @@ export function buildComposerHandoffInput(args: {
       instruction: args.instruction,
       mentions: args.mentions,
     };
-    const compose: ComposeContext =
-      args.selection !== undefined ? { ...base, selection: args.selection } : base;
-    return {
-      docContext: null,
-      compose,
-      ...attachmentsField,
-      ...draftField,
-      projectDir: contentDir,
-      docPath: joinBrainPath(contentDir, relativePath, pathSeparator),
-      ...brainField,
-    };
+    return args.selection !== undefined ? { ...base, selection: args.selection } : base;
   }
+  const { instruction, mentions } = args;
   if (args.folderRelativePath) {
-    return {
-      docContext: null,
-      compose: {
-        scope: 'folder',
-        folderRelativePath: args.folderRelativePath,
-        instruction: args.instruction,
-        mentions: args.mentions,
-      },
-      ...attachmentsField,
-      ...draftField,
-      projectDir: contentDir,
-      docPath: '',
-      ...brainField,
-    };
+    return { scope: 'folder', folderRelativePath: args.folderRelativePath, instruction, mentions };
   }
+  return { scope: 'project', instruction, mentions };
+}
+
+export function buildComposerThreadInput(args: ComposerRequest) {
   return {
     docContext: null,
-    compose: {
-      scope: 'project',
-      instruction: args.instruction,
-      mentions: args.mentions,
-    },
-    ...attachmentsField,
-    ...draftField,
-    projectDir: contentDir,
+    compose: composerContext(args),
+    ...(args.attachments !== undefined && args.attachments.length > 0
+      ? { attachments: args.attachments }
+      : {}),
+    ...(args.attachmentDraftId === undefined ? {} : { attachmentDraftId: args.attachmentDraftId }),
+    projectDir: '',
     docPath: '',
-    ...brainField,
+  } satisfies HandoffDispatchInput;
+}
+
+export function buildComposerHandoffInput(
+  args: ComposerRequest & { readonly workspace: Brain | null },
+): HandoffDispatchInput | null {
+  const workspace = composerBrain(args.workspace);
+  if (workspace === null) return null;
+  const input = buildComposerThreadInput(args);
+  return {
+    ...input,
+    projectDir: workspace.contentDir,
+    docPath:
+      input.compose.scope === 'doc'
+        ? joinBrainPath(
+            workspace.contentDir,
+            input.compose.docRelativePath,
+            workspace.pathSeparator,
+          )
+        : '',
+    ...cloudBrainField(workspace),
   };
 }
 
