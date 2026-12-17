@@ -569,14 +569,8 @@ function mergeLatestCloudAssets(
   }
   for (const release of parsed.data) {
     if (release.draft || !release.prerelease) continue;
-    const parts = CLOUD_CHANNEL.tagPattern.exec(release.tag_name);
-    if (!parts) continue;
-    const rank: PrereleaseRank = [
-      Number(parts[1]),
-      Number(parts[2]),
-      Number(parts[3]),
-      Number(parts[4]),
-    ];
+    const rank = parseReleaseRank(release.tag_name, CLOUD_CHANNEL.tagPattern);
+    if (!rank) continue;
     for (const target of CLOUD_DOWNLOAD_TARGETS) {
       const asset = release.assets.find(
         (candidate) =>

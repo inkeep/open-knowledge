@@ -499,27 +499,42 @@ describe('resolver upstream budget', () => {
 });
 
 describe('Cloud prerelease resolution', () => {
-  test('picks the newest Cloud prerelease carrying the Cloud DMG and ignores betas, stables and drafts', () => {
-    const url = pickLatestReleaseAssetUrl(
-      [
-        release('v0.89.14-beta.0', { assetNames: [BETA_DMG_ASSET_NAME, CLOUD_DMG_ASSET_NAME] }),
-        release('v0.89.14', { prerelease: false, assetNames: [CLOUD_DMG_ASSET_NAME] }),
-        release('v0.89.13-cloud.17252', { draft: true, assetNames: [CLOUD_DMG_ASSET_NAME] }),
-        release('v0.89.13-cloud.17251', { assetNames: ['cloud-mac.yml'] }),
-        cloudRelease(17243),
-        cloudRelease(17250),
-      ],
-      CLOUD_CHANNEL,
+  test('picks the newest Cloud prerelease carrying the Cloud DMG and ignores betas, stables and drafts', async () => {
+    const resolve = createCloudAssetsResolver({
+      fetchImpl: pagedReleases({
+        1: [
+          release('v0.89.14-beta.0', { assetNames: [BETA_DMG_ASSET_NAME, CLOUD_DMG_ASSET_NAME] }),
+          release('v0.89.14', { prerelease: false, assetNames: [CLOUD_DMG_ASSET_NAME] }),
+          release('v0.89.13-cloud.17253', {
+            prerelease: false,
+            assetNames: [CLOUD_DMG_ASSET_NAME],
+          }),
+          release('v0.89.13-cloud.17252', { draft: true, assetNames: [CLOUD_DMG_ASSET_NAME] }),
+          release('v0.89.13-cloud.17251', { assetNames: ['cloud-mac.yml'] }),
+          cloudRelease(17243),
+          cloudRelease(17250),
+        ],
+      }),
+      now: () => 0,
+    });
+    expect((await resolve('macos-arm64')).url).toBe(
+      dmgUrl('v0.89.13-cloud.17250', CLOUD_DMG_ASSET_NAME),
     );
-    expect(url).toBe(dmgUrl('v0.89.13-cloud.17250', CLOUD_DMG_ASSET_NAME));
   });
 
-  test('ranks Cloud prereleases by version, not by counter alone', () => {
-    const url = pickLatestReleaseAssetUrl(
-      [cloudRelease(17299), release('v0.90.0-cloud.17260', { assetNames: [CLOUD_DMG_ASSET_NAME] })],
-      CLOUD_CHANNEL,
+  test('ranks Cloud prereleases by version, not by counter alone', async () => {
+    const resolve = createCloudAssetsResolver({
+      fetchImpl: pagedReleases({
+        1: [
+          cloudRelease(17299),
+          release('v0.90.0-cloud.17260', { assetNames: [CLOUD_DMG_ASSET_NAME] }),
+        ],
+      }),
+      now: () => 0,
+    });
+    expect((await resolve('macos-arm64')).url).toBe(
+      dmgUrl('v0.90.0-cloud.17260', CLOUD_DMG_ASSET_NAME),
     );
-    expect(url).toBe(dmgUrl('v0.90.0-cloud.17260', CLOUD_DMG_ASSET_NAME));
   });
 
   test('the beta channel never serves a Cloud prerelease', () => {
