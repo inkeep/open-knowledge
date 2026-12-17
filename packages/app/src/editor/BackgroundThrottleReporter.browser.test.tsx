@@ -1,6 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
+import { BackgroundThrottleReporter } from './BackgroundThrottleReporter';
 
 let pendingListener: (() => void) | null = null;
 let poolPending = false;
@@ -14,17 +14,13 @@ const fakePool = {
   },
 };
 
-vi.doMock('./DocumentContext', () => ({
+vi.mock('./DocumentContext', () => ({
   useDocumentContext: () => ({ providerPool: fakePool }),
 }));
 
-const { BackgroundThrottleReporter } = await import('./BackgroundThrottleReporter');
-
 function installFakeBridge(): ReturnType<typeof vi.fn> {
   const notifyBackgroundThrottle = vi.fn();
-  (window as unknown as { okDesktop?: OkDesktopBridge }).okDesktop = {
-    editor: { notifyBackgroundThrottle },
-  } as unknown as OkDesktopBridge;
+  vi.stubGlobal('okDesktop', { editor: { notifyBackgroundThrottle } });
   return notifyBackgroundThrottle;
 }
 
@@ -33,7 +29,7 @@ describe('BackgroundThrottleReporter', () => {
     cleanup();
     pendingListener = null;
     poolPending = false;
-    (window as unknown as { okDesktop?: OkDesktopBridge }).okDesktop = undefined;
+    vi.unstubAllGlobals();
   });
 
   test('seeds main with the current state and reports the pending-work edge', () => {
@@ -53,9 +49,7 @@ describe('BackgroundThrottleReporter', () => {
   });
 
   test('is inert on a bridge whose editor lacks notifyBackgroundThrottle (older shell)', () => {
-    (window as unknown as { okDesktop?: OkDesktopBridge }).okDesktop = {
-      editor: { notifyActiveTargetChanged: () => {} },
-    } as unknown as OkDesktopBridge;
+    vi.stubGlobal('okDesktop', { editor: { notifyActiveTargetChanged: () => {} } });
     expect(() => render(<BackgroundThrottleReporter />)).not.toThrow();
     expect(pendingListener).toBeNull();
   });
