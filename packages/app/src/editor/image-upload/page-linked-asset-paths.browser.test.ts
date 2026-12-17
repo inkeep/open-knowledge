@@ -13,11 +13,11 @@ import { sharedExtensions } from '../extensions/shared';
 import { pageLinkedAssetPaths } from './page-linked-asset-paths';
 
 const markdown = new MarkdownManager({ extensions: sharedExtensions });
-const editors: Editor[] = [];
+const pages: { editor: Editor; doc: Y.Doc }[] = [];
 
 function openPage(docName: string, body: string, frontmatter = ''): Editor {
   const doc = new Y.Doc();
-  const seed = new Editor({ extensions: sharedExtensions });
+  const seed = new Editor({ element: null, extensions: sharedExtensions });
   updateYFragment(
     doc,
     doc.getXmlFragment('default'),
@@ -34,12 +34,15 @@ function openPage(docName: string, body: string, frontmatter = ''): Editor {
     extensions: [...sharedExtensions, Collaboration.configure({ document: doc })],
   });
   setEditorDocName(editor, docName);
-  editors.push(editor);
+  pages.push({ editor, doc });
   return editor;
 }
 
 afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
+  for (const { editor, doc } of pages.splice(0)) {
+    editor.destroy();
+    doc.destroy();
+  }
 });
 
 describe('the asset paths a page already links', () => {

@@ -1,4 +1,3 @@
-import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import {
   applyProvenanceMarks,
@@ -7,21 +6,22 @@ import {
   type RowProvenanceMark,
 } from './skill-provenance-mark';
 
-function row(path: string): HTMLElement {
-  const el = document.createElement('div');
+function row(doc: Document, path: string): HTMLElement {
+  const el = doc.createElement('div');
   el.setAttribute('data-type', 'item');
   el.dataset.itemPath = path;
-  const icon = document.createElement('div');
+  const icon = doc.createElement('div');
   icon.setAttribute('data-item-section', 'icon');
-  const content = document.createElement('div');
+  const content = doc.createElement('div');
   content.setAttribute('data-item-section', 'content');
   el.append(icon, content);
   return el;
 }
 
 function host(...paths: string[]): HTMLElement {
-  const root = document.createElement('div');
-  for (const p of paths) root.appendChild(row(p));
+  const doc = document.implementation.createHTMLDocument('Skill tree');
+  const root = doc.createElement('div');
+  for (const path of paths) root.appendChild(row(doc, path));
   return root;
 }
 
@@ -60,13 +60,19 @@ describe('applyProvenanceMarks', () => {
     expect(marks(root)).toHaveLength(0);
   });
 
-  test('an unchanged row is not rewritten — the loop guard the observer relies on', () => {
+  test('an unchanged row is not rewritten — the loop guard the observer relies on', ({
+    onTestFinished,
+  }) => {
     const root = host('PROJECT/eng');
     const mark: RowProvenanceMark = { kind: 'plugin', title: 'Part of the eng plugin' };
     apply(root, () => mark);
     const first = marks(root)[0];
+    const observer = new MutationObserver(() => {});
+    observer.observe(root, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
     apply(root, () => mark);
     expect(marks(root)[0]).toBe(first);
+    expect(observer.takeRecords()).toEqual([]);
   });
 
   test('a changed publisher rebuilds the mark', () => {
@@ -84,14 +90,22 @@ describe('applyProvenanceMarks', () => {
     expect(marks(root)).toHaveLength(0);
   });
 
-  test('an avatar that fails to load shows nothing, and is never re-requested', () => {
+  test('an avatar that fails to load shows nothing, and is never re-requested', async ({
+    onTestFinished,
+  }) => {
     const root = host('PROJECT/gone');
     const mark: RowProvenanceMark = { kind: 'publisher', login: 'deleted-org-a', title: 't' };
     apply(root, () => mark);
     const img = marks(root)[0]?.querySelector('img');
-    expect(img).toBeTruthy();
-
-    img?.dispatchEvent(new Event('error'));
+    expect.assert(img instanceof HTMLImageElement);
+    const failed = new Promise<Event>((resolve) =>
+      img.addEventListener('error', resolve, { once: true }),
+    );
+    img.src = 'data:image/png,not-a-png';
+    img.loading = 'eager';
+    const container = document.body.appendChild(root);
+    onTestFinished(() => container.remove());
+    await failed;
     expect(marks(root)[0]?.querySelector('img')).toBeNull();
     const after = marks(root)[0];
     expect(after).toBeTruthy();
@@ -120,6 +134,7 @@ describe('applyProvenanceMarks', () => {
     const mark = marks(root)[0];
     expect(mark?.tagName).toBe('A');
     expect(mark?.getAttribute('href')).toBe('https://www.skills.sh/inkeep/open-knowledge-skills');
+    expect(mark?.getAttribute('target')).toBe('_blank');
     expect(mark?.getAttribute('rel')).toContain('noreferrer');
     expect(mark?.hasAttribute('aria-hidden')).toBe(false);
     expect(mark?.getAttribute('aria-label')).toBe('View inkeep on skills.sh (opens in a new tab)');
@@ -146,9 +161,4 @@ describe('applyProvenanceMarks', () => {
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
     expect(mark?.getAttribute('title')).toBe('Part of the eng plugin');
   });
-});
-
-test('renders in a real document', () => {
-  const { container } = render(<div data-testid="probe" />);
-  expect(container.querySelector('[data-testid="probe"]')).toBeTruthy();
 });

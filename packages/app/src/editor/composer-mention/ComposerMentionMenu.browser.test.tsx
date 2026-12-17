@@ -1,35 +1,41 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, test } from 'vitest';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { ComposerMentionMenu } from './ComposerMentionMenu';
 import type { MentionItem } from './composer-mention';
-
-afterEach(cleanup);
 
 const PAGE: MentionItem = {
   docName: 'specs/2026-06-22-some-very-long-feature-name/SPEC',
   title: 'SPEC',
+  kind: 'file',
   path: 'specs/2026-06-22-some-very-long-feature-name/SPEC.md',
 };
 const FOLDER: MentionItem = {
   docName: 'specs/2026-06-22-some-very-long-feature-name',
   title: 'some-very-long-feature-name',
+  kind: 'folder',
   path: 'specs/2026-06-22-some-very-long-feature-name',
 };
 const ASSET: MentionItem = {
   docName: '/docs/public/diagram.png',
   title: 'diagram.png',
+  kind: 'file',
   path: 'docs/public/diagram.png',
 };
 
-function renderMenu(items: MentionItem[], selectedIndex = 0) {
-  return render(
+function menu(items: MentionItem[], selectedIndex = 0) {
+  return (
     <ComposerMentionMenu
       items={items}
       query="spec"
       selectedIndex={selectedIndex}
       onSelect={() => {}}
-    />,
+    />
   );
+}
+
+function renderMenu(items: MentionItem[], selectedIndex = 0) {
+  return renderWithI18n(menu(items, selectedIndex));
 }
 
 function optionFor(item: MentionItem): HTMLElement {
@@ -42,12 +48,17 @@ describe('ComposerMentionMenu — link visibility', () => {
     expect(optionFor(PAGE).textContent).toContain(PAGE.path);
   });
 
-  test('the path span wraps (break-all + line-clamp) rather than single-line truncate', () => {
-    renderMenu([PAGE]);
-    const pathSpan = optionFor(PAGE).querySelector('.break-all');
-    expect(pathSpan).not.toBeNull();
-    expect(pathSpan?.className).toContain('line-clamp-2');
-    expect(pathSpan?.className).not.toContain('truncate');
+  test('a long path wraps inside a narrow row and is capped at two lines', () => {
+    const nested = { ...PAGE, path: `${'a'.repeat(160)}/SPEC.md` };
+    renderMenu([nested]);
+    const row = optionFor(nested);
+    row.style.width = '12rem';
+    const label = within(row).getByText(nested.path);
+    const lineHeight = Number.parseFloat(getComputedStyle(label).lineHeight);
+    const height = label.getBoundingClientRect().height;
+    expect(height).toBeGreaterThan(lineHeight);
+    expect(height).toBeLessThanOrEqual(2 * lineHeight);
+    expect(label.scrollWidth).toBe(label.clientWidth);
   });
 });
 
@@ -93,7 +104,9 @@ describe('ComposerMentionMenu — existing behavior preserved', () => {
   });
 
   test('the empty state shows the no-matches copy', () => {
-    render(<ComposerMentionMenu items={[]} query="zzz" selectedIndex={0} onSelect={() => {}} />);
+    renderWithI18n(
+      <ComposerMentionMenu items={[]} query="zzz" selectedIndex={0} onSelect={() => {}} />,
+    );
     expect(screen.getByText('No matching docs')).toBeDefined();
   });
 });
@@ -117,23 +130,25 @@ describe('ComposerMentionMenu — listbox accessibility', () => {
   });
 
   test('the sr-only live region announces the SELECTED item and tracks selectedIndex', () => {
-    const { container } = renderMenu([PAGE, FOLDER, ASSET], 1);
+    const items = [PAGE, FOLDER, ASSET];
+    const { container, rerender } = renderMenu(items, 1);
     const live = container.querySelector('[aria-live="polite"][aria-atomic="true"]');
-    expect(live).not.toBeNull();
-    expect(live?.className).toContain('sr-only');
-    expect(live?.textContent).toBe(FOLDER.title);
+    expect.assert(live instanceof HTMLElement);
+    expect(live.checkVisibility({ visibilityProperty: true })).toBe(true);
+    expect(live.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(live.getBoundingClientRect().height).toBeLessThanOrEqual(1);
+    expect(live.textContent).toBe(FOLDER.title);
 
-    cleanup();
-
-    const { container: container2 } = renderMenu([PAGE, FOLDER, ASSET], 2);
-    const live2 = container2.querySelector('[aria-live="polite"][aria-atomic="true"]');
-    expect(live2?.textContent).toBe(ASSET.title);
+    rerender(menu(items, 2));
+    expect(live.textContent).toBe(ASSET.title);
   });
 });
 
 describe('ComposerMentionMenu — fetch error state', () => {
   test('renders a distinct aria-live retry hint instead of the empty state', () => {
-    render(<ComposerMentionMenu items={[]} query="" selectedIndex={0} onSelect={() => {}} error />);
+    renderWithI18n(
+      <ComposerMentionMenu items={[]} query="" selectedIndex={0} onSelect={() => {}} error />,
+    );
     const hint = screen.getByText("Couldn't load docs — type @ again to retry");
     expect(hint).toBeDefined();
     expect(hint.getAttribute('aria-live')).toBe('assertive');

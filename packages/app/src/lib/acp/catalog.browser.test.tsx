@@ -1,7 +1,7 @@
-import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { queryClient } from '@/lib/data/query-client';
-import { setBrainRuntime } from '@/lib/runtime-profile';
+import { __resetBrainRuntimeForTests, setBrainRuntime } from '@/lib/runtime-profile';
 import {
   __resetServerCapabilitiesStoreForTests,
   setAdvertisedServerCapabilities,
@@ -18,22 +18,16 @@ import {
   reloadRegisteredAgentsFromStorage,
 } from './registered-agents';
 
-const backing = new Map<string, string>();
-if (typeof globalThis.localStorage === 'undefined') {
-  (globalThis as { localStorage?: unknown }).localStorage = {
-    getItem: (key: string) => backing.get(key) ?? null,
-    setItem: (key: string, value: string) => void backing.set(key, value),
-    removeItem: (key: string) => void backing.delete(key),
-    clear: () => backing.clear(),
-  };
-}
-
 const catalog: AgentCatalog = {
   agents: [
     {
       id: 'claude-acp',
       name: 'Claude',
       version: '1',
+      description: null,
+      license: null,
+      website: null,
+      harness: null,
       source: 'registry',
       supported: true,
       featured: true,
@@ -45,60 +39,56 @@ const catalog: AgentCatalog = {
   maxThreads: 8,
 };
 
-function Harness() {
-  useHydrateRegisteredAgentMeta();
-  return null;
-}
-
-function CatalogObserver({ enabled }: { enabled: boolean }) {
-  useAgentCatalogQuery(enabled);
-  return null;
-}
-
 beforeEach(() => {
   setBrainRuntime(false);
   localStorage.clear();
   reloadRegisteredAgentsFromStorage();
-  globalThis.fetch = vi.fn(async () => Response.json(catalog)) as unknown as typeof fetch;
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await queryClient.cancelQueries();
   queryClient.clear();
-  delete (window as { okDesktop?: unknown }).okDesktop;
+  vi.unstubAllGlobals();
   __resetServerCapabilitiesStoreForTests();
+  __resetBrainRuntimeForTests();
+  localStorage.clear();
+  reloadRegisteredAgentsFromStorage();
 });
 
 describe('useAgentCatalogQuery', () => {
-  test('a failed catalog read is logged once however many instances observe the shared query', async () => {
+  test('a failed catalog read is logged once however many instances observe the shared query', async ({
+    onTestFinished,
+  }) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    globalThis.fetch = vi.fn(
-      async () => new Response('{}', { status: 500 }),
-    ) as unknown as typeof fetch;
+    onTestFinished(() => consoleError.mockRestore());
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
 
-    render(
-      <>
-        <CatalogObserver enabled />
-        <CatalogObserver enabled={false} />
-      </>,
-    );
+    const { result } = renderHook(() => ({
+      fetchingObserver: useAgentCatalogQuery(),
+      passiveObserver: useAgentCatalogQuery(false),
+    }));
 
-    await waitFor(() => expect(consoleError).toHaveBeenCalled());
+    await waitFor(() => {
+      const { fetchingObserver, passiveObserver } = result.current;
+      expect(fetchingObserver.error).toBeInstanceOf(Error);
+      expect(passiveObserver.error).toBe(fetchingObserver.error);
+    });
     expect(
       consoleError.mock.calls.filter(
         ([message]) => message === '[acp-catalog] agent catalog request failed',
       ),
     ).toHaveLength(1);
-    consoleError.mockRestore();
   });
 });
 
 describe('useHydrateRegisteredAgentMeta', () => {
   test('fills a seeded agent brand icon from the catalog on mount', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(catalog));
     registerAgent({ source: 'registry', id: 'claude-acp', name: 'Claude' });
     expect(getDefaultRegisteredAgent()?.iconUrl).toBeUndefined();
 
-    render(<Harness />);
+    renderHook(useHydrateRegisteredAgentMeta);
 
     await waitFor(() =>
       expect(getDefaultRegisteredAgent()?.iconUrl).toBe('https://registry.example/claude.svg'),
@@ -108,10 +98,10 @@ describe('useHydrateRegisteredAgentMeta', () => {
 
 describe('useAgentCatalogEnabled', () => {
   function installDesktop(mcpLauncher: 'cloud'): void {
-    (window as { okDesktop?: unknown }).okDesktop = {
+    vi.stubGlobal('okDesktop', {
       config: { mcpLauncher },
       agents: { endpoint: async () => ({ brainId: null, endpoint: null }) },
-    };
+    });
   }
 
   test('a local project fetches the catalog', () => {
