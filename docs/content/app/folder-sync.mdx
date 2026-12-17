@@ -38,7 +38,7 @@ Folder sync holds back files over the current upload limit. It can upload them i
 
 Folder sync checks the folder for Git repositories before it syncs, whether or not it has any. Going over a limit pauses sync in both directions:
 
-- **Too large to check:** the check reads at most 25,000 folders, 256 repositories and 128 levels of folders, and stops after two minutes. This can happen to a folder with no repositories at all. Exclude large folders that aren't skipped already, such as an export, an archive or a folder of generated files, or sync a folder with fewer subfolders. Folders named `node_modules`, `dist`, `build` and `out` are always skipped, so excluding them changes nothing.
+- **Too large to check:** the check reads at most 25,000 folders, 256 repositories and 128 levels of folders, and stops after two minutes. This can happen to a folder with no repositories at all. Exclude large folders that aren't skipped already, such as an export, an archive or a folder of generated files, or sync a folder with fewer subfolders. The scan skips `node_modules`. It normally skips `dist`, `build` and `out`, but these can sync inside [recognized skill folders](/docs/features/skills/cloud-brains).
 - **Too many to watch:** folder sync watches at most 512 directories and polls at most 512 paths for the Git data of the repositories in your folder. Exclude repositories you don't need to sync, or sync a folder with fewer of them. Excluding a folder with no repository in it doesn't change this count, and for a repository you approved earlier, the count drops only after you confirm the revised selection when the app asks.
 
 Saved `.gitignore` changes apply while sync runs, so the check runs again without a restart, and sync resumes once it passes and no other pause remains. A pause for another reason, such as a branch change, is cleared separately.
@@ -62,12 +62,12 @@ If it doesn't clear, fix what the error names, such as getting back online or ma
 
 ## Get a fresh copy from the cloud
 
-Folder sync keeps records on your computer of what it last synced. When it can't use the records for a folder, it stops syncing that folder and shows one of these messages:
+OpenKnowledge can sometimes [rebuild a folder's sync records](/docs/features/folder-sync#access-updates-and-saved-sync-state) and keep syncing. Follow these steps only if you see one of these warnings.
 
 - **This folder needs a fresh copy from the cloud**: the folder’s sync records are incompatible with this version of OpenKnowledge.
 - **This folder's sync records are damaged**: the file that holds the records can't be read, for example after a disk problem.
 
-Nothing is uploaded or deleted. The files in the folder and the cloud brain stay as they are, and your other synced folders keep syncing. The app also keeps a backup of the sync records and shows where it is.
+Sync stops for that folder. Nothing is uploaded or deleted. The files in the folder and the cloud brain stay as they are, and your other synced folders keep syncing. The app also keeps a backup of the sync records and shows where it is.
 
 To sync again:
 
@@ -100,7 +100,7 @@ In the PowerShell list, `<=` is a file in the original folder and `=>` is one in
 Only changes that reached the cloud are in the new folder. Check for these:
 
 - **Edits:** a file that differs may hold your edit, a newer edit someone made in the cloud, or both. Open it before you replace the new one.
-- **New files and uploads:** a file only in the original folder may never have reached the cloud. Files folder sync leaves out also show only there: files your `.gitignore` excludes, credentials files such as `.env`, and anything in folders it always skips, such as `.git`, `node_modules`, `dist` and `build`.
+- **New files and uploads:** a file only in the original folder may never have reached the cloud. Files folder sync leaves out also show only there: files your `.gitignore` excludes, credentials files such as `.env`, anything in folders it always skips, such as `.git` and `node_modules`, and build folders such as `dist` and `build` outside [recognized skill folders](/docs/features/skills/cloud-brains).
 - **Renames and deletions:** a file only in the new folder may be one you renamed or deleted. Rename or delete it again in the new folder.
 
 ### What to keep

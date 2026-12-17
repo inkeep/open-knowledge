@@ -39,7 +39,7 @@ If a different skill already uses that name, nothing is added and the preview sa
 
 </Steps>
 
-Adding a skill saves it in the selected folder. [How an agent discovers a brain skill](./cloud-brains.mdx#skills-that-come-with-tool-results) depends on its connection. A Global skill is not on a Cloud brain's MCP, though a local brain's MCP carries it: tools that read `~/.agents/skills`, such as Codex and Cursor, find it there, and Claude Code needs a link in `~/.claude/skills`. See [Link skills into a tool's folder](./symlink-skills.mdx).
+Adding a skill saves it in the selected folder. Put it in the brain for [MCP discovery](./cloud-brains.mdx#skills-that-come-with-tool-results). Tools read Global skills separately from disk. Codex and Cursor read `~/.agents/skills` directly. For Claude Code, [link the skill](./symlink-skills.mdx) into `~/.claude/skills`.
 
 ## Bring one you already have
 

@@ -52,7 +52,7 @@ Founders and investors get a second brain over **people, companies, meetings, an
 | Layer | OpenKnowledge | Garry Tan's `gbrain` |
 | --- | --- | --- |
 | Markdown files | Creates, edits, and reviews Markdown | Imports/syncs as source material |
-| Human correction | WYSIWYG/source editor, activity attribution, version checkpoints | Sees corrections after import/sync |
+| Human correction | WYSIWYG/source editor, activity attribution, version history | Sees corrections after import/sync |
 | Agent writes | OK MCP tools (`exec`, `properties`, `links`, `search`) | GBrain MCP/skills if you choose to run them separately |
 | Search/retrieval | OK brain search and graph tooling | PGLite/Postgres, embeddings, hybrid retrieval, graph/index automation |
 | Interop contract | Plain Markdown + Git | `gbrain import` / `gbrain sync --repo` |
@@ -96,7 +96,7 @@ Compatibility details:
 
 OpenKnowledge does not record meetings. Bring any recorder that speaks MCP, and each meeting lands in `meetings/` as markdown, ready for the loop below. Ask for them on demand, or have them sync automatically.
 
-See [Ingest meetings](./meeting-ingestion.mdx) for the recorder list, the `source` and `source_meeting_id` addressing rule, and the scheduled and event-driven options.
+See [Ingest meetings](./meeting-ingestion.mdx) for recorder requirements, the `source` and `source_meeting_id` addressing rule, and the scheduled and event-driven options.
 
 ## Worked loop: meeting → dossiers → human correction
 

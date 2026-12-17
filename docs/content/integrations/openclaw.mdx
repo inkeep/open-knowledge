@@ -33,7 +33,7 @@ To add the entry by hand, put it in the same place:
 If the gateway can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints.
 
 <Callout type="info">
-  The managed entry doesn't pin a brain. Each OK tool call takes a `brain` argument, a brain's short name or `scope/name` as the `brains` tool lists them, to pick the knowledge base; leave it out when `brains`, called without `brain`, marks one `pinned`, so one registration serves every brain an agent visits. Don't pin a brain in an entry you write by hand; pass `brain` per tool call instead.
+  The managed entry doesn't pin a brain. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none. Leave entries you write by hand unpinned too.
 </Callout>
 
 ## Verify

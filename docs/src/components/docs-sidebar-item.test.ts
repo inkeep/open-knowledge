@@ -9,6 +9,7 @@ import {
   SidebarPageTree,
 } from 'fumadocs-ui/components/layout/sidebar';
 import { TreeContextProvider } from 'fumadocs-ui/contexts/tree';
+import { CodeXml } from 'lucide-react';
 import { act, createElement, type FC, type ReactElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -186,6 +187,20 @@ describe('docs sidebar item', () => {
     renderItem({ ...base, external: false });
     expect(anchorByHref(base.url).querySelector('svg')).toBeNull();
     renderItem({ ...base, external: true });
-    expect(anchorByHref(base.url).querySelector('svg')).not.toBeNull();
+    const external = anchorByHref(base.url);
+    expect(external.querySelectorAll('svg')).toHaveLength(1);
+    expect(external.textContent).toBe('External guide (opens in a new tab)');
+
+    renderItem({
+      ...base,
+      external: true,
+      name: 'Hosted API',
+      icon: createElement(CodeXml, { 'aria-label': 'API' }),
+    });
+    const api = anchorByHref(base.url);
+    expect(api.querySelector('svg[aria-label="API"]')).not.toBeNull();
+    expect(api.querySelectorAll('svg')).toHaveLength(2);
+    expect(api.textContent).toBe('Hosted API (opens in a new tab)');
+    expect(api.target).toBe('_blank');
   });
 });

@@ -31,9 +31,7 @@ If the file already has other servers, add only the `openknowledge` entry inside
 
 <Callout type="info">
   **The config is user-global — one registration serves every brain.** LM Studio has no
-  project-local MCP config, so OpenKnowledge registers once and each OK tool call takes a `brain`
-  argument, a brain's short name or `scope/name` as the `brains` tool lists them, to pick the
-  knowledge base; leave it out when `brains`, called without `brain`, marks one `pinned`.
+  project-local MCP config. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none.
 </Callout>
 
 ## Pick a tool-capable model

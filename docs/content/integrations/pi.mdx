@@ -14,7 +14,7 @@ Without the desktop app, add the `openknowledge` skill from [inkeep/openknowledg
 
 ### Bridge extension in one brain
 
-To connect Pi in one brain only, start a Pi chat inside OpenKnowledge, in the desktop app or the web app that `openknowledge start` serves, and approve **Enable OpenKnowledge tools for Pi?**. OpenKnowledge writes the bridge to the brain's `.pi/` directory:
+For a bridge in one brain, run `openknowledge start` in the brain folder and start a Pi chat in the local browser editor. Review the folder and its extensions before approving **Enable OpenKnowledge tools for Pi?**. Approval trusts the whole folder and writes the bridge there. In the desktop app, use **Connect** for user-level MCP instead.
 
 - **`.pi/extensions/openknowledge.ts`**: the bridge extension. On session start it launches OpenKnowledge's MCP server with the same resilient launcher every other editor uses, then registers each OpenKnowledge tool as a native Pi tool under an `ok_` prefix (`ok_exec`, `ok_search`, …). The prefix keeps OpenKnowledge's tools from shadowing Pi's built-in tools.
 
@@ -24,7 +24,7 @@ OpenKnowledge removes these managed files when you select the folder during [uni
 
 ## Trust the project
 
-For the bridge extension, make sure Pi trusts the project folder. Pi does not load project-local extensions or skills from `.pi/` until the project is trusted. When you first run pi in the project, accept the trust prompt. When you use Pi inside OpenKnowledge, accepting its bridge setup prompt also grants folder trust. See [Pi folder trust](../reference/what-openknowledge-writes.mdx#pi-folder-trust) for the trust file, `PI_CODING_AGENT_DIR`, and cleanup requirements. See Pi's [project trust documentation](https://pi.dev/docs/latest/security#project-trust) for more details.
+For the bridge extension, make sure Pi trusts the project folder. Pi does not load project-local extensions or skills from `.pi/` until the project is trusted. When you first run pi in the project, accept the trust prompt. The bridge setup prompt in the local browser editor also grants folder trust. See [Pi folder trust](../reference/what-openknowledge-writes.mdx#pi-folder-trust) for the trust file, `PI_CODING_AGENT_DIR`, and cleanup requirements. See Pi's [project trust documentation](https://pi.dev/docs/latest/security#project-trust) for more details.
 
 ## Verify
 

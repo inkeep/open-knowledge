@@ -29,7 +29,7 @@ The table covers common tools in the [hosted MCP tool list](https://app.openknow
 | `skills` | Lists the skills saved in a brain and changes their properties. | No |
 | `members` | Lists who can access a brain, and adds, changes or removes their role. | No |
 | `invitations` | Invites people to a workspace by email and manages pending invitations. | No |
-| `share` | Gives an existing account Viewer access to one document, and removes it. | No |
+| `share` | Grants or removes Viewer access to one document for workspace members, returning Guests of the same brain at their verified address and existing direct recipients. For anyone else, [send an invitation from the app](/docs/teams/share-a-page). The `invitations` tool can't send page invitations. | No |
 | `shared_with_me` | Lists and reads pages shared with you. Editing requires edit access. | No |
 
 Tools that can delete or overwrite data, such as `exec`, are marked with the MCP `destructiveHint` annotation, so your AI client can ask you before running them. `invitations` is also marked `openWorldHint`, because it sends email.
