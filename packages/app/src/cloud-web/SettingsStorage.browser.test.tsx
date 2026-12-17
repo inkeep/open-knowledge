@@ -154,7 +154,7 @@ function mountStorage({
         alias: 'acme',
         kind: 'team',
         plan: TEAMS_PRO,
-        billing: { status: 'subscribed', endsAt: null },
+        billing: { status: 'active', cancelAt: null },
         usageLimits: { documentStorage: 10 * GB, assetStorage: 50 * GB },
         ...seed,
       },

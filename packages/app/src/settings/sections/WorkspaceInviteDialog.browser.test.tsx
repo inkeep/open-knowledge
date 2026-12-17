@@ -650,6 +650,7 @@ describe('Invite people to a workspace: Owners and Admins', () => {
     {
       when: 'during a trial',
       trial: { status: 'active', endsAt: '2099-01-01T12:00:00.000Z' },
+      billingStatus: 'trialing',
       notice: /^Each person who accepts adds a seat, free until .+\.$/,
       explanation:
         'A seat is added when someone accepts an invite or joins with an approved email domain. After the trial, each added seat is charged when the person joins, prorated to the end of the billing period.',
@@ -657,17 +658,18 @@ describe('Invite people to a workspace: Owners and Admins', () => {
     {
       when: 'after the trial ended',
       trial: { status: 'active', endsAt: '2020-01-01T12:00:00.000Z' },
+      billingStatus: 'active',
       notice: /^Each person who accepts adds a paid seat\.$/,
       explanation:
         'A seat is added when someone accepts an invite or joins with an approved email domain, and charged when they join for the rest of the billing period, prorated.',
     },
   ])(
     'the seat sentence $when, and how seats are billed for any billing period',
-    async ({ trial, notice, explanation }) => {
+    async ({ trial, billingStatus, notice, explanation }) => {
       const h = mountManaged({
         ...OWNER_VIEW,
         plan: { id: PLAN_IDS.teamsPro, name: 'Teams Pro', trial },
-        billing: { status: 'subscribed', endsAt: null },
+        billing: { status: billingStatus, cancelAt: null },
       });
       const dialog = await openInvite(h);
       expect(within(dialog).getByTestId('invite-seat-notice').textContent).toMatch(notice);

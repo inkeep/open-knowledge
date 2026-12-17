@@ -1,5 +1,5 @@
 import type { MeasureId } from '@inkeep/openknowledge-core/public-api';
-import type { PlanPricePeriod } from '@inkeep/openknowledge-core/public-api-values';
+import type { PlanPriceInterval } from '@inkeep/openknowledge-core/public-api-values';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FileTextIcon, ImageIcon, RocketIcon, SparklesIcon } from 'lucide-react';
@@ -18,7 +18,7 @@ export type PlanPrice =
       readonly kind: 'recurring';
       readonly amount: string;
       readonly perSeat: boolean;
-      readonly period: PlanPricePeriod;
+      readonly interval: PlanPriceInterval;
     }
   | {
       readonly kind: 'trial';
@@ -33,7 +33,7 @@ export interface PlanChoice {
   readonly action: ReactNode;
   readonly failure: ProseMessage | null;
   readonly tag?: ReactNode;
-  readonly periodChoice?: ReactNode;
+  readonly intervalChoice?: ReactNode;
 }
 
 interface PlanLimitRow {
@@ -122,7 +122,7 @@ function PlanPriceLine({ price }: { readonly price: PlanPrice }) {
         )}
       </p>
     );
-  if (price.period === 'year')
+  if (price.interval === 'year')
     return (
       <p className={PRICE_LINE_CLASS}>
         {price.perSeat ? (
@@ -190,7 +190,7 @@ function PlanCard({
           {choice.plan.name}
         </p>
         <PlanPriceLine price={choice.price} />
-        {choice.periodChoice}
+        {choice.intervalChoice}
       </div>
       <div className="flex flex-col items-stretch gap-2">
         {current ? (

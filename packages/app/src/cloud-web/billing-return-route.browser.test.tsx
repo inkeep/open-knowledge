@@ -49,7 +49,7 @@ function mountShellAt(
         role,
         kind: 'team',
         plan: TRIAL_PLAN,
-        ...(options.subscribed === true ? { billing: { status: 'subscribed', endsAt: null } } : {}),
+        ...(options.subscribed === true ? { billing: { status: 'trialing', cancelAt: null } } : {}),
       },
     ],
   });
@@ -88,12 +88,12 @@ describe('the desktop handoff to browser Checkout', () => {
 
   test('an owner handed off to Checkout for a year gets a yearly Checkout session', async () => {
     const navigations = recordDocumentNavigations();
-    const h = mountShellAt(`${CHECKOUT_HANDOFF}&period=year`, 'owner');
+    const h = mountShellAt(`${CHECKOUT_HANDOFF}&interval=year`, 'owner');
 
     await vi.waitFor(() =>
       expect(navigations.all).toEqual([{ type: 'replace', url: h.fake.sessionUrls.checkout }]),
     );
-    expect(checkouts(h.fake).map(({ body }) => body)).toEqual([{ period: 'year' }]);
+    expect(checkouts(h.fake).map(({ body }) => body)).toEqual([{ interval: 'year' }]);
     await vi.waitFor(() => expect(h.router.state.location.href).toBe('/acme/~/settings/billing'));
   });
 

@@ -95,7 +95,7 @@ function mountNotice(
         ? ('personal' as const)
         : ('team' as const),
     plan: listed,
-    billing: subscribed ? { status: 'subscribed', endsAt: null } : null,
+    billing: subscribed ? { status: 'active', cancelAt: null } : null,
   };
   installed ??= installSettingsApi(answer);
   client = createQueryClient();

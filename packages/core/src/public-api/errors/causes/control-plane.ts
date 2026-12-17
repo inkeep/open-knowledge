@@ -323,12 +323,12 @@ export const CONTROL_PLANE_CAUSES = {
       'The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_portal_create`.',
     legacyReason: 'already_subscribed',
   }),
-  PERIOD_NOT_OFFERED: defineCause('PERIOD_NOT_OFFERED', {
+  INTERVAL_NOT_OFFERED: defineCause('INTERVAL_NOT_OFFERED', {
     status: 409,
     retryable: false,
     summary:
-      'The plan has no price for the requested billing period. Choose a period listed in `prices`.',
-    legacyReason: 'period_not_offered',
+      'The plan has no price for the requested billing interval. Choose an `interval` listed in `prices`.',
+    legacyReason: 'interval_not_offered',
   }),
   NOT_SWITCHABLE: defineCause('NOT_SWITCHABLE', {
     status: 409,

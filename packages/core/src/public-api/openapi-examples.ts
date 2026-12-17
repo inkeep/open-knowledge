@@ -175,8 +175,8 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
             perSeat: true,
             limits: [],
             prices: [
-              { period: 'month', amount: 1000, currency: 'usd', perSeat: true },
-              { period: 'year', amount: 12000, currency: 'usd', perSeat: true },
+              { interval: 'month', unitAmount: 1000, currency: 'usd', perSeat: true },
+              { interval: 'year', unitAmount: 12000, currency: 'usd', perSeat: true },
             ],
             createdAt: '2026-01-01T12:00:00.000Z',
           },

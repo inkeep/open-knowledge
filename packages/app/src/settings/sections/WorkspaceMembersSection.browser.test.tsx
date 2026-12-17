@@ -1416,7 +1416,7 @@ describe('WorkspaceMembersSection: returning members', () => {
     const h = mountMembers({
       ...DIRECTORY,
       plan: { id: PLAN_IDS.teamsPro, name: 'Teams Pro', trial: null },
-      billing: { status: 'subscribed', endsAt: null },
+      billing: { status: 'active', cancelAt: null },
     });
     await screen.findByRole('table', { name: 'Members' });
     await openRowAction(h, 'Gone Person', 'Invite again');

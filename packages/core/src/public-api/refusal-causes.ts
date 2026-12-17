@@ -355,11 +355,11 @@ export const REFUSAL_CAUSES = {
     meaning:
       'A workspace Owner can manage the existing subscription in the Stripe customer portal, even if it no longer provides access to a plan.',
   }),
-  period_not_offered: listedRefusalCause(REASON.period_not_offered, {
-    id: 'PeriodNotOffered',
-    description: 'The requested billing period is unavailable.',
+  interval_not_offered: listedRefusalCause(REASON.interval_not_offered, {
+    id: 'IntervalNotOffered',
+    description: 'The requested billing interval is unavailable.',
     meaning:
-      'Choose a billing period listed in `prices`. For example, a plan with only a `month` price cannot be billed by `year`.',
+      'Choose an `interval` listed in `prices`. For example, a plan with only a `month` price cannot be billed by `year`.',
   }),
   not_switchable: listedRefusalCause(REASON.not_switchable, {
     id: 'NotSwitchable',

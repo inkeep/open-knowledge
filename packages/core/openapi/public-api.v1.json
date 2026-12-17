@@ -4042,7 +4042,7 @@
             "items": {
               "$ref": "#/components/schemas/PlanPrice"
             },
-            "description": "Available prices, at most one per `period`. You can buy any listed period, even if its `amount` is `null`. Empty if no prices are available."
+            "description": "Available prices, at most one per `interval`. You can buy any listed interval, even if its `unitAmount` is `null`. Empty if no prices are available."
           },
           "createdAt": {
             "type": "string",
@@ -4097,13 +4097,13 @@
       "PlanPrice": {
         "type": "object",
         "properties": {
-          "period": {
+          "interval": {
             "type": "string",
-            "description": "Billing period, such as `month` or `year`. Ignore prices with unknown periods.",
+            "description": "Billing interval, such as `month` or `year`. Ignore prices with unknown intervals.",
             "x-extensible-enum": ["month", "year"],
             "examples": ["month", "year"]
           },
-          "amount": {
+          "unitAmount": {
             "anyOf": [
               {
                 "type": "integer",
@@ -4114,7 +4114,7 @@
                 "type": "null"
               }
             ],
-            "description": "Charge per billing period in the smallest unit of `currency`. Prices without a fixed amount, such as tiered prices, return `null`."
+            "description": "Charge per billing interval in the smallest unit of `currency`, per seat when `perSeat` is true. Prices without a fixed unit amount, such as tiered prices, return `null`."
           },
           "currency": {
             "type": "string",
@@ -4122,11 +4122,11 @@
           },
           "perSeat": {
             "type": "boolean",
-            "description": "Whether `amount` is charged per seat."
+            "description": "Whether `unitAmount` is charged per seat."
           }
         },
-        "required": ["period", "amount", "currency", "perSeat"],
-        "description": "Price for one billing period."
+        "required": ["interval", "unitAmount", "currency", "perSeat"],
+        "description": "Price for one billing interval."
       },
       "WorkspaceTrial": {
         "type": "object",
@@ -4155,11 +4155,11 @@
         "properties": {
           "status": {
             "type": "string",
-            "description": "`subscribed` includes free trials. For `past_due`, ask an Owner to update payment details. Stripe may retry the charge. The workspace keeps its plan while payment is overdue. Treat unknown statuses as subscribed.",
-            "x-extensible-enum": ["subscribed", "past_due"],
-            "examples": ["subscribed", "past_due"]
+            "description": "`trialing` until the subscription's free trial ends, otherwise `active`. For `past_due`, ask an Owner to update payment details; the workspace keeps its plan meanwhile. Treat unknown statuses as paying for the plan.",
+            "x-extensible-enum": ["trialing", "active", "past_due"],
+            "examples": ["trialing", "active", "past_due"]
           },
-          "endsAt": {
+          "cancelAt": {
             "anyOf": [
               {
                 "type": "string",
@@ -4172,7 +4172,7 @@
             "description": "Scheduled cancellation date, or `null` for a renewing subscription. If cancellation occurs after another renewal, `nextCharge` includes that renewal."
           },
           "price": {
-            "description": "Subscription price and billing period from the latest saved Stripe details. The price can differ from current offers. Returns `null` for incomplete details or billing periods other than monthly or yearly. Only Owners with `capabilities.manageBilling` receive this field.",
+            "description": "Subscription price and billing interval from the latest saved Stripe details. The price can differ from current offers. Returns `null` for incomplete details or billing intervals other than monthly or yearly. Only Owners with `capabilities.manageBilling` receive this field.",
             "x-openknowledge-omitted-when": "not_permitted",
             "anyOf": [
               {
@@ -4196,7 +4196,7 @@
             ]
           }
         },
-        "required": ["status", "endsAt"],
+        "required": ["status", "cancelAt"],
         "description": "The subscription that pays for the workspace plan."
       },
       "WorkspaceNextCharge": {
@@ -33951,14 +33951,14 @@
                             "limits": [],
                             "prices": [
                               {
-                                "period": "month",
-                                "amount": 1000,
+                                "interval": "month",
+                                "unitAmount": 1000,
                                 "currency": "usd",
                                 "perSeat": true
                               },
                               {
-                                "period": "year",
-                                "amount": 12000,
+                                "interval": "year",
+                                "unitAmount": 12000,
                                 "currency": "usd",
                                 "perSeat": true
                               }
@@ -34898,7 +34898,7 @@
       "post": {
         "operationId": "workspaces_billing_checkout_create",
         "summary": "Add a card with Stripe Checkout",
-        "description": "Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA `409` gives `ALREADY_SUBSCRIBED` (use the portal), `BILLING_NOT_CONFIGURED` or `PERIOD_NOT_OFFERED`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA `409` gives `ALREADY_SUBSCRIBED` (use the portal), `BILLING_NOT_CONFIGURED` or `INTERVAL_NOT_OFFERED`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],
         "parameters": [
           {
@@ -34966,12 +34966,12 @@
                             "code": {
                               "enum": [
                                 "ALREADY_SUBSCRIBED",
-                                "PERIOD_NOT_OFFERED",
+                                "INTERVAL_NOT_OFFERED",
                                 "PRINCIPAL_MISMATCH"
                               ],
                               "x-enumDescriptions": {
                                 "ALREADY_SUBSCRIBED": "The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_portal_create`. Retrying the same request does not help.",
-                                "PERIOD_NOT_OFFERED": "The plan has no price for the requested billing period. Choose a period listed in `prices`. Retrying the same request does not help.",
+                                "INTERVAL_NOT_OFFERED": "The plan has no price for the requested billing interval. Choose an `interval` listed in `prices`. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -34996,7 +34996,7 @@
                                 "enum": [
                                   "BILLING_NOT_CONFIGURED",
                                   "ALREADY_SUBSCRIBED",
-                                  "PERIOD_NOT_OFFERED",
+                                  "INTERVAL_NOT_OFFERED",
                                   "CONFLICT",
                                   "PRINCIPAL_MISMATCH"
                                 ]
@@ -35054,8 +35054,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "period": {
-                    "description": "Billing period. Use `month` (default) or `year` to select the corresponding price from the plan’s `prices`.",
+                  "interval": {
+                    "description": "Billing interval. Use `month` (default) or `year` to select the price with that `interval` from the plan’s `prices`.",
                     "type": "string",
                     "enum": ["month", "year"]
                   }
@@ -35093,7 +35093,7 @@
       "post": {
         "operationId": "workspaces_billing_portal_create",
         "summary": "Open the Stripe customer portal",
-        "description": "Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing periods or cancel; Stripe returns to Billing settings. `switchTo: year` opens the annual billing confirmation.\n\nA `409` gives `SWITCH_AFTER_TRIAL` (Checkout opened in the trial’s last 48 hours; wait for `retryAt`), `PERIOD_NOT_OFFERED`, `NOT_SWITCHABLE` or `NO_BILLING_ACCOUNT`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. `switchTo: year` opens the annual billing confirmation.\n\nA `409` gives `SWITCH_AFTER_TRIAL` (Checkout opened in the trial’s last 48 hours; wait for `retryAt`), `INTERVAL_NOT_OFFERED`, `NOT_SWITCHABLE` or `NO_BILLING_ACCOUNT`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],
         "parameters": [
           {
@@ -35158,13 +35158,13 @@
                             "code": {
                               "enum": [
                                 "NO_BILLING_ACCOUNT",
-                                "PERIOD_NOT_OFFERED",
+                                "INTERVAL_NOT_OFFERED",
                                 "NOT_SWITCHABLE",
                                 "PRINCIPAL_MISMATCH"
                               ],
                               "x-enumDescriptions": {
                                 "NO_BILLING_ACCOUNT": "The workspace has no Stripe customer account yet. A workspace Owner can add a card in **Billing** to create it. Retrying the same request does not help.",
-                                "PERIOD_NOT_OFFERED": "The plan has no price for the requested billing period. Choose a period listed in `prices`. Retrying the same request does not help.",
+                                "INTERVAL_NOT_OFFERED": "The plan has no price for the requested billing interval. Choose an `interval` listed in `prices`. Retrying the same request does not help.",
                                 "NOT_SWITCHABLE": "The subscription cannot switch billing periods now. Switching needs an active or trialing subscription on a different period, with no overdue payment, pending change or cancellation. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
@@ -35196,7 +35196,7 @@
                                 "enum": [
                                   "NO_BILLING_ACCOUNT",
                                   "BILLING_NOT_CONFIGURED",
-                                  "PERIOD_NOT_OFFERED",
+                                  "INTERVAL_NOT_OFFERED",
                                   "NOT_SWITCHABLE",
                                   "SWITCH_AFTER_TRIAL",
                                   "CONFLICT",

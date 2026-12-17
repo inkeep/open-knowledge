@@ -51438,7 +51438,7 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "endsAt": {
+                                "cancelAt": {
                                   "anyOf": [
                                     {
                                       "format": "date-time",
@@ -51499,7 +51499,24 @@
                                   "anyOf": [
                                     {
                                       "properties": {
-                                        "amount": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "interval": {
+                                          "examples": [
+                                            "month",
+                                            "year"
+                                          ],
+                                          "type": "string",
+                                          "x-extensible-enum": [
+                                            "month",
+                                            "year"
+                                          ]
+                                        },
+                                        "perSeat": {
+                                          "type": "boolean"
+                                        },
+                                        "unitAmount": {
                                           "anyOf": [
                                             {
                                               "maximum": 9007199254740991,
@@ -51510,28 +51527,11 @@
                                               "type": "null"
                                             }
                                           ]
-                                        },
-                                        "currency": {
-                                          "type": "string"
-                                        },
-                                        "perSeat": {
-                                          "type": "boolean"
-                                        },
-                                        "period": {
-                                          "examples": [
-                                            "month",
-                                            "year"
-                                          ],
-                                          "type": "string",
-                                          "x-extensible-enum": [
-                                            "month",
-                                            "year"
-                                          ]
                                         }
                                       },
                                       "required": [
-                                        "period",
-                                        "amount",
+                                        "interval",
+                                        "unitAmount",
                                         "currency",
                                         "perSeat"
                                       ],
@@ -51545,19 +51545,21 @@
                                 },
                                 "status": {
                                   "examples": [
-                                    "subscribed",
+                                    "trialing",
+                                    "active",
                                     "past_due"
                                   ],
                                   "type": "string",
                                   "x-extensible-enum": [
-                                    "subscribed",
+                                    "trialing",
+                                    "active",
                                     "past_due"
                                   ]
                                 }
                               },
                               "required": [
                                 "status",
-                                "endsAt"
+                                "cancelAt"
                               ],
                               "type": "object"
                             },
@@ -51834,7 +51836,24 @@
                             "prices": {
                               "items": {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -51845,28 +51864,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -52103,7 +52105,7 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "endsAt": {
+                                "cancelAt": {
                                   "anyOf": [
                                     {
                                       "format": "date-time",
@@ -52164,7 +52166,24 @@
                                   "anyOf": [
                                     {
                                       "properties": {
-                                        "amount": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "interval": {
+                                          "examples": [
+                                            "month",
+                                            "year"
+                                          ],
+                                          "type": "string",
+                                          "x-extensible-enum": [
+                                            "month",
+                                            "year"
+                                          ]
+                                        },
+                                        "perSeat": {
+                                          "type": "boolean"
+                                        },
+                                        "unitAmount": {
                                           "anyOf": [
                                             {
                                               "maximum": 9007199254740991,
@@ -52175,28 +52194,11 @@
                                               "type": "null"
                                             }
                                           ]
-                                        },
-                                        "currency": {
-                                          "type": "string"
-                                        },
-                                        "perSeat": {
-                                          "type": "boolean"
-                                        },
-                                        "period": {
-                                          "examples": [
-                                            "month",
-                                            "year"
-                                          ],
-                                          "type": "string",
-                                          "x-extensible-enum": [
-                                            "month",
-                                            "year"
-                                          ]
                                         }
                                       },
                                       "required": [
-                                        "period",
-                                        "amount",
+                                        "interval",
+                                        "unitAmount",
                                         "currency",
                                         "perSeat"
                                       ],
@@ -52210,19 +52212,21 @@
                                 },
                                 "status": {
                                   "examples": [
-                                    "subscribed",
+                                    "trialing",
+                                    "active",
                                     "past_due"
                                   ],
                                   "type": "string",
                                   "x-extensible-enum": [
-                                    "subscribed",
+                                    "trialing",
+                                    "active",
                                     "past_due"
                                   ]
                                 }
                               },
                               "required": [
                                 "status",
-                                "endsAt"
+                                "cancelAt"
                               ],
                               "type": "object"
                             },
@@ -52499,7 +52503,24 @@
                             "prices": {
                               "items": {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -52510,28 +52531,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -52797,7 +52801,7 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "endsAt": {
+                          "cancelAt": {
                             "anyOf": [
                               {
                                 "format": "date-time",
@@ -52858,7 +52862,24 @@
                             "anyOf": [
                               {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -52869,28 +52890,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -52904,19 +52908,21 @@
                           },
                           "status": {
                             "examples": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ]
                           }
                         },
                         "required": [
                           "status",
-                          "endsAt"
+                          "cancelAt"
                         ],
                         "type": "object"
                       },
@@ -53193,7 +53199,24 @@
                       "prices": {
                         "items": {
                           "properties": {
-                            "amount": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "interval": {
+                              "examples": [
+                                "month",
+                                "year"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "month",
+                                "year"
+                              ]
+                            },
+                            "perSeat": {
+                              "type": "boolean"
+                            },
+                            "unitAmount": {
                               "anyOf": [
                                 {
                                   "maximum": 9007199254740991,
@@ -53204,28 +53227,11 @@
                                   "type": "null"
                                 }
                               ]
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "perSeat": {
-                              "type": "boolean"
-                            },
-                            "period": {
-                              "examples": [
-                                "month",
-                                "year"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "month",
-                                "year"
-                              ]
                             }
                           },
                           "required": [
-                            "period",
-                            "amount",
+                            "interval",
+                            "unitAmount",
                             "currency",
                             "perSeat"
                           ],
@@ -53462,7 +53468,7 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "endsAt": {
+                          "cancelAt": {
                             "anyOf": [
                               {
                                 "format": "date-time",
@@ -53523,7 +53529,24 @@
                             "anyOf": [
                               {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -53534,28 +53557,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -53569,19 +53575,21 @@
                           },
                           "status": {
                             "examples": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ]
                           }
                         },
                         "required": [
                           "status",
-                          "endsAt"
+                          "cancelAt"
                         ],
                         "type": "object"
                       },
@@ -53858,7 +53866,24 @@
                       "prices": {
                         "items": {
                           "properties": {
-                            "amount": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "interval": {
+                              "examples": [
+                                "month",
+                                "year"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "month",
+                                "year"
+                              ]
+                            },
+                            "perSeat": {
+                              "type": "boolean"
+                            },
+                            "unitAmount": {
                               "anyOf": [
                                 {
                                   "maximum": 9007199254740991,
@@ -53869,28 +53894,11 @@
                                   "type": "null"
                                 }
                               ]
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "perSeat": {
-                              "type": "boolean"
-                            },
-                            "period": {
-                              "examples": [
-                                "month",
-                                "year"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "month",
-                                "year"
-                              ]
                             }
                           },
                           "required": [
-                            "period",
-                            "amount",
+                            "interval",
+                            "unitAmount",
                             "currency",
                             "perSeat"
                           ],
@@ -54145,7 +54153,7 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "endsAt": {
+                              "cancelAt": {
                                 "anyOf": [
                                   {
                                     "format": "date-time",
@@ -54206,7 +54214,24 @@
                                 "anyOf": [
                                   {
                                     "properties": {
-                                      "amount": {
+                                      "currency": {
+                                        "type": "string"
+                                      },
+                                      "interval": {
+                                        "examples": [
+                                          "month",
+                                          "year"
+                                        ],
+                                        "type": "string",
+                                        "x-extensible-enum": [
+                                          "month",
+                                          "year"
+                                        ]
+                                      },
+                                      "perSeat": {
+                                        "type": "boolean"
+                                      },
+                                      "unitAmount": {
                                         "anyOf": [
                                           {
                                             "maximum": 9007199254740991,
@@ -54217,28 +54242,11 @@
                                             "type": "null"
                                           }
                                         ]
-                                      },
-                                      "currency": {
-                                        "type": "string"
-                                      },
-                                      "perSeat": {
-                                        "type": "boolean"
-                                      },
-                                      "period": {
-                                        "examples": [
-                                          "month",
-                                          "year"
-                                        ],
-                                        "type": "string",
-                                        "x-extensible-enum": [
-                                          "month",
-                                          "year"
-                                        ]
                                       }
                                     },
                                     "required": [
-                                      "period",
-                                      "amount",
+                                      "interval",
+                                      "unitAmount",
                                       "currency",
                                       "perSeat"
                                     ],
@@ -54252,19 +54260,21 @@
                               },
                               "status": {
                                 "examples": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ]
                               }
                             },
                             "required": [
                               "status",
-                              "endsAt"
+                              "cancelAt"
                             ],
                             "type": "object"
                           },
@@ -54541,7 +54551,24 @@
                           "prices": {
                             "items": {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -54552,28 +54579,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -54810,7 +54820,7 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "endsAt": {
+                              "cancelAt": {
                                 "anyOf": [
                                   {
                                     "format": "date-time",
@@ -54871,7 +54881,24 @@
                                 "anyOf": [
                                   {
                                     "properties": {
-                                      "amount": {
+                                      "currency": {
+                                        "type": "string"
+                                      },
+                                      "interval": {
+                                        "examples": [
+                                          "month",
+                                          "year"
+                                        ],
+                                        "type": "string",
+                                        "x-extensible-enum": [
+                                          "month",
+                                          "year"
+                                        ]
+                                      },
+                                      "perSeat": {
+                                        "type": "boolean"
+                                      },
+                                      "unitAmount": {
                                         "anyOf": [
                                           {
                                             "maximum": 9007199254740991,
@@ -54882,28 +54909,11 @@
                                             "type": "null"
                                           }
                                         ]
-                                      },
-                                      "currency": {
-                                        "type": "string"
-                                      },
-                                      "perSeat": {
-                                        "type": "boolean"
-                                      },
-                                      "period": {
-                                        "examples": [
-                                          "month",
-                                          "year"
-                                        ],
-                                        "type": "string",
-                                        "x-extensible-enum": [
-                                          "month",
-                                          "year"
-                                        ]
                                       }
                                     },
                                     "required": [
-                                      "period",
-                                      "amount",
+                                      "interval",
+                                      "unitAmount",
                                       "currency",
                                       "perSeat"
                                     ],
@@ -54917,19 +54927,21 @@
                               },
                               "status": {
                                 "examples": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ]
                               }
                             },
                             "required": [
                               "status",
-                              "endsAt"
+                              "cancelAt"
                             ],
                             "type": "object"
                           },
@@ -55206,7 +55218,24 @@
                           "prices": {
                             "items": {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -55217,28 +55246,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -55487,7 +55499,7 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "endsAt": {
+                          "cancelAt": {
                             "anyOf": [
                               {
                                 "format": "date-time",
@@ -55548,7 +55560,24 @@
                             "anyOf": [
                               {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -55559,28 +55588,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -55594,19 +55606,21 @@
                           },
                           "status": {
                             "examples": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ]
                           }
                         },
                         "required": [
                           "status",
-                          "endsAt"
+                          "cancelAt"
                         ],
                         "type": "object"
                       },
@@ -55883,7 +55897,24 @@
                       "prices": {
                         "items": {
                           "properties": {
-                            "amount": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "interval": {
+                              "examples": [
+                                "month",
+                                "year"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "month",
+                                "year"
+                              ]
+                            },
+                            "perSeat": {
+                              "type": "boolean"
+                            },
+                            "unitAmount": {
                               "anyOf": [
                                 {
                                   "maximum": 9007199254740991,
@@ -55894,28 +55925,11 @@
                                   "type": "null"
                                 }
                               ]
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "perSeat": {
-                              "type": "boolean"
-                            },
-                            "period": {
-                              "examples": [
-                                "month",
-                                "year"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "month",
-                                "year"
-                              ]
                             }
                           },
                           "required": [
-                            "period",
-                            "amount",
+                            "interval",
+                            "unitAmount",
                             "currency",
                             "perSeat"
                           ],
@@ -56152,7 +56166,7 @@
                     "anyOf": [
                       {
                         "properties": {
-                          "endsAt": {
+                          "cancelAt": {
                             "anyOf": [
                               {
                                 "format": "date-time",
@@ -56213,7 +56227,24 @@
                             "anyOf": [
                               {
                                 "properties": {
-                                  "amount": {
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "interval": {
+                                    "examples": [
+                                      "month",
+                                      "year"
+                                    ],
+                                    "type": "string",
+                                    "x-extensible-enum": [
+                                      "month",
+                                      "year"
+                                    ]
+                                  },
+                                  "perSeat": {
+                                    "type": "boolean"
+                                  },
+                                  "unitAmount": {
                                     "anyOf": [
                                       {
                                         "maximum": 9007199254740991,
@@ -56224,28 +56255,11 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "currency": {
-                                    "type": "string"
-                                  },
-                                  "perSeat": {
-                                    "type": "boolean"
-                                  },
-                                  "period": {
-                                    "examples": [
-                                      "month",
-                                      "year"
-                                    ],
-                                    "type": "string",
-                                    "x-extensible-enum": [
-                                      "month",
-                                      "year"
-                                    ]
                                   }
                                 },
                                 "required": [
-                                  "period",
-                                  "amount",
+                                  "interval",
+                                  "unitAmount",
                                   "currency",
                                   "perSeat"
                                 ],
@@ -56259,19 +56273,21 @@
                           },
                           "status": {
                             "examples": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
-                              "subscribed",
+                              "trialing",
+                              "active",
                               "past_due"
                             ]
                           }
                         },
                         "required": [
                           "status",
-                          "endsAt"
+                          "cancelAt"
                         ],
                         "type": "object"
                       },
@@ -56548,7 +56564,24 @@
                       "prices": {
                         "items": {
                           "properties": {
-                            "amount": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "interval": {
+                              "examples": [
+                                "month",
+                                "year"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "month",
+                                "year"
+                              ]
+                            },
+                            "perSeat": {
+                              "type": "boolean"
+                            },
+                            "unitAmount": {
                               "anyOf": [
                                 {
                                   "maximum": 9007199254740991,
@@ -56559,28 +56592,11 @@
                                   "type": "null"
                                 }
                               ]
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "perSeat": {
-                              "type": "boolean"
-                            },
-                            "period": {
-                              "examples": [
-                                "month",
-                                "year"
-                              ],
-                              "type": "string",
-                              "x-extensible-enum": [
-                                "month",
-                                "year"
-                              ]
                             }
                           },
                           "required": [
-                            "period",
-                            "amount",
+                            "interval",
+                            "unitAmount",
                             "currency",
                             "perSeat"
                           ],
@@ -56871,7 +56887,24 @@
                     "prices": {
                       "items": {
                         "properties": {
-                          "amount": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "examples": [
+                              "month",
+                              "year"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "month",
+                              "year"
+                            ]
+                          },
+                          "perSeat": {
+                            "type": "boolean"
+                          },
+                          "unitAmount": {
                             "anyOf": [
                               {
                                 "maximum": 9007199254740991,
@@ -56882,28 +56915,11 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "currency": {
-                            "type": "string"
-                          },
-                          "perSeat": {
-                            "type": "boolean"
-                          },
-                          "period": {
-                            "examples": [
-                              "month",
-                              "year"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "month",
-                              "year"
-                            ]
                           }
                         },
                         "required": [
-                          "period",
-                          "amount",
+                          "interval",
+                          "unitAmount",
                           "currency",
                           "perSeat"
                         ],
@@ -57016,7 +57032,24 @@
               "prices": {
                 "items": {
                   "properties": {
-                    "amount": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "interval": {
+                      "examples": [
+                        "month",
+                        "year"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "month",
+                        "year"
+                      ]
+                    },
+                    "perSeat": {
+                      "type": "boolean"
+                    },
+                    "unitAmount": {
                       "anyOf": [
                         {
                           "maximum": 9007199254740991,
@@ -57027,28 +57060,11 @@
                           "type": "null"
                         }
                       ]
-                    },
-                    "currency": {
-                      "type": "string"
-                    },
-                    "perSeat": {
-                      "type": "boolean"
-                    },
-                    "period": {
-                      "examples": [
-                        "month",
-                        "year"
-                      ],
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "month",
-                        "year"
-                      ]
                     }
                   },
                   "required": [
-                    "period",
-                    "amount",
+                    "interval",
+                    "unitAmount",
                     "currency",
                     "perSeat"
                   ],
@@ -57422,7 +57438,7 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "endsAt": {
+                              "cancelAt": {
                                 "anyOf": [
                                   {
                                     "format": "date-time",
@@ -57483,7 +57499,24 @@
                                 "anyOf": [
                                   {
                                     "properties": {
-                                      "amount": {
+                                      "currency": {
+                                        "type": "string"
+                                      },
+                                      "interval": {
+                                        "examples": [
+                                          "month",
+                                          "year"
+                                        ],
+                                        "type": "string",
+                                        "x-extensible-enum": [
+                                          "month",
+                                          "year"
+                                        ]
+                                      },
+                                      "perSeat": {
+                                        "type": "boolean"
+                                      },
+                                      "unitAmount": {
                                         "anyOf": [
                                           {
                                             "maximum": 9007199254740991,
@@ -57494,28 +57527,11 @@
                                             "type": "null"
                                           }
                                         ]
-                                      },
-                                      "currency": {
-                                        "type": "string"
-                                      },
-                                      "perSeat": {
-                                        "type": "boolean"
-                                      },
-                                      "period": {
-                                        "examples": [
-                                          "month",
-                                          "year"
-                                        ],
-                                        "type": "string",
-                                        "x-extensible-enum": [
-                                          "month",
-                                          "year"
-                                        ]
                                       }
                                     },
                                     "required": [
-                                      "period",
-                                      "amount",
+                                      "interval",
+                                      "unitAmount",
                                       "currency",
                                       "perSeat"
                                     ],
@@ -57529,19 +57545,21 @@
                               },
                               "status": {
                                 "examples": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ]
                               }
                             },
                             "required": [
                               "status",
-                              "endsAt"
+                              "cancelAt"
                             ],
                             "type": "object"
                           },
@@ -57818,7 +57836,24 @@
                           "prices": {
                             "items": {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -57829,28 +57864,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -58087,7 +58105,7 @@
                         "anyOf": [
                           {
                             "properties": {
-                              "endsAt": {
+                              "cancelAt": {
                                 "anyOf": [
                                   {
                                     "format": "date-time",
@@ -58148,7 +58166,24 @@
                                 "anyOf": [
                                   {
                                     "properties": {
-                                      "amount": {
+                                      "currency": {
+                                        "type": "string"
+                                      },
+                                      "interval": {
+                                        "examples": [
+                                          "month",
+                                          "year"
+                                        ],
+                                        "type": "string",
+                                        "x-extensible-enum": [
+                                          "month",
+                                          "year"
+                                        ]
+                                      },
+                                      "perSeat": {
+                                        "type": "boolean"
+                                      },
+                                      "unitAmount": {
                                         "anyOf": [
                                           {
                                             "maximum": 9007199254740991,
@@ -58159,28 +58194,11 @@
                                             "type": "null"
                                           }
                                         ]
-                                      },
-                                      "currency": {
-                                        "type": "string"
-                                      },
-                                      "perSeat": {
-                                        "type": "boolean"
-                                      },
-                                      "period": {
-                                        "examples": [
-                                          "month",
-                                          "year"
-                                        ],
-                                        "type": "string",
-                                        "x-extensible-enum": [
-                                          "month",
-                                          "year"
-                                        ]
                                       }
                                     },
                                     "required": [
-                                      "period",
-                                      "amount",
+                                      "interval",
+                                      "unitAmount",
                                       "currency",
                                       "perSeat"
                                     ],
@@ -58194,19 +58212,21 @@
                               },
                               "status": {
                                 "examples": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
-                                  "subscribed",
+                                  "trialing",
+                                  "active",
                                   "past_due"
                                 ]
                               }
                             },
                             "required": [
                               "status",
-                              "endsAt"
+                              "cancelAt"
                             ],
                             "type": "object"
                           },
@@ -58483,7 +58503,24 @@
                           "prices": {
                             "items": {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -58494,28 +58531,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -58781,7 +58801,7 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "endsAt": {
+                        "cancelAt": {
                           "anyOf": [
                             {
                               "format": "date-time",
@@ -58842,7 +58862,24 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -58853,28 +58890,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -58888,19 +58908,21 @@
                         },
                         "status": {
                           "examples": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ]
                         }
                       },
                       "required": [
                         "status",
-                        "endsAt"
+                        "cancelAt"
                       ],
                       "type": "object"
                     },
@@ -59177,7 +59199,24 @@
                     "prices": {
                       "items": {
                         "properties": {
-                          "amount": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "examples": [
+                              "month",
+                              "year"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "month",
+                              "year"
+                            ]
+                          },
+                          "perSeat": {
+                            "type": "boolean"
+                          },
+                          "unitAmount": {
                             "anyOf": [
                               {
                                 "maximum": 9007199254740991,
@@ -59188,28 +59227,11 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "currency": {
-                            "type": "string"
-                          },
-                          "perSeat": {
-                            "type": "boolean"
-                          },
-                          "period": {
-                            "examples": [
-                              "month",
-                              "year"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "month",
-                              "year"
-                            ]
                           }
                         },
                         "required": [
-                          "period",
-                          "amount",
+                          "interval",
+                          "unitAmount",
                           "currency",
                           "perSeat"
                         ],
@@ -59446,7 +59468,7 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "endsAt": {
+                        "cancelAt": {
                           "anyOf": [
                             {
                               "format": "date-time",
@@ -59507,7 +59529,24 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -59518,28 +59557,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -59553,19 +59575,21 @@
                         },
                         "status": {
                           "examples": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ]
                         }
                       },
                       "required": [
                         "status",
-                        "endsAt"
+                        "cancelAt"
                       ],
                       "type": "object"
                     },
@@ -59842,7 +59866,24 @@
                     "prices": {
                       "items": {
                         "properties": {
-                          "amount": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "examples": [
+                              "month",
+                              "year"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "month",
+                              "year"
+                            ]
+                          },
+                          "perSeat": {
+                            "type": "boolean"
+                          },
+                          "unitAmount": {
                             "anyOf": [
                               {
                                 "maximum": 9007199254740991,
@@ -59853,28 +59894,11 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "currency": {
-                            "type": "string"
-                          },
-                          "perSeat": {
-                            "type": "boolean"
-                          },
-                          "period": {
-                            "examples": [
-                              "month",
-                              "year"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "month",
-                              "year"
-                            ]
                           }
                         },
                         "required": [
-                          "period",
-                          "amount",
+                          "interval",
+                          "unitAmount",
                           "currency",
                           "perSeat"
                         ],
@@ -60129,7 +60153,7 @@
                       "anyOf": [
                         {
                           "properties": {
-                            "endsAt": {
+                            "cancelAt": {
                               "anyOf": [
                                 {
                                   "format": "date-time",
@@ -60190,7 +60214,24 @@
                               "anyOf": [
                                 {
                                   "properties": {
-                                    "amount": {
+                                    "currency": {
+                                      "type": "string"
+                                    },
+                                    "interval": {
+                                      "examples": [
+                                        "month",
+                                        "year"
+                                      ],
+                                      "type": "string",
+                                      "x-extensible-enum": [
+                                        "month",
+                                        "year"
+                                      ]
+                                    },
+                                    "perSeat": {
+                                      "type": "boolean"
+                                    },
+                                    "unitAmount": {
                                       "anyOf": [
                                         {
                                           "maximum": 9007199254740991,
@@ -60201,28 +60242,11 @@
                                           "type": "null"
                                         }
                                       ]
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    },
-                                    "perSeat": {
-                                      "type": "boolean"
-                                    },
-                                    "period": {
-                                      "examples": [
-                                        "month",
-                                        "year"
-                                      ],
-                                      "type": "string",
-                                      "x-extensible-enum": [
-                                        "month",
-                                        "year"
-                                      ]
                                     }
                                   },
                                   "required": [
-                                    "period",
-                                    "amount",
+                                    "interval",
+                                    "unitAmount",
                                     "currency",
                                     "perSeat"
                                   ],
@@ -60236,19 +60260,21 @@
                             },
                             "status": {
                               "examples": [
-                                "subscribed",
+                                "trialing",
+                                "active",
                                 "past_due"
                               ],
                               "type": "string",
                               "x-extensible-enum": [
-                                "subscribed",
+                                "trialing",
+                                "active",
                                 "past_due"
                               ]
                             }
                           },
                           "required": [
                             "status",
-                            "endsAt"
+                            "cancelAt"
                           ],
                           "type": "object"
                         },
@@ -60525,7 +60551,24 @@
                         "prices": {
                           "items": {
                             "properties": {
-                              "amount": {
+                              "currency": {
+                                "type": "string"
+                              },
+                              "interval": {
+                                "examples": [
+                                  "month",
+                                  "year"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "month",
+                                  "year"
+                                ]
+                              },
+                              "perSeat": {
+                                "type": "boolean"
+                              },
+                              "unitAmount": {
                                 "anyOf": [
                                   {
                                     "maximum": 9007199254740991,
@@ -60536,28 +60579,11 @@
                                     "type": "null"
                                   }
                                 ]
-                              },
-                              "currency": {
-                                "type": "string"
-                              },
-                              "perSeat": {
-                                "type": "boolean"
-                              },
-                              "period": {
-                                "examples": [
-                                  "month",
-                                  "year"
-                                ],
-                                "type": "string",
-                                "x-extensible-enum": [
-                                  "month",
-                                  "year"
-                                ]
                               }
                             },
                             "required": [
-                              "period",
-                              "amount",
+                              "interval",
+                              "unitAmount",
                               "currency",
                               "perSeat"
                             ],
@@ -60794,7 +60820,7 @@
                       "anyOf": [
                         {
                           "properties": {
-                            "endsAt": {
+                            "cancelAt": {
                               "anyOf": [
                                 {
                                   "format": "date-time",
@@ -60855,7 +60881,24 @@
                               "anyOf": [
                                 {
                                   "properties": {
-                                    "amount": {
+                                    "currency": {
+                                      "type": "string"
+                                    },
+                                    "interval": {
+                                      "examples": [
+                                        "month",
+                                        "year"
+                                      ],
+                                      "type": "string",
+                                      "x-extensible-enum": [
+                                        "month",
+                                        "year"
+                                      ]
+                                    },
+                                    "perSeat": {
+                                      "type": "boolean"
+                                    },
+                                    "unitAmount": {
                                       "anyOf": [
                                         {
                                           "maximum": 9007199254740991,
@@ -60866,28 +60909,11 @@
                                           "type": "null"
                                         }
                                       ]
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    },
-                                    "perSeat": {
-                                      "type": "boolean"
-                                    },
-                                    "period": {
-                                      "examples": [
-                                        "month",
-                                        "year"
-                                      ],
-                                      "type": "string",
-                                      "x-extensible-enum": [
-                                        "month",
-                                        "year"
-                                      ]
                                     }
                                   },
                                   "required": [
-                                    "period",
-                                    "amount",
+                                    "interval",
+                                    "unitAmount",
                                     "currency",
                                     "perSeat"
                                   ],
@@ -60901,19 +60927,21 @@
                             },
                             "status": {
                               "examples": [
-                                "subscribed",
+                                "trialing",
+                                "active",
                                 "past_due"
                               ],
                               "type": "string",
                               "x-extensible-enum": [
-                                "subscribed",
+                                "trialing",
+                                "active",
                                 "past_due"
                               ]
                             }
                           },
                           "required": [
                             "status",
-                            "endsAt"
+                            "cancelAt"
                           ],
                           "type": "object"
                         },
@@ -61190,7 +61218,24 @@
                         "prices": {
                           "items": {
                             "properties": {
-                              "amount": {
+                              "currency": {
+                                "type": "string"
+                              },
+                              "interval": {
+                                "examples": [
+                                  "month",
+                                  "year"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "month",
+                                  "year"
+                                ]
+                              },
+                              "perSeat": {
+                                "type": "boolean"
+                              },
+                              "unitAmount": {
                                 "anyOf": [
                                   {
                                     "maximum": 9007199254740991,
@@ -61201,28 +61246,11 @@
                                     "type": "null"
                                   }
                                 ]
-                              },
-                              "currency": {
-                                "type": "string"
-                              },
-                              "perSeat": {
-                                "type": "boolean"
-                              },
-                              "period": {
-                                "examples": [
-                                  "month",
-                                  "year"
-                                ],
-                                "type": "string",
-                                "x-extensible-enum": [
-                                  "month",
-                                  "year"
-                                ]
                               }
                             },
                             "required": [
-                              "period",
-                              "amount",
+                              "interval",
+                              "unitAmount",
                               "currency",
                               "perSeat"
                             ],
@@ -61471,7 +61499,7 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "endsAt": {
+                        "cancelAt": {
                           "anyOf": [
                             {
                               "format": "date-time",
@@ -61532,7 +61560,24 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -61543,28 +61588,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -61578,19 +61606,21 @@
                         },
                         "status": {
                           "examples": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ]
                         }
                       },
                       "required": [
                         "status",
-                        "endsAt"
+                        "cancelAt"
                       ],
                       "type": "object"
                     },
@@ -61867,7 +61897,24 @@
                     "prices": {
                       "items": {
                         "properties": {
-                          "amount": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "examples": [
+                              "month",
+                              "year"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "month",
+                              "year"
+                            ]
+                          },
+                          "perSeat": {
+                            "type": "boolean"
+                          },
+                          "unitAmount": {
                             "anyOf": [
                               {
                                 "maximum": 9007199254740991,
@@ -61878,28 +61925,11 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "currency": {
-                            "type": "string"
-                          },
-                          "perSeat": {
-                            "type": "boolean"
-                          },
-                          "period": {
-                            "examples": [
-                              "month",
-                              "year"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "month",
-                              "year"
-                            ]
                           }
                         },
                         "required": [
-                          "period",
-                          "amount",
+                          "interval",
+                          "unitAmount",
                           "currency",
                           "perSeat"
                         ],
@@ -62136,7 +62166,7 @@
                   "anyOf": [
                     {
                       "properties": {
-                        "endsAt": {
+                        "cancelAt": {
                           "anyOf": [
                             {
                               "format": "date-time",
@@ -62197,7 +62227,24 @@
                           "anyOf": [
                             {
                               "properties": {
-                                "amount": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "interval": {
+                                  "examples": [
+                                    "month",
+                                    "year"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "month",
+                                    "year"
+                                  ]
+                                },
+                                "perSeat": {
+                                  "type": "boolean"
+                                },
+                                "unitAmount": {
                                   "anyOf": [
                                     {
                                       "maximum": 9007199254740991,
@@ -62208,28 +62255,11 @@
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "currency": {
-                                  "type": "string"
-                                },
-                                "perSeat": {
-                                  "type": "boolean"
-                                },
-                                "period": {
-                                  "examples": [
-                                    "month",
-                                    "year"
-                                  ],
-                                  "type": "string",
-                                  "x-extensible-enum": [
-                                    "month",
-                                    "year"
-                                  ]
                                 }
                               },
                               "required": [
-                                "period",
-                                "amount",
+                                "interval",
+                                "unitAmount",
                                 "currency",
                                 "perSeat"
                               ],
@@ -62243,19 +62273,21 @@
                         },
                         "status": {
                           "examples": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
-                            "subscribed",
+                            "trialing",
+                            "active",
                             "past_due"
                           ]
                         }
                       },
                       "required": [
                         "status",
-                        "endsAt"
+                        "cancelAt"
                       ],
                       "type": "object"
                     },
@@ -62532,7 +62564,24 @@
                     "prices": {
                       "items": {
                         "properties": {
-                          "amount": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "examples": [
+                              "month",
+                              "year"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "month",
+                              "year"
+                            ]
+                          },
+                          "perSeat": {
+                            "type": "boolean"
+                          },
+                          "unitAmount": {
                             "anyOf": [
                               {
                                 "maximum": 9007199254740991,
@@ -62543,28 +62592,11 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "currency": {
-                            "type": "string"
-                          },
-                          "perSeat": {
-                            "type": "boolean"
-                          },
-                          "period": {
-                            "examples": [
-                              "month",
-                              "year"
-                            ],
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "month",
-                              "year"
-                            ]
                           }
                         },
                         "required": [
-                          "period",
-                          "amount",
+                          "interval",
+                          "unitAmount",
                           "currency",
                           "perSeat"
                         ],
@@ -62855,7 +62887,24 @@
                   "prices": {
                     "items": {
                       "properties": {
-                        "amount": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "interval": {
+                          "examples": [
+                            "month",
+                            "year"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "month",
+                            "year"
+                          ]
+                        },
+                        "perSeat": {
+                          "type": "boolean"
+                        },
+                        "unitAmount": {
                           "anyOf": [
                             {
                               "maximum": 9007199254740991,
@@ -62866,28 +62915,11 @@
                               "type": "null"
                             }
                           ]
-                        },
-                        "currency": {
-                          "type": "string"
-                        },
-                        "perSeat": {
-                          "type": "boolean"
-                        },
-                        "period": {
-                          "examples": [
-                            "month",
-                            "year"
-                          ],
-                          "type": "string",
-                          "x-extensible-enum": [
-                            "month",
-                            "year"
-                          ]
                         }
                       },
                       "required": [
-                        "period",
-                        "amount",
+                        "interval",
+                        "unitAmount",
                         "currency",
                         "perSeat"
                       ],
@@ -63000,7 +63032,24 @@
             "prices": {
               "items": {
                 "properties": {
-                  "amount": {
+                  "currency": {
+                    "type": "string"
+                  },
+                  "interval": {
+                    "examples": [
+                      "month",
+                      "year"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "month",
+                      "year"
+                    ]
+                  },
+                  "perSeat": {
+                    "type": "boolean"
+                  },
+                  "unitAmount": {
                     "anyOf": [
                       {
                         "maximum": 9007199254740991,
@@ -63011,28 +63060,11 @@
                         "type": "null"
                       }
                     ]
-                  },
-                  "currency": {
-                    "type": "string"
-                  },
-                  "perSeat": {
-                    "type": "boolean"
-                  },
-                  "period": {
-                    "examples": [
-                      "month",
-                      "year"
-                    ],
-                    "type": "string",
-                    "x-extensible-enum": [
-                      "month",
-                      "year"
-                    ]
                   }
                 },
                 "required": [
-                  "period",
-                  "amount",
+                  "interval",
+                  "unitAmount",
                   "currency",
                   "perSeat"
                 ],

@@ -1,13 +1,16 @@
 import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
-import type { PlanPricePeriod, WorkspaceKind } from '@inkeep/openknowledge-core/public-api-values';
+import type {
+  PlanPriceInterval,
+  WorkspaceKind,
+} from '@inkeep/openknowledge-core/public-api-values';
 import { toDate, toIsoString } from '@/lib/time';
 
 export type OfferedPlan = PublicApiOutputs['plans']['get'];
 export type OfferedPrice = OfferedPlan['prices'][number];
 export type TrialOffer = PublicApiOutputs['trialOffers']['get'];
 
-export function offeredPrice(plan: OfferedPlan, period: PlanPricePeriod): OfferedPrice | null {
-  return plan.prices.find((price) => price.period === period) ?? null;
+export function offeredPrice(plan: OfferedPlan, interval: PlanPriceInterval): OfferedPrice | null {
+  return plan.prices.find((price) => price.interval === interval) ?? null;
 }
 
 export function monthlyPrice(plan: OfferedPlan): OfferedPrice | null {

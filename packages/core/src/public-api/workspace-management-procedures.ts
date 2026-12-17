@@ -6,7 +6,7 @@ import {
   INVITATIONS_PER_EMAIL_PER_DAY,
   INVITATIONS_PER_INVITER_PER_DAY,
   INVITATIONS_PER_WORKSPACE_PER_DAY,
-  PLAN_PRICE_PERIODS,
+  PLAN_PRICE_INTERVALS,
   PUBLIC_TRIAL_STATUSES,
   WORKSPACE_DELETION_BRAIN_LIMIT,
 } from '../public-api-values.ts';
@@ -853,7 +853,7 @@ export const createWorkspaceBillingPortal = procedure(
     path: '/v1/workspaces/{workspaceId}/billing/portal',
     operationId: 'workspaces_billing_portal_create',
     summary: 'Open the Stripe customer portal',
-    description: `Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing periods or cancel; Stripe returns to Billing settings. \`switchTo: year\` opens the annual billing confirmation.\n\nA \`409\` gives \`SWITCH_AFTER_TRIAL\` (Checkout opened in the trial’s last 48 hours; wait for \`retryAt\`), \`PERIOD_NOT_OFFERED\`, \`NOT_SWITCHABLE\` or \`NO_BILLING_ACCOUNT\`. ${billingUnavailableText}`,
+    description: `Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. \`switchTo: year\` opens the annual billing confirmation.\n\nA \`409\` gives \`SWITCH_AFTER_TRIAL\` (Checkout opened in the trial’s last 48 hours; wait for \`retryAt\`), \`INTERVAL_NOT_OFFERED\`, \`NOT_SWITCHABLE\` or \`NO_BILLING_ACCOUNT\`. ${billingUnavailableText}`,
   },
   {
     permission: billingPermission,
@@ -868,7 +868,7 @@ export const createWorkspaceBillingPortal = procedure(
       'BROWSER_SESSION_REQUIRED',
       'NO_BILLING_ACCOUNT',
       'BILLING_NOT_CONFIGURED',
-      'PERIOD_NOT_OFFERED',
+      'INTERVAL_NOT_OFFERED',
       'NOT_SWITCHABLE',
       'SWITCH_AFTER_TRIAL',
     ),
@@ -890,7 +890,7 @@ export const createWorkspaceBillingCheckout = procedure(
     path: '/v1/workspaces/{workspaceId}/billing/checkout',
     operationId: 'workspaces_billing_checkout_create',
     summary: 'Add a card with Stripe Checkout',
-    description: `Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA \`409\` gives \`ALREADY_SUBSCRIBED\` (use the portal), \`BILLING_NOT_CONFIGURED\` or \`PERIOD_NOT_OFFERED\`. ${billingUnavailableText}`,
+    description: `Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA \`409\` gives \`ALREADY_SUBSCRIBED\` (use the portal), \`BILLING_NOT_CONFIGURED\` or \`INTERVAL_NOT_OFFERED\`. ${billingUnavailableText}`,
   },
   {
     permission: billingPermission,
@@ -906,15 +906,15 @@ export const createWorkspaceBillingCheckout = procedure(
       'BROWSER_SESSION_REQUIRED',
       'BILLING_NOT_CONFIGURED',
       'ALREADY_SUBSCRIBED',
-      'PERIOD_NOT_OFFERED',
+      'INTERVAL_NOT_OFFERED',
     ),
   })
   .input(
     z.strictObject({
       workspaceId: WorkspaceRefSchema,
-      period: z.enum(PLAN_PRICE_PERIODS).optional().meta({
+      interval: z.enum(PLAN_PRICE_INTERVALS).optional().meta({
         description:
-          'Billing period. Use `month` (default) or `year` to select the corresponding price from the plan’s `prices`.',
+          'Billing interval. Use `month` (default) or `year` to select the price with that `interval` from the plan’s `prices`.',
       }),
     }),
   )

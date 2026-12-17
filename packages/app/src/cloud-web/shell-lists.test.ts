@@ -109,7 +109,7 @@ test('a workspace is read-only from the end of a trial no subscription covers, a
         {
           ...entry('subscribed', 'team'),
           trial: trialOf('active'),
-          billing: { status: 'subscribed', endsAt: null },
+          billing: { status: 'trialing', cancelAt: null },
         },
         { ...entry('left', 'team'), trial: trialOf('ended_early') },
         entry('none', 'team'),

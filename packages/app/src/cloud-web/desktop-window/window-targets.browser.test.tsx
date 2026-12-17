@@ -42,7 +42,7 @@ const WORKSPACE = {
   role: 'member',
   plan: TEAMS_PRO_PLAN,
   trial: null,
-  billing: { status: 'none', endsAt: null },
+  billing: { status: 'none', cancelAt: null },
   basePlanId: null,
   capabilities: {
     ...workspaceCapabilities(

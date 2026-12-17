@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { PLAN_PRICE_PERIODS, WORKSPACE_KINDS } from '../public-api-values.ts';
+import { PLAN_PRICE_INTERVALS, WORKSPACE_KINDS } from '../public-api-values.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
 import { responseEnum } from './response-enum.ts';
 import { timestampSchema } from './timestamps.ts';
@@ -34,19 +34,20 @@ export const OfferedPlanLimitSchema = z
 
 export const PlanPriceSchema = z
   .object({
-    period: responseEnum(PLAN_PRICE_PERIODS, {
-      description: 'Billing period, such as `month` or `year`. Ignore prices with unknown periods.',
-    }),
-    amount: z.number().int().nonnegative().nullable().meta({
+    interval: responseEnum(PLAN_PRICE_INTERVALS, {
       description:
-        'Charge per billing period in the smallest unit of `currency`. Prices without a fixed amount, such as tiered prices, return `null`.',
+        'Billing interval, such as `month` or `year`. Ignore prices with unknown intervals.',
+    }),
+    unitAmount: z.number().int().nonnegative().nullable().meta({
+      description:
+        'Charge per billing interval in the smallest unit of `currency`, per seat when `perSeat` is true. Prices without a fixed unit amount, such as tiered prices, return `null`.',
     }),
     currency: z.string().meta({ description: 'Lowercase ISO code, such as `usd`.' }),
-    perSeat: z.boolean().meta({ description: 'Whether `amount` is charged per seat.' }),
+    perSeat: z.boolean().meta({ description: 'Whether `unitAmount` is charged per seat.' }),
   })
   .meta({
     id: 'PlanPrice',
-    description: 'Price for one billing period.',
+    description: 'Price for one billing interval.',
   });
 
 export const PlanIdSchema = ResourceIdSchemas.plan.meta({
@@ -71,7 +72,7 @@ export const PlanSchema = z
     }),
     prices: z.array(PlanPriceSchema).meta({
       description:
-        'Available prices, at most one per `period`. You can buy any listed period, even if its `amount` is `null`. Empty if no prices are available.',
+        'Available prices, at most one per `interval`. You can buy any listed interval, even if its `unitAmount` is `null`. Empty if no prices are available.',
     }),
     createdAt: timestampSchema('When the plan was added. Older plans use the date tracking began.'),
   })
