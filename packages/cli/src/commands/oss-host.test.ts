@@ -872,7 +872,10 @@ test('an unresolved OSS upload --json reports retryable true while draining and 
   );
   const newer = await unresolvedRun(home).run(['status', '--json']);
   expect.soft(newer.code, newer.err).toBe(69);
-  expect(JSON.parse(newer.out).error).toMatchObject({
+  const newerError = JSON.parse(newer.out).error;
+  expect.soft(newerError).toMatchObject({
     code: 'host-too-new',
   });
+  expect.soft(newerError.message).toContain('Update OpenKnowledge-OSS');
+  expect(newerError.message).not.toContain('agent session');
 });

@@ -1707,6 +1707,33 @@ test('an OSS call cancelled before its background process starts launches nothin
   expect(launches).toBe(0);
 });
 
+test('an OSS pipe facing a newer discovery format returns a non-retryable gateway-unavailable error', async () => {
+  const install = ossInstall();
+  mkdirSync(install.paths.runDir, { recursive: true, mode: 0o700 });
+  writeFileSync(
+    install.paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION + 1,
+      pid: process.pid,
+      port: 24821,
+      url: 'http://127.0.0.1:24821',
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: install.paths.tokenPath,
+      controlSocket: install.paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  const { pipe: created } = pipe(install);
+  const answered = await created.relay.call(call('brains'));
+  expect(answered?.structuredContent).toMatchObject({
+    error: {
+      code: 'gateway-unavailable',
+      retryable: false,
+    },
+  });
+});
+
 test('an OSS call cancelled while its background process fails to start says nothing ran, not that the start failed', async () => {
   const controller = new AbortController();
   let launches = 0;

@@ -551,7 +551,7 @@ export function gatewayStartToolError(
 ): CallToolResult {
   if (started.code === 'blocked') return blockedConnectionError(env);
   if (started.code === 'older') return toolError('server-outdated', started.cause);
-  const retryable = started.code !== 'refused';
+  const retryable = started.code !== 'refused' && started.code !== 'too-new';
   return deviceSettings
     ? deviceGatewayUnavailable(started.cause, retryable)
     : toolError('gateway-unavailable', started.cause, retryable);
