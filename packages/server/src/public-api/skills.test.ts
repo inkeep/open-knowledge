@@ -1046,7 +1046,7 @@ describe('skill contract over /v1', () => {
 
   test.each([
     ['skills/writer/resolve-fork', {}],
-    ['skills/writer/move', { toName: 'reader', host: 'claude' }],
+    ['skills/writer/rename', { toName: 'reader', host: 'claude' }],
     ['skills/import', { source: 'acme/tools', path: '.claude/skills' }],
     ['skills/import', { source: 'acme/tools', install: false }],
     ['skills/import', { source: 'acme/tools', marketplace: true }],

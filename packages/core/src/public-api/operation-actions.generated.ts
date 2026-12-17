@@ -111,7 +111,7 @@ export const OPERATION_ACTION_TABLE = {
     resource: 'brain',
     action: 'edit',
   },
-  'brains.skills.move': {
+  'brains.skills.rename': {
     resource: 'brain',
     action: 'edit',
   },

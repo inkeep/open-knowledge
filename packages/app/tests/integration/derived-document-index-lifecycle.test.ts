@@ -204,7 +204,7 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
   }
 });
 
-test('project skill moves refresh backlinks and tags at the relocated content doc name', async () => {
+test('project skill renames refresh backlinks and tags at the relocated content doc name', async () => {
   const server = await createTestServer();
   const relationSignals = connectRelationSignals(server.port);
 
@@ -236,7 +236,7 @@ test('project skill moves refresh backlinks and tags at the relocated content do
     });
 
     const moved = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/v1/brains/local/skills/lifecycle-skill/move', {
+      postJson(server.baseUrl, '/v1/brains/local/skills/lifecycle-skill/rename', {
         toName: 'relocated-skill',
       }),
     );

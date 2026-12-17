@@ -76,7 +76,7 @@ afterAll(async () => {
 test('renaming one of two different same-named skills renames the .agents one and reports the other as kept', async () => {
   await seededAndListed('pair-move');
 
-  const moved = await skills().move({
+  const moved = await skills().rename({
     brainId: LOCAL_BRAIN_ALIAS,
     name: 'pair-move',
     toName: 'pair-moved',
@@ -112,7 +112,7 @@ test('renaming a skill that holds a references folder leaves nothing at its old 
     'the skill to list',
   );
 
-  await skills().move({ brainId: LOCAL_BRAIN_ALIAS, name: 'solo-move', toName: 'solo-moved' });
+  await skills().rename({ brainId: LOCAL_BRAIN_ALIAS, name: 'solo-move', toName: 'solo-moved' });
 
   await pollUntil(
     () =>
@@ -178,7 +178,7 @@ test('renaming a missing skill answers 404 and a taken name 409, changing nothin
   );
   const statusOf = (name: string, toName: string) =>
     skills()
-      .move({ brainId: LOCAL_BRAIN_ALIAS, name, toName })
+      .rename({ brainId: LOCAL_BRAIN_ALIAS, name, toName })
       .then(
         () => 200,
         (error: unknown) => classifyPublicApiError(error).status,

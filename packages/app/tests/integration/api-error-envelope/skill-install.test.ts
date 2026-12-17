@@ -72,7 +72,7 @@ describe('skill move-to-agents link lifecycle', () => {
     await handMadeSkill('.claude', 'rename-me');
     expect((await moveToAgents('rename-me')).status).toBe(200);
 
-    const moveRes = await send('POST', 'skills/rename-me/move', { toName: 'renamed-ok' });
+    const moveRes = await send('POST', 'skills/rename-me/rename', { toName: 'renamed-ok' });
     expect(moveRes.status).toBe(200);
 
     expect(hostSkillNames('.claude')).not.toContain('rename-me');

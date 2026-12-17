@@ -268,7 +268,7 @@ describe('reverting an imported project skill', () => {
   test('a renamed import reverts under its new name to the version imported under the old one', async () => {
     await importSkill({ source: sourceSkill('trek-log', '# Installed') });
     await untilRevertable('trek-log');
-    const moved = await send('POST', '/v1/brains/local/skills/trek-log/move', {
+    const moved = await send('POST', '/v1/brains/local/skills/trek-log/rename', {
       toName: 'trek-notes',
     });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);

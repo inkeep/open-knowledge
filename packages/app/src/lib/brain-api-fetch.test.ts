@@ -72,7 +72,7 @@ const brains = {
     list: vi.fn(),
     get: vi.fn(),
     update: vi.fn(),
-    move: vi.fn(),
+    rename: vi.fn(),
     delete: vi.fn(),
     patch: vi.fn(),
     moveToAgents: vi.fn(),
@@ -322,7 +322,7 @@ const SKILL_REQUESTS: Readonly<
   move: [
     () =>
       callBrainSkills('move', { body: { scope: 'project', fromName: 'demo', toName: 'demo-2' } }),
-    ['brains_skills_move'],
+    ['brains_skills_rename'],
   ],
   delete: [
     () => callBrainSkills('delete', { query: { name: 'demo', scope: 'project' } }),
@@ -1980,7 +1980,7 @@ describe('brain API operations', () => {
       brains.skills.get.mockReset();
       brains.skills.delete.mockReset();
       brains.folders.lookup.mockReset();
-      brains.skills.move.mockReset();
+      brains.skills.rename.mockReset();
       brains.documents.create.mockReset();
       brains.documents.content.lookup.mockReset();
       brains.documents.content.write.mockReset();
@@ -2150,7 +2150,7 @@ describe('brain API operations', () => {
         id: FOLDER_ID,
         path: '.claude/skills/demo',
       });
-      brains.skills.move.mockResolvedValue(
+      brains.skills.rename.mockResolvedValue(
         brainSkill('demo-2', { path: '.claude/skills/demo-2/SKILL.md' }),
       );
 
@@ -2162,7 +2162,7 @@ describe('brain API operations', () => {
       expect(brains.folders.lookup.mock.calls).toEqual([
         [{ brainId: 'p1', path: '.claude/skills/demo' }, {}],
       ]);
-      expect(brains.skills.move.mock.calls).toEqual([
+      expect(brains.skills.rename.mock.calls).toEqual([
         [{ brainId: 'p1', name: 'demo', toName: 'demo-2', folderId: FOLDER_ID }, {}],
       ]);
     });
@@ -2175,7 +2175,7 @@ describe('brain API operations', () => {
       });
 
       expect(refusedRename.status).toBe(409);
-      expect(brains.skills.move).not.toHaveBeenCalled();
+      expect(brains.skills.rename).not.toHaveBeenCalled();
     });
 
     it('refuses to change a file in a differing copy, with no write sent', async () => {

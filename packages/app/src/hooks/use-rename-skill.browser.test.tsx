@@ -284,7 +284,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
       const failure = await act(() => result.current({ scope, name: 'old-name' }, toName));
       if (transport === 'project')
         expect(send.mock.calls.map(([url]) => brainApiRoute(url))).toEqual([
-          'skills/old-name/move',
+          'skills/old-name/rename',
         ]);
       if (transport === 'machine')
         expect([send.mock.calls, deviceRequests()]).toEqual([[], [deviceMove]]);
@@ -419,7 +419,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
     const renamed = await act(() => result.current({ scope, name: 'old-name' }, 'new-name'));
 
     expect([send.mock.calls.map(([url]) => brainApiRoute(url)), deviceRequests()]).toEqual(
-      transport === 'project' ? [['skills/old-name/move'], []] : [[], [deviceMove]],
+      transport === 'project' ? [['skills/old-name/rename'], []] : [[], [deviceMove]],
     );
     expect(renamed).toMatchObject({
       ok: true,

@@ -76,7 +76,7 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
     'A repeat, once the first call has put the skill in `.agents/skills`, answers `moved: false` rather than the first answer. Read the skill and check its `path` and `symlinkedHosts` before retrying.',
   brains_skills_resolveFork:
     'A repeat finds the fork already resolved and answers 409 with `data.reason: not_forked`. Read the skill and check that `forks` is empty before retrying.',
-  brains_skills_move:
+  brains_skills_rename:
     'A repeat finds the old name gone and answers 404. Read the skills list to see whether the new name exists before retrying.',
   workspaces_invitations_create:
     'A repeat while the first invitation is pending and unexpired answers 409 with `ALREADY_INVITED` instead of the first answer, and creates nothing. After a lost response, workspaces_invitations_list with sender=me shows whether the invitation exists.',
@@ -295,10 +295,10 @@ describe('public API contract', () => {
       'brains_skills_get',
       'brains_skills_import',
       'brains_skills_list',
-      'brains_skills_move',
       'brains_skills_moveToAgents',
       'brains_skills_patch',
       'brains_skills_reimport',
+      'brains_skills_rename',
       'brains_skills_resolveFork',
       'brains_skills_revert',
       'brains_skills_update',

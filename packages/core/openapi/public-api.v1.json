@@ -23262,6 +23262,81 @@
           }
         }
       },
+      "DocumentsAndFoldersAndSkillsServiceUnavailableResponse": {
+        "description": "Service Unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["SERVICE_UNAVAILABLE"],
+                          "x-enumDescriptions": {
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
+                },
+                {
+                  "$ref": "#/components/schemas/LinksNotReady"
+                },
+                {
+                  "$ref": "#/components/schemas/MembershipPending"
+                },
+                {
+                  "$ref": "#/components/schemas/StorageError"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "SERVICE_UNAVAILABLE",
+                              "BRAIN_ACTION_STALE",
+                              "BRAIN_IMPORTING",
+                              "LINKS_NOT_READY",
+                              "MEMBERSHIP_PENDING",
+                              "STORAGE_ERROR"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
       "DocumentsAndFoldersConflictResponse": {
         "description": "Conflict",
         "content": {
@@ -25480,81 +25555,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "MoveServiceUnavailableResponse": {
-        "description": "Service Unavailable",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["SERVICE_UNAVAILABLE"],
-                          "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainActionStale"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainImporting"
-                },
-                {
-                  "$ref": "#/components/schemas/LinksNotReady"
-                },
-                {
-                  "$ref": "#/components/schemas/MembershipPending"
-                },
-                {
-                  "$ref": "#/components/schemas/StorageError"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "SERVICE_UNAVAILABLE",
-                              "BRAIN_ACTION_STALE",
-                              "BRAIN_IMPORTING",
-                              "LINKS_NOT_READY",
-                              "MEMBERSHIP_PENDING",
-                              "STORAGE_ERROR"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -48852,7 +48852,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/MoveServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndFoldersAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -51272,7 +51272,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/MoveServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndFoldersAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -53043,9 +53043,9 @@
         }
       }
     },
-    "/v1/brains/{brainId}/skills/{name}/move": {
+    "/v1/brains/{brainId}/skills/{name}/rename": {
       "post": {
-        "operationId": "brains_skills_move",
+        "operationId": "brains_skills_rename",
         "summary": "Rename a skill",
         "description": "Renames the folder and updates `name` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns `404` for a missing skill or `409` (`DOCUMENT_ALREADY_EXISTS`) if the name is taken. Changes the copy `brains_skills_get` shows, unless `folderId` names another. Check `warnings` for unchanged copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
@@ -53212,7 +53212,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/MoveServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndFoldersAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"

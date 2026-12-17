@@ -1191,7 +1191,7 @@ const BRAIN_SKILL_OPERATIONS = {
   move: async (api, id, _q, body, options) => {
     const copy = await shownCopyFolder(api, id, body.fromName, body.host, options);
     if (copy instanceof Response) return copy;
-    const { path, warnings } = await api.skills.move(
+    const { path, warnings } = await api.skills.rename(
       ref(id, { name: body.fromName, toName: body.toName, ...copy }),
       options,
     );

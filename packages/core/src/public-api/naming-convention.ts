@@ -41,6 +41,7 @@ export const OPERATION_VERBS = {
     'refresh',
     'register',
     'reimport',
+    'rename',
     'replace',
     'resend',
     'resolve',
