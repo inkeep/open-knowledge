@@ -967,10 +967,41 @@ describe('public API OpenAPI snapshot', () => {
       'SkillImported',
       'SkillReimported',
       'SkillReverted',
-      'SkillWritten',
+      'BrainSkillSummary',
     ])
       expect((schemas[name] as JsonSchema).properties, name).not.toHaveProperty('files');
     expect((schemas.BrainSkill as JsonSchema).properties).toHaveProperty('files');
+  });
+
+  it.each([
+    'brains_skills_update',
+    'brains_skills_patch',
+    'brains_skills_move',
+    'brains_skills_duplicate',
+  ])('answers %s with the skill summary, which carries no files', async (operationId) => {
+    const document = await buildPublicApiDocument();
+    const operation = Object.values(document.paths ?? {})
+      .flatMap((item) => Object.values(item ?? {}) as unknown[])
+      .find(
+        (candidate): candidate is { readonly responses: Record<string, unknown> } =>
+          typeof candidate === 'object' &&
+          candidate !== null &&
+          'operationId' in candidate &&
+          candidate.operationId === operationId,
+      );
+    const success = Object.entries(operation?.responses ?? {}).find(([status]) =>
+      status.startsWith('2'),
+    )?.[1] as { readonly $ref?: string } | undefined;
+    const response = (
+      success?.$ref === undefined
+        ? success
+        : document.components?.responses?.[success.$ref.split('/').at(-1) ?? '']
+    ) as
+      | { readonly content?: Record<string, { readonly schema?: { readonly allOf?: unknown[] } }> }
+      | undefined;
+    expect(response?.content?.['application/json']?.schema?.allOf?.[0]).toEqual({
+      $ref: '#/components/schemas/BrainSkillSummary',
+    });
   });
 
   it('requires a body naming at least one change on the partial updates, and refuses unknown settings', async () => {
