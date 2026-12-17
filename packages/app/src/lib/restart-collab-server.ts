@@ -1,7 +1,7 @@
 import { desktopChannelLabel } from '@inkeep/openknowledge-core/constants/product';
 import { t } from '@lingui/core/macro';
 import { getShownBrain, type ShownBrain } from '@/lib/brain-scope';
-import { okCliCommandName, okCliRunsFolderCommands, okProductName } from '@/lib/channel-cli-copy';
+import { okProductName } from '@/lib/channel-cli-copy';
 import type {
   OkDesktopBridge,
   OkServerRestartFailure,
@@ -81,14 +81,16 @@ export function receivedRestartFailureMessage(
   return genericMessage();
 }
 
-export function restartServerFailureMessage(failure: ReceivedServerRestartFailure): string {
+export function restartServerFailureMessage(
+  failure: ReceivedServerRestartFailure,
+  shown = getShownBrain(),
+): string {
   return receivedRestartFailureMessage(failure, () => {
-    if (!okCliRunsFolderCommands()) {
-      const productName = okProductName();
-      return t`Couldn't restart the server. Quit and reopen ${productName}, then try again.`;
+    if (shown?.kind === 'lone-file') {
+      return t`Couldn't restart the server. Reopen the file to try again.`;
     }
-    const cliCommand = okCliCommandName();
-    return t`Couldn't restart the server. Try \`${cliCommand} start\` in this folder.`;
+    const productName = okProductName();
+    return t`Couldn't restart the server. Quit and reopen ${productName}, then try again.`;
   });
 }
 
@@ -104,7 +106,8 @@ function otherChannelRestartMessage(holderChannel: string): string {
 export async function restartCollabServer(
   bridge: ServerRestartBridge,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
+  const shown = getShownBrain();
   const outcome = await restartBrainServer(bridge);
   if (outcome.ok) return { ok: true };
-  return { ok: false, message: restartServerFailureMessage(outcome) };
+  return { ok: false, message: restartServerFailureMessage(outcome, shown) };
 }

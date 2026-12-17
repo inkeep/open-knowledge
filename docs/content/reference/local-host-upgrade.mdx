@@ -142,7 +142,7 @@ When the desktop app with the host upgrade finds an earlier server still holding
 
 Before ending a process yourself, confirm that it is an OpenKnowledge server. See [Manage local servers](/docs/reference/cli#manage-local-servers).
 
-Restarting the server from the app asks the earlier server to stop in the same way, but says less when it does not stop. If the server is still shutting down, the app says to wait for it to finish and then restart again. For any other cause, it says it couldn't restart the server and suggests running `openknowledge start` in the folder. The causes in the table above, and what fixes each, are the same.
+When you select **Restart server**, the app asks the earlier server to stop. If the server is still shutting down, wait for it to finish before trying again. If another edition is serving the brain, close the window and reopen the brain in the edition you want to use. For other failures, the app suggests quitting and reopening the desktop app. If the earlier server still holds the folder, follow the steps in the table above.
 
 ## Git sync commands from an earlier CLI
 

@@ -1,4 +1,4 @@
-import { CLOUD_APP_DOWNLOAD_URL, cloudMcpUrl } from '@inkeep/openknowledge-core/cloud-constants';
+import { APP_DOWNLOAD_PAGE_URL, cloudMcpUrl } from '@inkeep/openknowledge-core/cloud-constants';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Download, Monitor, Plug, Smartphone } from 'lucide-react';
 import { type ComponentType, type ReactNode, type Ref, useEffect } from 'react';
@@ -143,7 +143,7 @@ export function AgentSetupCard({ headingRef }: { headingRef?: Ref<HTMLHeadingEle
             description={<Trans>Chat with Claude Code or Codex next to your files.</Trans>}
           >
             <a
-              href={CLOUD_APP_DOWNLOAD_URL}
+              href={APP_DOWNLOAD_PAGE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(buttonVariants(), 'mt-2 self-start')}

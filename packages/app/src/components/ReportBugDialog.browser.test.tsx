@@ -621,34 +621,24 @@ describe('ReportBugDialog', () => {
     expect(log.sendCalls).toHaveLength(0);
   });
 
-  test('the CLI fallback names openknowledge-beta bug-report on Beta', async () => {
-    installBridge({
-      create: () => Promise.resolve({ ok: false, error: 'zip destination not writable' }),
-      cliCommandName: 'openknowledge-beta',
-    });
-    await renderDialog();
+  test.each(['openknowledge-beta', 'openknowledge-cloud'])(
+    'a failed desktop report suggests %s bug-report',
+    async (cliCommandName) => {
+      installBridge({
+        create: () => Promise.resolve({ ok: false, error: 'zip destination not writable' }),
+        cliCommandName,
+      });
+      await renderDialog();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain(
-      'You can also create one from a terminal with openknowledge-beta bug-report.',
-    );
-  });
-
-  test('a failed report on Cloud names no terminal command, which its CLI refuses', async () => {
-    installBridge({
-      create: () => Promise.resolve({ ok: false, error: 'zip destination not writable' }),
-      cliCommandName: 'openknowledge-cloud',
-    });
-    await renderDialog();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('zip destination not writable');
-    expect(alert.textContent).not.toContain('terminal');
-  });
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('zip destination not writable');
+      expect(alert.textContent).toContain(
+        `You can also create one from a terminal with ${cliCommandName} bug-report.`,
+      );
+    },
+  );
 
   test('a crash invite reskins compose: banner, crash note label, the crash dump offer, Not now', async () => {
     installBridge();

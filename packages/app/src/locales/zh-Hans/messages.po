@@ -4834,14 +4834,11 @@ msgstr "无法连接 {displayName}。请稍后再试。"
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "无法连接 {displayName}。要重试吗？"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "无法连接到协作服务器——{errorDetail}。请重试，或使用 <0>{cliCommand} diagnose bundle</0> 收集日志。"
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "无法连接到协作服务器——{errorDetail}。可尝试退出并重新打开 {productName}，或使用 <0>{cliCommand} diagnose bundle</0> 收集日志。"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "无法连接到协作服务器——{errorDetail}。可尝试退出并重新打开 {productName}。"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "无法连接到协作服务器——{errorDetail}。可尝试重新运行 <0>{cliCommand} start</0>，或使用 <1>{cliCommand} diagnose bundle</1> 收集日志。"
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "无法连接到智能体注册表。仅显示你自己的智能体。"
@@ -4930,8 +4927,8 @@ msgstr "无法自动重启服务器。请在终端中运行 `{cliCommand} stop a
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "无法重启服务器。请退出并重新打开 {productName}，然后重试。"
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "无法重启服务器。请在这个文件夹中尝试 `{cliCommand} start`。"
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "无法重启服务器。重新打开该文件即可重试。"
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "无法恢复 {0}。该名称已被使用。"
@@ -9188,9 +9185,6 @@ msgstr "网络错误"
 msgid "Network error — please try again"
 msgstr "网络错误——请重试"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "网络错误（`{cliCommand} start` 在运行吗？）"
-
 msgid "Never recorded"
 msgstr "从不记录"
 
@@ -9424,9 +9418,6 @@ msgstr "还没有聊天。"
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "没有可用于验证此代理的校验和。每次运行都需要批准，包括已安装的副本。此代理将以你的权限运行。仅当你信任以下来源时才继续。"
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "这个 worktree 没有协作服务器——请在这里运行 <0>{cliCommand} start</0>，或重新打开大脑。"
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "这个 worktree 没有协作服务器。请重新打开大脑。"

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { currentDesktopProduct, DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core';
 import {
   HOST_NOT_ADMITTED_REMEDIATION,
   isHostAdmitted,
@@ -21,12 +21,8 @@ export interface ContentDispatchOptions {
 }
 
 function noWebUiHint(): string {
-  const product = currentDesktopProduct();
-  const step =
-    product === DESKTOP_PRODUCTS.cloud
-      ? `Open this brain in ${product.productName} instead.`
-      : `Restart it with plain \`${product.cliCommandName} start\` to serve the editor.`;
-  return `This server is running without the web UI. ${step} `;
+  const { productName } = currentDesktopProduct();
+  return `This server is running without the web UI. Open this brain in ${productName} instead. `;
 }
 
 export function createContentDispatch({

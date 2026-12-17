@@ -4834,14 +4834,11 @@ msgstr "تعذّر الوصول إلى {displayName}. يُرجى المحاول�
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "تعذّر الوصول إلى {displayName}. هل تريد المحاولة مرة أخرى؟"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "تعذّر الوصول إلى خادم التعاون — {errorDetail}. حاول مجددًا، أو اجمع السجلات باستخدام <0>{cliCommand} diagnose bundle</0>."
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "تعذّر الوصول إلى خادم التعاون — {errorDetail}. جرّب إغلاق {productName} وإعادة فتحه، أو اجمع السجلات باستخدام <0>{cliCommand} diagnose bundle</0>."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "تعذّر الوصول إلى خادم التعاون — {errorDetail}. جرّب إغلاق {productName} وإعادة فتحه."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "تعذّر الوصول إلى خادم التعاون — {errorDetail}. جرّب إعادة تشغيل <0>{cliCommand} start</0>، أو اجمع السجلات باستخدام <1>{cliCommand} diagnose bundle</1>."
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "تعذّر الوصول إلى سجل الوكلاء. لا يظهر سوى وكلائك الخاصين."
@@ -4930,8 +4927,8 @@ msgstr "تعذّرت إعادة تشغيل الخادم تلقائيًا. جرّ
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "تعذّرت إعادة تشغيل الخادم. أغلق {productName} وأعد فتحه، ثم حاول مرة أخرى."
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "تعذّرت إعادة تشغيل الخادم. جرّب `{cliCommand} start` في هذا المجلد."
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "تعذّرت إعادة تشغيل الخادم. أعد فتح الملف للمحاولة مجددًا."
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "تعذّرت استعادة {0}. هذا الاسم مستخدم بالفعل."
@@ -9188,9 +9185,6 @@ msgstr "خطأ في الشبكة"
 msgid "Network error — please try again"
 msgstr "خطأ في الشبكة — يرجى المحاولة مرة أخرى"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "خطأ في الشبكة (هل `{cliCommand} start` يعمل؟)"
-
 msgid "Never recorded"
 msgstr "لا يُسجَّل أبدًا"
 
@@ -9424,9 +9418,6 @@ msgstr "لا توجد دردشات بعد."
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "لا تتوفر قيمة تحقق للتحقق من هذا الوكيل. تتطلب كل عملية تشغيل موافقة، بما في ذلك النسخ المثبتة. سيعمل هذا الوكيل بصلاحياتك. تابع فقط إذا كنت تثق بالمصدر أدناه."
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "لا يوجد خادم تعاون لشجرة العمل هذه — شغّل <0>{cliCommand} start</0> هنا، أو أعد فتح الدماغ."
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "لا يوجد خادم تعاون لشجرة العمل هذه. أعد فتح الدماغ."

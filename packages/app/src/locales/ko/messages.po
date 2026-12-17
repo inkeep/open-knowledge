@@ -4834,14 +4834,11 @@ msgstr "{displayName} 연결 실패. 잠시 후 다시 시도하세요."
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "{displayName} 연결 실패. 다시 시도할까요?"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "협업 서버 연결 실패: {errorDetail}. 다시 시도하거나 <0>{cliCommand} diagnose bundle</0>로 로그를 수집하세요."
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "협업 서버 연결 실패: {errorDetail}. {productName}를 종료했다가 다시 열거나 <0>{cliCommand} diagnose bundle</0>로 로그를 수집하세요."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "협업 서버 연결 실패: {errorDetail}. {productName} 앱을 종료했다가 다시 열어 보세요."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "협업 서버 연결 실패: {errorDetail}. <0>{cliCommand} start</0>를 다시 시작하거나 <1>{cliCommand} diagnose bundle</1>로 로그를 수집하세요."
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "에이전트 레지스트리에 연결하지 못했습니다. 직접 추가한 에이전트만 표시됩니다."
@@ -4930,8 +4927,8 @@ msgstr "서버를 자동으로 다시 시작하지 못했습니다. 터미널에
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "서버를 다시 시작할 수 없습니다. {productName} 앱을 종료했다가 다시 연 다음 다시 시도하세요."
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "서버를 다시 시작할 수 없습니다. 이 폴더에서 `{cliCommand} start`를 실행해 보세요."
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "서버를 다시 시작할 수 없습니다. 다시 시도하려면 파일을 다시 여세요."
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "{0} 복원에 실패했습니다. 이미 사용 중인 이름입니다."
@@ -9188,9 +9185,6 @@ msgstr "네트워크 오류"
 msgid "Network error — please try again"
 msgstr "네트워크 오류입니다. 다시 시도하세요."
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "네트워크 오류 (`{cliCommand} start` 실행 중인가요?)"
-
 msgid "Never recorded"
 msgstr "절대 기록되지 않음"
 
@@ -9424,9 +9418,6 @@ msgstr "아직 채팅이 없습니다."
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "이 에이전트를 검증할 체크섬이 없습니다. 설치된 복사본도 실행할 때마다 승인이 필요합니다. 이 에이전트는 사용자의 권한으로 실행됩니다. 아래 출처를 신뢰하는 경우에만 계속하세요."
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "이 워크스페이스에 협업 서버 없음. 여기서 <0>{cliCommand} start</0> 실행하거나 브레인 다시 열기."
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "이 워크스페이스에 협업 서버 없음. 브레인을 다시 여세요."

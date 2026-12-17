@@ -1,5 +1,4 @@
 import {
-  DESKTOP_PRODUCTS,
   type DesktopProduct,
   desktopProductForCliCommand,
   userHomeDisplayPath,
@@ -13,10 +12,6 @@ export function rendererDesktopProduct(): DesktopProduct {
 
 export function okCliCommandName(): string {
   return rendererDesktopProduct().cliCommandName;
-}
-
-export function okCliRunsFolderCommands(): boolean {
-  return rendererDesktopProduct() !== DESKTOP_PRODUCTS.cloud;
 }
 
 export function okProductName(): string {

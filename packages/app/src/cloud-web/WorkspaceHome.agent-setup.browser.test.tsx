@@ -1,4 +1,4 @@
-import { CLOUD_APP_DOWNLOAD_URL } from '@inkeep/openknowledge-core/cloud-constants';
+import { APP_DOWNLOAD_PAGE_URL } from '@inkeep/openknowledge-core/cloud-constants';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -75,7 +75,7 @@ test('Use with agents on Home opens the pane the top bar toggles, with the two w
     'https://openknowledge.com/docs/ai-tools/connect-mcp',
   );
   expect(card.getByRole('link', { name: 'Download the app' }).getAttribute('href')).toBe(
-    CLOUD_APP_DOWNLOAD_URL,
+    APP_DOWNLOAD_PAGE_URL,
   );
   expect(card.queryByRole('textbox')).toBeNull();
   expect(card.queryByRole('tab')).toBeNull();

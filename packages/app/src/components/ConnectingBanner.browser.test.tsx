@@ -48,52 +48,34 @@ describe('ConnectingBanner when the collab server cannot be reached', () => {
   test.each([
     ['openknowledge', 'OpenKnowledge'],
     ['openknowledge-beta', 'OpenKnowledge Beta'],
+    ['openknowledge-cloud', 'OpenKnowledge Cloud'],
   ])(
     'the %s desktop app suggests reopening %s or collecting a diagnostic bundle',
     async (command, productName) => {
       setDesktopBridge({ cliCommandName: command });
       renderBanner();
       expect(await errorBannerText()).toContain(
-        `Couldn't reach collab server — network error (is \`${command} start\` running?). Try quitting and reopening ${productName}, or collect logs with ${command} diagnose bundle.`,
+        `Couldn't reach collab server — network error. Try quitting and reopening ${productName}, or collect logs with ${command} diagnose bundle.`,
       );
     },
   );
 
-  test('the Cloud desktop app suggests reopening it and names no command its CLI refuses', async () => {
-    setDesktopBridge({ cliCommandName: 'openknowledge-cloud' });
-    renderBanner();
-    const text = await errorBannerText();
-    expect(text).toContain(
-      "Couldn't reach collab server — network error. Try quitting and reopening OpenKnowledge Cloud.",
-    );
-    expect(text).not.toContain('openknowledge-cloud');
-  });
-
-  test('a browser tab suggests restarting the server or collecting a diagnostic bundle', async () => {
+  test('a browser tab suggests retrying or collecting a diagnostic bundle', async () => {
     renderBanner();
     expect(await errorBannerText()).toContain(
-      "Couldn't reach collab server — network error (is `openknowledge start` running?). Try restarting openknowledge start, or collect logs with openknowledge diagnose bundle.",
+      "Couldn't reach collab server — network error. Try again, or collect logs with openknowledge diagnose bundle.",
     );
   });
 });
 
-test.each([
-  [undefined, 'openknowledge'],
-  ['openknowledge-beta', 'openknowledge-beta'],
-])('no collab server names %s start', async (cliCommandName, command) => {
-  if (cliCommandName) setDesktopBridge({ cliCommandName });
-  collab.lastError = { kind: 'null-collab' };
-  renderBanner();
-  expect(await errorBannerText()).toContain(
-    `No collab server for this worktree — run ${command} start here, or reopen the brain.`,
-  );
-});
-
-test('no collab server in the Cloud desktop app says to reopen the brain', async () => {
-  setDesktopBridge({ cliCommandName: 'openknowledge-cloud' });
-  collab.lastError = { kind: 'null-collab' };
-  renderBanner();
-  const text = await errorBannerText();
-  expect(text).toContain('No collab server for this worktree. Reopen the brain.');
-  expect(text).not.toContain('openknowledge-cloud');
-});
+test.each(['browser', 'openknowledge', 'openknowledge-beta', 'openknowledge-cloud'])(
+  'a missing collab server in %s suggests reopening the brain',
+  async (cliCommandName) => {
+    if (cliCommandName !== 'browser') setDesktopBridge({ cliCommandName });
+    collab.lastError = { kind: 'null-collab' };
+    renderBanner();
+    expect(await errorBannerText()).toContain(
+      'No collab server for this worktree. Reopen the brain.',
+    );
+  },
+);

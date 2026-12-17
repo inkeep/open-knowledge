@@ -1,6 +1,6 @@
-import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
+import { loneFileDigest, parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
 import { describe, expect, test, vi } from 'vitest';
-import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { enterBrain, enterLoneFile, switchBrainScope } from '@/lib/brain-scope';
 import type { OkDesktopBridge, OkServerRestartOutcome } from '@/lib/desktop-bridge-types';
 import {
   onServerRestartRunningChange,
@@ -21,9 +21,9 @@ describe('restartServerFailureMessage', () => {
     );
   });
 
-  test('other points at the openknowledge start fallback', () => {
+  test('a generic failure suggests reopening the desktop app', () => {
     expect(restartServerFailureMessage({ ok: false, reason: 'other' })).toBe(
-      "Couldn't restart the server. Try `openknowledge start` in this folder.",
+      "Couldn't restart the server. Quit and reopen OpenKnowledge, then try again.",
     );
   });
 
@@ -37,27 +37,19 @@ describe('restartServerFailureMessage', () => {
     'a %s reason from another Desktop version shows the generic restart failure',
     (reason) => {
       expect(restartServerFailureMessage({ ok: false, reason })).toBe(
-        "Couldn't restart the server. Try `openknowledge start` in this folder.",
+        "Couldn't restart the server. Quit and reopen OpenKnowledge, then try again.",
       );
     },
   );
 
-  test('other in a Beta window points at openknowledge-beta start', () => {
-    vi.stubGlobal('window', { okDesktop: { cliCommandName: 'openknowledge-beta' } });
+  test.each([
+    ['openknowledge-beta', 'OpenKnowledge Beta'],
+    ['openknowledge-cloud', 'OpenKnowledge Cloud'],
+  ])('a failed folder restart in %s suggests reopening %s', (cliCommandName, productName) => {
+    vi.stubGlobal('window', { okDesktop: { cliCommandName } });
     try {
       expect(restartServerFailureMessage({ ok: false, reason: 'other' })).toBe(
-        "Couldn't restart the server. Try `openknowledge-beta start` in this folder.",
-      );
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  test('other in a Cloud window says to reopen the app', () => {
-    vi.stubGlobal('window', { okDesktop: { cliCommandName: 'openknowledge-cloud' } });
-    try {
-      expect(restartServerFailureMessage({ ok: false, reason: 'other' })).toBe(
-        "Couldn't restart the server. Quit and reopen OpenKnowledge Cloud, then try again.",
+        `Couldn't restart the server. Quit and reopen ${productName}, then try again.`,
       );
     } finally {
       vi.unstubAllGlobals();
@@ -84,7 +76,31 @@ describe('restartCollabServer', () => {
     expect(result).toEqual({ ok: true });
   });
 
-  test('maps an other failure to the openknowledge start fallback message', async () => {
+  test.each(['openknowledge', 'openknowledge-beta', 'openknowledge-cloud'])(
+    'a failed lone-file restart in %s suggests reopening the file',
+    async (cliCommandName) => {
+      const path = '/tmp/notes.md';
+      enterLoneFile(
+        { origin: 'http://127.0.0.1:4310', documentName: 'notes', fileName: 'notes.md', path },
+        await loneFileDigest(path),
+      );
+      vi.stubGlobal('window', { okDesktop: { cliCommandName } });
+      try {
+        const { bridge } = makeBridge({ ok: false, reason: 'other' });
+        const restart = restartCollabServer(bridge);
+        switchBrainScope({ brainPath: null });
+        expect(await restart).toEqual({
+          ok: false,
+          message: "Couldn't restart the server. Reopen the file to try again.",
+        });
+      } finally {
+        vi.unstubAllGlobals();
+        switchBrainScope({ brainPath: null });
+      }
+    },
+  );
+
+  test('maps an other failure to the desktop recovery message', async () => {
     const { bridge } = makeBridge({ ok: false, reason: 'other' });
     const result = await restartCollabServer(bridge);
     expect(result).toEqual({
@@ -101,7 +117,7 @@ describe('restartCollabServer with a reason this app does not know', () => {
     } as unknown as Pick<OkDesktopBridge, 'restartServer'>;
     expect(await restartCollabServer(bridge)).toEqual({
       ok: false,
-      message: "Couldn't restart the server. Try `openknowledge start` in this folder.",
+      message: "Couldn't restart the server. Quit and reopen OpenKnowledge, then try again.",
     });
   });
 });

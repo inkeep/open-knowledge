@@ -4834,14 +4834,11 @@ msgstr "Não foi possível acessar {displayName}. Tente novamente mais tarde."
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "Não foi possível acessar {displayName}. Tentar de novo?"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "Não deu para contatar o servidor de colaboração — {errorDetail}. Tente de novo ou colete os logs com <0>{cliCommand} diagnose bundle</0>."
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "Não deu para contatar o servidor de colaboração — {errorDetail}. Tente fechar e abrir de novo o {productName}, ou colete os logs com <0>{cliCommand} diagnose bundle</0>."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "Não deu para contatar o servidor de colaboração — {errorDetail}. Tente fechar e abrir de novo o {productName}."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "Não deu para contatar o servidor de colaboração — {errorDetail}. Tente reiniciar o <0>{cliCommand} start</0>, ou colete os logs com <1>{cliCommand} diagnose bundle</1>."
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "Não deu para contatar o registro de agentes. Só aparecem os seus próprios agentes."
@@ -4930,8 +4927,8 @@ msgstr "Não deu para reiniciar o servidor automaticamente. Tente rodar `{cliCom
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "Não deu para reiniciar o servidor. Feche e abra de novo o {productName} e tente outra vez."
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "Não deu para reiniciar o servidor. Tente `{cliCommand} start` nesta pasta."
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "Não deu para reiniciar o servidor. Reabra o arquivo para tentar de novo."
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "Não foi possível restaurar {0}. Esse nome já está em uso."
@@ -9188,9 +9185,6 @@ msgstr "erro de rede"
 msgid "Network error — please try again"
 msgstr "Erro de rede — tente de novo"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "erro de rede (o `{cliCommand} start` está em execução?)"
-
 msgid "Never recorded"
 msgstr "Nunca registrado"
 
@@ -9424,9 +9418,6 @@ msgstr "Ainda não há chats."
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "Não há uma soma de verificação para verificar este agente. Cada execução exige aprovação, inclusive de cópias já instaladas. Este agente será executado com suas permissões. Continue apenas se você confiar na fonte abaixo."
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "Não há servidor de colaboração para este worktree — rode <0>{cliCommand} start</0> aqui ou abra o cérebro de novo."
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "Não há servidor de colaboração para este worktree. Abra o cérebro de novo."
