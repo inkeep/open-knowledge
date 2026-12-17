@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { localApiOpenApiDocument } from '../local-api-openapi.generated.ts';
+import { inlineSharedComponents } from '../openapi-components.ts';
 import { publicApiOpenApiDocument } from '../public-api-openapi.generated.ts';
+import { documentOperations } from './openapi-document-builders.ts';
 import { apiReferenceView, MACHINE_DOCUMENT_NOTE } from './openapi-reference.ts';
 import { isUnlistedCatchAll } from './openapi-unlisted.ts';
 
@@ -366,6 +369,19 @@ function everyNode(node: unknown, visit: (node: Json) => void): void {
     for (const value of Object.values(node)) everyNode(value, visit);
   }
 }
+
+test.each([
+  ['public', publicApiOpenApiDocument],
+  ['local', localApiOpenApiDocument],
+] as const)('the %s OpenAPI responses never repeat a status as the description', (_, document) => {
+  const spec = inlineSharedComponents(document as { paths: object });
+  for (const operation of documentOperations(spec)) {
+    for (const response of Object.values(operation.responses ?? {})) {
+      const { description } = response as Json;
+      if (typeof description === 'string') expect(description).not.toMatch(/^\d{3}$/);
+    }
+  }
+});
 
 describe('the API reference view of the published /v1 document', () => {
   const published = structuredClone(publicApiOpenApiDocument) as Json;

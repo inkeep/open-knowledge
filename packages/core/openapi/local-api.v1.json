@@ -6644,7 +6644,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -6698,7 +6698,7 @@
         }
       },
       "BadRequest2": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -6752,7 +6752,7 @@
         }
       },
       "BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -6820,7 +6820,7 @@
         }
       },
       "BrainBusy": {
-        "description": "429",
+        "description": "Too Many Requests",
         "content": {
           "application/json": {
             "schema": {
@@ -6857,7 +6857,7 @@
         }
       },
       "BrainMismatch": {
-        "description": "421",
+        "description": "Misdirected Request",
         "content": {
           "application/json": {
             "schema": {
@@ -6922,7 +6922,7 @@
         }
       },
       "ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -6983,7 +6983,7 @@
         }
       },
       "GatewayTimeout": {
-        "description": "504",
+        "description": "Gateway Timeout",
         "content": {
           "application/json": {
             "schema": {
@@ -7040,7 +7040,7 @@
         }
       },
       "InternalServerError": {
-        "description": "500",
+        "description": "Internal Server Error",
         "content": {
           "application/json": {
             "schema": {
@@ -7096,7 +7096,7 @@
         }
       },
       "NotFound": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -7144,7 +7144,7 @@
         }
       },
       "NotFound2": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -7204,7 +7204,7 @@
         }
       },
       "NotFound3": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -7254,7 +7254,7 @@
         }
       },
       "NotImplemented": {
-        "description": "501",
+        "description": "Not Implemented",
         "content": {
           "application/json": {
             "schema": {
@@ -7286,7 +7286,7 @@
         }
       },
       "PreconditionFailed": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -7347,7 +7347,7 @@
         }
       },
       "RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -7462,7 +7462,7 @@
         }
       },
       "RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -7579,7 +7579,7 @@
         }
       },
       "ServiceUnavailable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -7627,7 +7627,7 @@
         }
       },
       "ServiceUnavailableWithOpenknowledgeLocalState": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -7684,7 +7684,7 @@
         }
       },
       "SettingsUnreadable": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -7820,7 +7820,7 @@
         "description": "The desktop background process rejected the request because the host was invalid. The response has no body or CORS headers."
       },
       "StorageFull": {
-        "description": "507",
+        "description": "Insufficient Storage",
         "content": {
           "application/json": {
             "schema": {
@@ -7852,7 +7852,7 @@
         }
       },
       "Unauthorized": {
-        "description": "401",
+        "description": "Unauthorized",
         "content": {
           "application/json": {
             "schema": {
@@ -7924,7 +7924,7 @@
         }
       },
       "WriteOutcomeUnknown": {
-        "description": "504",
+        "description": "Gateway Timeout",
         "content": {
           "application/json": {
             "schema": {
@@ -9158,7 +9158,7 @@
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -10101,7 +10101,7 @@
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -10415,7 +10415,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -10593,7 +10593,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -10679,7 +10679,7 @@
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -10760,7 +10760,7 @@
             }
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -10803,7 +10803,7 @@
             "$ref": "#/components/responses/BrainMismatch"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -11213,7 +11213,7 @@
             "$ref": "#/components/responses/NotFound2"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -11292,7 +11292,7 @@
             "$ref": "#/components/responses/Status421"
           },
           "500": {
-            "description": "500",
+            "description": "Internal Server Error",
             "content": {
               "application/json": {
                 "schema": {
@@ -11412,7 +11412,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -11472,7 +11472,7 @@
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -11532,7 +11532,7 @@
             }
           },
           "413": {
-            "description": "413",
+            "description": "Payload Too Large",
             "content": {
               "application/json": {
                 "schema": {
@@ -11580,7 +11580,7 @@
             }
           },
           "415": {
-            "description": "415",
+            "description": "Unsupported Media Type",
             "content": {
               "application/json": {
                 "schema": {
@@ -11637,7 +11637,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -11690,7 +11690,7 @@
             }
           },
           "504": {
-            "description": "504",
+            "description": "Gateway Timeout",
             "content": {
               "application/json": {
                 "schema": {
@@ -11877,7 +11877,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -12314,7 +12314,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -12430,7 +12430,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -14135,7 +14135,7 @@
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
           },
           "412": {
-            "description": "412",
+            "description": "Precondition Failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -14491,7 +14491,7 @@
             "$ref": "#/components/responses/NotFound2"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -14966,7 +14966,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {

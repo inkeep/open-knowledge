@@ -21,6 +21,7 @@ import {
   declareCauseRetryAfter,
   declareRequestIdOnInternalErrors,
   describeErrorComponents,
+  describeStatusResponses,
   documentOperations,
   errorChoicesAsAnyOf,
   errorComponentNames,
@@ -226,6 +227,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   declareCauseRetryAfter(paths, schemas);
   errorChoicesAsAnyOf(paths);
   declareRequestIdOnInternalErrors(paths);
+  describeStatusResponses(paths);
   describeErrorComponents(
     schemas,
     ERROR_STATUSES,
