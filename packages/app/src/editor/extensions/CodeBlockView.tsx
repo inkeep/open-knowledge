@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
+import { localPageServer, useShownBrain } from '@/lib/brain-scope';
 import { subscribeColorThemeEpoch } from '@/lib/color-theme-epoch';
 import { cn } from '@/lib/utils';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
@@ -59,7 +60,9 @@ import {
   setMetaTitle,
   shouldShowPreview,
 } from './code-block-meta';
+import { getEditorDocName } from './doc-context';
 import { PreviewFrame } from './PreviewFrame';
+import { previewBrainMedia } from './preview-brain-media';
 import {
   buildPreviewIframeHeader,
   buildPreviewThemeMessage,
@@ -116,6 +119,20 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
   const appTheme: PreviewTheme =
     resolvedTheme === 'dark' || resolvedTheme === 'light' ? resolvedTheme : readAppTheme();
   const [bakedTheme] = useState<PreviewTheme>(readAppTheme);
+  const brain = useShownBrain();
+  function previewProps(html: string) {
+    const origin = brain?.kind === 'lone-file' ? undefined : localPageServer(brain)?.origin;
+    const { content, localMediaOrigin } = previewBrainMedia(
+      html,
+      getEditorDocName(editor) ?? '',
+      origin,
+    );
+    return {
+      header: buildPreviewIframeHeader(bakedTheme, undefined, localMediaOrigin),
+      content,
+      authoredContent: html,
+    };
+  }
   const rawLanguage = (node.attrs.language as string | null) ?? null;
   const rawMeta = (node.attrs.meta as string | null) ?? null;
   const updateFenceInfo = (info: { language?: string | null; meta?: string | null }) => {
@@ -269,8 +286,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           <PreviewFrame
             title={t`HTML preview`}
             frameRef={previewFrameRef}
-            header={buildPreviewIframeHeader(bakedTheme)}
-            content={node.textContent}
+            {...previewProps(node.textContent)}
             className="ok-codeblock-preview-frame"
             onLoad={() => {
               setBlockedRequests(null);
@@ -539,8 +555,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
             <PreviewFrame
               title={t`HTML preview`}
               className="size-full border-0"
-              header={buildPreviewIframeHeader(bakedTheme)}
-              content={value}
+              {...previewProps(value)}
             />
           )}
           onSave={handleEditSave}

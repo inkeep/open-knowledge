@@ -151,21 +151,32 @@ function previewBootstrapScript(theme: PreviewTheme): string {
   );
 }
 
-const PREVIEW_CSP =
-  "default-src 'none'; " +
-  "script-src 'unsafe-inline' https:; " +
-  "style-src 'unsafe-inline' https: data:; " +
-  'img-src https: data: blob:; ' +
-  'font-src https: data:; ' +
-  'connect-src https: wss: data: blob:; ' +
-  'media-src https: data: blob:; ' +
-  "frame-src https:; child-src https:; form-action 'none'; base-uri 'none';";
+export function isPreviewMediaOrigin(origin: string | undefined): origin is string {
+  if (!origin || !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}$/.test(origin))
+    return false;
+  return URL.parse(origin)?.origin === origin;
+}
+
+function previewCsp(origin?: string): string {
+  const local = isPreviewMediaOrigin(origin) ? ` ${origin}` : '';
+  return (
+    "default-src 'none'; " +
+    "script-src 'unsafe-inline' https:; " +
+    "style-src 'unsafe-inline' https: data:; " +
+    `img-src https: data: blob:${local}; ` +
+    'font-src https: data:; ' +
+    'connect-src https: wss: data: blob:; ' +
+    `media-src https: data: blob:${local}; ` +
+    "frame-src https:; child-src https:; form-action 'none'; base-uri 'none';"
+  );
+}
 
 export function buildPreviewIframeHeader(
   theme: PreviewTheme,
   env: PreviewTokenEnv | null = domPreviewTokenEnv(),
+  localMediaOrigin?: string,
 ): string {
-  return `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
+  return `<meta http-equiv="Content-Security-Policy" content="${previewCsp(localMediaOrigin)}">
 ${themeTokenStyle(env)}
 ${PREVIEW_SCROLLBAR_STYLE}
 ${previewBootstrapScript(theme)}`;
