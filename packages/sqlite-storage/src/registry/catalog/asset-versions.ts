@@ -1,6 +1,6 @@
 import type { StoredAssetScanVerdict } from '@inkeep/openknowledge-core';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
-import { parseUploadEtag } from '@inkeep/openknowledge-core/uploads';
+import { formatUploadEtag, parseUploadEtag } from '@inkeep/openknowledge-core/uploads';
 import { isAgentWriterId } from '@inkeep/openknowledge-core/utils/identity';
 import type {
   DocMutationAttribution,
@@ -13,7 +13,7 @@ import {
   type WriterAttributionRow,
 } from '../../db/writer-attribution.ts';
 import { writerColumns } from '../../doclog/writer-columns.ts';
-import { type AssetRecordRef, assetEtagOf, assetStoredLeafOf } from '../asset-records.ts';
+import { type AssetRecordRef, assetStoredLeafOf } from '../asset-records.ts';
 
 export interface AssetVersionContent {
   readonly sha256: string;
@@ -305,16 +305,16 @@ export function readAssetVersionEntryByEtag(
   request: { readonly assetId: string; readonly etag: string },
 ): AssetVersionLookup | undefined {
   const digest = parseUploadEtag(request.etag);
-  if (digest === undefined) return undefined;
-  const stored = conn
-    .query<StoredHistoryRow & { readonly current: number }>(
-      `SELECT ${HISTORY_COLUMNS},
+  if (digest === undefined || formatUploadEtag(digest) !== request.etag) return undefined;
+  const stored = conn.query<StoredHistoryRow & { readonly current: number }>(
+    `SELECT ${HISTORY_COLUMNS},
        seq = (SELECT max(newest.seq) FROM asset_versions AS newest
                WHERE newest.asset_id = asset_versions.asset_id) AS current
-       FROM asset_versions WHERE asset_id = $1 AND sha256 = $2 ORDER BY seq DESC`,
-      [request.assetId, digest.value],
-    )
-    .rows.find((row) => assetEtagOf(row) === request.etag);
+       FROM asset_versions WHERE asset_id = $1 AND sha256 = $2
+        AND (CASE WHEN digest_kind = 'sha256-parts' THEN part_size END) IS $3
+      ORDER BY seq DESC LIMIT 1`,
+    [request.assetId, digest.value, digest.kind === 'sha256_parts' ? digest.partSize : null],
+  ).rows[0];
   return stored === undefined ? undefined : lookupOf(stored);
 }
 
