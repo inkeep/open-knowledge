@@ -422,16 +422,7 @@ export function createStoreFileOps(
           admitted.path,
         ]);
         await cleanup.onDocumentsDeleted?.(deleted);
-        return {
-          ok: true,
-          deleted,
-          cleanupFailures,
-          ...(result.tombstone ? { tombstone: result.tombstone } : {}),
-          ...(result.trashEntryId === undefined ? {} : { trashEntryId: result.trashEntryId }),
-          ...(result.trashEntryExpiresAt === undefined
-            ? {}
-            : { trashEntryExpiresAt: result.trashEntryExpiresAt }),
-        };
+        return { ...result, deleted, cleanupFailures };
       }),
 
     restore:

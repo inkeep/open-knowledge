@@ -1,4 +1,3 @@
-import { epochMillisToIso } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseAgentBodyFields, type RawWriterId } from '../agent-id.ts';
 import type { BrainApplication } from '../brain-application.ts';
@@ -8,7 +7,7 @@ import { caseClashProblem } from '../case-clash-refusal.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
 import type { LinkRewriteReport } from '../services/store-rename-references.ts';
 import type { DocRenameRefusal, WriterActor } from '../storage/providers.ts';
-import type { StudioSkillDocuments } from './studio-writes.ts';
+import type { SkillFolderDeleteOptions, StudioSkillDocuments } from './studio-writes.ts';
 
 export interface StudioWriter {
   readonly actor: string;
@@ -106,14 +105,13 @@ export function studioSkillDocuments(
     subject: 'skill folder' | 'skill file',
     path: string,
     summary: string,
-    options: { readonly permanent?: true } = {},
+    options: SkillFolderDeleteOptions = {},
   ) => {
     const result = await application.deleteDocuments?.({
       ...(subject === 'skill file'
         ? { scope: 'doc', path: storedDocumentPath(path) }
-        : { scope: 'subtree', path }),
+        : { scope: 'subtree', path, ...options }),
       attribution: attribution(summary),
-      ...(options.permanent === true ? { permanent: true } : {}),
     });
     if (!result) throw operationProblem(501, 'not-implemented', 'Delete is unavailable.');
     return result;
@@ -129,20 +127,7 @@ export function studioSkillDocuments(
     renameFolder: async (from, to, summary) =>
       byPath(await rename('skill folder', from, to, summary)),
     renameFile: async (from, to, summary) => byPath(await rename('skill file', from, to, summary)),
-    deleteFolder: async (folder, summary, options) => {
-      const result = await remove('skill folder', folder, summary, options);
-      return {
-        ok: result.ok,
-        ...(result.ok && result.trashEntryId !== undefined
-          ? {
-              trashEntryId: result.trashEntryId,
-              ...(result.trashEntryExpiresAt === undefined
-                ? {}
-                : { trashEntryExpiresAt: epochMillisToIso(result.trashEntryExpiresAt) }),
-            }
-          : {}),
-      };
-    },
+    deleteFolder: (folder, summary, options) => remove('skill folder', folder, summary, options),
     deleteFile: async (path, summary) => (await remove('skill file', path, summary)).ok,
     patchFrontmatter: async (path, patch, summary, listChanges) => {
       try {

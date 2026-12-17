@@ -7733,7 +7733,7 @@
               },
               "deleteUndo": {
                 "type": "boolean",
-                "description": "Whether every deletion that goes to the trash returns its entry, as `trashEntryId` or `trashEntry`. A permanent deletion, an unfinished upload and a link return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`."
+                "description": "Whether every deletion that goes to the trash returns its entry in `trashEntry`. A permanent deletion, an unfinished upload and a link return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`."
               },
               "linkGraph": {
                 "type": "boolean",
@@ -21550,7 +21550,7 @@
         "schema": {
           "type": "string",
           "minLength": 1,
-          "description": "Use `trashEntryId` from the delete response or `id` from `brains_trash_list`. To list entries, run `openknowledge trash list` or use the MCP `trash` tool’s `list` operation. A deleted folder and its contents share one entry."
+          "description": "Use `trashEntry.id` from the delete response when `trashEntry` is present, or `id` from `brains_trash_list`. To list entries, run `openknowledge trash list` or use the MCP `trash` tool’s `list` operation. A deleted folder and its contents share one entry."
         }
       },
       "Filename": {
@@ -53037,7 +53037,7 @@
       "delete": {
         "operationId": "brains_skills_delete",
         "summary": "Delete a skill",
-        "description": "Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53094,27 +53094,22 @@
                       ],
                       "description": "The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed."
                     },
-                    "trashEntryId": {
-                      "description": "Pass this ID to `brains_trash_restore`. Returns `null` if there is no trash entry.",
-                      "type": ["string", "null"]
-                    },
-                    "trashEntryExpiresAt": {
+                    "trashEntry": {
                       "anyOf": [
                         {
-                          "type": "string",
-                          "format": "date-time"
+                          "$ref": "#/components/schemas/TrashEntry"
                         },
                         {
                           "type": "null"
                         }
                       ],
-                      "description": "When that trash entry is emptied, or null when there is none."
+                      "description": "The trash entry for the deleted skill folder, or null if there is none. Pass its `id` to `brains_trash_restore` to restore the skill."
                     },
                     "warnings": {
                       "$ref": "#/components/schemas/Warnings"
                     }
                   },
-                  "required": ["existed", "skill", "trashEntryId", "trashEntryExpiresAt"]
+                  "required": ["existed", "skill", "trashEntry"]
                 }
               }
             }

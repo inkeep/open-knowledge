@@ -1,3 +1,4 @@
+import type { TrashEntry } from '@inkeep/openknowledge-core';
 import { SKILL_CONTENT_LIST_MAX_BYTES } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test, vi } from 'vitest';
 import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
@@ -12,7 +13,7 @@ import { createSkillCatalog, type SkillCatalog } from '../skills-served/catalog.
 import { type LocalSkillHost, studioSkillStores } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
 import { AgentWriteRefusedError } from '../storage/providers.ts';
-import { createBrainSkillsPublicApi } from './skills.ts';
+import { type BrainSkillsPublicApiOptions, createBrainSkillsPublicApi } from './skills.ts';
 
 const writer: ServedSkill = {
   name: 'writer',
@@ -87,7 +88,11 @@ async function deleteSkill(
   );
 }
 
-async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapacityReader) {
+function deleteResponse(
+  served: readonly ServedSkill[],
+  options: Pick<BrainSkillsPublicApiOptions, 'capacity' | 'catalogTrash'>,
+  trashEntry?: TrashEntry,
+) {
   const application = {
     skills: {
       listServedSkills: async () => served,
@@ -97,7 +102,7 @@ async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapa
       readServedSkillFile: async () => undefined,
     },
     docRegistry: { catalogSnapshot: () => [], folderGraph: () => [] },
-    deleteDocuments: vi.fn(async () => ({ ok: true })),
+    deleteDocuments: async () => ({ ok: true, trashEntryId: trashEntry?.id, trashEntry }),
   } as unknown as BrainApplication;
   const stores = studioSkillStores(application, {
     runSkillCommand: vi.fn(),
@@ -106,7 +111,7 @@ async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapa
   const { skills } = createBrainSkillsPublicApi({
     websiteTransport: { fetch: globalThis.fetch },
     projectId: 'local',
-    ...(capacity === undefined ? {} : { capacity }),
+    ...options,
     ...(stores === undefined ? {} : { stores }),
     authorize: async () => ({
       outcome: 'resolved',
@@ -114,12 +119,11 @@ async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapa
       principal: { id: 'person', source: 'test' },
     }),
   });
-  const response = await skills(
-    new Request('https://project.example/v1/brains/local/skills/writer', {
-      headers: { 'openknowledge-connection-type': 'cli' },
-      method: 'DELETE',
-    }),
-  );
+  return call(skills, 'DELETE', 'skills/writer');
+}
+
+async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapacityReader) {
+  const response = await deleteResponse(served, capacity === undefined ? {} : { capacity });
   expect(response?.status).toBe(200);
   return (await response?.json()) as Record<string, unknown>;
 }
@@ -127,7 +131,7 @@ async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapa
 describe('skill warnings over /v1', () => {
   test('a delete with nothing to report answers without a warnings key', async () => {
     const answer = await deleteAnswer([writer]);
-    expect(answer).toMatchObject({ existed: true });
+    expect(answer).toMatchObject({ existed: true, trashEntry: null });
     expect(answer).not.toHaveProperty('warnings');
   });
 
@@ -170,6 +174,34 @@ describe('skill warnings over /v1', () => {
 });
 
 describe('skill writes over /v1', () => {
+  test('deleting a skill returns its folder entry even when the trash list is unavailable', async () => {
+    const list = vi.fn().mockRejectedValue(new Error('trash unavailable'));
+    const response = await deleteResponse(
+      [writer],
+      { catalogTrash: { list } },
+      {
+        id: 'entry-1',
+        kind: 'folder',
+        path: writer.path,
+        deletedAt: Date.UTC(2026, 11, 1),
+        expiresAt: Date.UTC(2026, 11, 31),
+        bytes: null,
+        fileCount: 1,
+      },
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({
+      existed: true,
+      trashEntry: {
+        id: 'entry-1',
+        kind: 'folder',
+        path: writer.path,
+        expiresAt: '2026-12-31T00:00:00.000Z',
+      },
+    });
+    expect(list).not.toHaveBeenCalled();
+  });
+
   test('keeps the agent display name out of the persisted writer identity', async () => {
     const writers: Array<{ readonly id: string; readonly displayName?: string }> = [];
     const [attribution] = await deleteSkill(

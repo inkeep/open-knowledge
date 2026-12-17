@@ -2056,15 +2056,22 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         discards = this.discardUploadsUnder(conn, source.folderId);
+        const lifetimeMs = this.trashLifetimeFor(request);
         deleted = sqlDeleteSubtree(
           this.catalog,
           conn,
           source.folderId,
           request.path,
           request.attribution,
-          this.trashLifetimeFor(request),
+          lifetimeMs,
         );
-        return tombstoneTime(conn, 'folders', 'folder_id', source.folderId);
+        const deletedAt = tombstoneTime(conn, 'folders', 'folder_id', source.folderId);
+        const ref: TrashRowRef = { kind: 'folder', id: source.folderId, deletedAt };
+        const state =
+          request.includeTrashEntry && lifetimeMs !== null
+            ? sqlTrashRowState(this.catalog, conn, ref, deletedAt)
+            : undefined;
+        return { ref, trashEntry: state?.kind === 'trashed' ? state.entry : undefined };
       },
       apply: () => this.replica.removeNode(source.folderId),
       settled: () => {
@@ -2073,12 +2080,13 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       },
     });
     if (!mutation.ok) return mutation.refusal;
-    const deletedAt = mutation.value;
+    const { ref, trashEntry } = mutation.value;
     return {
       ok: true,
       deleted,
-      tombstone: { scope: 'subtree', folderId: source.folderId, deletedAt },
-      ...this.trashEntryIdFor(request, { kind: 'folder', id: source.folderId, deletedAt }),
+      tombstone: { scope: 'subtree', folderId: source.folderId, deletedAt: ref.deletedAt },
+      ...this.trashEntryIdFor(request, ref),
+      ...(trashEntry === undefined ? {} : { trashEntry }),
     };
   }
 

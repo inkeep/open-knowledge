@@ -181,7 +181,7 @@ const deleteLocalDeviceSkill = procedure(
 )
   .errors(errors)
   .input(z.strictObject({ name }))
-  .output(SkillDeleteSuccessSchema.omit({ trashEntryId: true, trashEntryExpiresAt: true }));
+  .output(SkillDeleteSuccessSchema.omit({ trashEntry: true }));
 
 const moveLocalDeviceSkill = procedure(
   {
