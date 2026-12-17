@@ -43,6 +43,9 @@ const TICK_WIDTH = 6;
 const POINTED_TICK_WIDTH = 10;
 const PREVIEW_GAP = 8;
 const ICON_H = 30;
+const MARKER_SIZE = 24;
+const OPEN_MARKER_CLASSES =
+  'bg-primary/10 text-foreground hover:bg-primary/15 dark:hover:bg-primary/15 hover:text-foreground not-forced-colors:[&_svg]:text-primary outline-current -outline-offset-2 forced-colors:outline-solid forced-colors:outline-2 contrast-more:outline-solid contrast-more:outline-2';
 const JUMP_H = 32;
 const GAP = 4;
 const OVERLAY_SCROLLBAR_ROOM = 16;
@@ -459,16 +462,19 @@ function RailMarker({
       variant="ghost"
       aria-label={label}
       className={cn(
-        'pointer-events-auto absolute left-0 size-7 rounded-full border bg-background p-0 font-medium text-info text-xs tabular-nums shadow-sm transition-colors hover:bg-muted',
-        open && 'border-info',
+        'pointer-events-auto absolute size-6 rounded-md p-0 font-medium text-xs tabular-nums transition-colors',
+        open && OPEN_MARKER_CLASSES,
       )}
-      style={{ top }}
+      style={{
+        top: top + (ICON_H - MARKER_SIZE) / 2,
+        left: (MARKER_COLUMN_WIDTH - MARKER_SIZE) / 2,
+      }}
       data-comment-thread={threadIds.join(' ')}
       onClick={onSelect}
       onPointerEnter={() => pointAtThread('hover', threadId)}
       onPointerLeave={() => releaseThread('hover', threadId)}
     >
-      {threadIds.length > 1 ? threadIds.length : <MessageSquare className="size-3.5 text-info" />}
+      {threadIds.length > 1 ? threadIds.length : <MessageSquare className="size-3.5" />}
     </Button>
   );
 }
