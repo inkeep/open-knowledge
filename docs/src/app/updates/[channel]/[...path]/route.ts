@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { compareAppVersions } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   betaChannel,
@@ -84,6 +85,9 @@ const TAG_FROM_URL = /\/releases\/download\/([^/]+)\//;
 const HEADER_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
 const FROM_VERSION_HEADERS = ['openknowledge-from-version', 'x-ok-from-version'] as const;
+const V1_STABLE_OFFER_HOLD_ENV = 'OK_V1_STABLE_OFFER_HOLD';
+const V1_OFFER_PREVIEW_TOKEN_ENV = 'OK_V1_OFFER_PREVIEW_TOKEN';
+const V1_OFFER_PREVIEW_HEADER = 'openknowledge-v1-offer-preview';
 
 function fromVersion(request: Request): string | undefined {
   return FROM_VERSION_HEADERS.map((name) => request.headers.get(name)).find(
@@ -257,6 +261,25 @@ async function feedServesOfferMinimum(
   return tag !== undefined && atOrAboveOfferMinimum(VERSION_FROM_TAG.exec(tag)?.[1]);
 }
 
+function hasValidOfferPreviewToken(request: Request): boolean {
+  const expected = process.env[V1_OFFER_PREVIEW_TOKEN_ENV]?.trim();
+  if (!expected) return false;
+  const provided = request.headers.get(V1_OFFER_PREVIEW_HEADER);
+  if (provided === null) return false;
+  const expectedBytes = Buffer.from(expected);
+  const providedBytes = Buffer.from(provided);
+  return (
+    expectedBytes.length === providedBytes.length && timingSafeEqual(expectedBytes, providedBytes)
+  );
+}
+
+function holdsV1StableOffer(request: Request, channel: string, path: readonly string[]): boolean {
+  if (process.env[V1_STABLE_OFFER_HOLD_ENV] !== '1') return false;
+  if (channel !== 'v1-stable' || path.length !== 1) return false;
+  if (!matchesChannelIdentity(channel, path.join('/'), 'manifest')) return false;
+  return !hasValidOfferPreviewToken(request);
+}
+
 async function withholdsV1Offer(
   request: Request,
   channel: string,
@@ -335,6 +358,7 @@ export async function HEAD(
 ): Promise<Response> {
   if (ISOLATED) return errorResponse(404);
   const { channel, path } = await context.params;
+  if (holdsV1StableOffer(request, channel, path)) return errorResponse(404);
   if (await withholdsV1Offer(request, channel, path)) return errorResponse(404);
   return GET(request, context);
 }
