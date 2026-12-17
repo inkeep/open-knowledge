@@ -72,6 +72,7 @@ export interface RelaunchRevealInput<W extends RelaunchWindowCandidate> {
   lastFocusedWindow: W | null;
   windows: readonly W[];
   firstWindowShown: boolean;
+  linkAnswerPending: boolean;
 }
 
 export type RelaunchDecision<W extends RelaunchWindowCandidate> =
@@ -86,6 +87,8 @@ export function decideRelaunch<W extends RelaunchWindowCandidate>(
     (win): win is W => win !== null && !win.isDestroyed() && (win.isVisible() || win.isMinimized()),
   );
   if (target) return { action: 'reveal', window: target };
-  if (input.firstWindowShown && input.windows.length === 0) return { action: 'open-window' };
+  if (input.windows.length === 0 && (input.firstWindowShown || input.linkAnswerPending)) {
+    return { action: 'open-window' };
+  }
   return { action: 'none' };
 }

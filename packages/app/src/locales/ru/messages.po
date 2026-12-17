@@ -2561,6 +2561,9 @@ msgstr "Также подключено через команду <0>{commandNam
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "Также подключено через команду <0>{commandName}</0> и навык. Если отключить навык, это подключение будет разорвано."
 
+msgid "Always open files and folders from {host}"
+msgstr "Всегда открывать файлы и папки с компьютера {host}"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "Чтобы вы могли присоединиться, администратор рабочего пространства {workspace} должен внести изменение. Ваше приглашение остаётся в силе: повторите попытку, когда это будет сделано."
 
@@ -10251,6 +10254,12 @@ msgstr "О, покатушки."
 msgid "Open"
 msgstr "Открыть"
 
+msgid "Open “{name}” from {host}?"
+msgstr "Открыть «{name}» с компьютера {host}?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "Открыть «{name}» из незнакомого расположения?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "Открыть мозг {brainName} для всех в рабочем пространстве {workspaceName}?"
 
@@ -10448,6 +10457,12 @@ msgstr "Откройте мозг в браузере, чтобы увидеть
 
 msgid "Open the comment composer on the current selection."
 msgstr "Открыть поле комментария для текущего выделения."
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "Открыть папку «{name}» с компьютера {host}?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "Открыть папку «{name}» из незнакомого расположения?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "Открыть меню вставки в пустой или активной позиции текста."

@@ -2067,6 +2067,41 @@
                 "required": ["value", "source", "canChange", "changeBlocked"],
                 "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
               },
+              "links.trustedComputers": {
+                "x-openknowledge-omitted-when": "not_supported",
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "Active value for this setting."
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                  },
+                  "canChange": {
+                    "type": "boolean",
+                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
+                  },
+                  "changeBlocked": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SettingsFileProblem"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  }
+                },
+                "required": ["value", "source", "canChange", "changeBlocked"],
+                "description": "Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again."
+              },
               "agents.inMenus": {
                 "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
@@ -10658,6 +10693,14 @@
                         "type": "boolean",
                         "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
                       },
+                      "links.trustedComputers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again."
+                      },
                       "agents.inMenus": {
                         "type": "object",
                         "propertyNames": {
@@ -10745,6 +10788,7 @@
                         "slides.enabled",
                         "terminal.windowsShell",
                         "background.showIcon",
+                        "links.trustedComputers",
                         "agents.inMenus",
                         "agents.skipSetupPrompt",
                         "agents.trustedBrains",

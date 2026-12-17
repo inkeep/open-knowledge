@@ -34,6 +34,7 @@ function sourceFormOf(compiled: unknown): string | null {
 }
 
 const SELF_VALUES = {
+  name: '{name}',
   appName: '{appName}',
   word: '{word}',
   version: '{version}',
@@ -43,6 +44,8 @@ const SELF_VALUES = {
   line: '{line}',
   gitignore: '{gitignore}',
   text: '{text}',
+  host: '{host}',
+  location: '{location}',
 };
 
 beforeAll(() => {

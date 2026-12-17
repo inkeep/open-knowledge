@@ -411,3 +411,139 @@ test('an endpoint replacement applies its device answer while the previous read 
   }
   expect(applied).toEqual([true, false]);
 });
+
+function linkSettingsAt(paths: ReturnType<typeof backgroundHostPaths>) {
+  return createDesktopPersonalSettings({
+    paths,
+    hasDeviceAuthority: true,
+    translate: (text) => text,
+    refreshMenu() {},
+    applyLanguage() {},
+    applyTheme() {},
+    applySpelling() {},
+  });
+}
+
+test('computers marked to always open are known from this computer’s settings at start-up', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'main-trusted-computers-start-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.stable, home);
+  mkdirSync(paths.stateRoot, { recursive: true });
+  const service = createDeviceSettings({
+    settings: DEVICE_SETTINGS,
+    store: settingsFileStore(thisComputersSettingsFile(paths)),
+    changed() {},
+  });
+  await service.change({ set: { 'links.trustedComputers': ['FILESERVER'] } });
+  const settings = linkSettingsAt(paths);
+
+  settings.start();
+
+  expect(settings.trustedComputers.names()).toEqual(['FILESERVER']);
+});
+
+type DeviceSettingsService = ReturnType<typeof createDeviceSettings>;
+
+function untilTrustedComputers(
+  settings: ReturnType<typeof linkSettingsAt>,
+  holds: () => boolean,
+): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const check = () => {
+    if (holds()) resolve();
+  };
+  onTestFinished(settings.subscribe('links.trustedComputers', check));
+  check();
+  return promise;
+}
+
+async function followedLinkSettings(
+  saved: string[],
+  answer: (service: DeviceSettingsService) => DeviceSettingsService = (service) => service,
+) {
+  const home = mkdtempSync(join(tmpdir(), 'main-trusted-computers-save-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.stable, home);
+  mkdirSync(paths.stateRoot, { recursive: true });
+  const service = createDeviceSettings({
+    settings: DEVICE_SETTINGS,
+    store: settingsFileStore(thisComputersSettingsFile(paths)),
+    changed() {},
+  });
+  await service.change({ set: { 'links.trustedComputers': saved } });
+  const account = {
+    read: async () => ({ kind: 'settings' as const, settings: { settings: {} } }),
+    change: async () => {
+      throw new Error('unexpected account write');
+    },
+  };
+  const answering = await startAnsweringEndpoint(async () => SIGNED_OUT, account, answer(service));
+  const settings = linkSettingsAt(paths);
+  settings.start();
+  expect(settings.trustedComputers.canRemember()).toBe(false);
+  let settingsChanged = () => {};
+  const stop = settings.follow({
+    endpoint: { current: () => answering.endpoint.value, subscribe: () => () => {} },
+    client: createMainSettingsClient(() => answering.endpoint.value),
+    changes: {
+      onPersonalSettingsChanged: (listen) => {
+        settingsChanged = listen;
+        return () => {};
+      },
+    },
+  });
+  onTestFinished(stop);
+  await untilTrustedComputers(settings, () => settings.trustedComputers.canRemember());
+  return {
+    settings,
+    service,
+    nextRun: () => {
+      const next = linkSettingsAt(paths);
+      next.start();
+      return next.trustedComputers.names();
+    },
+    settingsChanged: () => settingsChanged(),
+  };
+}
+
+test('Always open saves the computer beside the ones already saved, for this run and the next', async () => {
+  const { settings, nextRun } = await followedLinkSettings(['nas']);
+
+  await settings.trustedComputers.remember('FILESERVER');
+
+  expect(settings.trustedComputers.names()).toEqual(['nas', 'FILESERVER']);
+  expect(nextRun()).toEqual(['nas', 'FILESERVER']);
+});
+
+test('Always open for a computer already saved under another case keeps one entry for it', async () => {
+  const { settings, nextRun } = await followedLinkSettings(['nas', 'FILESERVER']);
+
+  await settings.trustedComputers.remember('fileserver');
+
+  expect(settings.trustedComputers.names()).toEqual(['nas', 'FILESERVER']);
+  expect(nextRun()).toEqual(['nas', 'FILESERVER']);
+});
+
+test('a hand edit to the saved computers that lands while Always open is saving stays in this run', async () => {
+  const applied = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const { settings, service, settingsChanged } = await followedLinkSettings(['nas'], (real) => ({
+    ...real,
+    change: async (input) => {
+      const answer = await real.change(input);
+      applied.resolve();
+      await release.promise;
+      return answer;
+    },
+  }));
+
+  const remembering = settings.trustedComputers.remember('FILESERVER');
+  await applied.promise;
+  await service.change({ set: { 'links.trustedComputers': ['nas', 'FILESERVER', 'laptop'] } });
+  settingsChanged();
+  await untilTrustedComputers(settings, () => settings.trustedComputers.names().includes('laptop'));
+  release.resolve();
+  await remembering;
+
+  expect(settings.trustedComputers.names()).toEqual(['nas', 'FILESERVER', 'laptop']);
+});

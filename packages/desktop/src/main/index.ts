@@ -523,6 +523,7 @@ import {
 } from './landing/install.ts';
 import type { SavedLoneFile } from './landing/landing.ts';
 import { decideRelaunch, followWindowlessApp } from './last-window-policy.ts';
+import { createLinkDestinationPrompt } from './link-destination-dialog.ts';
 import { getBootAmbientCapsFacts, logAmbientCapsPosture } from './linux-ambient-caps.ts';
 import { describeLinuxDisplaySession } from './linux-display-session.ts';
 import {
@@ -2426,6 +2427,7 @@ function revealWindowForRelaunch(): void {
     lastFocusedWindow,
     windows: BrowserWindow.getAllWindows(),
     firstWindowShown,
+    linkAnswerPending: landing?.hasPendingLinkAnswer() ?? false,
   });
   getLogger('lifecycle').info(
     { event: 'lifecycle.relaunch-reveal', action: decision.action },
@@ -6359,6 +6361,13 @@ function bootPrimaryInstance(): void {
       guard: iconQuitGuard.promise,
     });
 
+  const askAboutLinkDestination = createLinkDestinationPrompt({
+    dialog,
+    translate: currentMenuTranslator,
+    parent: dialogParentWindow,
+    productName: DESKTOP_VARIANT.productName,
+    trustedComputers: personalSettings.trustedComputers,
+  });
   const protocolControl = registerProtocolHandler({
     registerWithOperatingSystem: !localDesktop.isolated,
     protocolScheme: desktopProtocolScheme(app.isPackaged, DESKTOP_VARIANT.name),
@@ -6377,6 +6386,11 @@ function bootPrimaryInstance(): void {
     },
     registerDevProtocol: process.env.OK_DEV_PROTOCOL === '1',
     routeLink: (link) => landing?.routeLink(link),
+    confirmLinkDestination: (link, location) => {
+      const answer = askAboutLinkDestination(link, location);
+      landing?.awaitLinkAnswer(answer);
+      return answer;
+    },
     getInitialArgv: () => process.argv,
     onRelaunchWithoutTarget: revealWindowForRelaunch,
     log: {

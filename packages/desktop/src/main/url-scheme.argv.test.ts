@@ -1,12 +1,17 @@
 import { EventEmitter } from 'node:events';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { win32 } from 'node:path';
 import { ICON_QUIT_ARGUMENT } from '@inkeep/openknowledge-core/server';
 import { describe, expect, test, vi } from 'vitest';
 import { type AppLink, registerProtocolHandler } from './url-scheme.ts';
 
-const executable = resolve(tmpdir(), 'OpenKnowledge.exe');
-const documentPath = (name: string) => resolve(tmpdir(), 'open-knowledge-argv', name);
+vi.mock('node:path', async () => {
+  const actual = await vi.importActual<typeof import('node:path')>('node:path');
+  return { ...actual.win32, default: actual.win32 };
+});
+
+const executable = 'C:\\Program Files\\OpenKnowledge\\OpenKnowledge.exe';
+const documentPath = (name: string) =>
+  win32.join('C:\\Users\\Test User\\open-knowledge-argv', name);
 
 function makeHandler(
   argv: readonly string[] = [executable],
@@ -166,11 +171,15 @@ describe('Windows file-association argv delivery', () => {
     },
   );
 
-  test.each(['cold', 'second-instance'])(
-    'preserves custom-scheme single-file delivery on %s startup',
-    (delivery) => {
+  test.each(
+    ['cold', 'second-instance'].flatMap((delivery) =>
+      ['openknowledge', 'OpenKnowledge'].map((scheme) => ({ delivery, scheme })),
+    ),
+  )(
+    'preserves custom-scheme single-file delivery written as $scheme:// on $delivery startup',
+    ({ delivery, scheme }) => {
       const file = documentPath('url-note.md');
-      const args = [executable, `openknowledge://open?file=${encodeURIComponent(file)}`];
+      const args = [executable, `${scheme}://open?file=${encodeURIComponent(file)}`];
       const h = makeHandler(delivery === 'cold' ? args : undefined);
       if (delivery === 'second-instance') h.secondInstance(args);
       h.control.drainQueuedUrls();
@@ -189,9 +198,7 @@ describe('Windows file-association argv delivery', () => {
     },
   );
 
-  test
-    .skipIf(process.platform !== 'win32')
-    .each(['C:\\Users\\Test User\\Documents\\notes.md', 'D:\\日本語\\100% # & notes.mdx'])(
+  test.each(['C:\\Users\\Test User\\Documents\\notes.md', 'D:\\日本語\\100% # & notes.mdx'])(
     'routes native Windows path %s',
     (file) => {
       const h = makeHandler([executable, file]);

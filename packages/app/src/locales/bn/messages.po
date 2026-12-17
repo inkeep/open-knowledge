@@ -2559,6 +2559,9 @@ msgstr "<0>{commandName}</0> কমান্ড ও স্কিল দিয়
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "<0>{commandName}</0> কমান্ড ও স্কিলের মাধ্যমেও সংযুক্ত। স্কিল বন্ধ করলে এই পথটির সংযোগ বিচ্ছিন্ন হবে।"
 
+msgid "Always open files and folders from {host}"
+msgstr "{host} থেকে ফাইল ও ফোল্ডার সবসময় খুলুন"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "আপনি যোগ দেওয়ার আগে {workspace}-এর একজন প্রশাসককে একটি পরিবর্তন করতে হবে। আপনার আমন্ত্রণ এখনও কার্যকর, তাই তাঁরা তা করার পরে আবার চেষ্টা করুন।"
 
@@ -10249,6 +10252,12 @@ msgstr "বাহ, সওয়ারি।"
 msgid "Open"
 msgstr "খুলুন"
 
+msgid "Open “{name}” from {host}?"
+msgstr "{host} থেকে “{name}” খুলবেন?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "অচেনা অবস্থান থেকে “{name}” খুলবেন?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "{brainName} কি {workspaceName}-এর সবার জন্য খুলবেন?"
 
@@ -10446,6 +10455,12 @@ msgstr "এটি দেখতে ব্রেইনটি ব্রাউজা
 
 msgid "Open the comment composer on the current selection."
 msgstr "বর্তমান নির্বাচনে মন্তব্য রচনাপট খুলুন।"
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "{host} থেকে “{name}” ফোল্ডারটি খুলবেন?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "অচেনা অবস্থান থেকে “{name}” ফোল্ডারটি খুলবেন?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "কোনো খালি বা সক্রিয় লেখার অবস্থানে সন্নিবেশ মেনু খুলুন।"

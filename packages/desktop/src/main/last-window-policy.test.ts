@@ -64,6 +64,7 @@ describe('a second launch with no target', () => {
         lastFocusedWindow: note,
         windows: [editor, note],
         firstWindowShown: true,
+        linkAnswerPending: false,
       }),
     ).toEqual({ action: 'reveal', window: note });
   });
@@ -76,6 +77,7 @@ describe('a second launch with no target', () => {
         lastFocusedWindow: minimized,
         windows: [editor, minimized],
         firstWindowShown: true,
+        linkAnswerPending: false,
       }),
     ).toEqual({ action: 'reveal', window: minimized });
   });
@@ -89,6 +91,7 @@ describe('a second launch with no target', () => {
         lastFocusedWindow: null,
         windows: [loading, minimized, editor],
         firstWindowShown: true,
+        linkAnswerPending: false,
       }),
     ).toEqual({ action: 'reveal', window: minimized });
   });
@@ -104,6 +107,7 @@ describe('a second launch with no target', () => {
           lastFocusedWindow: stale,
           windows: [editor],
           firstWindowShown: true,
+          linkAnswerPending: false,
         }),
       ).toEqual({ action: 'reveal', window: editor });
     }
@@ -115,19 +119,52 @@ describe('a second launch with no target', () => {
         lastFocusedWindow: null,
         windows: [fakeWindow('loading', {})],
         firstWindowShown: true,
+        linkAnswerPending: false,
       }),
     ).toEqual({ action: 'none' });
   });
 
   test('opens a window with nothing to restore when no window exists after boot', () => {
     expect(
-      decideRelaunch({ lastFocusedWindow: null, windows: [], firstWindowShown: true }),
+      decideRelaunch({
+        lastFocusedWindow: null,
+        windows: [],
+        firstWindowShown: true,
+        linkAnswerPending: false,
+      }),
     ).toEqual({ action: 'open-window' });
+  });
+
+  test('opens a window when no window exists before the first window has shown and a link waits on the answer to its prompt', () => {
+    expect(
+      decideRelaunch({
+        lastFocusedWindow: null,
+        windows: [],
+        firstWindowShown: false,
+        linkAnswerPending: true,
+      }),
+    ).toEqual({ action: 'open-window' });
+  });
+
+  test('does nothing while every window is still hidden behind its show gate, even when a link waits on the answer to its prompt', () => {
+    expect(
+      decideRelaunch({
+        lastFocusedWindow: null,
+        windows: [fakeWindow('loading', {})],
+        firstWindowShown: false,
+        linkAnswerPending: true,
+      }),
+    ).toEqual({ action: 'none' });
   });
 
   test('does nothing when no window exists before the first window has shown', () => {
     expect(
-      decideRelaunch({ lastFocusedWindow: null, windows: [], firstWindowShown: false }),
+      decideRelaunch({
+        lastFocusedWindow: null,
+        windows: [],
+        firstWindowShown: false,
+        linkAnswerPending: false,
+      }),
     ).toEqual({ action: 'none' });
   });
 });

@@ -10,7 +10,7 @@
  * delivery path is silently dead. The call site is `packages/desktop/src/main/index.ts`.
  */
 
-import { extname, isAbsolute, resolve } from 'node:path';
+import { extname, isAbsolute, resolve, win32 } from 'node:path';
 import {
   AGENT_SIGN_IN_HOST,
   APP_REVEAL_HOST,
@@ -202,13 +202,15 @@ export function parseOpenKnowledgeFileUrl(
 
   const file = parsed.searchParams.get('file');
   if (!file) return null;
+  const path = absoluteFilePath(file);
+  return path === null ? null : { host: 'open', file: path };
+}
 
+function absoluteFilePath(file: string): string | null {
   if (file.includes('\x00')) return null;
-
   if (!isAbsolute(file)) return null;
   if (file.split(/[/\\]/).includes('..')) return null;
-
-  return { host: 'open', file: resolve(file) };
+  return resolve(file);
 }
 
 const SCREEN_TARGETS = ['settings', 'report-bug'] as const;
@@ -277,6 +279,32 @@ export type AppLink =
   | { readonly kind: 'agent-sign-in' }
   | { readonly kind: 'reveal' }
   | { readonly kind: 'new-window' };
+
+export type FileOrFolderLink = Extract<AppLink, { readonly kind: 'file' | 'folder' }>;
+
+export type LinkLocation =
+  | { readonly kind: 'computer'; readonly name: string }
+  | { readonly kind: 'unrecognized' };
+
+const LOCAL_ROOT = /^(?:\\\\[?.]\\)?[A-Za-z]:[\\/]$/;
+const DEVICE_ROOT = /^\\\\[?.]\\/;
+const DEVICE_SHARE = /^\\\\[?.]\\(?:UNC|GLOBALROOT\\Device\\Mup)(?:\\;[^\\]*)?\\([^\\;][^\\]*)/i;
+const SHARE = /^\\\\(?:;[^\\]*\\)?([^\\;][^\\]*)\\[^\\]+(?:\\|$)/;
+const WEB_FOLDER_SUFFIX = /(?:@SSL)?(?:@\d+)?$/i;
+
+function locationToAskAbout(
+  link: FileOrFolderLink,
+  platform: NodeJS.Platform,
+): LinkLocation | null {
+  if (platform !== 'win32') return null;
+  const path = link.kind === 'file' ? link.path : link.folder;
+  const { root } = win32.parse(path);
+  if (LOCAL_ROOT.test(root)) return null;
+  const name = (DEVICE_ROOT.test(root) ? DEVICE_SHARE : SHARE)
+    .exec(path)?.[1]
+    ?.replace(WEB_FOLDER_SUFFIX, '');
+  return name ? { kind: 'computer', name } : { kind: 'unrecognized' };
+}
 
 export function cloudBrainOfUrl(brainUrl: string): CloudBrainIdentity | null {
   const parts = parseCloudBrainUrl(brainUrl);
@@ -360,6 +388,7 @@ function hasAppHost(input: string, host: string, protocolScheme: string): boolea
 
 interface ProtocolHandlerDeps {
   routeLink(link: AppLink): void;
+  confirmLinkDestination(link: FileOrFolderLink, location: LinkLocation): Promise<boolean>;
   app: {
     on(event: 'open-url', cb: (event: { preventDefault: () => void }, url: string) => void): void;
     on(event: 'open-file', cb: (event: { preventDefault: () => void }, path: string) => void): void;
@@ -409,7 +438,7 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
   const schedule = deps.setTimeout ?? ((cb, ms) => setTimeout(cb, ms));
   const platform = deps.platform ?? process.platform;
   const protocolScheme = deps.protocolScheme ?? 'openknowledge';
-  const urlQueue: (string | AppLink)[] = [];
+  const urlQueue: (() => void)[] = [];
   let flushed = false;
 
   let settled = false;
@@ -464,33 +493,83 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
     }
   }
 
+  const logConsent = (outcome: 'approved' | 'declined' | 'prompt-failed'): void => {
+    deps.log?.info?.({ outcome }, '[receive] action=link-consent');
+  };
+
+  const askThenRoute = (link: FileOrFolderLink, location: LinkLocation): void => {
+    void deps.confirmLinkDestination(link, location).then(
+      (approved) => {
+        logConsent(approved ? 'approved' : 'declined');
+        if (approved) deps.routeLink(link);
+      },
+      (err: unknown) => {
+        deps.log?.error({ err }, '[url-scheme] link destination prompt failed');
+        logConsent('prompt-failed');
+      },
+    );
+  };
+
+  const askOrRoute = (link: FileOrFolderLink): void => {
+    const location = locationToAskAbout(link, platform);
+    if (location === null) deps.routeLink(link);
+    else askThenRoute(link, location);
+  };
+
   const routeUrl = (url: string): void => {
     const link = parseAppLink(url, protocolScheme, { cloudProjects: deps.cloudProjects });
-    if (link === null) deps.log?.warn({}, '[url-scheme] dropped malformed URL');
-    else deps.routeLink(link);
+    if (link === null) {
+      deps.log?.warn({}, '[url-scheme] dropped malformed URL');
+      return;
+    }
+    switch (link.kind) {
+      case 'file':
+      case 'folder':
+        askOrRoute(link);
+        return;
+      case 'home':
+      case 'cloud-brain':
+      case 'cloud-page':
+      case 'settings':
+      case 'report-bug':
+      case 'agent-sign-in':
+      case 'reveal':
+      case 'new-window':
+        deps.routeLink(link);
+        return;
+      default:
+        link satisfies never;
+    }
   };
 
   const drainAll = (): void => {
     flushed = true;
-    while (urlQueue.length > 0) {
-      const next = urlQueue.shift();
-      if (typeof next === 'string') routeUrl(next);
-      else if (next !== undefined) deps.routeLink(next);
-    }
+    while (urlQueue.length > 0) urlQueue.shift()?.();
+  };
+
+  const enqueueOrRun = (route: () => void): void => {
+    if (flushed) route();
+    else urlQueue.push(route);
   };
 
   const enqueueOrRouteLink = (link: AppLink): void => {
-    if (flushed) deps.routeLink(link);
-    else urlQueue.push(link);
+    enqueueOrRun(() => deps.routeLink(link));
   };
 
   const enqueueOrRoute = (url: string): void => {
     settleNow();
-    if (flushed) {
-      routeUrl(url);
-    } else {
-      urlQueue.push(url);
-    }
+    enqueueOrRun(() => routeUrl(url));
+  };
+
+  const routeSystemOpen = (link: AppLink): void => {
+    deps.routeLink(link);
+  };
+
+  const enqueueOrRouteFile = (filePath: string, route: (link: FileOrFolderLink) => void): void => {
+    settleNow();
+    const path = absoluteFilePath(filePath);
+    if (path === null) deps.log?.warn({}, '[url-scheme] dropped malformed URL');
+    else enqueueOrRun(() => route({ kind: 'file', path }));
   };
 
   deps.app.on('open-url', (event, url) => {
@@ -517,15 +596,19 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
 
   deps.app.on('open-file', (event, filePath) => {
     event.preventDefault();
-    enqueueOrRoute(`${protocolScheme}://open?file=${encodeURIComponent(filePath)}`);
+    enqueueOrRouteFile(filePath, routeSystemOpen);
   });
 
+  const isLink = (arg: string): boolean =>
+    arg.slice(0, protocolScheme.length + 1).toLowerCase() === `${protocolScheme}:`;
+
   const ingestArgv = (argv: readonly string[]): number => {
+    const routeFile = argv.some(isLink) ? askOrRoute : routeSystemOpen;
     let urlArguments = 0;
     let fileArguments = 0;
     let unencodableArguments = 0;
     for (const arg of argv) {
-      if (arg.startsWith(`${protocolScheme}://`)) {
+      if (isLink(arg)) {
         urlArguments += 1;
         enqueueOrRoute(arg);
       } else if (arg === NEW_WINDOW_ARGUMENT) {
@@ -542,7 +625,7 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
           continue;
         }
         fileArguments += 1;
-        enqueueOrRoute(`${protocolScheme}://open?file=${encodeURIComponent(arg)}`);
+        enqueueOrRouteFile(arg, routeFile);
       }
     }
     deps.log?.info?.(

@@ -2559,6 +2559,9 @@ msgstr "متصل أيضًا عبر الأمر <0>{commandName}</0> والمها�
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "متصل أيضًا عبر الأمر <0>{commandName}</0> والمهارة. يؤدي إيقاف المهارة إلى قطع هذا المسار."
 
+msgid "Always open files and folders from {host}"
+msgstr "فتح الملفات والمجلدات من {host} دائمًا"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "يحتاج مسؤول في {workspace} إلى إجراء تغيير قبل أن تتمكن من الانضمام. دعوتك لا تزال صالحة، لذا حاول مرة أخرى بعد أن يفعل ذلك."
 
@@ -10249,6 +10252,12 @@ msgstr "أوه، جولة مجانية."
 msgid "Open"
 msgstr "فتح"
 
+msgid "Open “{name}” from {host}?"
+msgstr "هل تريد فتح «{name}» من {host}؟"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "هل تريد فتح «{name}» من موقع غير مألوف؟"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "هل تريد فتح {brainName} للجميع في {workspaceName}؟"
 
@@ -10446,6 +10455,12 @@ msgstr "افتح الدماغ في المتصفح لرؤيته، أو أعد ت�
 
 msgid "Open the comment composer on the current selection."
 msgstr "افتح مؤلف التعليقات على التحديد الحالي."
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "هل تريد فتح المجلد «{name}» من {host}؟"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "هل تريد فتح المجلد «{name}» من موقع غير مألوف؟"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "افتح قائمة الإدراج في موضع نصي فارغ أو نشط."

@@ -329,10 +329,10 @@ function linkHandler(
 describe('links that arrive before the windows are restored', () => {
   test('wait until the landing drains them, even after the app is ready, and then route in order', async () => {
     const file = resolve(tmpdir(), 'todo.md');
-    const h = linkHandler([
-      'OpenKnowledge.exe',
-      `openknowledge://open?file=${encodeURIComponent(file)}`,
-    ]);
+    const h = linkHandler(
+      ['OpenKnowledge', `openknowledge://open?file=${encodeURIComponent(file)}`],
+      'linux',
+    );
     h.emit('open-url', 'openknowledge://screen?name=settings');
     await h.ready();
     expect(h.routed).toEqual([]);

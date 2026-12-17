@@ -103,6 +103,15 @@ export const NATIVE_MENU_LABELS = {
   ignoredConfigFolderTitle: 'Git ignores this brain\u2019s settings folder',
   ignoredConfigFolderDetail:
     'Line {line} of {gitignore} ({text}) was added by an early version of OpenKnowledge. It now hides the brain\u2019s shared settings folder from Git. Remove that line to share the settings.',
+  linkDestinationFileMessage: 'Open \u201c{name}\u201d from {host}?',
+  linkDestinationFolderMessage: 'Open the folder \u201c{name}\u201d from {host}?',
+  linkDestinationUnrecognizedFileMessage: 'Open \u201c{name}\u201d from an unfamiliar location?',
+  linkDestinationUnrecognizedFolderMessage:
+    'Open the folder \u201c{name}\u201d from an unfamiliar location?',
+  linkDestinationAlwaysOpen: 'Always open files and folders from {host}',
+  linkDestinationOpenFile: 'Open file',
+  linkDestinationOpenFolder: 'Open folder',
+  linkDestinationCancel: 'Cancel',
 } as const satisfies Record<string, string>;
 
 export type NativeMenuLabelKey = keyof typeof NATIVE_MENU_LABELS;

@@ -25,6 +25,12 @@ export function escapeNameForDisplay(name: string): string {
   return neutralise(name, UNSAFE_NAME_CHARACTER, visibleCodePoint);
 }
 
+const INVISIBLE_CHARACTER = /[\p{Default_Ignorable_Code_Point}\u1806]/gu;
+
+export function escapeNameForPrompt(name: string): string {
+  return escapeNameForDisplay(name).replace(INVISIBLE_CHARACTER, visibleCodePoint);
+}
+
 export function spellNameByCodePoint(name: string): string {
   return name.replace(/[^\x20-\x7e]/gu, visibleCodePoint);
 }

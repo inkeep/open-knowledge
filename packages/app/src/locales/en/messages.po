@@ -2559,6 +2559,9 @@ msgstr "Also connected through the <0>{commandName}</0> command and the Skill. T
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 
+msgid "Always open files and folders from {host}"
+msgstr "Always open files and folders from {host}"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 
@@ -10249,6 +10252,12 @@ msgstr "Ooh, a ride."
 msgid "Open"
 msgstr "Open"
 
+msgid "Open “{name}” from {host}?"
+msgstr "Open “{name}” from {host}?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "Open “{name}” from an unfamiliar location?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "Open {brainName} to everyone in {workspaceName}?"
 
@@ -10446,6 +10455,12 @@ msgstr "Open the brain in the browser to see it, or rename it in the cloud."
 
 msgid "Open the comment composer on the current selection."
 msgstr "Open the comment composer on the current selection."
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "Open the folder “{name}” from {host}?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "Open the folder “{name}” from an unfamiliar location?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "Open the insert menu in an empty or active text position."

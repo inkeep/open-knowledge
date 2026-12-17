@@ -2559,6 +2559,9 @@ msgstr "Também conectado pelo comando <0>{commandName}</0> e pela habilidade. E
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "Também conectado pelo comando <0>{commandName}</0> e pela habilidade. Desativar Habilidade desconecta este caminho."
 
+msgid "Always open files and folders from {host}"
+msgstr "Sempre abrir arquivos e pastas de {host}"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "Um administrador de {workspace} precisa fazer uma alteração antes que você possa entrar. Seu convite continua válido, então tente novamente depois que ele fizer isso."
 
@@ -10249,6 +10252,12 @@ msgstr "Opa, uma carona."
 msgid "Open"
 msgstr "Abrir"
 
+msgid "Open “{name}” from {host}?"
+msgstr "Abrir “{name}” de {host}?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "Abrir “{name}” de um local desconhecido?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "Abrir {brainName} para todos em {workspaceName}?"
 
@@ -10446,6 +10455,12 @@ msgstr "Abra o cérebro no navegador para vê-lo, ou renomeie-o na nuvem."
 
 msgid "Open the comment composer on the current selection."
 msgstr "Abre o compositor de comentários sobre a seleção atual."
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "Abrir a pasta “{name}” de {host}?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "Abrir a pasta “{name}” de um local desconhecido?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "Abre o menu de inserção em uma posição de texto vazia ou ativa."

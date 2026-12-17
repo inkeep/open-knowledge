@@ -2559,6 +2559,9 @@ msgstr "也透過 <0>{commandName}</0> 指令和技能連線。只要這部裝�
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "也透過 <0>{commandName}</0> 指令和技能連線。關閉「技能」會中斷這條路徑。"
 
+msgid "Always open files and folders from {host}"
+msgstr "一律開啟 {host} 上的檔案和資料夾"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "在你加入之前，{workspace} 的管理員需要先進行一項變更。你的邀請仍然有效，請在管理員完成後再試。"
 
@@ -10249,6 +10252,12 @@ msgstr "哇，免費搭車。"
 msgid "Open"
 msgstr "開啟"
 
+msgid "Open “{name}” from {host}?"
+msgstr "要開啟 {host} 上的「{name}」嗎？"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "要開啟來自陌生位置的「{name}」嗎？"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "要向 {workspaceName} 中的所有人開放 {brainName} 嗎？"
 
@@ -10446,6 +10455,12 @@ msgstr "在瀏覽器中開啟大腦查看它，或在雲端為其重新命名。
 
 msgid "Open the comment composer on the current selection."
 msgstr "針對目前的選取範圍開啟註解輸入框。"
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "要開啟 {host} 上的資料夾「{name}」嗎？"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "要開啟來自陌生位置的資料夾「{name}」嗎？"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "在空白或作用中的文字位置開啟插入選單。"

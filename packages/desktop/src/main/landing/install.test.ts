@@ -410,6 +410,52 @@ describe('the start', () => {
     expect(r.opened()).toEqual([brainTarget(localBrain(1))]);
   });
 
+  test.each([
+    {
+      answer: 'Open',
+      approved: true,
+      openedOnceAnswered: [],
+      opened: [brainTarget(localBrain(1))],
+    },
+    { answer: 'Cancel', approved: false, openedOnceAnswered: [null], opened: [null] },
+  ])(
+    'a launch link waiting on the user to answer $answer lets the start finish, and the first window waits for the answer and for the link it lets open',
+    async ({ approved, openedOnceAnswered, opened }) => {
+      const answer = Promise.withResolvers<boolean>();
+      const owner = Promise.withResolvers<FolderOwnerLookup>();
+      const r = installRig({ owners: { '/notes': owner.promise } });
+      let started = false;
+      const starting = r.landing
+        .start({
+          waitForLaunchLinks: async () => undefined,
+          drainQueuedLinks: () => {
+            r.landing.awaitLinkAnswer(answer.promise);
+            void answer.promise.then((yes) => {
+              if (yes) r.landing.routeLink({ kind: 'folder', folder: '/notes' });
+            });
+          },
+        })
+        .then(() => {
+          started = true;
+        });
+      await vi.waitFor(() => expect(started).toBe(true));
+      expect(r.opened()).toEqual([]);
+      expect(r.landing.hasPendingLinkAnswer()).toBe(true);
+      answer.resolve(approved);
+      await vi.waitFor(() => expect(r.landing.hasPendingLinkAnswer()).toBe(false));
+      expect(r.opened()).toEqual(openedOnceAnswered);
+      owner.resolve({
+        kind: 'local-brain',
+        projectId: brainId(1),
+        folder: '/notes',
+        asked: '/notes',
+      });
+      await starting;
+      await vi.waitFor(() => expect(r.opened()).toEqual(opened));
+      expect(r.landing.hasPendingLinkAnswer()).toBe(false);
+    },
+  );
+
   test('a saved lone file that is still opening counts as a window, so no other window opens', async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-landing-install-')));
     const file = join(root, 'todo.md');

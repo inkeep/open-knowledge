@@ -4,6 +4,7 @@ import type { LanguagePreference } from '@inkeep/openknowledge-core';
 import type { OkThemeSource } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { WindowsTerminalShell } from '@inkeep/openknowledge-core/settings';
 import { getLogger } from './desktop-logger.ts';
+import type { TrustedComputers } from './link-destination-dialog.ts';
 import { createMainPersonalSettings } from './personal-settings.ts';
 import type { SpellingLanguageChange } from './spellcheck-languages.ts';
 
@@ -33,6 +34,11 @@ export function createDesktopPersonalSettings(
       read: () => readableIcon(settings.read('background.showIcon')) ?? lastReadableIcon,
       subscribe: (listener: () => void) => settings.subscribe('background.showIcon', listener),
     },
+    trustedComputers: {
+      names: () => settings.read('links.trustedComputers').value,
+      canRemember: () => settings.read('links.trustedComputers').canChange,
+      remember: (name: string) => settings.addTrustedComputer(name),
+    } satisfies TrustedComputers,
     terminalWindowsShell(platform: NodeJS.Platform): WindowsTerminalShell | undefined {
       if (platform !== 'win32') return undefined;
       const reading = settings.read('terminal.windowsShell');
@@ -70,6 +76,7 @@ export function createDesktopPersonalSettings(
               'background.showIcon',
               'terminal.windowsShell',
               'agents.trustedBrains',
+              'links.trustedComputers',
             ]
           : appearanceNames,
       );

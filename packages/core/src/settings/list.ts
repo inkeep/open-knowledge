@@ -278,6 +278,15 @@ const backgroundShowIcon = defineSetting({
     'Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows.',
 });
 
+const linksTrustedComputers = defineSetting({
+  name: 'links.trustedComputers',
+  per: ['device'],
+  schema: z.array(z.string().min(1)),
+  default: [],
+  description:
+    'Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again.',
+});
+
 const newChatSettingsAnswer = z.record(
   z.string(),
   z.object({
@@ -433,6 +442,7 @@ export const SETTINGS = [
   slidesEnabled,
   terminalWindowsShell,
   backgroundShowIcon,
+  linksTrustedComputers,
   agentsNewChats,
   agentsInMenus,
   agentsSkipSetupPrompt,

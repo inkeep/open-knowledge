@@ -94,6 +94,14 @@ export const NATIVE_MENU_MESSAGES = {
   retiredHomeFailedDetail: msg`{appName} couldn’t move the brains, comments and history on this computer to this version ({code}). Nothing was lost. Close the AI tools that use {appName}, quit every other copy of {appName}, then open {appName} again.`,
   ignoredConfigFolderTitle: msg`Git ignores this brain’s settings folder`,
   ignoredConfigFolderDetail: msg`Line {line} of {gitignore} ({text}) was added by an early version of OpenKnowledge. It now hides the brain’s shared settings folder from Git. Remove that line to share the settings.`,
+  linkDestinationFileMessage: msg`Open “{name}” from {host}?`,
+  linkDestinationFolderMessage: msg`Open the folder “{name}” from {host}?`,
+  linkDestinationUnrecognizedFileMessage: msg`Open “{name}” from an unfamiliar location?`,
+  linkDestinationUnrecognizedFolderMessage: msg`Open the folder “{name}” from an unfamiliar location?`,
+  linkDestinationAlwaysOpen: msg`Always open files and folders from {host}`,
+  linkDestinationOpenFile: msg`Open file`,
+  linkDestinationOpenFolder: msg`Open folder`,
+  linkDestinationCancel: msg`Cancel`,
 } satisfies Record<NativeMenuLabelKey, MessageDescriptor>;
 
 export const MENU_LABEL_TEXT_MESSAGES: readonly MessageDescriptor[] = [
