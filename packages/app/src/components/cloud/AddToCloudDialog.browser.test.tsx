@@ -1,13 +1,16 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { BRAIN_OPEN, type BrainOpenState, setBrainOpenState } from '@/lib/brain-open-store';
 import { type CloudConvertReadyPreview, CONVERT_STATUS_POLL_MS } from '@/lib/cloud-convert';
 import { reportCloudConvertStatus, useCloudConvertRunning } from '@/lib/cloud-convert-running';
 import type {
+  CloudConvertAliasPreviewInput,
+  CloudConvertAliasPreviewResult,
   CloudConvertPreview,
   CloudConvertStartInput,
+  CloudConvertStartResult,
   CloudConvertStatus,
   CloudConvertWaiting,
   OkDesktopBridge,
@@ -24,6 +27,20 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'okDesktop');
   setBrainOpenState(BRAIN_OPEN);
 });
+
+function movePickerBridge(workspaces: CloudConvertReadyPreview['workspaces']) {
+  const { cloud } = pickerBridge(workspaces);
+  return {
+    cloud: {
+      ...cloud,
+      convertAliasPreview: vi.fn(
+        async (_input: CloudConvertAliasPreviewInput): Promise<CloudConvertAliasPreviewResult> =>
+          cloud.convertAliasPreview(),
+      ),
+      convertResume: vi.fn(async () => {}),
+    },
+  };
+}
 
 type PlanLimitBilling = NonNullable<CloudConvertStatus['planLimit']>['billing'];
 
@@ -60,6 +77,7 @@ test('a plan limit names the brain limit and opens Billing in the system browser
       convertStatus: vi.fn(async () => status),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
@@ -79,15 +97,7 @@ test('a plan limit names the brain limit and opens Billing in the system browser
 
 function renderFailedOnPlanLimit(billing: PlanLimitBilling) {
   const status = failedOnPlanLimit(billing);
-  const bridge = {
-    cloud: {
-      convertPreview: vi.fn(async () => READY_PREVIEW),
-      convertStart: vi.fn(async () => ({ ok: true as const, attemptId: 'attempt-1' })),
-      convertStatus: vi.fn(async () => status),
-      convertStop: vi.fn(async () => {}),
-      convertDismiss: vi.fn(async () => {}),
-    },
-  };
+  const bridge = terminalBridge(async () => status);
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
 }
 
@@ -353,6 +363,7 @@ test('reopening after a sign-in was abandoned asks for nothing the last opening 
       convertStatus: vi.fn(async () => null),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   const view = renderWithI18n(
@@ -391,6 +402,7 @@ function signInBridge() {
         convertStatus: vi.fn(async () => null),
         convertStop: vi.fn(async () => {}),
         convertDismiss: vi.fn(async () => {}),
+        convertResume: vi.fn(async () => {}),
       },
     },
   };
@@ -429,7 +441,7 @@ async function urlReady() {
 }
 
 async function openMoveReview(attachmentCount: number, readOnlyPages: string[]) {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
     ...READY_PREVIEW,
     moves: [
@@ -477,7 +489,7 @@ test('an ignored-documents row opens to its files grouped by folder with whole-f
     ...Array.from({ length: 6 }, (_, index) => `archive/note-${index}.md`),
     ...Array.from({ length: 6 }, (_, index) => `node_modules/pkg-${index}/README.md`),
   ];
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
     ...READY_PREVIEW,
     moves: [{ key: 'documents', count: 2 }],
@@ -521,7 +533,7 @@ test('an ignored-documents row opens to its files grouped by folder with whole-f
 });
 
 test('the move review lists comments without a note when none are private to other people', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
     ...READY_PREVIEW,
     moves: [{ key: 'comments', count: 2 }],
@@ -547,7 +559,7 @@ function runOnPlatform(platform: OkDesktopBridge['platform']) {
 
 test('with one workspace and no picker, the description names it and the folder keeps syncing', async () => {
   runOnPlatform('darwin');
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
 
   await waitFor(() =>
@@ -562,7 +574,7 @@ test('with one workspace and no picker, the description names it and the folder 
 
 test('with several workspaces the picker lists every one and the description names none', async () => {
   runOnPlatform('darwin');
-  const bridge = pickerBridge(REVIEW_PREVIEW.workspaces);
+  const bridge = movePickerBridge(REVIEW_PREVIEW.workspaces);
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
 
   expect(
@@ -581,7 +593,7 @@ test('with several workspaces the picker lists every one and the description nam
 });
 
 test('the URL comes from the cloud and follows the brain name', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertAliasPreview.mockImplementation(async (input: { name: string }) => ({
     ok: true as const,
     alias: input.name === 'Roadmap' ? 'roadmap-2' : 'team-notes',
@@ -604,7 +616,7 @@ test('the URL comes from the cloud and follows the brain name', async () => {
 });
 
 test('Review waits while the URL is unchecked or failed, and Try again recovers', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   const first = Promise.withResolvers<{ ok: false; reason: 'failed' }>();
   bridge.cloud.convertAliasPreview
     .mockReturnValueOnce(first.promise)
@@ -629,7 +641,7 @@ test('Review waits while the URL is unchecked or failed, and Try again recovers'
 });
 
 test('a URL check that asks to sign in again stops checking once the brain is checked again, and Try again recovers', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertAliasPreview
     .mockResolvedValueOnce({ ok: false as const, reason: 'sign-in-required' as const })
     .mockResolvedValue({ ok: true as const, alias: 'team-notes' });
@@ -654,7 +666,7 @@ async function workspaceChoice(workspaceId: string): Promise<HTMLElement> {
 }
 
 test('a team workspace asks who has access and a personal one does not', async () => {
-  const bridge = pickerBridge([
+  const bridge = movePickerBridge([
     {
       workspaceId: 'ws-acme',
       name: 'Acme',
@@ -697,7 +709,7 @@ test('a team workspace asks who has access and a personal one does not', async (
 });
 
 test('a pending address is reused only with the original access', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
     ...READY_PREVIEW,
     pendingCreations: [
@@ -725,7 +737,7 @@ test('a pending address is reused only with the original access', async () => {
 });
 
 test('the review sends the chosen access without naming whose edits are whose', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
     ...READY_PREVIEW,
     moves: [{ key: 'history', count: 3 }],
@@ -753,7 +765,7 @@ test('the review sends the chosen access without naming whose edits are whose', 
 });
 
 test('a read-only workspace in the picker says it is read-only instead of sending people to its admins', async () => {
-  const bridge = pickerBridge([
+  const bridge = movePickerBridge([
     {
       workspaceId: 'ws-acme',
       name: 'Acme',
@@ -774,7 +786,7 @@ test('a read-only workspace in the picker says it is read-only instead of sendin
 });
 
 test('a workspace closed by role still sends people to its admins beside a read-only one', async () => {
-  const bridge = pickerBridge([
+  const bridge = movePickerBridge([
     {
       workspaceId: 'ws-acme',
       name: 'Acme',
@@ -817,7 +829,7 @@ function noteOf(choice: HTMLElement) {
 }
 
 test("a workspace at its plan's brain limit says so and gives an owner the upgrade remedy, not the admins", async () => {
-  const bridge = pickerBridge([
+  const bridge = movePickerBridge([
     {
       ...AT_LIMIT,
       brainLimit: {
@@ -842,7 +854,7 @@ test("a workspace at its plan's brain limit says so and gives an owner the upgra
 });
 
 test('a member at the brain limit is told to ask a workspace owner to upgrade', async () => {
-  const bridge = pickerBridge([{ ...AT_LIMIT, brainLimit: { billing: { access: 'none' } } }]);
+  const bridge = movePickerBridge([{ ...AT_LIMIT, brainLimit: { billing: { access: 'none' } } }]);
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
 
   const choice = await workspaceChoice('ws-acme');
@@ -853,7 +865,7 @@ test('a member at the brain limit is told to ask a workspace owner to upgrade', 
 });
 
 test('a workspace at the brain limit beside one closed by role leaves each to its own note', async () => {
-  const bridge = pickerBridge([
+  const bridge = movePickerBridge([
     { ...AT_LIMIT, brainLimit: { billing: { access: 'none' } } },
     {
       workspaceId: 'ws-globex',
@@ -892,13 +904,7 @@ function heldByOpenBridge() {
   return {
     convertPreview,
     bridge: {
-      cloud: {
-        convertPreview,
-        convertStart: vi.fn(async () => ({ ok: true as const, attemptId: 'attempt-1' })),
-        convertStatus: vi.fn(async () => null),
-        convertStop: vi.fn(async () => {}),
-        convertDismiss: vi.fn(async () => {}),
-      },
+      cloud: { ...terminalBridge(async () => null).cloud, convertPreview },
     },
   };
 }
@@ -1093,6 +1099,7 @@ test('the move names its destination workspace and sends every category to conve
       convertStatus: vi.fn(async () => status),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
@@ -1183,6 +1190,7 @@ test('a repository with no branch checked out says so, and Sync starts without c
       convertStatus: vi.fn(async (): Promise<CloudConvertStatus | null> => null),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
@@ -1206,7 +1214,7 @@ test.each([
   'on %s a brain kept only in the app is told it becomes a cloud brain and leaves %s, with no mention of folder sync',
   async (platform, group) => {
     runOnPlatform(platform);
-    const bridge = pickerBridge(READY_PREVIEW.workspaces);
+    const bridge = movePickerBridge(READY_PREVIEW.workspaces);
     bridge.cloud.convertPreview.mockImplementation(async () => ({
       ...READY_PREVIEW,
       projectKind: 'app-only',
@@ -1238,6 +1246,7 @@ test('Hide closes the dialog without stopping or dismissing the move', async () 
       convertStatus: vi.fn(async () => movingStatus({ stage: 'checking', canStop: true })),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   const onOpenChange = vi.fn((_open: boolean) => {});
@@ -1475,6 +1484,7 @@ test('a hidden move keeps telling the window it runs, until it ends', async () =
       convertStatus: vi.fn(async () => status),
       convertStop: vi.fn(async () => {}),
       convertDismiss: vi.fn(async () => {}),
+      convertResume: vi.fn(async () => {}),
     },
   };
   renderWithI18n(<HideableMove bridge={bridge} />);
@@ -1517,7 +1527,7 @@ test.each([
   'a folder $otherApp.kind has linked names it, the folder, the brain it is linked to and a command to copy that stops it, and the move cannot start',
   async ({ otherApp, title, nextStep }) => {
     const written = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    const bridge = pickerBridge(READY_PREVIEW.workspaces);
+    const bridge = movePickerBridge(READY_PREVIEW.workspaces);
     bridge.cloud.convertPreview.mockImplementation(async () => ({
       ...READY_PREVIEW,
       blockers: [{ reason: 'folder-synced-by-other-app', items: ['/Users/jane/Notes'], otherApp }],
@@ -1573,7 +1583,7 @@ function causeRow(section: HTMLElement, cause: string): HTMLElement {
 }
 
 async function openWaitingReview(waiting: CloudConvertWaiting) {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockImplementationOnce(async () => ({ ...READY_PREVIEW, waiting }));
   renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
   await userEvent.click(await screen.findByTestId('add-to-cloud-review-button'));
@@ -1643,7 +1653,7 @@ test('a waiting cause that would hide only one file shows it instead of a contro
 test('names with a bidi override show escaped in the waiting pages and in what stays local', async () => {
   const rlo = String.fromCodePoint(0x202e);
   const shown = `${String.fromCharCode(92)}u202e`;
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockImplementation(async () => ({
     ...READY_PREVIEW,
     waiting: [{ cause: 'symlink', paths: [`notes/plan${rlo}dm.md`] }],
@@ -1671,7 +1681,7 @@ test('names with a bidi override show escaped in the waiting pages and in what s
 });
 
 test('a blocker disables Move to cloud even while pages wait, and Check again clears it and puts keyboard focus on Move to cloud', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   const waiting: CloudConvertWaiting = [{ cause: 'file-changed', paths: ['notes/a.md'] }];
   const recheck = Promise.withResolvers<CloudConvertReadyPreview>();
   bridge.cloud.convertPreview
@@ -1707,7 +1717,7 @@ test('a blocker disables Move to cloud even while pages wait, and Check again cl
 });
 
 test('a Check again that clears the blockers but still cannot start puts keyboard focus on the dialog title', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   const recheck = Promise.withResolvers<CloudConvertReadyPreview>();
   bridge.cloud.convertPreview
     .mockImplementationOnce(async () => ({
@@ -1765,7 +1775,7 @@ function precedes(earlier: Node, later: Node): boolean {
 }
 
 test('a Git operation in progress is named before the waiting pages and describes the disabled Move to cloud, and Check again enables it once the operation finishes', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   const waiting: CloudConvertWaiting = [{ cause: 'file-changed', paths: ['notes/a.md'] }];
   const recheck = Promise.withResolvers<CloudConvertReadyPreview>();
   bridge.cloud.convertPreview
@@ -1897,7 +1907,7 @@ test('a finished move with nothing waiting says there is nothing else to do, ann
 });
 
 test('pages too large to edit in cloud move as read-only files, and pages with too much history keep it on this computer', async () => {
-  const bridge = pickerBridge(READY_PREVIEW.workspaces);
+  const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockImplementation(async () => ({
     ...READY_PREVIEW,
     moves: [
@@ -1965,7 +1975,7 @@ function AddToCloudBesideItsButton({
 }
 
 test('Add to Cloud reopened while it is still closing gives focus back to where the keyboard was', async () => {
-  renderWithI18n(<AddToCloudBesideItsButton bridge={pickerBridge(READY_PREVIEW.workspaces)} />);
+  renderWithI18n(<AddToCloudBesideItsButton bridge={movePickerBridge(READY_PREVIEW.workspaces)} />);
   const opener = screen.getByRole('button', { name: 'Sync to cloud' });
   opener.focus();
   await userEvent.keyboard('{Control>}u{/Control}');
@@ -1983,4 +1993,275 @@ test('Add to Cloud reopened while it is still closing gives focus back to where 
   await waitFor(() => expect(screen.queryByTestId('add-to-cloud-dialog')).toBeNull());
 
   await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+function destinationBridge({
+  preview,
+  start = { ok: true, attemptId: 'attempt-1' },
+}: {
+  preview?: Partial<CloudConvertReadyPreview>;
+  start?: CloudConvertStartResult;
+} = {}) {
+  const bridge = {
+    cloud: {
+      ...movePickerBridge(REVIEW_PREVIEW.workspaces).cloud,
+      convertPreview: vi.fn(async () => ({ ...REVIEW_PREVIEW, ...preview })),
+      convertStart: vi.fn(async (_input: CloudConvertStartInput) => start),
+    },
+  };
+  return { bridge, cloud: bridge.cloud };
+}
+
+function progressBridge(status: CloudConvertStatus) {
+  const bridge = terminalBridge(async () => status);
+  return { bridge, cloud: bridge.cloud };
+}
+
+function renderDialog(bridge: Parameters<typeof AddToCloudDialog>[0]['bridge']) {
+  const onOpenChange = vi.fn();
+  renderWithI18n(<AddToCloudDialog open onOpenChange={onOpenChange} bridge={bridge} />);
+  return { onOpenChange };
+}
+
+async function waitForDestination() {
+  await screen.findByTestId('add-to-cloud-destination');
+}
+
+async function goToReview() {
+  await urlReady();
+  await userEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByTestId('add-to-cloud-review');
+}
+
+describe('AddToCloudDialog destination', () => {
+  test('requires a project name', async () => {
+    const { bridge } = destinationBridge();
+    renderDialog(bridge);
+    await waitForDestination();
+    await userEvent.fill(screen.getByRole('textbox', { name: 'Brain name' }), '   ');
+    expect(screen.getByTestId('add-to-cloud-name-error').textContent).toBe('Enter a brain name.');
+    await userEvent.click(screen.getByTestId('add-to-cloud-review-button'));
+    expect(screen.queryByTestId('add-to-cloud-review')).toBeNull();
+  });
+
+  test('blocks Review when the account cannot create projects anywhere', async () => {
+    const { bridge } = destinationBridge({
+      preview: {
+        workspaces: [
+          {
+            workspaceId: 'ws-globex',
+            name: 'Globex',
+            alias: 'globex',
+            kind: 'team',
+            canCreate: false,
+            readOnly: false,
+          },
+        ],
+      },
+    });
+    renderDialog(bridge);
+    await waitForDestination();
+    expect(screen.getByTestId('add-to-cloud-no-creatable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+  });
+});
+
+describe('AddToCloudDialog review', () => {
+  test('a Git folder can sync on its checked-out branches without a confirmation tick, and they reach convertStart', async () => {
+    const { bridge, cloud } = destinationBridge({
+      preview: {
+        branches: {
+          confirmable: true,
+          blockers: [],
+          repositories: [
+            {
+              coverageRoot: '',
+              relation: 'root',
+              layout: 'main',
+              worktreeRoot: '/Users/me/Team Notes',
+              head: { kind: 'branch', ref: 'refs/heads/notes', resolved: true },
+              suggestedRef: 'refs/heads/notes',
+              chosenRef: null,
+              selectableRefs: ['refs/heads/notes'],
+              omittedRefs: 0,
+            },
+          ],
+        },
+      },
+    });
+    renderDialog(bridge);
+    await goToReview();
+
+    const section = screen.getByTestId('add-to-cloud-branches');
+    const row = within(section).getByTestId('add-to-cloud-branch-repository');
+    expect(within(row).getByText('This folder')).toBeVisible();
+    expect(row.textContent).toBe('This folder/Users/me/Team Notesnotes');
+    expect(within(row).getByTestId('add-to-cloud-branch-name').textContent).toBe('notes');
+    expect(within(row).getByTestId('add-to-cloud-branch-path').textContent).toBe(
+      '/Users/me/Team Notes',
+    );
+    expect(within(section).queryByRole('combobox')).toBeNull();
+    expect(within(section).queryByRole('checkbox')).toBeNull();
+    const start = screen.getByTestId('add-to-cloud-start');
+    expect(start).toBeEnabled();
+    await userEvent.click(start);
+    await waitFor(() => expect(cloud.convertStart).toHaveBeenCalledTimes(1));
+    expect(cloud.convertStart).toHaveBeenCalledWith({
+      workspaceId: 'ws-acme',
+      name: 'Team Notes',
+      alias: 'team-notes',
+      audience: 'team',
+      include: { history: true, comments: true, attachments: true, settings: true },
+      branches: [{ coverageRoot: '', branchRef: 'refs/heads/notes' }],
+    });
+  });
+
+  test('a folder with an unsupported submodule cannot start and explains why', async () => {
+    const { bridge, cloud } = destinationBridge({
+      preview: {
+        branches: {
+          confirmable: false,
+          repositories: [],
+          blockers: [
+            { kind: 'submodule', path: 'vendor/lib', containsRoot: false, state: 'initialized' },
+          ],
+        },
+      },
+    });
+    renderDialog(bridge);
+    await goToReview();
+    expect(screen.getByTestId('add-to-cloud-branch-blockers').textContent).toContain('vendor/lib');
+    expect(screen.queryByTestId('add-to-cloud-branches-blocked')).toBeNull();
+    const start = screen.getByTestId('add-to-cloud-start');
+    expect(start).toBeDisabled();
+    start.click();
+    expect(cloud.convertStart).not.toHaveBeenCalled();
+  });
+
+  test('a plain folder has no branch step and starts without branches', async () => {
+    const { bridge, cloud } = destinationBridge({
+      preview: { branches: { confirmable: true, repositories: [], blockers: [] } },
+    });
+    renderDialog(bridge);
+    await goToReview();
+    expect(screen.queryByTestId('add-to-cloud-branches')).toBeNull();
+    await userEvent.click(screen.getByTestId('add-to-cloud-start'));
+    await waitFor(() => expect(cloud.convertStart).toHaveBeenCalledTimes(1));
+    expect(cloud.convertStart.mock.calls[0]?.[0]).not.toHaveProperty('branches');
+  });
+
+  test('a refused start shows an inline error and stays on review', async () => {
+    const { bridge } = destinationBridge({ start: { ok: false, reason: 'busy' } });
+    renderDialog(bridge);
+    await goToReview();
+    await userEvent.click(screen.getByTestId('add-to-cloud-start'));
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-start-error').textContent).toContain(
+        'busy with another setup',
+      );
+    });
+    expect(screen.getByTestId('add-to-cloud-review')).toBeTruthy();
+  });
+});
+
+describe('AddToCloudDialog progress', () => {
+  test('a failed attempt names the problem; Try again returns to Destination without dismissing', async () => {
+    const { bridge, cloud } = progressBridge(
+      movingStatus({ stage: 'failed', problem: 'create-conflict' }),
+    );
+    const { onOpenChange } = renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-problem').textContent).toContain(
+        'Another brain took this URL first',
+      );
+    });
+
+    await userEvent.click(screen.getByTestId('add-to-cloud-retry'));
+    await waitForDestination();
+    expect(cloud.convertPreview).toHaveBeenCalledWith({ interactive: false });
+    expect(cloud.convertDismiss).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId('add-to-cloud-cancel'));
+    expect(cloud.convertDismiss).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  test('an unexpected failure shows its details and mentions the closed cloud project only when one exists', async () => {
+    const { bridge } = progressBridge(
+      movingStatus({
+        stage: 'failed',
+        problem: 'unexpected',
+        message: 'Local files have unresolved changes (unplaced paths: notes/a.md)',
+        projectUrl: 'https://openknowledge.ai/p/acme/notes',
+      }),
+    );
+    renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-problem-detail').textContent).toContain(
+        'unplaced paths: notes/a.md',
+      );
+    });
+    expect(screen.getByTestId('add-to-cloud-failed').textContent).toContain(
+      'Nobody can open the cloud brain',
+    );
+  });
+
+  test('a cloud outage names the cloud service and shows the failing request', async () => {
+    const { bridge } = progressBridge(
+      movingStatus({
+        stage: 'failed',
+        problem: 'cloud-unavailable',
+        message: 'Checking your cloud account failed with HTTP 503 (request req-1)',
+      }),
+    );
+    renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-problem').textContent).toContain('cloud service');
+    });
+    expect(screen.getByTestId('add-to-cloud-problem-detail').textContent).toContain(
+      'HTTP 503 (request req-1)',
+    );
+  });
+
+  test('a failure before any cloud project exists names no details and no closed project', async () => {
+    const { bridge } = progressBridge(
+      movingStatus({ stage: 'failed', problem: 'create-conflict', message: 'taken' }),
+    );
+    renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-failed')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('add-to-cloud-problem-detail')).toBeNull();
+    expect(screen.getByTestId('add-to-cloud-failed').textContent).not.toContain(
+      'Nobody can open the cloud brain',
+    );
+  });
+
+  test('a plan limit this build does not know is named as a limit of the plan', async () => {
+    const { bridge } = progressBridge(
+      movingStatus({
+        stage: 'failed',
+        problem: 'plan-limit',
+        planLimit: { limit: 'storage', maximum: 100, billing: { access: 'none' } },
+      }),
+    );
+    renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-problem').textContent).toBe(
+        'This workspace has reached a limit of its plan. Ask a workspace owner to upgrade the plan.',
+      );
+    });
+  });
+
+  test('the ready state tells the user the app switches on its own', async () => {
+    const { bridge, cloud } = progressBridge(movingStatus({ stage: 'ready' }));
+    renderDialog(bridge);
+    await waitFor(() => {
+      expect(screen.getByTestId('add-to-cloud-ready').textContent).toContain(
+        'switches to the cloud brain automatically',
+      );
+    });
+    await userEvent.click(screen.getByTestId('add-to-cloud-close'));
+    expect(cloud.convertDismiss).not.toHaveBeenCalled();
+  });
 });
