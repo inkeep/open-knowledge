@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
 import {
   currentCloudBrainUrl,
@@ -36,6 +45,7 @@ import {
   writeStoredBrainKeys,
 } from '@inkeep/openknowledge-core/stored-brain-keys';
 import { normalizeTerminalRightWidth } from '@inkeep/openknowledge-core/terminal-layout';
+import { errnoCodeOrUnknown } from '@inkeep/openknowledge-core/util/cause-code';
 import {
   type AssetHandoffRecords,
   type CloudFolderBinding,
@@ -44,6 +54,7 @@ import {
 } from '@inkeep/openknowledge-daemon/bindings';
 import { z } from 'zod';
 import { isCloudBrainKey } from './cloud/types.ts';
+import { getLogger } from './desktop-logger.ts';
 import type { AgentsDockOrder } from './terminal-dock-memory.ts';
 
 type BrainKind = 'local' | 'cloud';
@@ -857,6 +868,40 @@ const DEFAULT_FS: SaveAppStateFs = {
   renameSync,
   unlinkSync,
 };
+
+const V0ProjectSchema = z.object({
+  name: z.string().min(1),
+  path: z.string().refine((path) => isAbsolute(path) && !path.includes('\0')),
+});
+
+export function backupV0RecentProjects(
+  userDataDir: string,
+  raw: unknown,
+  write = writeFileSync,
+): void {
+  if (typeof raw !== 'object' || raw === null || !('recentProjects' in raw)) return;
+  if (!Array.isArray(raw.recentProjects)) return;
+  const projects = raw.recentProjects.slice(0, RECENT_CAP).flatMap((row) => {
+    const project = V0ProjectSchema.safeParse(row);
+    return project.success ? [project.data] : [];
+  });
+  if (projects.length === 0) return;
+  const backup = join(userDataDir, 'v0-recent-projects.json');
+  if (existsSync(backup)) return;
+  try {
+    const staged = `${backup}.${randomUUID()}.tmp`;
+    try {
+      write(staged, JSON.stringify(projects, null, 2), { flag: 'wx', mode: 0o600 });
+      linkSync(staged, backup);
+    } finally {
+      rmSync(staged, { force: true });
+    }
+  } catch (error) {
+    const code = errnoCodeOrUnknown(error);
+    if (code !== 'EEXIST')
+      getLogger('userdata-migration').warn({ code }, 'Could not back up recent v0 projects');
+  }
+}
 
 function serializeAppState(state: AppState): Record<string, unknown> {
   const {

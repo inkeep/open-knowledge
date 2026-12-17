@@ -636,6 +636,7 @@ import { type RendererMarks, StartupWaterfall } from './startup-waterfall.ts';
 import {
   type AppState,
   addRecentFile,
+  backupV0RecentProjects,
   cloudAttachmentFolderOf,
   emptyState,
   evaluateSchemaCompatibility,
@@ -935,7 +936,8 @@ function quarantineCorruptState(statePath: string, reason: string, err?: unknown
 }
 
 function loadAppState(): AppState {
-  const statePath = join(app.getPath('userData'), 'state.json');
+  const userDataDir = app.getPath('userData');
+  const statePath = join(userDataDir, 'state.json');
   if (!existsSync(statePath)) return emptyState();
   let raw: unknown;
   try {
@@ -944,6 +946,7 @@ function loadAppState(): AppState {
     quarantineCorruptState(statePath, 'unparseable-json', err);
     return emptyState();
   }
+  backupV0RecentProjects(userDataDir, raw);
   const parsed = parseAppState(raw);
   if (!parsed) {
     quarantineCorruptState(statePath, 'schema-invalid');

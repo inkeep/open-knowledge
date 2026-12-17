@@ -56,6 +56,7 @@ On Linux, Stable keeps its `PATH` marker at `$XDG_CONFIG_HOME/OpenKnowledge/path
 | Path | What it is | Scope |
 | --- | --- | --- |
 | `~/Library/Application Support/OpenKnowledge/state.json` | Recent brains, window/view state, and update channel | Outside-brain (home dir) |
+| `~/Library/Application Support/OpenKnowledge/v0-recent-projects.json` | On upgrade, the app saves up to 20 recent v0 project names and paths beside `state.json` in the same desktop profile. Once v1 has saved its state and you’ve chosen which brains to migrate, you can delete this list without affecting the folders. | Outside-brain (home dir) |
 | `~/Library/Application Support/OpenKnowledge/path-install.json` | Records the `PATH`/shell changes it made and your `PATH`-consent choice, so they can be reverted | Outside-brain (home dir) |
 | `~/Library/Application Support/OpenKnowledge Beta/state.json` | Beta's separate recent brains, window/view state, and update channel | Outside-brain (home dir) |
 | `~/.openknowledge-beta/path-install.json` | Records Beta's separate `PATH`/shell changes and consent choice | Outside-brain (home dir) |

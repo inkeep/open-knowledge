@@ -14,7 +14,7 @@ OpenKnowledge v1 unifies local folders and cloud workspaces on one brain host. I
 
 When a user asks an agent to help migrate from v0 to v1, follow the [migration procedure](#step-by-step-migration-procedure-for-agents).
 
-1. **Inspect before changing anything.** Inventory the machine's v0 footprint (folders, `.ok/` config, `.okignore`, `content.dir`, comments, conflicts, shadow repos, skills, running servers, shell/MCP configs, and Git remotes) and present a clear plan showing what carries over, what stays on disk untouched, and what has no v1 equivalent.
+1. **Ask which folders to migrate first.** Start with [recent v0 projects](#step-1-inventory-read-only) and folders the user names. Get permission before searching anywhere else, including the home directory. Inspect only confirmed sources and present a plan showing what carries over, what stays on disk and what has no v1 equivalent.
 2. **Confirm every modifying or destructive step with the user.** Never silently move folders, rewrite `.gitignore`, upload a folder to the cloud, recreate comments, or delete `.git/ok/` shadow history without the user's explicit go-ahead.
 3. **Back up before starting v1.** Include hidden files, untracked work, app data and any shadow history outside the folder (see [Step 2](#step-2-stop-v0-servers-and-make-a-recoverable-backup)).
 4. **Never invent conversions for removed features.** Leave unsupported v0 files (such as `.ok/templates/`, `frontmatter.yml`, `.markdownlint.*`, or schema files) untouched on disk as ordinary files or in the backup.
@@ -270,7 +270,13 @@ Work through these eight steps in order, confirming with the user before every s
 
 ### Step 1: Inventory (read-only)
 
-Inspect the machine and each candidate brain folder without changing any file:
+Start with the desktop profile for the edition the user ran in v0. Look for `OpenKnowledge`, `OpenKnowledge Beta` or `OpenKnowledge Cloud` under `~/Library/Application Support` on macOS, `%APPDATA%` on Windows or `$XDG_CONFIG_HOME` (default `~/.config`) on Linux. Older macOS installations may still use `Open Knowledge` (with a space).
+
+After upgrading, read `v0-recent-projects.json` in that profile. Before v1 rewrites `state.json`, it saves the recent project names and paths once in this separate file. If the user hasn’t upgraded yet, read only `recentProjects` from v0’s `state.json`.
+
+Show the saved names and full paths, flag missing folders and ask which to use. The list holds up to 20 projects. Invite other paths even if the list is empty or missing. Ask before searching elsewhere.
+
+Inspect only confirmed folders without changing any files:
 
 - **Running servers and CLI:** Inspect running processes, `.ok/local/server.lock`, installed versions and executable paths (`which -a ok open-knowledge open-knowledge-cloud openknowledge openknowledge-cloud`).
 - **App data:** Locate the home folders for each installed edition, including [earlier Cloud builds](#names-in-earlier-cloud-builds). Don't launch v1 or check sign-in yet. Startup can move app data.

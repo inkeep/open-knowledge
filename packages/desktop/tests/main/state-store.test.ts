@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { describe, expect, test, vi } from 'vitest';
+import { assert, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { isCloudBrainKey } from '../../src/main/cloud/types.ts';
 import {
   ACCOUNT,
@@ -14,6 +14,7 @@ import {
   addRecentBrain,
   addRecentCloudBrain,
   addRecentFile,
+  backupV0RecentProjects,
   clearRecentBrains,
   cloudAttachmentFolderOf,
   dockOwnerKey,
@@ -338,6 +339,60 @@ describe('the state file keys windows and recent brains on identity', () => {
     expect(parsed?.projectWindowBounds).toEqual({});
     expect(parsed?.lastUsedProjectParent).toBe('/work');
     expect(parsed?.terminalLayout).toEqual({ placement: 'right' });
+  });
+
+  test('the first v1 save and restart leave the original v0 folder backup intact', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-v0-projects-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const backup = join(dir, 'v0-recent-projects.json');
+    const available = { name: 'Notes', path: tmpdir() };
+    const missing = { name: 'Notes', path: join(dir, 'moved') };
+    const v0 = {
+      lastSeenVersion: '0.89.23-beta.1',
+      recentProjects: [
+        { ...available, lastOpenedAt: '2026-12-16', gitRemoteUrl: 'https://example.org/repo' },
+        null,
+        { ...missing, lastOpenedAt: '2026-12-15', missing: true },
+      ],
+    };
+    backupV0RecentProjects(dir, v0);
+    const original = readFileSync(backup, 'utf8');
+    expect(JSON.parse(original)).toEqual([available, missing]);
+
+    const state = parseAppState(v0);
+    assert(state);
+    expect(saveAppStateToDir(dir, { ...state, lastSeenVersion: '1.0.0-beta.1' })).toBe(true);
+    const saved = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+    expect(saved).not.toHaveProperty('recentProjects');
+    expect(saved.recentBrains).toEqual([]);
+    backupV0RecentProjects(dir, saved);
+    backupV0RecentProjects(dir, { recentProjects: [available] });
+    expect(readFileSync(backup, 'utf8')).toBe(original);
+  });
+
+  test('an interrupted write leaves no partial backup and the next load can retry', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-v0-retry-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const v0 = { recentProjects: [{ name: 'Notes', path: join(dir, 'Notes') }] };
+
+    backupV0RecentProjects(dir, v0, (file) => {
+      writeFileSync(file, '[');
+      throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+    });
+    expect(readdirSync(dir)).toEqual([]);
+
+    backupV0RecentProjects(dir, v0);
+    const backup = readFileSync(join(dir, 'v0-recent-projects.json'), 'utf8');
+    expect(JSON.parse(backup)).toEqual(v0.recentProjects);
+  });
+
+  test('an empty or invalid list leaves room for a later v0 backup', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-no-v0-projects-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    backupV0RecentProjects(dir, { recentBrains: [] });
+    backupV0RecentProjects(dir, { recentProjects: [] });
+    backupV0RecentProjects(dir, { recentProjects: [{ name: 'Notes', path: 'relative' }] });
+    expect(existsSync(join(dir, 'v0-recent-projects.json'))).toBe(false);
   });
 
   test('a state file with no recent brains list keeps its folder sync and settings, and its earlier recents are not read', () => {
