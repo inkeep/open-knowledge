@@ -51,7 +51,10 @@ import {
 } from '@inkeep/openknowledge-core/secret-paths';
 import { skillCompanionDocumentPaths } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import { OUT_OF_SCOPE_NAME_REFUSALS } from '@inkeep/openknowledge-core/uploads';
-import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
+import {
+  destinationMessage,
+  validateDestinationPath,
+} from '@inkeep/openknowledge-core/util/doc-name';
 import type { ByteString } from 'just-bash';
 import type {
   CpOptions,
@@ -86,7 +89,7 @@ import type {
 } from '../storage/providers.ts';
 import { QUARANTINED_PAGE_DETAIL, QuarantinedDocumentError } from '../storage/providers.ts';
 import type { BrainConnection } from './connection-views.ts';
-import type { RefusalCode, RefusalLog } from './refusals.ts';
+import { type RefusalCode, type RefusalLog, refusedNamePreview } from './refusals.ts';
 import { isReplicaOverloaded } from './remote-shell/contract.ts';
 import type { SearchClock } from './search-clock.ts';
 
@@ -394,20 +397,6 @@ function nameRefusal(path: string, reserved: (path: string) => boolean): Refusal
 function storedFileNameRefusal(path: string): RefusalCode | undefined {
   if (isReservedPath(path)) return 'reserved-path';
   return isStoredAssetPath(path) ? undefined : 'invalid-name';
-}
-
-function introducedNameRefusal(
-  path: string,
-  kind: 'file' | 'folder' = 'file',
-): RefusalCode | undefined {
-  return !validateDestinationPath(path, kind).ok ? 'invalid-name' : undefined;
-}
-
-function newFolderRefusal(path: string): RefusalCode | undefined {
-  const invalid = introducedNameRefusal(path, 'folder');
-  if (invalid) return invalid;
-  if (isReservedPath(path)) return 'reserved-path';
-  return secretRefusal(pathHasSecretBearingDirSegment(path));
 }
 
 function secretRefusal(secret: boolean): RefusalCode | undefined {
@@ -920,6 +909,32 @@ export class CrdtFileSystem implements IFileSystem {
       if (subject === 'file' && sibling.kind === 'file' && sameStemKey(leaf) === stem)
         throw this.refuse('name-collision', op, path);
     }
+  }
+
+  private checkIntroducedName(
+    op: string,
+    path: string,
+    kind: 'file' | 'folder' = 'file',
+    displayPath = path,
+  ): void {
+    const result = validateDestinationPath(path, kind);
+    if (result.ok) return;
+    if (result.reason === 'device-name') {
+      const componentKind = parentOf(path).split('/').includes(result.segment) ? 'folder' : kind;
+      const name = JSON.stringify(result.segment);
+      const detail = result.segment.includes('.')
+        ? `${name} uses a reserved Windows device name. Change the part of the ${componentKind} name before the first dot.`
+        : `${name} is a reserved Windows device name. Choose another ${componentKind} name.`;
+      throw this.refuse('invalid-name', op, displayPath, detail);
+    }
+    const detail = destinationMessage({ ...result, segment: refusedNamePreview(result.segment) });
+    throw this.refuse('invalid-name', op, displayPath, detail);
+  }
+
+  private checkNewFolder(op: string, path: string, displayPath: string): void {
+    this.checkIntroducedName(op, path, 'folder', displayPath);
+    if (isReservedPath(path)) throw this.refuse('reserved-path', op, displayPath);
+    if (pathHasSecretBearingDirSegment(path)) throw this.refuse('secret-path', op, displayPath);
   }
 
   private fileNameRefusal(node: TreeNode, path: string): RefusalCode | undefined {
@@ -1529,8 +1544,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (target.path === '' || target.node?.kind === 'dir') {
       throw fsError('EISDIR', 'illegal operation on a directory', op, path);
     }
-    const introduced = target.node ? undefined : introducedNameRefusal(target.path);
-    if (introduced) throw this.refuse(introduced, op, path);
+    if (!target.node) this.checkIntroducedName(op, target.path);
     if (this.deps.storesFiles && (await this.putFile(op, path, target, content, options, append)))
       return;
     if (target.node?.kind === 'asset') throw this.refuse('name-collision', op, path);
@@ -1802,8 +1816,7 @@ export class CrdtFileSystem implements IFileSystem {
       if (!child) {
         if (!recursive && !last) throw noEntry('mkdir', path);
         const prefix = segments.slice(0, index + 1).join('/');
-        const refusal = newFolderRefusal(prefix);
-        if (refusal) throw this.refuse(refusal, 'mkdir', path);
+        this.checkNewFolder('mkdir', prefix, path);
         this.assertNoCollision(
           dir,
           segment,
@@ -1858,9 +1871,8 @@ export class CrdtFileSystem implements IFileSystem {
       if (to.node && to.node.kind !== 'dir') {
         throw fsError('ENOTDIR', 'not a directory', 'cp', dest);
       }
-      const refusal = to.node ? undefined : newFolderRefusal(to.path);
-      if (refusal) throw this.refuse(refusal, 'cp', dest);
       if (!to.node) {
+        this.checkNewFolder('cp', to.path, dest);
         this.assertNoCollision(parent, to.name, 'dir', undefined, 'cp', dest);
         parent.children.set(to.name, newDir(this.tick()));
       }
@@ -1880,10 +1892,10 @@ export class CrdtFileSystem implements IFileSystem {
     const writesFile = this.deps.storesFiles !== undefined && from.node.kind === 'file';
     if (to.node?.kind === 'asset' && !writesFile) throw this.refuse('name-collision', 'cp', dest);
     if (from.path === to.path) return;
-    const refusal =
-      this.fileNameRefusal(from.node, to.path) ??
-      (to.node ? undefined : introducedNameRefusal(to.path)) ??
-      secretRefusal(movesIntoSecretPath(from.path, to.path));
+    const fileRefusal = this.fileNameRefusal(from.node, to.path);
+    if (fileRefusal === 'invalid-name' || (!to.node && fileRefusal === undefined))
+      this.checkIntroducedName('cp', to.path);
+    const refusal = fileRefusal ?? secretRefusal(movesIntoSecretPath(from.path, to.path));
     if (refusal) throw this.refuse(refusal, 'cp', dest);
     if (from.node.kind === 'asset') {
       this.copyAsset(from.node, parent, to, src, dest);
@@ -1942,11 +1954,9 @@ export class CrdtFileSystem implements IFileSystem {
     if (from.node.kind === 'dir' && isWithin(to.path, from.path)) {
       throw fsError('EINVAL', 'invalid argument', 'rename', dest);
     }
-    const refusal =
-      (to.node
-        ? undefined
-        : introducedNameRefusal(to.path, from.node.kind === 'dir' ? 'folder' : 'file')) ??
-      this.refusalWithin(from.node, to.path, from.path);
+    if (!to.node)
+      this.checkIntroducedName('rename', to.path, from.node.kind === 'dir' ? 'folder' : 'file');
+    const refusal = this.refusalWithin(from.node, to.path, from.path);
     if (refusal) throw this.refuse(refusal, 'rename', dest);
     if (
       this.deps.storesFiles &&
@@ -2025,8 +2035,7 @@ export class CrdtFileSystem implements IFileSystem {
     const at = this.locate(path);
     if (at.node || at.parent?.links.has(at.name))
       throw fsError('EEXIST', 'File exists', 'symlink', linked);
-    const introduced = introducedNameRefusal(at.path);
-    if (introduced) throw this.refuse(introduced, 'symlink', at.path);
+    this.checkIntroducedName('symlink', at.path);
     if (isProtectedPath(at.path)) throw this.refuse('reserved-path', 'symlink', at.path);
     if (isSecretPath(at.path)) throw this.refuse('secret-path', 'symlink', at.path);
     const parent = this.parentFor('symlink', at, path);
@@ -2060,8 +2069,7 @@ export class CrdtFileSystem implements IFileSystem {
     const to = this.locate(dest);
     const parent = this.parentFor('rename', to, dest);
     if (to.node || parent.links.has(to.name)) throw this.refuse('name-collision', 'rename', dest);
-    const introduced = introducedNameRefusal(to.path);
-    if (introduced) throw this.refuse(introduced, 'rename', dest);
+    this.checkIntroducedName('rename', to.path);
     if (isProtectedPath(to.path)) throw this.refuse('reserved-path', 'rename', dest);
     from.parent?.links.delete(from.name);
     try {

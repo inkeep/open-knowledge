@@ -6,6 +6,7 @@ import {
   REFUSAL_ERRNO,
   type RefusalCode,
 } from '../mcp/brain/definitions/exec-refusals.ts';
+import { clampText } from '../mcp/brain/shared/budget.ts';
 
 export type { RefusalCode } from '../mcp/brain/definitions/exec-refusals.ts';
 
@@ -19,6 +20,11 @@ export interface Refusal {
 }
 
 export const NOTHING_APPLIED = 'Nothing was applied.';
+
+export function refusedNamePreview(name: string): string {
+  const preview = clampText(name, 1024);
+  return preview === name ? name : `${preview}…`;
+}
 
 export function refusalOf(code: RefusalCode, op: string, path: string): Refusal {
   return { code, op, path, retryable: isRetryableRefusal(code) };
