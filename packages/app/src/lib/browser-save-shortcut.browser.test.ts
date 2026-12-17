@@ -1,24 +1,17 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import type { ShortcutPlatform } from '@/lib/keyboard-shortcuts';
 import { installBrowserSaveShortcutGuard } from './browser-save-shortcut';
 
-const cleanups: Array<() => void> = [];
-
-afterEach(() => {
-  while (cleanups.length > 0) cleanups.pop()?.();
-  document.body.replaceChildren();
-});
-
 function install(platform: ShortcutPlatform): () => void {
   const stop = installBrowserSaveShortcutGuard(platform);
-  cleanups.push(stop);
+  onTestFinished(stop);
   return stop;
 }
 
 function listen(target: EventTarget, listener: (event: KeyboardEvent) => void): void {
   const handler = listener as EventListener;
   target.addEventListener('keydown', handler);
-  cleanups.push(() => target.removeEventListener('keydown', handler));
+  onTestFinished(() => target.removeEventListener('keydown', handler));
 }
 
 function press(target: EventTarget, init: KeyboardEventInit): boolean {
@@ -31,6 +24,7 @@ function editableSurface(): HTMLElement {
   const surface = document.createElement('div');
   surface.contentEditable = 'true';
   document.body.append(surface);
+  onTestFinished(() => surface.remove());
   return surface;
 }
 
@@ -63,9 +57,12 @@ describe('browser save shortcut guard', () => {
   test('applies while typing in the editor, even when the editor stops propagation', () => {
     install('mac');
     const surface = editableSurface();
+    const parentKeys: string[] = [];
+    listen(document, (event) => parentKeys.push(event.key));
     listen(surface, (event) => event.stopPropagation());
 
     expect(press(surface, { key: 's', code: 'KeyS', metaKey: true })).toBe(true);
+    expect(parentKeys).toEqual([]);
   });
 
   test('leaves the keystroke visible to the app and other chords alone', () => {

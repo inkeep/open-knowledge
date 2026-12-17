@@ -1,11 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, test } from 'vitest';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../../tests/foundation/theme-cases.test-helper';
 import type { WikiLinkSuggestionItem } from '../extensions/wiki-link-suggestion';
 import { WikiLinkSuggestionMenu } from './WikiLinkSuggestionMenu';
 
-afterEach(cleanup);
+withAppStylesheet();
 
-const LONG = 'specs/2026-06-22-some-very-long-feature-name';
+const LONG = 'specs/2026-06-22-some-very-long-feature-name-with-a-wrapped-path';
 
 const PAGE: WikiLinkSuggestionItem = { kind: 'page', docName: `${LONG}/SPEC`, title: 'SPEC' };
 const ASSET: WikiLinkSuggestionItem = {
@@ -23,7 +25,7 @@ const ANCHOR: WikiLinkSuggestionItem = {
 };
 
 function renderMenu(items: WikiLinkSuggestionItem[], selectedIndex = 0) {
-  return render(
+  return renderWithI18n(
     <WikiLinkSuggestionMenu
       items={items}
       query=""
@@ -33,26 +35,36 @@ function renderMenu(items: WikiLinkSuggestionItem[], selectedIndex = 0) {
   );
 }
 
+async function expectWrappedPath(path: string) {
+  const row = within(screen.getByRole('option'));
+  const label = row.getByText(path, { exact: true });
+  await document.fonts.ready;
+  expect(label).toBeVisible();
+  expect(getComputedStyle(label).webkitLineClamp).toBe('2');
+
+  const range = new Range();
+  range.selectNodeContents(label);
+  const lines = [...range.getClientRects()];
+  expect(new Set(lines.map((line) => line.top)).size).toBe(2);
+  const box = label.getBoundingClientRect();
+  for (const line of lines) {
+    expect(line.right).toBeLessThanOrEqual(box.right + 1);
+    expect(line.bottom).toBeLessThanOrEqual(box.bottom + 1);
+  }
+}
+
 describe('WikiLinkSuggestionMenu — link visibility', () => {
-  test('a page row renders its full docName when it differs from the title', () => {
+  test('a page row renders its full docName when it differs from the title', async () => {
     renderMenu([PAGE]);
-    const listbox = screen.getByRole('listbox');
-    expect(listbox.textContent).toContain(PAGE.docName);
-    const secondary = listbox.querySelector('.break-all');
-    expect(secondary).not.toBeNull();
-    expect(secondary?.className).toContain('line-clamp-2');
-    expect(secondary?.className).not.toContain('truncate');
+    await expectWrappedPath(PAGE.docName);
   });
 
-  test('an asset row renders its full path with the wrap classes', () => {
+  test('an asset row wraps its full path', async () => {
     renderMenu([ASSET]);
-    const listbox = screen.getByRole('listbox');
-    expect(listbox.textContent).toContain(ASSET.path);
-    const secondary = listbox.querySelector('.break-all');
-    expect(secondary?.className).toContain('line-clamp-2');
+    await expectWrappedPath(ASSET.path);
   });
 
-  test('a create row renders the would-be filename without single-line truncation', () => {
+  test('a create row renders the would-be filename without single-line truncation', async () => {
     const create: WikiLinkSuggestionItem = {
       kind: 'create',
       docName: `${LONG}/new-doc`,
@@ -60,9 +72,7 @@ describe('WikiLinkSuggestionMenu — link visibility', () => {
       actionLabel: 'Insert unresolved link "new doc"',
     };
     renderMenu([create]);
-    const listbox = screen.getByRole('listbox');
-    expect(listbox.textContent).toContain(`${create.docName}.md`);
-    expect(listbox.querySelector('.break-all')?.className).toContain('line-clamp-2');
+    await expectWrappedPath(`${create.docName}.md`);
   });
 });
 
@@ -90,7 +100,9 @@ describe('WikiLinkSuggestionMenu — existing behavior preserved', () => {
   });
 
   test('the empty state surfaces the no-pages copy', () => {
-    render(<WikiLinkSuggestionMenu items={[]} query="" selectedIndex={0} onSelect={() => {}} />);
+    renderWithI18n(
+      <WikiLinkSuggestionMenu items={[]} query="" selectedIndex={0} onSelect={() => {}} />,
+    );
     expect(screen.getByText('No pages found')).toBeDefined();
   });
 });

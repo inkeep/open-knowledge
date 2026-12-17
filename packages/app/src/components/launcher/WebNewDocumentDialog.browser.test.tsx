@@ -1,8 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { BrainAudienceIcon } from '@/cloud-web/BrainAudienceIcon';
-import { newDocumentHref, takeNewDocumentIntent } from '@/lib/new-doc-intent';
+import { takeNewDocumentIntent } from '@/lib/new-doc-intent';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { type NewFileBrain, WebNewDocumentDialog } from './WebNewDocumentDialog';
 
 afterEach(() => {
@@ -29,7 +30,7 @@ function renderDialog(
   brains: readonly NewFileBrain[],
   onChoose: (brain: NewFileBrain, href: string) => void = () => {},
 ) {
-  render(
+  renderWithI18n(
     <WebNewDocumentDialog
       open
       onOpenChange={() => {}}
@@ -66,7 +67,10 @@ describe('the New file dialog', () => {
 
     expect(within(picker).getByRole('img', { name: 'Team' })).toBeTruthy();
 
-    await userEvent.click(picker);
+    await page
+      .getByRole('dialog', { name: 'New file' })
+      .getByRole('combobox', { name: 'Brain' })
+      .click();
     const team = await screen.findByRole('option', { name: /Handbook/ });
     const restricted = screen.getByRole('option', { name: /Roadmap/ });
     const unknown = screen.getByRole('option', { name: /Scratch/ });
@@ -76,21 +80,24 @@ describe('the New file dialog', () => {
     expect(unknown.textContent).toBe('Scratch');
     expect(within(unknown).queryByRole('img')).toBeNull();
 
-    await userEvent.click(restricted);
+    await page.getByRole('option', { name: /Roadmap/ }).click();
 
-    expect(within(picker).getByRole('img', { name: 'Private' })).toBeTruthy();
+    await within(picker).findByRole('img', { name: 'Private' });
     expect(within(picker).queryByRole('img', { name: 'Team' })).toBeNull();
   });
 
   test('Continue hands back the chosen project, ready to name a new file there', async () => {
     const onChoose = vi.fn<(brain: NewFileBrain, href: string) => void>();
-    const dialog = renderDialog([HANDBOOK, ROADMAP], onChoose);
+    renderDialog([HANDBOOK, ROADMAP], onChoose);
+    const dialog = page.getByRole('dialog', { name: 'New file' });
+    const picker = dialog.getByRole('combobox', { name: 'Brain' });
 
-    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Brain' }));
-    await userEvent.click(await screen.findByRole('option', { name: /Roadmap/ }));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    await picker.click();
+    await page.getByRole('option', { name: /Roadmap/ }).click();
+    await expect.element(picker).toMatchTextContent(/Roadmap/);
+    await dialog.getByRole('button', { name: 'Continue' }).click();
 
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith(ROADMAP, newDocumentHref('/acme/roadmap/'));
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(ROADMAP, '/acme/roadmap/#new-doc');
     expect(takeNewDocumentIntent('/acme/roadmap/')).toBe(true);
   });
 });
