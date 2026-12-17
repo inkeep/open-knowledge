@@ -33,6 +33,7 @@ import {
 } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { UnsafeBrainFolderError } from './brain-folder-location.ts';
+import { CHAIN_V2, CHAIN_WIN_V1 } from './editors.ts';
 import {
   type BootedStartServer,
   bootStartServer,
@@ -824,17 +825,39 @@ describe('bootStartServer (integration)', () => {
 
   const legacy = { command: 'open-knowledge', args: ['mcp'], env: { NOTES: 'personal' } };
   const current = { command: 'openknowledge', args: ['mcp'], cwd: '/work/notes' };
+  const unixV2 = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] };
+  const windowsV1 = {
+    command: 'powershell',
+    args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
+  };
 
   test.each([
     { name: 'legacy', entries: { 'open-knowledge': legacy } },
     { name: 'current', entries: { openknowledge: current } },
     { name: 'legacy and current', entries: { 'open-knowledge': legacy, openknowledge: current } },
-  ])('preserves $name MCP entries in user and project settings on start', async ({ entries }) => {
+    { name: 'npm-only v0 Unix revision 2', entries: { 'open-knowledge': unixV2 }, npmOnly: true },
+    {
+      name: 'npm-only v0 Windows revision 1',
+      entries: { 'open-knowledge': windowsV1 },
+      npmOnly: true,
+    },
+  ])('preserves $name MCP entries in user and project settings on start', async (row) => {
     vi.stubEnv('OPENKNOWLEDGE_RECLAIM_DISABLE', undefined);
     vi.stubEnv('USERPROFILE', tmpDir);
+    if (row.npmOnly) {
+      const bin = join(tmpDir, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'npx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      writeFileSync(join(bin, 'npx.cmd'), '@exit /b 0\r\n');
+      writeFileSync(join(tmpDir, '.profile'), 'export PATH="$HOME/bin"\n');
+      vi.stubEnv('PATH', bin);
+      vi.stubEnv('APPDATA', tmpDir);
+    }
     const user = join(tmpDir, '.claude.json');
     const project = join(tmpDir, '.mcp.json');
-    const settings = JSON.stringify({ mcpServers: { ...entries, other: { command: 'other' } } });
+    const settings = JSON.stringify({
+      mcpServers: { ...row.entries, other: { command: 'other' } },
+    });
     writeFileSync(user, settings);
     writeFileSync(project, settings);
 
