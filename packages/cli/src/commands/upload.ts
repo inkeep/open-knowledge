@@ -503,7 +503,7 @@ async function waitForUploadBrain(
         case 'suspended':
           return fail({
             code: 'brain-access-denied',
-            message: `${CLOUD} has suspended this brain, so nothing was uploaded. Contact support@inkeep.com to find out why.`,
+            message: `${CLOUD} has suspended this brain, so nothing was uploaded. Contact support@openknowledge.com to find out why.`,
             exit: EXIT.refused,
           });
         default:

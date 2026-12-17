@@ -50,12 +50,12 @@ function useDeletionFailure() {
       case 'subscription-cancelled':
         return failure.retryable
           ? t`The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly.`
-          : t`The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com.`;
+          : t`The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com.`;
       case 'internal':
       case 'billing-not-configured':
-        return t`The workspace wasn't deleted. Contact support@inkeep.com.`;
+        return t`The workspace wasn't deleted. Contact support@openknowledge.com.`;
       case 'deletion-limit':
-        return t`This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com.`;
+        return t`This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com.`;
       case 'brain-access-blocked':
         return failure.subscriptionCanceled
           ? t`This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund.`

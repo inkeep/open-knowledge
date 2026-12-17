@@ -125,7 +125,7 @@ describe('installBugReportSendToasts', () => {
     await settle({
       ok: false,
       reason: 'send-failed',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=failed' },
+      fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=failed' },
     });
 
     expect(mintedIds()).toEqual([
@@ -201,7 +201,7 @@ describe('installBugReportSendToasts', () => {
     await settle({
       ok: false,
       reason: 'send-in-flight',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=inflight' },
+      fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=inflight' },
     });
 
     expect(show.mock.calls[1]?.[0].lifetime).toEqual({ kind: 'timed', ms: 8000 });
@@ -214,7 +214,7 @@ describe('installBugReportSendToasts', () => {
     await settle({
       ok: false,
       reason: 'email-draft',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=draft' },
+      fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=draft' },
     });
 
     expect(show.mock.calls[1]?.[0].lifetime).toEqual({ kind: 'until-closed' });

@@ -582,7 +582,7 @@ export const WorkspaceDeletionFailedSchema = z
     ...problemTypeField,
     reason: z.literal('deletion_failed').meta({
       description:
-        'Deletion failed after Stripe canceled the subscription. Contact support@inkeep.com to finish deleting the workspace.',
+        'Deletion failed after Stripe canceled the subscription. Contact support@openknowledge.com to finish deleting the workspace.',
     }),
     subscriptionCanceled: z.literal(true).meta({
       description:

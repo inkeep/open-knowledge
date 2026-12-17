@@ -1582,7 +1582,7 @@ describe('handleBugReportSend — zip path containment', () => {
     if (result.ok) throw new Error('expected refusal');
     expect(result.reason).toBe('send-failed');
     expect(result.fallback.mailtoUrl).not.toContain(encodeURIComponent(outsideZip));
-    expect(result.fallback.mailtoUrl.startsWith('mailto:support@inkeep.com?')).toBe(true);
+    expect(result.fallback.mailtoUrl.startsWith('mailto:support@openknowledge.com?')).toBe(true);
     expect(stub.requests).toHaveLength(0);
   });
 
@@ -1646,7 +1646,7 @@ describe('handleBugReportSend — transport hardening', () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected fallback');
-    expect(result.fallback.mailtoUrl.startsWith('mailto:support@inkeep.com?')).toBe(true);
+    expect(result.fallback.mailtoUrl.startsWith('mailto:support@openknowledge.com?')).toBe(true);
     expect(stub.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/bug-report']);
   });
 
@@ -1772,7 +1772,7 @@ describe('handleBugReportSend — transport hardening', () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected refusal');
     expect(result.reason).toBe('send-failed');
-    expect(result.fallback.mailtoUrl.startsWith('mailto:support@inkeep.com?')).toBe(true);
+    expect(result.fallback.mailtoUrl.startsWith('mailto:support@openknowledge.com?')).toBe(true);
     expect(stub.requests).toHaveLength(0);
   });
 
@@ -1849,7 +1849,7 @@ describe('handleBugReportSend — email fallback', () => {
       'Project: ipc-proj',
       'Detail level: standard',
     ].join('\n');
-    const expectedMailto = `mailto:support@inkeep.com?subject=${encodeURIComponent(
+    const expectedMailto = `mailto:support@openknowledge.com?subject=${encodeURIComponent(
       'OpenKnowledge bug report (v0.9.9-test.1)',
     )}&body=${encodeURIComponent(expectedBody)}`;
     expect(result).toEqual({
@@ -1899,7 +1899,7 @@ describe('handleBugReportSend — email fallback', () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected fallback');
-    expect(result.fallback.mailtoUrl.startsWith('mailto:support@inkeep.com?')).toBe(true);
+    expect(result.fallback.mailtoUrl.startsWith('mailto:support@openknowledge.com?')).toBe(true);
   });
 
   test('a failed PUT falls back and never fires the completion call', async () => {
@@ -1962,7 +1962,7 @@ describe('handleBugReportSend — email fallback', () => {
       ok: false,
       reason: 'send-failed',
       fallback: {
-        mailtoUrl: `mailto:support@inkeep.com?subject=${encodeURIComponent(
+        mailtoUrl: `mailto:support@openknowledge.com?subject=${encodeURIComponent(
           'OpenKnowledge bug report (v0.9.9-test.1)',
         )}&body=${encodeURIComponent(degenerateBody)}`,
       },

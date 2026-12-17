@@ -373,7 +373,7 @@ describe('brain exec success and error payloads validate against the client sche
       },
     });
     expect(result.structuredContent).not.toHaveProperty('warnings');
-    expect(JSON.stringify(result.structuredContent)).not.toContain('support@inkeep.com');
+    expect(JSON.stringify(result.structuredContent)).not.toContain('support@openknowledge.com');
     expectClientValid(captured, result);
   });
 });

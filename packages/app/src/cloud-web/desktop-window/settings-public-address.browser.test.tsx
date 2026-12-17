@@ -120,7 +120,9 @@ test('desktop workspace settings show, copy and email the public address', async
   );
   const details = within(await screen.findByRole('region', { name: 'Workspace details' }));
   expect.soft(details.getByTitle(/\/acme$/)).toHaveAttribute('title', `${cloudHost}/acme`);
-  const support = details.getByRole<HTMLAnchorElement>('link', { name: 'support@inkeep.com' });
+  const support = details.getByRole<HTMLAnchorElement>('link', {
+    name: 'support@openknowledge.com',
+  });
   expect
     .soft(new URL(support.href).searchParams.get('body'))
     .toContain(`${DESKTOP_CLOUD_SERVER}/acme`);

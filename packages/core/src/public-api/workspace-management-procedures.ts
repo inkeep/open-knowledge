@@ -541,7 +541,7 @@ export const INVITATION_RESEND_ERRORS = {
 };
 
 const billingUnavailableText =
-  'Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.';
+  'Retry a `503` shortly; for a `500`, give its `x-request-id` to support@openknowledge.com.';
 
 const brainLifecycleSettlingText =
   'A pending access change returns `503` (`MEMBERSHIP_PENDING`). Follow `Retry-After`. `BRAIN_ACCESS_BLOCKED` requires resolving an earlier access error first. If access changes during the request, review the latest access before retrying (`412`).';
@@ -703,7 +703,7 @@ export const deleteWorkspace = procedure(
     summary: 'Delete a workspace',
     description: [
       'Deletes the workspace for good; pass its name as `confirmation` and send no body. A `200` means access to it and its brains has ended; pending invitations and approved domains go, and sessions and sites shut down soon after. Any Stripe subscription is canceled without refund.',
-      `A JSON body, even \`{}\`, returns \`400\`. Over ${WORKSPACE_DELETION_BRAIN_LIMIT} brains returns \`409\` (\`DELETION_LIMIT\`); contact support@inkeep.com. After \`504\`, retry the same request.`,
+      `A JSON body, even \`{}\`, returns \`400\`. Over ${WORKSPACE_DELETION_BRAIN_LIMIT} brains returns \`409\` (\`DELETION_LIMIT\`); contact support@openknowledge.com. After \`504\`, retry the same request.`,
     ].join('\n\n'),
   },
   {

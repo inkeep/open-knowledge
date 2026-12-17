@@ -4,7 +4,7 @@ import {
   stripInvisibleCharacters,
 } from '@inkeep/openknowledge-core/bug-report-sidecar/note-content';
 
-export const SUPPORT_EMAIL = 'support@inkeep.com';
+export const SUPPORT_EMAIL = 'support@openknowledge.com';
 
 export function supportMailtoUrl(subject: string, body?: string): string {
   const query = `subject=${encodeURIComponent(subject)}`;

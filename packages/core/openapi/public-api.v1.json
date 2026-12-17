@@ -2302,7 +2302,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "Access cannot change because an earlier access update failed. If the problem persists, contact support@inkeep.com with the `x-request-id` response header. Retrying the same request does not help.",
+        "description": "Access cannot change because an earlier access update failed. If the problem persists, contact support@openknowledge.com with the `x-request-id` response header. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "ConcurrentOperation": {
@@ -2393,7 +2393,7 @@
               "seatRefusal": {
                 "type": "string",
                 "enum": ["payment_failed", "billing_blocked"],
-                "description": "`payment_failed` means Stripe could not charge the workspace; try again after a workspace Owner updates the payment method. `billing_blocked` means a billing issue needs support; ask a workspace Owner to contact support@inkeep.com."
+                "description": "`payment_failed` means Stripe could not charge the workspace; try again after a workspace Owner updates the payment method. `billing_blocked` means a billing issue needs support; ask a workspace Owner to contact support@openknowledge.com."
               }
             },
             "required": ["seatRefusal"],
@@ -4242,7 +4242,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "Billing, or the requested plan, is not available on this deployment. Contact support@inkeep.com. Retrying the same request does not help.",
+        "description": "Billing, or the requested plan, is not available on this deployment. Contact support@openknowledge.com. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "SwitchAfterTrial": {
@@ -4446,7 +4446,7 @@
           }
         },
         "required": ["code", "message", "data"],
-        "description": "The workspace was not deleted after its subscription was canceled. Contact support@inkeep.com to finish deleting it. Retrying the same request does not help.",
+        "description": "The workspace was not deleted after its subscription was canceled. Contact support@openknowledge.com to finish deleting it. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "WorkspaceCompanyDomain": {
@@ -22774,7 +22774,7 @@
                           "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
                           "x-enumDescriptions": {
                             "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                           }
                         }
                       }
@@ -30553,7 +30553,7 @@
                                 "WORKSPACE_MEMBERSHIP_LIMIT"
                               ],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
                                 "INVITATION_UNUSABLE": "The invitation expired, was canceled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
                                 "WORKSPACE_MEMBERSHIP_LIMIT": "You reached the most workspaces an account can belong to. Leave a workspace before joining another. Workspace Admins cannot raise this limit. Retrying the same request does not help."
@@ -32139,7 +32139,7 @@
                               "x-enumDescriptions": {
                                 "NAME_TAKEN": "Another item already has that name. Choose a different name. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                               }
                             }
                           }
@@ -32332,7 +32332,7 @@
                               "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
                               "x-enumDescriptions": {
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                               }
                             }
                           }
@@ -33381,7 +33381,7 @@
       "delete": {
         "operationId": "workspaces_delete",
         "summary": "Delete a workspace",
-        "description": "Deletes the workspace for good; pass its name as `confirmation` and send no body. A `200` means access to it and its brains has ended; pending invitations and approved domains go, and sessions and sites shut down soon after. Any Stripe subscription is canceled without refund.\n\nA JSON body, even `{}`, returns `400`. Over 32 brains returns `409` (`DELETION_LIMIT`); contact support@inkeep.com. After `504`, retry the same request.\n\n### Required permissions\n\nRequires `can_delete` on the specified workspace (capability `delete`). For retries, only the person who deleted the workspace gets the original response. Everyone else gets `404`. Only Owners can delete a workspace. A mismatched `confirmation` returns `400`. If brain creation is in progress (`CONCURRENT_OPERATION`), retry after setup finishes.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Deletes the workspace for good; pass its name as `confirmation` and send no body. A `200` means access to it and its brains has ended; pending invitations and approved domains go, and sessions and sites shut down soon after. Any Stripe subscription is canceled without refund.\n\nA JSON body, even `{}`, returns `400`. Over 32 brains returns `409` (`DELETION_LIMIT`); contact support@openknowledge.com. After `504`, retry the same request.\n\n### Required permissions\n\nRequires `can_delete` on the specified workspace (capability `delete`). For retries, only the person who deleted the workspace gets the original response. Everyone else gets `404`. Only Owners can delete a workspace. A mismatched `confirmation` returns `400`. If brain creation is in progress (`CONCURRENT_OPERATION`), retry after setup finishes.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -33580,8 +33580,8 @@
                                 "PRINCIPAL_MISMATCH"
                               ],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
-                                "DELETION_LIMIT": "The workspace holds more than 32 brains, the self-service deletion limit. Contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
+                                "DELETION_LIMIT": "The workspace holds more than 32 brains, the self-service deletion limit. Contact support@openknowledge.com. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -33769,7 +33769,7 @@
       "post": {
         "operationId": "workspaces_billing_openCheckout",
         "summary": "Add a card with Stripe Checkout",
-        "description": "Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA `409` gives `ALREADY_SUBSCRIBED` (use the portal), `BILLING_NOT_CONFIGURED` or `INTERVAL_NOT_OFFERED`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA `409` gives `ALREADY_SUBSCRIBED` (use the portal), `BILLING_NOT_CONFIGURED` or `INTERVAL_NOT_OFFERED`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@openknowledge.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],
         "parameters": [
           {
@@ -33970,7 +33970,7 @@
       "post": {
         "operationId": "workspaces_billing_openPortal",
         "summary": "Open the Stripe customer portal",
-        "description": "Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. `switchTo: year` opens the annual billing confirmation.\n\nA `409` gives `SWITCH_AFTER_TRIAL` (Checkout opened in the trial’s last 48 hours; wait for `retryAt`), `INTERVAL_NOT_OFFERED`, `NOT_SWITCHABLE` or `NO_BILLING_ACCOUNT`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. `switchTo: year` opens the annual billing confirmation.\n\nA `409` gives `SWITCH_AFTER_TRIAL` (Checkout opened in the trial’s last 48 hours; wait for `retryAt`), `INTERVAL_NOT_OFFERED`, `NOT_SWITCHABLE` or `NO_BILLING_ACCOUNT`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@openknowledge.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],
         "parameters": [
           {
@@ -34553,7 +34553,7 @@
                                 "WORKSPACE_MEMBERSHIP_LIMIT"
                               ],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
                                 "INVITATION_UNUSABLE": "The invitation expired, was canceled or was already answered, or the sender lost permission to invite people. Ask for a new invitation. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
                                 "WORKSPACE_MEMBERSHIP_LIMIT": "You reached the most workspaces an account can belong to. Leave a workspace before joining another. Workspace Admins cannot raise this limit. Retrying the same request does not help."
@@ -35668,7 +35668,7 @@
                             "code": {
                               "enum": ["ADMINISTRATOR_REQUIRED", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -35878,7 +35878,7 @@
                             "code": {
                               "enum": ["ADMINISTRATOR_REQUIRED", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -36093,7 +36093,7 @@
                             "code": {
                               "enum": ["ADMINISTRATOR_REQUIRED", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com. Retrying the same request does not help.",
+                                "ADMINISTRATOR_REQUIRED": "A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -42918,7 +42918,7 @@
                               "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
                               "x-enumDescriptions": {
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                               }
                             }
                           }

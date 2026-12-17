@@ -851,7 +851,7 @@ describe('bug report consent on the Cloud transport', () => {
       "The report may already have been sent, but it couldn't be confirmed, so it won't be sent again.",
     );
     expect(unconfirmed.description).toContain(
-      "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report.",
+      "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report.",
     );
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Download the report' })).not.toBeNull();
@@ -961,7 +961,7 @@ describe('bug report consent on the Cloud transport', () => {
     await download.click();
 
     expect((await toastTitled("Couldn't make the report file.")).description).toBe(
-      'Try again, or email support@inkeep.com and describe what happened.',
+      'Try again, or email support@openknowledge.com and describe what happened.',
     );
     expect(discard).not.toHaveBeenCalled();
 

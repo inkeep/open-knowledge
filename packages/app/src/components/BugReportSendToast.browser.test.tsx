@@ -17,7 +17,7 @@ import { toast } from '@/lib/toast';
 const OPERATION_ID = '2026-07-10T00-00-00-bugreport.zip';
 const ZIP_PATH = `/Users/tester/.openknowledge/bug-reports/${OPERATION_ID}`;
 const REFERENCE = 'OK-1234-ABCD';
-const MAILTO = 'mailto:support@inkeep.com?subject=Bug%20report';
+const MAILTO = 'mailto:support@openknowledge.com?subject=Bug%20report';
 const MANUAL_COPY_INSTRUCTION = /^Couldn't copy\. Select the text and press .+ to copy it\.$/;
 
 const ROW: OkBugReportListRow = {

@@ -5845,7 +5845,7 @@
                         "code": {
                           "enum": ["SETTINGS_UNREADABLE"],
                           "x-enumDescriptions": {
-                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                           }
                         }
                       }
@@ -13815,7 +13815,7 @@
                               "enum": ["NAME_TAKEN", "SETTINGS_UNREADABLE"],
                               "x-enumDescriptions": {
                                 "NAME_TAKEN": "Another item already has that name. Choose a different name. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists. Retrying the same request does not help."
+                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
                               }
                             }
                           }

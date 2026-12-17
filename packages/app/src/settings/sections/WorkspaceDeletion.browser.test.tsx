@@ -365,12 +365,12 @@ describe('Workspace deletion', () => {
       status: 409,
       data: { reason: 'workspace_deletion_limit', retryable: false },
       message:
-        'This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com.',
+        'This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com.',
     },
     {
       status: 409,
       data: { reason: 'billing_not_configured', retryable: false },
-      message: "The workspace wasn't deleted. Contact support@inkeep.com.",
+      message: "The workspace wasn't deleted. Contact support@openknowledge.com.",
     },
     {
       status: 409,
@@ -388,7 +388,7 @@ describe('Workspace deletion', () => {
       message:
         "This workspace can't be deleted until we fix a problem with access to one of its brains.",
     },
-    { status: 500, message: "The workspace wasn't deleted. Contact support@inkeep.com." },
+    { status: 500, message: "The workspace wasn't deleted. Contact support@openknowledge.com." },
     { status: 503, message: "The workspace wasn't deleted. Try again shortly." },
     {
       status: 503,
@@ -416,7 +416,7 @@ describe('Workspace deletion', () => {
       data: { subscriptionCanceled: true },
       serverMessage: 'Permission refused.',
       message:
-        "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com.",
+        "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com.",
     },
     {
       status: 409,
@@ -432,9 +432,9 @@ describe('Workspace deletion', () => {
       code: 'DELETION_FAILED',
       data: { subscriptionCanceled: true },
       serverMessage:
-        'The workspace was not deleted. Contact support@inkeep.com to finish deleting it.',
+        'The workspace was not deleted. Contact support@openknowledge.com to finish deleting it.',
       message:
-        "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com.",
+        "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com.",
     },
     {
       status: 503,

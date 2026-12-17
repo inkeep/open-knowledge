@@ -28,7 +28,7 @@ function saveReportFile(manager: CloudBugReportSendManager, operationId: string)
     toast.show({
       title: t`Couldn't make the report file.`,
       tone: 'error',
-      description: t`Try again, or email support@inkeep.com and describe what happened.`,
+      description: t`Try again, or email support@openknowledge.com and describe what happened.`,
     });
   }
 }
@@ -144,14 +144,14 @@ function showCloudBugReportSendToast(
               {unconfirmed ? (
                 <Trans>
                   You don't need to do anything else. If you want, email the file to
-                  support@inkeep.com and mention that it may repeat an earlier report. It doesn't
-                  contain the screenshot, your images or the screen recording, so attach any of them
-                  yourself.
+                  support@openknowledge.com and mention that it may repeat an earlier report. It
+                  doesn't contain the screenshot, your images or the screen recording, so attach any
+                  of them yourself.
                 </Trans>
               ) : (
                 <Trans>
-                  Email the file to support@inkeep.com. It doesn't contain the screenshot, your
-                  images or the screen recording, so attach any of them yourself.
+                  Email the file to support@openknowledge.com. It doesn't contain the screenshot,
+                  your images or the screen recording, so attach any of them yourself.
                 </Trans>
               )}
               {operation.detailedDiagnostics === 'included' && (

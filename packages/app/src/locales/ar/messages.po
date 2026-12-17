@@ -2996,8 +2996,8 @@ msgstr "عنوان قسم كبير."
 msgid "Billing"
 msgstr "الفوترة"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "تحتاج الفوترة في {name} إلى معالجة، لذا لا يمكنك الانضمام بعد. اطلب من أحد مالكي مساحة العمل التواصل مع الدعم عبر support@inkeep.com؛ لن تفيد إعادة المحاولة."
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "تحتاج الفوترة في {name} إلى معالجة، لذا لا يمكنك الانضمام بعد. اطلب من أحد مالكي مساحة العمل التواصل مع الدعم عبر support@openknowledge.com؛ لن تفيد إعادة المحاولة."
 
 msgid "Billing period"
 msgstr "فترة الفوترة"
@@ -6072,8 +6072,8 @@ msgstr "أرسِل لي تحديثات المنتج ونصائح عبر البر
 msgid "Email support about this report"
 msgstr "مراسلة الدعم بشأن هذا التقرير"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "أرسل الملف بالبريد الإلكتروني إلى support@inkeep.com. لا يحتوي الملف على لقطة الشاشة أو صورك أو تسجيل الشاشة، لذا أرفق بنفسك ما تريد إرساله منها."
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "أرسل الملف بالبريد الإلكتروني إلى support@openknowledge.com. لا يحتوي الملف على لقطة الشاشة أو صورك أو تسجيل الشاشة، لذا أرفق بنفسك ما تريد إرساله منها."
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11391,8 +11391,8 @@ msgstr "منشورة على الويب · فشل النشر"
 msgid "Publishing"
 msgstr "جارٍ النشر"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "النشر غير مُعدّ لهذا الدماغ بعد. تواصل مع الدعم على support@inkeep.com، ثم انشر مرة أخرى."
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "النشر غير مُعدّ لهذا الدماغ بعد. تواصل مع الدعم على support@openknowledge.com، ثم انشر مرة أخرى."
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "النشر غير متاح الآن. حاول مرة أخرى بعد قليل."
@@ -15045,11 +15045,11 @@ msgstr "تغير اسم مساحة العمل. أُلغي اشتراكها با�
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "تغير اسم مساحة العمل. أعد تحميل الصفحة للتحقق."
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "لم تُحذف مساحة العمل. تواصل مع support@inkeep.com."
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "لم تُحذف مساحة العمل. تواصل مع support@openknowledge.com."
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "لم تُحذف مساحة العمل. أُلغي اشتراكها بالفعل دون استرداد الأموال. تواصل مع support@inkeep.com."
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "لم تُحذف مساحة العمل. أُلغي اشتراكها بالفعل دون استرداد الأموال. تواصل مع support@openknowledge.com."
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "لم تُحذف مساحة العمل. أُلغي اشتراكها بالفعل دون استرداد الأموال. حاول مرة أخرى بعد قليل."
@@ -15796,8 +15796,8 @@ msgstr "كُتبت حالة مزامنة هذا المجلد بإصدار أحد
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "لا يمكن قبول هذه الدعوة الآن. اطلب دعوة جديدة من {inviter}."
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "لا يمكن قبول هذه الدعوة الآن. إذا استمر ذلك، فتواصل مع الدعم عبر support@inkeep.com."
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "لا يمكن قبول هذه الدعوة الآن. إذا استمر ذلك، فتواصل مع الدعم عبر support@openknowledge.com."
 
 msgid "This invitation expires on {expiry}."
 msgstr "تنتهي صلاحية هذه الدعوة في {expiry}."
@@ -16294,8 +16294,8 @@ msgstr "لا يمكن حذف مساحة العمل هذه حتى نصلح مشك
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "لا يمكن حذف مساحة العمل هذه حتى نصلح مشكلة في الوصول إلى أحد أدمغتها. أُلغي اشتراكها بالفعل دون استرداد الأموال."
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "تتجاوز مساحة العمل هذه حد الأدمغة المسموح بحذفه من هنا. تواصل مع support@inkeep.com."
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "تتجاوز مساحة العمل هذه حد الأدمغة المسموح بحذفه من هنا. تواصل مع support@openknowledge.com."
 
 msgid "This workspace has no free plan to switch to."
 msgstr "ليست لدى مساحة العمل هذه خطة مجانية للتبديل إليها."
@@ -16363,8 +16363,8 @@ msgstr "ربما حُذفت مساحة العمل هذه. إذا أُزلت من
 msgid "This workspace now has a paid plan."
 msgstr "أصبحت لدى مساحة العمل هذه خطة مدفوعة."
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "تحتاج الفوترة في مساحة العمل هذه إلى معالجة، لذا لا يمكنك الانضمام بعد. اطلب من أحد مالكي مساحة العمل التواصل مع الدعم عبر support@inkeep.com؛ لن تفيد إعادة المحاولة."
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "تحتاج الفوترة في مساحة العمل هذه إلى معالجة، لذا لا يمكنك الانضمام بعد. اطلب من أحد مالكي مساحة العمل التواصل مع الدعم عبر support@openknowledge.com؛ لن تفيد إعادة المحاولة."
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "لم يكتمل الدفع لمساحة العمل هذه. أبلغنا المالكين بذلك. حاول مرة أخرى لاحقًا."
@@ -16646,8 +16646,8 @@ msgstr "حاول مرة أخرى لاحقًا."
 msgid "Try again to finish it."
 msgstr "أعد المحاولة لإكماله."
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "أعد المحاولة، أو راسل support@inkeep.com وصِف ما حدث."
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "أعد المحاولة، أو راسل support@openknowledge.com وصِف ما حدث."
 
 msgid "Try again."
 msgstr "حاول مجددًا."
@@ -17991,8 +17991,8 @@ msgstr "ليس لديك إذن لإنشاء أدمغة في مساحة العم�
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "ليس لديك إذن للقيام بذلك. اطلب حق الوصول من مالك الدماغ أو محرره."
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "لا داعي لفعل أي شيء آخر. إن أردت، أرسل الملف بالبريد الإلكتروني إلى support@inkeep.com واذكر أنه قد يكرّر تقريرًا سابقًا. لا يحتوي الملف على لقطة الشاشة أو صورك أو تسجيل الشاشة، لذا أرفق بنفسك ما تريد إرساله منها."
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "لا داعي لفعل أي شيء آخر. إن أردت، أرسل الملف بالبريد الإلكتروني إلى support@openknowledge.com واذكر أنه قد يكرّر تقريرًا سابقًا. لا يحتوي الملف على لقطة الشاشة أو صورك أو تسجيل الشاشة، لذا أرفق بنفسك ما تريد إرساله منها."
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "عدّلتَ هذه المهارة وتغيّر مصدرها. يستبدل «أخذ نسخة المصدر» تعديلاتك بنسخة المصدر."

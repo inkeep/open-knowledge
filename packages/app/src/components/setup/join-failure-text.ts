@@ -44,7 +44,7 @@ export function useJoinFailureText(failure: JoinWorkspacesFailure | null): Prose
         return namedMessage(
           msg({
             message:
-              "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help.",
+              "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help.",
           }),
           { name },
         );

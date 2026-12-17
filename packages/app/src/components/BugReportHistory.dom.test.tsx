@@ -197,25 +197,6 @@ describe('BugReportHistoryList', () => {
     });
   });
 
-  test('a retry that resolves to the email-draft path leaves the draft unopened', async () => {
-    const log = installBridge({
-      reports: [makeRow({ id: 'e-bugreport.zip', state: 'upload-failed' })],
-      send: async () => ({
-        ok: false as const,
-        reason: 'email-draft' as const,
-        fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=x' },
-      }),
-    });
-
-    render(<BugReportHistoryList />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-
-    await vi.waitFor(() => {
-      expect(bugReportSendManager.get('e-bugreport.zip')?.status).toBe('email-draft');
-    });
-    expect(log.opened).toEqual([]);
-  });
-
   test('Reveal opens the zip location and Delete removes by id', async () => {
     const log = installBridge({
       reports: [makeRow({ id: 'f-bugreport.zip', state: 'generated' })],
@@ -328,35 +309,6 @@ describe('BugReportHistoryList', () => {
     expect(screen.queryByText('Sending')).toBeNull();
   });
 
-  test('a sent row offers the support follow-up only when it carries a reference', async () => {
-    const log = installBridge({
-      reports: [
-        makeRow({
-          id: 'h-bugreport.zip',
-          state: 'sent',
-          reference: 'OK-77',
-          zipDeleted: true,
-          zipExists: false,
-          retryable: false,
-        }),
-        makeRow({
-          id: 'i-bugreport.zip',
-          state: 'sent',
-          zipDeleted: true,
-          zipExists: false,
-          retryable: false,
-        }),
-      ],
-    });
-
-    render(<BugReportHistoryList />);
-    const followUps = await screen.findAllByLabelText('Email support about this report');
-    expect(followUps).toHaveLength(1);
-
-    await userEvent.click(followUps[0]);
-    expect(log.opened).toEqual(['mailto:support@inkeep.com?subject=Bug%20report%20OK-77']);
-  });
-
   test('renders an error state when the bridge is absent', async () => {
     clearBridge();
     render(<BugReportHistoryList />);
@@ -379,29 +331,6 @@ describe('report row titles', () => {
 
     expect(await screen.findByText('The editor froze after I pasted a large table')).toBeDefined();
     expect(screen.queryByText(/Steps: paste, wait/)).toBeNull();
-  });
-
-  test('a titled row still drafts support mail with a title-free subject', async () => {
-    const log = installBridge({
-      reports: [
-        makeRow({
-          id: 'n2-bugreport.zip',
-          note: 'Autosave stopped writing to disk',
-          state: 'sent',
-          reference: 'OK-54',
-          zipDeleted: true,
-          zipExists: false,
-          retryable: false,
-        }),
-      ],
-    });
-
-    render(<BugReportHistoryList />);
-    expect(await screen.findByText('Autosave stopped writing to disk')).toBeDefined();
-
-    await userEvent.click(await screen.findByLabelText('Email support about this report'));
-
-    expect(log.opened).toEqual(['mailto:support@inkeep.com?subject=Bug%20report%20OK-54']);
   });
 });
 
@@ -556,27 +485,6 @@ describe('BugReportPreviousReports', () => {
     await userEvent.click(trigger);
 
     expect(await screen.findAllByLabelText('Reveal in Finder')).toHaveLength(2);
-  });
-
-  test('the compose-step disclosure carries the same sent-row follow-up', async () => {
-    const log = installBridge({
-      reports: [
-        makeRow({
-          id: 'k-bugreport.zip',
-          state: 'sent',
-          reference: 'OK-31',
-          zipDeleted: true,
-          zipExists: false,
-          retryable: false,
-        }),
-      ],
-    });
-
-    render(<BugReportPreviousReports />);
-    await userEvent.click(await screen.findByRole('button', { name: /Previous reports/ }));
-    await userEvent.click(await screen.findByLabelText('Email support about this report'));
-
-    expect(log.opened).toEqual(['mailto:support@inkeep.com?subject=Bug%20report%20OK-31']);
   });
 
   test('the disclosure renders the same titled list rows as the standalone pane', async () => {

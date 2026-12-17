@@ -458,7 +458,7 @@ test('a full brain exits 65 and asks the user to free space, without sending any
     status: 507,
     data: { reason: 'storage_full', capacity },
   });
-  expect(JSON.stringify(failure)).not.toContain('support@inkeep.com');
+  expect(JSON.stringify(failure)).not.toContain('support@openknowledge.com');
 });
 
 const FULL_CAPACITY = {
@@ -604,7 +604,7 @@ test('an upload over the storage quota exits 65 without the full-brain advice', 
   const failure = operationFailure(error, { effect: 'write' });
   expect(failure.exit).toBe(65);
   expect(failure.message).toBe(
-    'This OpenKnowledge Cloud brain has run out of storage space, so nothing was saved. Contact support@inkeep.com for help before trying again.',
+    'This OpenKnowledge Cloud brain has run out of storage space, so nothing was saved. Contact support@openknowledge.com for help before trying again.',
   );
 });
 

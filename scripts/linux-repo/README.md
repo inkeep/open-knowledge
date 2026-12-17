@@ -39,11 +39,11 @@ is revisited.
    Key-Length: 4096
    Key-Usage: sign
    Name-Real: OpenKnowledge Package Signing
-   Name-Email: support@inkeep.com
+   Name-Email: support@openknowledge.com
    Expire-Date: 0
    %commit
    EOF
-   gpg --armor --export-secret-keys support@inkeep.com > ok-packages-signing.key
+   gpg --armor --export-secret-keys support@openknowledge.com > ok-packages-signing.key
    ```
 
    `%no-protection` (no passphrase) is deliberate: the key's only home is the

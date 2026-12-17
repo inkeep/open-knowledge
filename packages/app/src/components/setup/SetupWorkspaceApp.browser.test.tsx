@@ -2160,7 +2160,7 @@ describe('SetupWorkspaceApp', () => {
     ],
     [
       'seat_billing_blocked',
-      "Billing for Beta needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help.",
+      "Billing for Beta needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help.",
     ],
     ['seat_billing_unavailable', 'We could not add you to Beta right now. Try again in a moment.'],
   ] as const)(
@@ -3003,7 +3003,7 @@ describe('SetupWorkspaceApp', () => {
     ],
     [
       'seat_billing_blocked',
-      "Billing for Acme needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help.",
+      "Billing for Acme needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help.",
     ],
     ['seat_billing_unavailable', 'We could not add you to Acme right now. Try again in a moment.'],
   ] as const)(

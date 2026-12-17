@@ -336,7 +336,7 @@ export const REFUSAL_CAUSES = {
     id: 'SeatBillingBlocked',
     description: 'A billing issue prevented you from joining.',
     meaning:
-      'Ask a workspace Owner to contact support@inkeep.com. Your invitation remains valid while the billing issue is open.',
+      'Ask a workspace Owner to contact support@openknowledge.com. Your invitation remains valid while the billing issue is open.',
   }),
   no_free_plan: listedRefusalCause('no_free_plan', {
     id: 'NoFreePlan',
@@ -386,7 +386,7 @@ export const REFUSAL_CAUSES = {
     id: 'AdministratorRequired',
     description: 'A workspace Admin or support needs to resolve the issue.',
     meaning:
-      'Ask an Admin to check membership and sharing limits. If workspace membership and permissions disagree, contact support@inkeep.com. Retry the invitation once the issue is resolved.',
+      'Ask an Admin to check membership and sharing limits. If workspace membership and permissions disagree, contact support@openknowledge.com. Retry the invitation once the issue is resolved.',
   }),
   settings_unreadable: refusalCause('settings_unreadable', {
     id: 'SettingsUnreadable',

@@ -2998,8 +2998,8 @@ msgstr "Крупный заголовок раздела."
 msgid "Billing"
 msgstr "Оплата"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "Оплата рабочего пространства {name} требует внимания, поэтому присоединиться пока нельзя. Попросите владельца рабочего пространства обратиться в службу поддержки по адресу support@inkeep.com. Повторные попытки не помогут."
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "Оплата рабочего пространства {name} требует внимания, поэтому присоединиться пока нельзя. Попросите владельца рабочего пространства обратиться в службу поддержки по адресу support@openknowledge.com. Повторные попытки не помогут."
 
 msgid "Billing period"
 msgstr "Расчётный период"
@@ -6074,8 +6074,8 @@ msgstr "Присылать мне новости продукта и совет�
 msgid "Email support about this report"
 msgstr "Написать в поддержку об этом отчёте"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "Отправьте файл на адрес support@inkeep.com. В нём нет снимка экрана, ваших изображений и записи экрана, поэтому приложите их сами."
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "Отправьте файл на адрес support@openknowledge.com. В нём нет снимка экрана, ваших изображений и записи экрана, поэтому приложите их сами."
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11393,8 +11393,8 @@ msgstr "Опубликовано в интернете · Ошибка публ�
 msgid "Publishing"
 msgstr "Публикация"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "Публикация для этого мозга ещё не настроена. Напишите на support@inkeep.com, а затем опубликуйте ещё раз."
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "Публикация для этого мозга ещё не настроена. Напишите на support@openknowledge.com, а затем опубликуйте ещё раз."
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "Публикация сейчас недоступна. Повторите попытку чуть позже."
@@ -15047,11 +15047,11 @@ msgstr "Название рабочего пространства измени�
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "Название рабочего пространства изменилось. Обновите страницу, чтобы проверить."
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "Рабочее пространство не удалено. Напишите на support@inkeep.com."
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "Рабочее пространство не удалено. Напишите на support@openknowledge.com."
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "Рабочее пространство не удалено. Его подписка уже отменена без возврата средств. Напишите на support@inkeep.com."
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "Рабочее пространство не удалено. Его подписка уже отменена без возврата средств. Напишите на support@openknowledge.com."
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "Рабочее пространство не удалено. Его подписка уже отменена без возврата средств. Повторите попытку чуть позже."
@@ -15798,8 +15798,8 @@ msgstr "Состояние синхронизации этой папки зап
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "Сейчас это приглашение нельзя принять. Попросите пользователя {inviter} отправить новое приглашение."
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "Сейчас это приглашение нельзя принять. Если ошибка повторится, обратитесь в службу поддержки: support@inkeep.com."
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "Сейчас это приглашение нельзя принять. Если ошибка повторится, обратитесь в службу поддержки: support@openknowledge.com."
 
 msgid "This invitation expires on {expiry}."
 msgstr "Это приглашение действует до {expiry}."
@@ -16296,8 +16296,8 @@ msgstr "Это рабочее пространство нельзя удалит
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "Это рабочее пространство нельзя удалить, пока мы не устраним проблему с доступом к одному из его мозгов. Его подписка уже отменена без возврата средств."
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "В этом рабочем пространстве превышен лимит мозгов для удаления здесь. Напишите на support@inkeep.com."
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "В этом рабочем пространстве превышен лимит мозгов для удаления здесь. Напишите на support@openknowledge.com."
 
 msgid "This workspace has no free plan to switch to."
 msgstr "У этого рабочего пространства нет бесплатного тарифа, на который можно перейти."
@@ -16365,8 +16365,8 @@ msgstr "Возможно, это рабочее пространство уда�
 msgid "This workspace now has a paid plan."
 msgstr "Теперь у этого рабочего пространства платный тариф."
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "Оплата этого рабочего пространства требует внимания, поэтому присоединиться пока нельзя. Попросите владельца рабочего пространства обратиться в службу поддержки по адресу support@inkeep.com; повторные попытки не помогут."
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "Оплата этого рабочего пространства требует внимания, поэтому присоединиться пока нельзя. Попросите владельца рабочего пространства обратиться в службу поддержки по адресу support@openknowledge.com; повторные попытки не помогут."
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "Платёж за это рабочее пространство не прошёл. Мы уведомили владельцев. Повторите попытку позже."
@@ -16648,8 +16648,8 @@ msgstr "Повторите попытку позже."
 msgid "Try again to finish it."
 msgstr "Повторите попытку, чтобы завершить."
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "Повторите попытку или напишите на support@inkeep.com и опишите, что произошло."
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "Повторите попытку или напишите на support@openknowledge.com и опишите, что произошло."
 
 msgid "Try again."
 msgstr "Повторите попытку."
@@ -17993,8 +17993,8 @@ msgstr "У вас нет разрешения создавать мозги в �
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "У вас нет разрешения на это действие. Запросите доступ у владельца или редактора мозга."
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "Больше ничего делать не нужно. При желании отправьте файл на адрес support@inkeep.com и укажите, что он может повторять более ранний отчёт. В нём нет снимка экрана, ваших изображений и записи экрана, поэтому приложите их сами."
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "Больше ничего делать не нужно. При желании отправьте файл на адрес support@openknowledge.com и укажите, что он может повторять более ранний отчёт. В нём нет снимка экрана, ваших изображений и записи экрана, поэтому приложите их сами."
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "Вы изменили этот навык, а его источник обновился. Команда «Взять из источника» заменит ваши правки версией из источника."

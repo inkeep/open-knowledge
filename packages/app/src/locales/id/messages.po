@@ -2996,8 +2996,8 @@ msgstr "Judul bagian besar."
 msgid "Billing"
 msgstr "Penagihan"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "Penagihan untuk {name} perlu ditangani, jadi Anda belum dapat bergabung. Minta pemilik ruang kerja untuk menghubungi dukungan di support@inkeep.com; mencoba lagi tidak akan membantu."
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "Penagihan untuk {name} perlu ditangani, jadi Anda belum dapat bergabung. Minta pemilik ruang kerja untuk menghubungi dukungan di support@openknowledge.com; mencoba lagi tidak akan membantu."
 
 msgid "Billing period"
 msgstr "Periode penagihan"
@@ -6072,8 +6072,8 @@ msgstr "Kirimi saya kabar terbaru produk dan tips lewat email"
 msgid "Email support about this report"
 msgstr "Kirim surel ke dukungan tentang laporan ini"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "Kirim berkas tersebut lewat surel ke support@inkeep.com. Berkas ini tidak berisi tangkapan layar, gambar Anda, atau rekaman layar, jadi lampirkan sendiri yang ingin Anda kirim."
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "Kirim berkas tersebut lewat surel ke support@openknowledge.com. Berkas ini tidak berisi tangkapan layar, gambar Anda, atau rekaman layar, jadi lampirkan sendiri yang ingin Anda kirim."
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11391,8 +11391,8 @@ msgstr "Diterbitkan di web · Penerbitan gagal"
 msgid "Publishing"
 msgstr "Menerbitkan"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "Penerbitan belum disiapkan untuk otak ini. Hubungi dukungan di support@inkeep.com, lalu terbitkan lagi."
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "Penerbitan belum disiapkan untuk otak ini. Hubungi dukungan di support@openknowledge.com, lalu terbitkan lagi."
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "Penerbitan tidak tersedia saat ini. Coba lagi sebentar lagi."
@@ -15045,11 +15045,11 @@ msgstr "Nama ruang kerja telah berubah. Langganannya sudah dibatalkan tanpa peng
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "Nama ruang kerja telah berubah. Muat ulang halaman untuk memeriksa."
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "Ruang kerja tidak dihapus. Hubungi support@inkeep.com."
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "Ruang kerja tidak dihapus. Hubungi support@openknowledge.com."
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "Ruang kerja belum dihapus. Langganannya sudah dibatalkan tanpa pengembalian dana. Hubungi support@inkeep.com."
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "Ruang kerja belum dihapus. Langganannya sudah dibatalkan tanpa pengembalian dana. Hubungi support@openknowledge.com."
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "Ruang kerja belum dihapus. Langganannya sudah dibatalkan tanpa pengembalian dana. Coba lagi sebentar lagi."
@@ -15796,8 +15796,8 @@ msgstr "Status sinkronisasi folder ini ditulis oleh versi OpenKnowledge yang leb
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "Undangan ini tidak dapat diterima saat ini. Minta undangan baru kepada {inviter}."
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "Undangan ini tidak dapat diterima saat ini. Jika ini terus terjadi, hubungi dukungan di support@inkeep.com."
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "Undangan ini tidak dapat diterima saat ini. Jika ini terus terjadi, hubungi dukungan di support@openknowledge.com."
 
 msgid "This invitation expires on {expiry}."
 msgstr "Undangan ini berakhir pada {expiry}."
@@ -16294,8 +16294,8 @@ msgstr "Ruang kerja ini tidak dapat dihapus sampai kami memperbaiki masalah pada
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "Ruang kerja ini tidak dapat dihapus sampai kami memperbaiki masalah pada akses ke salah satu otaknya. Langganannya sudah dibatalkan tanpa pengembalian dana."
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "Ruang kerja ini melebihi batas otak untuk dihapus di sini. Hubungi support@inkeep.com."
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "Ruang kerja ini melebihi batas otak untuk dihapus di sini. Hubungi support@openknowledge.com."
 
 msgid "This workspace has no free plan to switch to."
 msgstr "Ruang kerja ini tidak memiliki paket gratis untuk dipilih."
@@ -16363,8 +16363,8 @@ msgstr "Ruang kerja ini mungkin sudah dihapus. Jika Anda dikeluarkan darinya, mi
 msgid "This workspace now has a paid plan."
 msgstr "Ruang kerja ini sekarang memiliki paket berbayar."
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "Penagihan ruang kerja ini perlu ditangani, jadi Anda belum dapat bergabung. Minta pemilik ruang kerja untuk menghubungi dukungan di support@inkeep.com; mencoba lagi tidak akan membantu."
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "Penagihan ruang kerja ini perlu ditangani, jadi Anda belum dapat bergabung. Minta pemilik ruang kerja untuk menghubungi dukungan di support@openknowledge.com; mencoba lagi tidak akan membantu."
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "Pembayaran ruang kerja ini tidak berhasil. Kami sudah memberi tahu pemiliknya. Coba lagi nanti."
@@ -16646,8 +16646,8 @@ msgstr "Coba lagi nanti."
 msgid "Try again to finish it."
 msgstr "Coba lagi untuk menyelesaikannya."
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "Coba lagi, atau kirim surel ke support@inkeep.com dan jelaskan apa yang terjadi."
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "Coba lagi, atau kirim surel ke support@openknowledge.com dan jelaskan apa yang terjadi."
 
 msgid "Try again."
 msgstr "Coba lagi."
@@ -17991,8 +17991,8 @@ msgstr "Anda tidak punya izin untuk membuat otak di ruang kerja ini."
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "Anda tidak punya izin untuk melakukan ini. Minta akses kepada pemilik atau editor otak."
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "Anda tidak perlu melakukan apa pun lagi. Jika mau, kirim berkas tersebut lewat surel ke support@inkeep.com dan sebutkan bahwa berkas itu mungkin mengulang laporan sebelumnya. Berkas ini tidak berisi tangkapan layar, gambar Anda, atau rekaman layar, jadi lampirkan sendiri yang ingin Anda kirim."
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "Anda tidak perlu melakukan apa pun lagi. Jika mau, kirim berkas tersebut lewat surel ke support@openknowledge.com dan sebutkan bahwa berkas itu mungkin mengulang laporan sebelumnya. Berkas ini tidak berisi tangkapan layar, gambar Anda, atau rekaman layar, jadi lampirkan sendiri yang ingin Anda kirim."
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "Anda menyunting keterampilan ini dan sumbernya telah berubah. Ambil dari sumber mengganti suntingan Anda dengan versi dari sumber."

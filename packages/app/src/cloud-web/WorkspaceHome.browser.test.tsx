@@ -766,7 +766,7 @@ function finishReopening(fake: SettingsApiFake) {
   }
 }
 
-const SUPPORT_LINE = "If everything isn't back soon, contact support@inkeep.com.";
+const SUPPORT_LINE = "If everything isn't back soon, contact support@openknowledge.com.";
 
 function supportLines(container: HTMLElement) {
   return within(container).queryAllByText(
@@ -858,9 +858,9 @@ describe('a workspace whose brains are reopening after the account came back', (
     const region = line?.closest('[aria-live="polite"]');
     if (!(region instanceof HTMLElement)) throw new Error('the support line is in no live region');
     expect(arrivalOf(events(), region, SUPPORT_LINE)).toBe(AFTER_EMPTY_FRAME);
-    expect(home().getByRole('link', { name: 'support@inkeep.com' }).getAttribute('href')).toBe(
-      'mailto:support@inkeep.com',
-    );
+    expect(
+      home().getByRole('link', { name: 'support@openknowledge.com' }).getAttribute('href'),
+    ).toBe('mailto:support@openknowledge.com');
 
     finishReopening(fake);
     await waitFor(() => expect(home().getByRole('link', { name: notes.name })).toBeTruthy(), {
