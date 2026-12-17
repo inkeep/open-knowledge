@@ -29,13 +29,13 @@ test('third-level items keep their target for dragging and keyboard reordering',
   page,
   api,
 }) => {
-  const docName = `list-depth-three-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `list-depth-three-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     '- Root\n  - Middle\n    - Deep first\n    - Deep second\n  - Uncle\n- End\n',
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   const deep = page.locator(`${EDITOR} li`).filter({ hasText: /^Deep (first|second)$/ });
   await expect(deep).toHaveText(['Deep first', 'Deep second']);
   expect(
@@ -67,10 +67,10 @@ for (const [kind, markdown] of [
     page,
     api,
   }) => {
-    const docName = `list-reach-${randomUUID()}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, markdown);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `list-reach-${randomUUID()}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, markdown);
+    await page.goto(`/#/${documentPath}.md`);
     const child = page.locator(`${EDITOR} li`).filter({ hasText: /^Child$/ });
     await child.hover();
     const grip = page.locator('.ok-drag-grip:visible');
@@ -112,17 +112,17 @@ test('nested handle is dismissed after a document update and returns on hover', 
   page,
   api,
 }) => {
-  const docName = `list-hover-update-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '- Parent\n  - Child\n  - Sibling\n- Following\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-hover-update-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '- Parent\n  - Child\n  - Sibling\n- Following\n');
+  await page.goto(`/#/${documentPath}.md`);
   const child = page.locator(`${EDITOR} li`).filter({ hasText: /^Child$/ });
   await child.hover();
   const grip = page.locator('.ok-drag-grip:visible');
   await expect(grip).toBeVisible();
   const before = await grip.boundingBox();
   if (!before) throw new Error('Nested handle must be visible');
-  await api.replaceDoc(docName, '- Parent\n  - Child edited\n  - Sibling\n- Following\n');
+  await api.replaceDoc(documentPath, '- Parent\n  - Child edited\n  - Sibling\n- Following\n');
   const updated = page.locator(`${EDITOR} li`).filter({ hasText: /^Child edited$/ });
   await expect(updated).toBeVisible();
   await expect(grip).toBeHidden();
@@ -140,10 +140,10 @@ test('nested handle is dismissed after a document update and returns on hover', 
 });
 
 test('handle appears again over the same item after cancelling a drag', async ({ page, api }) => {
-  const docName = `list-reappear-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '- Alpha\n- Beta\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-reappear-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '- Alpha\n- Beta\n');
+  await page.goto(`/#/${documentPath}.md`);
   const item = page.locator(`${EDITOR} > ul > li`).first();
   await item.hover();
   const grip = page.locator('.ok-drag-grip:visible');
@@ -165,13 +165,13 @@ test('list handles share a gutter outside bullets, numbers, and checkboxes', asy
   page,
   api,
 }, testInfo) => {
-  const docName = `list-gutter-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `list-gutter-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     '- Bullet one\n- Bullet two\n\nBetween lists\n\n99. Number one\n100. Number two\n\nBetween lists again\n\n- [ ] Task one\n- [x] Task two\n',
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   const lists = page.locator(`${EDITOR} > :is(ul, ol)`);
   await expect(lists).toHaveCount(3);
   const rightEdges: number[] = [];
@@ -222,15 +222,15 @@ for (const [kind, markdown] of [
   ['task', '- [ ] Alpha\n- [ ] Beta\n- [x] Gamma\n'],
 ] as const) {
   test(`reorder one ${kind} item using its grip`, async ({ page, api, workerServer }) => {
-    const docName = `list-drag-${randomUUID()}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, markdown);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `list-drag-${randomUUID()}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, markdown);
+    await page.goto(`/#/${documentPath}.md`);
     const items = page.locator(`${EDITOR} > :is(ul, ol) > li`);
     await expect(items).toHaveCount(3);
     const peer = kind === 'ordered' ? await page.context().newPage() : null;
     if (peer) {
-      await peer.goto(`/#/${docName}.md`);
+      await peer.goto(`/#/${documentPath}.md`);
       await expect(peer.locator(`${EDITOR} > ol > li`)).toHaveText(['Alpha', 'Beta', 'Gamma']);
     }
     await dragItem(page, items.nth(2), items.nth(1), 'before');
@@ -240,7 +240,7 @@ for (const [kind, markdown] of [
     }
     if (kind === 'ordered') {
       await expect
-        .poll(() => readFile(join(workerServer.contentDir, `${docName}.md`), 'utf8'))
+        .poll(() => readFile(join(workerServer.contentDir, `${documentPath}.md`), 'utf8'))
         .toBe('1. Alpha\n2. Gamma\n3. Beta\n');
     }
     if (peer) {
@@ -253,10 +253,10 @@ for (const [kind, markdown] of [
 }
 
 test('move an ordered item outside its list and undo once', async ({ page, api }) => {
-  const docName = `list-outside-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '1. Alpha\n2. Beta\n3. Gamma\n\nSeparator\n\nEnd\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-outside-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '1. Alpha\n2. Beta\n3. Gamma\n\nSeparator\n\nEnd\n');
+  await page.goto(`/#/${documentPath}.md`);
   const editor = page.locator(EDITOR);
   const items = editor.locator(':scope > ol > li');
   await expect(items).toHaveCount(3);
@@ -270,10 +270,10 @@ test('move an ordered item outside its list and undo once', async ({ page, api }
 });
 
 test('move the selected whole list as one block', async ({ page, api }) => {
-  const docName = `list-whole-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n\nSeparator\n\nEnd\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-whole-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '- Alpha\n- Beta\n- Gamma\n\nSeparator\n\nEnd\n');
+  await page.goto(`/#/${documentPath}.md`);
   const editor = page.locator(EDITOR);
   const items = editor.locator(':scope > ul > li');
   await expect(items).toHaveCount(3);
@@ -293,10 +293,10 @@ test('move the selected whole list as one block', async ({ page, api }) => {
 });
 
 test('drag a selected subset of list items together', async ({ page, api }) => {
-  const docName = `list-selection-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n- Delta\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-selection-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '- Alpha\n- Beta\n- Gamma\n- Delta\n');
+  await page.goto(`/#/${documentPath}.md`);
   const items = page.locator(`${EDITOR} > ul > li`);
   await expect(items).toHaveCount(4);
   await page.evaluate(() => {
@@ -329,13 +329,13 @@ for (const [kind, ending] of [
     page,
     api,
   }) => {
-    const docName = `drag-toolbar-${randomUUID()}`;
-    await api.createPage(`${docName}.md`);
+    const documentPath = `drag-toolbar-${randomUUID()}`;
+    await api.createPage(`${documentPath}.md`);
     await api.replaceDoc(
-      docName,
+      documentPath,
       kind === 'list' ? '- Alpha\n- Beta\n- Gamma\n- Delta\n' : 'Alpha\n\nBeta\n\nGamma\n\nDelta\n',
     );
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const blocks = page.locator(kind === 'list' ? `${EDITOR} > ul > li` : `${EDITOR} > p`);
     await expect(blocks).toHaveText(['Alpha', 'Beta', 'Gamma', 'Delta']);
     const selection = await page.evaluate((list) => {
@@ -390,10 +390,10 @@ test('drag a nested item independently and keep the plus control adding below th
   page,
   api,
 }, testInfo) => {
-  const docName = `list-nested-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '- Alpha\n  - Child\n  - Sibling\n- Beta\n- Gamma\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `list-nested-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '- Alpha\n  - Child\n  - Sibling\n- Beta\n- Gamma\n');
+  await page.goto(`/#/${documentPath}.md`);
   const editor = page.locator(EDITOR);
   const topItems = editor.locator(':scope > ul > li');
   await expect(topItems).toHaveCount(3);
@@ -414,10 +414,10 @@ for (const handle of ['item', 'paragraph'] as const) {
     page,
     api,
   }) => {
-    const docName = `list-mixed-${randomUUID()}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n\nIncluded\n\nGap\n\nEnd\n');
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `list-mixed-${randomUUID()}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '- Alpha\n- Beta\n- Gamma\n\nIncluded\n\nGap\n\nEnd\n');
+    await page.goto(`/#/${documentPath}.md`);
     const editor = page.locator(EDITOR);
     const items = editor.locator(':scope > ul > li');
     await expect(items).toHaveCount(3);
@@ -449,13 +449,13 @@ test('move nested items and following blocks without moving unselected parent te
   page,
   api,
 }) => {
-  const docName = `list-nested-mixed-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `list-nested-mixed-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     '- Parent\n  - Child\n  - Sibling\n- Outer\n\nIncluded\n\nGap\n\nEnd\n',
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   const editor = page.locator(EDITOR);
   const child = editor.locator('li').filter({ hasText: /^Child$/ });
   await expect(child).toBeVisible();
@@ -488,13 +488,13 @@ test.describe('Spanish selection announcements', () => {
   test.use({ locale: 'es-ES' });
 
   test('announces list moves and block selection changes in Spanish', async ({ page, api }) => {
-    const docName = `list-announcements-${randomUUID()}`;
-    await api.createPage(`${docName}.md`);
+    const documentPath = `list-announcements-${randomUUID()}`;
+    await api.createPage(`${documentPath}.md`);
     await api.replaceDoc(
-      docName,
+      documentPath,
       '- Alpha\n- Beta\n\n<Callout type="note">\n\nInside\n\n</Callout>\n\nOutside\n',
     );
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     const editor = page.locator(EDITOR);
     const status = page

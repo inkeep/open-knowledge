@@ -48,7 +48,7 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -235,8 +235,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.mdx',
-      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
+      activePath: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', documentPath: 'notes/source.mdx' },
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
       isNewTabActive: false,

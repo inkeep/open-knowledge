@@ -91,13 +91,15 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 let cleanups: Array<() => void> = [];
 type InstallOptions = Parameters<typeof installStaleTabReloadPrompt>[0];
 function install(
-  opts: Omit<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'> &
-    Partial<Pick<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'>>,
+  opts: Omit<InstallOptions, 'documentPathsToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'> &
+    Partial<
+      Pick<InstallOptions, 'documentPathsToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'>
+    >,
 ) {
   const cleanup = installStaleTabReloadPrompt({
-    docNamesToOpen: () => [],
+    documentPathsToOpen: () => [],
     watchForSavedWork: () => () => {},
-    unsavedWorkReport: () => ({ sources: [], docNames: [] }),
+    unsavedWorkReport: () => ({ sources: [], documentPaths: [] }),
     ...opts,
   });
   if (cleanup) cleanups.push(cleanup);
@@ -330,7 +332,7 @@ describe('stale tab reload prompt', () => {
   });
 
   test('a reload withheld while the tab is still reconnecting says so instead of blaming edits', async () => {
-    await refuse('reconnecting', { docNamesToOpen: () => ['notes'] });
+    await refuse('reconnecting', { documentPathsToOpen: () => ['notes'] });
 
     expect(renderLastPrompt().props.detail).toBe(RECONNECTING_REFUSAL);
   });
@@ -341,7 +343,7 @@ describe('stale tab reload prompt', () => {
       const reload = vi.fn();
       install({
         bridge: undefined,
-        docNamesToOpen: () => ['notes'],
+        documentPathsToOpen: () => ['notes'],
         waitForSavedWork: () => Promise.reject(new TypeError('recovery threw')),
         reload,
       });
@@ -360,7 +362,7 @@ describe('stale tab reload prompt', () => {
         reason: 'unconfirmed',
         docsToOpenCount: 1,
         sources: [],
-        docNames: [],
+        documentPaths: [],
         errorName: 'TypeError',
         errorMessage: 'recovery threw',
       });
@@ -376,7 +378,7 @@ describe('stale tab reload prompt', () => {
       const reload = vi.fn();
       install({
         bridge: undefined,
-        docNamesToOpen: () => ['notes'],
+        documentPathsToOpen: () => ['notes'],
         waitForSavedWork: () =>
           Promise.reject(new DeviceSaveError('Error: Pending edits do not have local persistence')),
         watchForSavedWork: watch.watchForSavedWork,
@@ -398,7 +400,7 @@ describe('stale tab reload prompt', () => {
         reason: 'not-kept-on-device',
         docsToOpenCount: 1,
         sources: [],
-        docNames: [],
+        documentPaths: [],
         errorName: 'DeviceSaveError',
         errorMessage: 'Error: Pending edits do not have local persistence',
       });
@@ -436,10 +438,10 @@ describe('stale tab reload prompt', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       await refuse('unsaved', {
-        docNamesToOpen: () => ['notes', 'plans/q4'],
+        documentPathsToOpen: () => ['notes', 'plans/q4'],
         unsavedWorkReport: () => ({
           sources: ['pending-sync', 'unacknowledged'],
-          docNames: ['notes', 'plans/q4', 'today'],
+          documentPaths: ['notes', 'plans/q4', 'today'],
         }),
       });
 
@@ -452,7 +454,7 @@ describe('stale tab reload prompt', () => {
         reason: 'unsaved',
         docsToOpenCount: 2,
         sources: ['pending-sync', 'unacknowledged'],
-        docNames: ['notes', 'plans/q4', 'today'],
+        documentPaths: ['notes', 'plans/q4', 'today'],
       });
     } finally {
       warn.mockRestore();
@@ -463,7 +465,7 @@ describe('stale tab reload prompt', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { watch } = await refuse('unsaved', {
-        unsavedWorkReport: () => ({ sources: ['unreadable-record'], docNames: ['notes'] }),
+        unsavedWorkReport: () => ({ sources: ['unreadable-record'], documentPaths: ['notes'] }),
       });
 
       expect(renderLastPrompt().props.detail).toBe(UNREADABLE_RECORD_REFUSAL);
@@ -482,7 +484,7 @@ describe('stale tab reload prompt', () => {
       await refuse('unsaved', {
         unsavedWorkReport: () => ({
           sources: ['unacknowledged', 'unreadable-record'],
-          docNames: ['notes'],
+          documentPaths: ['notes'],
         }),
       });
 
@@ -493,7 +495,7 @@ describe('stale tab reload prompt', () => {
   });
 
   test('caps a long list of documents in the withheld reload prompt', async () => {
-    await refuse('unsaved', { docNamesToOpen: () => ['a', 'b', 'c', 'd', 'e'] });
+    await refuse('unsaved', { documentPathsToOpen: () => ['a', 'b', 'c', 'd', 'e'] });
 
     expect(renderLastPrompt().props.detail).toBe(
       "Some edits haven't reached the server yet, so the tab didn't reload. Open a, b, and 3 others to save them, then reload.",

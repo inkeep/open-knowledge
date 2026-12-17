@@ -1471,7 +1471,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             getLogger('brain').warn(
               {
                 reason: 'brain-mismatch',
-                docName: payload.documentName,
+                documentPath: payload.documentName,
                 claimedBrain: parsed.expectedBrainId,
                 servedBrain: options.projectId,
               },

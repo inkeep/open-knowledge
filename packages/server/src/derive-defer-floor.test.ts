@@ -54,7 +54,7 @@ interface FloorHarness {
   readonly reporter: BridgeDeriveLossReporter;
   readonly ring: LossCaptureRing;
   readonly projectRoot: string;
-  readonly docName: string;
+  readonly documentPath: string;
   deferCount(): number;
   stageDeferredKeystroke(): void;
   awaitDetectorTrip(): Promise<LossCaptureEvent | undefined>;
@@ -67,7 +67,7 @@ interface FloorCleanupSignals {
 }
 
 async function createFloorHarness(
-  docName: string,
+  documentPath: string,
   cleanupSignals: FloorCleanupSignals = {},
 ): Promise<FloorHarness> {
   const tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-defer-floor-'));
@@ -77,7 +77,7 @@ async function createFloorHarness(
   const reporter = createDeriveLossReporter(ring);
   let defers = 0;
   const wired = await createWiredPreDrainRig({
-    docName,
+    documentPath,
     reporter,
     setupOverrides: {
       onDeriveTimingDefer: () => {
@@ -91,7 +91,7 @@ async function createFloorHarness(
     reporter,
     ring,
     projectRoot: brainRoot,
-    docName,
+    documentPath,
     deferCount: () => defers,
     stageDeferredKeystroke: () => {
       wired.stageUnpropagatedKeystroke();
@@ -124,7 +124,7 @@ async function createFloorHarness(
 
 async function expectDetectorTrip(h: FloorHarness, expectedSite: string): Promise<void> {
   const trip = await h.awaitDetectorTrip();
-  expect(trip?.docName).toBe(h.docName);
+  expect(trip?.documentPath).toBe(h.documentPath);
   expect(trip?.site).toBe(expectedSite);
   expect(trip?.lostLen).toBeGreaterThan(0);
   expect(JSON.stringify(trip)).not.toContain(WIRED_PENDING_LINE);
@@ -207,7 +207,7 @@ describe('loss record after a derive-timing defer', () => {
           readFileSync(lossCaptureCurrentPath(h.projectRoot), 'utf-8'),
         );
         eventBeforeRemove = events.find(
-          (event) => event.event === 'detector-trip' && event.docName === h.docName,
+          (event) => event.event === 'detector-trip' && event.documentPath === h.documentPath,
         );
       },
     });
@@ -259,13 +259,13 @@ describe('loss record after a derive-timing defer', () => {
       );
       const observer = createFileIntakeDeriveLossObserver(
         h.reporter,
-        h.docName,
+        h.documentPath,
         h.wired.doc,
         undefined,
       );
       expect(observer).toBeDefined();
       observer?.observe(() =>
-        applyCommittedPublication(h.wired.doc, h.docName, committed, undefined),
+        applyCommittedPublication(h.wired.doc, h.documentPath, committed, undefined),
       );
       observer?.settle();
 

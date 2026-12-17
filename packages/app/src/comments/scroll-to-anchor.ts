@@ -63,7 +63,7 @@ export function scrollportInsetTop(container: HTMLElement): number {
 export function scrollAnchorIntoView(
   editor: Editor,
   range: { from: number; to: number },
-  docName: string,
+  documentPath: string,
   opts?: {
     instant?: boolean;
     seam?: NavigationSeam;
@@ -74,7 +74,7 @@ export function scrollAnchorIntoView(
   if (!view) return false;
   const container = findScrollContainer(view.dom);
   if (!container) {
-    return runScrollNavigation(docName, seam, () => editor.commands.scrollIntoView());
+    return runScrollNavigation(documentPath, seam, () => editor.commands.scrollIntoView());
   }
   let start: { top: number; bottom: number };
   let end: { top: number; bottom: number };
@@ -94,7 +94,7 @@ export function scrollAnchorIntoView(
     insetTop: Math.max(scrollportInsetTop(container), clip.top - box.top),
   });
   if (delta === 0) return true;
-  return runScrollNavigation(docName, seam, () =>
+  return runScrollNavigation(documentPath, seam, () =>
     container.scrollTo({
       top: container.scrollTop + delta,
       behavior: opts?.instant ? 'auto' : smoothScrollBehavior(),

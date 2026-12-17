@@ -81,7 +81,7 @@ function renderPanel() {
   renderWithI18n(
     <TooltipProvider>
       <div className="h-[32rem] w-80">
-        <TimelineContent docName={DOCUMENT} onScreen />
+        <TimelineContent documentPath={DOCUMENT} onScreen />
       </div>
     </TooltipProvider>,
   );

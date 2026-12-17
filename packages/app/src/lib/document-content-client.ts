@@ -5,12 +5,12 @@ import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api
 const READ_DOCUMENT = publicApiCall((api) => api.brains.documents.content.lookup);
 
 export async function readDocumentContent(
-  docName: string,
+  documentPath: string,
   area: string,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<string | null> {
   const brain = await connectBrainApi('except-outputs');
-  const path = storedDocumentPath(docName);
+  const path = storedDocumentPath(documentPath);
   const { content }: { content: unknown } = await callBrainApi(
     READ_DOCUMENT,
     brain,

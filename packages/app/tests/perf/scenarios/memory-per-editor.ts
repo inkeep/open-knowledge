@@ -115,10 +115,10 @@ async function readHeapMb(page: import('@playwright/test').Page): Promise<number
 
 async function waitForVisibleProseMirrorForDoc(
   page: import('@playwright/test').Page,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
 ): Promise<void> {
-  const marker = markerFor(docName);
+  const marker = markerFor(documentPath);
   await page.waitForFunction(
     ({ needle, fallbackChars }: { needle: string | null; fallbackChars: number }) => {
       const nodes = document.querySelectorAll('.ProseMirror');

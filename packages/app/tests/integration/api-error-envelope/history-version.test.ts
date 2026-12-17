@@ -33,23 +33,23 @@ function uniqueDoc(prefix: string): string {
 }
 
 async function existingDoc(prefix: string): Promise<string> {
-  const docName = uniqueDoc(prefix);
-  await agentWriteMd(server.port, '# Present\n', { docName, position: 'replace' });
-  return docName;
+  const documentPath = uniqueDoc(prefix);
+  await agentWriteMd(server.port, '# Present\n', { documentPath, position: 'replace' });
+  return documentPath;
 }
 
 describe('getDocumentVersion envelope', () => {
   test('happy path answers the version content', async () => {
-    const docName = uniqueDoc('history-version-happy');
+    const documentPath = uniqueDoc('history-version-happy');
     const sha = await agentWriteMdNewestVersion(server.port, '# Hello\n', {
-      docName,
+      documentPath,
       position: 'replace',
     });
     expect(sha).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[1-9][0-9]*$/,
     );
 
-    const res = await fetchDocumentVersion(server.port, docName, sha);
+    const res = await fetchDocumentVersion(server.port, documentPath, sha);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/^application\/json/);
     const body = (await res.json()) as Record<string, unknown>;

@@ -43,14 +43,14 @@ async function watcherDispatchCount(event: string, pathSuffix: string): Promise<
   ).length;
 }
 
-async function watcherCreateCount(docName: string): Promise<number> {
-  return watcherDispatchCount('create', docName);
+async function watcherCreateCount(documentPath: string): Promise<number> {
+  return watcherDispatchCount('create', documentPath);
 }
 
-async function seedFile(docName: string, content: string): Promise<string> {
-  const path = join(server.contentDir, docName);
+async function seedFile(documentPath: string, content: string): Promise<string> {
+  const path = join(server.contentDir, documentPath);
   if (!existsSync(dirname(path))) {
-    const folder = dirname(docName);
+    const folder = dirname(documentPath);
     mkdirSync(dirname(path));
     await pollUntil(
       async () => (await watcherDispatchCount('folder-create', folder)) > 0,
@@ -61,18 +61,18 @@ async function seedFile(docName: string, content: string): Promise<string> {
   }
   writeFileSync(path, content, { encoding: 'utf-8', flag: 'wx' });
   await pollUntil(
-    async () => (await watcherCreateCount(docName)) > 0,
+    async () => (await watcherCreateCount(documentPath)) > 0,
     undefined,
     undefined,
-    `the native watcher create dispatch for seeded ${docName}`,
+    `the native watcher create dispatch for seeded ${documentPath}`,
   );
   return path;
 }
 
-async function moveLoadedDocument(docName: string): Promise<string> {
-  const originalPath = await seedFile(docName, ORIGINAL);
+async function moveLoadedDocument(documentPath: string): Promise<string> {
+  const originalPath = await seedFile(documentPath, ORIGINAL);
   const destinationPath = join(server.contentDir, `moved-${randomUUID()}.md`);
-  const client = await createTestClient(server.port, docName, { resetOnCleanup: false });
+  const client = await createTestClient(server.port, documentPath, { resetOnCleanup: false });
   try {
     expect(client.ytext.toString()).toBe(ORIGINAL);
     let closed = false;
@@ -84,7 +84,7 @@ async function moveLoadedDocument(docName: string): Promise<string> {
       () => closed && client.doc.getMap('lifecycle').get('status') === 'renamed',
       undefined,
       undefined,
-      `the client close and renamed lifecycle after the external move of ${docName}`,
+      `the client close and renamed lifecycle after the external move of ${documentPath}`,
     );
     expect(existsSync(originalPath)).toBe(false);
     expect(readFileSync(destinationPath, 'utf-8')).toBe(ORIGINAL);
@@ -95,13 +95,13 @@ async function moveLoadedDocument(docName: string): Promise<string> {
 }
 
 async function assertAdmission(
-  docName: string,
+  documentPath: string,
   content: string,
   destinationPath: string,
 ): Promise<void> {
-  expect(readFileSync(join(server.contentDir, docName), 'utf-8')).toBe(content);
+  expect(readFileSync(join(server.contentDir, documentPath), 'utf-8')).toBe(content);
   const response = await cliFetch(
-    brainApiUrl(server.baseUrl, 'documents/content', { path: docName }),
+    brainApiUrl(server.baseUrl, 'documents/content', { path: documentPath }),
     { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -110,14 +110,14 @@ async function assertAdmission(
     path: document.document.path,
     content: document.content,
     movedDisk: readFileSync(destinationPath, 'utf-8'),
-  }).toEqual({ path: docName, content, movedDisk: ORIGINAL });
+  }).toEqual({ path: documentPath, content, movedDisk: ORIGINAL });
 }
 
 test('folder duplication exposes copied child content and active lifecycle at its reused path', async () => {
   const folder = `folder-${randomUUID()}`;
   await seedFile(`${folder}/entry.md`, COPIED);
-  const docName = `${folder} copy/entry.md`;
-  const destinationPath = await moveLoadedDocument(docName);
+  const documentPath = `${folder} copy/entry.md`;
+  const destinationPath = await moveLoadedDocument(documentPath);
   rmdirSync(join(server.contentDir, `${folder} copy`));
   await pollUntil(
     async () => (await watcherDispatchCount('folder-delete', `${folder} copy`)) > 0,
@@ -127,5 +127,5 @@ test('folder duplication exposes copied child content and active lifecycle at it
   );
   const copied = await fileActionsAt(server).duplicate({ kind: 'folder', path: folder });
   expect(copied).toMatchObject({ status: 201, body: { folder: { path: `${folder} copy` } } });
-  await assertAdmission(docName, COPIED, destinationPath);
+  await assertAdmission(documentPath, COPIED, destinationPath);
 });

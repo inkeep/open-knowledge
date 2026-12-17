@@ -19,7 +19,7 @@ describe('frontmatter key refusal', () => {
     expect.soft(FrontmatterValueSchema.safeParse(patch).success).toBe(false);
     expect.soft(FrontmatterPatchSchema.safeParse(patch).success).toBe(false);
     expect
-      .soft(FrontmatterPatchRequestSchema.safeParse({ docName: 'note', patch }).success)
+      .soft(FrontmatterPatchRequestSchema.safeParse({ documentPath: 'note', patch }).success)
       .toBe(false);
   });
 

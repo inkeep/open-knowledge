@@ -11,7 +11,7 @@ import type {
   DocMutationAttribution,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { SymlinkTargetKind } from '../db/schema.ts';
-import { isReservedDocName } from './catalog/names.ts';
+import { isReservedPath } from './catalog/names.ts';
 
 export interface SymlinkRecord {
   readonly symlinkId: string;
@@ -95,7 +95,7 @@ export function symlinkPathIsValid(path: string): boolean {
 }
 
 export function isReservedLinkPath(path: string): boolean {
-  return isGitOrSecretInboundPath(path, null) || isReservedDocName(path);
+  return isGitOrSecretInboundPath(path, null) || isReservedPath(path);
 }
 
 export function symlinkRecordRefusal(
@@ -108,7 +108,7 @@ export function symlinkRecordRefusal(
   if (isAbsoluteLinkTarget(target)) return 'absolute-target';
   const lexical = posix.normalize(posix.join(posix.dirname(path), target));
   if (lexical === '..' || lexical.startsWith('../')) return 'outside-project';
-  if (hasGitSegment(lexical) || isReservedDocName(lexical)) return 'reserved-path';
+  if (hasGitSegment(lexical) || isReservedPath(lexical)) return 'reserved-path';
   return undefined;
 }
 

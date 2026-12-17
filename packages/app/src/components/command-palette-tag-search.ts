@@ -41,7 +41,8 @@ export function filterTagDocs(docs: readonly TagDocEntry[], filter: string): Tag
   const needle = filter.trim().toLowerCase();
   if (needle === '') return [...docs];
   return docs.filter(
-    (doc) => doc.title.toLowerCase().includes(needle) || doc.docName.toLowerCase().includes(needle),
+    (doc) =>
+      doc.title.toLowerCase().includes(needle) || doc.documentPath.toLowerCase().includes(needle),
   );
 }
 
@@ -50,7 +51,7 @@ export function filterTagList(tags: readonly TagSummaryEntry[], query: string): 
 }
 
 export interface TagDocEntry {
-  docName: string;
+  documentPath: string;
   path: DocumentPath;
   title: string;
   matchingTags: string[];
@@ -58,7 +59,7 @@ export interface TagDocEntry {
 
 export function tagDocEntryOf(row: TaggedDocument): TagDocEntry {
   return {
-    docName: row.path,
+    documentPath: row.path,
     path: DocumentPathSchema.parse(row.path),
     title: row.title,
     matchingTags: row.matchingTags,

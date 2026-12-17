@@ -190,7 +190,7 @@ test('the store-backed Vite host in a test sandbox resets a document through the
   await writeFile(join(folder, 'seeded.md'), '# Seeded\n');
   const base = await startStoreBackedVite(root, folder);
 
-  const reset = await fetch(`${base}/api/test-reset?docName=seeded.md`, { method: 'POST' });
+  const reset = await fetch(`${base}/api/test-reset?documentPath=seeded.md`, { method: 'POST' });
   expect(reset.status, await reset.clone().text()).toBe(200);
   expect(await readFile(join(folder, 'seeded.md'), 'utf8')).toBe('');
 });

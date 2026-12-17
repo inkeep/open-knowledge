@@ -52,16 +52,16 @@ function detachClient(c: TestClient): void {
 describe('healing bounds for the stranded states', () => {
   test('HEAL-A: repeated source-side drains eventually surface a source-authored edge run in the WYSIWYG', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-a-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-heal-a-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
         count: 2,
-        docName,
+        documentPath,
         perClientOptions: { skipInvariantWatcher: true },
       });
       const seed = 'Above.\n\nBelow.\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === seed), 10_000);
       const a = clients[0];
       const b = clients[1];
@@ -113,16 +113,16 @@ describe('healing bounds for the stranded states', () => {
 
   test('HEAL-B: repeated source-side drains eventually surface the merge-seam stranded keystroke', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-b-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-heal-b-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
         count: 2,
-        docName,
+        documentPath,
         perClientOptions: { skipInvariantWatcher: true },
       });
       const seed = 'Above.\n\nBelow.\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === seed), 10_000);
       const a = clients[0];
       a.doc.transact(() => {
@@ -171,16 +171,16 @@ describe('healing bounds for the stranded states', () => {
 
   test('INV-04b: the phantom fragment run does not resurrect into Y.Text on a later WYSIWYG edit', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-c-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-heal-c-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
         count: 2,
-        docName,
+        documentPath,
         perClientOptions: { skipInvariantWatcher: true },
       });
       const seed = 'Above.\n\nBelow.\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === seed), 10_000);
       const a = clients[0];
       const b = clients[1];
@@ -220,20 +220,20 @@ describe('healing bounds for the stranded states', () => {
 describe('restart lifecycle (corrected: no testReset truncation)', () => {
   test('RESTART-CLEAN: a source-authored edge run survives a clean server restart and re-derives', async () => {
     const contentDir = makeTempDir('qa-restart-clean-');
-    const docName = `qa-restart-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-restart-${crypto.randomUUID()}.md`;
     const withRun = 'Above.\n\nBelow.\n\n\n';
 
     const s1 = await createTestServer({ contentDir, keepContentDir: true });
     try {
-      const c1 = await createTestClient(s1.port, docName, { skipInvariantWatcher: true });
+      const c1 = await createTestClient(s1.port, documentPath, { skipInvariantWatcher: true });
       try {
-        await agentWriteMd(s1.port, 'Above.\n\nBelow.\n', { docName, position: 'replace' });
+        await agentWriteMd(s1.port, 'Above.\n\nBelow.\n', { documentPath, position: 'replace' });
         await pollUntil(() => c1.ytext.toString() === 'Above.\n\nBelow.\n', 10_000);
         c1.doc.transact(() => {
           c1.ytext.insert(c1.ytext.length, '\n\n');
         });
         expect(
-          await settle(() => readTestDoc(contentDir, docName) === withRun, 15_000),
+          await settle(() => readTestDoc(contentDir, documentPath) === withRun, 15_000),
           'flushed pre-restart',
         ).toBe(true);
       } finally {
@@ -242,11 +242,11 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
     } finally {
       await s1.cleanup();
     }
-    const diskAfterShutdown = readTestDoc(contentDir, docName);
+    const diskAfterShutdown = readTestDoc(contentDir, documentPath);
 
     const s2 = await createTestServer({ contentDir, keepContentDir: true });
     try {
-      const c2 = await createTestClient(s2.port, docName, { skipInvariantWatcher: true });
+      const c2 = await createTestClient(s2.port, documentPath, { skipInvariantWatcher: true });
       try {
         const loaded = await settle(
           () => c2.ytext.toString() === withRun && serializeFragment(c2.fragment) === withRun,
@@ -259,7 +259,7 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
           ytext: c2.ytext.toString(),
           fragment: serializeFragment(c2.fragment),
           blanks: countBlankLineNodes(c2.fragment),
-          diskFinal: readTestDoc(contentDir, docName),
+          diskFinal: readTestDoc(contentDir, documentPath),
         };
         diag('RESTART-CLEAN', result);
         expect(diskAfterShutdown, 'clean shutdown preserves bytes').toBe(withRun);
@@ -268,7 +268,7 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
           withRun,
         );
         expect(countBlankLineNodes(c2.fragment)).toBe(2);
-        expect(readTestDoc(contentDir, docName), 'no creep after a reload store cycle').toBe(
+        expect(readTestDoc(contentDir, documentPath), 'no creep after a reload store cycle').toBe(
           withRun,
         );
       } finally {
@@ -284,17 +284,22 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
     writeFileSync(join(contentDir, 'test-doc.md'), '', 'utf8');
     let restartable = await createRestartableServer({ contentDir, keepContentDir: true });
     try {
-      const docName = `qa-crash-${crypto.randomUUID()}.md`;
-      await agentWriteMd(restartable.port, 'Above.\n\nBelow.\n', { docName, position: 'replace' });
+      const documentPath = `qa-crash-${crypto.randomUUID()}.md`;
+      await agentWriteMd(restartable.port, 'Above.\n\nBelow.\n', {
+        documentPath,
+        position: 'replace',
+      });
       const withRun = 'Above.\n\nBelow.\n\n\n';
-      const c1 = await createTestClient(restartable.port, docName, { skipInvariantWatcher: true });
+      const c1 = await createTestClient(restartable.port, documentPath, {
+        skipInvariantWatcher: true,
+      });
       try {
         await pollUntil(() => c1.ytext.toString() === 'Above.\n\nBelow.\n', 10_000);
         c1.doc.transact(() => {
           c1.ytext.insert(c1.ytext.length, '\n\n');
         });
         expect(
-          await settle(() => readTestDoc(restartable.contentDir, docName) === withRun, 15_000),
+          await settle(() => readTestDoc(restartable.contentDir, documentPath) === withRun, 15_000),
           'flushed pre-crash',
         ).toBe(true);
       } finally {
@@ -302,7 +307,9 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
       }
 
       restartable = await restartable.killAndRestartOnSamePort({ downtimeMs: 5000 });
-      const c2 = await createTestClient(restartable.port, docName, { skipInvariantWatcher: true });
+      const c2 = await createTestClient(restartable.port, documentPath, {
+        skipInvariantWatcher: true,
+      });
       try {
         const reloaded = await settle(
           () =>
@@ -316,12 +323,12 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
           ytext: c2.ytext.toString(),
           fragment: serializeFragment(c2.fragment),
           blanks: countBlankLineNodes(c2.fragment),
-          disk: readTestDoc(restartable.contentDir, docName),
+          disk: readTestDoc(restartable.contentDir, documentPath),
         });
         expect(c2.ytext.toString()).toBe(withRun);
         expect(serializeFragment(c2.fragment)).toBe(withRun);
         expect(countBlankLineNodes(c2.fragment)).toBe(2);
-        expect(readTestDoc(restartable.contentDir, docName)).toBe(withRun);
+        expect(readTestDoc(restartable.contentDir, documentPath)).toBe(withRun);
       } finally {
         detachClient(c2);
       }
@@ -334,16 +341,16 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
 describe('defer-guard innocence under the honest early-exit', () => {
   test('C17: a pending WYSIWYG paragraph and a concurrent source keystroke both survive', async () => {
     const server = await createTestServer();
-    const docName = `qa-c17-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-c17-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
         count: 2,
-        docName,
+        documentPath,
         perClientOptions: { skipInvariantWatcher: true },
       });
       const seed = 'Alpha.\n\nOmega.\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === seed), 10_000);
       const a = clients[0];
       a.doc.transact(() => {

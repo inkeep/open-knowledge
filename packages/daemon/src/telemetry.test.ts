@@ -148,7 +148,11 @@ describe('with an in-memory SDK registered (must-fire)', () => {
   test('a refused bind emits an error daemon.room.bind span', async () => {
     exporter.reset();
     await expect(
-      bindGuardedDoc({ serverUrl: notFoundUrl, docName: 'missing-doc', path: 'missing-doc.md' }),
+      bindGuardedDoc({
+        serverUrl: notFoundUrl,
+        documentPath: 'missing-doc',
+        path: 'missing-doc.md',
+      }),
     ).rejects.toBeInstanceOf(DocNotFoundError);
     const spans = exporter.getFinishedSpans().filter((s) => s.name === 'daemon.room.bind');
     expect(spans).toHaveLength(1);

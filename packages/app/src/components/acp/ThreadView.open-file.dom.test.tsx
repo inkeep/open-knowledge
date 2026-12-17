@@ -26,12 +26,12 @@ const editor = vi.hoisted(() => ({ activeTarget: null as ResolvedNavigationTarge
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     systemProvider: null,
-    activeDocName: null,
+    activePath: null,
     activeTarget: editor.activeTarget,
   }),
   useOptionalDocumentContext: () => ({
     systemProvider: null,
-    activeDocName: null,
+    activePath: null,
     activeTarget: editor.activeTarget,
   }),
 }));
@@ -39,12 +39,12 @@ vi.mock('@/editor/DocumentContext', () => ({
 const INDEX: ResolvedNavigationTarget = {
   kind: 'doc',
   target: 'notes/index.md',
-  docName: 'notes/index.md',
+  documentPath: 'notes/index.md',
 };
 const ROADMAP: ResolvedNavigationTarget = {
   kind: 'doc',
   target: 'plans/roadmap.md',
-  docName: 'plans/roadmap.md',
+  documentPath: 'plans/roadmap.md',
 };
 
 type PromptBlock = { type: string; text?: string; uri?: string; name?: string };

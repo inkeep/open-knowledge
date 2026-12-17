@@ -32,14 +32,11 @@ import {
 } from '../page-list-cache';
 import { createMdLinkSourceExtension } from './md-link-source';
 
-const PAGES = createTargetNamespace('document', ['R2Code', 'notes/plan']);
+const PAGES = createTargetNamespace('document', ['R2Code.md', 'notes/plan.md']);
 const views: EditorView[] = [];
 
 function indexOfPages(names: Iterable<string>) {
-  return documentIndexOf(
-    new Map(Array.from(names, (name) => [name, storedDocumentPath(`${name}.md`)])),
-    true,
-  );
+  return documentIndexOf(new Set(Array.from(names, storedDocumentPath)), true);
 }
 
 beforeEach(() => {
@@ -442,7 +439,11 @@ describe('Cmd/Ctrl-click on a source-mode Markdown link in a browser single-file
 });
 
 describe('Cmd/Ctrl-click on a source-mode Markdown link to a file', () => {
-  const FILE_PAGES = createTargetNamespace('document', ['notes/plan', 'notes/sibling', 'rootpage']);
+  const FILE_PAGES = createTargetNamespace('document', [
+    'notes/plan.md',
+    'notes/sibling.md',
+    'rootpage.md',
+  ]);
   const FILES = createTargetNamespace('file', [
     'report.pdf',
     'notes/report.pdf',

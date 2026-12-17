@@ -11,20 +11,23 @@ vi.doMock('@/editor/page-list-cache', () => ({
   subscribeDocumentIndex: () => () => {},
   beginPageListRefresh: () => 1,
   buildPageIconsIndex: () => new Map<string, string>(),
-  buildPagesBySlugIndex: (pages: ReadonlySet<string>, toSlug: (docName: string) => string) => {
+  buildPagesBySlugIndex: (pages: ReadonlySet<string>, toSlug: (documentPath: string) => string) => {
     const index = new Map<string, string>();
-    for (const docName of pages) {
-      const slug = toSlug(docName);
-      if (!index.has(slug)) index.set(slug, docName);
+    for (const documentPath of pages) {
+      const slug = toSlug(documentPath);
+      if (!index.has(slug)) index.set(slug, documentPath);
     }
     return index;
   },
-  buildPagesByBasenameIndex: (pages: ReadonlySet<string>, toSlug: (docName: string) => string) => {
+  buildPagesByBasenameIndex: (
+    pages: ReadonlySet<string>,
+    toSlug: (documentPath: string) => string,
+  ) => {
     const index = new Map<string, string>();
-    for (const docName of [...pages].sort()) {
-      const basename = docName.split('/').pop() ?? docName;
+    for (const documentPath of [...pages].sort()) {
+      const basename = documentPath.split('/').pop() ?? documentPath;
       const slug = toSlug(basename);
-      if (!index.has(slug)) index.set(slug, docName);
+      if (!index.has(slug)) index.set(slug, documentPath);
     }
     return index;
   },
@@ -47,11 +50,11 @@ const listBrainEntries = vi.fn(
 );
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function documentRows(docNames: string[]) {
-  return docNames.map((docName) => ({
+function documentRows(documentPaths: string[]) {
+  return documentPaths.map((documentPath) => ({
     kind: 'document',
-    docName,
-    title: docName,
+    documentPath,
+    title: documentPath,
     size: 1,
     modified: '2026-01-01T00:00:00.000Z',
   }));
@@ -64,12 +67,12 @@ async function pendingListings(): Promise<number> {
   return listingResolvers.length;
 }
 
-async function settleRound(docNames: string[]) {
+async function settleRound(documentPaths: string[]) {
   await pendingListings();
   const resolve = listingResolvers.shift();
   if (!resolve) throw new Error('settleRound: no in-flight listing to resolve');
   await act(async () => {
-    resolve(listingOf(documentRows(docNames)));
+    resolve(listingOf(documentRows(documentPaths)));
     await Promise.resolve();
   });
 }

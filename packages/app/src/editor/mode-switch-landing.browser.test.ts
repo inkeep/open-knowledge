@@ -386,19 +386,19 @@ describe('captureModeSwitchAnchor', () => {
   test('does not overwrite a tool-driven raw-MDX target already queued for source', () => {
     const { ytext } = setup('# A\n\nbody');
     rememberPendingSourceNavigation('doc-raw', { kind: 'raw-mdx', detail: { offset: 5 } });
-    captureModeSwitchAnchor({ from: 'wysiwyg', to: 'source', docName: 'doc-raw', ytext });
+    captureModeSwitchAnchor({ from: 'wysiwyg', to: 'source', documentPath: 'doc-raw', ytext });
     expect(peekPendingSourceNavigation('doc-raw')?.kind).toBe('raw-mdx');
   });
 
   test('queues nothing when no WYSIWYG editor is registered for the doc', () => {
     const { ytext } = setup('# A\n\nbody');
-    captureModeSwitchAnchor({ from: 'wysiwyg', to: 'source', docName: 'doc-none', ytext });
+    captureModeSwitchAnchor({ from: 'wysiwyg', to: 'source', documentPath: 'doc-none', ytext });
     expect(peekPendingSourceNavigation('doc-none')).toBeNull();
   });
 
   test('queues nothing for source-to-WYSIWYG when no source view is registered', () => {
     const { ytext } = setup('# A\n\nbody');
-    captureModeSwitchAnchor({ from: 'source', to: 'wysiwyg', docName: 'doc-rev', ytext });
+    captureModeSwitchAnchor({ from: 'source', to: 'wysiwyg', documentPath: 'doc-rev', ytext });
     expect(peekPendingWysiwygNavigation('doc-rev')).toBeNull();
   });
 
@@ -414,7 +414,7 @@ describe('captureModeSwitchAnchor', () => {
     const view = { posAtCoords: () => source.indexOf('target para') } as unknown as CodeMirrorView;
     registerFullPageCmView('doc-fwd', view, 'sourceEditor');
     try {
-      captureModeSwitchAnchor({ from: 'source', to: 'wysiwyg', docName: 'doc-fwd', ytext });
+      captureModeSwitchAnchor({ from: 'source', to: 'wysiwyg', documentPath: 'doc-fwd', ytext });
       const nav = peekPendingWysiwygNavigation('doc-fwd');
       expect(nav?.kind).toBe('selection-offset');
       expect(nav?.anchor.content).toBe('target para');
@@ -460,11 +460,11 @@ describe('requestViewInSource', () => {
 
     let flipped: string | null = null;
     const onFlip = (e: Event) => {
-      flipped = (e as CustomEvent<ViewInSourceDetail>).detail.docName;
+      flipped = (e as CustomEvent<ViewInSourceDetail>).detail.documentPath;
     };
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
     try {
-      requestViewInSource({ editor, docName: 'doc-jump', ytext });
+      requestViewInSource({ editor, documentPath: 'doc-jump', ytext });
     } finally {
       window.removeEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
     }
@@ -486,7 +486,7 @@ describe('requestViewInSource', () => {
     };
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
     try {
-      requestViewInSource({ editor, docName: 'doc-empty', ytext });
+      requestViewInSource({ editor, documentPath: 'doc-empty', ytext });
     } finally {
       window.removeEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
     }
@@ -584,9 +584,9 @@ function drivenWysiwygView(
   };
 }
 
-function registerWysiwygDoc(docName: string, doc: PmNode): Editor {
+function registerWysiwygDoc(documentPath: string, doc: PmNode): Editor {
   const editor = { editorView: { state: { doc } } } as unknown as Editor;
-  registerEditor(docName, editor);
+  registerEditor(documentPath, editor);
   return editor;
 }
 
@@ -648,7 +648,7 @@ describe('startSourceLanding', () => {
     const { nav, ydoc, lastBlockStart } = jumpToLastBlock(md);
     const source = drivenSourceView(md, container);
 
-    startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc });
+    startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc });
 
     expect(cmFlashRanges(source.state().field(landingFlashField))).toEqual([]);
 
@@ -665,7 +665,7 @@ describe('startSourceLanding', () => {
     const { nav, ydoc } = jumpToLastBlock(md);
     const source = drivenSourceView(md, container);
 
-    startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc });
+    startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc });
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
     expect(source.state().field(landingFlashField).size).toBe(1);
 
@@ -683,7 +683,7 @@ describe('startSourceLanding', () => {
     const nav = present(buildSourceLandingNav(doc, pmPosOfBlock(doc, 2), ytext, resolver));
     const source = drivenSourceView(md, container);
 
-    startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc });
+    startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc });
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
 
     expect(container.scrollTop).toBe(2000);
@@ -698,7 +698,7 @@ describe('startSourceLanding', () => {
 
     const handle = startSourceLanding({
       view: source.view,
-      docName: DOC,
+      documentPath: DOC,
       navigation: nav,
       ydoc,
     });
@@ -714,7 +714,7 @@ describe('startSourceLanding', () => {
     const { nav, ydoc } = jumpToLastBlock(md);
     const source = drivenSourceView(md, container);
 
-    startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc });
+    startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc });
 
     for (let elapsed = 0; elapsed < ABANDON_WINDOW_MS; elapsed += 100) {
       source.setContentTop(elapsed % 200 === 0 ? 4000 : 2000);
@@ -738,7 +738,7 @@ describe('startSourceLanding', () => {
     registered = registerWysiwygDoc(DOC, docFrom(shrunk));
     const source = drivenSourceView(shrunk, container);
 
-    startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc });
+    startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc });
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
 
     expect(container.scrollTop).toBeGreaterThan(0);
@@ -752,7 +752,7 @@ describe('startSourceLanding', () => {
     const source = drivenSourceView(md, container);
 
     expect(
-      startSourceLanding({ view: source.view, docName: DOC, navigation: nav, ydoc }),
+      startSourceLanding({ view: source.view, documentPath: DOC, navigation: nav, ydoc }),
     ).toBeNull();
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
     expect(container.scrollTop).toBe(0);
@@ -789,7 +789,7 @@ describe('startWysiwygLanding', () => {
     const wysiwyg = drivenWysiwygView(doc, container);
     const selectionBefore = wysiwyg.state().selection;
 
-    startWysiwygLanding({ editor: wysiwyg.editor, docName: DOC, navigation: nav, ydoc });
+    startWysiwygLanding({ editor: wysiwyg.editor, documentPath: DOC, navigation: nav, ydoc });
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
 
     expect(container.scrollTop).toBe(2000);
@@ -805,7 +805,7 @@ describe('startWysiwygLanding', () => {
     );
     const editor = {} as unknown as Editor;
 
-    expect(startWysiwygLanding({ editor, docName: DOC, navigation: nav, ydoc })).toBeNull();
+    expect(startWysiwygLanding({ editor, documentPath: DOC, navigation: nav, ydoc })).toBeNull();
     expect(container.scrollTop).toBe(0);
   });
 
@@ -827,7 +827,7 @@ describe('startWysiwygLanding', () => {
     );
     const wysiwyg = drivenWysiwygView(doc, container);
 
-    startWysiwygLanding({ editor: wysiwyg.editor, docName: DOC, navigation: nav, ydoc });
+    startWysiwygLanding({ editor: wysiwyg.editor, documentPath: DOC, navigation: nav, ydoc });
     vi.advanceTimersByTime(SETTLE_QUIET_MS);
 
     expect(container.scrollTop).toBe(2000);

@@ -22,13 +22,13 @@ const listBrainEntries = vi.hoisted(() =>
 );
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function listPages(...pages: { docName: string; title: string }[]): void {
+function listPages(...pages: { documentPath: string; title: string }[]): void {
   __resetDocumentListInflightForTests();
   listBrainEntries.mockResolvedValue(
     listingOf(
-      pages.map(({ docName, title }) => ({
+      pages.map(({ documentPath, title }) => ({
         kind: 'document',
-        docName,
+        documentPath,
         title,
         docExt: '.md',
         size: 1,
@@ -506,7 +506,7 @@ describe('ComposerMentionInput — Enter defers to the @-mention popup', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    listPages({ docName: 'foo.md', title: 'Foo' });
+    listPages({ documentPath: 'foo.md', title: 'Foo' });
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => Response.json({}, { status: 200 }));
@@ -711,9 +711,9 @@ describe('ComposerMentionInput — what the @ popup lists first', () => {
 
   beforeEach(() => {
     listPages(
-      { docName: 'foo.md', title: 'Foo' },
-      { docName: 'bar.md', title: 'Bar' },
-      { docName: 'baz.md', title: 'Baz' },
+      { documentPath: 'foo.md', title: 'Foo' },
+      { documentPath: 'bar.md', title: 'Bar' },
+      { documentPath: 'baz.md', title: 'Baz' },
     );
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -732,7 +732,7 @@ describe('ComposerMentionInput — what the @ popup lists first', () => {
         ariaLabel="Ask AI"
         onEmptyChange={() => {}}
         onSubmit={() => {}}
-        mentionRecency={{ currentDocName: 'bar.md', recentPaths: ['baz.md'] }}
+        mentionRecency={{ currentPath: 'bar.md', recentPaths: ['baz.md'] }}
       />,
     );
     const box = screen.getByRole('textbox', { name: 'Ask AI' });

@@ -11,8 +11,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { registerAgent, reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 vi.mock('@/lib/use-brain', () => ({
   useBrain: () => ({ contentDir: '/tmp/project', pathSeparator: '/' }),
@@ -52,7 +52,7 @@ function renderComposer() {
           <TerminalLaunchProvider
             value={{ launchInTerminal: () => {}, installedClis: { claude: true } }}
           >
-            <BottomComposer docName="notes" surface="wysiwyg" />
+            <BottomComposer documentPath="notes" surface="wysiwyg" />
           </TerminalLaunchProvider>
         </TooltipProvider>
       </QueryClientProvider>

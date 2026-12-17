@@ -78,7 +78,7 @@ function listingRow(
   const ext = asset.path.slice(asset.path.lastIndexOf('.'));
   return {
     kind: rowKind,
-    docName: asset.path,
+    documentPath: asset.path,
     path: asset.path,
     docExt: ext,
     assetExt: rowKind === 'file' ? ext.slice(1) : ext,

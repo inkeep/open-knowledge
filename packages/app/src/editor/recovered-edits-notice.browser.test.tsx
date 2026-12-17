@@ -63,14 +63,14 @@ function captureDownloads() {
 test('the protected recovery notice downloads its stored bytes and discards only that copy', async () => {
   const markdown = 'Preserved 😀 draft\n';
   const edit = await saveRecoveredEdit(scope, {
-    docName: 'draft.md',
+    documentPath: 'draft.md',
     branch: 'main',
     markdown,
     reason: 'document-deleted',
     editorKind: undefined,
   });
   const other = await saveRecoveredEdit(scope, {
-    docName: 'other.md',
+    documentPath: 'other.md',
     branch: 'main',
     markdown: 'Different bytes',
     editorKind: undefined,
@@ -128,7 +128,7 @@ test('the protected recovery notice downloads its stored bytes and discards only
 
 test('an unsuccessful save leaves the rendered retry and discard buttons reachable', async () => {
   const edit = await saveRecoveredEdit(scope, {
-    docName: 'offline.md',
+    documentPath: 'offline.md',
     branch: 'main',
     markdown: 'draft',
     editorKind: undefined,
@@ -197,7 +197,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
   const markdown = 'Preserved 😀 source';
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
   const edit = await saveRecoveredEdit(shownScope, {
-    docName: 'Fieldwork/refused.md',
+    documentPath: 'Fieldwork/refused.md',
     branch: 'main',
     markdown,
     reason: 'edit-refused',
@@ -205,7 +205,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
   });
   onTestFinished(() => removeRecoveredEdit(shownScope, edit.id));
   const other = await saveRecoveredEdit(shownScope, {
-    docName: 'Planning/refused.md',
+    documentPath: 'Planning/refused.md',
     branch: 'main',
     markdown: 'Different field notes',
     reason: 'edit-refused',
@@ -221,7 +221,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
     <>
       <BaseToaster />
       <SyncStatusIndicator
-        issues={[{ kind: 'save-refused', docNames: [edit.docName, other.docName] }]}
+        issues={[{ kind: 'save-refused', documentPaths: [edit.documentPath, other.documentPath] }]}
         brain="local"
       />
     </>,
@@ -264,10 +264,10 @@ test('a persisted refused edit can be downloaded from the sync status after the 
 
 test('two stored versions of one path identify the chosen text before it is discarded', async () => {
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
-  const docName = 'Fieldwork/Plan (final).md';
+  const documentPath = 'Fieldwork/Plan (final).md';
   const create = (markdown: string) =>
     saveRecoveredEdit(shownScope, {
-      docName,
+      documentPath,
       branch: 'main',
       reason: 'edit-refused',
       editorKind: undefined,
@@ -283,7 +283,10 @@ test('two stored versions of one path identify the chosen text before it is disc
   renderWithI18n(
     <>
       <BaseToaster />
-      <SyncStatusIndicator issues={[{ kind: 'save-refused', docNames: [docName] }]} brain="local" />
+      <SyncStatusIndicator
+        issues={[{ kind: 'save-refused', documentPaths: [documentPath] }]}
+        brain="local"
+      />
     </>,
   );
   for (const copy of await readRecoveredEdits(shownScope)) showRecoveredEdit(shownScope, copy);
@@ -347,7 +350,7 @@ test.each([
   'a recovery notice for %s shows a bidi control in the file name escaped',
   async (reason, message) => {
     const edit = await saveRecoveredEdit(scope, {
-      docName: 'src/evil‮txt.exe',
+      documentPath: 'src/evil‮txt.exe',
       branch: 'main',
       markdown: 'mine\n',
       reason,
@@ -368,7 +371,7 @@ test.each([
 test('a refused edit names its page in the sync status with a bidi control escaped', async () => {
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
   const edit = await saveRecoveredEdit(shownScope, {
-    docName: 'src/evil‮txt.exe',
+    documentPath: 'src/evil‮txt.exe',
     branch: 'main',
     markdown: 'mine\n',
     reason: 'edit-refused',
@@ -377,7 +380,7 @@ test('a refused edit names its page in the sync status with a bidi control escap
   onTestFinished(() => removeRecoveredEdit(shownScope, edit.id));
   renderWithI18n(
     <SyncStatusIndicator
-      issues={[{ kind: 'save-refused', docNames: [edit.docName] }]}
+      issues={[{ kind: 'save-refused', documentPaths: [edit.documentPath] }]}
       brain="local"
     />,
   );
@@ -398,7 +401,7 @@ test('a refused edit names its page in the sync status with a bidi control escap
 test('large refused copies keep their open action in the sync status for destination-host admission', async () => {
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
   const edit = await saveRecoveredEdit(shownScope, {
-    docName: 'too-big',
+    documentPath: 'too-big',
     branch: 'main',
     markdown: 'x'.repeat(524289),
     reason: 'edit-refused',
@@ -407,7 +410,7 @@ test('large refused copies keep their open action in the sync status for destina
   onTestFinished(() => removeRecoveredEdit(shownScope, edit.id));
   renderWithI18n(
     <SyncStatusIndicator
-      issues={[{ kind: 'save-refused', docNames: ['too-big'] }]}
+      issues={[{ kind: 'save-refused', documentPaths: ['too-big'] }]}
       brain="local"
     />,
   );
@@ -433,7 +436,7 @@ test.each([
   async (reason, why) => {
     const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
     const edit = await saveRecoveredEdit(shownScope, {
-      docName: 'plan',
+      documentPath: 'plan',
       branch: 'main',
       markdown: 'draft',
       reason,
@@ -444,7 +447,10 @@ test.each([
     renderWithI18n(
       <>
         <BaseToaster />
-        <SyncStatusIndicator issues={[{ kind: 'edits-kept', docNames: ['plan'] }]} brain="local" />
+        <SyncStatusIndicator
+          issues={[{ kind: 'edits-kept', documentPaths: ['plan'] }]}
+          brain="local"
+        />
       </>,
     );
     const aboutPlan = () => visibleToastTitles().filter((title) => title?.includes('plan'));

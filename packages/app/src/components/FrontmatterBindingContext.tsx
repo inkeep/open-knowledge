@@ -2,18 +2,18 @@ import type { FrontmatterBinding } from '@inkeep/openknowledge-core/bridge';
 import { createContext, type ReactNode, use } from 'react';
 
 const FrontmatterBindingContext = createContext<FrontmatterBinding | null>(null);
-const FrontmatterDocNameContext = createContext('');
+const FrontmatterPathContext = createContext('');
 
 interface ProviderProps {
   binding: FrontmatterBinding | null;
-  docName: string;
+  documentPath: string;
   children: ReactNode;
 }
 
-export function FrontmatterBindingProvider({ binding, docName, children }: ProviderProps) {
+export function FrontmatterBindingProvider({ binding, documentPath, children }: ProviderProps) {
   return (
     <FrontmatterBindingContext value={binding}>
-      <FrontmatterDocNameContext value={docName}>{children}</FrontmatterDocNameContext>
+      <FrontmatterPathContext value={documentPath}>{children}</FrontmatterPathContext>
     </FrontmatterBindingContext>
   );
 }
@@ -22,6 +22,6 @@ export function useFrontmatterBinding(): FrontmatterBinding | null {
   return use(FrontmatterBindingContext);
 }
 
-export function useFrontmatterDocName(): string {
-  return use(FrontmatterDocNameContext);
+export function useFrontmatterPath(): string {
+  return use(FrontmatterPathContext);
 }

@@ -214,7 +214,7 @@ function withoutUploadState(entry: FileEntry): FileEntry {
 function isSavedFileEntry(entry: unknown): entry is FileEntry {
   if (typeof entry !== 'object' || entry === null) return false;
   const record = entry as Record<string, unknown>;
-  if (record.kind === 'document') return typeof record.docName === 'string';
+  if (record.kind === 'document') return typeof record.documentPath === 'string';
   if (record.kind === 'asset' || record.kind === 'folder') return typeof record.path === 'string';
   return false;
 }

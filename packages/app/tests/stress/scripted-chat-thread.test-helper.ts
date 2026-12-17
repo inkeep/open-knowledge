@@ -25,10 +25,10 @@ export const test = base.extend<{ withScriptedThread: WithScriptedThread }>({
   withScriptedThread: async ({ page, api, workerServer }, provide) => {
     await stubAgentCatalog(page);
     await provide(async (turns, use) => {
-      const docName = `scripted-chat-${randomUUID()}`;
-      await api.seedDocs([{ name: docName, markdown: '# Scripted chat\n' }]);
+      const documentPath = `scripted-chat-${randomUUID()}`;
+      await api.seedDocs([{ name: documentPath, markdown: '# Scripted chat\n' }]);
       await withScriptedChatAgent(workerServer, turns, async (agent) => {
-        await page.goto(`/#/${docName}.md`);
+        await page.goto(`/#/${documentPath}.md`);
         await waitForActiveProviderSynced(page);
         await page.getByTestId('header-pane-button-agents').click();
         const surface = page.locator('[data-slot="pane-card"][data-pane="agents"]');

@@ -93,7 +93,7 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.md',
+    documentPath: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -330,7 +330,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Response | Promis
     listingOf(listedDocuments).entries.some((entry) =>
       kind === 'folder'
         ? entry.kind === 'folder' && entry.path === path
-        : entry.kind === 'document' && entry.docName === path,
+        : entry.kind === 'document' && entry.documentPath === path,
     ),
   );
   if (lookedUp !== undefined) return lookedUp;
@@ -353,8 +353,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.md',
-      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
+      activePath: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', documentPath: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -390,20 +390,20 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => ({
             {
               kind: 'document',
               docId: fixtureId('document', 'notes/source.md'),
-              docName: 'notes/source.md',
+              documentPath: 'notes/source.md',
               path: 'notes/source.md',
             },
           ]),
       {
         kind: 'document',
         docId: fixtureId('document', 'replacement.md'),
-        docName: fresh ? 'archive/reused.md' : 'notes/reused.md',
+        documentPath: fresh ? 'archive/reused.md' : 'notes/reused.md',
         path: fresh ? 'archive/reused.md' : 'notes/reused.md',
       },
       {
         kind: 'document',
         docId: fixtureId('document', 'notes/moved.md'),
-        docName: 'elsewhere/moved.md',
+        documentPath: 'elsewhere/moved.md',
         path: 'elsewhere/moved.md',
       },
     ]);
@@ -735,7 +735,7 @@ describe('naming a new file in the tree when Cloud cannot confirm the change', (
     setBrowserBrainId(OTHER_BRAIN_ID);
     const sentBeforeChange = requests.length;
     await act(async () => {
-      namedCreate.resolve(Response.json({ docName: 'notes/plan.py' }, { status: 201 }));
+      namedCreate.resolve(Response.json({ documentPath: 'notes/plan.py' }, { status: 201 }));
       await namedCreate.promise;
     });
 
@@ -955,7 +955,7 @@ describe('a file action whose first answer is lost', () => {
       emitFileTreeMenuActionDelete({
         kind: 'doc',
         target: 'notes/source.md',
-        docName: 'notes/source.md',
+        documentPath: 'notes/source.md',
       } satisfies ResolvedNavigationTarget),
     );
     await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1036,7 +1036,7 @@ describe('a file action Cloud cannot confirm', () => {
           emitFileTreeMenuActionDelete({
             kind: 'doc',
             target: 'notes/source.md',
-            docName: 'notes/source.md',
+            documentPath: 'notes/source.md',
           } satisfies ResolvedNavigationTarget),
         );
         await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1167,7 +1167,7 @@ describe('a file action whose request gets no answer at all', () => {
           emitFileTreeMenuActionDelete({
             kind: 'doc',
             target: 'notes/source.md',
-            docName: 'notes/source.md',
+            documentPath: 'notes/source.md',
           } satisfies ResolvedNavigationTarget),
         );
         await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1285,7 +1285,7 @@ describe('a file action whose request gets no answer at all', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/other.md',
+        documentPath: 'notes/other.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1321,14 +1321,14 @@ describe('a file action whose request gets no answer at all', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/other.md',
+        documentPath: 'notes/other.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
       },
       {
         kind: 'document',
-        docName: 'notes/third.md',
+        documentPath: 'notes/third.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1615,7 +1615,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
       emitFileTreeMenuActionDelete({
         kind: 'doc',
         target: 'notes/source.md',
-        docName: 'notes/source.md',
+        documentPath: 'notes/source.md',
       } satisfies ResolvedNavigationTarget),
     );
     await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1669,7 +1669,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
   const SOURCE_PAGE = {
     kind: 'doc',
     target: 'notes/source.md',
-    docName: 'notes/source.md',
+    documentPath: 'notes/source.md',
   } satisfies ResolvedNavigationTarget;
 
   async function settleTimers() {
@@ -1700,7 +1700,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
   test('naming a new page after a page still moving to the Trash keeps the new row in the tree', async () => {
     menuItem = { kind: 'directory', path: 'notes/' };
     const release = holdTrashOfSource();
-    createPageAnswers = [() => Response.json({ docName: 'notes/source.md' }, { status: 201 })];
+    createPageAnswers = [() => Response.json({ documentPath: 'notes/source.md' }, { status: 201 })];
     await renderTree();
     await confirmDeleteOf(SOURCE_PAGE);
     await waitFor(() => expect(requestsTo(`documents/${SOURCE_ID}`)).toHaveLength(1));
@@ -1756,7 +1756,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
           docTabId('notes/source.md'),
           docTabId('notes/closed.md'),
         ]),
-        docNamesToClear: ['notes/source.md', 'notes/closed.md'],
+        documentPathsToClear: ['notes/source.md', 'notes/closed.md'],
       }),
     );
   });

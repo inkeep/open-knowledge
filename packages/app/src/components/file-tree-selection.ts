@@ -16,7 +16,7 @@ import type { FileEntry } from './file-tree-utils';
 import { isAssetEntry, isDocumentEntry, isFolderEntry } from './file-tree-utils';
 import {
   configContentNavigationTarget,
-  docNameForNavigationTarget,
+  documentPathForNavigationTarget,
   type ResolvedNavigationTarget,
 } from './navigation-targets';
 
@@ -27,7 +27,7 @@ interface FileTreeSelection {
 }
 
 interface ResolveFileTreeSelectionOptions {
-  isKnownDocument?: (docName: string) => boolean;
+  isKnownDocument?: (documentPath: string) => boolean;
 }
 
 interface ResolveFileTreeSelectionActionOptions {
@@ -40,35 +40,35 @@ type FileTreeSelectionAction =
   | { kind: 'document'; path: string }
   | { kind: 'folder'; path: string };
 
-function documentSelection(docName: string | null): FileTreeSelection {
+function documentSelection(documentPath: string | null): FileTreeSelection {
   return {
-    selectedFilePath: docName,
+    selectedFilePath: documentPath,
     selectedFolderPath: null,
-    navigationPath: docName,
+    navigationPath: documentPath,
   };
 }
 
 export function resolveFileTreeSelection(
   activeTarget: ResolvedNavigationTarget | null,
-  activeDocName: string | null,
+  activePath: string | null,
   options: ResolveFileTreeSelectionOptions = {},
 ): FileTreeSelection {
   if (!activeTarget) {
-    return documentSelection(activeDocName);
+    return documentSelection(activePath);
   }
 
-  const targetDocName = docNameForNavigationTarget(activeTarget);
-  if (activeDocName && targetDocName !== activeDocName) {
-    return documentSelection(activeDocName);
+  const targetPath = documentPathForNavigationTarget(activeTarget);
+  if (activePath && targetPath !== activePath) {
+    return documentSelection(activePath);
   }
 
   switch (activeTarget.kind) {
     case 'doc': {
-      const docName = activeDocName ?? activeTarget.docName;
-      return documentSelection(docName);
+      const documentPath = activePath ?? activeTarget.documentPath;
+      return documentSelection(documentPath);
     }
     case 'large-file':
-      return documentSelection(activeTarget.docName);
+      return documentSelection(activeTarget.documentPath);
     case 'folder':
     case 'folder-index':
       return {
@@ -77,8 +77,8 @@ export function resolveFileTreeSelection(
         navigationPath: activeTarget.folderPath,
       };
     case 'missing':
-      if (activeDocName && options.isKnownDocument?.(activeDocName)) {
-        return documentSelection(activeDocName);
+      if (activePath && options.isKnownDocument?.(activePath)) {
+        return documentSelection(activePath);
       }
       return {
         selectedFilePath: null,
@@ -98,7 +98,7 @@ export function resolveFileTreeSelection(
 }
 
 function listsDocument(entries: readonly FileEntry[]): (path: string) => boolean {
-  return (path) => entries.some((item) => isDocumentEntry(item) && item.docName === path);
+  return (path) => entries.some((item) => isDocumentEntry(item) && item.documentPath === path);
 }
 
 function assetSelection(entry: Extract<FileEntry, { kind: 'asset' }>): FileTreeSelectionAction {
@@ -139,20 +139,20 @@ export function resolveFileTreeSelectionAction(
     return assetSelection(entry);
   }
   if (entry && isDocumentEntry(entry)) {
-    return { kind: 'document', path: entry.docName };
+    return { kind: 'document', path: entry.documentPath };
   }
 
   if (selectedPath.endsWith('/')) {
     const hasFolderEntry = entries.some((item) => {
       if (isFolderEntry(item)) return item.path === appPath || item.path.startsWith(`${appPath}/`);
-      const path = isAssetEntry(item) ? item.path : item.docName;
+      const path = isAssetEntry(item) ? item.path : item.documentPath;
       return path.startsWith(`${appPath}/`);
     });
     if (!hasFolderEntry) return { kind: 'none' };
     return { kind: 'folder', path: appPath };
   }
 
-  if (!entries.some((item) => isDocumentEntry(item) && item.docName === appPath)) {
+  if (!entries.some((item) => isDocumentEntry(item) && item.documentPath === appPath)) {
     return { kind: 'none' };
   }
 
@@ -181,6 +181,6 @@ export function previewTabIdForTreePath(
   if (action.kind !== 'document') return null;
   const configTarget = configContentNavigationTarget(action.path, { pages });
   if (configTarget?.kind === 'asset') return assetTabId(configTarget.assetPath);
-  if (configTarget?.kind === 'doc') return docTabId(configTarget.docName);
+  if (configTarget?.kind === 'doc') return docTabId(configTarget.documentPath);
   return docTabId(action.path);
 }

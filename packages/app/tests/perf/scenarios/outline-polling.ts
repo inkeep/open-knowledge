@@ -60,7 +60,7 @@ export default defineScenario({
 
     const idleHits = headingRequestsAt.filter((t) => t > idleStart && t <= idleEnd);
 
-    ctx.recordMetric('docName', DOC);
+    ctx.recordMetric('documentPath', DOC);
     ctx.recordMetric('idleMs', idleEnd - idleStart);
     ctx.recordMetric('initialRequestCount', initialCount);
     ctx.recordMetric('apiCallCount', idleHits.length);

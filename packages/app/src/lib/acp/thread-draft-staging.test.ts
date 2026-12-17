@@ -188,7 +188,10 @@ describe('thread draft content staging', () => {
       textPayload: true,
       mimeType: 'text/markdown',
       name: 'setup (selection)',
-      source: { docName: 'setup', selection: { kind: 'inline', markdown: 'Install the CLI.' } },
+      source: {
+        docName: 'setup',
+        selection: { kind: 'inline', markdown: 'Install the CLI.' },
+      },
     } as const;
     const secondCard = {
       ...firstCard,

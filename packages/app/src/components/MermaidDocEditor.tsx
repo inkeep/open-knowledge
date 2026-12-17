@@ -116,14 +116,14 @@ export function replaceYText(ytext: Y.Text, next: string, origin?: unknown): voi
 
 function MermaidSourcePane({
   contentLabel,
-  docName,
+  documentPath,
   ytext,
   provider,
   undoManager,
   readOnly,
 }: {
   contentLabel: string;
-  docName: string;
+  documentPath: string;
   ytext: Y.Text;
   provider: HocuspocusProvider;
   undoManager: Y.UndoManager;
@@ -139,7 +139,7 @@ function MermaidSourcePane({
     const container = containerRef.current;
     if (!container) return;
     const entry = mountCmEditor({
-      docName,
+      documentPath,
       container,
       sizeStats: { viewCount: 0, bytes: ytext.length },
       factory: (parent) => {
@@ -192,13 +192,13 @@ function MermaidSourcePane({
     const lastScroll = lastScrollSnapshots.get(entry.view);
     if (lastScroll) entry.view.dispatch({ effects: lastScroll });
     cmEntryRef.current = entry;
-    registerFullPageCmView(docName, entry.view, 'mermaidDocEditor');
+    registerFullPageCmView(documentPath, entry.view, 'mermaidDocEditor');
     return () => {
       cmEntryRef.current = null;
-      unregisterFullPageCmView(docName, entry.view);
+      unregisterFullPageCmView(documentPath, entry.view);
       parkCmEditor(entry);
     };
-  }, [docName, ytext, provider, undoManager]);
+  }, [documentPath, ytext, provider, undoManager]);
 
   useLayoutEffect(() => {
     const entry = cmEntryRef.current;
@@ -301,11 +301,11 @@ export function acquireMermaidUndoManager(
 }
 
 export function MermaidDocEditor({
-  docName,
+  documentPath,
   provider,
   isSourceMode,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   isSourceMode: boolean;
 }) {
@@ -364,7 +364,7 @@ export function MermaidDocEditor({
         {isSourceMode ? (
           <MermaidSourcePane
             contentLabel={t`Mermaid diagram`}
-            docName={docName}
+            documentPath={documentPath}
             ytext={ytext}
             provider={provider}
             undoManager={undoManager}

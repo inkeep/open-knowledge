@@ -17,7 +17,7 @@ describe('prewarm-correlation', () => {
     __resetPrewarmCorrelation();
   });
 
-  test('recordPrewarm stores docName + poolEventId + timestamp', () => {
+  test('recordPrewarm stores documentPath + poolEventId + timestamp', () => {
     recordPrewarm('doc-a', 'event-a', 1_000);
     const got = __peekPrewarmRecord('doc-a');
     expect(got).toEqual({ poolEventId: 'event-a', emittedAt: 1_000 });
@@ -32,7 +32,7 @@ describe('prewarm-correlation', () => {
     expect(c?.counters['ok/sidebar/prewarm']?.byProp.hit?.true).toBe(1);
     const clickedMark = c?.marks.toArray().find((m) => m.name === 'ok/sidebar/prewarm-clicked');
     expect(clickedMark?.properties).toEqual({
-      docName: 'doc-a',
+      documentPath: 'doc-a',
       t: 1_500,
       poolEventId: 'event-a',
     });
@@ -53,7 +53,7 @@ describe('prewarm-correlation', () => {
     expect(matched).toBe(false);
   });
 
-  test('consumePrewarmClick rejects when no record for docName', () => {
+  test('consumePrewarmClick rejects when no record for documentPath', () => {
     const matched = consumePrewarmClick('doc-other', 'event-a', 100);
     expect(matched).toBe(false);
   });
@@ -80,7 +80,7 @@ describe('prewarm-correlation', () => {
     expect(getCollector()?.counters['ok/sidebar/prewarm']?.byProp.hit?.false).toBe(2);
   });
 
-  test('recordPrewarm does not emit hit:false on the first record for a docName', () => {
+  test('recordPrewarm does not emit hit:false on the first record for a documentPath', () => {
     recordPrewarm('doc-a', 'event-1', 1_000);
     recordPrewarm('doc-b', 'event-2', 1_500);
     expect(getCollector()?.counters['ok/sidebar/prewarm']?.byProp.hit?.false).toBeUndefined();

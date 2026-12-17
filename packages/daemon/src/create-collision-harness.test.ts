@@ -58,9 +58,9 @@ describe('create-collision against the real server', () => {
   });
 
   function seedServerDoc(body: string): string {
-    const docName = `daemon-${crypto.randomUUID()}.md`;
-    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
-    return docName;
+    const documentPath = `daemon-${crypto.randomUUID()}.md`;
+    writeFileSync(join(server.contentDir, documentPath), body, 'utf-8');
+    return documentPath;
   }
 
   function makeResolver(workspaceId: string): CreateCollisionResolver {
@@ -81,12 +81,12 @@ describe('create-collision against the real server', () => {
   test('adopts the existing docId when local bytes are identical, without seeding the server', async () => {
     const workspaceId = 'ws-adopt';
     const body = '# Shared\n\nidentical body\n';
-    const docName = seedServerDoc(body);
-    const reader = await createTestClient(server.port, docName);
+    const documentPath = seedServerDoc(body);
+    const reader = await createTestClient(server.port, documentPath);
     clients.push(reader);
-    await pollUntil(() => getServerState(server, docName)?.ytext.toString() === body);
+    await pollUntil(() => getServerState(server, documentPath)?.ytext.toString() === body);
 
-    const relPath = docName;
+    const relPath = documentPath;
     writeFileSync(join(folder, relPath), body, 'utf-8');
     const inode = Number(statSync(join(folder, relPath)).ino);
 
@@ -95,9 +95,9 @@ describe('create-collision against the real server', () => {
       1,
     );
 
-    expect(resolution).toEqual({ kind: 'adopted', docId: docName, content: body });
-    const key = { workspaceId, docId: docName };
-    expect(custody.findMappingByPath(workspaceId, relPath)?.docId).toBe(docName);
+    expect(resolution).toEqual({ kind: 'adopted', docId: documentPath, content: body });
+    const key = { workspaceId, docId: documentPath };
+    expect(custody.findMappingByPath(workspaceId, relPath)?.docId).toBe(documentPath);
 
     const replica = custody.readReplica(key);
     if (replica === null)
@@ -111,19 +111,19 @@ describe('create-collision against the real server', () => {
     if (base === null) throw new Error('expected base to be set');
     expect(decoder.decode(base.baseBytes)).toBe(body);
 
-    expect(getServerState(server, docName)?.ytext.toString()).toBe(body);
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe(body);
   });
 
   test('moves the local file to its conflict copy and records a notice when bytes differ, leaving the server untouched', async () => {
     const workspaceId = 'ws-suffix';
     const serverBody = '# Server\n\nserver content\n';
     const localBody = '# Local\n\ndifferent local content\n';
-    const docName = seedServerDoc(serverBody);
-    const reader = await createTestClient(server.port, docName);
+    const documentPath = seedServerDoc(serverBody);
+    const reader = await createTestClient(server.port, documentPath);
     clients.push(reader);
-    await pollUntil(() => getServerState(server, docName)?.ytext.toString() === serverBody);
+    await pollUntil(() => getServerState(server, documentPath)?.ytext.toString() === serverBody);
 
-    const relPath = docName;
+    const relPath = documentPath;
     writeFileSync(join(folder, relPath), localBody, 'utf-8');
 
     const resolution = await makeResolver(workspaceId).resolve(
@@ -144,12 +144,12 @@ describe('create-collision against the real server', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       actor: 'file-system',
-      doc: docName,
+      doc: documentPath,
       reason: 'create-collision-suffixed',
       detail: expectedRel,
     });
-    expect(custody.readConflicts({ workspaceId, docId: docName })).toHaveLength(0);
+    expect(custody.readConflicts({ workspaceId, docId: documentPath })).toHaveLength(0);
 
-    expect(getServerState(server, docName)?.ytext.toString()).toBe(serverBody);
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe(serverBody);
   });
 });

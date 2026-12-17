@@ -9,7 +9,7 @@ import {
   colorContrastOf,
   THEMES,
 } from '../../../tests/foundation/color-contrast.test-helper';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { assetBytes, installOfflineCloudUploadQueue } from './cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests } from './cloud-upload-queue.ts';
 import { uploadAndInsert, uploadDecorationPlugin } from './index.ts';
@@ -50,7 +50,7 @@ function mountPage(): Editor {
     ],
     content: '<p>body</p>',
   });
-  setEditorDocName(mounted, 'docs/note');
+  setEditorPath(mounted, 'docs/note');
   return mounted;
 }
 

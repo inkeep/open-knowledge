@@ -18,8 +18,8 @@ async function bootTestServer(): Promise<FolderHostRig> {
   return rig;
 }
 
-function makeOversizedSyncUpdate(docName: string, payloadBytes: number): Uint8Array {
-  return syncUpdateFrame(docName, Buffer.alloc(payloadBytes));
+function makeOversizedSyncUpdate(documentPath: string, payloadBytes: number): Uint8Array {
+  return syncUpdateFrame(documentPath, Buffer.alloc(payloadBytes));
 }
 
 function waitForClose(ws: WsClient, timeoutMs: number): Promise<{ code: number; reason: string }> {

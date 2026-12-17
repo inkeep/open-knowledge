@@ -89,7 +89,7 @@ export async function runWritingMove(
   } catch (error) {
     console.warn('[create-brain] the writing could not be moved', error);
     if (error instanceof PendingWritingSourceNotClearedError)
-      return { kind: 'old-copy-kept', pages: error.docNames };
+      return { kind: 'old-copy-kept', pages: error.documentPaths };
     const failure = writingMoveFailureOf(error);
     const pages = arrivedBefore(error);
     return pages.length > 0

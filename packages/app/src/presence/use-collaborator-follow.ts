@@ -25,8 +25,8 @@ interface UseCollaboratorFollowArgs {
   enabled?: boolean;
   activeProvider: HocuspocusProvider | null;
   systemProvider: HocuspocusProvider | null;
-  activeDocName: string | null;
-  openDocument: (docName: string) => void;
+  activePath: string | null;
+  openDocument: (documentPath: string) => void;
 }
 
 export const FOLLOW_CONNECTION_GRACE_MS = 5_000;
@@ -125,8 +125,8 @@ function elementAtPos(view: PmEditorView, pos: number): HTMLElement | null {
   }
 }
 
-function scrollWysiwygCursor(docName: string, pos: number, force: boolean): boolean {
-  const editor = getEditorForDoc(docName);
+function scrollWysiwygCursor(documentPath: string, pos: number, force: boolean): boolean {
+  const editor = getEditorForDoc(documentPath);
   const view = editor ? getEditorView(editor) : null;
   if (!editor || !view) return false;
   const clamped = Math.max(0, Math.min(pos, Math.max(0, view.state.doc.content.size - 1)));
@@ -142,7 +142,7 @@ function scrollWysiwygCursor(docName: string, pos: number, force: boolean): bool
   if (!force && coords.top >= visible.top && coords.bottom <= visible.bottom) return true;
   const target = elementAtPos(view, clamped);
   if (!target) return false;
-  return runScrollNavigation(docName, 'collaborator-follow', () => {
+  return runScrollNavigation(documentPath, 'collaborator-follow', () => {
     target.scrollIntoView({ block: 'center', behavior: smoothScrollBehavior() });
   });
 }
@@ -167,7 +167,7 @@ export function remoteCaretPosition(
 
 function scrollToFollowTarget(
   provider: HocuspocusProvider,
-  docName: string,
+  documentPath: string,
   tabId: string,
   force: boolean,
 ): boolean {
@@ -175,19 +175,19 @@ function scrollToFollowTarget(
   if (!awareness) return false;
   const match = findTabState(awareness.getStates() as Map<number, Record<string, unknown>>, tabId);
   if (!match) return false;
-  const editor = getEditorForDoc(docName);
+  const editor = getEditorForDoc(documentPath);
   const view = editor ? getEditorView(editor) : null;
   if (!view) return false;
   const head = remoteCaretPosition(view, match[1]);
   if (head === null) return false;
-  return scrollWysiwygCursor(docName, head, force);
+  return scrollWysiwygCursor(documentPath, head, force);
 }
 
 export function useCollaboratorFollow({
   enabled = true,
   activeProvider,
   systemProvider,
-  activeDocName,
+  activePath,
   openDocument,
 }: UseCollaboratorFollowArgs): {
   target: FollowTarget | null;
@@ -317,7 +317,7 @@ export function useCollaboratorFollow({
         return connection;
       });
       const nextDoc = connection.currentDoc;
-      if (nextDoc && nextDoc !== activeDocName) {
+      if (nextDoc && nextDoc !== activePath) {
         if (pendingDocRef.current !== nextDoc) {
           pendingDocRef.current = nextDoc;
           if (pendingNavigationTimerRef.current !== null) {
@@ -341,19 +341,13 @@ export function useCollaboratorFollow({
     refresh();
     awareness.on('change', refresh);
     return () => awareness.off('change', refresh);
-  }, [activeDocName, systemProvider, targetIdentity]);
+  }, [activePath, systemProvider, targetIdentity]);
 
   const targetTabId = target?.user.tabId ?? null;
   const targetDoc = target?.currentDoc ?? null;
   useEffect(() => {
     const awareness = activeProvider?.awareness;
-    if (
-      !awareness ||
-      !activeProvider ||
-      !targetTabId ||
-      !targetDoc ||
-      targetDoc !== activeDocName
-    ) {
+    if (!awareness || !activeProvider || !targetTabId || !targetDoc || targetDoc !== activePath) {
       return;
     }
     let disposed = false;
@@ -391,7 +385,7 @@ export function useCollaboratorFollow({
       activeProvider.off('synced', schedule);
       unsubscribeEditors();
     };
-  }, [activeDocName, activeProvider, targetDoc, targetTabId]);
+  }, [activePath, activeProvider, targetDoc, targetTabId]);
 
   return { target, startFollowing, stopFollowing };
 }

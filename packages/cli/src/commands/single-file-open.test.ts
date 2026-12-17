@@ -90,7 +90,7 @@ function makeDeps(
 const brainPlan: SingleFileOpenPlan = {
   mode: 'project',
   projectRoot: '/proj',
-  docName: 'sub/spec',
+  documentPath: 'sub/spec',
   path: storedDocumentPath('sub/spec.md'),
   canonicalFilePath: '/proj/sub/spec.md',
 };
@@ -99,7 +99,7 @@ const ephemeralPlan: Extract<SingleFileOpenPlan, { mode: 'ephemeral' }> = {
   canonicalFilePath: '/Users/me/notes/todo.md',
   contentDir: '/Users/me/notes',
   singleDocRelPath: 'todo.md',
-  docName: 'todo',
+  documentPath: 'todo',
   path: storedDocumentPath('todo.md'),
 };
 

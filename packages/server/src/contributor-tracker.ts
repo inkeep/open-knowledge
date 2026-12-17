@@ -19,7 +19,7 @@ export interface ContributorEntry {
 let pendingContributors = new Map<string, ContributorEntry>();
 
 export function recordContributor(
-  docName: string,
+  documentPath: string,
   writerId: string,
   displayName: string,
   colorSeed?: string,
@@ -42,7 +42,7 @@ export function recordContributor(
     };
     pendingContributors.set(writerId, entry);
   }
-  entry.docs.add(docName);
+  entry.docs.add(documentPath);
   if (subjectOverride !== undefined) {
     entry.subjectOverride = subjectOverride;
   }

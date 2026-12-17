@@ -11,8 +11,8 @@ import {
   parseBrainSkillBundleDoc,
   parseGlobalSkillBundleDoc,
   resolveName,
-  resolveWikiLinkTargetDocName,
-  skillLiveDocName,
+  resolveWikiLinkTargetPath,
+  skillLivePath,
   type WikiLinkLookupIndex,
   wikiLinkTargetLookup,
 } from '@inkeep/openknowledge-core';
@@ -63,16 +63,16 @@ interface ExternalForwardLinkEntry {
 export type ForwardLinkEntry = DocumentForwardLinkEntry | ExternalForwardLinkEntry;
 
 export interface HubEntry {
-  docName: string;
+  documentPath: string;
   count: number;
 }
 
 export type HubPosition =
-  | { readonly count: number; readonly docName: string }
+  | { readonly count: number; readonly documentPath: string }
   | {
       readonly count: number;
       readonly prefix: string;
-      readonly isLast: (docName: string) => boolean;
+      readonly isLast: (documentPath: string) => boolean;
     };
 
 export interface DeadLinkEntry {
@@ -83,7 +83,7 @@ export interface DeadLinkEntry {
 interface DocGraphNode {
   kind: 'doc';
   id: string;
-  docName: string;
+  documentPath: string;
   anchor: string | null;
 }
 
@@ -193,24 +193,24 @@ interface CachedDocumentLookup {
 }
 
 export function parseSkillBundleDocAnyScope(
-  docName: string,
-): { name: string; kind: 'skill' | 'reference'; skillDocName: string } | null {
-  const brain = parseBrainSkillBundleDoc(docName);
+  documentPath: string,
+): { name: string; kind: 'skill' | 'reference'; skillPath: string } | null {
+  const brain = parseBrainSkillBundleDoc(documentPath);
   if (brain) {
-    const skillDocName =
-      brain.kind === 'skill' ? docName : `${docName.split('/references/')[0]}/SKILL.md`;
+    const skillPath =
+      brain.kind === 'skill' ? documentPath : `${documentPath.split('/references/')[0]}/SKILL.md`;
     return {
       name: brain.name,
       kind: brain.kind,
-      skillDocName,
+      skillPath,
     };
   }
-  const global = parseGlobalSkillBundleDoc(docName);
+  const global = parseGlobalSkillBundleDoc(documentPath);
   if (global) {
     return {
       name: global.name,
       kind: global.kind,
-      skillDocName: skillLiveDocName('global', global.name),
+      skillPath: skillLivePath('global', global.name),
     };
   }
   return null;
@@ -380,28 +380,28 @@ export function deserializeState(data: SerializedBranchGraphState): BranchGraphS
 }
 
 export function skillBundleNeighbors(
-  docName: string,
+  documentPath: string,
   indexed: ReadonlyMap<string, unknown>,
   skillRefs: ReadonlyMap<string, ReadonlySet<string>>,
 ): ReadonlySet<string> {
-  if (docName[0] !== '.' && !docName.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL))
+  if (documentPath[0] !== '.' && !documentPath.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL))
     return EMPTY_BUNDLE_NEIGHBORS;
-  const parsed = parseSkillBundleDocAnyScope(docName);
-  if (!parsed || !indexed.has(docName)) return EMPTY_BUNDLE_NEIGHBORS;
+  const parsed = parseSkillBundleDocAnyScope(documentPath);
+  if (!parsed || !indexed.has(documentPath)) return EMPTY_BUNDLE_NEIGHBORS;
   const neighbors = new Set<string>();
   if (parsed.kind === 'skill') {
     for (const candidate of indexed.keys()) {
       const other = parseSkillBundleDocAnyScope(candidate);
-      if (other?.kind === 'reference' && other.skillDocName === docName) neighbors.add(candidate);
+      if (other?.kind === 'reference' && other.skillPath === documentPath) neighbors.add(candidate);
     }
-  } else if (indexed.has(parsed.skillDocName)) {
-    neighbors.add(parsed.skillDocName);
+  } else if (indexed.has(parsed.skillPath)) {
+    neighbors.add(parsed.skillPath);
   }
-  const globalScope = docName.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL);
-  for (const ref of skillRefs.get(docName) ?? []) {
+  const globalScope = documentPath.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL);
+  for (const ref of skillRefs.get(documentPath) ?? []) {
     if (ref === parsed.name) continue;
     if (globalScope) {
-      const target = skillLiveDocName('global', ref);
+      const target = skillLivePath('global', ref);
       if (indexed.has(target)) neighbors.add(target);
       continue;
     }
@@ -418,7 +418,7 @@ export function skillBundleNeighbors(
   }
   if (parsed.kind === 'skill') {
     for (const [source, names] of skillRefs) {
-      if (source === docName || !names.has(parsed.name)) continue;
+      if (source === documentPath || !names.has(parsed.name)) continue;
       if (source.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL) !== globalScope) continue;
       if (indexed.has(source)) neighbors.add(source);
     }
@@ -426,39 +426,39 @@ export function skillBundleNeighbors(
   return neighbors;
 }
 
-interface IndexedDocNames {
-  has(docName: string): boolean;
+interface IndexedPaths {
+  has(documentPath: string): boolean;
   keys(): Iterable<string>;
 }
 
 interface OrphanLinkFacts {
-  readonly indexed: IndexedDocNames;
-  hasInbound(docName: string): boolean;
-  hasOutbound(docName: string): boolean;
+  readonly indexed: IndexedPaths;
+  hasInbound(documentPath: string): boolean;
+  hasOutbound(documentPath: string): boolean;
 }
 
-export function orphanDocNames(
-  docNames: Iterable<string>,
+export function orphanPaths(
+  documentPaths: Iterable<string>,
   facts: OrphanLinkFacts,
   mode: OrphanMode,
 ): string[] {
   const skillDocsWithReference = new Set<string>();
   for (const candidate of facts.indexed.keys()) {
     const parsed = parseSkillBundleDocAnyScope(candidate);
-    if (parsed?.kind === 'reference') skillDocsWithReference.add(parsed.skillDocName);
+    if (parsed?.kind === 'reference') skillDocsWithReference.add(parsed.skillPath);
   }
-  const hasStructuralEdge = (docName: string): boolean => {
-    const parsed = parseSkillBundleDocAnyScope(docName);
-    if (!parsed || !facts.indexed.has(docName)) return false;
+  const hasStructuralEdge = (documentPath: string): boolean => {
+    const parsed = parseSkillBundleDocAnyScope(documentPath);
+    if (!parsed || !facts.indexed.has(documentPath)) return false;
     return parsed.kind === 'skill'
-      ? skillDocsWithReference.has(docName)
-      : facts.indexed.has(parsed.skillDocName);
+      ? skillDocsWithReference.has(documentPath)
+      : facts.indexed.has(parsed.skillPath);
   };
-  return [...docNames]
-    .filter((docName) => {
-      const structural = hasStructuralEdge(docName);
-      const hasInboundEdges = structural || facts.hasInbound(docName);
-      const hasOutboundEdges = structural || facts.hasOutbound(docName);
+  return [...documentPaths]
+    .filter((documentPath) => {
+      const structural = hasStructuralEdge(documentPath);
+      const hasInboundEdges = structural || facts.hasInbound(documentPath);
+      const hasOutboundEdges = structural || facts.hasOutbound(documentPath);
       if (mode === 'incoming') return !hasInboundEdges;
       if (mode === 'outgoing') return !hasOutboundEdges;
       return !hasInboundEdges && !hasOutboundEdges;
@@ -522,20 +522,20 @@ export class LinkGraphIndex {
     return state;
   }
 
-  private bundleNeighbors(docName: string, branch = this.activeBranch): ReadonlySet<string> {
+  private bundleNeighbors(documentPath: string, branch = this.activeBranch): ReadonlySet<string> {
     const state = this.getState(branch);
-    return skillBundleNeighbors(docName, state.forward, state.skillRefs);
+    return skillBundleNeighbors(documentPath, state.forward, state.skillRefs);
   }
 
-  protected recordSkillRefs(docName: string, body: string, branch = this.activeBranch): void {
-    this.recordSkillRefsInto(this.getState(branch), docName, body);
+  protected recordSkillRefs(documentPath: string, body: string, branch = this.activeBranch): void {
+    this.recordSkillRefsInto(this.getState(branch), documentPath, body);
   }
 
-  protected recordSkillRefsInto(state: BranchGraphState, docName: string, body: string): void {
-    if (!parseSkillBundleDocAnyScope(docName)) return;
+  protected recordSkillRefsInto(state: BranchGraphState, documentPath: string, body: string): void {
+    if (!parseSkillBundleDocAnyScope(documentPath)) return;
     const refs = extractSkillRefs(body);
-    if (refs.length === 0) state.skillRefs.delete(docName);
-    else state.skillRefs.set(docName, new Set(refs));
+    if (refs.length === 0) state.skillRefs.delete(documentPath);
+    else state.skillRefs.set(documentPath, new Set(refs));
   }
 
   getActiveBranch(): string {
@@ -547,47 +547,47 @@ export class LinkGraphIndex {
     this.getState(branch);
   }
 
-  protected registerNodeOnly(docName: string, branch = this.activeBranch): void {
+  protected registerNodeOnly(documentPath: string, branch = this.activeBranch): void {
     const state = this.getState(branch);
-    const added = !state.forward.has(docName);
-    const priorTargets = state.forward.get(docName) ?? new Set<string>();
-    const priorExternalTargets = state.externalForward.get(docName) ?? new Map();
+    const added = !state.forward.has(documentPath);
+    const priorTargets = state.forward.get(documentPath) ?? new Set<string>();
+    const priorExternalTargets = state.externalForward.get(documentPath) ?? new Map();
     for (const target of priorTargets) {
       const sources = state.backward.get(target);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.backward.delete(target);
     }
     for (const url of priorExternalTargets.keys()) {
       const sources = state.externalBackward.get(url);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.externalBackward.delete(url);
     }
-    state.forward.set(docName, new Set());
-    state.sourceLinks.set(docName, []);
-    state.externalForward.set(docName, new Map());
-    if (added) this.inventoryChanged(state, docName, true);
-    this.refreshResolvedSource(state, docName, branch);
+    state.forward.set(documentPath, new Set());
+    state.sourceLinks.set(documentPath, []);
+    state.externalForward.set(documentPath, new Map());
+    if (added) this.inventoryChanged(state, documentPath, true);
+    this.refreshResolvedSource(state, documentPath, branch);
   }
 
-  registerGlobalSkillBundleNode(docName: string, branch = this.activeBranch): void {
-    if (!parseGlobalSkillBundleDoc(docName)) return;
-    this.registerNodeOnly(docName, branch);
+  registerGlobalSkillBundleNode(documentPath: string, branch = this.activeBranch): void {
+    if (!parseGlobalSkillBundleDoc(documentPath)) return;
+    this.registerNodeOnly(documentPath, branch);
   }
 
-  setTextDocuments(docNames: Iterable<string>): void {
+  setTextDocuments(documentPaths: Iterable<string>): void {
     const previous = this.textDocuments;
-    const next = new Set(docNames);
+    const next = new Set(documentPaths);
     this.textDocuments = next;
     for (const state of this.states.values()) {
-      for (const docName of previous) {
-        if (!next.has(docName) && !state.forward.has(docName))
-          this.inventoryChanged(state, docName, false);
+      for (const documentPath of previous) {
+        if (!next.has(documentPath) && !state.forward.has(documentPath))
+          this.inventoryChanged(state, documentPath, false);
       }
-      for (const docName of next) {
-        if (!previous.has(docName) && !state.forward.has(docName))
-          this.inventoryChanged(state, docName, true);
+      for (const documentPath of next) {
+        if (!previous.has(documentPath) && !state.forward.has(documentPath))
+          this.inventoryChanged(state, documentPath, true);
       }
     }
   }
@@ -597,44 +597,44 @@ export class LinkGraphIndex {
   }
 
   updateDocument(
-    docName: string,
+    documentPath: string,
     links: ExtractedWikiLink[],
     externalLinks: readonly ExtractedExternalLink[] = [],
     branch = this.activeBranch,
     sourceLinks: readonly ExtractedWikiLink[] = links,
   ): void {
-    if (isLinkIndexExcludedDoc(docName)) return;
-    if (parseGlobalSkillBundleDoc(docName)) {
-      this.registerNodeOnly(docName, branch);
+    if (isLinkIndexExcludedDoc(documentPath)) return;
+    if (parseGlobalSkillBundleDoc(documentPath)) {
+      this.registerNodeOnly(documentPath, branch);
       return;
     }
     const state = this.getState(branch);
-    const added = !state.forward.has(docName);
-    const priorTargets = state.forward.get(docName) ?? new Set<string>();
-    const priorExternalTargets = state.externalForward.get(docName) ?? new Map();
+    const added = !state.forward.has(documentPath);
+    const priorTargets = state.forward.get(documentPath) ?? new Set<string>();
+    const priorExternalTargets = state.externalForward.get(documentPath) ?? new Map();
 
     for (const target of priorTargets) {
       const sources = state.backward.get(target);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.backward.delete(target);
     }
 
     for (const url of priorExternalTargets.keys()) {
       const sources = state.externalBackward.get(url);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.externalBackward.delete(url);
     }
 
     const nextTargets = new Set<string>();
     const nextExternalTargets = new Map<string, { label: string | null; snippet: string | null }>();
-    state.forward.set(docName, nextTargets);
+    state.forward.set(documentPath, nextTargets);
     state.sourceLinks.set(
-      docName,
+      documentPath,
       sourceLinks.map((link) => ({ ...link })),
     );
-    state.externalForward.set(docName, nextExternalTargets);
+    state.externalForward.set(documentPath, nextExternalTargets);
 
     for (const link of links) {
       if (!link.target) continue;
@@ -645,8 +645,8 @@ export class LinkGraphIndex {
         state.backward.set(link.target, sources);
       }
       sources.set(
-        docName,
-        mergeLinkMeta(sources.get(docName), {
+        documentPath,
+        mergeLinkMeta(sources.get(documentPath), {
           anchor: link.anchor,
           snippet: link.snippet,
           sourceForm: link.sourceForm,
@@ -669,64 +669,68 @@ export class LinkGraphIndex {
         sources = new Map();
         state.externalBackward.set(link.url, sources);
       }
-      if (!sources.has(docName) || (!sources.get(docName)?.snippet && link.snippet)) {
-        sources.set(docName, {
+      if (!sources.has(documentPath) || (!sources.get(documentPath)?.snippet && link.snippet)) {
+        sources.set(documentPath, {
           label: link.label,
           snippet: link.snippet,
         });
       }
     }
-    if (added) this.inventoryChanged(state, docName, true);
-    this.refreshResolvedSource(state, docName, branch);
+    if (added) this.inventoryChanged(state, documentPath, true);
+    this.refreshResolvedSource(state, documentPath, branch);
   }
 
-  updateDocumentFromMarkdown(docName: string, markdown: string, branch = this.activeBranch): void {
+  updateDocumentFromMarkdown(
+    documentPath: string,
+    markdown: string,
+    branch = this.activeBranch,
+  ): void {
     try {
       const { body, links, linksByTarget, externals } = classifyPageLinks(
         markdown,
-        docName,
+        documentPath,
         this.getFileOracle(),
       );
-      this.recordSkillRefs(docName, body, branch);
-      this.updateDocument(docName, linksByTarget, externals, branch, links);
+      this.recordSkillRefs(documentPath, body, branch);
+      this.updateDocument(documentPath, linksByTarget, externals, branch, links);
     } catch (err) {
-      log.warn({ docName, err }, `Failed to scan ${docName} for link extraction`);
-      this.deleteDocument(docName, branch);
+      log.warn({ documentPath, err }, `Failed to scan ${documentPath} for link extraction`);
+      this.deleteDocument(documentPath, branch);
     }
   }
 
-  deleteDocument(docName: string, branch = this.activeBranch): void {
-    if (isLinkIndexExcludedDoc(docName)) return;
+  deleteDocument(documentPath: string, branch = this.activeBranch): void {
+    if (isLinkIndexExcludedDoc(documentPath)) return;
     const state = this.getState(branch);
-    const targets = state.forward.get(docName) ?? new Set<string>();
-    const externalTargets = state.externalForward.get(docName) ?? new Map();
+    const targets = state.forward.get(documentPath) ?? new Set<string>();
+    const externalTargets = state.externalForward.get(documentPath) ?? new Map();
     for (const target of targets) {
       const sources = state.backward.get(target);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.backward.delete(target);
     }
     for (const url of externalTargets.keys()) {
       const sources = state.externalBackward.get(url);
       if (!sources) continue;
-      sources.delete(docName);
+      sources.delete(documentPath);
       if (sources.size === 0) state.externalBackward.delete(url);
     }
-    const deleted = state.forward.delete(docName);
-    state.externalForward.delete(docName);
-    state.skillRefs.delete(docName);
-    state.sourceLinks.delete(docName);
-    if (deleted) this.inventoryChanged(state, docName, false);
+    const deleted = state.forward.delete(documentPath);
+    state.externalForward.delete(documentPath);
+    state.skillRefs.delete(documentPath);
+    state.sourceLinks.delete(documentPath);
+    if (deleted) this.inventoryChanged(state, documentPath, false);
   }
 
   renameDocument(
-    oldDocName: string,
-    newDocName: string,
+    oldDocumentPath: string,
+    newDocumentPath: string,
     markdown: string,
     branch = this.activeBranch,
   ): void {
-    this.deleteDocument(oldDocName, branch);
-    this.updateDocumentFromMarkdown(newDocName, markdown, branch);
+    this.deleteDocument(oldDocumentPath, branch);
+    this.updateDocumentFromMarkdown(newDocumentPath, markdown, branch);
   }
 
   getBacklinks(requested: string, branch = this.activeBranch): BacklinkEntry[] {
@@ -788,12 +792,12 @@ export class LinkGraphIndex {
 
   getOrphans(allDocs: string[], mode: OrphanMode = 'both', branch = this.activeBranch): string[] {
     const state = this.resolvedGraph(branch);
-    return orphanDocNames(
+    return orphanPaths(
       allDocs,
       {
         indexed: state.forward,
-        hasInbound: (docName) => (state.backward.get(docName)?.size ?? 0) > 0,
-        hasOutbound: (docName) => (state.forward.get(docName)?.size ?? 0) > 0,
+        hasInbound: (documentPath) => (state.backward.get(documentPath)?.size ?? 0) > 0,
+        hasOutbound: (documentPath) => (state.forward.get(documentPath)?.size ?? 0) > 0,
       },
       mode,
     );
@@ -802,27 +806,27 @@ export class LinkGraphIndex {
   getHubs(limit = 20, branch = this.activeBranch): HubEntry[] {
     const state = this.resolvedGraph(branch);
     return [...state.backward.entries()]
-      .map(([docName, sources]) => ({ docName, count: sources.size }))
+      .map(([documentPath, sources]) => ({ documentPath, count: sources.size }))
       .sort((a, b) =>
-        b.count === a.count ? a.docName.localeCompare(b.docName) : b.count - a.count,
+        b.count === a.count ? a.documentPath.localeCompare(b.documentPath) : b.count - a.count,
       )
       .slice(0, limit);
   }
 
-  getIndexedDocNames(branch = this.activeBranch): string[] {
+  getIndexedPaths(branch = this.activeBranch): string[] {
     return [...this.getState(branch).forward.keys()];
   }
 
   getRenameSourceInventory(
     branch = this.activeBranch,
-  ): Array<{ docName: string; wikiTargets: string[]; indexedMtimeMs: number | undefined }> {
+  ): Array<{ documentPath: string; wikiTargets: string[]; indexedMtimeMs: number | undefined }> {
     const state = this.getState(branch);
     const mtimes = this.mtimesByBranch.get(branch);
-    return [...state.forward].map(([docName]) => {
-      const wikiTargets = requireSourceLinks(state, docName)
+    return [...state.forward].map(([documentPath]) => {
+      const wikiTargets = requireSourceLinks(state, documentPath)
         .filter((link) => link.sourceForm === 'wiki')
         .map((link) => link.target);
-      return { docName, wikiTargets, indexedMtimeMs: mtimes?.get(docName) };
+      return { documentPath, wikiTargets, indexedMtimeMs: mtimes?.get(documentPath) };
     });
   }
 
@@ -863,7 +867,7 @@ export class LinkGraphIndex {
           .filter(
             ([, meta]) =>
               meta.sourceForm !== 'wiki' ||
-              resolveWikiLinkTargetDocName(target, this.documentLookup(branch)) === undefined,
+              resolveWikiLinkTargetPath(target, this.documentLookup(branch)) === undefined,
           )
           .filter(([source]) => !sourceDocSet || sourceDocSet.has(source))
           .map(([source, meta]) => ({
@@ -919,16 +923,24 @@ export class LinkGraphIndex {
     return mutableLookup;
   }
 
-  private updateDocumentLookup(state: BranchGraphState, docName: string, added: boolean): void {
+  private updateDocumentLookup(
+    state: BranchGraphState,
+    documentPath: string,
+    added: boolean,
+  ): void {
     const cached = this.documentLookups.get(state);
     if (!cached || cached.epoch !== state.inventoryEpoch - 1) return;
     cached.epoch = state.inventoryEpoch;
-    if (!added && (this.fixedDocumentNames.has(docName) || this.textDocuments.has(docName))) return;
+    if (
+      !added &&
+      (this.fixedDocumentNames.has(documentPath) || this.textDocuments.has(documentPath))
+    )
+      return;
     const pages = cached.pages;
-    if (added ? pages.has(docName) : !pages.has(docName)) return;
-    if (added) pages.add(docName);
-    else pages.delete(docName);
-    const { pathSlug, basenameSlug } = pageCatalogKeys(docName);
+    if (added ? pages.has(documentPath) : !pages.has(documentPath)) return;
+    if (added) pages.add(documentPath);
+    else pages.delete(documentPath);
+    const { pathSlug, basenameSlug } = pageCatalogKeys(documentPath);
     const refresh = (
       key: string | null,
       buckets: Map<string, Set<string>>,
@@ -936,8 +948,8 @@ export class LinkGraphIndex {
     ) => {
       if (!key) return;
       const bucket = buckets.get(key) ?? new Set<string>();
-      if (added) bucket.add(docName);
-      else bucket.delete(docName);
+      if (added) bucket.add(documentPath);
+      else bucket.delete(documentPath);
       if (bucket.size) buckets.set(key, bucket);
       else buckets.delete(key);
       const mutableWinners = winners as Map<string, string>;
@@ -949,16 +961,16 @@ export class LinkGraphIndex {
     refresh(basenameSlug, cached.basenameBuckets, cached.lookup.pagesByBasename ?? new Map());
   }
 
-  private inventoryChanged(state: BranchGraphState, docName: string, added: boolean): void {
+  private inventoryChanged(state: BranchGraphState, documentPath: string, added: boolean): void {
     state.inventoryEpoch++;
-    this.updateDocumentLookup(state, docName, added);
+    this.updateDocumentLookup(state, documentPath, added);
     const resolved = this.resolvedGraphs.get(state);
     if (!resolved || resolved.inventoryEpoch !== state.inventoryEpoch - 1) return;
     resolved.inventoryEpoch = state.inventoryEpoch;
     const affected = new Set<string>();
-    for (const key of pageDependencyKeys(docName))
+    for (const key of pageDependencyKeys(documentPath))
       for (const source of resolved.sourcesByKey.get(key) ?? []) affected.add(source);
-    affected.add(docName);
+    affected.add(documentPath);
     const lookup = this.documentLookupForResolved(state);
     const changedTargets = new Set<string>();
     for (const source of affected) {
@@ -995,7 +1007,7 @@ export class LinkGraphIndex {
       indexed ? requireSourceLinks(state, source) : [],
       {
         ...wikiLinkTargetLookup(lookup),
-        isTextDocument: (docName) => this.textDocuments.has(docName),
+        isTextDocument: (documentPath) => this.textDocuments.has(documentPath),
         ...(this.followLinks === undefined ? {} : { followLinks: this.followLinks }),
       },
     );
@@ -1104,13 +1116,13 @@ export class LinkGraphIndex {
     const state = this.resolvedGraph(branch);
     const nodes = new Map<string, GraphNode>();
     const links: Array<{ source: string; target: string }> = [];
-    const addDocumentNode = (docName: string) => {
-      if (nodes.has(docName)) return;
-      nodes.set(docName, {
+    const addDocumentNode = (documentPath: string) => {
+      if (nodes.has(documentPath)) return;
+      nodes.set(documentPath, {
         kind: 'doc',
-        id: docName,
-        docName,
-        anchor: getRepresentativeAnchor(state.backward.get(docName)),
+        id: documentPath,
+        documentPath,
+        anchor: getRepresentativeAnchor(state.backward.get(documentPath)),
       });
     };
 
@@ -1126,7 +1138,7 @@ export class LinkGraphIndex {
       nodes.set(source, {
         kind: 'doc',
         id: source,
-        docName: source,
+        documentPath: source,
         anchor: getRepresentativeAnchor(state.backward.get(source)),
       });
       for (const [url, meta] of targets) {
@@ -1146,13 +1158,13 @@ export class LinkGraphIndex {
         nodes.set(source, {
           kind: 'doc',
           id: source,
-          docName: source,
+          documentPath: source,
           anchor: getRepresentativeAnchor(state.backward.get(source)),
         });
         nodes.set(target, {
           kind: 'doc',
           id: target,
-          docName: target,
+          documentPath: target,
           anchor: getRepresentativeAnchor(state.backward.get(target)),
         });
         links.push({ source, target });
@@ -1166,7 +1178,7 @@ export class LinkGraphIndex {
   }
 
   getLinkGraphNeighborhood(
-    centerDocName: string,
+    centerPath: string,
     maxDegrees: number,
     branch = this.activeBranch,
   ): {
@@ -1182,8 +1194,8 @@ export class LinkGraphIndex {
         }
       }
     }
-    const visited = new Set<string>([centerDocName]);
-    const queue: Array<{ nodeId: string; degree: number }> = [{ nodeId: centerDocName, degree: 0 }];
+    const visited = new Set<string>([centerPath]);
+    const queue: Array<{ nodeId: string; degree: number }> = [{ nodeId: centerPath, degree: 0 }];
     let queueIndex = 0;
 
     while (queueIndex < queue.length) {
@@ -1255,7 +1267,7 @@ export class LinkGraphIndex {
         return {
           kind: 'doc',
           id: nodeId,
-          docName: nodeId,
+          documentPath: nodeId,
           anchor: getRepresentativeAnchor(state.backward.get(nodeId)),
         };
       }

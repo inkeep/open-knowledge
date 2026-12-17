@@ -12,7 +12,7 @@ function requestWith(headers: Record<string, string>): Request {
 
 describe('withRequestAgent', () => {
   test('adds the connection ID and agent name headers to the operation input', () => {
-    const input = { docName: 'notes', summary: 'Fix headings' };
+    const input = { documentPath: 'notes', summary: 'Fix headings' };
     const merged = withRequestAgent({
       input,
       context: {
@@ -23,7 +23,7 @@ describe('withRequestAgent', () => {
       },
     });
     expect(merged).toEqual({
-      docName: 'notes',
+      documentPath: 'notes',
       summary: 'Fix headings',
       agentId: 'conn-1',
       agentName: 'Codex',
@@ -32,23 +32,23 @@ describe('withRequestAgent', () => {
 
   test('leaves the input without agent fields when neither header is sent', () => {
     const merged = withRequestAgent({
-      input: { docName: 'notes' },
+      input: { documentPath: 'notes' },
       context: { request: requestWith({}) },
     });
-    expect(merged).toEqual({ docName: 'notes' });
+    expect(merged).toEqual({ documentPath: 'notes' });
   });
 
   test('a connection ID alone is enough to credit the agent', () => {
     const merged = withRequestAgent({
-      input: { docName: 'notes' },
+      input: { documentPath: 'notes' },
       context: { request: requestWith({ 'openknowledge-session-id': 'conn-1' }) },
     });
-    expect(merged).toEqual({ docName: 'notes', agentId: 'conn-1' });
+    expect(merged).toEqual({ documentPath: 'notes', agentId: 'conn-1' });
   });
 
   test('normalizes a human display name before it reaches a write operation', () => {
     const merged = withRequestAgent({
-      input: { docName: 'notes' },
+      input: { documentPath: 'notes' },
       context: {
         request: requestWith({
           'openknowledge-session-id': 'conn-1',
@@ -57,7 +57,7 @@ describe('withRequestAgent', () => {
       },
     });
     expect(merged).toEqual({
-      docName: 'notes',
+      documentPath: 'notes',
       agentId: 'conn-1',
       agentName: 'Rélease bot',
     });
@@ -68,24 +68,27 @@ describe('withRequestAgent', () => {
     { 'openknowledge-session-id': 'conn-1', 'openknowledge-session-name': '   ' },
   ])('refuses malformed identity headers before producing operation input', (headers) => {
     expect(() =>
-      withRequestAgent({ input: { docName: 'notes' }, context: { request: requestWith(headers) } }),
+      withRequestAgent({
+        input: { documentPath: 'notes' },
+        context: { request: requestWith(headers) },
+      }),
     ).toThrow(BrainOperationRefusal);
   });
 
   test('accepts a name sent without a connection ID and adds no agent run fields', () => {
     expect(
       withRequestAgent({
-        input: { docName: 'notes' },
+        input: { documentPath: 'notes' },
         context: { request: requestWith({ 'openknowledge-session-name': 'Codex' }) },
       }),
-    ).toEqual({ docName: 'notes' });
+    ).toEqual({ documentPath: 'notes' });
   });
 
   test('refuses a blank name sent without a connection ID', () => {
     let thrown: unknown;
     try {
       withRequestAgent({
-        input: { docName: 'notes' },
+        input: { documentPath: 'notes' },
         context: { request: requestWith({ 'openknowledge-session-name': '   ' }) },
       });
     } catch (err) {

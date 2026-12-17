@@ -170,7 +170,7 @@ const { File } = await import('./components/File');
 const { scopeExtensionsToDocument, sharedExtensions: appExtensions } = await import(
   './extensions/shared'
 );
-const { setEditorDocName } = await import('./extensions/doc-context');
+const { setEditorPath } = await import('./extensions/doc-context');
 
 const readers: readonly { reader: string; access: FileAccess }[] = [
   {
@@ -181,7 +181,7 @@ const readers: readonly { reader: string; access: FileAccess }[] = [
       brainId: '11111111-2222-4333-8444-555555555555',
       documentId: '22222222-2222-4333-8444-555555555555',
       path: storedDocumentPath('f-shared.md'),
-      docName: 'f-shared.md',
+      documentPath: 'f-shared.md',
       docExt: '.md',
       principalId: 'member-mira',
       capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -196,7 +196,7 @@ const readers: readonly { reader: string; access: FileAccess }[] = [
       brainId: '11111111-2222-4333-8444-555555555555',
       documentId: '22222222-2222-4333-8444-555555555555',
       path: storedDocumentPath('f-shared.md'),
-      docName: 'f-shared.md',
+      documentPath: 'f-shared.md',
       docExt: '.md',
       principalId: 'guest-gus',
       capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -262,7 +262,7 @@ function SharedPage({ markdown }: { markdown: string }) {
     editable: false,
     immediatelyRender: true,
     onCreate: ({ editor: created }) => {
-      setEditorDocName(created, PAGE);
+      setEditorPath(created, PAGE);
       created.commands.setContent(
         new MarkdownManager({ extensions }).parse(markdown, { sourcePath: PAGE }) as object,
       );
@@ -316,7 +316,7 @@ function mountLink(access: FileAccess | null, href = 'f2-linked.md') {
       <InternalLinkPropPanel
         editor={created}
         nodeId={nodeId}
-        sourceDocName="f-shared.md"
+        sourceDocumentPath="f-shared.md"
         onClose={() => {}}
         onNavigate={() => false}
       />
@@ -783,7 +783,7 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
     shareEmbedReference('photo.png', linkedAssetItem('assets/photo.png', link));
     shareEmbed('assets/photo.png', linkedAssetItem('assets/photo.png', link));
     const view = renderWithI18n(
-      <Frame access={{ ...access, docName: PAGE }}>
+      <Frame access={{ ...access, documentPath: PAGE }}>
         <SharedPage markdown="![[photo.png]]" />
       </Frame>,
     );
@@ -799,7 +799,7 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
     const link = 'data:image/png;base64,iVBORw0KGgo=';
     shareEmbed('notes/img/a.png', linkedAssetItem('notes/img/a.png', link));
     const view = renderWithI18n(
-      <Frame access={{ ...access, docName: PAGE }}>
+      <Frame access={{ ...access, documentPath: PAGE }}>
         <SharedPage markdown="![chart](img/a.png)" />
       </Frame>,
     );
@@ -814,7 +814,7 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
     const link = 'data:image/png;base64,iVBORw0KGgo=';
     shareEmbed('assets/photo.png', linkedAssetItem('assets/photo.png', link));
     const view = renderWithI18n(
-      <Frame access={{ ...access, docName: PAGE }}>
+      <Frame access={{ ...access, documentPath: PAGE }}>
         <SharedPage markdown="![chart](</assets/photo.png >)" />
       </Frame>,
     );

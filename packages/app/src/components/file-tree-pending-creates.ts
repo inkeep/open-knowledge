@@ -66,7 +66,7 @@ function pendingEntry({ kind, treePath }: PendingTreeCreate): FileEntry {
     return { kind: 'folder', path: treeDirectoryPathToFolderPath(treePath), size: 0, modified: '' };
   return {
     kind: 'document',
-    docName: treePath,
+    documentPath: treePath,
     docExt: pageExtensionOf(treePath),
     size: 0,
     modified: '',

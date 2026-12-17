@@ -23,17 +23,17 @@ export interface CommittedPublicationEmbeds {
 
 export function applyCommittedPublication(
   document: Y.Doc,
-  docName: string,
+  documentPath: string,
   update: Uint8Array,
   embeds: CommittedPublicationEmbeds | undefined,
   flash?: StagedWriteFlash,
 ): Uint8Array | null {
-  return applyPublication(document, docName, update, embeds, flash);
+  return applyPublication(document, documentPath, update, embeds, flash);
 }
 
 function applyPublication(
   document: Y.Doc,
-  docName: string,
+  documentPath: string,
   update: Uint8Array,
   embeds: CommittedPublicationEmbeds | undefined,
   flash: StagedWriteFlash | undefined,
@@ -54,9 +54,9 @@ function applyPublication(
       const sourceBefore = flash && document.getText('source').toString();
       Y.applyUpdate(document, update);
       flashed = flashAgentWrite(document, sourceBefore, flash);
-      if (!isObserverBridgedDoc(docName)) return;
+      if (!isObserverBridgedDoc(documentPath)) return;
       const before = Y.snapshot(document);
-      deriveFragmentFromYtext(document, embeds && { ...embeds, sourcePath: docName });
+      deriveFragmentFromYtext(document, embeds && { ...embeds, sourcePath: documentPath });
       derived = !Y.equalSnapshots(before, Y.snapshot(document));
     }, session.origin);
   } finally {
@@ -76,11 +76,11 @@ export function pairedStagedWritePublisher(
   embeds: CommittedPublicationEmbeds | undefined,
 ): (
   document: Y.Doc,
-  docName: string,
+  documentPath: string,
   writer?: StagedWriterPublication,
 ) => StagedWritePublish | undefined {
-  return (document, docName, writer) => {
-    if (!isObserverBridgedDoc(docName)) return undefined;
+  return (document, documentPath, writer) => {
+    if (!isObserverBridgedDoc(documentPath)) return undefined;
     const witness = getConvergedFragmentWitness(document);
     if (
       witness === undefined ||
@@ -89,6 +89,7 @@ export function pairedStagedWritePublisher(
         : !isFragmentSettledForPublication(document))
     )
       return undefined;
-    return (update, flash) => applyPublication(document, docName, update, embeds, flash, writer);
+    return (update, flash) =>
+      applyPublication(document, documentPath, update, embeds, flash, writer);
   };
 }

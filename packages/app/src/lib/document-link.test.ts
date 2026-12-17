@@ -118,7 +118,7 @@ describe('document links', () => {
       brainId: BRAIN_ID,
       documentId: '22222222-2222-4333-8444-555555555555',
       path: storedDocumentPath('folder/note.md'),
-      docName: 'folder/note.md',
+      documentPath: 'folder/note.md',
       docExt: '.md',
       capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
         .capabilities,

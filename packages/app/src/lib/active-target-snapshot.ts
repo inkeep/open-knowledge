@@ -8,7 +8,7 @@ export function activeTargetSnapshot(
 ): OkEditorActiveTargetSnapshot {
   switch (target?.kind) {
     case 'doc': {
-      const path = index.pathOf(target.docName);
+      const path = index.listedPath(target.documentPath);
       return path === undefined ? { kind: null } : { kind: 'doc', identifier: path };
     }
     case 'folder':

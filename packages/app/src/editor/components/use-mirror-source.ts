@@ -126,7 +126,10 @@ function addressAttributeName(attr: MdxJsxAttrLike): 'src' | 'srcset' | 'poster'
   return name === 'src' || name === 'srcset' || name === 'poster' ? name : null;
 }
 
-function withMediaAddresses(element: MdxJsxElementLike, sourceDocName: string): MdxJsxElementLike {
+function withMediaAddresses(
+  element: MdxJsxElementLike,
+  sourceDocumentPath: string,
+): MdxJsxElementLike {
   const elementName = element.name ?? '';
   const isPlayer = PLAYER_ELEMENTS.has(elementName);
   if (!isPlayer && !IMAGE_ELEMENTS.has(elementName)) return element;
@@ -136,7 +139,7 @@ function withMediaAddresses(element: MdxJsxElementLike, sourceDocName: string): 
     const name = addressAttributeName(attr);
     if (name !== null) authored[name] = attr.value;
   }
-  const resolved = normalizeDocRelativeMediaRenderProps(elementName, authored, sourceDocName);
+  const resolved = normalizeDocRelativeMediaRenderProps(elementName, authored, sourceDocumentPath);
   return {
     ...element,
     attributes: attributes.map((attr) => {
@@ -164,25 +167,25 @@ function definitionsIn(node: MdastNodeLike): MdastNodeLike[] {
 
 function withSourceMediaAddresses(
   node: MdastNodeLike,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   imageReferences: ReadonlySet<string>,
 ): MdastNodeLike {
   const children = node.children?.map((child) =>
-    withSourceMediaAddresses(child, sourceDocName, imageReferences),
+    withSourceMediaAddresses(child, sourceDocumentPath, imageReferences),
   );
   const copy = children === undefined ? { ...node } : { ...node, children };
   const imageAddress =
     node.type === 'image' ||
     (node.type === 'definition' && imageReferences.has(String(node.identifier)));
   if (imageAddress && typeof node.url === 'string') {
-    return { ...copy, url: normalizeDocRelativeAssetUrl(node.url, sourceDocName) };
+    return { ...copy, url: normalizeDocRelativeAssetUrl(node.url, sourceDocumentPath) };
   }
-  return isMdxJsxElement(copy) ? withMediaAddresses(copy, sourceDocName) : copy;
+  return isMdxJsxElement(copy) ? withMediaAddresses(copy, sourceDocumentPath) : copy;
 }
 
 export function renderMirrorSubtree(
   node: MdxJsxFlowElementLike,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   sourceTree: MdastNodeLike,
 ): string {
   const blockChildren = (node.children ?? []).map(withoutHostPageAttributes);
@@ -190,7 +193,7 @@ export function renderMirrorSubtree(
   const synthRoot: MdastRootLike = {
     type: 'root',
     children: [...definitionsIn(sourceTree), ...blockChildren].map((child) =>
-      withSourceMediaAddresses(child, sourceDocName, imageReferences),
+      withSourceMediaAddresses(child, sourceDocumentPath, imageReferences),
     ),
   };
   // biome-ignore lint/suspicious/noExplicitAny: structural type match across the core boundary

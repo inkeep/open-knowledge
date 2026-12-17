@@ -13,7 +13,7 @@ const base = {
   targetPath: null,
 } as const;
 
-const doc = (docName: string): Entry => ({ ...base, kind: 'document', docName }) as Entry;
+const doc = (documentPath: string): Entry => ({ ...base, kind: 'document', documentPath }) as Entry;
 const folder = (path: string): Entry => ({ ...base, kind: 'folder', path }) as Entry;
 const asset = (path: string): Entry =>
   ({ ...base, kind: 'asset', path, assetExt: '.png', referencedBy: [] }) as Entry;
@@ -52,7 +52,7 @@ describe('countVisibleEntries', () => {
     ).toBe(1);
   });
 
-  test('excludes entries that ship without a docName or path', () => {
+  test('excludes entries that ship without a documentPath or path', () => {
     expect(countVisibleEntries([doc(''), folder('')])).toBe(0);
   });
 

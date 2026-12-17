@@ -14,7 +14,7 @@ const CONTENT_DIR = '/Users/sam/Shopping list';
 const DOC_TARGET = {
   kind: 'doc',
   target: 'untitled',
-  docName: 'untitled',
+  documentPath: 'untitled',
 } satisfies ResolvedNavigationTarget;
 
 const rig = vi.hoisted(() => ({
@@ -97,7 +97,7 @@ vi.mock('@/components/handoff/useInstalledAgents', () => ({
   useInstalledAgents: () => ({ states: {} }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeDocName: 'untitled', activeTarget: DOC_TARGET }),
+  useDocumentContext: () => ({ activePath: 'untitled', activeTarget: DOC_TARGET }),
   isBlobRunnerNewTabId: () => false,
 }));
 vi.mock('@/lib/use-brain', () => ({

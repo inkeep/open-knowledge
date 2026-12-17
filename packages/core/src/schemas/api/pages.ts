@@ -50,7 +50,7 @@ export type CreatePageRequest = z.infer<typeof CreatePageRequestSchema>;
 
 export const CreatePageSuccessSchema = z
   .object({
-    docName: z.string().min(1).meta({
+    documentPath: z.string().min(1).meta({
       description:
         'Path of the new document relative to the brain root, including the file extension.',
     }),
@@ -99,7 +99,7 @@ export const DuplicatePathSuccessSchema = z
       description: 'Type of item copied. `file` means a document.',
     }),
     path: z.string().min(1).meta({ description: 'Path of the copy relative to the brain root.' }),
-    duplicatedDocNames: z.array(z.string().min(1)).meta({
+    duplicatedPaths: z.array(z.string().min(1)).meta({
       description: 'Names of the new documents. Empty when you copy an asset.',
     }),
   })
@@ -270,7 +270,7 @@ export type DeletePathRequest = z.infer<typeof DeletePathRequestSchema>;
 
 export const DeletePathSuccessSchema = z
   .object({
-    deletedDocNames: z.array(z.string().min(1)).meta({
+    deletedPaths: z.array(z.string().min(1)).meta({
       description: 'Names of the deleted documents, sorted. Empty when you delete an asset.',
     }),
     trashEntryId: z.string().min(1).nullable(),
@@ -286,17 +286,17 @@ const TrashFailedProblemSchema = ProblemDetailsSchema.extend({
 export const DeletePathTrashFailureSchema = z.discriminatedUnion('deleteOutcome', [
   TrashFailedProblemSchema.extend({
     deleteOutcome: z.literal('nothing-deleted'),
-    deletedDocNames: z.array(z.string().min(1)).max(0),
+    deletedPaths: z.array(z.string().min(1)).max(0),
     trashEntryId: z.never().optional(),
   }),
   TrashFailedProblemSchema.extend({
     deleteOutcome: z.literal('deleted-in-trash'),
-    deletedDocNames: z.array(z.string().min(1)),
+    deletedPaths: z.array(z.string().min(1)),
     trashEntryId: z.string().min(1),
   }),
   TrashFailedProblemSchema.extend({
     deleteOutcome: z.literal('deleted-not-in-trash'),
-    deletedDocNames: z.array(z.string().min(1)),
+    deletedPaths: z.array(z.string().min(1)),
     trashEntryId: z.never().optional(),
   }),
 ]);
@@ -319,11 +319,11 @@ export function normalizeDeleteReceipt(receipt: unknown): unknown {
   if (typeof receipt !== 'object' || receipt === null) return receipt;
   const record = receipt as {
     readonly type?: unknown;
-    readonly deletedDocNames?: unknown;
+    readonly deletedPaths?: unknown;
     readonly trashEntryId?: unknown;
   };
   if (
-    !Array.isArray(record.deletedDocNames) ||
+    !Array.isArray(record.deletedPaths) ||
     record.type !== undefined ||
     record.trashEntryId !== undefined
   )
@@ -338,7 +338,7 @@ export function standingDeleteOf(failureBody: unknown): DeletePathSuccess | unde
       ? { ...trashFailure.data, trashEntryId: trashFailure.data.trashEntryId ?? null }
       : undefined;
   return CommittedDeleteFailureSchema.safeParse(failureBody).success
-    ? { deletedDocNames: [], trashEntryId: null }
+    ? { deletedPaths: [], trashEntryId: null }
     : undefined;
 }
 

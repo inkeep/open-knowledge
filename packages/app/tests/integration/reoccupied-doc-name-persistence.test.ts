@@ -55,72 +55,73 @@ afterEach(async () => {
 });
 
 async function startWithOpenDoc(
-  docName: string,
+  documentPath: string,
   otherDocs: Record<string, string> = {},
 ): Promise<TestServer> {
   const dir = mkdtempSync(join(tmpdir(), 'ok-reoccupied-name-'));
-  writeFileSync(join(dir, docName), BODY, 'utf-8');
+  writeFileSync(join(dir, documentPath), BODY, 'utf-8');
   for (const [name, body] of Object.entries(otherDocs)) {
     writeFileSync(join(dir, name), body, 'utf-8');
   }
   const started = await createTestServer({ contentDir: dir });
-  await awaitFileWatcherIndexed(started, docName);
-  const client = await createTestClient(started.port, docName, { skipInvariantWatcher: true });
+  await awaitFileWatcherIndexed(started, documentPath);
+  const client = await createTestClient(started.port, documentPath, { skipInvariantWatcher: true });
   clients.push(client);
   await pollUntil(() => client.ytext.toString().includes('| omega |'), 15_000);
   return started;
 }
 
-function diskPath(docName: string): string {
+function diskPath(documentPath: string): string {
   if (!server) throw new Error('server not started');
-  return join(server.contentDir, docName);
+  return join(server.contentDir, documentPath);
 }
 
-async function servedContent(docName: string): Promise<string | undefined> {
+async function servedContent(documentPath: string): Promise<string | undefined> {
   if (!server) throw new Error('server not started');
-  const res = await fetchDocumentContent(server.port, docName);
+  const res = await fetchDocumentContent(server.port, documentPath);
   if (res.status === 404) return undefined;
-  if (!res.ok) throw new Error(`reading ${docName} failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`reading ${documentPath} failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { content: string }).content;
 }
 
-async function renameAwayOnDisk(docName: string, movedTo: string): Promise<void> {
+async function renameAwayOnDisk(documentPath: string, movedTo: string): Promise<void> {
   if (!server) throw new Error('server not started');
   const { port } = server;
-  renameSync(diskPath(docName), diskPath(movedTo));
+  renameSync(diskPath(documentPath), diskPath(movedTo));
   await pollUntil(
-    async () => (await isDocumentListed(port, movedTo)) && !(await isDocumentListed(port, docName)),
+    async () =>
+      (await isDocumentListed(port, movedTo)) && !(await isDocumentListed(port, documentPath)),
     30_000,
     100,
     'the rename to reach the listing',
   );
-  expect(await expectAuthRejection(port, docName)).toEqual({
+  expect(await expectAuthRejection(port, documentPath)).toEqual({
     kind: 'rename-redirect',
     payload: movedTo,
   });
 }
 
-async function expectOnDisk(contentDir: string, docName: string, text: string): Promise<void> {
+async function expectOnDisk(contentDir: string, documentPath: string, text: string): Promise<void> {
   await pollUntil(
-    () => readTestDoc(contentDir, docName).includes(text),
+    () => readTestDoc(contentDir, documentPath).includes(text),
     30_000,
     100,
-    `${docName} on disk to contain ${JSON.stringify(text)}`,
+    `${documentPath} on disk to contain ${JSON.stringify(text)}`,
   );
 }
 
-function writeAsAgent(port: number, docName: string, markdown: string) {
+function writeAsAgent(port: number, documentPath: string, markdown: string) {
   return post(port, '/api/agent-write-md', {
-    docName,
+    documentPath,
     markdown,
     position: 'replace',
     agentId: 'reoccupied-name-test',
   });
 }
 
-function insertRowBeforeOmega(port: number, docName: string, row: string) {
+function insertRowBeforeOmega(port: number, documentPath: string, row: string) {
   return agentPatchRequest(port, {
-    docName,
+    documentPath,
     find: '| omega |',
     replace: `${row}\n| omega |`,
     agentId: 'reoccupied-name-test',

@@ -167,7 +167,7 @@ describe.skipIf(process.platform === 'win32')(
             canonicalFilePath: path,
             contentDir: dirname(path),
             singleDocRelPath: basename(path),
-            docName: 'intro.md',
+            documentPath: 'intro.md',
             path: storedDocumentPath('intro.md'),
           }),
           judgeBrainFile: () => Promise.reject(new Error('the file is in no brain')),

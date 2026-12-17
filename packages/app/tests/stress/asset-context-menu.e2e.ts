@@ -118,10 +118,10 @@ test('right-clicking an inline image or a file chip in the local browser opens t
     `${TINY_PDF}\n%${runId}\n`,
     'utf-8',
   );
-  const docName = `${folder}/readme`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `${folder}/readme`;
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     [
       '# Asset menu',
       '',
@@ -134,7 +134,7 @@ test('right-clicking an inline image or a file chip in the local browser opens t
     ].join('\n'),
   );
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
   await editor.waitFor({ state: 'visible' });
@@ -184,10 +184,10 @@ test('Copy link and Copy relative path put the right-clicked image on the clipbo
     join(workerServer.contentDir, folder, 'photo.png'),
     createPngBuffer(`asset-menu-copy-${runId}`),
   );
-  const docName = `${folder}/readme`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `${folder}/readme`;
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     [
       '# Copy from the asset menu',
       '',
@@ -197,7 +197,7 @@ test('Copy link and Copy relative path put the right-clicked image on the clipbo
   );
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
   await editor.waitFor({ state: 'visible' });
@@ -250,11 +250,11 @@ test('right-clicking an asset near the bottom-right corner opens the menu above 
     `${TINY_PDF}\n%${runId}\n`,
     'utf-8',
   );
-  const docName = `${folder}/readme`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `${folder}/readme`;
+  await api.createPage(`${documentPath}.md`);
   const filler = Array.from({ length: 6 }, (_, index) => `Filler paragraph ${index + 1}.`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     [
       '# Corner menu',
       '',
@@ -265,7 +265,7 @@ test('right-clicking an asset near the bottom-right corner opens the menu above 
   );
 
   await page.setViewportSize({ width: 600, height: 720 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
   await editor.waitFor({ state: 'visible' });

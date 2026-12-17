@@ -8,7 +8,7 @@ import {
 import type { FileEntry } from './file-tree-utils';
 
 function doc(path: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry {
-  return { kind: 'document', docName: path, size: 0, modified };
+  return { kind: 'document', documentPath: path, size: 0, modified };
 }
 
 function folder(path: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry {

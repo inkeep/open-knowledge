@@ -11,7 +11,7 @@ describe('LargeFileEditorState', () => {
 
     renderWithI18n(
       <LargeFileEditorState
-        docName="big-note.md"
+        documentPath="big-note.md"
         size={oversizedBytes}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,
@@ -28,8 +28,16 @@ describe('LargeFileEditorState', () => {
   test('two panes showing a large file each label their own heading', () => {
     const { container } = renderWithI18n(
       <>
-        <LargeFileEditorState docName="one.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
-        <LargeFileEditorState docName="two.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
+        <LargeFileEditorState
+          documentPath="one.md"
+          size={768 * 1024}
+          limit={DOCUMENT_OPEN_BYTE_LIMIT}
+        />
+        <LargeFileEditorState
+          documentPath="two.md"
+          size={768 * 1024}
+          limit={DOCUMENT_OPEN_BYTE_LIMIT}
+        />
       </>,
     );
 
@@ -48,7 +56,7 @@ describe('LargeFileEditorState', () => {
   test('heading takes focus on mount when there is no back button', () => {
     renderWithI18n(
       <LargeFileEditorState
-        docName="big-note.md"
+        documentPath="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,
@@ -62,10 +70,10 @@ describe('LargeFileEditorState', () => {
   test('back button takes focus on mount when it is present', () => {
     renderWithI18n(
       <LargeFileEditorState
-        docName="big-note.md"
+        documentPath="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
-        backNav={{ previousDocName: 'small-note.md', onNavigateBack: vi.fn() }}
+        backNav={{ previousPath: 'small-note.md', onNavigateBack: vi.fn() }}
       />,
     );
 
@@ -76,10 +84,10 @@ describe('LargeFileEditorState', () => {
     const onNavigateBack = vi.fn(() => {});
     renderWithI18n(
       <LargeFileEditorState
-        docName="big-note.md"
+        documentPath="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
-        backNav={{ previousDocName: 'small-note.md', onNavigateBack }}
+        backNav={{ previousPath: 'small-note.md', onNavigateBack }}
       />,
     );
 

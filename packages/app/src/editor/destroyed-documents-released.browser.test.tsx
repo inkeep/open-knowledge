@@ -198,30 +198,32 @@ const destroyedPages = new Set<string>();
 const documentGuids = new Map<string, string>();
 
 function pooledPages(): string[] {
-  return current().poolEntries.map((entry) => entry.docName);
+  return current().poolEntries.map((entry) => entry.documentPath);
 }
 
-async function openPage(docName: string): Promise<WeakRef<Y.Doc>> {
-  act(() => current().openDocument(docName));
+async function openPage(documentPath: string): Promise<WeakRef<Y.Doc>> {
+  act(() => current().openDocument(documentPath));
   await waitFor(() => {
-    expect(current().activeDocName).toBe(docName);
-    expect(pooledPages()).toContain(docName);
+    expect(current().activePath).toBe(documentPath);
+    expect(pooledPages()).toContain(documentPath);
   });
-  const entry = current().poolEntries.find((candidate) => candidate.docName === docName);
-  if (entry === undefined) throw new Error(`${docName} has no entry in the pool`);
-  entry.provider.on('destroy', () => destroyedPages.add(docName));
-  documentGuids.set(docName, entry.provider.document.guid);
+  const entry = current().poolEntries.find((candidate) => candidate.documentPath === documentPath);
+  if (entry === undefined) throw new Error(`${documentPath} has no entry in the pool`);
+  entry.provider.on('destroy', () => destroyedPages.add(documentPath));
+  documentGuids.set(documentPath, entry.provider.document.guid);
   return new WeakRef(entry.provider.document);
 }
 
-async function closePage(docName: string): Promise<void> {
-  act(() => current().closeDocument(docName));
-  await waitFor(() => expect(pooledPages()).not.toContain(docName));
+async function closePage(documentPath: string): Promise<void> {
+  act(() => current().closeDocument(documentPath));
+  await waitFor(() => expect(pooledPages()).not.toContain(documentPath));
 }
 
-async function dropAndRecoverTheConnection(docName: string): Promise<void> {
-  const provider = current().poolEntries.find((entry) => entry.docName === docName)?.provider;
-  if (provider === undefined) throw new Error(`${docName} has no provider in the pool`);
+async function dropAndRecoverTheConnection(documentPath: string): Promise<void> {
+  const provider = current().poolEntries.find(
+    (entry) => entry.documentPath === documentPath,
+  )?.provider;
+  if (provider === undefined) throw new Error(`${documentPath} has no provider in the pool`);
   act(() => {
     provider.onClose();
     provider.configuration.websocketProvider.emit('status', { status: 'disconnected' });
@@ -242,9 +244,9 @@ async function openAndCloseThePalette(view: Awaited<ReturnType<typeof openCloudB
   fireEvent.pointerMove(view.container);
 }
 
-function guidOf(docName: string): string {
-  const guid = documentGuids.get(docName);
-  if (guid === undefined) throw new Error(`${docName} was never opened`);
+function guidOf(documentPath: string): string {
+  const guid = documentGuids.get(documentPath);
+  if (guid === undefined) throw new Error(`${documentPath} was never opened`);
   return guid;
 }
 
@@ -278,11 +280,11 @@ async function openAndClosePages(prefix: string): Promise<Map<string, WeakRef<Y.
   await openPage(`${prefix}/home`);
   const closed = new Map<string, WeakRef<Y.Doc>>();
   for (let index = 1; index <= CLOSED_PAGE_COUNT; index++) {
-    const docName = `${prefix}/closed-${index}`;
-    closed.set(docName, await openPage(docName));
+    const documentPath = `${prefix}/closed-${index}`;
+    closed.set(documentPath, await openPage(documentPath));
     for (let drop = 0; drop < DROPS_PER_OPEN_PAGE; drop++)
-      await dropAndRecoverTheConnection(docName);
-    await closePage(docName);
+      await dropAndRecoverTheConnection(documentPath);
+    await closePage(documentPath);
   }
   await openPage(`${prefix}/after-1`);
   await openPage(`${prefix}/after-2`);
@@ -298,17 +300,20 @@ async function openPagesPastThePool(prefix: string): Promise<Map<string, WeakRef
   const opened = new Map<string, WeakRef<Y.Doc>>();
   const overflow = 4;
   for (let index = 1; index <= MAX_POOL + overflow; index++) {
-    const docName = `${prefix}/tab-${index}`;
-    opened.set(docName, await openPage(docName));
+    const documentPath = `${prefix}/tab-${index}`;
+    opened.set(documentPath, await openPage(documentPath));
   }
-  const evicted = new Map([...opened].filter(([docName]) => !pooledPages().includes(docName)));
+  const evicted = new Map(
+    [...opened].filter(([documentPath]) => !pooledPages().includes(documentPath)),
+  );
   expect(evicted.size).toBeGreaterThanOrEqual(overflow);
   await openPage(`${prefix}/after-1`);
   await openPage(`${prefix}/after-2`);
   await waitFor(() => {
-    for (const docName of evicted.keys()) expect(destroyedPages).toContain(docName);
+    for (const documentPath of evicted.keys()) expect(destroyedPages).toContain(documentPath);
   });
-  for (const docName of evicted.keys()) expect(current().openTabs).toContain(docTabId(docName));
+  for (const documentPath of evicted.keys())
+    expect(current().openTabs).toContain(docTabId(documentPath));
   return evicted;
 }
 
@@ -346,11 +351,13 @@ test('pages the pool evicted while their tabs stay open are released', async () 
       (row) => row.dataset.editorTabId,
     ),
   );
-  for (const docName of [...evicted.keys(), pooled])
-    expect(renderedTabIds).toContain(docTabId(docName));
+  for (const documentPath of [...evicted.keys(), pooled])
+    expect(renderedTabIds).toContain(docTabId(documentPath));
   await __test_waitForIndexedDbIdle();
   const retention = await retentionUnderProductionReact(
-    new Map([...evicted.keys(), pooled].map((docName) => [docName, guidOf(docName)])),
+    new Map(
+      [...evicted.keys(), pooled].map((documentPath) => [documentPath, guidOf(documentPath)]),
+    ),
   );
 
   expect([...retention].filter(([, held]) => held === 'reachable').map(([page]) => page)).toEqual([

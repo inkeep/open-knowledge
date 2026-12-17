@@ -99,11 +99,15 @@ export function createTargetNamespace<K extends TargetKind>(
 
 export function addDocumentFolders(
   folders: MutableTargetNamespace<'folder'>,
-  docNames: Iterable<string>,
+  documentPaths: Iterable<string>,
 ): MutableTargetNamespace<'folder'> {
-  for (const docName of docNames) {
-    for (let slash = docName.indexOf('/'); slash !== -1; slash = docName.indexOf('/', slash + 1)) {
-      folders.add(docName.slice(0, slash));
+  for (const documentPath of documentPaths) {
+    for (
+      let slash = documentPath.indexOf('/');
+      slash !== -1;
+      slash = documentPath.indexOf('/', slash + 1)
+    ) {
+      folders.add(documentPath.slice(0, slash));
     }
   }
   return folders;

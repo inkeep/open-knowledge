@@ -147,7 +147,10 @@ function Probe() {
       <span data-testid="page-dates">
         {[...listing.pages]
           .sort()
-          .map((docName) => `${docName}=${listing.pageMeta.get(docName)?.modified ?? ''}`)
+          .map(
+            (documentPath) =>
+              `${documentPath}=${listing.pageMeta.get(documentPath)?.modified ?? ''}`,
+          )
           .join(',')}
       </span>
       <span data-testid="state">
@@ -292,6 +295,8 @@ test('a saved listing that collapsed same-stem pages requires a fresh listing', 
   });
   const saved = await readSavedPageList();
   expect(saved?.entries).toHaveLength(2);
+  expect(saved?.entries[0]).toHaveProperty('documentPath', 'plan.md');
+  expect(saved?.entries[0]).not.toHaveProperty('docName');
   expect(saved?.etag).toBeUndefined();
 });
 
@@ -702,7 +707,10 @@ test('the page list publishes each listed document path, and treats a saved list
   mount();
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  await waitFor(() => expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md'), SETTLE);
+  await waitFor(
+    () => expect(currentDocumentIndex().listedPath('first.md')).toBe('first.md'),
+    SETTLE,
+  );
   expect(currentDocumentIndex().authoritative).toBe(false);
 
   respond = () => servedPages('"r2"', ['second.md', 'third.md']);
@@ -712,9 +720,9 @@ test('the page list publishes each listed document path, and treats a saved list
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
   const index = currentDocumentIndex();
   expect([
-    index.pathOf('first.md'),
-    index.pathOf('third.md'),
-    index.docNameAt(storedDocumentPath('second.md')),
+    index.listedPath('first.md'),
+    index.listedPath('third.md'),
+    index.listedPath(storedDocumentPath('second.md')),
   ]).toEqual([undefined, 'third.md', 'second.md']);
 });
 
@@ -730,8 +738,8 @@ test('a page this window creates enters the index at its path until the listing 
   );
   const index = currentDocumentIndex();
   expect([
-    index.pathOf('drafts/new.mdx'),
-    index.pathOf('drafts/moved.md'),
+    index.listedPath('drafts/new.mdx'),
+    index.listedPath('drafts/moved.md'),
     index.authoritative,
   ]).toEqual(['drafts/new.mdx', 'drafts/moved.md', true]);
 });
@@ -740,13 +748,13 @@ test('a refresh that fails after a live listing keeps its document paths but no 
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
-  expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md');
+  expect(currentDocumentIndex().listedPath('first.md')).toBe('first.md');
 
   respond = () => 'offline';
   act(() => emitDocumentsChanged(['files']));
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(false), SETTLE);
-  expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md');
+  expect(currentDocumentIndex().listedPath('first.md')).toBe('first.md');
 
   const recovery = Promise.withResolvers<ListingAnswer>();
   respond = () => recovery.promise;
@@ -760,13 +768,16 @@ test('a refresh that fails after a live listing keeps its document paths but no 
   await act(async () =>
     recovery.resolve(servedPages('"r2"', ['first.md', 'second.md', 'third.md'])),
   );
-  await waitFor(() => expect(currentDocumentIndex().pathOf('third.md')).toBe('third.md'), SETTLE);
+  await waitFor(
+    () => expect(currentDocumentIndex().listedPath('third.md')).toBe('third.md'),
+    SETTLE,
+  );
   expect(currentDocumentIndex().authoritative).toBe(true);
   expect(shown('error')).toBe('none');
 });
 
 test('registering a page after a failed refresh leaves the document index unauthoritative until a listing succeeds', async () => {
-  let addPage: ((docName: string, docExt?: string) => void) | undefined;
+  let addPage: ((documentPath: string, docExt?: string) => void) | undefined;
   function Registrar() {
     addPage = usePageList().addPage;
     return null;
@@ -793,5 +804,5 @@ test('registering a page after a failed refresh leaves the document index unauth
   respond = () => servedPages('"r2"', ['created.md', 'first.md', 'second.md']);
   act(() => emitDocumentsChanged(['files']));
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
-  expect(currentDocumentIndex().pathOf('created.md')).toBe('created.md');
+  expect(currentDocumentIndex().listedPath('created.md')).toBe('created.md');
 });

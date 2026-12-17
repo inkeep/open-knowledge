@@ -45,8 +45,8 @@ test.describe('personal settings and native appearance smoke', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const docName = `theme-sync-${randomUUID()}`;
-    const docPath = storedDocumentPath(`${docName}.md`);
+    const documentPath = `theme-sync-${randomUUID()}`;
+    const docPath = storedDocumentPath(`${documentPath}.md`);
     const { tmpHome, projectDir: brainDir } = createTestDirs('ok-theme-sync');
     seedPersonalAppearance(tmpHome, { theme: 'dark' });
     writeFileSync(join(brainDir, docPath), '# Theme settings smoke\n');
@@ -137,8 +137,8 @@ test.describe('personal settings and native appearance smoke', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const docName = `theme-sync-rt-${randomUUID()}`;
-    const docPath = storedDocumentPath(`${docName}.md`);
+    const documentPath = `theme-sync-rt-${randomUUID()}`;
+    const docPath = storedDocumentPath(`${documentPath}.md`);
     const { tmpHome, projectDir: brainDir } = createTestDirs('ok-theme-sync-rt');
     mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
     writeFileSync(

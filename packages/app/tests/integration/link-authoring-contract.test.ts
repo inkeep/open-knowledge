@@ -41,12 +41,17 @@ async function answerOf(response: Response): Promise<EditAnswer> {
   return JSON.parse(text) as EditAnswer;
 }
 
-function writeDoc(base: BrainApiBase | TestServer, docName: string, markdown: string) {
-  return agentWriteMdRequest(base, { docName, markdown, position: 'replace' }).then(answerOf);
+function writeDoc(base: BrainApiBase | TestServer, documentPath: string, markdown: string) {
+  return agentWriteMdRequest(base, { documentPath, markdown, position: 'replace' }).then(answerOf);
 }
 
-function patchDoc(base: BrainApiBase | TestServer, docName: string, find: string, replace: string) {
-  return agentPatchRequest(base, { docName, find, replace }).then(answerOf);
+function patchDoc(
+  base: BrainApiBase | TestServer,
+  documentPath: string,
+  find: string,
+  replace: string,
+) {
+  return agentPatchRequest(base, { documentPath, find, replace }).then(answerOf);
 }
 
 let server: TestServer;
@@ -61,7 +66,7 @@ afterAll(async () => {
 
 test('write surfaces broken outbound links (doubling + escape-root + broken wiki) in the same response', async () => {
   const folder = `wiki-${randomUUID().slice(0, 8)}`;
-  const docName = `${folder}/OVERVIEW`;
+  const documentPath = `${folder}/OVERVIEW`;
   const content = [
     '# Wiki Overview',
     '',
@@ -71,7 +76,7 @@ test('write surfaces broken outbound links (doubling + escape-root + broken wiki
     '',
   ].join('\n');
 
-  const { brokenLinks } = await writeDoc(server, docName, content);
+  const { brokenLinks } = await writeDoc(server, documentPath, content);
   expect(brokenLinks).toEqual([
     {
       href: `./${folder}/modules/tasks`,
@@ -82,23 +87,23 @@ test('write surfaces broken outbound links (doubling + escape-root + broken wiki
     { href: '[[Ghost Page]]', resolvedTo: 'Ghost Page', reason: 'no_such_document' },
   ]);
 
-  const stored = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
+  const stored = readFileSync(join(server.contentDir, `${documentPath}.md`), 'utf-8');
   expect(stored).toContain(`[tasks](./${folder}/modules/tasks)`);
   expect(stored).toContain('[escape](../../../way-out.md)');
   expect(stored).toContain('[[Ghost Page]]');
 });
 
 test('a write whose links all resolve returns brokenLinks: [] (positive confirmation)', async () => {
-  const docName = `clean-${randomUUID().slice(0, 8)}`;
+  const documentPath = `clean-${randomUUID().slice(0, 8)}`;
   const content = [
     '# Clean',
     '',
-    `Back to [self](./${docName.split('/').pop()}.md).`,
+    `Back to [self](./${documentPath.split('/').pop()}.md).`,
     'An [external](https://example.com) site and an [anchor](#clean).',
     '',
   ].join('\n');
 
-  const { brokenLinks } = await writeDoc(server, docName, content);
+  const { brokenLinks } = await writeDoc(server, documentPath, content);
   expect(brokenLinks).toEqual([]);
 });
 
@@ -108,7 +113,7 @@ test('write validates links to any file on disk, not just docs (source-file dept
   mkdirSync(join(server.contentDir, 'src'), { recursive: true });
   writeFileSync(join(server.contentDir, relFile), 'def probe(): ...\n');
 
-  const docName = `wiki-${uid}/modules/m`;
+  const documentPath = `wiki-${uid}/modules/m`;
   const content = [
     '# Module',
     '',
@@ -118,7 +123,7 @@ test('write validates links to any file on disk, not just docs (source-file dept
     '',
   ].join('\n');
 
-  const { brokenLinks } = await writeDoc(server, docName, content);
+  const { brokenLinks } = await writeDoc(server, documentPath, content);
   expect(brokenLinks).toEqual([
     { href: `../../../${relFile}`, resolvedTo: null, reason: 'unresolvable' },
     {
@@ -144,19 +149,19 @@ test.each(['write', 'edit'] as const)(
     for (const document of documents) {
       writeFileSync(join(server.contentDir, document), '# Reference\n');
     }
-    const docName = `wiki-${uid}/index.md`;
+    const documentPath = `wiki-${uid}/index.md`;
     const links = [
       `See [source](../${existing}), [missing](../${missing}) and [image file](../${image}).`,
       ...documents.map((path) => `[document](../${path})`),
       `![image](../${image})`,
     ].join('\n');
 
-    if (tool === 'edit') await writeDoc(server, docName, '# Module\n\nPlaceholder.\n');
+    if (tool === 'edit') await writeDoc(server, documentPath, '# Module\n\nPlaceholder.\n');
 
     const { brokenLinks } =
       tool === 'write'
-        ? await writeDoc(server, docName, `# Module\n\n${links}\n`)
-        : await patchDoc(server, docName, 'Placeholder.', links);
+        ? await writeDoc(server, documentPath, `# Module\n\n${links}\n`)
+        : await patchDoc(server, documentPath, 'Placeholder.', links);
 
     expect(brokenLinks).toEqual([
       { href: `../${missing}`, resolvedTo: missing, reason: 'no_such_asset' },
@@ -199,17 +204,18 @@ test.each(['write', 'edit'] as const)(
         writeFileSync(join(contentDir, folder, 'notice.txt'), 'Notice\n');
       }
       ignoredServer = await createTestServer({ contentDir, debounce: 50, maxDebounce: 200 });
-      const docName = `wiki-${randomUUID().slice(0, 8)}/index.md`;
+      const documentPath = `wiki-${randomUUID().slice(0, 8)}/index.md`;
       const links = [
         '[git](../ignored-by-git/notice.txt)',
         '[ok](../ignored-by-ok/notice.txt)',
         '![image](../ignored-by-git/notice.txt)',
       ].join('\n');
-      if (tool === 'edit') await writeDoc(ignoredServer, docName, '# Module\n\nPlaceholder.\n');
+      if (tool === 'edit')
+        await writeDoc(ignoredServer, documentPath, '# Module\n\nPlaceholder.\n');
       const { brokenLinks } =
         tool === 'write'
-          ? await writeDoc(ignoredServer, docName, `# Module\n\n${links}\n`)
-          : await patchDoc(ignoredServer, docName, 'Placeholder.', links);
+          ? await writeDoc(ignoredServer, documentPath, `# Module\n\n${links}\n`)
+          : await patchDoc(ignoredServer, documentPath, 'Placeholder.', links);
 
       expect(
         brokenLinks.map(({ href, reason, localTarget }) => ({
@@ -233,12 +239,12 @@ test.each(['write', 'edit'] as const)(
 );
 
 test('edit (body find/replace) reports a broken link introduced by the edit', async () => {
-  const docName = `edited-${randomUUID().slice(0, 8)}.md`;
-  await writeDoc(server, docName, '# Edited\n\nPlaceholder.\n');
+  const documentPath = `edited-${randomUUID().slice(0, 8)}.md`;
+  await writeDoc(server, documentPath, '# Edited\n\nPlaceholder.\n');
 
   const { brokenLinks } = await patchDoc(
     server,
-    docName,
+    documentPath,
     'Placeholder.',
     'See [gone](./does-not-exist.md).',
   );
@@ -248,7 +254,7 @@ test('edit (body find/replace) reports a broken link introduced by the edit', as
 });
 
 test('write surfaces missing image + reference-style targets with local-target evidence in brokenLinks alone', async () => {
-  const docName = `pics-${randomUUID().slice(0, 8)}`;
+  const documentPath = `pics-${randomUUID().slice(0, 8)}`;
   const content = [
     '# Pics',
     '',
@@ -260,7 +266,7 @@ test('write surfaces missing image + reference-style targets with local-target e
     '',
   ].join('\n');
 
-  const { brokenLinks: broken, warnings } = await writeDoc(server, docName, content);
+  const { brokenLinks: broken, warnings } = await writeDoc(server, documentPath, content);
 
   expect(broken.find((l) => l.href === './logo.png')).toEqual({
     href: './logo.png',
@@ -296,7 +302,7 @@ test('write surfaces missing image + reference-style targets with local-target e
 
   expect((warnings ?? []).filter((w) => w.kind === 'lint_violation')).toEqual([]);
 
-  const stored = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
+  const stored = readFileSync(join(server.contentDir, `${documentPath}.md`), 'utf-8');
   expect(stored).toContain('![logo](./logo.png)');
   expect(stored).toContain('[spec]: ./spec.pdf');
 });

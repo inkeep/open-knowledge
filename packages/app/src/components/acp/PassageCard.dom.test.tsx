@@ -86,7 +86,7 @@ describe('person mentions in Ask AI passage cards', () => {
       expect(screen.getByText('hi')).toBeTruthy();
       fireEvent.click(screen.getByTestId('passage-open'));
       expect(revealPassage).toHaveBeenCalledWith({
-        docName: 'testing',
+        documentPath: 'testing',
         selection: passage.source.selection,
         text: markdown,
       });

@@ -4,7 +4,7 @@ import type { NodeViewProps } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeViewWrapper, useEditorState } from '@tiptap/react';
 import { BareImg } from '../components/Image';
-import { getEditorDocName } from './doc-context.ts';
+import { getEditorPath } from './doc-context.ts';
 
 function findImageReferenceDefinition(
   doc: ProseMirrorNode,
@@ -73,12 +73,13 @@ export function ImageReferenceView({ node, editor, extension }: NodeViewProps) {
   });
   const authoredAlt = typeof rawAlt === 'string' ? rawAlt : '';
   const alt = authoredAlt || (typeof rawLabel === 'string' ? rawLabel : '');
-  const configuredDocName = (extension.options as { docName?: unknown }).docName;
-  const sourceDocName =
-    typeof configuredDocName === 'string' && configuredDocName
-      ? configuredDocName
-      : (getEditorDocName(editor) ?? undefined);
-  const src = href === undefined ? undefined : normalizeDocRelativeAssetUrl(href, sourceDocName);
+  const configuredPath = (extension.options as { documentPath?: unknown }).documentPath;
+  const sourceDocumentPath =
+    typeof configuredPath === 'string' && configuredPath
+      ? configuredPath
+      : (getEditorPath(editor) ?? undefined);
+  const src =
+    href === undefined ? undefined : normalizeDocRelativeAssetUrl(href, sourceDocumentPath);
 
   return (
     <NodeViewWrapper

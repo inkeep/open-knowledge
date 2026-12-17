@@ -85,7 +85,7 @@ test('can discard the last recovery copy after the warning reflows', async () =>
   };
   const save = (name: string) =>
     saveRecoveredEdit(scope, {
-      docName: LONG_PATH + name,
+      documentPath: LONG_PATH + name,
       branch: 'main',
       markdown: `# Unsaved field notes\n\n${name}`,
       reason: 'document-changed',
@@ -97,17 +97,17 @@ test('can discard the last recovery copy after the warning reflows', async () =>
   for (const copy of [last, middle, first]) showRecoveredEdit(scope, copy);
 
   const notifications = await screen.findByRole('region', { name: /^Notifications$/ });
-  const findWarning = (docName: string) =>
-    page.elementLocator(notifications).getByRole('dialog', { name: new RegExp(docName) });
+  const findWarning = (documentPath: string) =>
+    page.elementLocator(notifications).getByRole('dialog', { name: new RegExp(documentPath) });
   const storedIds = async () => (await readRecoveredEdits(scope)).map(({ id }) => id).sort();
-  await expect.element(findWarning(last.docName)).toBeInTheDocument();
+  await expect.element(findWarning(last.documentPath)).toBeInTheDocument();
   expect(await storedIds()).toEqual([first.id, middle.id, last.id].sort());
 
   for (const [copy, expected] of [
     [first, [middle.id, last.id]],
     [middle, [last.id]],
   ] as const) {
-    const warning = findWarning(copy.docName);
+    const warning = findWarning(copy.documentPath);
     await warning.getByRole('button', { name: DISCARD }).click();
     await confirmDiscard();
     await expect.element(warning).not.toBeInTheDocument();
@@ -118,7 +118,7 @@ test('can discard the last recovery copy after the warning reflows', async () =>
   await page.viewport(320, 800);
   expect(innerWidth).toBe(320);
   const warning = within(notifications).getByRole('dialog');
-  expect(warning.textContent).toContain(last.docName);
+  expect(warning.textContent).toContain(last.documentPath);
   const discard = within(warning).getByRole('button', { name: DISCARD });
   await waitForWarningLayout(notifications);
   const beforeHover = pointerPosition(discard);
@@ -139,7 +139,7 @@ test('can discard the last recovery copy after the warning reflows', async () =>
   );
   await page.elementLocator(discard).click({ position: afterHover });
   await confirmDiscard();
-  await expect.element(findWarning(last.docName)).not.toBeInTheDocument();
+  await expect.element(findWarning(last.documentPath)).not.toBeInTheDocument();
   expect(await storedIds()).toEqual([]);
 });
 
@@ -171,7 +171,7 @@ test('can select a recovery copy behind another reflowed warning', async () => {
   };
   const save = (name: string) =>
     saveRecoveredEdit(scope, {
-      docName: LONG_PATH + name,
+      documentPath: LONG_PATH + name,
       branch: 'main',
       markdown: name,
       reason: 'document-changed',
@@ -187,10 +187,10 @@ test('can select a recovery copy behind another reflowed warning', async () => {
   await expect.element(failure).toBeVisible();
   const rear = page
     .elementLocator(region)
-    .getByRole('dialog', { name: new RegExp(selected.docName) });
+    .getByRole('dialog', { name: new RegExp(selected.documentPath) });
   const front = page
     .elementLocator(region)
-    .getByRole('dialog', { name: new RegExp(other.docName) });
+    .getByRole('dialog', { name: new RegExp(other.documentPath) });
   showRecoveredEdit(scope, selected);
   await expect.element(rear).toBeVisible();
   showRecoveredEdit(scope, other);
@@ -244,7 +244,7 @@ test('a keyboard user returns to the tucked recovery action on Keep and a surviv
     ),
   };
   const stored = await saveRecoveredEdit(scope, {
-    docName: 'Survey',
+    documentPath: 'Survey',
     branch: 'main',
     markdown: 'Field notes',
     reason: 'document-changed',
@@ -316,9 +316,9 @@ test('a long recovery path can be read without losing the discard controls in a 
       'https://recovery.example.test',
     ),
   };
-  const docName = `${LONG_PATH.repeat(7)}Survey`;
+  const documentPath = `${LONG_PATH.repeat(7)}Survey`;
   const edit = await saveRecoveredEdit(scope, {
-    docName,
+    documentPath,
     branch: 'main',
     markdown: 'Notes',
     reason: 'edit-refused',
@@ -346,7 +346,7 @@ test('a long recovery path can be read without losing the discard controls in a 
       .getAnimations()
       .map((animation) => animation.finished),
   );
-  const path = question.getByText(docName, { exact: true }).element();
+  const path = question.getByText(documentPath, { exact: true }).element();
   const text = document.createRange();
   text.selectNodeContents(path);
   const pathEndVisible = (last: boolean) => {

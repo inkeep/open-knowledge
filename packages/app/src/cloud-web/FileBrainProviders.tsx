@@ -93,7 +93,7 @@ type FileData = {
 function admittedAtEntry({
   brainId,
   documentId,
-  docName,
+  documentPath,
   docExt,
   path,
   capabilities,
@@ -101,7 +101,7 @@ function admittedAtEntry({
 }: FileAccess): FileData | undefined {
   const account = knownSignedInAccount();
   return account?.id === principalId
-    ? { account, locator: { brainId, documentId, docName, docExt, path, capabilities } }
+    ? { account, locator: { brainId, documentId, documentPath, docExt, path, capabilities } }
     : undefined;
 }
 
@@ -206,10 +206,13 @@ export function FileBrainProviders({
   });
   const listed =
     view.kind === 'open' && view.data.locator.path === view.name
-      ? { path: view.name, docName: view.data.locator.docName }
+      ? { path: view.name, documentPath: view.data.locator.documentPath }
       : null;
   const [shown, setShown] = useState(listed);
-  if (listed !== null && (shown?.path !== listed.path || shown.docName !== listed.docName))
+  if (
+    listed !== null &&
+    (shown?.path !== listed.path || shown.documentPath !== listed.documentPath)
+  )
     setShown(listed);
   function followRename(data: FileData, announce = false) {
     const locator = data.locator;
@@ -307,7 +310,8 @@ export function FileBrainProviders({
             documentId: view.data.locator.documentId,
             path: view.data.locator.path,
             docExt: view.data.locator.docExt,
-            docName: shown?.path === view.name ? shown.docName : view.data.locator.docName,
+            documentPath:
+              shown?.path === view.name ? shown.documentPath : view.data.locator.documentPath,
             capabilities: view.data.locator.capabilities,
             kind: 'file',
             workspaceId: workspace,
@@ -326,13 +330,13 @@ export function FileBrainProviders({
   }
 }
 
-function FileShownNote({ brainPath, docName }: { brainPath: string; docName: string }) {
-  const { activeDocName, activeProvider } = useDocumentContext();
+function FileShownNote({ brainPath, documentPath }: { brainPath: string; documentPath: string }) {
+  const { activePath, activeProvider } = useDocumentContext();
   const sync = useSyncStatus(activeProvider);
-  const active = activeDocName === docName;
+  const active = activePath === documentPath;
   const [syncedDoc, setSyncedDoc] = useState<string | null>(null);
-  if (active && sync === 'synced' && syncedDoc !== docName) setSyncedDoc(docName);
-  const shown = active && syncedDoc === docName;
+  if (active && sync === 'synced' && syncedDoc !== documentPath) setSyncedDoc(documentPath);
+  const shown = active && syncedDoc === documentPath;
   useEffect(() => {
     if (!shown) return;
     noteFileState(brainPath, 'shown');
@@ -341,12 +345,18 @@ function FileShownNote({ brainPath, docName }: { brainPath: string; docName: str
   return null;
 }
 
-function FileArrivalAnnouncement({ docName, announce }: { docName: string; announce: Announce }) {
+function FileArrivalAnnouncement({
+  documentPath,
+  announce,
+}: {
+  documentPath: string;
+  announce: Announce;
+}) {
   const { t } = useLingui();
-  const { activeDocName, activeProvider } = useDocumentContext();
+  const { activePath, activeProvider } = useDocumentContext();
   const sync = useSyncStatus(activeProvider);
-  if (activeDocName !== docName || sync !== 'synced') return null;
-  return <AnnounceText text={t`Opened ${docName.split('/').at(-1)}`} announce={announce} />;
+  if (activePath !== documentPath || sync !== 'synced') return null;
+  return <AnnounceText text={t`Opened ${documentPath.split('/').at(-1)}`} announce={announce} />;
 }
 
 function createFileConnection(options: {
@@ -435,8 +445,8 @@ function createFileConnection(options: {
     },
     onRejected: (rejection: ReadOnlyRejection) => perform({ kind: 'rejected', rejection }),
     onDisconnected: () => perform({ kind: 'disconnected' }),
-    onRenameRedirect: (docName: string) => {
-      if (!active || docName === access.docName) return;
+    onRenameRedirect: (documentPath: string) => {
+      if (!active || documentPath === access.documentPath) return;
       void checkFile().then((answer) => {
         dispatch({ kind: 'rename-observed', answer });
       });
@@ -495,8 +505,8 @@ function LiveFileBrain({
   }, [controller]);
   useEffect(() => {
     if (documentPath === null) return;
-    return showSoleDocument(access.docName, documentPath);
-  }, [access.docName, documentPath]);
+    return showSoleDocument(documentPath);
+  }, [documentPath]);
   const [principal] = useState(() => signedInPrincipal(account, new Date().toISOString()));
   const collaborationUrl = new URL(
     `/v1/brains/${access.brainId}/collab`,
@@ -505,7 +515,7 @@ function LiveFileBrain({
   collaborationUrl.protocol = collaborationUrl.protocol === 'https:' ? 'wss:' : 'ws:';
   collaborationUrl.searchParams.set('documentId', access.documentId);
   return (
-    <FilePage name={connection.kind === 'live' ? access.docName : undefined}>
+    <FilePage name={connection.kind === 'live' ? access.documentPath : undefined}>
       <LiveAnnouncement
         announcement={connection.kind === 'live' ? announcement : null}
         slot="file-retry-status"
@@ -529,10 +539,10 @@ function LiveFileBrain({
           }}
           connecting={<BrainConnecting />}
         >
-          <FileShownNote brainPath={brainPath} docName={access.docName} />
+          <FileShownNote brainPath={brainPath} documentPath={access.documentPath} />
           {connection.announceArrival ? (
             <FileArrivalAnnouncement
-              docName={access.docName}
+              documentPath={access.documentPath}
               announce={(text) => {
                 announce(text);
                 controller.arrivalAnnounced();

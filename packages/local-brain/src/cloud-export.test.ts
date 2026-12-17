@@ -90,7 +90,7 @@ beforeEach(async () => {
     join(folder, `.openknowledge/local/comments/${THREAD}.meta.json`),
     JSON.stringify({
       threadId: THREAD,
-      docName: 'note',
+      documentPath: 'note',
       target: { kind: 'body' },
       anchor: null,
       state: 'anchored',
@@ -486,12 +486,12 @@ test('export after the server stopped captures offline edits and replays into a 
   });
   expect(exported.localOnlyAttachments).toEqual(['media/huge.zip']);
   expect(exported.keptAttachments).toEqual([]);
-  expect(exported.seeds.map((seed) => [seed.relPath, seed.docName])).toEqual([
+  expect(exported.seeds.map((seed) => [seed.relPath, seed.documentPath])).toEqual([
     ['data.json', 'data.json'],
     ['guides/setup.md', 'guides/setup.md'],
     ['note.md', 'note.md'],
   ]);
-  const note = exported.seeds.find((seed) => seed.docName === 'note.md');
+  const note = exported.seeds.find((seed) => seed.documentPath === 'note.md');
   expect(new TextDecoder().decode(note?.baseBytes)).toBe(
     '# Note\n\nEdited while the app was closed.\n',
   );
@@ -650,7 +650,7 @@ test('a latest-only export keeps one attributed update per document and drops co
   expect(new Set(scratch.updates.map((row) => row.principal_id)).size).toBe(1);
   expect(scratch.updates.every((row) => row.principal_id !== null)).toBe(true);
   expect(scratch.updates.map((row) => row.seq)).toEqual([1, 1, 1]);
-  const note = exported.seeds.find((seed) => seed.docName === 'note.md');
+  const note = exported.seeds.find((seed) => seed.documentPath === 'note.md');
   expect(new TextDecoder().decode(note?.baseBytes)).toBe('# Note\n\nSecond edit.\n');
 });
 
@@ -1097,7 +1097,7 @@ test('a page whose encoded history is over the state limit moves as its current 
     );
   const updates = noteRows('doc_updates');
   expect(updates).toEqual([expect.objectContaining({ seq: 1, chunk_count: 1 })]);
-  const seed = exported.seeds.find((entry) => entry.docName === 'note.md');
+  const seed = exported.seeds.find((entry) => entry.documentPath === 'note.md');
   if (seed === undefined) throw new Error('note was not seeded');
   const head = updates[0]?.bytes0;
   if (typeof head !== 'object' || head === null) throw new Error('missing update bytes');

@@ -5,6 +5,8 @@ import type { AssetHandoffQueue, AssetRoot, AssetRootKind } from './folder-bindi
 
 export const ASSET_HANDOFFS_KEPT_PER_BRAIN = 500;
 
+const STORED_PAGE_PATH = 'pageDocName';
+
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export interface AssetHandoffRecord {
@@ -15,7 +17,7 @@ export interface AssetHandoffRecord {
   readonly size: number;
   readonly mtimeMs: number;
   readonly inode: FileId;
-  readonly pageDocName: string | null;
+  readonly [STORED_PAGE_PATH]: string | null;
   readonly pageId?: string;
   readonly heldMs: number;
 }
@@ -48,8 +50,18 @@ function isNonEmptyString(value: unknown): value is string {
 
 function parseAssetHandoff(raw: unknown): AssetHandoffRecord | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { root, folder, relPath, sha256, size, mtimeMs, inode, pageDocName, pageId, heldMs } =
-    raw as Record<string, unknown>;
+  const {
+    root,
+    folder,
+    relPath,
+    sha256,
+    size,
+    mtimeMs,
+    inode,
+    [STORED_PAGE_PATH]: pagePath,
+    pageId,
+    heldMs,
+  } = raw as Record<string, unknown>;
   if (!isAssetRootKind(root) || !isNonEmptyString(folder) || !isNonEmptyString(relPath)) {
     return null;
   }
@@ -57,7 +69,7 @@ function parseAssetHandoff(raw: unknown): AssetHandoffRecord | null {
   if (!isStatField(size) || !isStatField(mtimeMs)) return null;
   const ino = handoffFileId(inode);
   if (ino === null || !isStatField(heldMs)) return null;
-  if (pageDocName !== null && !isNonEmptyString(pageDocName)) return null;
+  if (pagePath !== null && !isNonEmptyString(pagePath)) return null;
   if (pageId !== undefined && !isNonEmptyString(pageId)) return null;
   return {
     root,
@@ -67,7 +79,7 @@ function parseAssetHandoff(raw: unknown): AssetHandoffRecord | null {
     size,
     mtimeMs,
     inode: ino,
-    pageDocName,
+    [STORED_PAGE_PATH]: pagePath,
     ...(pageId === undefined ? {} : { pageId }),
     heldMs,
   };
@@ -115,7 +127,7 @@ export function createAssetHandoffQueue(deps: AssetHandoffQueueDeps): AssetHando
     hold(brainUrl, root, handoff) {
       const record = toRecord(root, handoff, now());
       const held = heldFor(brainUrl);
-      const slot = held.findIndex((candidate) => sameSlot(candidate, root, handoff));
+      const slot = held.findIndex((candidate) => sameHandoffSlot(candidate, record));
       const next =
         slot < 0
           ? [...held, record]
@@ -140,10 +152,7 @@ export function createAssetHandoffQueue(deps: AssetHandoffQueueDeps): AssetHando
     },
 
     delivered(brainUrl, root, handoff) {
-      keep(
-        brainUrl,
-        (record) => sameSlot(record, root, handoff) && sameHandoff(toHandoff(record), handoff),
-      );
+      keep(brainUrl, (record) => inRoot(record, root) && sameHandoff(toHandoff(record), handoff));
     },
 
     dropFile(brainUrl, root, relPath) {
@@ -160,11 +169,12 @@ function inRoot(record: AssetHandoffRecord, root: AssetRoot): boolean {
   return record.root === root.kind && record.folder === root.folder;
 }
 
-function sameSlot(record: AssetHandoffRecord, root: AssetRoot, handoff: UploadNowHandoff): boolean {
+export function sameHandoffSlot(a: AssetHandoffRecord, b: AssetHandoffRecord): boolean {
   return (
-    inRoot(record, root) &&
-    record.relPath === handoff.relPath &&
-    record.pageDocName === handoff.pageDocName
+    a.root === b.root &&
+    a.folder === b.folder &&
+    a.relPath === b.relPath &&
+    a[STORED_PAGE_PATH] === b[STORED_PAGE_PATH]
   );
 }
 
@@ -175,7 +185,7 @@ function sameHandoff(a: UploadNowHandoff, b: UploadNowHandoff): boolean {
     a.size === b.size &&
     a.mtimeMs === b.mtimeMs &&
     a.inode === b.inode &&
-    a.pageDocName === b.pageDocName &&
+    a.pagePath === b.pagePath &&
     a.pageId === b.pageId
   );
 }
@@ -189,7 +199,7 @@ function toRecord(root: AssetRoot, handoff: UploadNowHandoff, heldMs: number): A
     size: handoff.size,
     mtimeMs: handoff.mtimeMs,
     inode: handoff.inode,
-    pageDocName: handoff.pageDocName,
+    [STORED_PAGE_PATH]: handoff.pagePath,
     ...(handoff.pageId === undefined ? {} : { pageId: handoff.pageId }),
     heldMs,
   };
@@ -202,7 +212,7 @@ function toHandoff(record: AssetHandoffRecord): UploadNowHandoff {
     size: record.size,
     mtimeMs: record.mtimeMs,
     inode: record.inode,
-    pageDocName: record.pageDocName,
+    pagePath: record[STORED_PAGE_PATH],
     ...(record.pageId === undefined ? {} : { pageId: record.pageId }),
   };
 }

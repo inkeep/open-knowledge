@@ -113,7 +113,7 @@ async function shiftParagraphAndLoadResources(): Promise<boolean> {
   image.alt = CANARY_PAGE_PATH;
   image.src = `/workspace/brain/${encodeURI(CANARY_PAGE_PATH)}.png`;
   document.body.append(image);
-  mark('ok/sync/resolve', { docName: CANARY_PAGE_PATH });
+  mark('ok/sync/resolve', { documentPath: CANARY_PAGE_PATH });
   console.info(`opened ${CANARY_PAGE_PATH}`);
   await fetch(`/api/documents/lookup?path=${encodeURIComponent(`${CANARY_PAGE_PATH}.md`)}`);
   await resourcesSeen;
@@ -164,7 +164,7 @@ function captureErrors(): void {
   }
   Sentry.captureException(
     Object.assign(new Error(`Sync timed out for "${UNADDRESSED_CANARY_PAGE_PATH}" after 5000ms`), {
-      docName: UNADDRESSED_CANARY_PAGE_PATH,
+      documentPath: UNADDRESSED_CANARY_PAGE_PATH,
     }),
   );
 }

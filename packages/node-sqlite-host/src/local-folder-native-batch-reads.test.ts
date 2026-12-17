@@ -15,7 +15,7 @@ import {
   type NativeSubscriptionDouble,
   nativeSubscriptionOn,
 } from '../../server/src/parcel-watcher-double.test-helper.ts';
-import { docNameOf } from './files-listing.test-helper.ts';
+import { documentPathOf } from './files-listing.test-helper.ts';
 import { opened } from './first-open-window.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
@@ -121,7 +121,7 @@ function deleteEventsForRemovedTree(buildOutput: string): NativeEvent[] {
 
 async function listedDocuments(response: Response): Promise<string[]> {
   const { items } = FilePageSchema.parse(await response.json());
-  return items.flatMap((item) => docNameOf(item) ?? []);
+  return items.flatMap((item) => documentPathOf(item) ?? []);
 }
 
 function documentsListing(host: LocalFolderHost): string {

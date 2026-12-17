@@ -135,7 +135,7 @@ interface PageListContextValue {
   error: string | null;
   savedListing: boolean;
   refetch: () => Promise<ListingRefreshOutcome>;
-  addPage: (docName: string, docExt?: string) => void;
+  addPage: (documentPath: string, docExt?: string) => void;
 }
 
 export type ListedStoredFileReason = StoredFileReason;
@@ -145,7 +145,7 @@ export type ListingRefreshOutcome = 'loaded' | 'failed' | 'superseded';
 const PageListContext = createContext<PageListContextValue | null>(null);
 
 interface PageSummary extends PageMeta {
-  docName: string;
+  documentPath: string;
   title: string;
 }
 
@@ -154,7 +154,7 @@ type ListingRow = Pick<DocumentListEntry, 'kind'> &
     Pick<
       DocumentListEntry,
       | 'path'
-      | 'docName'
+      | 'documentPath'
       | 'docId'
       | 'docExt'
       | 'isSymlink'
@@ -176,7 +176,7 @@ export function mergePageSets(
 ) {
   if (optimisticPages.size === 0) return new Set(serverPages);
   const merged = new Set(serverPages);
-  for (const docName of optimisticPages) merged.add(docName);
+  for (const documentPath of optimisticPages) merged.add(documentPath);
   return merged;
 }
 
@@ -186,8 +186,8 @@ export function pruneConfirmedOptimisticPages(
 ) {
   if (optimisticPages.size === 0) return new Set<string>();
   const pending = new Set<string>();
-  for (const docName of optimisticPages) {
-    if (!serverPages.has(docName)) pending.add(docName);
+  for (const documentPath of optimisticPages) {
+    if (!serverPages.has(documentPath)) pending.add(documentPath);
   }
   return pending;
 }
@@ -196,27 +196,29 @@ function pruneConfirmedOptimisticExtensions<V>(
   optimisticExtensions: ReadonlyMap<string, V>,
   serverPages: ReadonlySet<string>,
 ): ReadonlyMap<string, V> {
-  if (![...optimisticExtensions.keys()].some((docName) => serverPages.has(docName)))
+  if (![...optimisticExtensions.keys()].some((documentPath) => serverPages.has(documentPath)))
     return optimisticExtensions;
-  return new Map([...optimisticExtensions].filter(([docName]) => !serverPages.has(docName)));
+  return new Map(
+    [...optimisticExtensions].filter(([documentPath]) => !serverPages.has(documentPath)),
+  );
 }
 
 function withOptimisticPaths(
-  serverPaths: ReadonlyMap<string, DocumentPath>,
+  serverPaths: ReadonlySet<DocumentPath>,
   optimisticPages: ReadonlySet<string>,
-): ReadonlyMap<string, DocumentPath> {
+): ReadonlySet<DocumentPath> {
   const pending = [...optimisticPages]
-    .filter((path) => !serverPaths.has(path))
-    .map((path) => [path, DocumentPathSchema.parse(path)] as const);
-  return pending.length === 0 ? serverPaths : new Map([...serverPaths, ...pending]);
+    .map((path) => DocumentPathSchema.parse(path))
+    .filter((path) => !serverPaths.has(path));
+  return pending.length === 0 ? serverPaths : new Set([...serverPaths, ...pending]);
 }
 
 function withSoleDocument(
-  paths: ReadonlyMap<string, DocumentPath>,
+  paths: ReadonlySet<DocumentPath>,
   sole: DocumentIndex | null,
-): ReadonlyMap<string, DocumentPath> {
-  const unlisted = [...(sole?.paths ?? [])].filter(([docName]) => !paths.has(docName));
-  return unlisted.length === 0 ? paths : new Map([...paths, ...unlisted]);
+): ReadonlySet<DocumentPath> {
+  const unlisted = [...(sole?.paths ?? [])].filter((path) => !paths.has(path));
+  return unlisted.length === 0 ? paths : new Set([...paths, ...unlisted]);
 }
 
 function mergePageTitles(
@@ -224,9 +226,9 @@ function mergePageTitles(
   optimisticPages: ReadonlySet<string>,
 ) {
   const merged = new Map(serverTitles);
-  for (const docName of optimisticPages) {
-    if (!merged.has(docName)) {
-      merged.set(docName, docName);
+  for (const documentPath of optimisticPages) {
+    if (!merged.has(documentPath)) {
+      merged.set(documentPath, documentPath);
     }
   }
   return merged;
@@ -242,9 +244,9 @@ interface BrainListingSummary {
   storedFileReasons: [string, ListedStoredFileReason][];
   folderPaths: string[];
   filePaths: string[];
-  docNames: string[];
+  documentPaths: string[];
   tabItems: TabItems;
-  documentPaths: ReturnType<typeof listedDocumentPaths>;
+  listedPaths: ReturnType<typeof listedDocumentPaths>;
   request: number;
 }
 
@@ -329,10 +331,10 @@ function pageSummariesOf(entries: readonly ListingRow[]): PageSummary[] {
   const pages: PageSummary[] = [];
   for (const entry of entries) {
     if (entry.kind !== 'document' || entry.isSymlink === true) continue;
-    if (typeof entry.docName !== 'string' || entry.docName.length === 0) continue;
+    if (typeof entry.documentPath !== 'string' || entry.documentPath.length === 0) continue;
     pages.push({
-      docName: entry.docName,
-      title: entry.title ?? entry.docName,
+      documentPath: entry.documentPath,
+      title: entry.title ?? entry.documentPath,
       size: entry.size ?? 0,
       modified: entry.modified ?? '',
       docId: entry.docId,
@@ -347,9 +349,11 @@ function summarizeListing({
   entries,
   request,
 }: Pick<DocumentListing, 'entries' | 'request'>): BrainListingSummary {
-  const docNames = entries.flatMap((entry) =>
-    entry.kind === 'document' && typeof entry.docName === 'string' && entry.docName.length > 0
-      ? [entry.docName]
+  const documentPaths = entries.flatMap((entry) =>
+    entry.kind === 'document' &&
+    typeof entry.documentPath === 'string' &&
+    entry.documentPath.length > 0
+      ? [entry.documentPath]
       : [],
   );
   return {
@@ -362,9 +366,9 @@ function summarizeListing({
     storedFileReasons: storedFileReasonsOf(entries),
     folderPaths: pathsOfKind(entries, 'folder'),
     filePaths: pathsOfKind(entries, 'file'),
-    docNames,
+    documentPaths,
     tabItems: listedTabItems(entries),
-    documentPaths: listedDocumentPaths(entries),
+    listedPaths: listedDocumentPaths(entries),
     request,
   };
 }
@@ -447,8 +451,8 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
   const [serverFilePaths, setServerFilePaths] = useState(new Set<string>());
   const [tabItems, setTabItems] = useState<TabItems>();
   const [serverDocumentPaths, setServerDocumentPaths] = useState<
-    BrainListingSummary['documentPaths']
-  >(new Map());
+    BrainListingSummary['listedPaths']
+  >(new Set());
   const [optimisticPages, setOptimisticPages] = useState(new Set<string>());
   const [optimisticPageExtensions, setOptimisticPageExtensions] = useState<
     ReadonlyMap<string, string>
@@ -466,16 +470,18 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
     listing: BrainListingSummary,
     uploadStates: readonly [string, UploadListingState][],
   ) {
-    const pageNames = new Set(listing.pages.map((page) => page.docName));
-    for (const docName of listing.docNames) pageNames.add(docName);
+    const pageNames = new Set(listing.pages.map((page) => page.documentPath));
+    for (const documentPath of listing.documentPaths) pageNames.add(documentPath);
     setServerPages(pageNames);
-    setServerPageTitles(new Map(listing.pages.map((page) => [page.docName, page.title] as const)));
+    setServerPageTitles(
+      new Map(listing.pages.map((page) => [page.documentPath, page.title] as const)),
+    );
     setServerPageMeta(
       new Map(
         listing.pages.map(
           (page) =>
             [
-              page.docName,
+              page.documentPath,
               {
                 size: page.size,
                 modified: page.modified,
@@ -495,7 +501,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
     setStoredFileReasons(new Map(listing.storedFileReasons));
     setServerFolderPaths(new Set(listing.folderPaths));
     setServerFilePaths(new Set(listing.filePaths));
-    setServerDocumentPaths(listing.documentPaths);
+    setServerDocumentPaths(listing.listedPaths);
     setTabItems(listing.tabItems);
     return pageNames;
   }
@@ -588,18 +594,18 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
     return runRefresh(documentTeardownRef.current?.isUnloading() !== true);
   }
 
-  function addPage(docName: string, docExt?: string) {
+  function addPage(documentPath: string, docExt?: string) {
     setOptimisticPageExtensions((prev) => {
-      if (prev.get(docName) === docExt) return prev;
+      if (prev.get(documentPath) === docExt) return prev;
       const next = new Map(prev);
-      if (docExt === undefined) next.delete(docName);
-      else next.set(docName, docExt);
+      if (docExt === undefined) next.delete(documentPath);
+      else next.set(documentPath, docExt);
       return next;
     });
     setOptimisticPages((prev) => {
-      if (prev.has(docName)) return prev;
+      if (prev.has(documentPath)) return prev;
       const next = new Set(prev);
-      next.add(docName);
+      next.add(documentPath);
       return next;
     });
   }
@@ -644,7 +650,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
       setStoredFileReasons(new Map());
       setServerFolderPaths(new Set());
       setServerFilePaths(new Set());
-      setServerDocumentPaths(new Map());
+      setServerDocumentPaths(new Set());
       setTabItems(undefined);
       setOptimisticPages(new Set());
       setOptimisticPageExtensions(new Map());

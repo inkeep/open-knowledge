@@ -7,9 +7,9 @@ import { getPageListCache } from './page-list-cache.ts';
 import { getDescriptor } from './registry/index.ts';
 import { effectiveWikiEmbedSrc, WIKI_EMBED_COMPONENTS } from './wiki-embed-target.ts';
 
-function docRelativeAssetPath(src: unknown, sourceDocName: string | undefined): string | null {
+function docRelativeAssetPath(src: unknown, sourceDocumentPath: string | undefined): string | null {
   if (typeof src !== 'string' || src === '') return null;
-  return assetPathOfSrc(normalizeDocRelativeAssetUrl(src, sourceDocName));
+  return assetPathOfSrc(normalizeDocRelativeAssetUrl(src, sourceDocumentPath));
 }
 
 function renderedAssetPath(value: unknown): string | null {
@@ -18,7 +18,7 @@ function renderedAssetPath(value: unknown): string | null {
 
 function renderedMediaOf(
   node: ProseMirrorNode,
-  sourceDocName: string | undefined,
+  sourceDocumentPath: string | undefined,
 ): { readonly src: unknown; readonly poster: unknown } {
   const props = (node.attrs.props as Record<string, unknown> | null | undefined) ?? {};
   const descriptor = getDescriptor(String(node.attrs.componentName ?? ''));
@@ -29,11 +29,11 @@ function renderedMediaOf(
       src: effectiveWikiEmbedSrc(
         node.attrs.componentName,
         props,
-        sourceDocName ?? '',
+        sourceDocumentPath ?? '',
         getPageListCache(),
       ),
     },
-    sourceDocName,
+    sourceDocumentPath,
   );
   const showsPoster = descriptor.props.some((prop) => prop.name === 'poster');
   return { src: rendered.src, poster: showsPoster ? rendered.poster : undefined };
@@ -41,14 +41,14 @@ function renderedMediaOf(
 
 export function assetPathOfNode(
   node: ProseMirrorNode,
-  sourceDocName: string | undefined,
+  sourceDocumentPath: string | undefined,
 ): string | null {
   switch (node.type.name) {
     case 'image':
-      return docRelativeAssetPath(node.attrs.src, sourceDocName);
+      return docRelativeAssetPath(node.attrs.src, sourceDocumentPath);
     case 'jsxComponent':
     case 'jsxInline':
-      return renderedAssetPath(renderedMediaOf(node, sourceDocName).src);
+      return renderedAssetPath(renderedMediaOf(node, sourceDocumentPath).src);
     case 'wikiLinkEmbed':
       return assetPathOfSrc(
         node.attrs.resolvedSrc != null
@@ -60,9 +60,12 @@ export function assetPathOfNode(
   }
 }
 
-function pageRelativeWikiTarget(target: unknown, sourceDocName: string | undefined): string | null {
+function pageRelativeWikiTarget(
+  target: unknown,
+  sourceDocumentPath: string | undefined,
+): string | null {
   if (typeof target !== 'string' || target === '') return null;
-  return resolveAssetBrainPath(target, sourceDocName ?? '', { literal: true });
+  return resolveAssetBrainPath(target, sourceDocumentPath ?? '', { literal: true });
 }
 
 function wikiTargetOf(node: ProseMirrorNode): unknown {
@@ -82,25 +85,25 @@ function wikiTargetOf(node: ProseMirrorNode): unknown {
 
 export function assetPathsReferencedBy(
   node: ProseMirrorNode,
-  sourceDocName: string | undefined,
+  sourceDocumentPath: string | undefined,
 ): string[] {
   const paths: string[] = [];
   const add = (path: string | null): void => {
     if (path !== null) paths.push(path);
   };
   if (node.type.name === 'jsxComponent' || node.type.name === 'jsxInline') {
-    const media = renderedMediaOf(node, sourceDocName);
+    const media = renderedMediaOf(node, sourceDocumentPath);
     add(renderedAssetPath(media.src));
     add(renderedAssetPath(media.poster));
   } else {
-    add(assetPathOfNode(node, sourceDocName));
+    add(assetPathOfNode(node, sourceDocumentPath));
   }
   const wikiTarget = wikiTargetOf(node);
   if (node.type.name === 'wikiLink' && typeof wikiTarget === 'string')
     add(assetPathOfSrc(wikiTarget));
-  add(pageRelativeWikiTarget(wikiTarget, sourceDocName));
+  add(pageRelativeWikiTarget(wikiTarget, sourceDocumentPath));
   for (const mark of node.marks) {
-    if (mark.type.name === 'link') add(docRelativeAssetPath(mark.attrs.href, sourceDocName));
+    if (mark.type.name === 'link') add(docRelativeAssetPath(mark.attrs.href, sourceDocumentPath));
   }
   return paths;
 }

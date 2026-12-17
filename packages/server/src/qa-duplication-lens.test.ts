@@ -44,7 +44,7 @@ describe('QA-004: D2 force-resolve produces NO duplicated span (occurrence-count
   afterEach(() => vi.useRealTimers());
 
   test('PENDING_LINE occurrence count is never >=2 at ANY window; dropped-and-checkpointed at force-resolve, never doubled', () => {
-    const rig = createBridgeRaceRig({ docName: 'qa004-count.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'qa004-count.md' });
     const before = getMetrics().deriveTimingDeferForceResolved;
     try {
       stageUnpropagatedKeystroke(rig);
@@ -96,7 +96,7 @@ describe('QA-005: D4 backstop freeze mutates NOTHING system-authored (raw-granul
   test('across the freeze window with NO input, Y.Text raw bytes AND raw fragment structure are byte-identical (not just canonical md)', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'qa005-freeze-noinput.md',
+      documentPath: 'qa005-freeze-noinput.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -123,7 +123,7 @@ describe('QA-005: D4 backstop freeze mutates NOTHING system-authored (raw-granul
   test('typing during the freeze: the ONLY Y.Text delta is the authored keystrokes; raw fragment stays frozen (B not re-derived)', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'qa005-freeze-typing.md',
+      documentPath: 'qa005-freeze-typing.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -160,7 +160,7 @@ describe('QA-006: D15 pre-drain applies the pending keystroke exactly ONCE (occu
   afterEach(() => vi.useRealTimers());
 
   test('CROSS-BLOCK undo: keystroke count===1 in Y.Text AND fragment after the paired op AND after the next natural drain', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'qa006-undo.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'qa006-undo.md' });
     try {
       rig.agentWrite('Agent appended line.', 'append');
       rig.stageUnpropagatedKeystroke();
@@ -186,7 +186,7 @@ describe('QA-006: D15 pre-drain applies the pending keystroke exactly ONCE (occu
   });
 
   test('CROSS-BLOCK append: keystroke count===1 in Y.Text AND fragment after the paired op AND after a further drain', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'qa006-append.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'qa006-append.md' });
     try {
       rig.stageUnpropagatedKeystroke();
       expect(count(rig.serializeFragment(), WIRED_PENDING_LINE)).toBe(1);

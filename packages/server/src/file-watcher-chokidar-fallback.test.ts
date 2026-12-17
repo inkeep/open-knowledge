@@ -220,21 +220,21 @@ describe('chokidar backend — live subfolder watching (forceBackend)', () => {
       writeFileSync(resolve(contentDir, 'root.md'), '# Root edited\n');
       await waitWithinTestBudget(
         "an update DiskEvent for 'root.md'",
-        () => events.some((e) => e.kind === 'update' && e.docName === 'root.md'),
+        () => events.some((e) => e.kind === 'update' && e.documentPath === 'root.md'),
         { timeoutMs: 15_000, pollMs: 40 },
       );
 
       writeFileSync(resolve(contentDir, 'sub', 'note.md'), '# Note edited\n\n[Gone](./gone)\n');
       await waitWithinTestBudget(
         "an update DiskEvent for 'sub/note.md'",
-        () => events.some((e) => e.kind === 'update' && e.docName === 'sub/note.md'),
+        () => events.some((e) => e.kind === 'update' && e.documentPath === 'sub/note.md'),
         { timeoutMs: 15_000, pollMs: 40 },
       );
       expect(events).toContainEqual(
-        expect.objectContaining({ kind: 'update', docName: 'root.md' }),
+        expect.objectContaining({ kind: 'update', documentPath: 'root.md' }),
       );
       expect(events).toContainEqual(
-        expect.objectContaining({ kind: 'update', docName: 'sub/note.md' }),
+        expect.objectContaining({ kind: 'update', documentPath: 'sub/note.md' }),
       );
     } finally {
       await handle.unsubscribe();
@@ -259,7 +259,8 @@ describe('chokidar backend — live subfolder watching (forceBackend)', () => {
         "a create or update DiskEvent for 'fresh/child.md'",
         () =>
           events.some(
-            (e) => (e.kind === 'create' || e.kind === 'update') && e.docName === 'fresh/child.md',
+            (e) =>
+              (e.kind === 'create' || e.kind === 'update') && e.documentPath === 'fresh/child.md',
           ),
         { timeoutMs: 15_000, pollMs: 40 },
       );
@@ -268,7 +269,8 @@ describe('chokidar backend — live subfolder watching (forceBackend)', () => {
       );
       expect(
         events.some(
-          (e) => (e.kind === 'create' || e.kind === 'update') && e.docName === 'fresh/child.md',
+          (e) =>
+            (e.kind === 'create' || e.kind === 'update') && e.documentPath === 'fresh/child.md',
         ),
       ).toBe(true);
     } finally {
@@ -288,11 +290,13 @@ describe('chokidar backend — live subfolder watching (forceBackend)', () => {
       writeFileSync(resolve(contentDir, 'root.md'), '# Root sentinel\n');
       await waitWithinTestBudget(
         "the 'root.md' sentinel update DiskEvent that proves the watcher is live",
-        () => events.some((e) => e.kind === 'update' && e.docName === 'root.md'),
+        () => events.some((e) => e.kind === 'update' && e.documentPath === 'root.md'),
         { timeoutMs: 15_000, pollMs: 40 },
       );
       expect(
-        events.some((e) => 'docName' in e && String(e.docName).startsWith('node_modules')),
+        events.some(
+          (e) => 'documentPath' in e && String(e.documentPath).startsWith('node_modules'),
+        ),
       ).toBe(false);
     } finally {
       await handle.unsubscribe();
@@ -347,7 +351,7 @@ describe('chokidar backend — deletion roles with overlapping indexes', () => {
       handle.mutateFileIndex({
         kind: 'create',
         path: entry,
-        docName: 'entry.md',
+        documentPath: 'entry.md',
         content: '# Replacement\n',
       });
       expect(handle.getFolderIndex().has('entry.md')).toBe(true);
@@ -372,7 +376,7 @@ describe('chokidar backend — deletion roles with overlapping indexes', () => {
         expect.objectContaining({ kind: 'file-delete', relativePath: 'tail.png' }),
       );
       expect
-        .soft(events.some((event) => event.kind === 'delete' && event.docName === 'entry.md'))
+        .soft(events.some((event) => event.kind === 'delete' && event.documentPath === 'entry.md'))
         .toBe(false);
       expect(handle.getFolderIndex().has('entry.md')).toBe(false);
       expect.soft(new Map(handle.getAllFilesIndex()).get('entry.md')?.canonicalPath).toBe(entry);
@@ -420,7 +424,7 @@ describe('chokidar backend — deletion roles with overlapping indexes', () => {
 
       expect(batches.some((batch) => batch.includes(entry) && batch.includes(tail))).toBe(true);
       expect(events).toContainEqual(
-        expect.objectContaining({ kind: 'delete', docName: 'entry.md' }),
+        expect.objectContaining({ kind: 'delete', documentPath: 'entry.md' }),
       );
       expect(events).toContainEqual(
         expect.objectContaining({ kind: 'file-delete', relativePath: 'tail.png' }),
@@ -434,7 +438,9 @@ describe('chokidar backend — deletion roles with overlapping indexes', () => {
         .toBe(false);
       expect
         .soft(
-          events.some((event) => event.kind === 'delete' && event.docName === 'entry.md/child.md'),
+          events.some(
+            (event) => event.kind === 'delete' && event.documentPath === 'entry.md/child.md',
+          ),
         )
         .toBe(false);
       expect(new Map(handle.getAllFilesIndex()).has('entry.md')).toBe(false);

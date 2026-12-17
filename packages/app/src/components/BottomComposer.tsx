@@ -126,7 +126,7 @@ const COMPOSER_PORTAL_SELECTOR = [
 ].join(',');
 
 export function BottomComposer({
-  docName,
+  documentPath,
   surface,
   folderPath,
   editorVisible = true,
@@ -134,7 +134,7 @@ export function BottomComposer({
   onDismiss,
   onReopen,
 }: {
-  docName?: string | null;
+  documentPath?: string | null;
   surface?: EditorSurface;
   folderPath?: string;
   editorVisible?: boolean;
@@ -145,7 +145,7 @@ export function BottomComposer({
   const { t } = useLingui();
   const configureAgents = useAgentSettingsOpener();
   const folderMode = folderPath !== undefined;
-  const activeDocOrNull = folderMode ? null : (docName ?? null);
+  const activeDocOrNull = folderMode ? null : (documentPath ?? null);
   const effectiveSurface: EditorSurface = surface ?? 'wysiwyg';
   const overCanvas = useDocumentEditorKind(activeDocOrNull) === 'excalidraw';
   const workspace = useBrain();
@@ -199,10 +199,10 @@ export function BottomComposer({
   });
 
   useEffect(() => {
-    if (folderMode || docName == null) return;
+    if (folderMode || documentPath == null) return;
     const followBottom = () => {
       clampRef.current?.();
-      if (isScrollRestoreSuppressed(docName)) return;
+      if (isScrollRestoreSuppressed(documentPath)) return;
       const pinned = documentScrollports().filter(isPinnedToEnd);
       if (pinned.length === 0) return;
       let cancelled = false;
@@ -236,7 +236,7 @@ export function BottomComposer({
       const start = performance.now();
       const step = () => {
         frame = null;
-        if (isScrollRestoreSuppressed(docName)) cancelled = true;
+        if (isScrollRestoreSuppressed(documentPath)) cancelled = true;
         if (cancelled || performance.now() - start >= 300) {
           dispose();
           return;
@@ -265,7 +265,7 @@ export function BottomComposer({
       followBottom();
       publishAskComposerHeight(null);
     };
-  }, [dismissed, docName, folderMode]);
+  }, [dismissed, documentPath, folderMode]);
 
   const openAndFocus = useEffectEvent(() => {
     if (!editorVisible) return;
@@ -274,7 +274,7 @@ export function BottomComposer({
   });
 
   const readPaintedOver = useEffectEvent(() => ({
-    docName: activeDocOrNull,
+    documentPath: activeDocOrNull,
     effectiveSurface,
     editorVisible,
   }));
@@ -287,7 +287,7 @@ export function BottomComposer({
     }
     if (!editorVisible || !arrivalRevealOwedRef.current) return;
     const arrivedOver = readPaintedOver();
-    const arrivedOverDoc = arrivedOver.docName;
+    const arrivedOverDoc = arrivedOver.documentPath;
     if (arrivedOverDoc == null) return;
     const arrivedOverSurface = arrivedOver.effectiveSurface;
     const frame = requestAnimationFrame(() => {
@@ -295,7 +295,7 @@ export function BottomComposer({
       const paintedOver = readPaintedOver();
       if (
         !paintedOver.editorVisible ||
-        paintedOver.docName !== arrivedOverDoc ||
+        paintedOver.documentPath !== arrivedOverDoc ||
         paintedOver.effectiveSurface !== arrivedOverSurface
       ) {
         return;
@@ -304,7 +304,7 @@ export function BottomComposer({
       const card = cardRef.current;
       if (!card) return;
       revealCaretAboveComposerCard({
-        docName: arrivedOverDoc,
+        documentPath: arrivedOverDoc,
         surface: arrivedOverSurface,
         card,
       });
@@ -340,7 +340,7 @@ export function BottomComposer({
   const [dismissedFiles, setDismissedFiles] = useState<ReadonlySet<string>>(() => new Set());
   const [inlineMentions, setInlineMentions] = useState<readonly string[]>([]);
 
-  const activeFilePath = folderMode || docName == null ? '' : docName;
+  const activeFilePath = folderMode || documentPath == null ? '' : documentPath;
   useEffect(() => {
     if (folderMode || isEmpty) return;
     setTouchedFiles((prev) => nextTouchedFiles(prev, activeFilePath, dismissedFiles, isSeedIntact));
@@ -650,7 +650,7 @@ export function BottomComposer({
     if (folderMode) {
       const dispatchMentions = allMentions.filter((path) => path !== folderPath);
       return buildComposerHandoffInput({
-        docName: null,
+        documentPath: null,
         folderRelativePath: folderPath,
         workspace,
         instruction,
@@ -661,16 +661,16 @@ export function BottomComposer({
     }
 
     const selection = pinnedSelection ? selectionSnapshotToCompose(pinnedSelection) : undefined;
-    const selectionDoc = pinnedSelection?.docName ?? null;
-    const leadDocName = pinnedSelection
+    const selectionDoc = pinnedSelection?.documentPath ?? null;
+    const leadPath = pinnedSelection
       ? selectionDoc
       : fileChips.includes(activeFilePath)
-        ? (docName ?? null)
+        ? (documentPath ?? null)
         : null;
-    const dispatchMentions = allMentions.filter((path) => path !== leadDocName);
+    const dispatchMentions = allMentions.filter((path) => path !== leadPath);
     return buildComposerHandoffInput({
-      docName: leadDocName,
-      ...(leadDocName !== null ? { docRelativePath: leadDocName } : {}),
+      documentPath: leadPath,
+      ...(leadPath !== null ? { docRelativePath: leadPath } : {}),
       workspace,
       instruction,
       mentions: dispatchMentions,
@@ -722,7 +722,7 @@ export function BottomComposer({
   let pinnedLabel = '';
   let pinnedPreview = '';
   if (pinnedSelection) {
-    const basename = pinnedSelection.docName.split('/').pop() ?? '';
+    const basename = pinnedSelection.documentPath.split('/').pop() ?? '';
     pinnedLabel = selectionChipLabel(pinnedSelection, basename);
     pinnedPreview = lightRenderMarkdownPreview(pinnedSelection.markdown);
   }
@@ -890,7 +890,7 @@ export function BottomComposer({
         >
           <Composer.Input
             ariaLabel={t`Ask AI`}
-            mentionRecency={{ currentDocName: activeDocOrNull, recentPaths: [] }}
+            mentionRecency={{ currentPath: activeDocOrNull, recentPaths: [] }}
             attachmentDrop={attachmentDrop}
             onEmptyChange={setIsEmpty}
             onContentChange={(doc) => {

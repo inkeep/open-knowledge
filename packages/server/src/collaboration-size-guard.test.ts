@@ -153,7 +153,7 @@ function settledGrowth(source: string, edit: (document: Y.Doc) => Uint8Array): n
     ytext: document.getText('source'),
     mdManager,
     schema,
-    docName: 'settled.md',
+    documentPath: 'settled.md',
     deferGuardEnabled: false,
     telemetry: 'silent',
   });
@@ -205,7 +205,7 @@ test('a large rich-text paste that fits near the page-open limit is admitted and
     ytext: document.getText('source'),
     mdManager,
     schema,
-    docName: document.name,
+    documentPath: document.name,
     deferGuardEnabled: false,
   });
   try {
@@ -474,7 +474,7 @@ test('a rich-text size check leaves live observer metrics unchanged and creates 
       ytext: document.getText('source'),
       mdManager,
       schema,
-      docName: document.name,
+      documentPath: document.name,
       deferGuardEnabled: false,
     });
     try {

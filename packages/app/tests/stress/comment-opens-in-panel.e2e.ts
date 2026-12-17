@@ -8,8 +8,8 @@ const COMMENT = 'Toast or roast? Say which.';
 
 const commentCards = '[data-comment-thread-card]';
 
-async function openWithComment(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openWithComment(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.tiptap-editor .ProseMirror').first();
   await expect(editor).toContainText('Warm the bowl');
@@ -32,7 +32,7 @@ async function openWithComment(page: Page, docName: string): Promise<void> {
       const { items } = await comments.list({ brainId: 'local' });
       threadId = items.find(
         (thread) =>
-          thread.path === `${docName}.md` &&
+          thread.path === `${documentPath}.md` &&
           thread.messages.some((message) => message.body === COMMENT),
       )?.id;
       return threadId;
@@ -66,10 +66,10 @@ test('clicking a commented passage shows the comment in the panel, not over the 
   page,
   api,
 }) => {
-  const docName = `comment-in-panel-${Date.now()}`;
-  await api.seedDocs([{ name: docName, markdown: SEED }]);
+  const documentPath = `comment-in-panel-${Date.now()}`;
+  await api.seedDocs([{ name: documentPath, markdown: SEED }]);
 
-  await openWithComment(page, docName);
+  await openWithComment(page, documentPath);
 
   const editor = page.locator('.tiptap-editor .ProseMirror').first();
   await expect(editor).toContainText('Warm the bowl');
@@ -87,10 +87,10 @@ test('clicking a commented passage shows the comment in the panel, not over the 
 });
 
 test('clicking unrelated text stands the comment down again', async ({ page, api }) => {
-  const docName = `comment-stand-down-${Date.now()}`;
-  await api.seedDocs([{ name: docName, markdown: SEED }]);
+  const documentPath = `comment-stand-down-${Date.now()}`;
+  await api.seedDocs([{ name: documentPath, markdown: SEED }]);
 
-  await openWithComment(page, docName);
+  await openWithComment(page, documentPath);
 
   const editor = page.locator('.tiptap-editor .ProseMirror').first();
   await expect(editor).toContainText('Warm the bowl');
@@ -109,10 +109,10 @@ test('clicking unrelated text stands the comment down again', async ({ page, api
 });
 
 test('the margin icon opens the same comment in the same place', async ({ page, api }) => {
-  const docName = `comment-in-panel-rail-${Date.now()}`;
-  await api.seedDocs([{ name: docName, markdown: SEED }]);
+  const documentPath = `comment-in-panel-rail-${Date.now()}`;
+  await api.seedDocs([{ name: documentPath, markdown: SEED }]);
 
-  await openWithComment(page, docName);
+  await openWithComment(page, documentPath);
   await expect(page.locator('.tiptap-editor .ProseMirror').first()).toContainText('Warm the bowl');
 
   await page.getByRole('button', { name: 'Open comment', exact: true }).click();
@@ -128,14 +128,14 @@ test('the margin icon is still lit for the open comment after leaving and return
   page,
   api,
 }) => {
-  const docName = `comment-rail-remount-${Date.now()}`;
+  const documentPath = `comment-rail-remount-${Date.now()}`;
   const other = `comment-rail-elsewhere-${Date.now()}`;
   await api.seedDocs([
-    { name: docName, markdown: SEED },
+    { name: documentPath, markdown: SEED },
     { name: other, markdown: 'Somewhere else entirely.' },
   ]);
 
-  await openWithComment(page, docName);
+  await openWithComment(page, documentPath);
   await expect(page.locator('.tiptap-editor .ProseMirror').first()).toContainText('Warm the bowl');
 
   await page.getByRole('button', { name: 'Open comment', exact: true }).click();
@@ -145,7 +145,7 @@ test('the margin icon is still lit for the open comment after leaving and return
   await expect(page.locator('.tiptap-editor .ProseMirror').first()).toContainText(
     'Somewhere else entirely',
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.tiptap-editor .ProseMirror').first()).toContainText('Warm the bowl');
 
@@ -159,9 +159,9 @@ test('a pending reply stays in its thread through acknowledgement and refresh', 
   page,
   api,
 }, testInfo) => {
-  const docName = `comment-pending-reply-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: SEED }]);
-  await openWithComment(page, docName);
+  const documentPath = `comment-pending-reply-${crypto.randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: SEED }]);
+  await openWithComment(page, documentPath);
   await page.locator('.tiptap-editor .ProseMirror [data-comment-thread]').first().click();
   const panel = page.locator('#panel-comments');
   const parent = panel.locator(commentCards).filter({ hasText: COMMENT });

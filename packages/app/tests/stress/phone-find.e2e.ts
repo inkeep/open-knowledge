@@ -12,8 +12,8 @@ const NARROW_PHONE = { width: 251, height: 763 } as const;
 
 test.use({ hasTouch: true, isMobile: true, viewport: PHONE });
 
-async function openDoc(page: Page, docName: string, text: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(page: Page, documentPath: string, text: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toContainText(text);
 }

@@ -54,8 +54,8 @@ export function wikiAssetTargetPath(target: string): string {
   return (withoutAnchor.split('?')[0] ?? '').trim();
 }
 
-function splitDocNameSegments(docName: string): string[] {
-  return docName.split('/').filter(Boolean);
+function splitPathSegments(documentPath: string): string[] {
+  return documentPath.split('/').filter(Boolean);
 }
 
 export function isExternalHref(value: string): boolean {
@@ -83,7 +83,7 @@ export function isIdeNavigationLink(address: string): boolean {
 
 export function classifyMarkdownHref(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): ClassifiedLinkTarget | null {
   const trimmed = href.trim();
   if (!trimmed) return null;
@@ -99,29 +99,29 @@ export function classifyMarkdownHref(
 
   const hashAt = trimmed.indexOf('#');
   const bundlePath = decodeHrefPath(hashAt < 0 ? trimmed : trimmed.slice(0, hashAt));
-  const bundleDoc = resolveSkillBundleWikiTarget(bundlePath, sourceDocName);
+  const bundleDoc = resolveSkillBundleWikiTarget(bundlePath, sourceDocumentPath);
   if (bundleDoc) {
     return {
       kind: 'doc',
-      docName: bundleDoc,
+      documentPath: bundleDoc,
       anchor: hashAt < 0 ? null : trimmed.slice(hashAt + 1),
     };
   }
 
-  const slashDoc = resolveSkillSlashTarget(bundlePath, sourceDocName);
+  const slashDoc = resolveSkillSlashTarget(bundlePath, sourceDocumentPath);
   if (slashDoc) {
     return {
       kind: 'doc',
-      docName: slashDoc,
+      documentPath: slashDoc,
       anchor: hashAt < 0 ? null : trimmed.slice(hashAt + 1),
     };
   }
 
-  const internal = resolveInternalHrefPath(trimmed, sourceDocName);
+  const internal = resolveInternalHrefPath(trimmed, sourceDocumentPath);
   if (internal) {
     return {
       kind: 'doc',
-      docName: internal.docName,
+      documentPath: internal.documentPath,
       anchor: internal.anchor,
     };
   }
@@ -157,7 +157,7 @@ export function classifyWikiLinkTarget(
 
   return {
     kind: 'doc',
-    docName: trimmed,
+    documentPath: trimmed,
     anchor: anchor?.trim() || null,
   };
 }
@@ -176,7 +176,7 @@ export function htmlAttributeUrl(value: string): string {
 
 export function resolveAssetBrainPath(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   options: ResolveAssetBrainPathOptions,
 ): string | null {
   const trimmed = href.trim();
@@ -195,8 +195,8 @@ export function resolveAssetBrainPath(
   const effectivePath = isServerAbsolute ? cleanPath.slice(1) : cleanPath;
   const dirParts: string[] = isServerAbsolute
     ? []
-    : sourceDocName.includes('/')
-      ? sourceDocName.split('/').slice(0, -1)
+    : sourceDocumentPath.includes('/')
+      ? sourceDocumentPath.split('/').slice(0, -1)
       : [];
 
   for (const seg of effectivePath.split('/')) {
@@ -217,10 +217,10 @@ export function buildRelativeMarkdownHref(
   targetPath: string,
   anchor: string | null = null,
 ): string {
-  const sourceDirSegments = splitDocNameSegments(sourcePath);
+  const sourceDirSegments = splitPathSegments(sourcePath);
   sourceDirSegments.pop();
 
-  const targetSegments = splitDocNameSegments(targetPath);
+  const targetSegments = splitPathSegments(targetPath);
 
   let commonPrefixLength = 0;
   while (

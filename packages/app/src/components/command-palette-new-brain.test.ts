@@ -13,7 +13,7 @@ function context(over: Partial<PaletteCommandContext>): PaletteCommandContext {
   return {
     bridge: null,
     singleFile: false,
-    activeDocName: null,
+    activePath: null,
     contextualTargetKind: 'doc',
     viewMenuState: {},
     ...over,

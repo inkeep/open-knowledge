@@ -30,9 +30,9 @@ export interface DocReadOutcomeCounts {
 }
 
 export interface DocumentReadService {
-  exists(docName: DocumentPath): boolean;
-  admit(docName: DocumentPath): Promise<void>;
-  readDoc(docName: DocumentPath): Promise<ReadDocResult>;
+  exists(documentPath: DocumentPath): boolean;
+  admit(documentPath: DocumentPath): Promise<void>;
+  readDoc(documentPath: DocumentPath): Promise<ReadDocResult>;
   counts(): DocReadOutcomeCounts;
 }
 
@@ -42,9 +42,9 @@ export interface DocumentReadServiceDeps {
   readonly collaborationPersistence: CollaborationPersistence;
   readonly lifecycleOf: (
     document: Document | null,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
   ) => LifecycleStatus | null;
-  readonly admitFromDisk?: (docName: DocumentPath) => Promise<void>;
+  readonly admitFromDisk?: (documentPath: DocumentPath) => Promise<void>;
 }
 
 function profileForStrategy(strategy: SeedStrategy): ReadProfile {
@@ -65,25 +65,27 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
   const profile = profileForStrategy(collaborationPersistence.seedStrategy);
   const counts = { hitLoaded: 0, hitStored: 0, notFound: 0 };
 
-  function exists(docName: DocumentPath): boolean {
-    return hocuspocus.documents.has(docName) || docRegistry.idForPath(docName) !== undefined;
+  function exists(documentPath: DocumentPath): boolean {
+    return (
+      hocuspocus.documents.has(documentPath) || docRegistry.idForPath(documentPath) !== undefined
+    );
   }
 
-  async function admit(docName: DocumentPath): Promise<void> {
-    if (docRegistry.published?.(docName) === false) throw documentClosingRefusal();
-    if (admitFromDisk !== undefined && docRegistry.idForPath(docName) === undefined)
-      await admitFromDisk(docName);
+  async function admit(documentPath: DocumentPath): Promise<void> {
+    if (docRegistry.published?.(documentPath) === false) throw documentClosingRefusal();
+    if (admitFromDisk !== undefined && docRegistry.idForPath(documentPath) === undefined)
+      await admitFromDisk(documentPath);
   }
 
-  async function readDoc(docName: DocumentPath): Promise<ReadDocResult> {
-    if (docRegistry.published?.(docName) === false) throw documentClosingRefusal();
-    const loaded = hocuspocus.documents.get(docName);
+  async function readDoc(documentPath: DocumentPath): Promise<ReadDocResult> {
+    if (docRegistry.published?.(documentPath) === false) throw documentClosingRefusal();
+    const loaded = hocuspocus.documents.get(documentPath);
     if (loaded) {
       const selection = residentReadSelection(
         collaborationPersistence.residentLifetimes,
         loaded,
-        docName,
-        docRegistry.idForPath(docName) !== undefined,
+        documentPath,
+        docRegistry.idForPath(documentPath) !== undefined,
       );
       if (selection === 'unavailable') throw documentClosingRefusal();
       if (selection === 'resident') {
@@ -91,12 +93,12 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
         return {
           ok: true,
           content: loaded.getText('source').toString(),
-          lifecycle: lifecycleOf(loaded, docName),
+          lifecycle: lifecycleOf(loaded, documentPath),
         };
       }
     }
-    await admit(docName);
-    const stored = await collaborationPersistence.readStoredHead(docName);
+    await admit(documentPath);
+    const stored = await collaborationPersistence.readStoredHead(documentPath);
     if (!stored.ok) {
       counts.notFound += 1;
       return { ok: false, reason: 'not-found' };
@@ -105,7 +107,7 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
     return {
       ok: true,
       content: stored.content,
-      lifecycle: lifecycleOf(null, docName),
+      lifecycle: lifecycleOf(null, documentPath),
       version: stored.version,
     };
   }

@@ -180,7 +180,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
       handle.mutateFileIndex({
         kind: 'delete',
         path: resolve(contentDir, 'doomed.md'),
-        docName: 'doomed.md',
+        documentPath: 'doomed.md',
       });
       handle.mutateFileIndex({
         kind: 'file-delete',
@@ -210,7 +210,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
       handle.mutateFileIndex({
         kind: 'create',
         path: resolve(contentDir, 'c.md'),
-        docName: 'c.md',
+        documentPath: 'c.md',
         content: '# C\n',
       });
       const third = handle.getFileIndex();

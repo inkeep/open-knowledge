@@ -125,14 +125,14 @@ interface CmFactoryResult {
 type CmFactory = (container: HTMLElement) => CmFactoryResult;
 
 interface MountTiptapParams {
-  docName: string;
+  documentPath: string;
   container: HTMLElement;
   factory: TiptapFactory;
   sizeStats?: SizeStats;
 }
 
 interface MountCmParams {
-  docName: string;
+  documentPath: string;
   container: HTMLElement;
   factory: CmFactory;
   sizeStats?: SizeStats;
@@ -155,29 +155,29 @@ export interface RenameSnapshot {
 
 const renameSnapshotStore = new Map<string, RenameSnapshot>();
 
-export function storeRenameSnapshot(toDocName: string, snapshot: RenameSnapshot): void {
+export function storeRenameSnapshot(toDocumentPath: string, snapshot: RenameSnapshot): void {
   if (renameSnapshotStore.size >= MAX_CACHE) {
     const oldest = renameSnapshotStore.keys().next().value;
     if (oldest !== undefined) renameSnapshotStore.delete(oldest);
   }
-  renameSnapshotStore.set(toDocName, snapshot);
+  renameSnapshotStore.set(toDocumentPath, snapshot);
   mark('ok/cache/snapshot-stored', {
-    toDocName,
+    toDocumentPath,
     htmlBytes: snapshot.html.length,
     hasScroll: snapshot.scrollTop > 0,
     hasSelection: snapshot.selection !== null,
   });
 }
 
-export function peekRenameSnapshot(docName: string): RenameSnapshot | null {
-  return renameSnapshotStore.get(docName) ?? null;
+export function peekRenameSnapshot(documentPath: string): RenameSnapshot | null {
+  return renameSnapshotStore.get(documentPath) ?? null;
 }
 
-export function __consumeRenameSnapshot(docName: string): RenameSnapshot | null {
-  const snapshot = renameSnapshotStore.get(docName) ?? null;
-  renameSnapshotStore.delete(docName);
+export function __consumeRenameSnapshot(documentPath: string): RenameSnapshot | null {
+  const snapshot = renameSnapshotStore.get(documentPath) ?? null;
+  renameSnapshotStore.delete(documentPath);
   mark('ok/cache/snapshot-consumed', {
-    docName,
+    documentPath,
     hit: snapshot !== null,
     hasScroll: snapshot !== null && snapshot.scrollTop > 0,
     hasSelection: snapshot !== null && snapshot.selection !== null,
@@ -185,13 +185,13 @@ export function __consumeRenameSnapshot(docName: string): RenameSnapshot | null 
   return snapshot;
 }
 
-export function clearRenameSnapshot(docName: string): void {
-  const hadEntry = renameSnapshotStore.has(docName);
+export function clearRenameSnapshot(documentPath: string): void {
+  const hadEntry = renameSnapshotStore.has(documentPath);
   if (!hadEntry) return;
-  const snapshot = renameSnapshotStore.get(docName) ?? null;
-  renameSnapshotStore.delete(docName);
+  const snapshot = renameSnapshotStore.get(documentPath) ?? null;
+  renameSnapshotStore.delete(documentPath);
   mark('ok/cache/snapshot-consumed', {
-    docName,
+    documentPath,
     hit: snapshot !== null,
     hasScroll: snapshot !== null && snapshot.scrollTop > 0,
     hasSelection: snapshot !== null && snapshot.selection !== null,
@@ -255,14 +255,14 @@ export function captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): v
       if (cachedEntry && !cachedEntry.editor.isDestroyed) {
         if (cachedEntry.ytext.length === 0) {
           mark('ok/cache/snapshot-skipped-empty', {
-            fromDocName: renamedDoc.fromPath,
+            fromDocumentPath: renamedDoc.fromPath,
           });
           continue;
         }
         if (listedDocumentEditorKind(renamedDoc.toPath) !== 'markdown') {
           mark('ok/cache/snapshot-skipped-class-change', {
-            fromDocName: renamedDoc.fromPath,
-            toDocName: renamedDoc.toPath,
+            fromDocumentPath: renamedDoc.fromPath,
+            toDocumentPath: renamedDoc.toPath,
           });
           continue;
         }
@@ -272,11 +272,11 @@ export function captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): v
           selection: captureSelection(cachedEntry.editor),
         });
       } else {
-        mark('ok/cache/snapshot-skipped', { fromDocName: renamedDoc.fromPath });
+        mark('ok/cache/snapshot-skipped', { fromDocumentPath: renamedDoc.fromPath });
       }
     } catch (err) {
       mark('ok/cache/snapshot-capture-failed', {
-        fromDocName: renamedDoc.fromPath,
+        fromDocumentPath: renamedDoc.fromPath,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -303,14 +303,14 @@ function tryCreateParkingNode(): HTMLElement | null {
 }
 
 export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
-  const { docName, container, factory, sizeStats } = params;
+  const { documentPath, container, factory, sizeStats } = params;
 
   const gateRefuses = sizeStats ? !shouldCacheEditor(sizeStats) : false;
   if (!CACHE_ENABLED || gateRefuses) {
     const fresh = factory(container);
     mark('ok/cache/miss', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
       reason: !CACHE_ENABLED ? 'kill-switch' : 'size-gate',
@@ -322,7 +322,7 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
       provider: fresh.provider,
       scrollTop: 0,
       hadFocus: false,
-      activeMountKey: docName,
+      activeMountKey: documentPath,
       parkingNode: null,
       __uncached: true,
     };
@@ -330,36 +330,36 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
     return uncached;
   }
 
-  const reuse = tiptapCache.get(docName);
+  const reuse = tiptapCache.get(documentPath);
   if (reuse) {
     mark('ok/cache/reparent-start', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       kind: 'tiptap',
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
     });
     reparentTiptapDom(reuse, container);
-    reuse.activeMountKey = docName;
-    touchLru(tiptapLru, docName);
-    if (scrollSuppressionHolder(docName) !== 'landing') container.scrollTop = reuse.scrollTop;
+    reuse.activeMountKey = documentPath;
+    touchLru(tiptapLru, documentPath);
+    if (scrollSuppressionHolder(documentPath) !== 'landing') container.scrollTop = reuse.scrollTop;
     if (reuse.hadFocus) {
       try {
         reuse.editor.commands.focus();
       } catch {}
     }
     mark('ok/cache/reparent-end', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       kind: 'tiptap',
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
     });
-    mark('ok/cache/hit', { docName, mountId: getMountId(docName), kind: 'tiptap' });
+    mark('ok/cache/hit', { documentPath, mountId: getMountId(documentPath), kind: 'tiptap' });
     if (sizeStats) {
       mark('ok/cold/editor-mount-stats', {
-        docName,
-        mountId: getMountId(docName),
+        documentPath,
+        mountId: getMountId(documentPath),
         viewCount: sizeStats.viewCount,
         bytes: sizeStats.bytes,
         cacheHit: true,
@@ -370,7 +370,7 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
   }
 
   while (tiptapCache.size >= MAX_CACHE) {
-    const oldest = findEvictable(tiptapLru, docName);
+    const oldest = findEvictable(tiptapLru, documentPath);
     if (!oldest) break;
     evictTiptapEditor(oldest, 'closed');
   }
@@ -383,14 +383,14 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
     provider: fresh.provider,
     scrollTop: 0,
     hadFocus: false,
-    activeMountKey: docName,
+    activeMountKey: documentPath,
     parkingNode: null,
   };
-  tiptapCache.set(docName, entry);
-  touchLru(tiptapLru, docName);
+  tiptapCache.set(documentPath, entry);
+  touchLru(tiptapLru, documentPath);
   mark('ok/cache/miss', {
-    docName,
-    mountId: getMountId(docName),
+    documentPath,
+    mountId: getMountId(documentPath),
     viewCount: sizeStats?.viewCount ?? -1,
     bytes: sizeStats?.bytes ?? -1,
     reason: 'cold',
@@ -398,8 +398,8 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
   });
   if (sizeStats) {
     mark('ok/cold/editor-mount-stats', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       viewCount: sizeStats.viewCount,
       bytes: sizeStats.bytes,
       cacheHit: false,
@@ -422,10 +422,10 @@ export function releaseTiptapEditor(entry: TiptapCacheEntry, owner: object): voi
 }
 
 export function parkTiptapEditor(entry: TiptapCacheEntry): void {
-  const docName = entry.activeMountKey;
+  const documentPath = entry.activeMountKey;
   if (!CACHE_ENABLED || entry.__uncached) {
-    if (docName) {
-      invalidateMountPromise(docName);
+    if (documentPath) {
+      invalidateMountPromise(documentPath);
     }
     liveUncachedTiptap.delete(entry);
     const undoManager = readEditorUndoManager(entry.editor);
@@ -433,7 +433,7 @@ export function parkTiptapEditor(entry: TiptapCacheEntry): void {
       entry.editor.destroy();
     } catch (err) {
       mark('ok/cache/park-destroy-failed', {
-        docName: docName ?? '',
+        documentPath: documentPath ?? '',
         kind: 'tiptap',
         stage: 'editor',
         message: err instanceof Error ? err.message : String(err),
@@ -464,12 +464,13 @@ export function parkTiptapEditor(entry: TiptapCacheEntry): void {
   entry.activeMountKey = null;
 }
 
-export function evictTiptapView(docName: string, cause: EditorTeardownCause): boolean {
-  invalidateMountPromise(docName);
-  const entry = tiptapCache.get(docName);
+export function evictTiptapView(documentPath: string, cause: EditorTeardownCause): boolean {
+  invalidateMountPromise(documentPath);
+  const entry = tiptapCache.get(documentPath);
   if (!entry) {
     for (const uncached of liveUncachedTiptap)
-      if (uncached.activeMountKey === docName) recordEditorTeardownCause(uncached.editor, cause);
+      if (uncached.activeMountKey === documentPath)
+        recordEditorTeardownCause(uncached.editor, cause);
     return false;
   }
 
@@ -478,7 +479,7 @@ export function evictTiptapView(docName: string, cause: EditorTeardownCause): bo
     destroyEditor(entry.editor, cause);
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'tiptap',
       stage: 'editor',
       message: err instanceof Error ? err.message : String(err),
@@ -487,21 +488,21 @@ export function evictTiptapView(docName: string, cause: EditorTeardownCause): bo
   if (undoManager) {
     undoManager.restore = undefined;
   }
-  tiptapCache.delete(docName);
-  const lruIdx = tiptapLru.indexOf(docName);
+  tiptapCache.delete(documentPath);
+  const lruIdx = tiptapLru.indexOf(documentPath);
   if (lruIdx !== -1) tiptapLru.splice(lruIdx, 1);
-  mark('ok/cache/evict-view', { docName, kind: 'tiptap' });
+  mark('ok/cache/evict-view', { documentPath, kind: 'tiptap' });
   return true;
 }
 
-export function evictTiptapEditor(docName: string, cause: EditorTeardownCause): boolean {
-  const entry = tiptapCache.get(docName);
-  if (!evictTiptapView(docName, cause) || !entry) return false;
+export function evictTiptapEditor(documentPath: string, cause: EditorTeardownCause): boolean {
+  const entry = tiptapCache.get(documentPath);
+  if (!evictTiptapView(documentPath, cause) || !entry) return false;
   try {
     entry.provider.destroy();
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'tiptap',
       stage: 'provider',
       message: err instanceof Error ? err.message : String(err),
@@ -511,26 +512,26 @@ export function evictTiptapEditor(docName: string, cause: EditorTeardownCause): 
     entry.ydoc.destroy();
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'tiptap',
       stage: 'ydoc',
       message: err instanceof Error ? err.message : String(err),
     });
   }
 
-  mark('ok/cache/evict', { docName, kind: 'tiptap' });
+  mark('ok/cache/evict', { documentPath, kind: 'tiptap' });
   return true;
 }
 
 export function mountCmEditor(params: MountCmParams): CmCacheEntry {
-  const { docName, container, factory, sizeStats } = params;
+  const { documentPath, container, factory, sizeStats } = params;
 
   const gateRefuses = sizeStats ? !shouldCacheEditor(sizeStats) : false;
   if (!CACHE_ENABLED || gateRefuses) {
     const fresh = factory(container);
     mark('ok/cache/miss', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
       reason: !CACHE_ENABLED ? 'kill-switch' : 'size-gate',
@@ -547,42 +548,42 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
       placeholderCompartment: fresh.placeholderCompartment,
       scrollTop: 0,
       hadFocus: false,
-      activeMountKey: docName,
+      activeMountKey: documentPath,
       parkingNode: null,
       __uncached: true,
     };
   }
 
-  const reuse = cmCache.get(docName);
+  const reuse = cmCache.get(documentPath);
   if (reuse) {
     mark('ok/cache/reparent-start', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       kind: 'cm',
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
     });
     reparentCmDom(reuse, container);
-    reuse.activeMountKey = docName;
-    touchLru(cmLru, docName);
-    if (scrollSuppressionHolder(docName) !== 'landing') container.scrollTop = reuse.scrollTop;
+    reuse.activeMountKey = documentPath;
+    touchLru(cmLru, documentPath);
+    if (scrollSuppressionHolder(documentPath) !== 'landing') container.scrollTop = reuse.scrollTop;
     if (reuse.hadFocus) {
       try {
         reuse.view.focus();
       } catch {}
     }
     mark('ok/cache/reparent-end', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       kind: 'cm',
       viewCount: sizeStats?.viewCount ?? -1,
       bytes: sizeStats?.bytes ?? -1,
     });
-    mark('ok/cache/hit', { docName, mountId: getMountId(docName), kind: 'cm' });
+    mark('ok/cache/hit', { documentPath, mountId: getMountId(documentPath), kind: 'cm' });
     if (sizeStats) {
       mark('ok/cold/editor-mount-stats', {
-        docName,
-        mountId: getMountId(docName),
+        documentPath,
+        mountId: getMountId(documentPath),
         viewCount: sizeStats.viewCount,
         bytes: sizeStats.bytes,
         cacheHit: true,
@@ -593,7 +594,7 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
   }
 
   while (cmCache.size >= MAX_CACHE) {
-    const oldest = findEvictable(cmLru, docName);
+    const oldest = findEvictable(cmLru, documentPath);
     if (!oldest) break;
     evictCmEditor(oldest);
   }
@@ -610,14 +611,14 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
     placeholderCompartment: fresh.placeholderCompartment,
     scrollTop: 0,
     hadFocus: false,
-    activeMountKey: docName,
+    activeMountKey: documentPath,
     parkingNode: null,
   };
-  cmCache.set(docName, entry);
-  touchLru(cmLru, docName);
+  cmCache.set(documentPath, entry);
+  touchLru(cmLru, documentPath);
   mark('ok/cache/miss', {
-    docName,
-    mountId: getMountId(docName),
+    documentPath,
+    mountId: getMountId(documentPath),
     viewCount: sizeStats?.viewCount ?? -1,
     bytes: sizeStats?.bytes ?? -1,
     reason: 'cold',
@@ -625,8 +626,8 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
   });
   if (sizeStats) {
     mark('ok/cold/editor-mount-stats', {
-      docName,
-      mountId: getMountId(docName),
+      documentPath,
+      mountId: getMountId(documentPath),
       viewCount: sizeStats.viewCount,
       bytes: sizeStats.bytes,
       cacheHit: false,
@@ -642,7 +643,7 @@ export function parkCmEditor(entry: CmCacheEntry): void {
       entry.view.destroy();
     } catch (err) {
       mark('ok/cache/park-destroy-failed', {
-        docName: entry.activeMountKey ?? '',
+        documentPath: entry.activeMountKey ?? '',
         kind: 'cm',
         stage: 'view',
         message: err instanceof Error ? err.message : String(err),
@@ -670,7 +671,7 @@ export function parkCmEditor(entry: CmCacheEntry): void {
 
 function destroyCmUndoManager(
   entry: CmCacheEntry,
-  docName: string,
+  documentPath: string,
   event: 'park-destroy-failed' | 'evict-failed',
 ): void {
   const undoManager = entry.undoManager;
@@ -681,7 +682,7 @@ function destroyCmUndoManager(
     undoManager.destroy();
   } catch (err) {
     mark(`ok/cache/${event}`, {
-      docName,
+      documentPath,
       kind: 'cm',
       stage: 'undo-manager',
       message: err instanceof Error ? err.message : String(err),
@@ -689,28 +690,28 @@ function destroyCmUndoManager(
   }
 }
 
-export function evictCmEditor(docName: string): boolean {
-  const entry = cmCache.get(docName);
+export function evictCmEditor(documentPath: string): boolean {
+  const entry = cmCache.get(documentPath);
   if (!entry) return false;
 
-  unregisterFullPageCmView(docName, entry.view);
+  unregisterFullPageCmView(documentPath, entry.view);
 
   try {
     entry.view.destroy();
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'cm',
       stage: 'view',
       message: err instanceof Error ? err.message : String(err),
     });
   }
-  destroyCmUndoManager(entry, docName, 'evict-failed');
+  destroyCmUndoManager(entry, documentPath, 'evict-failed');
   try {
     entry.provider.destroy();
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'cm',
       stage: 'provider',
       message: err instanceof Error ? err.message : String(err),
@@ -720,17 +721,17 @@ export function evictCmEditor(docName: string): boolean {
     entry.ydoc.destroy();
   } catch (err) {
     mark('ok/cache/evict-failed', {
-      docName,
+      documentPath,
       kind: 'cm',
       stage: 'ydoc',
       message: err instanceof Error ? err.message : String(err),
     });
   }
 
-  cmCache.delete(docName);
-  const lruIdx = cmLru.indexOf(docName);
+  cmCache.delete(documentPath);
+  const lruIdx = cmLru.indexOf(documentPath);
   if (lruIdx !== -1) cmLru.splice(lruIdx, 1);
-  mark('ok/cache/evict', { docName, kind: 'cm' });
+  mark('ok/cache/evict', { documentPath, kind: 'cm' });
   return true;
 }
 
@@ -772,65 +773,65 @@ function reparentCmDom(entry: CmCacheEntry, container: HTMLElement): void {
   }
 }
 
-function touchLru(lru: string[], docName: string): void {
-  const idx = lru.indexOf(docName);
+function touchLru(lru: string[], documentPath: string): void {
+  const idx = lru.indexOf(documentPath);
   if (idx !== -1) lru.splice(idx, 1);
-  lru.push(docName);
+  lru.push(documentPath);
 }
 
-function findEvictable(lru: string[], mountingDocName: string): string | null {
-  for (const docName of lru) {
-    if (docName === mountingDocName) continue;
-    if (activityMountList.has(docName)) continue;
-    return docName;
+function findEvictable(lru: string[], mountingPath: string): string | null {
+  for (const documentPath of lru) {
+    if (documentPath === mountingPath) continue;
+    if (activityMountList.has(documentPath)) continue;
+    return documentPath;
   }
   mark('ok/cache/evict-fallback-activity-saturated', {
-    mountingDocName,
+    mountingPath,
     lruLength: lru.length,
     activityMountCount: activityMountList.size,
   });
-  for (const docName of lru) {
-    if (docName === mountingDocName) continue;
-    return docName;
+  for (const documentPath of lru) {
+    if (documentPath === mountingPath) continue;
+    return documentPath;
   }
   return null;
 }
 
-export function setActivityMountList(docNames: readonly string[]): void {
+export function setActivityMountList(documentPaths: readonly string[]): void {
   const prev = activityMountList;
-  const next = new Set(docNames);
-  const managed = activeProviderPool?.setActivityDocNames?.(next);
+  const next = new Set(documentPaths);
+  const managed = activeProviderPool?.setActivityPaths?.(next);
 
-  for (const docName of prev) {
-    if (next.has(docName)) continue;
-    const provider = findProvider(docName);
+  for (const documentPath of prev) {
+    if (next.has(documentPath)) continue;
+    const provider = findProvider(documentPath);
     if (!provider) continue;
-    if (managed && activeProviderPool?.entries.get(docName)?.provider === provider) continue;
+    if (managed && activeProviderPool?.entries.get(documentPath)?.provider === provider) continue;
     try {
       collaborationSessionFor(provider).detach(provider);
-      mark('ok/cache/disconnect', { docName });
+      mark('ok/cache/disconnect', { documentPath });
     } catch (err) {
       mark('ok/cache/disconnect-failed', {
-        docName,
+        documentPath,
         message: err instanceof Error ? err.message : String(err),
       });
     }
   }
 
-  for (const docName of next) {
-    if (prev.has(docName)) continue;
-    const provider = findProvider(docName);
+  for (const documentPath of next) {
+    if (prev.has(documentPath)) continue;
+    const provider = findProvider(documentPath);
     if (!provider) continue;
-    if (managed && activeProviderPool?.entries.get(docName)?.provider === provider) continue;
+    if (managed && activeProviderPool?.entries.get(documentPath)?.provider === provider) continue;
     const emitFailed = (err: unknown): void => {
       mark('ok/cache/connect-failed', {
-        docName,
+        documentPath,
         message: err instanceof Error ? err.message : String(err),
       });
     };
     try {
       collaborationSessionFor(provider).attach(provider);
-      mark('ok/cache/connect', { docName });
+      mark('ok/cache/connect', { documentPath });
     } catch (err) {
       emitFailed(err);
     }
@@ -841,30 +842,30 @@ export function setActivityMountList(docNames: readonly string[]): void {
 
 let activeProviderPool: {
   entries: ReadonlyMap<string, { provider: HocuspocusProvider }>;
-  setActivityDocNames?: (names: ReadonlySet<string>) => boolean;
+  setActivityPaths?: (names: ReadonlySet<string>) => boolean;
 } | null = null;
 
-function findProvider(docName: string): HocuspocusProvider | null {
-  const tip = tiptapCache.get(docName);
+function findProvider(documentPath: string): HocuspocusProvider | null {
+  const tip = tiptapCache.get(documentPath);
   if (tip) return tip.provider;
-  const cm = cmCache.get(docName);
+  const cm = cmCache.get(documentPath);
   if (cm) return cm.provider;
   if (activeProviderPool) {
-    const entry = activeProviderPool.entries.get(docName);
+    const entry = activeProviderPool.entries.get(documentPath);
     if (entry) return entry.provider;
   }
   return null;
 }
 
 export function subscribePoolEviction(pool: {
-  onEvict: (cb: (docName: string, cause: EditorTeardownCause) => void) => () => void;
+  onEvict: (cb: (documentPath: string, cause: EditorTeardownCause) => void) => () => void;
   entries: ReadonlyMap<string, { provider: HocuspocusProvider }>;
-  setActivityDocNames?: (names: ReadonlySet<string>) => boolean;
+  setActivityPaths?: (names: ReadonlySet<string>) => boolean;
 }): () => void {
   activeProviderPool = pool;
-  const unsubscribeEviction = pool.onEvict((docName, cause) => {
-    evictTiptapEditor(docName, cause);
-    evictCmEditor(docName);
+  const unsubscribeEviction = pool.onEvict((documentPath, cause) => {
+    evictTiptapEditor(documentPath, cause);
+    evictCmEditor(documentPath);
   });
   return () => {
     unsubscribeEviction();
@@ -882,12 +883,12 @@ export function __getCacheOrder(kind: 'tiptap' | 'cm'): string[] {
   return kind === 'tiptap' ? [...tiptapLru] : [...cmLru];
 }
 
-export function peekTiptap(docName: string): TiptapCacheEntry | undefined {
-  return tiptapCache.get(docName);
+export function peekTiptap(documentPath: string): TiptapCacheEntry | undefined {
+  return tiptapCache.get(documentPath);
 }
 
-export function __peekCm(docName: string): CmCacheEntry | undefined {
-  return cmCache.get(docName);
+export function __peekCm(documentPath: string): CmCacheEntry | undefined {
+  return cmCache.get(documentPath);
 }
 
 export function __getActivityMountList(): string[] {
@@ -895,9 +896,9 @@ export function __getActivityMountList(): string[] {
 }
 
 export function __resetCacheForTests(): void {
-  for (const docName of tiptapCache.keys()) evictTiptapEditor(docName, 'closed');
+  for (const documentPath of tiptapCache.keys()) evictTiptapEditor(documentPath, 'closed');
   liveUncachedTiptap.clear();
-  for (const docName of cmCache.keys()) evictCmEditor(docName);
+  for (const documentPath of cmCache.keys()) evictCmEditor(documentPath);
   activityMountList = new Set();
   activeProviderPool = null;
   renameSnapshotStore.clear();

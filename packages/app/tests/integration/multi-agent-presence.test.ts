@@ -26,7 +26,7 @@ async function presenceMap() {
 async function writeAs(
   markdown: string,
   body: {
-    docName: string;
+    documentPath: string;
     position: 'replace' | 'append';
     agentId: string;
     agentName: string;
@@ -36,7 +36,7 @@ async function writeAs(
   expect(response.status, await response.clone().text()).toBe(200);
   const avatar = async () =>
     Object.entries(await presenceMap()).find(
-      ([, entry]) => entry.displayName === body.agentName && entry.currentDoc === body.docName,
+      ([, entry]) => entry.displayName === body.agentName && entry.currentDoc === body.documentPath,
     )?.[0];
   await expect.poll(avatar).toBeDefined();
   return (await avatar()) ?? '';
@@ -49,13 +49,13 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
     const uuidB = `uuid-b-${crypto.randomUUID().slice(0, 8)}`;
 
     const keyA = await writeAs('# Claude was here', {
-      docName: doc,
+      documentPath: doc,
       position: 'replace',
       agentId: uuidA,
       agentName: 'Claude',
     });
     const keyB = await writeAs('# Cursor was here', {
-      docName: doc,
+      documentPath: doc,
       position: 'append',
       agentId: uuidB,
       agentName: 'Cursor',
@@ -89,13 +89,13 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
     const uuidB = `uuid-b-${crypto.randomUUID().slice(0, 8)}`;
 
     const keyA = await writeAs('# A on foo', {
-      docName: docFoo,
+      documentPath: docFoo,
       position: 'replace',
       agentId: uuidA,
       agentName: 'Claude',
     });
     const keyB = await writeAs('# B on foo', {
-      docName: docFoo,
+      documentPath: docFoo,
       position: 'append',
       agentId: uuidB,
       agentName: 'Cursor',
@@ -103,7 +103,7 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
 
     expect(
       await writeAs('# B on bar', {
-        docName: docBar,
+        documentPath: docBar,
         position: 'replace',
         agentId: uuidB,
         agentName: 'Cursor',
@@ -120,7 +120,7 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
     const uuid = `uuid-metrics-${crypto.randomUUID().slice(0, 8)}`;
 
     const key = await writeAs('# metrics probe', {
-      docName: doc,
+      documentPath: doc,
       position: 'replace',
       agentId: uuid,
       agentName: 'Claude',

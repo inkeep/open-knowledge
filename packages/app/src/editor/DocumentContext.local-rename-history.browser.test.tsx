@@ -36,10 +36,7 @@ function listPages(...paths: readonly string[]): void {
     pages: new Set(paths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(paths.map((path) => storedDocumentPath(path))), true),
   });
 }
 
@@ -55,12 +52,12 @@ type RenameState = 'idle' | 'pending' | 'settled' | 'failed';
 function Harness() {
   const ctx = useDocumentContext();
   const [renameState, setRenameState] = useState<RenameState>('idle');
-  const open = (docName: string, anchor?: string) => {
+  const open = (documentPath: string, anchor?: string) => {
     ctx.openTarget(
-      { kind: 'doc', target: docName, docName },
+      { kind: 'doc', target: documentPath, documentPath },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
-    pushHashWithoutNavigation(pageHash(docName, anchor), 'permanent');
+    pushHashWithoutNavigation(pageHash(documentPath, anchor), 'permanent');
   };
   const move = (fromPath: string, toPath: string) => {
     setRenameState('pending');
@@ -98,10 +95,12 @@ async function click(name: string) {
   await userEvent.click(screen.getByRole('button', { name }));
 }
 
-async function openAndAwaitAddress(name: string, docName: string) {
+async function openAndAwaitAddress(name: string, documentPath: string) {
   await click(name);
-  await waitFor(() => expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(docName)));
-  expect(window.location.hash).toBe(`#/${docName}`);
+  await waitFor(() =>
+    expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(documentPath)),
+  );
+  expect(window.location.hash).toBe(`#/${documentPath}`);
 }
 
 async function awaitRenameSettled() {

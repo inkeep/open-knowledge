@@ -1,4 +1,4 @@
-import { skillFileLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { skillFileLivePath } from '@inkeep/openknowledge-core/constants/cc1';
 import {
   ASSET_EXTENSIONS,
   mediaKindForSidebarAssetExtension,
@@ -31,7 +31,7 @@ import {
   hashFromDocPath,
   hashFromFolderPath,
   hashFromListedDocOrNewPage,
-  hashFromStudioDocName,
+  hashFromStudioPath,
   hashIfListed,
   isSameHash,
   skillFileFromHash,
@@ -51,20 +51,20 @@ import {
 } from './page-list-cache';
 import { isSafeNavigationUrl } from './safe-navigation-url';
 
-export function currentLinkSourceDocName(locationHash = currentRoute()): string {
+export function currentLinkSourcePath(locationHash = currentRoute()): string {
   const route = parseDocRoute(locationHash);
   switch (route?.kind) {
     case 'doc':
-      return currentDocumentIndex().docNameAt(route.path) ?? '';
+      return currentDocumentIndex().listedPath(route.path) ?? '';
     case 'artifact':
-      return route.docName;
+      return route.documentPath;
     case 'asset':
       return route.assetPath;
     case 'skills':
-      return route.docName ?? '';
+      return route.documentPath ?? '';
     case 'skill-file': {
       const skillFile = skillFileFromHash(locationHash);
-      return skillFile ? skillFileLiveDocName(skillFile.scope, skillFile.name, skillFile.path) : '';
+      return skillFile ? skillFileLivePath(skillFile.scope, skillFile.name, skillFile.path) : '';
     }
     default:
       return '';
@@ -75,54 +75,54 @@ export function classifyCurrentMarkdownHref(
   href: string,
   locationHash = currentRoute(),
 ): ClassifiedLinkTarget | null {
-  return classifyMarkdownHref(href, currentLinkSourceDocName(locationHash));
+  return classifyMarkdownHref(href, currentLinkSourcePath(locationHash));
 }
 
 function linkedHash(
-  docName: string,
+  documentPath: string,
   anchor: string | null,
   pageList: PageListCacheSnapshot | null,
 ): string | null {
-  if (pageList === null) return hashIfListed(currentDocumentIndex(), docName, anchor);
-  const address = linkAddress(docName, pageList);
+  if (pageList === null) return hashIfListed(currentDocumentIndex(), documentPath, anchor);
+  const address = linkAddress(documentPath, pageList);
   return address.kind === 'folder'
     ? hashFromFolderPath(address.folderPath, anchor)
     : hashFromListedDocOrNewPage(
         pageList.documentIndex ?? currentDocumentIndex(),
         pageList.pages,
-        address.docName,
+        address.documentPath,
         anchor,
       );
 }
 
 export function toInternalHashHref(
-  { docName, anchor }: Pick<DocLinkTarget, 'docName' | 'anchor'>,
+  { documentPath, anchor }: Pick<DocLinkTarget, 'documentPath' | 'anchor'>,
   pageList: PageListCacheSnapshot | null = getPageListCache(),
 ): string | null {
-  return linkedHash(docName, anchor, pageList);
+  return linkedHash(documentPath, anchor, pageList);
 }
 
 export function toMarkdownTargetHashHref(
-  { docName, anchor }: Pick<DocLinkTarget, 'docName' | 'anchor'>,
+  { documentPath, anchor }: Pick<DocLinkTarget, 'documentPath' | 'anchor'>,
   pageList: PageListCacheSnapshot | null = getPageListCache(),
 ): string | null {
-  return linkedHash(docName, anchor === null ? null : decodeHrefAnchor(anchor), pageList);
+  return linkedHash(documentPath, anchor === null ? null : decodeHrefAnchor(anchor), pageList);
 }
 
 export function openMarkdownTargetInNewTab(
-  target: Pick<DocLinkTarget, 'docName' | 'anchor'>,
+  target: Pick<DocLinkTarget, 'documentPath' | 'anchor'>,
 ): void {
   const href = toMarkdownTargetHashHref(target);
   if (href !== null) openHashHrefInNewTab(href);
 }
 
 export async function pushLinkedHashOnceListed(
-  docName: string,
+  documentPath: string,
   linkedHashOf: () => string | null,
 ): Promise<void> {
   const awaited = writeAddressOnceListed(linkedHashOf, pushRoute);
   if (awaited === null) return;
-  await documentPathOf(docName).catch((error: unknown) => {
+  await documentPathOf(documentPath).catch((error: unknown) => {
     if (!stillAwaits(awaited)) return;
     forgetAwaitedListedAddress();
     if (publicApiNotFoundResource(error) === 'document') return;
@@ -136,7 +136,7 @@ export async function pushLinkedHashOnceListed(
           label: t`Try again`,
           onSelect: () => {
             requestPageListRefresh();
-            void pushLinkedHashOnceListed(docName, linkedHashOf);
+            void pushLinkedHashOnceListed(documentPath, linkedHashOf);
           },
         },
       },
@@ -159,17 +159,19 @@ export function openLinkInNewTab(href: string): void {
   else openExternalUrl(href, { newWindow: true });
 }
 
-function navigateToInternalHashHref(resolved: Pick<DocLinkTarget, 'docName' | 'anchor'>): void {
+function navigateToInternalHashHref(
+  resolved: Pick<DocLinkTarget, 'documentPath' | 'anchor'>,
+): void {
   const href = toMarkdownTargetHashHref(resolved);
   if (href !== null && resolved.anchor && isSameHash(currentRoute(), href)) {
     requestRepeatAnchorNavigation();
     return;
   }
-  void pushLinkedHashOnceListed(resolved.docName, () => toMarkdownTargetHashHref(resolved));
+  void pushLinkedHashOnceListed(resolved.documentPath, () => toMarkdownTargetHashHref(resolved));
 }
 
 export function openInternalHashHrefInNewTab(
-  resolved: Pick<DocLinkTarget, 'docName' | 'anchor'>,
+  resolved: Pick<DocLinkTarget, 'documentPath' | 'anchor'>,
 ): void {
   const href = toInternalHashHref(resolved);
   if (href !== null) openHashHrefInNewTab(href);
@@ -298,14 +300,14 @@ export function chipLinkActivation(
 
 export function sectionHashHref(
   anchor: string,
-  docName: string,
+  documentPath: string,
   locationHash = currentRoute(),
   pageList: PageListCacheSnapshot | null = getPageListCache(),
 ): string | null {
   const route = parseDocRoute(locationHash);
-  return route?.kind === 'skills' && route.docName === docName
-    ? hashFromStudioDocName(docName, decodeHrefAnchor(anchor))
-    : toMarkdownTargetHashHref({ docName, anchor }, pageList);
+  return route?.kind === 'skills' && route.documentPath === documentPath
+    ? hashFromStudioPath(documentPath, decodeHrefAnchor(anchor))
+    : toMarkdownTargetHashHref({ documentPath, anchor }, pageList);
 }
 
 function navigateToAnchorHref(anchor: string, locationHash = currentRoute()): void {
@@ -319,8 +321,8 @@ function navigateToAnchorHref(anchor: string, locationHash = currentRoute()): vo
     pushRoute(href);
     return;
   }
-  if (route?.kind !== 'skills' || route.docName === undefined) return;
-  const href = hashFromStudioDocName(route.docName, decodeHrefAnchor(anchor));
+  if (route?.kind !== 'skills' || route.documentPath === undefined) return;
+  const href = hashFromStudioPath(route.documentPath, decodeHrefAnchor(anchor));
   if (isSameHash(currentRoute(), href)) {
     requestRepeatAnchorNavigation();
     return;
@@ -328,17 +330,17 @@ function navigateToAnchorHref(anchor: string, locationHash = currentRoute()): vo
   pushRoute(href);
 }
 
-export function navigateToSection(anchor: string, docName: string): void {
+export function navigateToSection(anchor: string, documentPath: string): void {
   const route = parseDocRoute(currentRoute());
-  const shownDocName =
+  const shownPath =
     route?.kind === 'doc'
-      ? currentDocumentIndex().docNameAt(route.path)
+      ? currentDocumentIndex().listedPath(route.path)
       : route?.kind === 'artifact' || route?.kind === 'skills'
-        ? route.docName
+        ? route.documentPath
         : null;
-  const showsAnotherPage = shownDocName !== null && shownDocName !== docName;
+  const showsAnotherPage = shownPath !== null && shownPath !== documentPath;
   if (showsAnotherPage)
-    void pushLinkedHashOnceListed(docName, () => sectionHashHref(anchor, docName));
+    void pushLinkedHashOnceListed(documentPath, () => sectionHashHref(anchor, documentPath));
   else navigateToAnchorHref(anchor);
 }
 
@@ -366,5 +368,5 @@ export function buildCurrentRelativeMarkdownHref(
   anchor: string | null,
   locationHash = currentRoute(),
 ): string {
-  return buildRelativeMarkdownHref(currentLinkSourceDocName(locationHash), targetPath, anchor);
+  return buildRelativeMarkdownHref(currentLinkSourcePath(locationHash), targetPath, anchor);
 }

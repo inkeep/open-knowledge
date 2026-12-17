@@ -100,7 +100,7 @@ vi.doMock('@/lib/file-menu-target-resolvers', async (importOriginal) => {
     resolveActiveTargetRelativePath: (target: EditorTabFileTarget) =>
       target.kind === 'folder'
         ? target.folderPath
-        : ((target as { docName?: string }).docName ?? ''),
+        : ((target as { documentPath?: string }).documentPath ?? ''),
   };
 });
 
@@ -131,8 +131,8 @@ function renderMenu(target: EditorTabFileTarget) {
   );
 }
 
-function docTarget(docName: string): EditorTabFileTarget {
-  return { kind: 'doc', target: docName, docName };
+function docTarget(documentPath: string): EditorTabFileTarget {
+  return { kind: 'doc', target: documentPath, documentPath };
 }
 
 const OK_GATED_ACTIONS = ['Duplicate', 'Rename', 'Delete'];
@@ -281,7 +281,7 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
     await userEvent.click(reveal);
 
     await waitFor(() =>
-      expect(host?.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/meeting.md' }]),
+      expect(host?.syncedReveals).toEqual([{ kind: 'document', documentPath: 'notes/meeting.md' }]),
     );
   });
 

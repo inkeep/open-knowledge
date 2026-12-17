@@ -55,7 +55,7 @@ test('an asset copy that names its asset by ID refuses when a document has taken
         ok: true,
         kind: 'file',
         path: 'large-copy.md',
-        duplicatedDocNames: [storedDocumentPath('large-copy.md')],
+        duplicatedPaths: [storedDocumentPath('large-copy.md')],
       };
     },
   };

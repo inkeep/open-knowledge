@@ -13,8 +13,8 @@ import { renameLookupKey } from '../link-tables/rename-keys.ts';
 import { linkRewriteAdmitted, readHeadMirrorState } from '../search-projection.ts';
 import type { DocLineageResolver } from './capture.ts';
 import {
-  type DocNameResolver,
   mirroredBytes,
+  type PathResolver,
   readLaggingHead,
   replayedBytes,
   type UnreplayableReports,
@@ -74,7 +74,7 @@ function docIds(tx: BrainTransaction, sql: string, params: readonly unknown[]): 
 
 function linkingDocIds(
   tx: BrainTransaction,
-  registry: DocNameResolver & DocLineageResolver,
+  registry: PathResolver & DocLineageResolver,
   query: Parameters<RenameCandidateReader>[0],
 ): Set<string> {
   const ids = new Set<string>();
@@ -93,7 +93,7 @@ function linkingDocIds(
 
 function planCandidates(
   tx: BrainTransaction,
-  registry: DocNameResolver & DocLineageResolver,
+  registry: PathResolver & DocLineageResolver,
   query: Parameters<RenameCandidateReader>[0],
 ): CandidatePlan {
   const linking = linkingDocIds(tx, registry, query);
@@ -219,7 +219,7 @@ async function* readCandidates(
 
 export function createRenameCandidateReader(options: {
   readonly db: BrainDb;
-  readonly registry: DocNameResolver & DocLineageResolver;
+  readonly registry: PathResolver & DocLineageResolver;
   readonly batchSize?: number;
   readonly warm?: () => Promise<void>;
 }): RenameCandidateReader {

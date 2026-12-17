@@ -23,8 +23,8 @@ import { SettingsRoot } from '@/settings/root/settings-root';
 import { ThreadView } from './ThreadView';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 
 const codexCandidates: { current: readonly RemoteModelCandidate[] } = { current: [] };

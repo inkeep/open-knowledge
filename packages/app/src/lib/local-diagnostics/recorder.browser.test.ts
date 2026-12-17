@@ -366,7 +366,7 @@ describe('the local diagnostic recording', () => {
 
   test('a console call keeps its message and operational fields but not the names it was given', async () => {
     console.warn('[recorder-test] could not open', 'Quarterly Secret Plan.md', {
-      docName: 'Quarterly Secret Plan',
+      documentPath: 'Quarterly Secret Plan',
       attempt: 2,
       reason: 'timeout',
       title: 'Quarterly Secret Plan',
@@ -400,20 +400,20 @@ describe('the local diagnostic recording', () => {
   });
 
   test('a name the app interpolates into a message, an error or a structured log is withheld', async () => {
-    const docName = 'clients/Quarterly Secret Plan';
-    noteDocumentName(docName);
-    const id = documentNames.id(docName);
-    console.log(`[syncPromise] ${docName} resolved in 12ms`);
+    const documentPath = 'clients/Quarterly Secret Plan';
+    noteDocumentName(documentPath);
+    const id = documentNames.id(documentPath);
+    console.log(`[syncPromise] ${documentPath} resolved in 12ms`);
     console.error(
       '[provider-pool] could not switch',
-      new Error(`Cannot setActive — "${docName}" is not open`),
+      new Error(`Cannot setActive — "${documentPath}" is not open`),
     );
     console.warn(
       JSON.stringify({
         event: 'ok-live-edit-refused',
-        docName,
+        documentPath,
         reason: 'read-only',
-        note: `refused for ${docName}`,
+        note: `refused for ${documentPath}`,
       }),
     );
 
@@ -521,14 +521,14 @@ describe('the local diagnostic recording', () => {
 
   test('a document name logged inside an encoded store name or as a record key is withheld', async () => {
     const names = ['roadmap', 'clients/Quarterly Secret Plan'];
-    for (const docName of names) {
-      noteDocumentName(docName);
+    for (const documentPath of names) {
+      noteDocumentName(documentPath);
       const dbName = clientPersistenceDbName({
         accountId: 'account-7',
         namespace: 'brain-7',
         branch: 'main',
         serverInstanceId: 'server-7',
-        docName,
+        documentPath,
       });
       console.warn(`[ProviderPool] IDB delete blocked for ${dbName}`);
       console.warn(
@@ -566,8 +566,9 @@ describe('the local diagnostic recording', () => {
 
   test('a page name containing percent escapes is withheld in the form the text takes', async () => {
     const names = ['plans/Roadmap%2026', 'budget/Spend%Ad review'];
-    for (const docName of names) noteDocumentName(docName);
-    for (const docName of names) console.warn(`[recorder-test] could not open ${docName}`);
+    for (const documentPath of names) noteDocumentName(documentPath);
+    for (const documentPath of names)
+      console.warn(`[recorder-test] could not open ${documentPath}`);
 
     const recording = await exported();
     const warnings = recording.entries.flatMap((entry) =>
@@ -578,7 +579,9 @@ describe('the local diagnostic recording', () => {
 
     expect(JSON.stringify(recording)).not.toMatch(/Roadmap|Spend/);
     expect(warnings).toEqual(
-      names.map((docName) => `[recorder-test] could not open ${documentNames.id(docName)}`),
+      names.map(
+        (documentPath) => `[recorder-test] could not open ${documentNames.id(documentPath)}`,
+      ),
     );
   });
 

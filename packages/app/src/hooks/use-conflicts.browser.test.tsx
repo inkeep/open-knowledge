@@ -29,7 +29,7 @@ function issued<T>(value: T | undefined): T {
 function stuck(path: string, overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
   return {
     incidentId: `incident-${path}`,
-    docName: path,
+    documentPath: path,
     relPath: path,
     reason: 'conflict',
     owner: 'user',
@@ -112,13 +112,13 @@ function RenderCountProbe() {
   return <span data-testid="render-count-files">{conflicts.length}</span>;
 }
 
-function DocProbe({ docName, testId }: { docName: string | null; testId: string }) {
-  const entry = useDocConflict(docName);
+function DocProbe({ documentPath, testId }: { documentPath: string | null; testId: string }) {
+  const entry = useDocConflict(documentPath);
   return <span data-testid={testId}>{entry === null ? 'none' : entry.file}</span>;
 }
 
-function EntryEffectProbe({ docName, testId }: { docName: string; testId: string }) {
-  const entry = useDocConflict(docName);
+function EntryEffectProbe({ documentPath, testId }: { documentPath: string; testId: string }) {
+  const entry = useDocConflict(documentPath);
   const [effectRuns, setEffectRuns] = useState(0);
   useEffect(() => {
     if (entry === null) return;
@@ -153,7 +153,7 @@ describe('ConflictsProvider', () => {
     render(
       <ConflictsProvider>
         <Probe />
-        <DocProbe docName="docs/a.md" testId="a" />
+        <DocProbe documentPath="docs/a.md" testId="a" />
       </ConflictsProvider>,
     );
 
@@ -185,13 +185,13 @@ describe('ConflictsProvider', () => {
         file: 'docs/a.md',
         detectedAt: '2026-11-04T10:00:00.000Z',
         conflict: 'reconcile',
-        docName: 'docs/a.md',
+        documentPath: 'docs/a.md',
       },
       {
         file: 'docs/b.md',
         detectedAt: '2026-11-04T10:01:00.000Z',
         conflict: 'reconcile',
-        docName: 'docs/b.md',
+        documentPath: 'docs/b.md',
       },
     ]);
   });
@@ -236,8 +236,8 @@ describe('ConflictsProvider', () => {
     installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
-        <EntryEffectProbe docName="docs/a.md" testId="a-effects" />
-        <DocProbe docName="docs/b.md" testId="b" />
+        <EntryEffectProbe documentPath="docs/a.md" testId="a-effects" />
+        <DocProbe documentPath="docs/b.md" testId="b" />
       </ConflictsProvider>,
     );
     await waitFor(() => expect(screen.getByTestId('a-effects').textContent).toBe('1'));
@@ -254,9 +254,9 @@ describe('ConflictsProvider', () => {
     render(
       <ConflictsProvider>
         <Probe />
-        <DocProbe docName="docs/a.md" testId="a" />
-        <DocProbe docName="docs/b.md" testId="b" />
-        <DocProbe docName={null} testId="nothing-open" />
+        <DocProbe documentPath="docs/a.md" testId="a" />
+        <DocProbe documentPath="docs/b.md" testId="b" />
+        <DocProbe documentPath={null} testId="nothing-open" />
       </ConflictsProvider>,
     );
 
@@ -276,9 +276,9 @@ describe('ConflictsProvider', () => {
     installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
-        <DocProbe docName="docs/a.md" testId="known" />
-        <DocProbe docName="docs/never-heard-of-it.md" testId="unknown" />
-        <DocProbe docName={null} testId="nullish" />
+        <DocProbe documentPath="docs/a.md" testId="known" />
+        <DocProbe documentPath="docs/never-heard-of-it.md" testId="unknown" />
+        <DocProbe documentPath={null} testId="nullish" />
       </ConflictsProvider>,
     );
 
@@ -289,7 +289,7 @@ describe('ConflictsProvider', () => {
 
   test('useDocConflict throws when rendered outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(() => render(<DocProbe docName="docs/a.md" testId="loose" />)).toThrow(
+    expect(() => render(<DocProbe documentPath="docs/a.md" testId="loose" />)).toThrow(
       ConflictsProviderMissingError,
     );
   });

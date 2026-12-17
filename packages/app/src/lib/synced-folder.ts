@@ -166,7 +166,7 @@ function isMissingCopyRefusal(reason: SyncedRefusal): reason is MissingCopyRefus
 function itemName(item: CloudSyncedItem): string | null {
   switch (item.kind) {
     case 'document':
-      return assetFileName(item.docName);
+      return assetFileName(item.documentPath);
     case 'asset':
     case 'folder':
       return assetFileName(item.relPath);

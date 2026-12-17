@@ -13,7 +13,7 @@ vi.mock('@/lib/toast', async (importOriginal) => {
   return { ...actual, toast: { ...actual.toast, show: vi.fn() } };
 });
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 import { editEntry, problemResponse } from '@/components/timeline-fixtures.test-helper';
@@ -136,7 +136,7 @@ const toastError = vi.mocked(toast.show);
 
 function diffView(row: Row, parent: Row | null): TimelineDiffView {
   return {
-    docName,
+    documentPath,
     version: row.version,
     parentVersion: parent?.version ?? null,
     laterEdits: row === NEWER ? 0 : 1,
@@ -177,7 +177,7 @@ function enterCloudBrain(): void {
   setBrowserBrainId(CLOUD_BRAIN_ID);
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
   window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
-  publishListedDocuments([docName]);
+  publishListedDocuments([documentPath]);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
 }
 
@@ -187,26 +187,26 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
-function renderTimeline(docName: string, preview?: { row: Row; parent: Row | null }) {
+function renderTimeline(documentPath: string, preview?: { row: Row; parent: Row | null }) {
   const view: TimelineDiffView | null = preview ? diffView(preview.row, preview.parent) : null;
   if (view) openTimelineDiff(view);
   return render(
     <TooltipProvider>
-      <TimelineContent docName={docName} onScreen />
+      <TimelineContent documentPath={documentPath} onScreen />
       {view && <TimelineDiffPane view={view} />}
     </TooltipProvider>,
   );
 }
 
-let docName: string;
+let documentPath: string;
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
-  docName = `notes-${crypto.randomUUID()}.md`;
+  documentPath = `notes-${crypto.randomUUID()}.md`;
   originalFetch = globalThis.fetch;
   toastError.mockClear();
   vi.stubGlobal('Worker', SourceDiffWorker);
-  publishListedDocuments([docName]);
+  publishListedDocuments([documentPath]);
 });
 
 afterEach(() => {
@@ -227,7 +227,7 @@ describe('restoring a version from the timeline list', () => {
       rollback: () =>
         problemResponse(503, 'urn:openknowledge:error:history-unavailable', 'History unavailable'),
     });
-    renderTimeline(docName);
+    renderTimeline(documentPath);
 
     await restoreRow(OLDER);
 
@@ -243,7 +243,7 @@ describe('restoring a version from the timeline list', () => {
       rollback: () =>
         problemResponse(410, 'urn:openknowledge:error:version-unreadable', 'Version unreadable'),
     });
-    renderTimeline(docName);
+    renderTimeline(documentPath);
 
     await restoreRow(OLDER);
 
@@ -261,7 +261,7 @@ describe('restoring a version from the timeline list', () => {
       rollback: () =>
         problemResponse(410, 'urn:openknowledge:error:version-unreadable', 'Version unreadable'),
     });
-    renderTimeline(docName);
+    renderTimeline(documentPath);
 
     await restoreRow(NEWER);
 
@@ -275,7 +275,7 @@ describe('restoring a version from the timeline list', () => {
       rollback: () =>
         problemResponse(410, 'urn:openknowledge:error:version-unreadable', 'Version unreadable'),
     });
-    renderTimeline(docName);
+    renderTimeline(documentPath);
 
     await waitFor(() => expect(rowOf(OLDER)).toBeTruthy());
     expect(within(rowOf(OLDER)).queryByText(UNREADABLE_ROW_LABEL)).toBeNull();
@@ -298,7 +298,7 @@ describe('previewing a version whose stored history cannot be read', () => {
           : versionContent(row),
     });
 
-    renderTimeline(docName, { row: OLDER, parent: null });
+    renderTimeline(documentPath, { row: OLDER, parent: null });
 
     await waitFor(() => expect(screen.getByText(UNREADABLE_COPY)).toBeTruthy());
     expect(screen.queryByText('Diff unavailable')).toBeNull();
@@ -312,7 +312,7 @@ describe('previewing a version whose stored history cannot be read', () => {
       read: () => publicApiError(503, 'HISTORY_UNAVAILABLE', 'History unavailable'),
     });
 
-    renderTimeline(docName, { row: OLDER, parent: null });
+    renderTimeline(documentPath, { row: OLDER, parent: null });
     const status = within(screen.getByTestId('timeline-diff-pane')).getByRole('status');
 
     await waitFor(() => expect(screen.getByText(UNAVAILABLE_COPY)).toBeTruthy());
@@ -331,7 +331,7 @@ describe('previewing a version whose stored history cannot be read', () => {
           : versionContent(row),
     });
 
-    renderTimeline(docName, { row: NEWER, parent: OLDER });
+    renderTimeline(documentPath, { row: NEWER, parent: OLDER });
 
     await waitFor(() => expect(within(pane()).getByText(EARLIER_UNREADABLE_COPY)).toBeTruthy());
     expect(within(pane()).queryByText(UNREADABLE_COPY)).toBeNull();
@@ -349,7 +349,7 @@ describe('previewing a version whose stored history cannot be read', () => {
           : versionContent(row),
     });
 
-    renderTimeline(docName, { row: NEWER, parent: OLDER });
+    renderTimeline(documentPath, { row: NEWER, parent: OLDER });
 
     await waitFor(() => expect(within(pane()).getByText(EARLIER_UNAVAILABLE_COPY)).toBeTruthy());
     expect(within(pane()).queryByText(UNAVAILABLE_COPY)).toBeNull();
@@ -365,7 +365,7 @@ describe('previewing a version whose stored history cannot be read', () => {
         row === OLDER ? new Response('upstream exploded', { status: 500 }) : versionContent(row),
     });
 
-    renderTimeline(docName, { row: NEWER, parent: OLDER });
+    renderTimeline(documentPath, { row: NEWER, parent: OLDER });
 
     await waitFor(() => expect(within(pane()).getByText('Diff unavailable')).toBeTruthy());
     expect(within(pane()).getByText(NEWER.version)).toBeTruthy();
@@ -383,7 +383,7 @@ describe('previewing a version whose stored history cannot be read', () => {
       },
     });
 
-    renderTimeline(docName, { row: NEWER, parent: OLDER });
+    renderTimeline(documentPath, { row: NEWER, parent: OLDER });
     await waitFor(() => expect(parentAsked).toBe(true));
     const restore = screen.getByTestId('timeline-diff-restore');
     restore.focus();
@@ -403,7 +403,7 @@ describe('previewing a version whose stored history cannot be read', () => {
         problemResponse(410, 'urn:openknowledge:error:version-unreadable', 'Version unreadable'),
     });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
 
     const restore = await screen.findByTestId('timeline-diff-restore');
     restore.focus();
@@ -431,7 +431,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
       },
     });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
 
     await waitFor(() => expect(screen.getByText(RETRYING_COPY)).toBeTruthy());
     await advance(FIRST_RETRY_DELAY_MS);
@@ -451,7 +451,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
       },
     });
 
-    renderTimeline(docName, { row: NEWER, parent: OLDER });
+    renderTimeline(documentPath, { row: NEWER, parent: OLDER });
 
     await waitFor(() => expect(within(paneStatus()).getByText(EARLIER_RETRYING_COPY)).toBeTruthy());
     expect(within(pane()).queryByText(EARLIER_UNAVAILABLE_COPY)).toBeNull();
@@ -471,7 +471,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
       },
     });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
     const status = paneStatus();
     const refusal = await within(status).findByText(ANY_UNAVAILABLE_COPY);
     const refusalText = refusal.firstChild;
@@ -497,7 +497,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
     enterCloudBrain();
     mockTimeline({ read: unreadableOnRetry() });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
     await within(paneStatus()).findByText(RETRYING_COPY);
     const restore = screen.getByTestId('timeline-diff-restore');
     restore.focus();
@@ -514,7 +514,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
     enterCloudBrain();
     mockTimeline({ read: unreadableOnRetry() });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
     await within(paneStatus()).findByText(RETRYING_COPY);
     await waitFor(() => expect(rowOffersRestore(NEWER)).toBe(true));
     const restore = rowOf(NEWER).querySelector<HTMLElement>(
@@ -534,7 +534,7 @@ describe('previewing a version while the archive is briefly unreachable', () => 
     enterCloudBrain();
     mockTimeline({ read: unreadableOnRetry() });
 
-    renderTimeline(docName, { row: NEWER, parent: null });
+    renderTimeline(documentPath, { row: NEWER, parent: null });
     await within(paneStatus()).findByText(RETRYING_COPY);
     await waitFor(() => expect(rowOffersRestore(OLDER)).toBe(true));
     const otherRow = openerOf(OLDER);
@@ -618,7 +618,7 @@ describe('where keyboard focus lands after a confirmed restore', () => {
 
   test('a refused restore from the list leaves focus on the row whose restore was taken away', async () => {
     mockTimeline({ rollback: unreadableRollback });
-    renderTimeline(docName);
+    renderTimeline(documentPath);
     await waitFor(() => expect(rowOffersRestore(OLDER)).toBe(true));
 
     const restore = rowOf(OLDER).querySelector<HTMLElement>(
@@ -633,7 +633,7 @@ describe('where keyboard focus lands after a confirmed restore', () => {
 
   test('a refused restore from the preview leaves focus on the preview close control', async () => {
     mockTimeline({ rollback: unreadableRollback });
-    renderTimeline(docName, { row: OLDER, parent: null });
+    renderTimeline(documentPath, { row: OLDER, parent: null });
 
     await confirmFrom(
       await screen.findByTestId('timeline-diff-restore'),
@@ -648,7 +648,7 @@ describe('where keyboard focus lands after a confirmed restore', () => {
 
   test('a successful restore from the list returns focus to the restore control', async () => {
     mockTimeline({});
-    renderTimeline(docName);
+    renderTimeline(documentPath);
     await waitFor(() => expect(rowOffersRestore(OLDER)).toBe(true));
 
     const restore = rowOf(OLDER).querySelector<HTMLElement>(

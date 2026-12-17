@@ -264,7 +264,7 @@ test('a chat started from a note window while the main window shows Brain settin
     agentSource: 'registry',
     agentId: CLAUDE_AGENT.id,
     prompt: 'Which pages mention the launch date?',
-    docName: 'note.md',
+    documentPath: 'note.md',
     titleHint: null,
   });
   await backToBrain();
@@ -295,7 +295,7 @@ test("a note window's request to show a page's comments while the main window sh
   const { bridge } = await openLocalBrain();
   await openBrainSettings('Files and links');
 
-  bridge.sendFromNoteWindow({ kind: 'reveal-comments', docName: 'note.md', scope: 'doc' });
+  bridge.sendFromNoteWindow({ kind: 'reveal-comments', documentPath: 'note.md', scope: 'doc' });
 
   await expect.element(brainSettings()).not.toBeInTheDocument();
 

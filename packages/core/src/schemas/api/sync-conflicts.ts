@@ -27,7 +27,7 @@ export const ConflictEntrySchema = z
     conflict: ConflictKindSchema,
     reason: ReconcileReasonSchema.optional().catch(undefined),
     conflictKind: z.enum(['git', 'stale-external-write']).optional(),
-    docName: z.string().nullable(),
+    documentPath: z.string().nullable(),
     theirsSha: z.string().optional(),
     baseSha: z.string().optional(),
   })

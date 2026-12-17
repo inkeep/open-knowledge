@@ -60,7 +60,7 @@ export type SingleFileOpenPlan =
   | {
       readonly mode: 'project';
       readonly projectRoot: string;
-      readonly docName: string;
+      readonly documentPath: string;
       readonly path: DocumentPath;
       readonly canonicalFilePath: string;
     }
@@ -69,7 +69,7 @@ export type SingleFileOpenPlan =
       readonly canonicalFilePath: string;
       readonly contentDir: string;
       readonly singleDocRelPath: string;
-      readonly docName: string;
+      readonly documentPath: string;
       readonly path: DocumentPath;
     };
 
@@ -120,7 +120,7 @@ export function prepareSingleFileOpen(
     return {
       mode: 'project',
       projectRoot: brainRoot,
-      docName: storedDocumentPath(path),
+      documentPath: storedDocumentPath(path),
       path: storedDocumentPath(path),
       canonicalFilePath,
     };
@@ -133,7 +133,7 @@ export function prepareSingleFileOpen(
     return {
       mode: 'project',
       projectRoot: brainRoot,
-      docName: storedDocumentPath(relPath),
+      documentPath: storedDocumentPath(relPath),
       path: storedDocumentPath(relPath),
       canonicalFilePath,
     };
@@ -145,7 +145,7 @@ export function prepareSingleFileOpen(
     canonicalFilePath,
     contentDir: fileDir,
     singleDocRelPath,
-    docName: storedDocumentPath(singleDocRelPath),
+    documentPath: storedDocumentPath(singleDocRelPath),
     path: storedDocumentPath(singleDocRelPath),
   };
 }

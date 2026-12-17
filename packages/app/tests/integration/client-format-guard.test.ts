@@ -30,8 +30,8 @@ afterEach(async () => {
 
 test('the local server refuses an editor that predates nested component sources', async () => {
   server = await createTestServer();
-  const docName = `test-${crypto.randomUUID()}.md`;
-  const current = await createTestClient(server.port, docName, {
+  const documentPath = `test-${crypto.randomUUID()}.md`;
+  const current = await createTestClient(server.port, documentPath, {
     token: JSON.stringify(
       clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.90.0' }),
     ),
@@ -43,7 +43,7 @@ test('the local server refuses an editor that predates nested component sources'
   const answered = Promise.withResolvers<string>();
   const outdated = new HocuspocusProvider({
     url: `ws://127.0.0.1:${server.port}/collab`,
-    name: docName,
+    name: documentPath,
     document,
     token: JSON.stringify({
       clientProtocolVersion: PROTOCOL_VERSION,

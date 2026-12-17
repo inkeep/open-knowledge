@@ -31,13 +31,13 @@ function brainWithReplacedPage(
     ['b.md', liveDocument(LINKED)],
   ]);
   const refusals: unknown[] = [];
-  const getSession = async (docName: string) => {
-    if (docName === replaced) {
+  const getSession = async (documentPath: string) => {
+    if (documentPath === replaced) {
       const refusal = refuse();
       refusals.push(refusal);
       throw refusal;
     }
-    return { dc: { document: documents.get(docName) } };
+    return { dc: { document: documents.get(documentPath) } };
   };
   const application = {
     documentReadService: {
@@ -68,7 +68,7 @@ function brainWithReplacedPage(
     },
     writeContent: async (
       session: { dc: { document: Y.Doc } },
-      _docName: string,
+      _documentPath: string,
       _attribution: unknown,
       mutate: (document: Y.Doc) => void,
     ) => {
@@ -159,9 +159,9 @@ test('a rewrite whose write to a quarantined page is refused says so, not that t
   const { application } = brainWithReplacedPage('none');
   const refusing = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b.md') throw new QuarantinedDocumentError();
-      return application.writeContent(session, docName, attribution, mutate);
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
+      if (documentPath === 'b.md') throw new QuarantinedDocumentError();
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } as BrainApplication;
 
@@ -179,9 +179,9 @@ test('a rewrite stopped by a concurrent overwrite of one page answers a retryabl
   const { application } = brainWithReplacedPage('none');
   const refusing = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b.md') throw new ConcurrentOverwriteRefusedError('b.md');
-      return application.writeContent(session, docName, attribution, mutate);
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
+      if (documentPath === 'b.md') throw new ConcurrentOverwriteRefusedError('b.md');
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
 
@@ -199,9 +199,9 @@ test('a rewrite stopped by the workspace storage limit answers STORAGE_LIMIT_REA
   const { application } = brainWithReplacedPage('none');
   const refusing = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b.md') throw new StorageLimitReachedError('documentStorage');
-      return application.writeContent(session, docName, attribution, mutate);
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
+      if (documentPath === 'b.md') throw new StorageLimitReachedError('documentStorage');
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
 
@@ -225,9 +225,9 @@ test('a rewrite stopped by a full brain answers 507 STORAGE_FULL with the pages 
   const { application } = brainWithReplacedPage('none');
   const refusing = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b.md') throw new BrainStorageFullError('agent-write', full);
-      return application.writeContent(session, docName, attribution, mutate);
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
+      if (documentPath === 'b.md') throw new BrainStorageFullError('agent-write', full);
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
   const message =
@@ -258,9 +258,9 @@ test('a rewrite credits every page it rewrites to the person who asked and the c
   const credited: unknown[] = [];
   const recording = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
       credited.push((attribution as { readonly writer?: unknown }).writer);
-      return application.writeContent(session, docName, attribution, mutate);
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } as BrainApplication;
 
@@ -286,10 +286,10 @@ function recordingWrites() {
   const credited: { actor: string; writer?: unknown }[] = [];
   const recording = {
     ...application,
-    writeContent: async (...[session, docName, attribution, mutate]) => {
+    writeContent: async (...[session, documentPath, attribution, mutate]) => {
       const { actor, writer } = attribution as { actor: string; writer?: unknown };
       credited.push({ actor, writer });
-      return application.writeContent(session, docName, attribution, mutate);
+      return application.writeContent(session, documentPath, attribution, mutate);
     },
   } as BrainApplication;
   return { recording, credited };

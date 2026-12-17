@@ -26,7 +26,7 @@ type FlashWindow = {
   __okReadableFlash?: () => boolean;
 };
 
-function docName(label: string): string {
+function documentPath(label: string): string {
   return `agent-follow-scroll-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -171,7 +171,7 @@ test('opening a document an agent just wrote leaves the reader at the top', asyn
   page,
   api,
 }) => {
-  const name = docName('open-after-write');
+  const name = documentPath('open-after-write');
   await openTallDoc(page, api, name);
 
   await drainFlash(page, 'the document under test');
@@ -186,7 +186,7 @@ test('a document-spanning agent write leaves a reader where they already were', 
   page,
   api,
 }) => {
-  const name = docName('spanning');
+  const name = documentPath('spanning');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
 
@@ -207,7 +207,7 @@ test('a document-spanning agent write leaves a reader where they already were', 
 });
 
 test('an agent write below the fold is still followed toward', async ({ page, api }) => {
-  const name = docName('offscreen');
+  const name = documentPath('offscreen');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
 
@@ -231,7 +231,7 @@ test('with automatic following off, only the agent you follow is followed toward
   api,
 }) => {
   await page.addInitScript(() => localStorage.setItem('ok-acp-follow-file-v1', '0'));
-  const name = docName('followed-only');
+  const name = documentPath('followed-only');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
 
@@ -268,7 +268,7 @@ test('an agent that edits the page you are typing in does not start following it
   page,
   api,
 }) => {
-  const name = docName('typing-here');
+  const name = documentPath('typing-here');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
   await page.locator(WYSIWYG).click();
@@ -290,7 +290,7 @@ test('an agent write taller than the screen below the fold is followed to its st
   page,
   api,
 }) => {
-  const name = docName('tall');
+  const name = documentPath('tall');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
 
@@ -317,7 +317,7 @@ test('activating a document soon after an agent wrote below its fold follows the
   page,
   api,
 }) => {
-  const name = docName('activation');
+  const name = documentPath('activation');
   const { markdown } = await openTallDoc(page, api, name);
   await drainFlash(page, 'the document under test');
 

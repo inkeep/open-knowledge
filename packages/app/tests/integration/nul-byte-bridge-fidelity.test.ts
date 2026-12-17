@@ -34,13 +34,13 @@ function nulOffsets(bytes: Buffer): number[] {
 async function openPage(seed: string) {
   server = await createTestServer({ debounce: 50, maxDebounce: 200 });
   const active = server;
-  const docName = `nul-${randomUUID()}.md`;
-  const path = join(active.contentDir, docName);
+  const documentPath = `nul-${randomUUID()}.md`;
+  const path = join(active.contentDir, documentPath);
   writeFileSync(path, seed);
   await active.settleLocalFiles();
   clients = await createTestClients(active.port, {
     count: 1,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true, resetOnCleanup: false },
   });
   const client = clients[0];

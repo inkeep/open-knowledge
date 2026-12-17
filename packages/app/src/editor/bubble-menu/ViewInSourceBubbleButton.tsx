@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Kbd } from '@/components/ui/kbd';
 import { formatShortcut, formatShortcutLabel } from '@/lib/keyboard-shortcuts';
-import { getEditorDocName } from '../extensions/doc-context';
+import { getEditorPath } from '../extensions/doc-context';
 import { requestViewInSource } from '../mode-switch-landing';
 import { useSourceModeHeld } from '../use-editor-mode';
 import { getYDoc } from '../utils/get-ydoc';
@@ -17,10 +17,10 @@ export function ViewInSourceBubbleButton({ editor }: { editor: Editor }): ReactN
   if (sourceHeld) return null;
 
   const jump = (): void => {
-    const docName = getEditorDocName(editor);
+    const documentPath = getEditorPath(editor);
     const ydoc = getYDoc(editor);
-    if (docName === null || !ydoc) return;
-    requestViewInSource({ editor, docName, ytext: ydoc.getText('source') });
+    if (documentPath === null || !ydoc) return;
+    requestViewInSource({ editor, documentPath, ytext: ydoc.getText('source') });
   };
 
   return (

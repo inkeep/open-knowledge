@@ -20,7 +20,7 @@ describe('createNodePeerSimulator — factory shape', () => {
   test('count > 0 spawns N peers; handle exposes count', () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-shape-3',
+      documentPath: 'test-shape-3',
       count: 3,
       typingProfile: { kind: 'human', iki: 100, burstMs: 1000, pauseMs: 1000 },
     });
@@ -30,7 +30,7 @@ describe('createNodePeerSimulator — factory shape', () => {
   test('count = 0 produces a no-op handle', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-zero',
+      documentPath: 'test-zero',
       count: 0,
       typingProfile: { kind: 'human', iki: 100, burstMs: 1000, pauseMs: 1000 },
     });
@@ -45,7 +45,7 @@ describe('createNodePeerSimulator — factory shape', () => {
     expect(() =>
       createNodePeerSimulator({
         port: DUMMY_PORT,
-        docName: 'test-neg',
+        documentPath: 'test-neg',
         count: -1,
         typingProfile: { kind: 'human', iki: 100, burstMs: 1000, pauseMs: 1000 },
       }),
@@ -57,7 +57,7 @@ describe('createNodePeerSimulator — start() drives writes', () => {
   test('agent profile: every peer fires N writes within `count × writeIntervalMs` window', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-agent-fires',
+      documentPath: 'test-agent-fires',
       count: 2,
       typingProfile: { kind: 'agent', writeIntervalMs: 30, chunkChars: 5 },
     });
@@ -71,7 +71,7 @@ describe('createNodePeerSimulator — start() drives writes', () => {
   test('human profile: peers fire during burst window', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-human-burst',
+      documentPath: 'test-human-burst',
       count: 1,
       typingProfile: { kind: 'human', iki: 25, burstMs: 200, pauseMs: 500 },
     });
@@ -84,7 +84,7 @@ describe('createNodePeerSimulator — start() drives writes', () => {
   test('start() is idempotent — second call does not double the schedule', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-idempotent',
+      documentPath: 'test-idempotent',
       count: 1,
       typingProfile: { kind: 'agent', writeIntervalMs: 30, chunkChars: 1 },
     });
@@ -100,7 +100,7 @@ describe('createNodePeerSimulator — stop() teardown', () => {
   test('stop() cancels timers — no fires accumulate after stop resolves', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-stop-cancel',
+      documentPath: 'test-stop-cancel',
       count: 1,
       typingProfile: { kind: 'agent', writeIntervalMs: 25, chunkChars: 1 },
     });
@@ -118,7 +118,7 @@ describe('createNodePeerSimulator — stop() teardown', () => {
   test('stop() is idempotent — second await resolves immediately', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-stop-idempotent',
+      documentPath: 'test-stop-idempotent',
       count: 1,
       typingProfile: { kind: 'agent', writeIntervalMs: 50, chunkChars: 1 },
     });
@@ -135,7 +135,7 @@ describe('createNodePeerSimulator — stop() teardown', () => {
   test('stop() before start() is safe (no timers to cancel)', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-stop-before-start',
+      documentPath: 'test-stop-before-start',
       count: 2,
       typingProfile: { kind: 'agent', writeIntervalMs: 100, chunkChars: 1 },
     });
@@ -147,7 +147,7 @@ describe('createNodePeerSimulator — stop() teardown', () => {
   test('start() after stop() is a no-op (handle is terminal)', async () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-restart-blocked',
+      documentPath: 'test-restart-blocked',
       count: 1,
       typingProfile: { kind: 'agent', writeIntervalMs: 25, chunkChars: 1 },
     });
@@ -162,7 +162,7 @@ describe('createNodePeerSimulator — getFireCounts shape', () => {
   test('returns one entry per peer index, all initially zero before start()', () => {
     active = createNodePeerSimulator({
       port: DUMMY_PORT,
-      docName: 'test-counts-shape',
+      documentPath: 'test-counts-shape',
       count: 4,
       typingProfile: { kind: 'agent', writeIntervalMs: 100, chunkChars: 1 },
     });

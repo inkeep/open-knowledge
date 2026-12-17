@@ -5,6 +5,7 @@ import {
   PASSAGE_NOTE_MAX_MENTIONS,
   PASSAGE_NOTE_MAX_NAME_LENGTH,
   type PassageNoteMention,
+  THREAD_DOCUMENT_PATH,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import {
   type CommentMention,
@@ -80,21 +81,24 @@ export function passageAttachment(
     data: snapshot.markdown,
     textPayload: true,
     mimeType: 'text/markdown',
-    name: selectionChipLabel(snapshot, snapshot.docName),
-    source: { docName: snapshot.docName, selection: selectionSnapshotToCompose(snapshot) },
+    name: selectionChipLabel(snapshot, snapshot.documentPath),
+    source: {
+      [THREAD_DOCUMENT_PATH]: snapshot.documentPath,
+      selection: selectionSnapshotToCompose(snapshot),
+    },
     ...(note === undefined ? {} : { note: note.text }),
     ...(note === undefined || note.mentions.length === 0 ? {} : { noteMentions: note.mentions }),
   };
 }
 
-export function commentPassageAttachment(docName: string, text: string): PassageAttachment {
+export function commentPassageAttachment(documentPath: string, text: string): PassageAttachment {
   return {
     kind: 'blob',
     data: text,
     textPayload: true,
     mimeType: 'text/markdown',
-    name: pageTitleOf(docName),
-    source: { docName, selection: { kind: 'anchor', markdown: text } },
+    name: pageTitleOf(documentPath),
+    source: { [THREAD_DOCUMENT_PATH]: documentPath, selection: { kind: 'anchor', markdown: text } },
   };
 }
 

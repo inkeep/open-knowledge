@@ -7,22 +7,22 @@ import type { Editor } from '@tiptap/core';
 import type * as Y from 'yjs';
 import { codeBlockCommentProviders } from '../../lib/code-block-comment-support';
 
-const editorDocName = new WeakMap<Editor, string>();
+const editorPath = new WeakMap<Editor, string>();
 const editorDocument = new WeakMap<
   Editor,
   { document: Y.Doc; provider: HocuspocusProvider | undefined }
 >();
 
-export function setEditorDocName(editor: Editor, docName: string | null): void {
-  if (docName === null) {
-    editorDocName.delete(editor);
+export function setEditorPath(editor: Editor, documentPath: string | null): void {
+  if (documentPath === null) {
+    editorPath.delete(editor);
     return;
   }
-  editorDocName.set(editor, docName);
+  editorPath.set(editor, documentPath);
 }
 
-export function getEditorDocName(editor: Editor): string | null {
-  return editorDocName.get(editor) ?? null;
+export function getEditorPath(editor: Editor): string | null {
+  return editorPath.get(editor) ?? null;
 }
 
 export function setEditorDocument(

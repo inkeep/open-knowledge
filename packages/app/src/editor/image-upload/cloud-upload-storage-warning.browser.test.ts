@@ -63,7 +63,7 @@ function cover(name: string): File {
 }
 
 async function upload(name: string): Promise<void> {
-  await uploadFile(cover(name), ['image/png'], { docName: 'docs/note.md' });
+  await uploadFile(cover(name), ['image/png'], { documentPath: 'docs/note.md' });
 }
 
 test('an upload whose create crosses 80% of the storage limit warns once with a localized title and the English detail', async () => {

@@ -214,10 +214,10 @@ function heroInput() {
   return textareaNamed('Ask an agent');
 }
 
-function renderBottom(docName = 'notes') {
+function renderBottom(documentPath = 'notes') {
   return renderWithI18n(
     <TooltipProvider>
-      <BottomComposer docName={docName} surface="wysiwyg" />
+      <BottomComposer documentPath={documentPath} surface="wysiwyg" />
     </TooltipProvider>,
   );
 }

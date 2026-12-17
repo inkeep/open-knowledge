@@ -48,7 +48,7 @@ function installBridge(window: NativeMenuWindowState) {
     Promise.resolve(request.kind === 'query' ? snapshot : undefined),
   );
   const openFile = vi.fn(() => Promise.resolve());
-  const openNoteWindow = vi.fn((_docName: string, _entryPoint: NoteWindowEntryPoint) =>
+  const openNoteWindow = vi.fn((_documentPath: string, _entryPoint: NoteWindowEntryPoint) =>
     Promise.resolve({ ok: true as const }),
   );
   Object.defineProperty(globalThis.window, 'okDesktop', {

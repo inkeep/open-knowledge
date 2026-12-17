@@ -41,16 +41,16 @@ const lightTheme = okCmTheme({
 });
 
 export function TextDocEditor({
-  docName,
+  documentPath,
   provider,
   canClaimRenameFocus = false,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   canClaimRenameFocus?: boolean;
 }) {
   const { t } = useLingui();
-  const basename = escapeNameForDisplay(docName.slice(docName.lastIndexOf('/') + 1));
+  const basename = escapeNameForDisplay(documentPath.slice(documentPath.lastIndexOf('/') + 1));
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const { resolvedTheme } = useTheme();
@@ -65,8 +65,9 @@ export function TextDocEditor({
     const languageSlot = new Compartment();
     const wrapSlot = new Compartment();
     const hasGrammar =
-      (EDITABLE_TEXT_EXTRA_LANGUAGE[extensionOf(docName)] ??
-        codeLanguageForExtension(extensionOf(docName))) !== null && extensionOf(docName) !== '';
+      (EDITABLE_TEXT_EXTRA_LANGUAGE[extensionOf(documentPath)] ??
+        codeLanguageForExtension(extensionOf(documentPath))) !== null &&
+      extensionOf(documentPath) !== '';
     const view = new EditorView({
       state: EditorState.create({
         doc: editorTextForSource(ytext.toString()),
@@ -85,7 +86,7 @@ export function TextDocEditor({
           textSourceCollab(ytext, provider.awareness, { undoManager }),
           languageSlot.of([]),
           syntaxHighlighting(propEditorHighlight),
-          indentUnitFromDocument(docName),
+          indentUnitFromDocument(documentPath),
           wrapSlot.of(hasGrammar ? [] : EditorView.lineWrapping),
           EditorView.theme({ '&': { height: '100%' } }),
           theme,
@@ -93,10 +94,10 @@ export function TextDocEditor({
       }),
       parent: el,
     });
-    registerFullPageCmView(docName, view, 'textDocEditor', fullPageCmCommands);
+    registerFullPageCmView(documentPath, view, 'textDocEditor', fullPageCmCommands);
     viewRef.current = view;
     let disposed = false;
-    const extension = extensionOf(docName) || null;
+    const extension = extensionOf(documentPath) || null;
     if (extension) {
       void loadCodeHighlightForExtension(
         extension,
@@ -109,19 +110,19 @@ export function TextDocEditor({
     return () => {
       disposed = true;
       if (viewRef.current === view) viewRef.current = null;
-      unregisterFullPageCmView(docName, view);
+      unregisterFullPageCmView(documentPath, view);
       view.destroy();
     };
-  }, [ytext, provider, resolvedTheme, docName, undoManager, basename, t, readOnly]);
+  }, [ytext, provider, resolvedTheme, documentPath, undoManager, basename, t, readOnly]);
 
   useEffect(() => {
     const view = viewRef.current;
     if (!view?.dom.isConnected) return;
-    claimRenameFocus(docName, 'text', canClaimRenameFocus, view, view.contentDOM, true, () =>
+    claimRenameFocus(documentPath, 'text', canClaimRenameFocus, view, view.contentDOM, true, () =>
       view.focus(),
     );
     if (canClaimRenameFocus) finishRenameFocus(view, view.contentDOM);
-  }, [docName, canClaimRenameFocus]);
+  }, [documentPath, canClaimRenameFocus]);
 
   return (
     <section

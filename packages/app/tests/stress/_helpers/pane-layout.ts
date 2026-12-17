@@ -99,12 +99,12 @@ export async function stubAgentCatalog(
 
 export async function openWebLayout(
   page: Page,
-  docName: string,
+  documentPath: string,
   viewport: LayoutViewport,
 ): Promise<void> {
   await stubAgentCatalog(page);
   await page.setViewportSize(viewport);
-  await page.goto(`/#/${testDocumentPath(docName)}`);
+  await page.goto(`/#/${testDocumentPath(documentPath)}`);
   await waitForActiveProviderSynced(page);
   await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
 }

@@ -11,8 +11,8 @@ export interface ViewportAnchor {
 
 const KEPT_ANCHOR_TOLERANCE_PX = 2;
 
-function editorViewForDoc(docName: string): EditorView | null {
-  const editor = getEditorForDoc(docName);
+function editorViewForDoc(documentPath: string): EditorView | null {
+  const editor = getEditorForDoc(documentPath);
   const view = editor ? getEditorView(editor) : undefined;
   return view && !view.isDestroyed ? view : null;
 }
@@ -23,11 +23,11 @@ function lineInView(view: EditorView, container: HTMLElement, pos: number): Targ
 }
 
 export function captureViewportAnchor(
-  docName: string,
+  documentPath: string,
   container: HTMLElement,
   previous: ViewportAnchor | null,
 ): ViewportAnchor | null {
-  const view = editorViewForDoc(docName);
+  const view = editorViewForDoc(documentPath);
   if (view === null) return null;
   if (
     previous !== null &&
@@ -44,14 +44,14 @@ export function captureViewportAnchor(
 }
 
 export function landOnViewportAnchor(
-  docName: string,
+  documentPath: string,
   container: HTMLElement,
   anchor: ViewportAnchor,
 ): LandingHandle | null {
-  const view = editorViewForDoc(docName);
+  const view = editorViewForDoc(documentPath);
   if (view === null) return null;
   return startLanding({
-    docName,
+    documentPath,
     container,
     contentColumn: view.dom,
     measureTarget: () => {

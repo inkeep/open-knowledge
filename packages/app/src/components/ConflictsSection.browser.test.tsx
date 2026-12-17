@@ -6,7 +6,7 @@ import { renderWithI18n as render } from '../../tests/foundation/render-with-i18
 
 interface MockConflictsResult {
   conflicts: Array<
-    Pick<ConflictEntryWire, 'file' | 'detectedAt' | 'docName'> &
+    Pick<ConflictEntryWire, 'file' | 'detectedAt' | 'documentPath'> &
       Partial<Pick<ConflictEntryWire, 'conflict'>>
   >;
   loading: boolean;
@@ -42,12 +42,12 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes.md',
+          documentPath: 'docs/notes.md',
         },
         {
           file: 'team/draft.md',
           detectedAt: '2026-05-20T10:01:00.000Z',
-          docName: 'team/draft.md',
+          documentPath: 'team/draft.md',
         },
       ],
       loading: false,
@@ -64,13 +64,13 @@ describe('ConflictsSection', () => {
     expect(rows[1]?.getAttribute('data-file')).toBe('team/draft.md');
   });
 
-  test('a row whose entry has no docName is present but not navigable', () => {
+  test('a row whose entry has no documentPath is present but not navigable', () => {
     mockResult = {
       conflicts: [
         {
           file: 'outside/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: null,
+          documentPath: null,
         },
       ],
       loading: false,
@@ -84,13 +84,13 @@ describe('ConflictsSection', () => {
     expect(window.location.hash).toBe('');
   });
 
-  test('a row navigates to the entry docName, not to a path-derived guess', async () => {
+  test('a row navigates to the entry documentPath, not to a path-derived guess', async () => {
     mockResult = {
       conflicts: [
         {
           file: 'content/docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes.md',
+          documentPath: 'docs/notes.md',
         },
       ],
       loading: false,
@@ -107,7 +107,7 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes.md',
+          documentPath: 'docs/notes.md',
         },
       ],
       loading: false,
@@ -125,7 +125,7 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/page.mdx',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/page.mdx',
+          documentPath: 'docs/page.mdx',
         },
       ],
       loading: false,
@@ -141,7 +141,7 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes.md',
+          documentPath: 'docs/notes.md',
         },
       ],
       loading: false,
@@ -158,17 +158,17 @@ describe('ConflictsSection', () => {
         {
           file: 'a.md',
           detectedAt: 't',
-          docName: 'a.md',
+          documentPath: 'a.md',
         },
         {
           file: 'b.md',
           detectedAt: 't',
-          docName: 'b.md',
+          documentPath: 'b.md',
         },
         {
           file: 'c.md',
           detectedAt: 't',
-          docName: 'c.md',
+          documentPath: 'c.md',
         },
       ],
       loading: false,

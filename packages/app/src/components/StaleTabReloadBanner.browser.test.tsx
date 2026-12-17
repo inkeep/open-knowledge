@@ -33,8 +33,8 @@ function installPrompt(waitForSavedWork: () => Promise<SavedWorkResult>) {
     },
     waitForSavedWork,
     watchForSavedWork: () => () => {},
-    docNamesToOpen: () => ['notes'],
-    unsavedWorkReport: () => ({ sources: [], docNames: ['notes'] }),
+    documentPathsToOpen: () => ['notes'],
+    unsavedWorkReport: () => ({ sources: [], documentPaths: ['notes'] }),
     reload: () => {},
   });
   return (notice: StaleTabNotice) => emit(notice);

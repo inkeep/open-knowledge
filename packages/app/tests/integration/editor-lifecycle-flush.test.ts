@@ -32,17 +32,18 @@ describe('editor lifecycle flush/resync (client<->server)', () => {
       });
       expect(client.provider.unsyncedChanges).toBeGreaterThan(0);
 
-      const beforeFlush = getServerState(server, client.docName);
+      const beforeFlush = getServerState(server, client.documentPath);
       expect(beforeFlush?.ytext.toString().includes(MARKER) ?? false).toBe(false);
 
       client.setDropOutbound(false);
       client.provider.forceSync();
 
       await pollUntil(
-        () => getServerState(server, client.docName)?.ytext.toString().includes(MARKER) ?? false,
+        () =>
+          getServerState(server, client.documentPath)?.ytext.toString().includes(MARKER) ?? false,
         5_000,
       );
-      expect(getServerState(server, client.docName)?.ytext.toString()).toContain(MARKER);
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toContain(MARKER);
     } finally {
       await client.cleanup();
     }
@@ -58,7 +59,7 @@ describe('editor lifecycle flush/resync (client<->server)', () => {
 
       client.pauseSync();
       await agentWriteMd(server.port, SERVER_EDIT, {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -70,7 +71,7 @@ describe('editor lifecycle flush/resync (client<->server)', () => {
       await pollUntil(() => client.ytext.toString().includes(SERVER_EDIT), 5_000);
       expect(client.ytext.toString()).toContain(SERVER_EDIT);
 
-      const serverState = getServerState(server, client.docName);
+      const serverState = getServerState(server, client.documentPath);
       expect(client.ytext.toString()).toBe(serverState?.ytext.toString());
     } finally {
       await client.cleanup();

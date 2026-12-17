@@ -246,7 +246,7 @@ function showSyncedPlanWithLineage(lineageId: string) {
   if (pool === null) throw new Error('the app rendered no provider pool');
   const document = new Y.Doc();
   document.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, lineageId);
-  const synced = { kind: 'active', docName: PLAN, hasSynced: true, provider: { document } };
+  const synced = { kind: 'active', documentPath: PLAN, hasSynced: true, provider: { document } };
   vi.spyOn(pool, 'getActive').mockReturnValue(
     synced as unknown as ReturnType<ProviderPool['getActive']>,
   );

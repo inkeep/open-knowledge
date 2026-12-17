@@ -13,7 +13,7 @@ import { showSoleDocument } from './page-list-cache';
 let hideListedPage = () => {};
 
 beforeEach(() => {
-  hideListedPage = showSoleDocument('notes/p.md', storedDocumentPath('notes/p.md'));
+  hideListedPage = showSoleDocument(storedDocumentPath('notes/p.md'));
 });
 
 afterEach(() => {

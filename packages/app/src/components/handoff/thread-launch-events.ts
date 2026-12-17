@@ -11,7 +11,7 @@ const THREAD_LAUNCH_EVENT = 'openknowledge:agent-thread-launch';
 export interface AgentThreadLaunchDetail {
   readonly agent: ChatAgentRef | null;
   readonly prompt: string | null;
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly titleHint: string | null;
   readonly attachments: readonly AttachmentPart[] | null;
   readonly attachmentDraftId?: string;
@@ -26,13 +26,13 @@ type NoteWindowAgentThreadAction = Extract<OkNoteWindowMainAction, { kind: 'agen
 function toNoteWindowAgentThreadAction(
   detail: AgentThreadLaunchDetail,
 ): NoteWindowAgentThreadAction {
-  const { agent, prompt, docName, titleHint } = detail;
+  const { agent, prompt, documentPath, titleHint } = detail;
   return {
     kind: 'agent-thread',
     agentSource: agent?.source ?? 'registry',
     agentId: agent?.id ?? '',
     prompt,
-    docName,
+    documentPath,
     titleHint,
     newChatSettings: heldNewChatSettings(agent?.id ?? ''),
   };

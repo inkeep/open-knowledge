@@ -155,12 +155,12 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'docs/notes',
+      activePath: 'docs/notes',
       collabUrl: 'ws://test',
       activeProvider: null,
     }),
     useOptionalDocumentContext: () => ({
-      activeDocName: 'docs/notes',
+      activePath: 'docs/notes',
       collabUrl: 'ws://test',
       activeProvider: null,
     }),

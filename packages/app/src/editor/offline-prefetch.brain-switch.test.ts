@@ -101,11 +101,11 @@ function fileRow(path: string, version: string): DocumentListEntry {
   });
 }
 
-function pageRow(docName: string): DocumentListEntry {
+function pageRow(documentPath: string): DocumentListEntry {
   return DocumentListEntrySchema.parse({
     kind: 'document',
-    docName,
-    path: `${docName}.md`,
+    documentPath,
+    path: `${documentPath}.md`,
     docExt: '.md',
     size: 1,
     modified: '2026-12-01T00:00:00.000Z',
@@ -128,7 +128,7 @@ async function prefetchHeld(name: string): Promise<boolean> {
 }
 
 function startPrefetch(
-  cacheDocumentForOffline: (docName: string) => Promise<'cached'> = async () => 'cached',
+  cacheDocumentForOffline: (documentPath: string) => Promise<'cached'> = async () => 'cached',
 ) {
   const lock = `${issued(offlineListingDatabaseName())}:prefetch`;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -249,8 +249,8 @@ test('a page download that finishes after the person switched brains leaves the 
   listings.set(first, [pageRow('notes/new')]);
 
   const asked: string[] = [];
-  const lock = startPrefetch(async (docName) => {
-    asked.push(docName);
+  const lock = startPrefetch(async (documentPath) => {
+    asked.push(documentPath);
     show(second);
     return 'cached';
   });

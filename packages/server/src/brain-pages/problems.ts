@@ -55,11 +55,11 @@ export function parentFolderCollision(): BrainOperationError {
   );
 }
 
-export function pageOverTextDocument(textDocName: string): BrainOperationError {
+export function pageOverTextDocument(textPath: string): BrainOperationError {
   return operationProblem(
     409,
     'name-collision',
-    `${textDocName} is a text document, so a page can’t be written under that name. Nothing was written. Write to ${textDocName} by its full name with no page extension, or choose another page name.`,
+    `${textPath} is a text document, so a page can’t be written under that name. Nothing was written. Write to ${textPath} by its full name with no page extension, or choose another page name.`,
   );
 }
 

@@ -54,9 +54,9 @@ vi.mock('@/hooks/use-conflicts', () => ({
   ConflictsProvider: ({ children }: { children: ReactNode }) => children,
   readCloudConflict: () => null,
   useConflicts: () => ({ conflicts: [] }),
-  useDocConflict: (docName: string | null) =>
-    docName !== null && rig.conflicted.has(docName)
-      ? { file: `${docName}.md`, detectedAt: 't0', conflict: 'merge-native', docName }
+  useDocConflict: (documentPath: string | null) =>
+    documentPath !== null && rig.conflicted.has(documentPath)
+      ? { file: `${documentPath}.md`, detectedAt: 't0', conflict: 'merge-native', documentPath }
       : null,
 }));
 vi.mock('@/components/PageListContext', () => ({
@@ -84,7 +84,7 @@ vi.mock('@/editor/DocumentContext', () => {
     useOptionalDocumentContext: () => null,
     useDocumentTransition: () => ({ pending: false }),
     useDocumentContext: () => ({
-      activeDocName: rig.activeTabId,
+      activePath: rig.activeTabId,
       activeTabId: rig.activeTabId,
       openTabs: rig.tabs,
       visibleTabIds: rig.tabs,
@@ -227,10 +227,10 @@ describe('editor tab path tooltips', () => {
   });
 
   test('a name with a bidi override shows escaped on document, folder and asset tabs and on hover', async () => {
-    const docName = `docs/inv${RLO}fdp.md`;
+    const documentPath = `docs/inv${RLO}fdp.md`;
     renderTabs(
-      [docName, folderTabId(`dir${RLO}x`), assetTabId(`img/a${RLO}gnp.exe`)],
-      [[docName, { docExt: '.md' }]],
+      [documentPath, folderTabId(`dir${RLO}x`), assetTabId(`img/a${RLO}gnp.exe`)],
+      [[documentPath, { docExt: '.md' }]],
     );
 
     const docTab = tabButton(`docs/inv${SHOWN_RLO}fdp.md`);

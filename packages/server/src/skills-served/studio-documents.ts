@@ -73,7 +73,7 @@ export function studioSkillDocuments(
   ) => {
     await application.editDocument({
       kind,
-      docName: path,
+      documentPath: path,
       body,
       agent,
       actor: writer.actor,
@@ -131,7 +131,10 @@ export function studioSkillDocuments(
     links === undefined
       ? undefined
       : {
-          skipped: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
+          skipped: links.skipped.map(({ documentPath, reason }) => ({
+            path: documentPath,
+            reason,
+          })),
           ...(links.notRewritten === undefined ? {} : { notRewritten: links.notRewritten }),
         };
   return {

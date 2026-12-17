@@ -100,7 +100,7 @@ function invalid(title: string, detail?: string): Response {
 
 type ResetPhase = 'before-truncate' | 'after-truncate';
 
-function isUnusableDocName(error: unknown): error is Error {
+function isUnusablePath(error: unknown): error is Error {
   return (
     error instanceof NestedBrainScopeError ||
     (error instanceof Error && error.message.startsWith('Invalid document name'))
@@ -111,13 +111,18 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
   const { contentDir, runtime, opened, files, settleProjection, admitOrigin, serverReset } = deps;
   const log = getLogger('local-folder-test-hooks');
 
-  function unsettled(docName: string, phase: ResetPhase, title: string, reason: string): Response {
+  function unsettled(
+    documentPath: string,
+    phase: ResetPhase,
+    title: string,
+    reason: string,
+  ): Response {
     log.warn(
-      { docName, phase, reason },
+      { documentPath, phase, reason },
       'The test reset refused, because the folder projection did not report settled',
     );
     return problemResponse(500, 'urn:openknowledge:error:internal', title, {
-      detail: `The folder projection did not report settled while resetting ${docName}: ${reason}.`,
+      detail: `The folder projection did not report settled while resetting ${documentPath}: ${reason}.`,
     });
   }
 
@@ -128,8 +133,8 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     });
   }
 
-  function threw(docName: string, phase: ResetPhase, error: unknown): Response {
-    log.error({ err: error, docName, phase }, 'The test reset failed');
+  function threw(documentPath: string, phase: ResetPhase, error: unknown): Response {
+    log.error({ err: error, documentPath, phase }, 'The test reset failed');
     return problemResponse(
       500,
       'urn:openknowledge:error:internal',
@@ -137,15 +142,15 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
         ? 'The test reset failed before it truncated the document.'
         : 'The test reset failed after it truncated the document.',
       {
-        detail: `Resetting ${docName} failed: ${error instanceof Error ? error.message : String(error)}`,
+        detail: `Resetting ${documentPath} failed: ${error instanceof Error ? error.message : String(error)}`,
       },
     );
   }
 
-  async function unload(docName: string): Promise<void> {
+  async function unload(documentPath: string): Promise<void> {
     const { hocuspocus } = runtime;
-    hocuspocus.closeConnections(docName);
-    const document = hocuspocus.documents.get(docName);
+    hocuspocus.closeConnections(documentPath);
+    const document = hocuspocus.documents.get(documentPath);
     if (document) await hocuspocus.unloadDocument(document);
   }
 
@@ -169,7 +174,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     }
     return {
       loadedDocuments: [...hocuspocus.documents.keys()]
-        .filter((docName) => !isSystemDoc(docName))
+        .filter((documentPath) => !isSystemDoc(documentPath))
         .sort(),
       clientConnections,
       agentSessions: serverReset.sessions.liveSessionCount,
@@ -177,7 +182,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
       staleExternalWrites: [],
       removedDocuments: serverReset.removedDocs
         .entries()
-        .map(([docName]) => docName)
+        .map(([documentPath]) => documentPath)
         .sort(),
     };
   }
@@ -231,9 +236,9 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
       const scope = url.searchParams.get('scope') ?? 'document';
       if (!isResetScope(scope)) return invalid(`scope must be one of ${RESET_SCOPES.join(', ')}.`);
       if (scope === 'presence') {
-        if (url.searchParams.has('docName'))
+        if (url.searchParams.has('documentPath'))
           return invalid(
-            'docName cannot be combined with scope=presence: a presence-scope reset clears agent presence only.',
+            'documentPath cannot be combined with scope=presence: a presence-scope reset clears agent presence only.',
           );
         const { presence } = serverReset;
         for (const agentId of Object.keys(presence.getPresenceMap()))
@@ -242,15 +247,15 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
       }
       if (scope === 'server' && serverReset.resetSettings === undefined)
         return invalid('scope=server needs a server started with an isolated config home.');
-      const requested = url.searchParams.get('docName') ?? 'test-doc.md';
-      if (requested === '') return invalid('Invalid docName.', 'docName is empty.');
-      const docName = storedDocumentPath(requested);
+      const requested = url.searchParams.get('documentPath') ?? 'test-doc.md';
+      if (requested === '') return invalid('Invalid documentPath.', 'documentPath is empty.');
+      const documentPath = storedDocumentPath(requested);
       let filePath: string;
       try {
-        filePath = safeContentPath(docName, contentDir);
+        filePath = safeContentPath(documentPath, contentDir);
       } catch (error) {
-        if (!isUnusableDocName(error)) return threw(docName, 'before-truncate', error);
-        return invalid('Invalid docName.', error.message);
+        if (!isUnusablePath(error)) return threw(documentPath, 'before-truncate', error);
+        return invalid('Invalid documentPath.', error.message);
       }
       if (!(await opened())) return openFailed();
       let phase: ResetPhase = 'before-truncate';
@@ -259,7 +264,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
           const ready = await settleProjection(SETTLE_BUDGET_MS);
           if (!ready.settled)
             return unsettled(
-              docName,
+              documentPath,
               phase,
               'The server-scope reset did not run, because the folder projection did not report settled.',
               ready.reason,
@@ -267,23 +272,23 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
           await serverReset.sessions.closeAll();
           runtime.hocuspocus.closeConnections();
         }
-        await unload(docName);
+        await unload(documentPath);
         const unloaded = await settleProjection(SETTLE_BUDGET_MS);
         if (!unloaded.settled)
           return unsettled(
-            docName,
+            documentPath,
             phase,
             'The test reset unloaded the document but did not truncate it, because the folder projection did not report settled.',
             unloaded.reason,
           );
-        await files.forgetDisplacedVersionsForTest(scope === 'server' ? undefined : docName);
+        await files.forgetDisplacedVersionsForTest(scope === 'server' ? undefined : documentPath);
         await tracedWriteFile(filePath, '', 'utf-8');
         phase = 'after-truncate';
         await files.reconcile();
         const truncated = await settleProjection(SETTLE_BUDGET_MS);
         if (!truncated.settled)
           return unsettled(
-            docName,
+            documentPath,
             phase,
             'The test reset truncated the document, but the folder projection did not report settled afterward.',
             truncated.reason,
@@ -293,7 +298,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
           const cleared = await settleProjection(SETTLE_BUDGET_MS);
           if (!cleared.settled)
             return unsettled(
-              docName,
+              documentPath,
               phase,
               'The server-scope reset unloaded every document, but the folder projection did not report settled afterward.',
               cleared.reason,
@@ -301,7 +306,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
         }
         runtime.cc1Broadcaster.signal('files');
       } catch (error) {
-        return threw(docName, phase, error);
+        return threw(documentPath, phase, error);
       }
       return scope === 'server' ? ok({ scope, residue: residue() }) : ok();
     },

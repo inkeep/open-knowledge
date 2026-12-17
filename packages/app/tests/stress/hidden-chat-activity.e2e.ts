@@ -16,12 +16,12 @@ test('hidden Chat retains a live draft and unread completed stream until the thr
   api,
   workerServer,
 }) => {
-  const docName = `hidden-chat-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Hidden Chat activity\n' }]);
+  const documentPath = `hidden-chat-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Hidden Chat activity\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   try {
     await page.setViewportSize({ width: 767, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const editorButton = page.getByTestId('header-pane-button-editor');

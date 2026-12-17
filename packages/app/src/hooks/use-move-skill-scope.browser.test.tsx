@@ -200,8 +200,10 @@ async function setupMoveToGlobal(
     expect(read().catalog).toMatchObject({ status: 'ready', data: initial });
   });
   act(() => read().documents.closeTabs(read().documents.openTabs, { force: true }));
-  const openDoc = (docName: string, disposition: 'permanent' | 'preview') =>
-    act(() => read().documents.openTarget(docNavigationTarget(docName, 'plain'), { disposition }));
+  const openDoc = (documentPath: string, disposition: 'permanent' | 'preview') =>
+    act(() =>
+      read().documents.openTarget(docNavigationTarget(documentPath, 'plain'), { disposition }),
+    );
   const finishMove = async (...removedDocs: string[]) => {
     await act(async () => {
       void read().move({ scope: 'project', name }, 'global').then(outcome.resolve, outcome.reject);
@@ -219,8 +221,8 @@ async function setupMoveToGlobal(
 
     const removal = vi.mocked(createClientRemovalReconciler).mock.results.at(-1);
     assert(removal?.type === 'return');
-    for (const docName of removedDocs)
-      await act(() => removal.value.reconcileAuthRemoval({ docName }));
+    for (const documentPath of removedDocs)
+      await act(() => removal.value.reconcileAuthRemoval({ documentPath }));
     await deliverCatalog();
   };
   return { read, openDoc, finishMove, sourceDoc, destinationTab };

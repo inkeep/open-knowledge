@@ -38,7 +38,7 @@ export async function runRemovalRedirectGuard(
     }
 
     const visited = new Set<string>([documentName]);
-    let target = originEntry.newDocName;
+    let target = originEntry.newDocumentPath;
     while (true) {
       if (visited.has(target)) {
         incrementRemovalRedirectChainCycle();
@@ -83,7 +83,7 @@ export async function runRemovalRedirectGuard(
         );
       }
 
-      target = nextEntry.newDocName;
+      target = nextEntry.newDocumentPath;
     }
   } catch (err) {
     if (err instanceof HocuspocusAuthRejection) throw err;

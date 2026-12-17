@@ -99,7 +99,7 @@ async function keepWriting(markdown: string) {
     ),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: '',
-    docName: 'untitled',
+    documentPath: 'untitled',
     doc,
   });
   await persistence.whenSynced;

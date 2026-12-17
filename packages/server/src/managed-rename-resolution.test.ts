@@ -1,8 +1,8 @@
 import {
   getWikiLinkText,
   resolveSkillBundleWikiTarget,
-  resolveWikiLinkTargetDocName,
-  skillLiveDocName,
+  resolveWikiLinkTargetPath,
+  skillLivePath,
 } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { applyRenameMap } from './apply-managed-rename.ts';
@@ -21,7 +21,7 @@ function rewrite(
   const afterLinks = result.markdown.split('\n').flatMap(matchWikiLinks);
   expect(afterLinks).toHaveLength(beforeLinks.length);
   for (const [i, before] of beforeLinks.entries()) {
-    const original = resolveWikiLinkTargetDocName(
+    const original = resolveWikiLinkTargetPath(
       resolveSkillBundleWikiTarget(before.target, source) ?? before.target,
       context.before,
     );
@@ -30,7 +30,7 @@ function rewrite(
     expect(after.anchor).toBe(before.anchor);
     if (original !== undefined) {
       expect(
-        resolveWikiLinkTargetDocName(
+        resolveWikiLinkTargetPath(
           resolveSkillBundleWikiTarget(after.target, context.renames.get(source) ?? source) ??
             after.target,
           context.after,
@@ -152,7 +152,7 @@ describe('managed rename preserves resolved wiki identity', () => {
   });
 
   test('ordinary fuzzy links ignore global skills while explicit and brain skill targets stay supported', () => {
-    const global = skillLiveDocName('global', 'demo');
+    const global = skillLivePath('global', 'demo');
     const reference = `${global}/references/beta`;
     expect(
       rewrite(

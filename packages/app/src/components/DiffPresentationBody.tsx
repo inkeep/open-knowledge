@@ -71,7 +71,7 @@ function SourceLoadFailure({
 
 export function DiffPresentationBody({
   body,
-  docName,
+  documentPath,
   fallbackReason,
   reportSourceRenderFailure,
   retry,
@@ -80,7 +80,7 @@ export function DiffPresentationBody({
   unchangedLabel,
 }: {
   body: PresentationBody;
-  docName: string;
+  documentPath: string;
   fallbackReason: FailureReason | null;
   reportSourceRenderFailure: (diff: PreparedSourceDiff) => void;
   retry: () => void;
@@ -173,7 +173,9 @@ export function DiffPresentationBody({
       </div>
       {body.status !== 'source' && <DiffAnnouncement announce={announce} message={message} />}
       {body.status === 'raw' && fallbackNotice}
-      {body.status === 'rendered' && <RenderedDiffView diff={body.diff} docName={docName} />}
+      {body.status === 'rendered' && (
+        <RenderedDiffView diff={body.diff} documentPath={documentPath} />
+      )}
       {body.status === 'source' && (
         <ErrorBoundary
           fallbackRender={(props) => <SourceLoadFailure {...props} announce={announce} />}

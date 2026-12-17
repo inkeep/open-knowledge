@@ -17,47 +17,47 @@ afterEach(() => {
   pool = undefined;
 });
 
-function openSyncedPage(docName: string) {
+function openSyncedPage(documentPath: string) {
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active entry');
   entry.hasSynced = true;
   return { pool, entry };
 }
 
 test('an edit the database has not confirmed is uncommitted', () => {
-  const docName = `uncommitted-${randomUUID()}`;
-  const { pool, entry } = openSyncedPage(docName);
+  const documentPath = `uncommitted-${randomUUID()}`;
+  const { pool, entry } = openSyncedPage(documentPath);
   entry.provider.document.getText('source').insert(0, 'draft');
   expect(entry.provider.unsyncedChanges).toBeGreaterThan(0);
-  expect(pool.docNamesUncommitted()).toEqual([docName]);
+  expect(pool.documentPathsUncommitted()).toEqual([documentPath]);
 });
 
 test('an edit the database confirmed is not uncommitted while the folder copy is still being written', () => {
-  const docName = `folder-pending-${randomUUID()}`;
-  const { pool, entry } = openSyncedPage(docName);
+  const documentPath = `folder-pending-${randomUUID()}`;
+  const { pool, entry } = openSyncedPage(documentPath);
   const beforeEdit = Y.encodeStateVector(entry.provider.document);
-  pool.observeDiskAck(docName, beforeEdit);
+  pool.observeDiskAck(documentPath, beforeEdit);
   entry.provider.document.getText('source').insert(0, 'draft');
   while (entry.provider.unsyncedChanges > 0) entry.provider.decrementUnsyncedChanges();
 
-  expect(pool.docNamesWithPendingEdits()).toEqual([docName]);
-  expect(pool.docNamesUncommitted()).toEqual([]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([documentPath]);
+  expect(pool.documentPathsUncommitted()).toEqual([]);
 });
 
 test('a replay edit saved only to this device counts as uncommitted', () => {
   pool = new ProviderPool(3, DUMMY_WS);
-  const docName = `replay-${randomUUID()}`;
-  pool.__test_seedBufferedUpdate(docName, new Uint8Array([0, 0]), { durable: true });
+  const documentPath = `replay-${randomUUID()}`;
+  pool.__test_seedBufferedUpdate(documentPath, new Uint8Array([0, 0]), { durable: true });
 
-  expect(pool.docNamesWithPendingEdits()).toEqual([]);
-  expect(pool.docNamesUncommitted()).toEqual([docName]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([]);
+  expect(pool.documentPathsUncommitted()).toEqual([documentPath]);
 });
 
 test('a page with nothing unsent is not uncommitted', () => {
-  const docName = `clean-${randomUUID()}`;
-  const { pool } = openSyncedPage(docName);
-  expect(pool.docNamesUncommitted()).toEqual([]);
+  const documentPath = `clean-${randomUUID()}`;
+  const { pool } = openSyncedPage(documentPath);
+  expect(pool.documentPathsUncommitted()).toEqual([]);
 });
 
 test('the server confirming an edit reports the page as committed, and a folder write acknowledgement does not', async () => {
@@ -66,22 +66,22 @@ test('the server confirming an edit reports the page as committed, and a folder 
     const live = new ProviderPool(3, `${server.wsUrl}/collab`);
     pool = live;
     await seedPoolServerInstanceId(server, live);
-    const docName = `committed-${randomUUID()}.md`;
-    live.open(docName);
-    live.setActive(docName);
+    const documentPath = `committed-${randomUUID()}.md`;
+    live.open(documentPath);
+    live.setActive(documentPath);
     await pollUntil(() => live.getActive()?.provider.isSynced === true, 10_000, 50);
     const committed: string[] = [];
     live.addCommitListener((name) => committed.push(name));
     const provider = live.getActive()?.provider;
     if (provider === undefined) throw new Error('expected an open page');
 
-    live.observeDiskAck(docName, Y.encodeStateVector(provider.document));
+    live.observeDiskAck(documentPath, Y.encodeStateVector(provider.document));
     expect(committed).toEqual([]);
 
     provider.document.getText('source').insert(0, 'confirmed text');
-    await pollUntil(() => committed.includes(docName), 10_000, 50);
+    await pollUntil(() => committed.includes(documentPath), 10_000, 50);
     await pollUntil(() => provider.unsyncedChanges === 0, 10_000, 50);
-    expect(live.docNamesUncommitted()).toEqual([]);
+    expect(live.documentPathsUncommitted()).toEqual([]);
   } finally {
     pool?.dispose();
     pool = undefined;

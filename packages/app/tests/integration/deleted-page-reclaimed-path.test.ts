@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 async function pageNames(s: TestServer): Promise<string[]> {
-  return (await readBrainListing(s.port)).items.map((entry) => entry.docName);
+  return (await readBrainListing(s.port)).items.map((entry) => entry.documentPath);
 }
 
 test('a file re-created outside at the path of a page renamed and deleted before either reached disk stays a page', async () => {
@@ -37,7 +37,7 @@ test('a file re-created outside at the path of a page renamed and deleted before
   const text = '# Kept by the page that owns it now\n';
   const originalFile = join(s.contentDir, original);
   const renamedFile = join(s.contentDir, renamed);
-  await agentWriteMd(s.port, text, { docName: original, position: 'replace' });
+  await agentWriteMd(s.port, text, { documentPath: original, position: 'replace' });
   await pollUntil(
     () => existsSync(originalFile) && readFileSync(originalFile, 'utf-8') === text,
     10_000,

@@ -17,7 +17,7 @@ const links = { admitted: ['pics.md'], targets: TARGETS };
 describe('createWriteAdvisor', () => {
   test('a write gets its broken links', async () => {
     const advice = await createWriteAdvisor()({
-      docName: 'pics.md',
+      documentPath: 'pics.md',
       source: SOURCE,
       links,
     });
@@ -28,7 +28,7 @@ describe('createWriteAdvisor', () => {
 
   test('a write with no link inventory reveals nothing about other targets', async () => {
     const advice = await createWriteAdvisor()({
-      docName: 'pics.md',
+      documentPath: 'pics.md',
       source: SOURCE,
     });
     expect(advice).toEqual({ brokenLinks: [] });
@@ -36,7 +36,7 @@ describe('createWriteAdvisor', () => {
 
   test('a reserved log page has its broken links suppressed and counted', async () => {
     const advice = await createWriteAdvisor()({
-      docName: 'notes/log.md',
+      documentPath: 'notes/log.md',
       source: SOURCE,
       links,
     });

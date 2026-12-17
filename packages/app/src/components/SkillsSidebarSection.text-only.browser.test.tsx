@@ -77,7 +77,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
         opened.push(target);
         dispositions.push(options?.disposition);
       },
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       openTabs: [],
       activateTab: () => {},
@@ -108,7 +108,7 @@ const { deviceSkill, serveDeviceSkills } = await import('@/lib/device-skills.tes
 const { setBrainRuntime } = await import('@/lib/runtime-profile');
 const { setServerSkillMoves } = await import('@/lib/server-skill-moves');
 const { SkillsSidebarSection } = await import('./SkillsSidebarSection');
-const { hashFromStudioDocName } = await import('@/lib/doc-hash');
+const { hashFromStudioPath } = await import('@/lib/doc-hash');
 
 const originalFetch = globalThis.fetch;
 
@@ -337,11 +337,11 @@ describe('Skills dock on the text-only runtime', () => {
 
     act(() => tree?.onSelectionChange(['Brain/pdf/SKILL.md']));
     await waitFor(() =>
-      expect(window.location.hash).toBe(hashFromStudioDocName('.claude/skills/pdf/SKILL.md')),
+      expect(window.location.hash).toBe(hashFromStudioPath('.claude/skills/pdf/SKILL.md')),
     );
     expect(opened.at(-1)).toMatchObject({
       kind: 'doc',
-      docName: '.claude/skills/pdf/SKILL.md',
+      documentPath: '.claude/skills/pdf/SKILL.md',
       view: 'studio',
     });
 
@@ -350,7 +350,7 @@ describe('Skills dock on the text-only runtime', () => {
     onTestFinished(() => __resetPageListCacheForTests());
     act(() => tree?.onSelectionChange([`Brain/pdf/${pdfReference}`]));
     await waitFor(() => expect(window.location.hash).toBe(`#/.claude/skills/pdf/${pdfReference}`));
-    expect(opened.at(-1)).toEqual({ kind: 'doc', target: reference, docName: reference });
+    expect(opened.at(-1)).toEqual({ kind: 'doc', target: reference, documentPath: reference });
     window.history.replaceState(null, '', window.location.pathname);
   });
 

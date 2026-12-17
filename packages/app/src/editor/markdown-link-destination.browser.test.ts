@@ -26,7 +26,7 @@ describe('Open a Markdown link in a desktop window showing a Cloud brain', () =>
         kind: 'external',
         url: `${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip#part=2`,
       },
-      { docName: 'notes', newTab: false },
+      { documentPath: 'notes', newTab: false },
     );
 
     expect(opened).toEqual([`${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip#part=2`]);
@@ -37,7 +37,7 @@ describe('Open a Markdown link in a desktop window showing a Cloud brain', () =>
 
     openMarkdownLink(
       { kind: 'external', url: 'https://files.example.com/brochure.zip#top' },
-      { docName: 'notes', newTab: false },
+      { documentPath: 'notes', newTab: false },
     );
 
     expect(opened).toEqual(['https://files.example.com/brochure.zip#top']);

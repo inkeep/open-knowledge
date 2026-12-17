@@ -88,13 +88,13 @@ export async function readBrainListing(
 }
 
 export function listingEntryPath(entry: DocumentListEntry): string {
-  return entry.kind === 'folder' ? (entry.path ?? '') : (entry.docName ?? entry.path ?? '');
+  return entry.kind === 'folder' ? (entry.path ?? '') : (entry.documentPath ?? entry.path ?? '');
 }
 
 export function listedDocumentNames(listing: BrainListing): string[] {
   return listing.items.flatMap((entry) =>
-    entry.kind === 'document' && !entry.isSymlink && entry.docName !== undefined
-      ? [entry.docName]
+    entry.kind === 'document' && !entry.isSymlink && entry.documentPath !== undefined
+      ? [entry.documentPath]
       : [],
   );
 }
@@ -112,9 +112,12 @@ export async function brainListingAnswers(base: BrainListingBase): Promise<boole
   return response?.ok === true;
 }
 
-export async function isDocumentListed(base: BrainListingBase, docName: string): Promise<boolean> {
+export async function isDocumentListed(
+  base: BrainListingBase,
+  documentPath: string,
+): Promise<boolean> {
   try {
-    return (await readListedDocumentNames(base)).includes(docName);
+    return (await readListedDocumentNames(base)).includes(documentPath);
   } catch (error) {
     if (error instanceof BrainListingError || error instanceof TypeError) return false;
     throw error;

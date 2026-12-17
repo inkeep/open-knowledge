@@ -20,8 +20,8 @@ import {
 } from './thread-view-socket.test-helper';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 
 const PROMPT = 'summarise the ZEBRA-CANARY-7731 standup';

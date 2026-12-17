@@ -9,7 +9,7 @@ const BUILD = {
   url: 'https://handbook-calm-river.openknowledge.page/page-roadmap',
   mode: 'page',
   pageTitle: 'Roadmap',
-  docName: 'roadmap',
+  documentPath: 'roadmap',
 } as const;
 
 const ATTEMPTS = {

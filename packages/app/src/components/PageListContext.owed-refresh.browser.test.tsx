@@ -14,14 +14,14 @@ const listBrainEntries = vi.hoisted(() =>
 );
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function documentRows(docNames: readonly string[]) {
+function documentRows(documentPaths: readonly string[]) {
   return listingOf(
-    docNames.map((docName) => ({
+    documentPaths.map((documentPath) => ({
       kind: 'document',
-      docName,
-      path: `${docName}.md`,
+      documentPath,
+      path: documentPath,
       docExt: '.md',
-      title: docName,
+      title: documentPath,
       size: 1,
       modified: '2026-01-01T00:00:00.000Z',
     })),
@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 test('a listing started before a local move cannot republish the old paths while the follow-up is queued', async () => {
-  listBrainEntries.mockResolvedValueOnce(documentRows(['initial']));
+  listBrainEntries.mockResolvedValueOnce(documentRows(['initial.md']));
   render(
     <PageListProvider>
       <Probe />
@@ -88,19 +88,19 @@ test('a listing started before a local move cannot republish the old paths while
   act(() => {
     emitDocumentsChanged(['files'], { dirs: [] });
   });
-  stale.resolve(documentRows(['old']));
+  stale.resolve(documentRows(['old.md']));
   await settle();
-  expect(pageList?.pages.has('old')).toBe(false);
-  listBrainEntries.mockResolvedValueOnce(documentRows(['moved']));
+  expect(pageList?.pages.has('old.md')).toBe(false);
+  listBrainEntries.mockResolvedValueOnce(documentRows(['moved.md']));
   await act(async () => {
     vi.advanceTimersByTime(PUSH_REFRESH_COALESCE_MS);
   });
   await settle();
-  expect(pageList?.pages.has('moved')).toBe(true);
+  expect(pageList?.pages.has('moved.md')).toBe(true);
 });
 
 test('a read owed a files-change refresh keeps waiting through a direct refresh that fails, then answers from the owed one', async () => {
-  listBrainEntries.mockResolvedValueOnce(documentRows(['A']));
+  listBrainEntries.mockResolvedValueOnce(documentRows(['A.md']));
   render(
     <PageListProvider>
       <Probe />
@@ -111,7 +111,7 @@ test('a read owed a files-change refresh keeps waiting through a direct refresh 
   act(() => {
     emitDocumentsChanged(['files']);
   });
-  const outcome = readOutcome(documentPathOf('B'));
+  const outcome = readOutcome(documentPathOf('B.md'));
   await settle();
   expect(outcome()).toBe('pending');
 
@@ -122,7 +122,7 @@ test('a read owed a files-change refresh keeps waiting through a direct refresh 
   await settle();
   expect(outcome()).toBe('pending');
 
-  listBrainEntries.mockResolvedValueOnce(documentRows(['A', 'B']));
+  listBrainEntries.mockResolvedValueOnce(documentRows(['A.md', 'B.md']));
   await act(async () => {
     vi.advanceTimersByTime(PUSH_REFRESH_COALESCE_MS);
   });
@@ -131,7 +131,7 @@ test('a read owed a files-change refresh keeps waiting through a direct refresh 
 });
 
 test('a read owed a files-change refresh keeps waiting while this window adds an unrelated page, then settles on the owed listing', async () => {
-  listBrainEntries.mockResolvedValueOnce(documentRows(['A']));
+  listBrainEntries.mockResolvedValueOnce(documentRows(['A.md']));
   render(
     <PageListProvider>
       <Probe />
@@ -142,17 +142,17 @@ test('a read owed a files-change refresh keeps waiting while this window adds an
   act(() => {
     emitDocumentsChanged(['files']);
   });
-  const outcome = readOutcome(documentPathOf('B'));
+  const outcome = readOutcome(documentPathOf('B.md'));
   await settle();
   expect(outcome()).toBe('pending');
 
   act(() => {
-    pageList?.addPage('C', '.md');
+    pageList?.addPage('C.md', '.md');
   });
   await settle();
   expect(outcome()).toBe('pending');
 
-  listBrainEntries.mockResolvedValueOnce(documentRows(['A', 'C']));
+  listBrainEntries.mockResolvedValueOnce(documentRows(['A.md', 'C.md']));
   await act(async () => {
     vi.advanceTimersByTime(PUSH_REFRESH_COALESCE_MS);
   });

@@ -87,7 +87,7 @@ async function noticeOnAtlas(
   const created = desktopWindow(createReply);
   const atlas = showBrain(ATLAS, 'Atlas', creation);
   const edit = await saveRecoveredEdit(atlas.scope, {
-    docName: 'plan.md',
+    documentPath: 'plan.md',
     branch: 'main',
     markdown: '# Typed on Atlas\n',
     reason: 'document-deleted',

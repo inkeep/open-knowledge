@@ -11,7 +11,7 @@ import {
   appendAssetVersion,
   type RecordedAssetVersion,
 } from '../registry/catalog/asset-versions.ts';
-import { isReservedDocName } from '../registry/catalog/names.ts';
+import { isReservedPath } from '../registry/catalog/names.ts';
 import {
   type CatalogContext,
   insertCatalogEvent,
@@ -44,7 +44,7 @@ export function parseImportedAssetPath(path: string): ImportedAssetPath {
   const segments = path.split('/');
   if (!segments.every(isStorableAssetName)) return { ok: false, reason: 'invalid-path' };
   const leaf = segments.at(-1) ?? '';
-  if (isReservedDocName(path)) return { ok: false, reason: 'reserved-path' };
+  if (isReservedPath(path)) return { ok: false, reason: 'reserved-path' };
   const folders = segments.slice(0, -1);
   return {
     ok: true,

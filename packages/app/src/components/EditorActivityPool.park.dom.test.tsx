@@ -9,18 +9,18 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { createActivityParks, useActivityPark } from '@/lib/activity-park';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: { document: Y.Doc; configuration: { name: string } };
   poolEventId: string;
   lastAccessedAt: number;
 }
 
 interface Body {
-  docName: string;
+  documentPath: string;
 }
 
 interface ParkEvent {
-  docName: string;
+  documentPath: string;
   kind: 'park' | 'reclaim';
 }
 
@@ -30,19 +30,19 @@ const parkEvents: ParkEvent[] = [];
 const bodies = createActivityParks<string, Body>({ capacity: 4, dispose: () => {} });
 
 function ParkedBody({ provider }: { provider: FakePoolEntry['provider'] }) {
-  const docName = provider.configuration.name;
+  const documentPath = provider.configuration.name;
   const park = useActivityPark(bodies);
   useEffect(() => {
-    const reclaimed = park?.reclaim(docName);
-    if (reclaimed) parkEvents.push({ docName, kind: 'reclaim' });
-    const body = reclaimed ?? { docName };
-    shownBodies.set(docName, body);
+    const reclaimed = park?.reclaim(documentPath);
+    if (reclaimed) parkEvents.push({ documentPath, kind: 'reclaim' });
+    const body = reclaimed ?? { documentPath };
+    shownBodies.set(documentPath, body);
     return () => {
       if (!park) return;
-      park.park(docName, body);
-      parkEvents.push({ docName, kind: 'park' });
+      park.park(documentPath, body);
+      parkEvents.push({ documentPath, kind: 'park' });
     };
-  }, [park, docName]);
+  }, [park, documentPath]);
   return <div data-testid="tiptap-editor" />;
 }
 
@@ -74,21 +74,21 @@ vi.doMock('./PropertyPanel', () => ({ PropertyPanel: () => <div /> }));
 
 const { EditorActivityPool } = await import('./EditorActivityPool');
 
-function makeEntry(docName: string, lastAccessedAt: number): FakePoolEntry {
+function makeEntry(documentPath: string, lastAccessedAt: number): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, 'A short body.');
   return {
-    docName,
-    provider: { document, configuration: { name: docName } },
-    poolEventId: `pool-${docName}`,
+    documentPath,
+    provider: { document, configuration: { name: documentPath } },
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt,
   };
 }
 
-function Pool({ activeDocName }: { activeDocName: string }) {
+function Pool({ activePath }: { activePath: string }) {
   return (
     <StrictMode>
-      <EditorActivityPool activeDocName={activeDocName} isSourceMode={false} onRecycle={() => {}} />
+      <EditorActivityPool activePath={activePath} isSourceMode={false} onRecycle={() => {}} />
     </StrictMode>
   );
 }
@@ -97,8 +97,10 @@ async function nextUserEvent(): Promise<void> {
   await act(async () => {});
 }
 
-function takeParkEvents(docName: string): ParkEvent['kind'][] {
-  const kinds = parkEvents.filter((event) => event.docName === docName).map((event) => event.kind);
+function takeParkEvents(documentPath: string): ParkEvent['kind'][] {
+  const kinds = parkEvents
+    .filter((event) => event.documentPath === documentPath)
+    .map((event) => event.kind);
   parkEvents.length = 0;
   return kinds;
 }
@@ -117,16 +119,16 @@ describe('EditorActivityPool parks for each entry', () => {
   });
 
   test('an entry shown again gets back what it parked when it was hidden', async () => {
-    const { rerender } = render(<Pool activeDocName="doc-a" />);
+    const { rerender } = render(<Pool activePath="doc-a" />);
     const shownFirst = shownBodies.get('doc-a');
     expect(shownFirst).toBeDefined();
     await nextUserEvent();
     takeParkEvents('doc-a');
 
-    rerender(<Pool activeDocName="doc-b" />);
+    rerender(<Pool activePath="doc-b" />);
     await nextUserEvent();
     expect(takeParkEvents('doc-a')).toEqual(['park']);
-    rerender(<Pool activeDocName="doc-a" />);
+    rerender(<Pool activePath="doc-a" />);
 
     expect(takeParkEvents('doc-a')[0]).toBe('reclaim');
     expect(shownBodies.get('doc-a')).toBe(shownFirst);

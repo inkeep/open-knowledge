@@ -90,7 +90,7 @@ vi.mock('@/components/handoff/useInstalledAgents', () => ({
   useInstalledAgents: () => ({ states: {} }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeDocName: null, activeTarget: null }),
+  useDocumentContext: () => ({ activePath: null, activeTarget: null }),
   isBlobRunnerNewTabId: () => false,
 }));
 vi.mock('@/lib/use-brain', () => ({ useBrain: () => null }));

@@ -128,7 +128,7 @@ export function activityRow(
 export function stuckDoc(overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
   return {
     incidentId: 'incident-1',
-    docName: 'notes/plan.md',
+    documentPath: 'notes/plan.md',
     relPath: 'notes/plan.md',
     reason: 'conflict',
     owner: 'user',

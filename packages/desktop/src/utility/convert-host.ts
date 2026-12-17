@@ -93,7 +93,7 @@ function fromBase64(value: string): Uint8Array {
 
 interface SeedFileDocument {
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly replicaUpdate: string;
   readonly baseBytes: string;
   readonly hold?: CloudConvertWaitingCause;
@@ -159,7 +159,7 @@ interface ExportedBrain {
   readonly folder: {
     readonly seeds: readonly {
       readonly relPath: string;
-      readonly docName: string;
+      readonly documentPath: string;
       readonly replicaUpdate: Uint8Array;
       readonly baseBytes: Uint8Array;
       readonly hold?: CloudConvertWaitingCause;
@@ -289,7 +289,7 @@ async function exportBrain(
   if (folder !== null) {
     const documents: SeedFileDocument[] = folder.seeds.map((seed) => ({
       relPath: seed.relPath,
-      docName: seed.docName,
+      documentPath: seed.documentPath,
       replicaUpdate: toBase64(seed.replicaUpdate),
       baseBytes: toBase64(seed.baseBytes),
       ...(seed.hold === undefined ? {} : { hold: seed.hold }),
@@ -344,7 +344,7 @@ async function seed(
     attemptId: request.attemptId,
     documents: parsed.documents.map((document) => ({
       relPath: document.relPath,
-      docName: document.docName,
+      documentPath: document.documentPath,
       replicaUpdate: fromBase64(document.replicaUpdate),
       baseBytes: fromBase64(document.baseBytes),
       ...(document.hold === undefined ? {} : { hold: document.hold }),

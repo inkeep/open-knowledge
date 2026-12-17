@@ -58,7 +58,7 @@ const DOC = 'notes/plan.md';
 const FILE = DOC;
 const REVIEW_HOLD = { kind: 'bulk-review-required', since: 1, detail: {} };
 
-const resolveCalls: { docName: string; resolution: CloudFolderResolution }[] = [];
+const resolveCalls: { documentPath: string; resolution: CloudFolderResolution }[] = [];
 const stageCalls: (CloudFolderStageChoiceRequest & { projectUrl: string })[] = [];
 const unstageCalls: (CloudFolderUnstageChoiceRequest & { projectUrl: string })[] = [];
 let resolveResults: CloudFolderCommandResult[] = [];
@@ -97,7 +97,7 @@ function folderState(holds: CloudFolderSafety['holds']): CloudFolderState {
 
 function conflictContent(shape: CloudFolderConflictShape): CloudFolderConflictContent {
   return {
-    docName: DOC,
+    documentPath: DOC,
     relPath: FILE,
     base: '# Plan\n\n- ship in October\n',
     ours: '# Plan\n\n- ship in November\n',
@@ -130,10 +130,10 @@ function installCloudWindow(shape: CloudFolderConflictShape, holds: CloudFolderS
         folderSafetyStatus: async () => ({ ok: true, status: safety([]) }),
         folderConflictContent: fetchContent,
         resolveFolderDoc: async (input: {
-          docName: string;
+          documentPath: string;
           resolution: CloudFolderResolution;
         }): Promise<CloudFolderCommandResult> => {
-          resolveCalls.push({ docName: input.docName, resolution: input.resolution });
+          resolveCalls.push({ documentPath: input.documentPath, resolution: input.resolution });
           return resolveResults.shift() ?? { ok: true };
         },
         stageFolderConflictChoice: async (
@@ -174,7 +174,7 @@ const ENTRY = {
   file: FILE,
   detectedAt: '2026-09-17T00:00:00.000Z',
   conflict: 'reconcile' as const,
-  docName: DOC,
+  documentPath: DOC,
 };
 
 beforeEach(() => {
@@ -202,7 +202,7 @@ afterEach(() => {
 describe('resolving a conflict while folder sync is held', () => {
   test('staging and unstaging preserve the real merge view, hunk history, original view and focus', async () => {
     installCloudWindow('both-modified', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     const original = await screen.findByRole('button', { name: 'Show original' });
     await userEvent.click(original);
     const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
@@ -237,7 +237,7 @@ describe('resolving a conflict while folder sync is held', () => {
         staged: { conflictId: DOC, strategy: 'content', stagedAtMs: 5 },
       },
     ];
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByRole('button', { name: 'Show original' });
     const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
@@ -256,7 +256,7 @@ describe('resolving a conflict while folder sync is held', () => {
 
   test('retrying a failed staged-choice refresh keeps focus on the persistent notice and preserves the merge', async () => {
     const fetchContent = installCloudWindow('both-modified', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByRole('button', { name: 'Show original' });
     const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
@@ -282,7 +282,7 @@ describe('resolving a conflict while folder sync is held', () => {
   test('a stale conflict outside a hold reports refresh failure and retries without losing the merge', async () => {
     const fetchContent = installCloudWindow('both-modified', []);
     resolveResults = [{ ok: false, reason: 'stale', message: 'conflict changed' }];
-    const { container } = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    const { container } = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     const diff = await screen.findByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
       await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
@@ -301,7 +301,7 @@ describe('resolving a conflict while folder sync is held', () => {
 
   test('unrelated daemon activity never refetches loaded conflict content', async () => {
     const fetchContent = installCloudWindow('both-modified', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByRole('button', { name: 'Show original' });
     const count = fetchContent.mock.calls.length;
     await act(async () => {
@@ -317,7 +317,7 @@ describe('resolving a conflict while folder sync is held', () => {
     const fetchContent = installCloudWindow('both-modified', [REVIEW_HOLD]);
     const next = Promise.withResolvers<CloudFolderConflictContent | null>();
     fetchContent.mockReturnValue(next.promise);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await act(async () => {});
     const count = fetchContent.mock.calls.length;
     await act(async () => {
@@ -335,7 +335,7 @@ describe('resolving a conflict while folder sync is held', () => {
   test('another window replacing a staged choice with the same count refreshes only its revision', async () => {
     const fetchContent = installCloudWindow('both-modified', [REVIEW_HOLD]);
     daemonStaged = { conflictId: DOC, strategy: 'cloud', stagedAtMs: 5 };
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByTestId('conflict-staged');
     const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
@@ -365,7 +365,7 @@ describe('resolving a conflict while folder sync is held', () => {
   test('a generation refresh keeps merge history and focus, and a failed refresh retains the last confirmed staged choice', async () => {
     const fetchContent = installCloudWindow('both-modified', [REVIEW_HOLD]);
     daemonStaged = { conflictId: DOC, strategy: 'cloud', stagedAtMs: 5 };
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByTestId('conflict-staged');
     const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
@@ -407,7 +407,7 @@ describe('resolving a conflict while folder sync is held', () => {
   test('fresh mounts read staged choices from the daemon and discard choices the daemon removed', async () => {
     installCloudWindow('modify-delete', [REVIEW_HOLD]);
     daemonStaged = { conflictId: DOC, strategy: 'cloud', stagedAtMs: 5 };
-    const first = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    const first = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     expect((await screen.findByTestId('conflict-staged')).textContent).toContain(
       'Accept their deletion',
     );
@@ -419,7 +419,7 @@ describe('resolving a conflict while folder sync is held', () => {
     );
     first.unmount();
     daemonStaged = null;
-    render(<DiffViewBoundary docName={DOC} conflict={{ ...ENTRY, detectedAt: 'later' }} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={{ ...ENTRY, detectedAt: 'later' }} />);
     await screen.findByTestId('conflict-held-notice');
     expect(screen.queryByTestId('conflict-staged')).toBeNull();
   });
@@ -427,7 +427,7 @@ describe('resolving a conflict while folder sync is held', () => {
   test('a staged-choice revision refreshes staging while the same conflict stays mounted', async () => {
     installCloudWindow('modify-delete', [REVIEW_HOLD]);
     daemonStaged = { conflictId: DOC, strategy: 'cloud', stagedAtMs: 5 };
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await screen.findByTestId('conflict-staged');
     daemonStaged = null;
     act(() =>
@@ -446,16 +446,16 @@ describe('resolving a conflict while folder sync is held', () => {
 
   test('without a hold the same choice resolves at once and no staging notice shows', async () => {
     installCloudWindow('modify-delete', []);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
-    expect(resolveCalls).toEqual([{ docName: DOC, resolution: { strategy: 'mine' } }]);
+    expect(resolveCalls).toEqual([{ documentPath: DOC, resolution: { strategy: 'mine' } }]);
     expect(screen.queryByTestId('conflict-held-notice')).toBeNull();
     expect(stageCalls).toEqual([]);
   });
 
   test('under a hold a choice is staged, never resolved, and the staged state can be removed', async () => {
     installCloudWindow('modify-delete', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     const notice = await screen.findByTestId('conflict-held-notice');
     expect(notice.textContent).toContain(
       "It applies only after this folder's changes are reviewed and applied.",
@@ -506,7 +506,7 @@ describe('resolving a conflict while folder sync is held', () => {
     resolveResults = [
       { ok: false, reason: 'held-stage-instead', message: 'folder sync is paused' },
     ];
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
     expect(resolveCalls).toHaveLength(1);
     expect((await screen.findByTestId('conflict-held-notice')).textContent).toContain(
@@ -527,7 +527,7 @@ describe('resolving a conflict while folder sync is held', () => {
     stageResults = [
       { ok: false, reason: 'not-held', message: 'no safety hold', status: safety([]) },
     ];
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
     await userEvent.click(await screen.findByTestId('conflict-stage-confirm'));
     await waitFor(() => expect(screen.queryByTestId('conflict-held-notice')).toBeNull());
@@ -539,7 +539,7 @@ describe('resolving a conflict while folder sync is held', () => {
 
   test('a merged result under a hold is staged with its content by Stage this choice', async () => {
     installCloudWindow('both-modified', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(
       await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
     );

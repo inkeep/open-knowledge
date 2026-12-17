@@ -8,7 +8,7 @@ import { dynamicActivate } from '@/lib/activate-locale';
 import { setBrowserBrainEntryAccess } from '@/lib/brain-capabilities';
 import { toast } from '@/lib/toast';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { assetBytes, lifecycleCloud, testUploadClient } from './cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests, createCloudUploadQueue } from './cloud-upload-queue.ts';
@@ -62,7 +62,7 @@ function mountPage(): Editor {
     ],
     content: '<p>body</p>',
   });
-  setEditorDocName(mounted, 'docs/note.md');
+  setEditorPath(mounted, 'docs/note.md');
   return mounted;
 }
 

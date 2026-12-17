@@ -3,7 +3,7 @@ import { COLLABORATION_REJECTION } from '@inkeep/openknowledge-core/cloud-reques
 import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
-  createdDocName,
+  createdPath,
   createPageRequest,
   createTestServer,
   seedPoolServerInstanceId,
@@ -77,19 +77,19 @@ async function createPool(sharedStorage = storage()) {
 async function createPage(content: string) {
   const res = await createPageRequest(server, { path: `parked-${randomUUID()}.md`, content });
   expect(res.ok).toBe(true);
-  return createdDocName(res);
+  return createdPath(res);
 }
 
-async function serverText(docName: string) {
-  const resident = server.hocuspocus.documents.get(docName);
+async function serverText(documentPath: string) {
+  const resident = server.hocuspocus.documents.get(documentPath);
   if (resident) return resident.getText('source').toString();
-  return server.readStoredHead(docName);
+  return server.readStoredHead(documentPath);
 }
 
 async function openTwoMounted(pool: ProviderPool) {
   const parkedName = await createPage('# Parked\n');
   const visibleName = await createPage('# Visible\n');
-  pool.setActivityDocNames(new Set([parkedName, visibleName]));
+  pool.setActivityPaths(new Set([parkedName, visibleName]));
   const parked = pool.open(parkedName);
   const visible = pool.open(visibleName);
   if (parked?.kind !== 'active' || visible?.kind !== 'active')
@@ -137,7 +137,7 @@ const RETRIES = [
 ];
 
 function parkAllBut(pool: ProviderPool, visibleName: string) {
-  pool.setActivityDocNames(new Set([visibleName]));
+  pool.setActivityPaths(new Set([visibleName]));
 }
 
 test('a document parked while the resync on returning to the tab is unacknowledged leaves no unsaved work', async () => {
@@ -150,7 +150,7 @@ test('a document parked while the resync on returning to the tab is unacknowledg
   await expect.poll(() => parked.syncState).toBe('suspended');
   expect(parked.provider.isAttached).toBe(false);
   expect(parked.provider.unsyncedChanges).toBeGreaterThan(0);
-  expect(pool.docNamesWithPendingEdits()).toEqual([]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([]);
   await expect(waitForSavedWork(pool, 2_000)).resolves.toBe('saved');
 });
 
@@ -158,7 +158,7 @@ test('a document parked while its resync is unacknowledged is reported as no lon
   const pool = await createPool();
   const { parkedName, visibleName } = await openTwoMounted(pool);
   const reported: string[][] = [];
-  pool.addUnsyncedWorkListener(() => reported.push(pool.docNamesUncommitted()));
+  pool.addUnsyncedWorkListener(() => reported.push(pool.documentPathsUncommitted()));
 
   pool.resyncOnVisible();
   expect(reported.at(-1)).toContain(parkedName);
@@ -195,7 +195,7 @@ test('a page parked while it waits to reopen is reported as no longer waiting', 
   const pool = await createPool();
   const { parked, parkedName, visibleName } = await openTwoMounted(pool);
   const reported: string[][] = [];
-  pool.addUnsyncedWorkListener(() => reported.push(pool.docNamesUncommitted()));
+  pool.addUnsyncedWorkListener(() => reported.push(pool.documentPathsUncommitted()));
   withholdAnswers();
   parked.provider.forceSync();
   await closeUntilReopenIsDeferred(parked);
@@ -215,7 +215,7 @@ test('an agent highlight cleared on a parked document leaves no unsaved work', a
   parked.provider.document.getMap('agent-flash').set('agent-a', { timestamp: Date.now() });
 
   expect(parked.provider.unsyncedChanges).toBeGreaterThan(0);
-  expect(pool.docNamesWithPendingEdits()).toEqual([]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([]);
   await expect(waitForSavedWork(pool, 2_000)).resolves.toBe('saved');
 });
 
@@ -229,7 +229,7 @@ test('an edit whose document is parked before the server acknowledges it holds t
 
   expect(parked.provider.isAttached).toBe(false);
   expect(pool.hasUnsavedWork()).toBe(true);
-  expect(pool.docNamesWithPendingEdits()).toEqual([parkedName]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([parkedName]);
   await expect(waitForSavedWork(pool, 10_000)).resolves.toBe('saved');
   expect(await serverText(parkedName)).toContain(typed);
 });
@@ -253,7 +253,7 @@ test('an edit whose document is parked before the server acknowledges it survive
 
   offline = false;
   const next = await createPool(sharedStorage);
-  next.setActivityDocNames(new Set([visibleName]));
+  next.setActivityPaths(new Set([visibleName]));
   expect(next.hasUnsavedWork()).toBe(true);
   const reopened = next.open(visibleName);
   if (!reopened) throw new Error('expected the visible document to reopen');
@@ -273,8 +273,8 @@ test('an edit that has not reached the server names its document for opening onl
   visible.provider.document.getText('source').insert(0, 'visible edit ');
   parkAllBut(pool, visibleName);
 
-  expect(pool.docNamesWithPendingEdits()).toEqual([parkedName, visibleName].sort());
-  expect(pool.docNamesToOpenForSaving()).toEqual([parkedName]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([parkedName, visibleName].sort());
+  expect(pool.documentPathsToOpenForSaving()).toEqual([parkedName]);
   await expect.poll(() => parked.provider.isAttached, { timeout: 5_000 }).toBe(true);
-  expect(pool.docNamesToOpenForSaving()).toEqual([parkedName]);
+  expect(pool.documentPathsToOpenForSaving()).toEqual([parkedName]);
 });

@@ -214,14 +214,14 @@ describe('the folder host refuses writes routed into .openknowledge through a sy
 
   test.each(['.openknowledge/x.md', 'cfg/x.md'])(
     'an upload beside %s is refused as a reserved directory and writes nothing',
-    async (parentDocName) => {
+    async (parentPath) => {
       const before = configFiles();
       const answer = v1UploadAnswer(
         await uploadOverV1(rigOf().url, new TextEncoder().encode('asset bytes'), {
           target: {
             kind: 'new',
             name: 'planted.txt',
-            parentDocumentPath: parentDocName,
+            parentDocumentPath: parentPath,
             placement: 'parent_dir',
           },
         }),

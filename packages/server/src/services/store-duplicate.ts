@@ -21,10 +21,7 @@ import type {
 } from '../storage/providers.ts';
 import { unloadResidents } from '../storage/providers.ts';
 import { refuseSymlinkedPaths, type SymlinkFinder } from '../symlinked-path-refusal.ts';
-import {
-  nextAvailableDuplicateAssetPath,
-  nextAvailableDuplicateDocName,
-} from './duplicate-name.ts';
+import { nextAvailableDuplicateAssetPath, nextAvailableDuplicatePath } from './duplicate-name.ts';
 import type { ExecCommitSettlement } from './exec-settlement.ts';
 import type { LifecycleCleanupFailure } from './lifecycle-cleanup.ts';
 
@@ -40,7 +37,7 @@ type DuplicateOutcome =
       readonly ok: true;
       readonly kind: 'file' | 'folder';
       readonly path: string;
-      readonly duplicatedDocNames: readonly DocumentPath[];
+      readonly duplicatedPaths: readonly DocumentPath[];
     }
   | { readonly ok: false; readonly reason: DuplicateRefusal }
   | {
@@ -177,7 +174,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
               : sourcePath,
             destinationTaken,
           )
-        : nextAvailableDuplicateDocName(sourcePath, destinationTaken).docName;
+        : nextAvailableDuplicatePath(sourcePath, destinationTaken).documentPath;
     const rebase = (path: string) =>
       kind === 'file' ? destinationRoot : destinationRoot + path.slice(sourcePath.length);
     const rebaseDocument = (path: DocumentPath) => storedDocumentPath(rebase(path));
@@ -269,7 +266,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
           ok: true,
           kind,
           path: destinationRoot,
-          duplicatedDocNames: [...createdDocs].sort(),
+          duplicatedPaths: [...createdDocs].sort(),
         };
       }, catalog);
     } finally {

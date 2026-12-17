@@ -99,7 +99,7 @@ describe('runRemovalRedirectGuard', () => {
     expect(thrown).toBeNull();
   });
 
-  test('single-hop rename redirect: file at newDocName → throws rename-redirect with payload', async () => {
+  test('single-hop rename redirect: file at newDocumentPath → throws rename-redirect with payload', async () => {
     writeFileSync(join(harness.contentDir, 'bar.md'), '# bar');
     harness.cache.setRenamed(storedDocumentPath('foo.md'), storedDocumentPath('bar.md'));
 

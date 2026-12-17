@@ -17,7 +17,7 @@ export interface AgentThreadLaunch {
   readonly sender: string;
   readonly agentId: string | null;
   readonly prompt?: string | null;
-  readonly docName?: string | null;
+  readonly documentPath?: string | null;
   readonly newChatSettings?: ResolvedNewChatSettings;
 }
 
@@ -28,13 +28,13 @@ export async function sendAgentThreadLaunches(
   await page.evaluate((sent) => {
     const recorder = window as unknown as { launchOutcomes?: string[] };
     recorder.launchOutcomes ??= [];
-    for (const { sender, agentId, prompt, docName, newChatSettings } of sent) {
+    for (const { sender, agentId, prompt, documentPath, newChatSettings } of sent) {
       window.dispatchEvent(
         new CustomEvent('openknowledge:agent-thread-launch', {
           detail: {
             agent: agentId === null ? null : { source: 'custom', id: agentId },
             prompt: prompt ?? null,
-            docName: docName ?? null,
+            documentPath: documentPath ?? null,
             titleHint: null,
             attachments: null,
             ...(newChatSettings === undefined ? {} : { newChatSettings }),

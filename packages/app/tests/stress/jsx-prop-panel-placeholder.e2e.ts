@@ -15,9 +15,9 @@ async function setupDocWithTrailingEmptyParagraph(
   api: { seedDocs: (docs: Array<{ name: string; markdown: string }>) => Promise<void> },
   componentMarkdown: string,
 ): Promise<string> {
-  const docName = `placeholder-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: `${componentMarkdown}\n\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: `${componentMarkdown}\n\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   await page.evaluate(() => {
@@ -25,7 +25,7 @@ async function setupDocWithTrailingEmptyParagraph(
     if (!editor) throw new Error('window.__activeEditor not set');
     editor.chain().focus().setTextSelection(editor.state.doc.content.size).run();
   });
-  return docName;
+  return documentPath;
 }
 
 test('placeholder hides when Callout prop panel opens; restores on close', async ({

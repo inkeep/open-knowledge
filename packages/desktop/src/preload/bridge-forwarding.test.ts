@@ -187,17 +187,17 @@ type BridgeProbe = ShellWindowMembers & {
       openLoginItemsSettings?(): Promise<void>;
       iconPlace(): Promise<unknown>;
     };
-    retryFolderDoc(input: { projectUrl: string; docName: string }): Promise<unknown>;
-    repairFolderDoc(input: { projectUrl: string; docName: string }): Promise<unknown>;
+    retryFolderDoc(input: { projectUrl: string; documentPath: string }): Promise<unknown>;
+    repairFolderDoc(input: { projectUrl: string; documentPath: string }): Promise<unknown>;
     resolveFolderDoc(input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
       resolution:
         | { strategy: 'mine' | 'cloud' | 'both' }
         | { strategy: 'content'; content: string };
       revision?: string;
     }): Promise<unknown>;
-    folderConflictContent(input: { projectUrl: string; docName: string }): Promise<unknown>;
+    folderConflictContent(input: { projectUrl: string; documentPath: string }): Promise<unknown>;
     folderHistory(input: { projectUrl: string }): Promise<unknown>;
     repairFolder(input: { projectUrl: string }): Promise<unknown>;
     retryFolder(input: { projectUrl: string }): Promise<void>;
@@ -866,7 +866,7 @@ describe('preload cloud local-folder marshalling', () => {
 
     invokeMock.mockResolvedValueOnce({ kind: 'folder-retry-doc', result: { ok: true } } as never);
     await expect(
-      bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, docName: 'a.md' }),
+      bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, documentPath: 'a.md' }),
     ).resolves.toEqual({ ok: true });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-retry-doc',
@@ -876,7 +876,7 @@ describe('preload cloud local-folder marshalling', () => {
 
     invokeMock.mockClear();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-repair-doc', result: { ok: true } } as never);
-    await bridge.cloud.repairFolderDoc({ projectUrl: BRAIN, docName: 'a.md' });
+    await bridge.cloud.repairFolderDoc({ projectUrl: BRAIN, documentPath: 'a.md' });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-repair-doc',
       brainUrl: BRAIN,
@@ -887,7 +887,7 @@ describe('preload cloud local-folder marshalling', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'folder-resolve-doc', result: { ok: true } } as never);
     await bridge.cloud.resolveFolderDoc({
       projectUrl: BRAIN,
-      docName: 'plan.md',
+      documentPath: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
     });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
@@ -901,7 +901,7 @@ describe('preload cloud local-folder marshalling', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'folder-resolve-doc', result: { ok: true } } as never);
     await bridge.cloud.resolveFolderDoc({
       projectUrl: BRAIN,
-      docName: 'plan.md',
+      documentPath: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
       revision: 'r7',
     });
@@ -916,7 +916,7 @@ describe('preload cloud local-folder marshalling', () => {
     invokeMock.mockClear();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-conflict-content', result: null } as never);
     await expect(
-      bridge.cloud.folderConflictContent({ projectUrl: BRAIN, docName: 'plan.md' }),
+      bridge.cloud.folderConflictContent({ projectUrl: BRAIN, documentPath: 'plan.md' }),
     ).resolves.toBeNull();
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-conflict-content',
@@ -964,9 +964,9 @@ describe('preload cloud local-folder marshalling', () => {
     const bridge = await loadBridge();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-history', result: [] } as never);
 
-    await expect(bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, docName: 'a' })).rejects.toThrow(
-      'expected folder-retry-doc',
-    );
+    await expect(
+      bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, documentPath: 'a' }),
+    ).rejects.toThrow('expected folder-retry-doc');
   });
 
   it('forwards the chosen outcome for pending uploads with a launcher sign-out, and asks main how many are pending', async () => {
@@ -1312,13 +1312,13 @@ describe('preload cloud asset write', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
     await expect(
-      bridge.cloud.writeAsset(dropped, { parentDocName: 'notes/page', linksPage: true }),
+      bridge.cloud.writeAsset(dropped, { parentPath: 'notes/page', linksPage: true }),
     ).resolves.toEqual(WRITTEN);
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'asset-write',
       name: 'photo.png',
       source: { kind: 'path', path: '/Users/me/Desktop/photo.png' },
-      target: { parentDocName: 'notes/page', linksPage: true },
+      target: { parentPath: 'notes/page', linksPage: true },
     });
   });
 
@@ -1328,7 +1328,7 @@ describe('preload cloud asset write', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
     await bridge.cloud.writeAsset(pasted, {
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: false,
       placement: 'parent_dir',
       folder: 'notes',
@@ -1338,7 +1338,7 @@ describe('preload cloud asset write', () => {
       name: 'image.png',
       source: { kind: 'bytes', bytes: new Uint8Array([9, 8, 7]) },
       target: {
-        parentDocName: 'notes/page',
+        parentPath: 'notes/page',
         linksPage: false,
         placement: 'parent_dir',
         folder: 'notes',
@@ -1353,7 +1353,7 @@ describe('preload cloud asset write', () => {
     const read = vi.spyOn(pasted, 'arrayBuffer');
 
     await expect(
-      bridge.cloud.writeAsset(pasted, { parentDocName: 'notes/page', linksPage: true }),
+      bridge.cloud.writeAsset(pasted, { parentPath: 'notes/page', linksPage: true }),
     ).resolves.toEqual({ ok: false, reason: 'too-large', maxSize: CLOUD_ASSET_WRITE_BYTES_MAX });
     expect(read).not.toHaveBeenCalled();
     expect(invokeMock).not.toHaveBeenCalled();
@@ -1366,7 +1366,7 @@ describe('preload cloud asset write', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
     await expect(
-      bridge.cloud.writeAsset(pasted, { parentDocName: 'notes/page', linksPage: true }),
+      bridge.cloud.writeAsset(pasted, { parentPath: 'notes/page', linksPage: true }),
     ).resolves.toEqual(WRITTEN);
     expect(dispatchedPayload('ok:cloud:dispatch').source).toEqual({
       kind: 'bytes',
@@ -1382,7 +1382,7 @@ describe('preload cloud asset write', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
     await expect(
-      bridge.cloud.writeAsset(dropped, { parentDocName: 'notes/page', linksPage: true }),
+      bridge.cloud.writeAsset(dropped, { parentPath: 'notes/page', linksPage: true }),
     ).resolves.toEqual(WRITTEN);
     expect(dispatchedPayload('ok:cloud:dispatch').source).toEqual({
       kind: 'path',
@@ -1403,7 +1403,7 @@ describe('preload cloud asset write', () => {
     const attachmentFolder = { value: 'media', source: 'chosen', canChange: true };
     await bridge.cloud.writeAsset(new File([new Uint8Array([1])], 'diagram.png'), {
       projectUrl: 'https://cloud.example/projects/w1',
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       linkedAssetPaths: ['notes/diagram.png', 'cover.png'],
       uploadLimits,
@@ -1411,7 +1411,7 @@ describe('preload cloud asset write', () => {
     });
     expect(dispatchedPayload('ok:cloud:dispatch').target).toEqual({
       projectUrl: 'https://cloud.example/projects/w1',
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       linkedAssetPaths: ['notes/diagram.png', 'cover.png'],
       uploadLimits,
@@ -1424,7 +1424,7 @@ describe('preload cloud asset write', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
     await bridge.cloud.writeAsset(new File([new Uint8Array([1])], 'diagram.png'), {
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       listedAssets: [
         { path: 'diagram.png', sha256: 'b'.repeat(64), assetId: 'a-1' },
@@ -1432,7 +1432,7 @@ describe('preload cloud asset write', () => {
       ] as never,
     });
     expect(dispatchedPayload('ok:cloud:dispatch').target).toEqual({
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       listedAssets: [
         { path: 'diagram.png', sha256: 'b'.repeat(64) },
@@ -1448,14 +1448,14 @@ describe('preload cloud asset write', () => {
 
     await bridge.cloud.writeAsset(pasted, {
       projectUrl: 'https://cloud.example/projects/w1',
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       uploadLimits: CLOUD_UPLOAD_LIMITS,
       path: '/Users/me/.ssh/id_rsa',
     });
     expect(Object.keys(dispatchedPayload('ok:cloud:dispatch').target as object).sort()).toEqual([
       'linksPage',
-      'parentDocName',
+      'parentPath',
       'projectUrl',
       'uploadLimits',
     ]);
@@ -1466,7 +1466,7 @@ describe('preload cloud asset write', () => {
 
     await expect(
       bridge.cloud.writeAsset('/Users/me/.ssh/id_rsa', {
-        parentDocName: 'notes/page',
+        parentPath: 'notes/page',
         linksPage: true,
       }),
     ).rejects.toThrow();
@@ -1479,7 +1479,7 @@ describe('preload cloud asset write', () => {
 
     await expect(
       bridge.cloud.writeAsset(new File([new Uint8Array([1])], 'a.png'), {
-        parentDocName: 'p',
+        parentPath: 'p',
         linksPage: true,
       }),
     ).rejects.toThrow('expected asset-write');
@@ -1513,7 +1513,7 @@ describe('preload asset write payload reaching the main-process writer', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: { ok: false } } as never);
     await bridge.cloud.writeAsset(file, {
       projectUrl: BRAIN,
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       uploadLimits: CLOUD_UPLOAD_LIMITS,
       ...(pageId === undefined ? {} : { pageId }),
@@ -1544,7 +1544,7 @@ describe('preload asset write payload reaching the main-process writer', () => {
     expect(handed.map((handoff) => uploadNowHandoff(handoff))).toEqual([
       expect.objectContaining({
         relPath: 'notes/shot.jpg',
-        pageDocName: 'notes/page',
+        pagePath: 'notes/page',
         pageId: 'doc-9',
       }),
     ]);
@@ -1595,7 +1595,7 @@ describe('preload asset write payload reaching the main-process writer', () => {
     mkdirSync(join(root, 'staged', 'notes'), { recursive: true });
     await bridge.cloud.writeAsset(new File([JPEG], 'shot.jpg'), {
       projectUrl: BRAIN,
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
       uploadLimits: CLOUD_UPLOAD_LIMITS,
       listedAssets: [{ path: 'notes/shot.jpg', sha256: 'a'.repeat(64) }, { path: 'notes/b.jpg' }],
@@ -1665,8 +1665,8 @@ describe('preload cloud synced reveal and open', () => {
     [
       'revealSyncedItem',
       'synced-reveal',
-      { kind: 'document', docName: 'plans/roadmap', folder: '/Users/me/.ssh' },
-      { kind: 'document', docName: 'plans/roadmap' },
+      { kind: 'document', documentPath: 'plans/roadmap', folder: '/Users/me/.ssh' },
+      { kind: 'document', documentPath: 'plans/roadmap' },
     ],
     [
       'revealSyncedItem',
@@ -1678,7 +1678,7 @@ describe('preload cloud synced reveal and open', () => {
     [
       'openSyncedFile',
       'synced-open',
-      { kind: 'asset', relPath: 'report.docx', docName: 'other' },
+      { kind: 'asset', relPath: 'report.docx', documentPath: 'other' },
       { kind: 'asset', relPath: 'report.docx' },
     ],
   ] as const)(
@@ -1748,7 +1748,7 @@ describe('preload cloud asset link lease', () => {
         projectUrl: 'https://cloud.example/projects/w1',
         action: 'take',
         relPath: 'notes/photo.png',
-        parentDocName: 'notes.md',
+        parentPath: 'notes.md',
         path: '/Users/me/.ssh/id_rsa',
       }),
     ).resolves.toEqual({ ok: true });
@@ -1758,12 +1758,13 @@ describe('preload cloud asset link lease', () => {
       projectUrl: 'https://cloud.example/projects/w1',
       action: 'take',
       relPath: 'notes/photo.png',
-      parentDocName: 'notes.md',
+      parentPath: 'notes.md',
     });
 
     const forwarded: string[] = [];
     const leases = createAssetLinkLeases({
-      lease: (brainUrl, lease) => forwarded.push(`${brainUrl} ${lease.relPath} ${lease.docName}`),
+      lease: (brainUrl, lease) =>
+        forwarded.push(`${brainUrl} ${lease.relPath} ${lease.documentPath}`),
       release: () => {},
     });
     const sender = Object.assign(new EventEmitter(), { id: 3 });
@@ -1781,7 +1782,7 @@ describe('preload cloud asset link lease', () => {
       bridge.cloud.leaseAssetLink({
         action: 'release',
         relPath: 'notes/photo.png',
-        parentDocName: 'notes.md',
+        parentPath: 'notes.md',
       }),
     ).rejects.toThrow('expected asset-link-lease');
   });
@@ -1875,7 +1876,7 @@ describe('preload synced reveal and open payloads reaching the main-process acti
         },
         folderBindings: {
           syncedLocation: async (brainUrl, item) =>
-            brainUrl === BRAIN && item.kind === 'document' && item.docName === 'plans/roadmap'
+            brainUrl === BRAIN && item.kind === 'document' && item.documentPath === 'plans/roadmap'
               ? {
                   kind: 'synced',
                   folder: join(root, 'bound'),
@@ -1906,7 +1907,7 @@ describe('preload synced reveal and open payloads reaching the main-process acti
 
   it("a reveal and an open from the page act on the document's synced copy", async () => {
     const bridge = await loadBridge();
-    const roadmap = { kind: 'document', docName: 'plans/roadmap' };
+    const roadmap = { kind: 'document', documentPath: 'plans/roadmap' };
     invokeMock.mockResolvedValueOnce({ kind: 'synced-reveal', result: { ok: true } } as never);
     await bridge.cloud.revealSyncedItem(roadmap);
     invokeMock.mockResolvedValueOnce({ kind: 'synced-open', result: { ok: true } } as never);
@@ -1959,7 +1960,7 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
 
   function agentAnswer(item: SyncedItem): SyncedLocation {
     if (item.kind === 'root') return synced('', 'folder');
-    if (item.kind === 'document' && item.docName === 'plans/roadmap') {
+    if (item.kind === 'document' && item.documentPath === 'plans/roadmap') {
       return synced('plans/Roadmap.mdx', 'file');
     }
     if (item.kind === 'asset' && item.relPath === 'plans/brief.docx') {
@@ -2064,8 +2065,8 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
     [
       'openSyncedFile',
       'a document name a megabyte long',
-      { kind: 'document', docName: 'a'.repeat(1_000_000) },
-      'item.docName:too_big',
+      { kind: 'document', documentPath: 'a'.repeat(1_000_000) },
+      'item.documentPath:too_big',
     ],
     [
       'revealSyncedItem',
@@ -2076,7 +2077,7 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
     [
       'revealSyncedItem',
       'a document whose name is a function',
-      { kind: 'document', docName: () => 'plans/roadmap' },
+      { kind: 'document', documentPath: () => 'plans/roadmap' },
       'item:invalid_union',
     ],
     [
@@ -2088,7 +2089,7 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
     [
       'openSyncedFile',
       'a document whose name is a function',
-      { kind: 'document', docName: () => 'plans/roadmap' },
+      { kind: 'document', documentPath: () => 'plans/roadmap' },
       'item:invalid_union',
     ],
     [
@@ -2106,7 +2107,7 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
     [
       'openSyncedFile',
       'a document whose name is a promise',
-      { kind: 'document', docName: Promise.resolve('plans/roadmap') },
+      { kind: 'document', documentPath: Promise.resolve('plans/roadmap') },
       'item:invalid_union',
     ],
   ] as const)(
@@ -2140,7 +2141,7 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
     await expect(
       cloud.revealSyncedItem({
         kind: 'document',
-        docName: 'plans/roadmap',
+        documentPath: 'plans/roadmap',
         folder: '/Users/me/.ssh',
       }),
     ).resolves.toEqual({ ok: true });
@@ -2155,10 +2156,10 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
       ok: true,
     });
     await expect(
-      cloud.openSyncedFile({ kind: 'asset', relPath: 'plans/brief.docx', docName: 'other' }),
+      cloud.openSyncedFile({ kind: 'asset', relPath: 'plans/brief.docx', documentPath: 'other' }),
     ).resolves.toEqual({ ok: true });
     expect(asked).toEqual([
-      { kind: 'document', docName: 'plans/roadmap' },
+      { kind: 'document', documentPath: 'plans/roadmap' },
       { kind: 'folder', relPath: 'plans' },
       { kind: 'root' },
       { kind: 'asset', relPath: 'plans/brief.docx' },

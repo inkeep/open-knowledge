@@ -228,7 +228,7 @@ function isLocalDocumentEdit(origin: unknown, transaction: Y.Transaction): boole
 }
 
 export interface UncommittedDocDiagnostic {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly pending: PendingDocumentDiagnostic | null;
   readonly open: boolean;
   readonly attached: boolean;
@@ -251,16 +251,16 @@ export type ServerRestartRecoveryState =
   | {
       kind: 'recovering';
       phase: 'clearing-local-cache' | 'reconnecting';
-      docNames: readonly string[];
-      failedDocNames: readonly string[];
+      documentPaths: readonly string[];
+      failedPaths: readonly string[];
       startedAt: number;
       clearFailureReason?: 'clear-data-failed' | 'clear-data-timeout';
     }
   | {
       kind: 'failed';
       reason: 'clear-data-failed' | 'clear-data-timeout';
-      docNames: readonly string[];
-      failedDocNames: readonly string[];
+      documentPaths: readonly string[];
+      failedPaths: readonly string[];
       startedAt: number;
     };
 
@@ -287,7 +287,7 @@ interface PoolEntryBase {
   collaborationError?: CollaborationError;
   backgroundOnly?: boolean;
   provider: HocuspocusProvider;
-  docName: string;
+  documentPath: string;
   lastAccessedAt: number;
   poolEventId: string;
   syncState: SyncState;
@@ -364,12 +364,12 @@ interface HeldPageCopies {
 const HELD_PAGE_COPY_LOCK_PREFIX = 'ok-held-page-copy:';
 
 export interface ResumedHeldPage {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly createKey: NewPageCreateKey;
 }
 
 export interface HeldPageResumeHost {
-  readonly freeName: (docName: string) => DocumentPath;
+  readonly freeName: (documentPath: string) => DocumentPath;
   readonly keyStillRemembered: (keyFirstSentAt: number) => boolean;
   readonly resumed: (page: ResumedHeldPage) => void;
 }
@@ -422,14 +422,14 @@ function heldPageResume(held: AwaitingCreate): HeldPageResume | undefined {
 }
 
 export type DraftChangedElsewhereHandler = (args: {
-  fromDocName: string;
-  toDocName: string | null;
+  fromDocumentPath: string;
+  toDocumentPath: string | null;
   wasActive: boolean;
 }) => void;
 
 type RenameRedirectHandler = (args: {
-  fromDocName: string;
-  toDocName: string;
+  fromDocumentPath: string;
+  toDocumentPath: string;
   hadOpenProvider: boolean;
   hadSynced: boolean;
 }) => void;
@@ -518,27 +518,27 @@ function sameLineageEditorKind(
     : undefined;
 }
 
-function bumpObserverFire(docName: string): void {
+function bumpObserverFire(documentPath: string): void {
   if (import.meta.env.PROD === true) return;
   let bag = counterGlobal.__okPerfCounters;
   if (!bag) {
     bag = { providerObserverFires: {} };
     counterGlobal.__okPerfCounters = bag;
   }
-  bag.providerObserverFires[docName] = (bag.providerObserverFires[docName] ?? 0) + 1;
+  bag.providerObserverFires[documentPath] = (bag.providerObserverFires[documentPath] ?? 0) + 1;
 }
 
-function clearObserverFireCounter(docName: string): void {
+function clearObserverFireCounter(documentPath: string): void {
   if (import.meta.env.PROD === true) return;
   const bag = counterGlobal.__okPerfCounters;
   if (!bag) return;
-  delete bag.providerObserverFires[docName];
+  delete bag.providerObserverFires[documentPath];
 }
 
-function installProviderObserverCounter(doc: Y.Doc, docName: string): () => void {
+function installProviderObserverCounter(doc: Y.Doc, documentPath: string): () => void {
   if (import.meta.env.PROD === true) return () => {};
   const handler = (_doc: Y.Doc, transactions: Y.Transaction[]) => {
-    if (transactions.some((tx) => !tx.local)) bumpObserverFire(docName);
+    if (transactions.some((tx) => !tx.local)) bumpObserverFire(documentPath);
   };
   doc.on('afterAllTransactions', handler);
   return () => doc.off('afterAllTransactions', handler);
@@ -569,22 +569,22 @@ type ClientPersistenceFactory = typeof createClientPersistence;
 type PeekStoredLineageEpoch = (args: PeekStoredLineageEpochArgs) => Promise<string | null>;
 
 class ClientPersistenceClearTimeoutError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly timeoutMs: number;
-  constructor(docName: string, timeoutMs: number) {
-    super(`client persistence clearData timed out for ${docName} after ${timeoutMs}ms`);
-    this.docName = docName;
+  constructor(documentPath: string, timeoutMs: number) {
+    super(`client persistence clearData timed out for ${documentPath} after ${timeoutMs}ms`);
+    this.documentPath = documentPath;
     this.timeoutMs = timeoutMs;
     this.name = 'ClientPersistenceClearTimeoutError';
   }
 }
 
 class StoredEpochPeekTimeoutError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly timeoutMs: number;
-  constructor(docName: string, timeoutMs: number) {
-    super(`stored-state epoch peek timed out for ${docName} after ${timeoutMs}ms`);
-    this.docName = docName;
+  constructor(documentPath: string, timeoutMs: number) {
+    super(`stored-state epoch peek timed out for ${documentPath} after ${timeoutMs}ms`);
+    this.documentPath = documentPath;
     this.timeoutMs = timeoutMs;
     this.name = 'StoredEpochPeekTimeoutError';
   }
@@ -665,8 +665,8 @@ export class ProviderPool {
     return new Map([...this._entries].filter(([, entry]) => !entry.backgroundOnly));
   }
   private lruOrder: string[] = [];
-  private activeDocName: string | null = null;
-  private visibleDocNames = new Set<string>();
+  private activePath: string | null = null;
+  private visiblePaths = new Set<string>();
   private readonly maxSize: number;
   readonly readOnlyDocument: ReadOnlyDocument | undefined;
   private readonly lifecycle: CollaborationLifecycle;
@@ -674,10 +674,12 @@ export class ProviderPool {
   private readonly recycleDebounceMs: number;
   private readonly clearDataTimeoutMs: number;
   private readonly unsyncedWorkListeners = new Set<() => void>();
-  private readonly commitListeners = new Set<(docName: string) => void>();
+  private readonly commitListeners = new Set<(documentPath: string) => void>();
   private readonly writesAwaitingServer = new Map<HocuspocusProvider, Map<object, HeldWrite>>();
   private readonly disposeListeners = new Set<() => void>();
-  private readonly restartRecoveryStartListeners = new Set<(docNames: readonly string[]) => void>();
+  private readonly restartRecoveryStartListeners = new Set<
+    (documentPaths: readonly string[]) => void
+  >();
   private readonly homeDepartures = new Set<AbortSignal>();
   private readonly departuresWithoutLocalSave = new WeakSet<ActivePoolEntry>();
   private readonly providersReplaying = new Set<HocuspocusProvider>();
@@ -718,8 +720,8 @@ export class ProviderPool {
   private readonly outdatedClientProviders = new Set<HocuspocusProvider>();
   private readonly redirectCounts = new WeakMap<PoolEntry, number>();
   private readonly pendingDocumentSync: PendingDocumentSync | null;
-  private activityDocNames: ReadonlySet<string> | null = null;
-  private offlineCacheDocName: string | null = null;
+  private activityPaths: ReadonlySet<string> | null = null;
+  private offlineCachePath: string | null = null;
   private readonly unregisterPendingSyncLifecycle: (() => void) | undefined;
   private readonly managedProviders = new Map<HocuspocusProvider, ManagedCollaborationProvider>();
   private readonly stopWatchingDrafts: () => void;
@@ -787,27 +789,28 @@ export class ProviderPool {
               ? null
               : { key: branch, record, savedMarkers: savedMarkersRecord(storage.scope, branch) };
           },
-          entry: (docName) => {
-            const entry = this._entries.get(docName);
+          entry: (documentPath) => {
+            const entry = this._entries.get(documentPath);
             return entry?.kind === 'active' ? entry : undefined;
           },
-          open: (docName) => {
-            if (isSystemDoc(docName)) return null;
+          open: (documentPath) => {
+            if (isSystemDoc(documentPath)) return null;
             if (this._entries.size >= this.effectiveCapacity() && !this.evictLru()) return null;
-            const entry = this.prewarm(docName, true);
+            const entry = this.prewarm(documentPath, true);
             return entry?.kind === 'active' ? entry : null;
           },
-          isMounted: (docName) => !this.lifecycle.isSuspended && this.isShownInEditor(docName),
-          isShown: (docName) => this.isShownInEditor(docName),
-          blocked: (docName, entry) =>
-            this.pagesAwaitingCreate.has(docName) ||
+          isMounted: (documentPath) =>
+            !this.lifecycle.isSuspended && this.isShownInEditor(documentPath),
+          isShown: (documentPath) => this.isShownInEditor(documentPath),
+          blocked: (documentPath, entry) =>
+            this.pagesAwaitingCreate.has(documentPath) ||
             this.draftChangesInFlight > 0 ||
-            this.draftInUnsettledMove(docName) ||
-            this.offlineCacheDocName !== null ||
+            this.draftInUnsettledMove(documentPath) ||
+            this.offlineCachePath !== null ||
             this.cachedServerInstanceId === null ||
             this.mismatchInFlight !== null ||
             (entry !== undefined &&
-              (this.pendingClears.has(entry.docName) ||
+              (this.pendingClears.has(entry.documentPath) ||
                 this.accountMismatchProviders.has(entry.provider) ||
                 this.outdatedClientProviders.has(entry.provider))),
           connect: (entry) => {
@@ -822,14 +825,14 @@ export class ProviderPool {
             this.managedProviders.get(entry.provider)?.suspend();
             this.notify();
           },
-          release: (entry) => this.close(entry.docName),
+          release: (entry) => this.close(entry.documentPath),
           changed: () => this.emitUnsyncedWork(),
           isLocalEdit: isLocalDocumentEdit,
         })
       : null;
     this.settleInterruptedDraftMoves();
     this.stopWatchingDrafts = this.watchDraftsElsewhere();
-    this.commitListeners.add((docName) => this.endCopiesOnceSaved(docName));
+    this.commitListeners.add((documentPath) => this.endCopiesOnceSaved(documentPath));
     this.unregisterPendingSyncLifecycle = this.pendingDocumentSync
       ? this.lifecycle.register({
           suspend: () => {},
@@ -843,11 +846,12 @@ export class ProviderPool {
   }
 
   private resolveEditorKinds({ generation, snapshot: listing }: PageListRefresh): void {
-    for (const [docName, recorded] of this.lineageChangeGenerations)
-      if (recorded < generation) this.lineageChangeGenerations.delete(docName);
+    for (const [documentPath, recorded] of this.lineageChangeGenerations)
+      if (recorded < generation) this.lineageChangeGenerations.delete(documentPath);
     for (const entry of this.entries.values()) {
-      if (entry.kind !== 'active' || this.lineageChangeGenerations.has(entry.docName)) continue;
-      const nextKind = snapshotDocumentEditorKind(listing, entry.docName);
+      if (entry.kind !== 'active' || this.lineageChangeGenerations.has(entry.documentPath))
+        continue;
+      const nextKind = snapshotDocumentEditorKind(listing, entry.documentPath);
       const nextScope = listing.scope ?? brainDirectoryScope();
       if (
         entry.editorKind !== undefined &&
@@ -864,7 +868,7 @@ export class ProviderPool {
     const listing = getPageListCache();
     if (listing === null || entry.editorKind === undefined) return false;
     if ((listing.scope ?? brainDirectoryScope()) !== entry.editorKindScope) return false;
-    const listedKind = snapshotDocumentEditorKind(listing, entry.docName);
+    const listedKind = snapshotDocumentEditorKind(listing, entry.documentPath);
     return listedKind !== undefined && listedKind !== entry.editorKind;
   }
 
@@ -927,14 +931,14 @@ export class ProviderPool {
   private buildPersistence(
     storage: PoolStorage,
     serverInstanceId: string,
-    docName: string,
+    documentPath: string,
     doc: Y.Doc,
     serverSnapshot?: Uint8Array,
   ): ClientPersistenceProvider {
     return this.persistenceFactory({
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId,
-      docName,
+      documentPath,
       doc,
       serverSnapshot,
       accountId: this.accountId,
@@ -947,7 +951,7 @@ export class ProviderPool {
     serverInstanceId: string,
   ): Promise<void> {
     const storage = this.storage;
-    if (storage === undefined || this.isAwaitingOrMovedPage(entry.docName))
+    if (storage === undefined || this.isAwaitingOrMovedPage(entry.documentPath))
       return Promise.resolve();
     entry.persistenceAttachTask ??= this.runStoredStateValidation(entry, serverInstanceId, storage);
     return entry.persistenceAttachTask;
@@ -958,23 +962,23 @@ export class ProviderPool {
     serverInstanceId: string,
     storage: PoolStorage,
   ): Promise<void> {
-    const docName = entry.docName;
+    const documentPath = entry.documentPath;
     const entryIsCurrent = (): boolean =>
-      this._entries.get(docName) === entry &&
+      this._entries.get(documentPath) === entry &&
       entry.kind === 'active' &&
       entry.persistence === null &&
-      !this.pendingClears.has(docName);
+      !this.pendingClears.has(documentPath);
     if (!entryIsCurrent()) return;
     let storedEpoch: string | null;
     try {
       storedEpoch = await new Promise<string | null>((resolve, reject) => {
         const timer = setTimeout(() => {
-          reject(new StoredEpochPeekTimeoutError(docName, this.clearDataTimeoutMs));
+          reject(new StoredEpochPeekTimeoutError(documentPath, this.clearDataTimeoutMs));
         }, this.clearDataTimeoutMs);
         this.peekStoredEpoch({
           branch: UNKNOWN_BRANCH_SENTINEL,
           serverInstanceId,
-          docName,
+          documentPath,
           accountId: this.accountId,
           storageScope: storage.scope,
         }).then(
@@ -991,7 +995,7 @@ export class ProviderPool {
     } catch (err: unknown) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-client-persistence-attach-failed',
-        ...this.recoveryTelemetryBase(docName),
+        ...this.recoveryTelemetryBase(documentPath),
         phase: 'peek',
         errorName: err instanceof Error ? err.name : 'non-error-throw',
         errorMessage: err instanceof Error ? err.message : String(err),
@@ -1016,13 +1020,13 @@ export class ProviderPool {
     }
     this.emitStructuredClientRecoveryEvent({
       event: 'ok-doc-lineage-mismatch',
-      ...this.recoveryTelemetryBase(docName),
+      ...this.recoveryTelemetryBase(documentPath),
       via: 'stored-state-validation',
       staleEpoch: storedEpoch,
       liveEpoch: liveEpoch ?? '<absent>',
     });
-    const wasActive = this.activeDocName === docName;
-    await this.clearAndReopen(docName, wasActive, entry.backgroundOnly);
+    const wasActive = this.activePath === documentPath;
+    await this.clearAndReopen(documentPath, wasActive, entry.backgroundOnly);
   }
 
   private attachValidatedPersistence(
@@ -1030,12 +1034,12 @@ export class ProviderPool {
     serverInstanceId: string,
     storage: PoolStorage,
   ): void {
-    const docName = entry.docName;
+    const documentPath = entry.documentPath;
     try {
       const persistence = this.buildPersistence(
         storage,
         serverInstanceId,
-        docName,
+        documentPath,
         entry.provider.document,
         entry.serverSnapshot,
       );
@@ -1048,7 +1052,7 @@ export class ProviderPool {
     } catch (err: unknown) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-client-persistence-attach-failed',
-        ...this.recoveryTelemetryBase(docName),
+        ...this.recoveryTelemetryBase(documentPath),
         phase: 'attach',
         errorName: err instanceof Error ? err.name : 'non-error-throw',
         errorMessage: err instanceof Error ? err.message : String(err),
@@ -1063,21 +1067,21 @@ export class ProviderPool {
     void this.backfillCacheAfterFirstSync(entry, persistence).catch((err: unknown) => {
       if (
         err instanceof ClientPersistenceLineageMismatchError &&
-        this._entries.get(entry.docName) === entry &&
+        this._entries.get(entry.documentPath) === entry &&
         entry.kind === 'active' &&
         entry.persistence === persistence
       ) {
-        this.reportCopyOfOtherLineage(entry.docName, 'backfill', err);
+        this.reportCopyOfOtherLineage(entry.documentPath, 'backfill', err);
         void this.clearAndReopen(
-          entry.docName,
-          this.activeDocName === entry.docName,
+          entry.documentPath,
+          this.activePath === entry.documentPath,
           entry.backgroundOnly,
         );
         return;
       }
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-client-persistence-attach-failed',
-        ...this.recoveryTelemetryBase(entry.docName),
+        ...this.recoveryTelemetryBase(entry.documentPath),
         phase: 'backfill',
         errorName: err instanceof Error ? err.name : 'non-error-throw',
         errorMessage: err instanceof Error ? err.message : String(err),
@@ -1094,7 +1098,7 @@ export class ProviderPool {
       await this.awaitFirstSyncOrDestroy(entry);
     }
     if (
-      this._entries.get(entry.docName) !== entry ||
+      this._entries.get(entry.documentPath) !== entry ||
       entry.kind !== 'active' ||
       entry.persistence !== persistence ||
       !entry.hasSynced
@@ -1122,7 +1126,7 @@ export class ProviderPool {
     for (const entry of Array.from(this._entries.values())) {
       if (entry.kind !== 'active') continue;
       if (entry.persistence !== null) continue;
-      if (this._entries.get(entry.docName) !== entry) continue;
+      if (this._entries.get(entry.documentPath) !== entry) continue;
       if (entry.hasSynced && entry.lineageEpochRecordAtOpen !== null) {
         const liveEpoch = entry.provider.document.getMap(LIFECYCLE_ROOT).get(LINEAGE_EPOCH_KEY);
         if (
@@ -1130,16 +1134,16 @@ export class ProviderPool {
           liveEpoch.length > 0 &&
           liveEpoch !== entry.lineageEpochRecordAtOpen
         ) {
-          const docName = entry.docName;
+          const documentPath = entry.documentPath;
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-doc-lineage-mismatch',
-            ...this.recoveryTelemetryBase(docName),
+            ...this.recoveryTelemetryBase(documentPath),
             via: 'deferred-attach',
             staleEpoch: entry.lineageEpochRecordAtOpen,
             liveEpoch,
           });
-          const wasActive = this.activeDocName === docName;
-          void this.clearAndReopen(docName, wasActive, entry.backgroundOnly);
+          const wasActive = this.activePath === documentPath;
+          void this.clearAndReopen(documentPath, wasActive, entry.backgroundOnly);
           continue;
         }
       }
@@ -1151,22 +1155,22 @@ export class ProviderPool {
     return this.serverRestartRecoveryState;
   }
 
-  onServerRestartRecoveryStart(listener: (docNames: readonly string[]) => void): () => void {
+  onServerRestartRecoveryStart(listener: (documentPaths: readonly string[]) => void): () => void {
     this.restartRecoveryStartListeners.add(listener);
     return () => {
       this.restartRecoveryStartListeners.delete(listener);
     };
   }
 
-  observeDiskAck(docName: string, sv: Uint8Array): void {
-    const entry = this.entries.get(docName);
+  observeDiskAck(documentPath: string, sv: Uint8Array): void {
+    const entry = this.entries.get(documentPath);
     if (entry?.kind !== 'active') return;
     entry.lastDiskAckedSV = mergeStateVectors(entry.lastDiskAckedSV, sv);
   }
 
-  observeDiskAckBatch(svsByDocName: Record<string, Uint8Array>): void {
-    for (const [docName, sv] of Object.entries(svsByDocName)) {
-      this.observeDiskAck(docName, sv);
+  observeDiskAckBatch(svsByPath: Record<string, Uint8Array>): void {
+    for (const [documentPath, sv] of Object.entries(svsByPath)) {
+      this.observeDiskAck(documentPath, sv);
     }
   }
 
@@ -1195,10 +1199,12 @@ export class ProviderPool {
           ? Object.entries(envelope.documentIds as Record<string, unknown>)
           : [],
       );
-      for (const [docName, epoch] of Object.entries(envelope.epochs as Record<string, unknown>)) {
+      for (const [documentPath, epoch] of Object.entries(
+        envelope.epochs as Record<string, unknown>,
+      )) {
         if (typeof epoch !== 'string' || epoch.length === 0) continue;
-        const documentId = documentIds.get(docName);
-        lineages.set(docName, {
+        const documentId = documentIds.get(documentPath);
+        lineages.set(documentPath, {
           epoch,
           documentId: typeof documentId === 'string' && documentId.length > 0 ? documentId : null,
         });
@@ -1216,22 +1222,24 @@ export class ProviderPool {
   }
 
   private getRecordedLineage(
-    docName: string,
+    documentPath: string,
     stored?: Map<string, LineageRecord>,
   ): LineageRecord | null {
     return (
-      this.docLineages.get(docName) ?? (stored ?? this.readStoredLineages()).get(docName) ?? null
+      this.docLineages.get(documentPath) ??
+      (stored ?? this.readStoredLineages()).get(documentPath) ??
+      null
     );
   }
 
-  private persistLineageChange(docName: string, lineage: LineageRecord | null): void {
+  private persistLineageChange(documentPath: string, lineage: LineageRecord | null): void {
     const instanceId = this.persistenceInstanceId();
     if (instanceId === null) return;
     const lineages = this.readStoredLineages();
     if (lineage === null) {
-      if (!lineages.delete(docName)) return;
+      if (!lineages.delete(documentPath)) return;
     } else {
-      lineages.set(docName, lineage);
+      lineages.set(documentPath, lineage);
     }
     const recorded = [...lineages];
     this.storage?.docLineageEpochs.write(
@@ -1248,22 +1256,22 @@ export class ProviderPool {
     );
   }
 
-  private recordLineage(docName: string, lineage: LineageRecord): void {
-    const known = this.docLineages.get(docName);
+  private recordLineage(documentPath: string, lineage: LineageRecord): void {
+    const known = this.docLineages.get(documentPath);
     if (known?.epoch === lineage.epoch && known.documentId === lineage.documentId) return;
-    this.docLineages.set(docName, lineage);
-    this.persistLineageChange(docName, lineage);
+    this.docLineages.set(documentPath, lineage);
+    this.persistLineageChange(documentPath, lineage);
   }
 
-  private deleteLineageRecord(docName: string): void {
-    this.docLineages.delete(docName);
-    this.persistLineageChange(docName, null);
+  private deleteLineageRecord(documentPath: string): void {
+    this.docLineages.delete(documentPath);
+    this.persistLineageChange(documentPath, null);
   }
 
-  private withClearDataTimeout(docName: string, promise: Promise<void>): Promise<void> {
+  private withClearDataTimeout(documentPath: string, promise: Promise<void>): Promise<void> {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        reject(new ClientPersistenceClearTimeoutError(docName, this.clearDataTimeoutMs));
+        reject(new ClientPersistenceClearTimeoutError(documentPath, this.clearDataTimeoutMs));
       }, this.clearDataTimeoutMs);
       promise.then(
         () => {
@@ -1279,12 +1287,17 @@ export class ProviderPool {
   }
 
   private recoveryTelemetryBase(
-    docName: string,
+    documentPath: string,
     staleClaimOverride?: string | undefined,
-  ): { docName: string; branch: string; serverInstanceId?: string; project?: string } {
+  ): { documentPath: string; branch: string; serverInstanceId?: string; project?: string } {
     const branch = UNKNOWN_BRANCH_SENTINEL;
-    const base: { docName: string; branch: string; serverInstanceId?: string; project?: string } = {
-      docName,
+    const base: {
+      documentPath: string;
+      branch: string;
+      serverInstanceId?: string;
+      project?: string;
+    } = {
+      documentPath,
       branch,
     };
     const stale =
@@ -1311,7 +1324,7 @@ export class ProviderPool {
     } catch (err: unknown) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-buffer-replay-outbox-return-failed',
-        ...this.recoveryTelemetryBase(key.docName),
+        ...this.recoveryTelemetryBase(key.documentPath),
         ...this.outboxFailureFields(err),
       });
       return 'nothing';
@@ -1341,46 +1354,46 @@ export class ProviderPool {
     }
   }
 
-  private beginServerRestartRecovery(docNames: readonly string[], startedAt: number): void {
+  private beginServerRestartRecovery(documentPaths: readonly string[], startedAt: number): void {
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-restart-recovery-begin',
       phase: 'clearing-local-cache',
-      docCount: docNames.length,
+      docCount: documentPaths.length,
     });
     this.serverRestartRecoveryState = {
       kind: 'recovering',
       phase: 'clearing-local-cache',
-      docNames,
-      failedDocNames: [],
+      documentPaths,
+      failedPaths: [],
       startedAt,
     };
-    for (const listener of this.restartRecoveryStartListeners) listener(docNames);
-    for (const docName of docNames) {
-      invalidateSyncPromise(docName);
+    for (const listener of this.restartRecoveryStartListeners) listener(documentPaths);
+    for (const documentPath of documentPaths) {
+      invalidateSyncPromise(documentPath);
     }
     this.notify();
   }
 
   private enterServerRestartReconnect(
-    docNames: readonly string[],
-    failedDocNames: readonly string[],
+    documentPaths: readonly string[],
+    failedPaths: readonly string[],
     startedAt: number,
     failureReason: 'clear-data-failed' | 'clear-data-timeout',
   ): void {
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-restart-recovery-reconnecting',
-      docCount: docNames.length,
-      failedCount: failedDocNames.length,
+      docCount: documentPaths.length,
+      failedCount: failedPaths.length,
     });
-    if (docNames.length === 0) {
+    if (documentPaths.length === 0) {
       this.serverRestartRecoveryState =
-        failedDocNames.length === 0
+        failedPaths.length === 0
           ? IDLE_SERVER_RESTART_RECOVERY
           : {
               kind: 'failed',
               reason: failureReason,
-              docNames: failedDocNames,
-              failedDocNames,
+              documentPaths: failedPaths,
+              failedPaths,
               startedAt,
             };
       this.clearRecoveryMismatchStaleClaimIfTerminal();
@@ -1391,36 +1404,36 @@ export class ProviderPool {
     this.serverRestartRecoveryState = {
       kind: 'recovering',
       phase: 'reconnecting',
-      docNames,
-      failedDocNames,
+      documentPaths,
+      failedPaths,
       startedAt,
-      ...(failedDocNames.length > 0 ? { clearFailureReason: failureReason } : {}),
+      ...(failedPaths.length > 0 ? { clearFailureReason: failureReason } : {}),
     };
     this.notify();
   }
 
-  private markServerRestartRecoverySynced(docName: string): void {
+  private markServerRestartRecoverySynced(documentPath: string): void {
     const state = this.serverRestartRecoveryState;
     if (state.kind !== 'recovering' || state.phase !== 'reconnecting') return;
-    if (!state.docNames.includes(docName)) return;
+    if (!state.documentPaths.includes(documentPath)) return;
 
-    const remaining = state.docNames.filter((candidate) => candidate !== docName);
+    const remaining = state.documentPaths.filter((candidate) => candidate !== documentPath);
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-restart-recovery-synced',
-      docName,
+      documentPath,
       remaining: remaining.length,
     });
     if (remaining.length > 0) {
-      this.serverRestartRecoveryState = { ...state, docNames: remaining };
+      this.serverRestartRecoveryState = { ...state, documentPaths: remaining };
       return;
     }
 
-    if (state.failedDocNames.length > 0) {
+    if (state.failedPaths.length > 0) {
       this.serverRestartRecoveryState = {
         kind: 'failed',
         reason: state.clearFailureReason ?? 'clear-data-failed',
-        docNames: state.failedDocNames,
-        failedDocNames: state.failedDocNames,
+        documentPaths: state.failedPaths,
+        failedPaths: state.failedPaths,
         startedAt: state.startedAt,
       };
       this.clearRecoveryMismatchStaleClaimIfTerminal();
@@ -1437,14 +1450,17 @@ export class ProviderPool {
 
   private mismatchInFlight: Promise<void> | null = null;
   private onRenameRedirect: RenameRedirectHandler | null = null;
-  private onDocDeleted: ((args: { docName: string; hadOpenProvider: boolean }) => void) | null =
-    null;
-  canFollowListedChange(docName: string): boolean {
-    return this.entries.get(docName)?.kind === 'active' && !this.pendingClears.has(docName);
+  private onDocDeleted:
+    | ((args: { documentPath: string; hadOpenProvider: boolean }) => void)
+    | null = null;
+  canFollowListedChange(documentPath: string): boolean {
+    return (
+      this.entries.get(documentPath)?.kind === 'active' && !this.pendingClears.has(documentPath)
+    );
   }
 
-  waitForRedirect(docName: string, onUnavailable: () => void): boolean {
-    const entry = this.entries.get(docName);
+  waitForRedirect(documentPath: string, onUnavailable: () => void): boolean {
+    const entry = this.entries.get(documentPath);
     if (entry?.kind !== 'active' || entry.syncState === 'suspended') return false;
     entry.onRedirectUnavailable = onUnavailable;
     return true;
@@ -1454,7 +1470,7 @@ export class ProviderPool {
     this.onRenameRedirect = cb;
   }
   setOnDocDeleted(
-    cb: ((args: { docName: string; hadOpenProvider: boolean }) => void) | null,
+    cb: ((args: { documentPath: string; hadOpenProvider: boolean }) => void) | null,
   ): void {
     this.onDocDeleted = cb;
   }
@@ -1467,81 +1483,83 @@ export class ProviderPool {
     this.onChange?.();
   }
 
-  private evictListeners = new Set<(docName: string, cause: EditorTeardownCause) => void>();
+  private evictListeners = new Set<(documentPath: string, cause: EditorTeardownCause) => void>();
 
-  onEvict(cb: (docName: string, cause: EditorTeardownCause) => void): () => void {
+  onEvict(cb: (documentPath: string, cause: EditorTeardownCause) => void): () => void {
     this.evictListeners.add(cb);
     return () => {
       this.evictListeners.delete(cb);
     };
   }
 
-  private fireEvict(docName: string): void {
-    const cause: EditorTeardownCause = this.closingForRename.has(docName) ? 'renamed' : 'closed';
+  private fireEvict(documentPath: string): void {
+    const cause: EditorTeardownCause = this.closingForRename.has(documentPath)
+      ? 'renamed'
+      : 'closed';
     for (const listener of this.evictListeners) {
       try {
-        listener(docName, cause);
+        listener(documentPath, cause);
       } catch (err) {
-        console.warn(`[ProviderPool] evict listener threw for ${docName}:`, err);
+        console.warn(`[ProviderPool] evict listener threw for ${documentPath}:`, err);
       }
     }
   }
 
-  private touch(docName: string): void {
-    const idx = this.lruOrder.indexOf(docName);
+  private touch(documentPath: string): void {
+    const idx = this.lruOrder.indexOf(documentPath);
     if (idx !== -1) this.lruOrder.splice(idx, 1);
-    this.lruOrder.push(docName);
+    this.lruOrder.push(documentPath);
   }
 
-  setVisibleDocNames(names: ReadonlySet<string>): void {
+  setVisiblePaths(names: ReadonlySet<string>): void {
     const next = new Set<string>();
-    for (const docName of names) {
-      if (!isSystemDoc(docName)) next.add(docName);
+    for (const documentPath of names) {
+      if (!isSystemDoc(documentPath)) next.add(documentPath);
     }
 
     if (
-      next.size === this.visibleDocNames.size &&
-      [...next].every((docName) => this.visibleDocNames.has(docName))
+      next.size === this.visiblePaths.size &&
+      [...next].every((documentPath) => this.visiblePaths.has(documentPath))
     ) {
       return;
     }
 
-    this.visibleDocNames = next;
+    this.visiblePaths = next;
     this.closeMovedPagesNoLongerShown();
     this.trimToCapacity();
     this.reconcileSubscriptions();
     mark('ok/pool/visible-set', {
-      visibleCount: this.visibleDocNames.size,
+      visibleCount: this.visiblePaths.size,
       poolSize: this.entries.size,
     });
   }
 
-  setActivityDocNames(names: ReadonlySet<string>): boolean {
-    this.activityDocNames = names;
+  setActivityPaths(names: ReadonlySet<string>): boolean {
+    this.activityPaths = names;
     this.closeMovedPagesNoLongerShown();
     const managed = this.reconcileSubscriptions();
     this.pendingDocumentSync?.wake();
     return managed;
   }
 
-  private canResumeDocument(docName: string): boolean {
-    if (this.isAwaitingOrMovedPage(docName)) return false;
+  private canResumeDocument(documentPath: string): boolean {
+    if (this.isAwaitingOrMovedPage(documentPath)) return false;
     return (
       this.pendingDocumentSync === null ||
-      this.isShownInEditor(docName) ||
-      this.offlineCacheDocName === docName ||
-      this.pendingDocumentSync.isDraining(docName)
+      this.isShownInEditor(documentPath) ||
+      this.offlineCachePath === documentPath ||
+      this.pendingDocumentSync.isDraining(documentPath)
     );
   }
 
   private reconcileSubscriptions(): boolean {
     if (this.pendingDocumentSync === null) return false;
-    for (const [docName, entry] of this._entries) {
+    for (const [documentPath, entry] of this._entries) {
       if (entry.kind !== 'active') continue;
       const managed = this.managedProviders.get(entry.provider);
       if (
-        this.canResumeDocument(docName) &&
-        (!this.lifecycle.isSuspended || this.pendingDocumentSync.isDraining(docName))
+        this.canResumeDocument(documentPath) &&
+        (!this.lifecycle.isSuspended || this.pendingDocumentSync.isDraining(documentPath))
       )
         managed?.resume();
       else managed?.suspend();
@@ -1549,22 +1567,22 @@ export class ProviderPool {
     return true;
   }
 
-  protected isTakingOverInBackground(docName: string): boolean {
-    return this.pendingDocumentSync?.isDraining(docName) ?? false;
+  protected isTakingOverInBackground(documentPath: string): boolean {
+    return this.pendingDocumentSync?.isDraining(documentPath) ?? false;
   }
 
-  private isShownInEditor(docName: string): boolean {
-    return this.isProtected(docName) || this.activityDocNames?.has(docName) === true;
+  private isShownInEditor(documentPath: string): boolean {
+    return this.isProtected(documentPath) || this.activityPaths?.has(documentPath) === true;
   }
 
-  private isProtected(docName: string): boolean {
-    return docName === this.activeDocName || this.visibleDocNames.has(docName);
+  private isProtected(documentPath: string): boolean {
+    return documentPath === this.activePath || this.visiblePaths.has(documentPath);
   }
 
   private effectiveCapacity(): number {
     const protectedCount =
-      this.visibleDocNames.size +
-      (this.activeDocName !== null && !this.visibleDocNames.has(this.activeDocName) ? 1 : 0);
+      this.visiblePaths.size +
+      (this.activePath !== null && !this.visiblePaths.has(this.activePath) ? 1 : 0);
     return Math.max(this.maxSize, protectedCount);
   }
 
@@ -1573,10 +1591,10 @@ export class ProviderPool {
   }
 
   private openReadOnly(source: ReadOnlyDocument): PoolEntry {
-    const existing = this.entries.get(source.docName);
+    const existing = this.entries.get(source.documentPath);
     if (existing) return existing;
     const provider = this.session.createProvider({
-      name: source.docName,
+      name: source.documentPath,
       token: buildAuthToken('page', null, null),
     });
     markReadOnlyDocumentProvider(provider);
@@ -1585,7 +1603,7 @@ export class ProviderPool {
       kind: 'active',
       backgroundOnly: false,
       provider,
-      docName: source.docName,
+      documentPath: source.documentPath,
       poolEventId: randomUUID(),
       lastAccessedAt: Date.now(),
       syncState: 'connecting',
@@ -1612,7 +1630,11 @@ export class ProviderPool {
     provider.on('authenticationFailed', ({ reason }: { reason: string }) => {
       if (reason === COLLABORATION_REJECTION.permissionDenied) {
         console.warn(
-          JSON.stringify({ event: 'ok-file-auth-recheck', docName: source.docName, reason }),
+          JSON.stringify({
+            event: 'ok-file-auth-recheck',
+            documentPath: source.documentPath,
+            reason,
+          }),
         );
         this.session.detach(provider);
         source.onRejected(COLLABORATION_REJECTION.permissionDenied);
@@ -1623,7 +1645,11 @@ export class ProviderPool {
         reason === COLLABORATION_REJECTION.documentOpenTooLarge
       ) {
         console.warn(
-          JSON.stringify({ event: 'ok-file-auth-unavailable', docName: source.docName, reason }),
+          JSON.stringify({
+            event: 'ok-file-auth-unavailable',
+            documentPath: source.documentPath,
+            reason,
+          }),
         );
         this.session.detach(provider);
         source.onRejected(reason);
@@ -1645,7 +1671,7 @@ export class ProviderPool {
             console.warn(
               JSON.stringify({
                 event: 'rename-redirect-missing-payload',
-                fromDocName: source.docName,
+                fromDocumentPath: source.documentPath,
               }),
             );
             return;
@@ -1675,21 +1701,21 @@ export class ProviderPool {
       entry.syncState = 'disconnected';
       this.notify();
     });
-    this._entries.set(source.docName, entry);
-    this.touch(source.docName);
+    this._entries.set(source.documentPath, entry);
+    this.touch(source.documentPath);
     this.notify();
     return entry;
   }
 
-  open(docName: string, backgroundOnly = false): PoolEntry | null {
+  open(documentPath: string, backgroundOnly = false): PoolEntry | null {
     if (this.readOnlyDocument !== undefined)
-      return docName === this.readOnlyDocument.docName && !backgroundOnly
+      return documentPath === this.readOnlyDocument.documentPath && !backgroundOnly
         ? this.openReadOnly(this.readOnlyDocument)
         : null;
-    if (isSystemDoc(docName)) return null;
+    if (isSystemDoc(documentPath)) return null;
 
-    const pooled = this.entries.get(docName);
-    if (this.pendingRenames.has(docName)) return pooled?.kind === 'active' ? pooled : null;
+    const pooled = this.entries.get(documentPath);
+    if (this.pendingRenames.has(documentPath)) return pooled?.kind === 'active' ? pooled : null;
     if (
       pooled !== undefined &&
       pooled.kind === 'active' &&
@@ -1698,27 +1724,27 @@ export class ProviderPool {
       pooled.provider.unsyncedChanges === 0 &&
       !hasMaterializedLocalContent(pooled.provider.document)
     ) {
-      mark('ok/pool/recycle-disconnected-on-open', { docName });
+      mark('ok/pool/recycle-disconnected-on-open', { documentPath });
       this.emitStructuredClientBreadcrumb({
         event: 'ok-pool-recycle-disconnected-on-open',
-        docName,
+        documentPath,
       });
-      this.recycleDisconnectedEntry(docName);
-      const reopened = this.entries.get(docName);
+      this.recycleDisconnectedEntry(documentPath);
+      const reopened = this.entries.get(documentPath);
       if (reopened !== undefined) return reopened;
     }
 
-    const existing = this.entries.get(docName);
+    const existing = this.entries.get(documentPath);
     if (existing) {
       if (!backgroundOnly) existing.backgroundOnly = false;
-      const held = this.pagesAwaitingCreate.get(docName);
+      const held = this.pagesAwaitingCreate.get(documentPath);
       if (held !== undefined && !backgroundOnly) held.tabClosed = false;
       const previousAccessedAt = existing.lastAccessedAt;
       existing.lastAccessedAt = Date.now();
-      this.touch(docName);
+      this.touch(documentPath);
       this.notify();
       mark('ok/pool/open', {
-        docName,
+        documentPath,
         hit: true,
         lastAccessedAt: previousAccessedAt,
         poolEventId: existing.poolEventId,
@@ -1734,8 +1760,8 @@ export class ProviderPool {
     }
 
     const expectedServerInstanceId = this.cachedServerInstanceId;
-    const openedAwaitingCreate = this.pagesAwaitingCreate.has(docName);
-    const lineageRecordAtOpen = this.getRecordedLineage(docName);
+    const openedAwaitingCreate = this.pagesAwaitingCreate.has(documentPath);
+    const lineageRecordAtOpen = this.getRecordedLineage(documentPath);
     const lineageEpochRecordAtOpen = lineageRecordAtOpen?.epoch ?? null;
     const tabIdentityAtOpen = this.tabIdentity;
     const claimsRecordedLineage = this.persistenceInstanceId() !== null;
@@ -1746,7 +1772,7 @@ export class ProviderPool {
     const document = new Y.Doc();
     const provider = createCollaborationProvider(
       {
-        name: docName,
+        name: documentPath,
         document,
         token: () =>
           buildAuthToken(
@@ -1768,11 +1794,11 @@ export class ProviderPool {
       },
       this.session,
     );
-    trackSyncFailure(docName, provider);
+    trackSyncFailure(documentPath, provider);
     if (openedAwaitingCreate) {
       markAwaitingCreate(provider);
       const keepHeldText = () => {
-        const copies = this.heldPageCopiesShownAs(docName, provider);
+        const copies = this.heldPageCopiesShownAs(documentPath, provider);
         if (copies !== null) this.scheduleHeldPageCopy(copies);
       };
       provider.document.on('update', keepHeldText);
@@ -1781,10 +1807,10 @@ export class ProviderPool {
 
     const persistenceServerInstanceId = this.persistenceInstanceId();
     reconcileCacheLoadsThroughSync(provider);
-    if (this.clearFailures.has(docName)) {
-      void this.runCloseAndClearPersistence(docName);
+    if (this.clearFailures.has(documentPath)) {
+      void this.runCloseAndClearPersistence(documentPath);
     }
-    const pendingClearForDocName = this.pendingClears.get(docName);
+    const pendingClearForPath = this.pendingClears.get(documentPath);
     const pendingBrainCopy =
       lineageEpochRecordAtOpen === null &&
       this.storageNamespace !== null &&
@@ -1793,13 +1819,13 @@ export class ProviderPool {
     const persistence: ClientPersistenceProvider | null =
       this.storage !== undefined &&
       persistenceServerInstanceId !== null &&
-      pendingClearForDocName === undefined &&
+      pendingClearForPath === undefined &&
       !openedAwaitingCreate &&
       (lineageEpochRecordAtOpen !== null || pendingBrainCopy)
         ? this.buildPersistence(
             this.storage,
             persistenceServerInstanceId,
-            docName,
+            documentPath,
             provider.document,
           )
         : null;
@@ -1807,7 +1833,7 @@ export class ProviderPool {
       if (persistence !== null) {
         mark(
           'ok/pool/idb-attach',
-          { docName, serverInstanceId: persistenceServerInstanceId ?? '' },
+          { documentPath, serverInstanceId: persistenceServerInstanceId ?? '' },
           { startTime: idbAttachStart, duration: 0 },
         );
         persistence.whenSynced.then(
@@ -1816,7 +1842,7 @@ export class ProviderPool {
             const now = performance.now();
             mark(
               'ok/pool/synced-after-idb',
-              { docName, durationMs: Math.round((now - idbAttachStart) * 1000) / 1000 },
+              { documentPath, durationMs: Math.round((now - idbAttachStart) * 1000) / 1000 },
               { startTime: idbAttachStart, duration: now - idbAttachStart },
             );
           },
@@ -1826,13 +1852,13 @@ export class ProviderPool {
         mark(
           'ok/pool/idb-bypass-no-epoch',
           {
-            docName,
+            documentPath,
             reason:
               this.storage === undefined
                 ? 'no-storage-scope'
                 : persistenceServerInstanceId === null
                   ? 'no-epoch'
-                  : pendingClearForDocName !== undefined
+                  : pendingClearForPath !== undefined
                     ? 'pending-clear'
                     : 'stored-state-validation',
           },
@@ -1845,7 +1871,7 @@ export class ProviderPool {
     const poolEventId = randomUUID();
     const listing = getPageListCache();
     const listingSuppressed =
-      this.lineageChangeGenerations.get(docName) === pageListRefreshGeneration();
+      this.lineageChangeGenerations.get(documentPath) === pageListRefreshGeneration();
     const entry: ActivePoolEntry = {
       backgroundOnly,
       kind: 'active',
@@ -1854,9 +1880,9 @@ export class ProviderPool {
       lastServerSyncedSV: null,
       lastDiskAckedSV: null,
       observerCleanup: null,
-      observerFireCounterCleanup: installProviderObserverCounter(provider.document, docName),
+      observerFireCounterCleanup: installProviderObserverCounter(provider.document, documentPath),
       syncState: 'connecting',
-      docName,
+      documentPath,
       lastAccessedAt: Date.now(),
       poolEventId,
       hasSynced: false,
@@ -1867,16 +1893,16 @@ export class ProviderPool {
       lineageEpochRecordAtOpen,
       pendingBrainCopy,
       persistenceBranch: UNKNOWN_BRANCH_SENTINEL,
-      editorKind: listingSuppressed ? undefined : snapshotDocumentEditorKind(listing, docName),
+      editorKind: listingSuppressed ? undefined : snapshotDocumentEditorKind(listing, documentPath),
       ...(!listingSuppressed && listing !== null
         ? { editorKindScope: listing.scope ?? brainDirectoryScope() }
         : {}),
     };
-    mark('ok/pool/open', { docName, hit: false, poolEventId });
+    mark('ok/pool/open', { documentPath, hit: false, poolEventId });
     mark.count('ok/pool/open', { hit: false });
 
     const onServerMessage = ({ message }: onMessageParameters) => {
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       const sync = readServerSyncUpdate(message.decoder.arr);
       if (sync === null) return;
       entry.serverHeldClocks ??= new Map();
@@ -1890,7 +1916,7 @@ export class ProviderPool {
         if (
           incomingServerDoc === null ||
           entry.kind !== 'active' ||
-          this.entries.get(docName) !== entry
+          this.entries.get(documentPath) !== entry
         )
           return;
         const epoch = incomingServerDoc.getMap(LIFECYCLE_ROOT).get(LINEAGE_EPOCH_KEY);
@@ -1904,7 +1930,7 @@ export class ProviderPool {
               .catch((error: unknown) => {
                 this.emitStructuredClientRecoveryEvent({
                   event: 'ok-client-server-snapshot-save-failed',
-                  ...this.recoveryTelemetryBase(docName),
+                  ...this.recoveryTelemetryBase(documentPath),
                   errorName: error instanceof Error ? error.name : 'non-error-throw',
                 });
               });
@@ -1917,7 +1943,7 @@ export class ProviderPool {
     const onServerSnapshot = ({ message }: onMessageParameters) => {
       if (
         entry.kind !== 'active' ||
-        this.entries.get(docName) !== entry ||
+        this.entries.get(documentPath) !== entry ||
         entry.replacedLineage !== undefined
       )
         return;
@@ -1933,7 +1959,7 @@ export class ProviderPool {
     };
     provider.on('message', onServerSnapshot);
     const onServerStateVector = ({ message }: onMessageParameters) => {
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       const serverClocks = readServerStateVector(message.decoder.arr);
       if (serverClocks === null) return;
       entry.serverHeldClocks ??= new Map();
@@ -1941,14 +1967,14 @@ export class ProviderPool {
     };
     provider.on('message', onServerStateVector);
     const onDocumentSaveNotice = ({ payload }: onStatelessParameters) =>
-      showDocumentSaveNotice(docName, payload);
+      showDocumentSaveNotice(documentPath, payload);
     provider.on('stateless', onDocumentSaveNotice);
     let connectionSynced = false;
     let localRevision = 0;
     let localRevisionAtServerSync = 0;
     const onStatus = ({ status }: { status: string }) => {
       if (status === 'connecting' || status === 'disconnected') connectionSynced = false;
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       if (status === 'connected') notifyConnectionRecovered();
       if (entry.syncState === 'suspended') {
         if (!this.pendingDocumentSync || status !== 'connecting' || this.lifecycle.isSuspended)
@@ -1963,7 +1989,7 @@ export class ProviderPool {
     const clearOpenRefusalError = () => {
       if (
         entry.kind !== 'active' ||
-        this.entries.get(docName) !== entry ||
+        this.entries.get(documentPath) !== entry ||
         !entry.collaborationError
       )
         return;
@@ -1975,7 +2001,7 @@ export class ProviderPool {
         !state ||
         this.session.isDocumentFragmentSyncDeferred(provider) ||
         entry.kind !== 'active' ||
-        this.entries.get(docName) !== entry
+        this.entries.get(documentPath) !== entry
       )
         return;
       connectionSynced = true;
@@ -1988,7 +2014,7 @@ export class ProviderPool {
       entry.lastServerSyncedSV = captureStateVector(provider.document);
       const syncedLineageEpoch = provider.document.getMap(LIFECYCLE_ROOT).get(LINEAGE_EPOCH_KEY);
       if (typeof syncedLineageEpoch === 'string' && syncedLineageEpoch.length > 0) {
-        this.recordLineage(docName, {
+        this.recordLineage(documentPath, {
           epoch: syncedLineageEpoch,
           documentId: documentLineageId(provider.document),
         });
@@ -1998,14 +2024,14 @@ export class ProviderPool {
         clearTimeout(entry.pendingRecycleTimer);
         entry.pendingRecycleTimer = null;
       }
-      this.markServerRestartRecoverySynced(docName);
+      this.markServerRestartRecoverySynced(documentPath);
       this.notify();
 
       if (
         !entry.observerCleanup &&
         !entry.backgroundOnly &&
-        (!this.pendingDocumentSync?.isDraining(docName) ||
-          (!this.lifecycle.isSuspended && this.isShownInEditor(docName)))
+        (!this.pendingDocumentSync?.isDraining(documentPath) ||
+          (!this.lifecycle.isSuspended && this.isShownInEditor(documentPath)))
       ) {
         try {
           const doc = provider.document;
@@ -2017,19 +2043,19 @@ export class ProviderPool {
             mdManager: mdMgr,
             schema: getEditorSchema(),
             onSyncError: (direction, error) => {
-              console.warn(`[Sync] ${direction} failed for ${docName}:`, error.message);
+              console.warn(`[Sync] ${direction} failed for ${documentPath}:`, error.message);
             },
           });
         } catch (err) {
-          console.error(`[ProviderPool] setupObservers init failed for ${docName}:`, err);
+          console.error(`[ProviderPool] setupObservers init failed for ${documentPath}:`, err);
           entry.bridgeSetupFailed = true;
-          rejectSyncPromise(docName, new BridgeSetupError(docName, err));
+          rejectSyncPromise(documentPath, new BridgeSetupError(documentPath, err));
         }
       }
     };
     const onDisconnect = () => {
       connectionSynced = false;
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       if (entry.syncState === 'suspended') return;
       entry.syncState = 'disconnected';
       this.notify();
@@ -2042,22 +2068,22 @@ export class ProviderPool {
       ) {
         this.emitStructuredClientBreadcrumb({
           event: 'ok-pool-recycle-timer-armed',
-          docName,
+          documentPath,
           debounceMs: this.recycleDebounceMs,
         });
         entry.pendingRecycleTimer = setTimeout(() => {
           if (entry.kind !== 'active') return;
           entry.pendingRecycleTimer = null;
-          if (this.entries.get(docName) !== entry) return;
+          if (this.entries.get(documentPath) !== entry) return;
           if (provider.unsyncedChanges > 0) {
-            mark('ok/pool/recycle-skipped-unsynced', { docName });
+            mark('ok/pool/recycle-skipped-unsynced', { documentPath });
             this.emitStructuredClientBreadcrumb({
               event: 'ok-pool-recycle-skipped-unsynced',
-              docName,
+              documentPath,
             });
             return;
           }
-          this.recycleDisconnectedEntry(docName);
+          this.recycleDisconnectedEntry(documentPath);
         }, this.recycleDebounceMs);
       }
     };
@@ -2072,14 +2098,14 @@ export class ProviderPool {
       void this.refreshEditAccess().then(afterCheck);
     };
     const reopenWhenAccessChanged = (): void => {
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       reopenAfterAccessCheck((access) => {
-        if (access.canEdit === editableAtOpen || this.entries.get(docName) !== entry) return;
+        if (access.canEdit === editableAtOpen || this.entries.get(documentPath) !== entry) return;
         if (!provider.isAttached) return;
         this.session.detach(provider);
         void this.clearAndReopen(
-          docName,
-          this.activeDocName === docName,
+          documentPath,
+          this.activePath === documentPath,
           entry.backgroundOnly,
           'edit-refused',
         );
@@ -2090,8 +2116,8 @@ export class ProviderPool {
     };
     const reopenKeepingRefusedEdits = (reason: string): Promise<void> =>
       this.clearAndReopen(
-        docName,
-        this.activeDocName === docName,
+        documentPath,
+        this.activePath === documentPath,
         entry.backgroundOnly,
         'edit-refused',
         (error) => {
@@ -2100,14 +2126,14 @@ export class ProviderPool {
           console.warn(
             JSON.stringify({
               event: 'ok-live-edit-recovery-failed',
-              docName,
+              documentPath,
               reason,
               step: saveFailed ? 'preserve' : 'clear',
               errorName:
                 cause instanceof Error || cause instanceof DOMException ? cause.name : typeof cause,
             }),
           );
-          if (this.entries.get(docName) !== entry) return;
+          if (this.entries.get(documentPath) !== entry) return;
           entry.syncState = 'disconnected';
           this.notify();
         },
@@ -2118,30 +2144,30 @@ export class ProviderPool {
       if (
         PERMANENT_LIVE_EDIT_REFUSALS.has(kind) &&
         entry.kind === 'active' &&
-        this.entries.get(docName) === entry &&
+        this.entries.get(documentPath) === entry &&
         (connectionSynced
           ? this.hasPendingEdits(entry)
           : kind === COLLABORATION_REJECTION.documentNotText && hasEditsSinceServerSync())
       ) {
-        console.warn(JSON.stringify({ event: 'ok-live-edit-refused', docName, reason }));
+        console.warn(JSON.stringify({ event: 'ok-live-edit-refused', documentPath, reason }));
         this.session.detach(provider);
         if (editRefusal)
           reopenAfterAccessCheck(() => {
-            if (this.entries.get(docName) === entry) void reopenKeepingRefusedEdits(reason);
+            if (this.entries.get(documentPath) === entry) void reopenKeepingRefusedEdits(reason);
           });
         else void reopenKeepingRefusedEdits(reason);
         return;
       }
       if (reason === COLLABORATION_REJECTION.documentOpenTooLarge) {
-        if (entry.kind === 'active' && this.entries.get(docName) === entry) {
-          entry.collaborationError ??= new SyncPageSizeError(docName);
+        if (entry.kind === 'active' && this.entries.get(documentPath) === entry) {
+          entry.collaborationError ??= new SyncPageSizeError(documentPath);
           this.notify();
         }
         return;
       }
       if (reason === COLLABORATION_REJECTION.documentOpenFailed) {
-        if (entry.kind === 'active' && this.entries.get(docName) === entry) {
-          entry.collaborationError ??= new SyncPageOpenError(docName);
+        if (entry.kind === 'active' && this.entries.get(documentPath) === entry) {
+          entry.collaborationError ??= new SyncPageOpenError(documentPath);
           this.notify();
         }
         return;
@@ -2152,22 +2178,22 @@ export class ProviderPool {
         console.warn(
           JSON.stringify(
             reason === COLLABORATION_REJECTION.permissionDenied
-              ? { event: 'ok-auth-permission-denied', docName, hasSynced: entry.hasSynced }
+              ? { event: 'ok-auth-permission-denied', documentPath, hasSynced: entry.hasSynced }
               : { event: 'ok-auth-failed-unknown-reason', reason },
           ),
         );
-        if (entry.kind !== 'active' || this.entries.get(docName) !== entry || entry.hasSynced)
+        if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry || entry.hasSynced)
           return;
-        entry.collaborationError ??= new SyncAccessError(docName);
+        entry.collaborationError ??= new SyncAccessError(documentPath);
         this.notify();
         if (!entry.localLoadedSnapshot || !this.hasLocalEditsBeforeFirstSync(entry)) return;
         reopenAfterAccessCheck((access) => {
-          if (this.entries.get(docName) !== entry || entry.hasSynced) return;
+          if (this.entries.get(documentPath) !== entry || entry.hasSynced) return;
           if (access.canEdit) {
-            console.warn(JSON.stringify({ event: 'ok-refused-copy-kept', docName, reason }));
+            console.warn(JSON.stringify({ event: 'ok-refused-copy-kept', documentPath, reason }));
             return;
           }
-          console.warn(JSON.stringify({ event: 'ok-live-edit-refused', docName, reason }));
+          console.warn(JSON.stringify({ event: 'ok-live-edit-refused', documentPath, reason }));
           this.session.detach(provider);
           void reopenKeepingRefusedEdits(reason);
         });
@@ -2176,8 +2202,8 @@ export class ProviderPool {
       const { kind: typed, payload } = rejection;
       if (typed === 'brain-mismatch') {
         if (this.session.hasLossListener) return;
-        if (entry.kind === 'active' && this.entries.get(docName) === entry) {
-          entry.collaborationError ??= new SyncAccessError(docName);
+        if (entry.kind === 'active' && this.entries.get(documentPath) === entry) {
+          entry.collaborationError ??= new SyncAccessError(documentPath);
           this.notify();
         }
         this.session.detach(provider);
@@ -2189,8 +2215,8 @@ export class ProviderPool {
       )
         return;
       if (typed === COLLABORATION_REJECTION.documentNotText) {
-        if (entry.kind === 'active' && this.entries.get(docName) === entry) {
-          entry.collaborationError ??= new SyncNotTextError(docName);
+        if (entry.kind === 'active' && this.entries.get(documentPath) === entry) {
+          entry.collaborationError ??= new SyncNotTextError(documentPath);
           this.notify();
         }
         return;
@@ -2221,29 +2247,29 @@ export class ProviderPool {
       if (typed === 'rename-redirect') {
         if (
           entry.kind !== 'active' ||
-          this.entries.get(docName) !== entry ||
-          this.pendingRenames.has(docName)
+          this.entries.get(documentPath) !== entry ||
+          this.pendingRenames.has(documentPath)
         )
           return;
         if (payload === undefined || payload.length === 0) {
           console.warn(
             JSON.stringify({
               event: 'rename-redirect-missing-payload',
-              fromDocName: docName,
+              fromDocumentPath: documentPath,
             }),
           );
           return;
         }
-        const fromDocName = docName;
-        const toDocName = payload;
+        const fromDocumentPath = documentPath;
+        const toDocumentPath = payload;
         delete entry.onRedirectUnavailable;
-        this.deleteLineageRecord(fromDocName);
-        const existing = this.entries.get(fromDocName);
+        this.deleteLineageRecord(fromDocumentPath);
+        const existing = this.entries.get(fromDocumentPath);
         const hadOpenProvider = existing !== undefined && existing.kind === 'active';
         this.redirectCounts.set(entry, (this.redirectCounts.get(entry) ?? 0) + 1);
         this.onRenameRedirect?.({
-          fromDocName,
-          toDocName,
+          fromDocumentPath,
+          toDocumentPath,
           hadOpenProvider,
           hadSynced: entry.hasSynced,
         });
@@ -2251,28 +2277,29 @@ export class ProviderPool {
       }
       if (typed === 'doc-deleted') {
         if (entry.kind === 'active') delete entry.onRedirectUnavailable;
-        this.deleteLineageRecord(docName);
-        const existing = this.entries.get(docName);
+        this.deleteLineageRecord(documentPath);
+        const existing = this.entries.get(documentPath);
         const hadOpenProvider = existing !== undefined && existing.kind === 'active';
-        this.onDocDeleted?.({ docName, hadOpenProvider });
+        this.onDocDeleted?.({ documentPath, hadOpenProvider });
         return;
       }
       if (typed === 'doc-lineage-mismatch') {
-        if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+        if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
         entry.onRedirectUnavailable?.();
         delete entry.onRedirectUnavailable;
-        if (this.entries.get(docName) !== entry || this.pendingRenames.has(docName)) return;
-        this.deleteLineageRecord(docName);
+        if (this.entries.get(documentPath) !== entry || this.pendingRenames.has(documentPath))
+          return;
+        this.deleteLineageRecord(documentPath);
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-doc-lineage-mismatch',
-          ...this.recoveryTelemetryBase(docName),
+          ...this.recoveryTelemetryBase(documentPath),
           via: 'auth-rejection',
           staleEpoch: entry.lineageEpochRecordAtOpen ?? '',
         });
         if (!this.listingPostdatesLineage(entry))
-          this.lineageChangeGenerations.set(docName, pageListRefreshGeneration());
-        const wasActive = this.activeDocName === docName;
-        void this.clearAndReopen(docName, wasActive, entry.backgroundOnly);
+          this.lineageChangeGenerations.set(documentPath, pageListRefreshGeneration());
+        const wasActive = this.activePath === documentPath;
+        void this.clearAndReopen(documentPath, wasActive, entry.backgroundOnly);
         return;
       }
       const _never: never = typed;
@@ -2283,7 +2310,7 @@ export class ProviderPool {
     let savesRefusedRetries = 0;
     const onMessageTooBig = ({ event }: { event?: { code?: number } }): void => {
       if (event?.code !== MESSAGE_TOO_BIG_CLOSE_CODE) return;
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       const limit = isCloudHost()
         ? CLOUD_REQUEST_MAX_BYTES
         : LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT;
@@ -2292,7 +2319,7 @@ export class ProviderPool {
       console.warn(
         JSON.stringify({
           event: 'ok-live-edit-refused',
-          docName,
+          documentPath,
           reason: 'message-too-large',
           unsentBytes,
           limitBytes: limit,
@@ -2302,25 +2329,29 @@ export class ProviderPool {
       void reopenKeepingRefusedEdits('message-too-large');
     };
     const onServerDrivenClose = ({ event }: { event?: { code?: number; reason?: string } }) => {
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       if (entry.syncState === 'suspended') return;
       if (!event?.reason) return;
       if (event.reason === BRAIN_STORAGE_FULL_REASON || event.reason === 'brain-storage-full') {
-        markDocRefusedForStorage(docName);
+        markDocRefusedForStorage(documentPath);
         console.warn(
-          JSON.stringify({ event: 'ok-provider-brain-storage-full', docName, code: event.code }),
+          JSON.stringify({
+            event: 'ok-provider-brain-storage-full',
+            documentPath,
+            code: event.code,
+          }),
         );
         if (storageFullRetry !== null) return;
         storageFullRetry = setTimeout(() => {
           storageFullRetry = null;
-          if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
-          if (!isDocRefusedForStorage(docName)) return;
+          if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
+          if (!isDocRefusedForStorage(documentPath)) return;
           void this.session.reopenDocumentConnection(provider).catch(() => undefined);
         }, STORAGE_FULL_RETRY_MS);
         return;
       }
       if (event.reason === SAVES_REFUSED_STORAGE_FULL_REASON) {
-        showDocumentSaveNotice(docName, documentSavesRefusedNotice('storage-full'));
+        showDocumentSaveNotice(documentPath, documentSavesRefusedNotice('storage-full'));
         if (storageFullRetry !== null) return;
         const backoff = Math.min(
           SAVES_REFUSED_RETRY_CEILING_MS,
@@ -2330,7 +2361,7 @@ export class ProviderPool {
         storageFullRetry = setTimeout(
           () => {
             storageFullRetry = null;
-            if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+            if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
             void this.session.reopenDocumentConnection(provider).catch(() => undefined);
           },
           backoff / 2 + Math.random() * (backoff / 2),
@@ -2341,7 +2372,7 @@ export class ProviderPool {
       if (event.code === FORCED_CLOSE_CODE && event.reason === FORCED_CLOSE_REASON) {
         this.emitStructuredClientBreadcrumb({
           event: 'ok-provider-half-open-forced-close',
-          docName,
+          documentPath,
           code: event.code,
           reason: event.reason,
         });
@@ -2357,7 +2388,7 @@ export class ProviderPool {
             JSON.stringify({
               event: 'ok-provider-server-driven-close-reauth-ceiling',
               retryMode: 'backoff',
-              docName,
+              documentPath,
               attempts: SERVER_DRIVEN_CLOSE_REAUTH_CEILING,
               reason: event?.reason ?? '<unknown>',
               code: event?.code ?? null,
@@ -2375,20 +2406,20 @@ export class ProviderPool {
           console.warn(
             JSON.stringify({
               event: 'ok-provider-server-driven-close-reauth-failed',
-              docName,
+              documentPath,
               message: err instanceof Error ? err.message : String(err),
             }),
           );
         })
         .finally(() => {
-          if (entry.kind === 'active' && this.entries.get(docName) === entry) {
+          if (entry.kind === 'active' && this.entries.get(documentPath) === entry) {
             entry.serverDrivenCloseReauthInFlight = false;
           }
         });
       console.info(
         JSON.stringify({
           event: 'ok-provider-server-driven-close-reauth',
-          docName,
+          documentPath,
           reason: event.reason,
           code: event?.code ?? null,
         }),
@@ -2411,7 +2442,7 @@ export class ProviderPool {
         if (entry.serverDrivenCloseBackoffStartedAt !== undefined) {
           this.emitStructuredClientBreadcrumb({
             event: 'ok-provider-server-driven-close-recovered',
-            docName,
+            documentPath,
             retrySchedules:
               entry.serverDrivenCloseReauthAttempts - SERVER_DRIVEN_CLOSE_REAUTH_CEILING,
             backoffMs: performance.now() - entry.serverDrivenCloseBackoffStartedAt,
@@ -2419,10 +2450,10 @@ export class ProviderPool {
           delete entry.serverDrivenCloseBackoffStartedAt;
         }
         entry.serverDrivenCloseReauthAttempts = 0;
-        clearDocRefusedForStorage(docName);
+        clearDocRefusedForStorage(documentPath);
         if (savesRefusedRetries > 0) {
           savesRefusedRetries = 0;
-          dismissDocumentSaveNotice(docName);
+          dismissDocumentSaveNotice(documentPath);
         }
       }
       this.emitUnsyncedWork();
@@ -2433,17 +2464,17 @@ export class ProviderPool {
     const staleClaimAtReplayInstall = this.recoveryMismatchStaleClaim;
     const replayCannotChangeDocument = (): void => {
       if (!this.replaysThatCanChangeDocument.delete(provider)) return;
-      if (entry.kind === 'active' && this.entries.get(docName) === entry)
+      if (entry.kind === 'active' && this.entries.get(documentPath) === entry)
         this.runHeldWritesIfLocalEditsReachedServer(entry);
     };
     const runReplay = async (): Promise<void> => {
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       const branch = UNKNOWN_BRANCH_SENTINEL;
 
       let source: { delta: Uint8Array; fullState: Uint8Array | null; requireSameLineage?: boolean };
       let tokenBranch = branch;
       let tokenBacked: boolean;
-      const buffered = this.bufferedUpdates.get(docName);
+      const buffered = this.bufferedUpdates.get(documentPath);
       if (buffered !== undefined) {
         source = buffered;
         tokenBranch = buffered.branch;
@@ -2452,7 +2483,7 @@ export class ProviderPool {
         try {
           entry.replayLookup = readReplayOutboxEntry({
             branch,
-            docName,
+            documentPath,
             storageScope: this.storage?.scope,
           });
           const durable = await entry.replayLookup;
@@ -2466,7 +2497,7 @@ export class ProviderPool {
           entry.retryReplayLookup = () => resumeReplay();
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-buffer-replay-outbox-read-failed',
-            ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+            ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
             ...this.outboxFailureFields(err),
           });
           return;
@@ -2502,7 +2533,7 @@ export class ProviderPool {
           ) {
             await preserveDocument(
               this.recoveryScope(),
-              docName,
+              documentPath,
               tokenBranch,
               undefined,
               scratch,
@@ -2512,11 +2543,11 @@ export class ProviderPool {
               selectionFromDelta(scratch, source.delta, document),
             );
             const took = await consumeReplayOutboxEntry(
-              { branch: tokenBranch, docName, ...this.recoveryScope() },
+              { branch: tokenBranch, documentPath, ...this.recoveryScope() },
               undefined,
               expected,
             );
-            this.bufferedUpdates.delete(docName);
+            this.bufferedUpdates.delete(documentPath);
             if (typeof took === 'object') return runReplay();
             return;
           }
@@ -2538,7 +2569,7 @@ export class ProviderPool {
           if (decoded)
             replayBackups = await preserveDocument(
               this.recoveryScope(),
-              docName,
+              documentPath,
               tokenBranch,
               undefined,
               scratch,
@@ -2553,7 +2584,7 @@ export class ProviderPool {
       }
       const finishReplay = async () => {
         if (replayBackups.length === 0) return;
-        await pendingClearForDocName;
+        await pendingClearForPath;
         await entry.persistenceAttachTask;
         if (entry.kind === 'active' && entry.persistence !== null) {
           try {
@@ -2570,17 +2601,17 @@ export class ProviderPool {
       };
       let rowLeft = false;
       if (tokenBacked) {
-        const current = () => entry.kind === 'active' && this.entries.get(docName) === entry;
+        const current = () => entry.kind === 'active' && this.entries.get(documentPath) === entry;
         const claimFailed = (err: unknown) =>
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-buffer-replay-outbox-consume-failed',
-            ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+            ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
             ...this.outboxFailureFields(err),
           });
         let claimed: boolean | ReplayOutboxEntry;
         try {
           claimed = await consumeReplayOutboxEntry(
-            { branch: tokenBranch, docName, storageScope: this.storage?.scope },
+            { branch: tokenBranch, documentPath, storageScope: this.storage?.scope },
             current,
             expected,
           );
@@ -2607,7 +2638,7 @@ export class ProviderPool {
             (expected !== undefined && sameReplayLineage(claimed, expected)) ||
             updateAlreadyIn(provider.document, source.delta)
           ) {
-            this.bufferedUpdates.delete(docName);
+            this.bufferedUpdates.delete(documentPath);
             return runReplay();
           }
           rowLeft = true;
@@ -2615,22 +2646,22 @@ export class ProviderPool {
           if (!current()) {
             this.emitStructuredClientRecoveryEvent({
               event: 'ok-buffer-replay-abandoned',
-              ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+              ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
               reason: 'entry-replaced-without-claim',
               replayByteLength: source.delta.byteLength,
             });
             return;
           }
-          this.bufferedUpdates.delete(docName);
+          this.bufferedUpdates.delete(documentPath);
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-buffer-replay-superseded',
-            ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+            ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
             reason: 'claimed-by-another-tab',
           });
           return;
         }
       }
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) {
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) {
         let kept: RecoveredEdit[] = [];
         let keptWhole = false;
         if (source.fullState !== null) {
@@ -2640,7 +2671,7 @@ export class ProviderPool {
             const selection = selectionFromDelta(scratch, source.delta, document);
             kept = await preserveDocument(
               this.recoveryScope(),
-              docName,
+              documentPath,
               tokenBranch,
               undefined,
               scratch,
@@ -2658,7 +2689,7 @@ export class ProviderPool {
           ? 'recovered-edit'
           : tokenBacked && source.fullState !== null
             ? await this.returnClaimedReplay(
-                { branch: tokenBranch, docName, storageScope: this.storage?.scope },
+                { branch: tokenBranch, documentPath, storageScope: this.storage?.scope },
                 {
                   delta: source.delta,
                   fullState: source.fullState,
@@ -2668,7 +2699,7 @@ export class ProviderPool {
             : 'nothing';
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-buffer-replay-abandoned',
-          ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+          ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
           reason: 'entry-replaced-during-consume',
           keptAs,
           replayByteLength: source.delta.byteLength,
@@ -2681,15 +2712,15 @@ export class ProviderPool {
           !source.requireSameLineage &&
           source.fullState !== null &&
           !updateAlreadyIn(provider.document, source.delta) &&
-          this.replayBufferedContent(docName, provider, source.fullState);
+          this.replayBufferedContent(documentPath, provider, source.fullState);
         if (!contentApplied) Y.applyUpdate(provider.document, source.delta, TAB_REPLAY_ORIGIN);
-        this.bufferedUpdates.delete(docName);
+        this.bufferedUpdates.delete(documentPath);
         if (!rowLeft) replayCannotChangeDocument();
         await finishReplay();
         if (!contentApplied)
           this.emitStructuredClientBreadcrumb({
             event: 'ok-pool-buffer-replay-delta-applied',
-            docName,
+            documentPath,
             deltaBytes: source.delta.byteLength,
           });
       } catch (err: unknown) {
@@ -2697,7 +2728,7 @@ export class ProviderPool {
         const errorName = err instanceof Error ? err.name : 'non-error-throw';
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-buffer-replay-failed',
-          ...this.recoveryTelemetryBase(docName, staleClaimAtReplayInstall),
+          ...this.recoveryTelemetryBase(documentPath, staleClaimAtReplayInstall),
           replayByteLength: source.delta.byteLength,
           errorName,
           errorMessage: err instanceof Error ? err.message : String(err),
@@ -2707,7 +2738,7 @@ export class ProviderPool {
     };
     const resumeReplay = (): void => {
       delete entry.retryReplayLookup;
-      if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+      if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
       provider.on('synced', onSyncedReplay);
       if (provider.synced) onSyncedReplay();
     };
@@ -2725,7 +2756,7 @@ export class ProviderPool {
         .catch((err: unknown) => {
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-buffer-replay-unexpected-error',
-            ...this.recoveryTelemetryBase(docName),
+            ...this.recoveryTelemetryBase(documentPath),
             errorName: err instanceof Error ? err.name : 'non-error-throw',
             errorMessage: err instanceof Error ? err.message : String(err),
           });
@@ -2738,7 +2769,7 @@ export class ProviderPool {
     };
     provider.on('synced', onSyncedReplay);
 
-    this._entries.set(docName, entry);
+    this._entries.set(documentPath, entry);
     this.pendingDocumentSync?.track(entry);
     let persistedRevision = 0;
     let reportedRevision = -1;
@@ -2784,30 +2815,30 @@ export class ProviderPool {
         const ranges = updateRanges(decoded.structs);
         return {
           applied: () => {
-            if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return;
+            if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return;
             entry.serverHeldClocks ??= new Map();
             advanceHeldClocks(entry.serverHeldClocks, ranges);
             entry.deletionReceipts ??= new DocumentDeletionReceipts();
             entry.deletionReceipts.confirm(decoded.ds);
             this.runHeldWritesIfLocalEditsReachedServer(entry);
-            this.emitCommitted(docName);
+            this.emitCommitted(documentPath);
           },
         };
       },
       forceSyncInterval: FORCE_SYNC_INTERVAL_MS,
-      canResume: () => this.canResumeDocument(docName),
+      canResume: () => this.canResumeDocument(documentPath),
       canForceSync: resyncWhenDue(
         provider,
         () =>
           this.pendingDocumentSync === null ||
-          (this.canResumeDocument(docName) &&
+          (this.canResumeDocument(documentPath) &&
             provider.configuration.websocketProvider.shouldConnect),
         () => provider.configuration.websocketProvider.lastMessageReceived,
         { eventDriven: () => this.session.liveness.enabled },
       ),
       prepareSuspend: async () => {
-        if (entry.kind !== 'active' || this.entries.get(docName) !== entry) return true;
-        if (this.mismatchInFlight !== null || this.pendingClears.has(docName)) return false;
+        if (entry.kind !== 'active' || this.entries.get(documentPath) !== entry) return true;
+        if (this.mismatchInFlight !== null || this.pendingClears.has(documentPath)) return false;
         if (localRevision === persistedRevision) return true;
         const revision = localRevision;
         if (entry.persistence === null) return false;
@@ -2820,7 +2851,7 @@ export class ProviderPool {
             reportedRevision = revision;
             this.emitStructuredClientRecoveryEvent({
               event: 'ok-pool-suspend-save-failed',
-              ...this.recoveryTelemetryBase(docName),
+              ...this.recoveryTelemetryBase(documentPath),
               errorName: error instanceof Error ? error.name : 'non-error-throw',
             });
           }
@@ -2828,10 +2859,10 @@ export class ProviderPool {
         }
       },
       canSuspend: () =>
-        !this.pendingDocumentSync?.isDraining(docName) &&
+        !this.pendingDocumentSync?.isDraining(documentPath) &&
         localRevision === persistedRevision &&
         this.mismatchInFlight === null &&
-        !this.pendingClears.has(docName),
+        !this.pendingClears.has(documentPath),
       onSuspend: () => {
         if (entry.pendingRecycleTimer) clearTimeout(entry.pendingRecycleTimer);
         entry.pendingRecycleTimer = null;
@@ -2840,7 +2871,8 @@ export class ProviderPool {
         delete entry.onRedirectUnavailable;
         if (fallback !== undefined)
           queueMicrotask(() => {
-            if (this.entries.get(docName) === entry && entry.syncState === 'suspended') fallback();
+            if (this.entries.get(documentPath) === entry && entry.syncState === 'suspended')
+              fallback();
           });
         this.notify();
       },
@@ -2854,7 +2886,7 @@ export class ProviderPool {
     });
     this.managedProviders.set(provider, managed);
     this.reconcileSubscriptions();
-    this.touch(docName);
+    this.touch(documentPath);
     this.notify();
 
     if (persistence !== null) this.scheduleCacheBackfill(entry, persistence);
@@ -2867,15 +2899,15 @@ export class ProviderPool {
       void this.attachPersistenceOnceCleared(
         entry,
         persistenceServerInstanceId,
-        pendingClearForDocName,
+        pendingClearForPath,
       );
 
-    const openMountId = getMountId(docName);
+    const openMountId = getMountId(documentPath);
     if (openMountId !== undefined) {
       emitColdMountChild(
         openMountId,
         'ok.provider-pool.open',
-        { 'doc.name': docName },
+        { 'doc.name': documentPath },
         openStartMs,
         Date.now(),
       );
@@ -2888,7 +2920,7 @@ export class ProviderPool {
     entry: ActivePoolEntry,
     serverInstanceId: string,
   ): Promise<void> {
-    const current = this._entries.get(entry.docName);
+    const current = this._entries.get(entry.documentPath);
     if (current !== entry || current.kind !== 'active' || current.persistence !== null) {
       return Promise.resolve();
     }
@@ -2908,7 +2940,7 @@ export class ProviderPool {
         console.warn(
           JSON.stringify({
             event: 'ok-pool-deferred-persistence-attach-skipped',
-            docName: entry.docName,
+            documentPath: entry.documentPath,
             reason: 'pending-clear-failed',
             message: err instanceof Error ? err.message : String(err),
           }),
@@ -2968,47 +3000,48 @@ export class ProviderPool {
     const startedAt = Date.now();
     const recoveryBranch = UNKNOWN_BRANCH_SENTINEL;
     const outboxWrites: Promise<void>[] = [];
-    const recoveryActiveDocName = this.activeDocName;
-    const activeRecoveryDocNames =
-      recoveryActiveDocName !== null &&
+    const recoveryActivePath = this.activePath;
+    const activeRecoveryPaths =
+      recoveryActivePath !== null &&
       snapshot.some(
-        ([docName, poolEntry]) => docName === recoveryActiveDocName && poolEntry.kind === 'active',
+        ([documentPath, poolEntry]) =>
+          documentPath === recoveryActivePath && poolEntry.kind === 'active',
       )
-        ? [recoveryActiveDocName]
+        ? [recoveryActivePath]
         : [];
 
-    const telemetryDocName =
-      recoveryActiveDocName ??
+    const telemetryPath =
+      recoveryActivePath ??
       snapshot.find(([, poolEntry]) => poolEntry.kind === 'active')?.[0] ??
       '';
-    if (telemetryDocName.length > 0) {
+    if (telemetryPath.length > 0) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-client-cache-epoch-mismatch',
-        ...this.recoveryTelemetryBase(telemetryDocName),
+        ...this.recoveryTelemetryBase(telemetryPath),
       });
     }
 
-    this.beginServerRestartRecovery(activeRecoveryDocNames, startedAt);
-    for (const [docName, poolEntry] of snapshot) {
-      if (poolEntry.kind === 'active' && !activeRecoveryDocNames.includes(docName)) {
-        invalidateSyncPromise(docName);
+    this.beginServerRestartRecovery(activeRecoveryPaths, startedAt);
+    for (const [documentPath, poolEntry] of snapshot) {
+      if (poolEntry.kind === 'active' && !activeRecoveryPaths.includes(documentPath)) {
+        invalidateSyncPromise(documentPath);
       }
     }
 
-    for (const [docName, poolEntry] of snapshot) {
+    for (const [documentPath, poolEntry] of snapshot) {
       if (poolEntry.kind !== 'active') continue;
       const baseline = poolEntry.lastDiskAckedSV ?? poolEntry.lastServerSyncedSV;
       if (baseline === null) {
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-buffer-replay-skipped-no-baseline',
-          ...this.recoveryTelemetryBase(docName),
+          ...this.recoveryTelemetryBase(documentPath),
           reason: 'no-disk-ack-or-server-sync-vector',
         });
         continue;
       }
       const unsynced = computeUnsyncedUpdate(poolEntry.provider.document, baseline);
       if (unsynced.byteLength > MAX_BUFFER_BYTES) {
-        mark('ok/pool/buffer-overflow', { docName, bytes: unsynced.byteLength });
+        mark('ok/pool/buffer-overflow', { documentPath, bytes: unsynced.byteLength });
         continue;
       }
       if (unsynced.byteLength > 0) {
@@ -3020,13 +3053,13 @@ export class ProviderPool {
           branch: recoveryBranch,
           durable: false,
         };
-        this.bufferedUpdates.set(docName, buffered);
+        this.bufferedUpdates.set(documentPath, buffered);
         if (fullStateForBuffer !== null && this.storage !== undefined) {
           outboxWrites.push(
             writeReplayOutboxEntry(
               {
                 branch: recoveryBranch,
-                docName,
+                documentPath,
                 storageScope: this.storage.scope,
               },
               { delta: unsynced, fullState: fullStateForBuffer },
@@ -3036,7 +3069,7 @@ export class ProviderPool {
                 else {
                   this.emitStructuredClientRecoveryEvent({
                     event: 'ok-buffer-replay-outbox-unavailable',
-                    ...this.recoveryTelemetryBase(docName),
+                    ...this.recoveryTelemetryBase(documentPath),
                     reason: 'indexeddb-databases-unsupported',
                   });
                 }
@@ -3044,7 +3077,7 @@ export class ProviderPool {
               .catch((err: unknown) => {
                 this.emitStructuredClientRecoveryEvent({
                   event: 'ok-buffer-replay-outbox-write-failed',
-                  ...this.recoveryTelemetryBase(docName),
+                  ...this.recoveryTelemetryBase(documentPath),
                   ...this.outboxFailureFields(err),
                 });
               }),
@@ -3052,27 +3085,27 @@ export class ProviderPool {
         }
         this.emitStructuredClientBreadcrumb({
           event: 'ok-pool-mismatch-buffer-captured',
-          docName,
+          documentPath,
           deltaBytes: unsynced.byteLength,
           fullStateBytes: fullStateForBuffer === null ? 0 : fullStateForBuffer.byteLength,
         });
       }
     }
 
-    const toClear: { docName: string; persistence: ClientPersistenceProvider }[] = [];
-    for (const [docName, poolEntry] of snapshot) {
+    const toClear: { documentPath: string; persistence: ClientPersistenceProvider }[] = [];
+    for (const [documentPath, poolEntry] of snapshot) {
       if (poolEntry.kind !== 'active') continue;
       if (poolEntry.persistence === null) continue;
-      toClear.push({ docName, persistence: poolEntry.persistence });
+      toClear.push({ documentPath, persistence: poolEntry.persistence });
     }
 
     const whileShown = getBrainScopeSignal();
     const preserveRestartSnapshot = async () => {
       while (true) {
         const observed = new Map<PoolEntry, Uint8Array>();
-        for (const [docName, entry] of this.entriesOutsideCreateHolds()) {
+        for (const [documentPath, entry] of this.entriesOutsideCreateHolds()) {
           if (entry.kind !== 'active') continue;
-          await this.keepRestartEdits(docName, entry, whileShown);
+          await this.keepRestartEdits(documentPath, entry, whileShown);
           observed.set(entry, Y.encodeStateAsUpdate(entry.provider.document));
         }
         if (
@@ -3091,10 +3124,10 @@ export class ProviderPool {
       }
     };
     const runClearsAndRecycle = (): Promise<void> => {
-      const clears: { docName: string; promise: Promise<void> }[] = toClear.map(
-        ({ docName, persistence }) => ({
-          docName,
-          promise: this.withClearDataTimeout(docName, persistence.clearData()),
+      const clears: { documentPath: string; promise: Promise<void> }[] = toClear.map(
+        ({ documentPath, persistence }) => ({
+          documentPath,
+          promise: this.withClearDataTimeout(documentPath, persistence.clearData()),
         }),
       );
       this.emitStructuredClientBreadcrumb({
@@ -3109,9 +3142,9 @@ export class ProviderPool {
         results.forEach((result, i) => {
           const row = clears[i];
           if (!row) return;
-          const docName = row.docName;
+          const documentPath = row.documentPath;
           if (result.status === 'rejected') {
-            failed.push(docName);
+            failed.push(documentPath);
             const isClearTimeout = result.reason instanceof ClientPersistenceClearTimeoutError;
             if (isClearTimeout) {
               sawClearTimeout = true;
@@ -3119,14 +3152,14 @@ export class ProviderPool {
             if (isClearTimeout) {
               this.emitStructuredClientRecoveryEvent({
                 event: 'ok-client-cache-clear-failed',
-                ...this.recoveryTelemetryBase(docName),
+                ...this.recoveryTelemetryBase(documentPath),
                 failureKind: 'timeout',
               });
             } else {
               const errorName = result.reason instanceof Error ? result.reason.name : 'unknown';
               this.emitStructuredClientRecoveryEvent({
                 event: 'ok-client-cache-clear-failed',
-                ...this.recoveryTelemetryBase(docName),
+                ...this.recoveryTelemetryBase(documentPath),
                 failureKind: 'rejected',
                 errorName,
                 errorMessage:
@@ -3134,10 +3167,12 @@ export class ProviderPool {
               });
             }
           } else {
-            cleared.push(docName);
+            cleared.push(documentPath);
           }
         });
-        const reconnectDocNames = cleared.filter((docName) => docName === recoveryActiveDocName);
+        const reconnectPaths = cleared.filter(
+          (documentPath) => documentPath === recoveryActivePath,
+        );
         if (failed.length > 0) {
           const failureReason: 'clear-data-failed' | 'clear-data-timeout' = sawClearTimeout
             ? 'clear-data-timeout'
@@ -3149,13 +3184,13 @@ export class ProviderPool {
               clearedDocs: cleared,
             }),
           );
-          this.enterServerRestartReconnect(reconnectDocNames, failed, startedAt, failureReason);
-          for (const docName of cleared) {
-            this.recycleDisconnectedEntry(docName, false);
+          this.enterServerRestartReconnect(reconnectPaths, failed, startedAt, failureReason);
+          for (const documentPath of cleared) {
+            this.recycleDisconnectedEntry(documentPath, false);
           }
           return;
         }
-        this.enterServerRestartReconnect(reconnectDocNames, [], startedAt, 'clear-data-failed');
+        this.enterServerRestartReconnect(reconnectPaths, [], startedAt, 'clear-data-failed');
         this.recycleAllEntries(false);
       });
     };
@@ -3177,7 +3212,7 @@ export class ProviderPool {
   }
 
   private replayBufferedContent(
-    docName: string,
+    documentPath: string,
     provider: HocuspocusProvider,
     fullState: Uint8Array,
   ): boolean {
@@ -3211,7 +3246,7 @@ export class ProviderPool {
       } else {
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-buffer-replay-diverged',
-          ...this.recoveryTelemetryBase(docName),
+          ...this.recoveryTelemetryBase(documentPath),
         });
         return false;
       }
@@ -3234,14 +3269,14 @@ export class ProviderPool {
       }
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-buffer-replay-content-applied',
-        ...this.recoveryTelemetryBase(docName),
+        ...this.recoveryTelemetryBase(documentPath),
         surface: ytextClean ? 'fragment' : 'ytext',
       });
       return true;
     } catch (err: unknown) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-buffer-replay-content-failed',
-        ...this.recoveryTelemetryBase(docName),
+        ...this.recoveryTelemetryBase(documentPath),
         errorName: err instanceof Error ? err.name : 'non-error-throw',
         errorMessage: err instanceof Error ? err.message : String(err),
       });
@@ -3260,73 +3295,73 @@ export class ProviderPool {
   }
 
   recycleAllEntries(preserve = true): void {
-    const docNames = this.entriesOutsideCreateHolds().map(([docName]) => docName);
+    const documentPaths = this.entriesOutsideCreateHolds().map(([documentPath]) => documentPath);
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-recycle-all',
-      count: docNames.length,
+      count: documentPaths.length,
     });
-    for (const docName of docNames) {
-      this.recycleDisconnectedEntry(docName, preserve);
+    for (const documentPath of documentPaths) {
+      this.recycleDisconnectedEntry(documentPath, preserve);
     }
   }
 
-  prewarm(docName: string, backgroundOnly = false): PoolEntry | null {
-    if (isSystemDoc(docName)) return null;
-    const existing = this.entries.get(docName);
+  prewarm(documentPath: string, backgroundOnly = false): PoolEntry | null {
+    if (isSystemDoc(documentPath)) return null;
+    const existing = this.entries.get(documentPath);
     if (existing) {
       return existing;
     }
-    const entry = this.open(docName, backgroundOnly);
+    const entry = this.open(documentPath, backgroundOnly);
     if (!entry) return null;
-    const idx = this.lruOrder.indexOf(docName);
+    const idx = this.lruOrder.indexOf(documentPath);
     if (idx !== -1) {
       this.lruOrder.splice(idx, 1);
-      this.lruOrder.unshift(docName);
+      this.lruOrder.unshift(documentPath);
     }
     return entry;
   }
 
   async cacheDocumentForOffline(
-    docName: string,
+    documentPath: string,
     timeoutMs = 20_000,
   ): Promise<'cached' | 'skipped' | 'deferred' | 'failed' | 'redirected'> {
-    if (this.accountId === undefined || this.storage === undefined || isSystemDoc(docName))
+    if (this.accountId === undefined || this.storage === undefined || isSystemDoc(documentPath))
       return 'skipped';
     if (this.lifecycle.isSuspended) return 'deferred';
     if (
       this.mismatchInFlight !== null ||
-      this.pendingClears.has(docName) ||
-      this.pendingRenames.has(docName)
+      this.pendingClears.has(documentPath) ||
+      this.pendingRenames.has(documentPath)
     )
       return 'deferred';
-    let existing = this._entries.get(docName);
+    let existing = this._entries.get(documentPath);
     if (existing !== undefined && !existing.backgroundOnly) return 'skipped';
-    if (this.offlineCacheDocName !== null || this.pendingDocumentSync?.reservePendingDrain())
+    if (this.offlineCachePath !== null || this.pendingDocumentSync?.reservePendingDrain())
       return 'deferred';
-    existing = this._entries.get(docName);
+    existing = this._entries.get(documentPath);
     if (
       existing === undefined &&
       this._entries.size >= this.effectiveCapacity() &&
       !this.evictLru()
     )
       return 'deferred';
-    this.offlineCacheDocName = docName;
+    this.offlineCachePath = documentPath;
     try {
       this.reconcileSubscriptions();
-      return await this.downloadOfflineDocument(docName, existing, timeoutMs);
+      return await this.downloadOfflineDocument(documentPath, existing, timeoutMs);
     } finally {
-      this.offlineCacheDocName = null;
+      this.offlineCachePath = null;
       this.reconcileSubscriptions();
       this.pendingDocumentSync?.wake();
     }
   }
 
   private async downloadOfflineDocument(
-    docName: string,
+    documentPath: string,
     existing: PoolEntry | undefined,
     timeoutMs: number,
   ): Promise<'cached' | 'failed' | 'redirected'> {
-    const entry = existing ?? this.prewarm(docName, true);
+    const entry = existing ?? this.prewarm(documentPath, true);
     if (entry?.kind !== 'active') return 'failed';
     const redirectsBefore = this.redirectCounts.get(entry) ?? 0;
     let serverSynced = entry.syncState === 'synced';
@@ -3338,9 +3373,9 @@ export class ProviderPool {
     try {
       while (!(serverSynced && entry.persistence !== null)) {
         if ((this.redirectCounts.get(entry) ?? 0) > redirectsBefore) return 'redirected';
-        if (this._entries.get(docName) !== entry || entry.kind !== 'active') return 'failed';
+        if (this._entries.get(documentPath) !== entry || entry.kind !== 'active') return 'failed';
         if (Date.now() > deadline) {
-          this.releaseOfflineCacheEntry(docName, entry);
+          this.releaseOfflineCacheEntry(documentPath, entry);
           return 'failed';
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -3353,26 +3388,26 @@ export class ProviderPool {
       await persistence.whenSynced;
       await persistence.flushFullState();
     } catch {
-      this.releaseOfflineCacheEntry(docName, entry);
+      this.releaseOfflineCacheEntry(documentPath, entry);
       return 'failed';
     }
-    this.releaseOfflineCacheEntry(docName, entry);
+    this.releaseOfflineCacheEntry(documentPath, entry);
     return 'cached';
   }
 
-  private releaseOfflineCacheEntry(docName: string, entry: PoolEntry): void {
-    if (this._entries.get(docName) !== entry || entry.kind !== 'active') return;
-    if (!entry.backgroundOnly || this.isProtected(docName)) return;
-    if (this.hasPendingEdits(entry) || this.pendingDocumentSync?.isDraining(docName)) return;
-    this.close(docName);
+  private releaseOfflineCacheEntry(documentPath: string, entry: PoolEntry): void {
+    if (this._entries.get(documentPath) !== entry || entry.kind !== 'active') return;
+    if (!entry.backgroundOnly || this.isProtected(documentPath)) return;
+    if (this.hasPendingEdits(entry) || this.pendingDocumentSync?.isDraining(documentPath)) return;
+    this.close(documentPath);
   }
 
-  localDocumentId(docName: string): string | null {
-    return this.documentIdForCopy(docName, this.getRecordedLineage(docName));
+  localDocumentId(documentPath: string): string | null {
+    return this.documentIdForCopy(documentPath, this.getRecordedLineage(documentPath));
   }
 
-  private documentIdForCopy(docName: string, lineage: LineageRecord | null): string | null {
-    const entry = this.entries.get(docName);
+  private documentIdForCopy(documentPath: string, lineage: LineageRecord | null): string | null {
+    const entry = this.entries.get(documentPath);
     if (entry?.kind !== 'active') return lineage?.documentId ?? null;
     const doc = entry.provider.document;
     return (
@@ -3381,13 +3416,13 @@ export class ProviderPool {
   }
 
   private async savedDocumentId(
-    docName: string,
+    documentPath: string,
     serverInstanceId: string | null,
   ): Promise<string | null> {
-    const key = { ...this.recoveryScope(), branch: UNKNOWN_BRANCH_SENTINEL, docName };
+    const key = { ...this.recoveryScope(), branch: UNKNOWN_BRANCH_SENTINEL, documentPath };
     try {
       const fullState =
-        this.bufferedUpdates.get(docName)?.fullState ??
+        this.bufferedUpdates.get(documentPath)?.fullState ??
         (await readReplayOutboxEntry(key))?.fullState;
       if (fullState !== undefined) {
         const copy = new Y.Doc();
@@ -3438,7 +3473,7 @@ export class ProviderPool {
     }
     for (const name of this.entries.keys()) names.add(name);
     for (const name of this.bufferedUpdates.keys()) names.add(name);
-    for (const name of this.pendingDocumentSync?.pendingDocNames() ?? []) names.add(name);
+    for (const name of this.pendingDocumentSync?.pendingPaths() ?? []) names.add(name);
     const stored = this.readStoredLineages();
     const ids = new Map<string, string | null>();
     for (const name of names) {
@@ -3459,77 +3494,77 @@ export class ProviderPool {
     const stored = this.readStoredLineages();
     return new Set(
       (await listDocumentCopyNames(this.storage.scope, branch)).filter(
-        (docName) => this.getRecordedLineage(docName, stored) !== null,
+        (documentPath) => this.getRecordedLineage(documentPath, stored) !== null,
       ),
     );
   }
 
-  close(docName: string, preserve = true): void {
-    const entry = this.entries.get(docName);
+  close(documentPath: string, preserve = true): void {
+    const entry = this.entries.get(documentPath);
     if (!entry) return;
-    const held = this.pagesAwaitingCreate.get(docName);
+    const held = this.pagesAwaitingCreate.get(documentPath);
     if (held?.create === 'refused') {
-      this.abandonAwaitingCreate(docName, 'refused-tab-closed');
+      this.abandonAwaitingCreate(documentPath, 'refused-tab-closed');
       return;
     }
     if (held !== undefined) {
       held.tabClosed = true;
-      if (this.activeDocName === docName) this.activeDocName = null;
+      if (this.activePath === documentPath) this.activePath = null;
       this.notify();
       return;
     }
-    const stopForwarding = this.pagesMovedAway.get(docName);
+    const stopForwarding = this.pagesMovedAway.get(documentPath);
     if (stopForwarding !== undefined) {
       stopForwarding();
-      this.pagesMovedAway.delete(docName);
-      forgetMovedArrivalPage(docName);
+      this.pagesMovedAway.delete(documentPath);
+      forgetMovedArrivalPage(documentPath);
     }
-    const beingSaved = this.copiesOfPagesBeingSaved.get(docName);
-    this.copiesOfPagesBeingSaved.delete(docName);
+    const beingSaved = this.copiesOfPagesBeingSaved.get(documentPath);
+    this.copiesOfPagesBeingSaved.delete(documentPath);
 
     this.destroyEntry(
       entry,
       preserve && stopForwarding === undefined,
       beingSaved === undefined ? undefined : { copies: beingSaved, resume: undefined },
     );
-    this._entries.delete(docName);
-    this.lruOrder = this.lruOrder.filter((n) => n !== docName);
+    this._entries.delete(documentPath);
+    this.lruOrder = this.lruOrder.filter((n) => n !== documentPath);
 
-    if (this.activeDocName === docName) {
-      this.activeDocName = null;
+    if (this.activePath === documentPath) {
+      this.activePath = null;
     }
     this.notify();
   }
 
   async closeAndClearPersistence(
-    docName: string,
+    documentPath: string,
     reportClearFailure = false,
     reason: RecoveredEditReason = 'merge-unavailable',
   ): Promise<void> {
     try {
-      await this.runCloseAndClearPersistence(docName, false, reason);
+      await this.runCloseAndClearPersistence(documentPath, false, reason);
     } catch (error) {
       if (reportClearFailure || error instanceof RecoveryPreservationError) throw error;
     }
   }
 
   private async clearAndReopen(
-    docName: string,
+    documentPath: string,
     wasActive: boolean,
     backgroundOnly = false,
     reason: RecoveredEditReason = 'document-changed',
     onFailure = (error: unknown) => console.warn('[Recovery] clear refused', error),
   ): Promise<void> {
     try {
-      const entry = this.entries.get(docName);
+      const entry = this.entries.get(documentPath);
       await this.runCloseAndClearPersistence(
-        docName,
+        documentPath,
         false,
         reason,
         entry?.kind === 'active' ? entry.replacedLineage : undefined,
       );
-      const reopened = this.open(docName, backgroundOnly);
-      if (reopened !== null && wasActive && this.activeDocName === null) this.setActive(docName);
+      const reopened = this.open(documentPath, backgroundOnly);
+      if (reopened !== null && wasActive && this.activePath === null) this.setActive(documentPath);
     } catch (error) {
       onFailure(error);
     }
@@ -3547,7 +3582,7 @@ export class ProviderPool {
     const ready = persistence.whenSynced.then(
       () => {
         if (
-          this._entries.get(entry.docName) !== entry ||
+          this._entries.get(entry.documentPath) !== entry ||
           entry.kind !== 'active' ||
           entry.persistence !== persistence ||
           entry.hasSynced
@@ -3566,7 +3601,7 @@ export class ProviderPool {
       },
       () => false,
     );
-    registerLocalCopy(entry.docName, entry.provider, ready);
+    registerLocalCopy(entry.documentPath, entry.provider, ready);
   }
 
   private hasLocalEditsBeforeFirstSync(
@@ -3639,15 +3674,18 @@ export class ProviderPool {
     );
   }
 
-  private serverHeldMarkdown(docName: string, reason: RecoveredEditReason): ReadonlySet<string> {
+  private serverHeldMarkdown(
+    documentPath: string,
+    reason: RecoveredEditReason,
+  ): ReadonlySet<string> {
     const held = new Set<string>();
-    for (const name of [docName, this.renameSources.get(docName)]) {
+    for (const name of [documentPath, this.renameSources.get(documentPath)]) {
       const entry = name === undefined ? undefined : this.entries.get(name);
       if (entry?.kind !== 'active') continue;
       const serverHeld = this.serverHoldsDocumentContent(entry);
       this.emitStructuredClientBreadcrumb({
         event: 'ok-pool-recovery-content-check',
-        ...this.recoveryTelemetryBase(entry.docName),
+        ...this.recoveryTelemetryBase(entry.documentPath),
         reason,
         proof: !serverHeld
           ? 'unconfirmed'
@@ -3676,20 +3714,20 @@ export class ProviderPool {
   }
 
   async preservePendingEdits(
-    docName: string,
+    documentPath: string,
     reason: RecoveredEditReason = 'merge-unavailable',
     replacedLineage?: ReplacedLineage,
     clearedEntry?: PoolEntry,
   ): Promise<StoredCopyPreservation> {
-    const entry = this.entries.get(docName);
-    const serverHeld = this.serverHeldMarkdown(docName, reason);
+    const entry = this.entries.get(documentPath);
+    const serverHeld = this.serverHeldMarkdown(documentPath, reason);
     const page = entry?.kind === 'active' ? { entry, doc: entry.provider.document } : undefined;
     const editorKindAtStart = page?.entry.editorKind;
     const stateAtStart = page === undefined ? null : Y.encodeStateAsUpdate(page.doc);
     const copySelection = page === undefined ? undefined : recoveryCopySelection(page.entry);
     const branch =
       entry?.persistenceBranch ??
-      this.bufferedUpdates.get(docName)?.branch ??
+      this.bufferedUpdates.get(documentPath)?.branch ??
       UNKNOWN_BRANCH_SENTINEL;
     if (page !== undefined) {
       await localCopyLoadFailed(page.entry.persistence);
@@ -3703,19 +3741,19 @@ export class ProviderPool {
         stored = await readStoredDocument({
           branch,
           serverInstanceId,
-          docName,
+          documentPath,
           ...this.recoveryScope(),
         });
       } catch (error) {
         if (
           keepsReplacedLineage ||
-          this.bufferedUpdates.has(docName) ||
+          this.bufferedUpdates.has(documentPath) ||
           (page !== undefined && this.hasPendingEdits(page.entry, page.doc))
         )
           throw error;
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-client-stored-copy-unreadable',
-          ...this.recoveryTelemetryBase(docName),
+          ...this.recoveryTelemetryBase(documentPath),
           errorName: error instanceof Error ? error.name : 'non-error-throw',
           errorMessage: error instanceof Error ? error.message : String(error),
         });
@@ -3727,7 +3765,7 @@ export class ProviderPool {
       if (replacedLineage !== undefined) {
         await preserveReplacedLineage(
           this.recoveryScope(),
-          docName,
+          documentPath,
           branch,
           editorKindAtStart,
           page.doc,
@@ -3744,7 +3782,7 @@ export class ProviderPool {
       ) {
         await preserveDocument(
           this.recoveryScope(),
-          docName,
+          documentPath,
           branch,
           editorKindAtStart,
           page.doc,
@@ -3765,7 +3803,7 @@ export class ProviderPool {
       ) {
         await preserveDocument(
           this.recoveryScope(),
-          docName,
+          documentPath,
           branch,
           sameLineageEditorKind(page?.doc, stored.document, editorKindAtStart),
           stored.document,
@@ -3778,19 +3816,24 @@ export class ProviderPool {
           serverHeld,
         );
       }
-      const buffered = this.bufferedUpdates.get(docName);
-      const durable = await readReplayOutboxEntry({ branch, docName, ...this.recoveryScope() });
+      const buffered = this.bufferedUpdates.get(documentPath);
+      const durable = await readReplayOutboxEntry({
+        branch,
+        documentPath,
+        ...this.recoveryScope(),
+      });
       const fullState = buffered?.fullState ?? durable?.fullState;
       if (fullState !== null && fullState !== undefined) {
         const scratch = new Y.Doc();
-        const renamedHeld = [clearedEntry, entry, this.entries.get(docName)].flatMap((candidate) =>
-          candidate === undefined ? [] : [...(this.renamedSourceServerHeld.get(candidate) ?? [])],
+        const renamedHeld = [clearedEntry, entry, this.entries.get(documentPath)].flatMap(
+          (candidate) =>
+            candidate === undefined ? [] : [...(this.renamedSourceServerHeld.get(candidate) ?? [])],
         );
         try {
           Y.applyUpdate(scratch, fullState);
           await preserveDocument(
             this.recoveryScope(),
-            docName,
+            documentPath,
             branch,
             sameLineageEditorKind(page?.doc, scratch, editorKindAtStart),
             scratch,
@@ -3813,8 +3856,13 @@ export class ProviderPool {
           current.every((byte, index) => byte === before[index])
         )
           break;
-        if (this.entries.get(docName) === page.entry)
-          return await this.preservePendingEdits(docName, reason, replacedLineage, clearedEntry);
+        if (this.entries.get(documentPath) === page.entry)
+          return await this.preservePendingEdits(
+            documentPath,
+            reason,
+            replacedLineage,
+            clearedEntry,
+          );
         preservedState = current;
         await preservePage();
       }
@@ -3824,30 +3872,31 @@ export class ProviderPool {
     return 'preserved';
   }
 
-  renameAndClearPersistence(fromDocName: string, toDocName: string): Promise<void> {
-    if (fromDocName === toDocName) return Promise.resolve();
-    const inFlight = this.pendingRenames.get(fromDocName);
+  renameAndClearPersistence(fromDocumentPath: string, toDocumentPath: string): Promise<void> {
+    if (fromDocumentPath === toDocumentPath) return Promise.resolve();
+    const inFlight = this.pendingRenames.get(fromDocumentPath);
     if (inFlight !== undefined) return inFlight;
     const work = Promise.resolve().then(() =>
-      this.executeRenameAndClearPersistence(fromDocName, toDocName),
+      this.executeRenameAndClearPersistence(fromDocumentPath, toDocumentPath),
     );
-    this.pendingRenames.set(fromDocName, work);
+    this.pendingRenames.set(fromDocumentPath, work);
     const finalize = () => {
-      if (this.pendingRenames.get(fromDocName) === work) this.pendingRenames.delete(fromDocName);
+      if (this.pendingRenames.get(fromDocumentPath) === work)
+        this.pendingRenames.delete(fromDocumentPath);
     };
     void work.then(finalize, finalize);
     return work;
   }
 
   private async executeRenameAndClearPersistence(
-    fromDocName: string,
-    toDocName: string,
+    fromDocumentPath: string,
+    toDocumentPath: string,
   ): Promise<void> {
-    const entry = this.entries.get(fromDocName);
+    const entry = this.entries.get(fromDocumentPath);
     const liveDoc = entry?.kind === 'active' ? entry.provider.document : null;
     const branch = entry?.persistenceBranch ?? UNKNOWN_BRANCH_SENTINEL;
     let storedSourceServerHeld: ReadonlySet<string> | undefined;
-    if (entry === undefined && !this.bufferedUpdates.has(fromDocName)) {
+    if (entry === undefined && !this.bufferedUpdates.has(fromDocumentPath)) {
       const serverInstanceId = this.persistenceInstanceId();
       const stored =
         serverInstanceId === null
@@ -3856,7 +3905,7 @@ export class ProviderPool {
               ...this.recoveryScope(),
               branch,
               serverInstanceId,
-              docName: fromDocName,
+              documentPath: fromDocumentPath,
             });
       const hasStoredSource = stored !== null;
       if (stored !== null && (await isServerSnapshot(stored.document, stored)))
@@ -3864,23 +3913,26 @@ export class ProviderPool {
       stored?.document.destroy();
       if (
         !hasStoredSource &&
-        (await readReplayOutboxEntry({ ...this.recoveryScope(), branch, docName: fromDocName })) ===
-          null
+        (await readReplayOutboxEntry({
+          ...this.recoveryScope(),
+          branch,
+          documentPath: fromDocumentPath,
+        })) === null
       )
         return;
     }
-    if (this.activeDocName !== toDocName) {
-      this.renameSources.set(toDocName, fromDocName);
+    if (this.activePath !== toDocumentPath) {
+      this.renameSources.set(toDocumentPath, fromDocumentPath);
       try {
-        await this.runCloseAndClearPersistence(toDocName, false, 'document-changed');
+        await this.runCloseAndClearPersistence(toDocumentPath, false, 'document-changed');
       } finally {
-        this.renameSources.delete(toDocName);
+        this.renameSources.delete(toDocumentPath);
       }
     }
     await localCopyLoadFailed(entry?.persistence);
-    const destination = this.entries.get(toDocName);
+    const destination = this.entries.get(toDocumentPath);
     const holdServerHeldSource = () => {
-      if (destination === undefined || this.entries.get(toDocName) !== destination) return;
+      if (destination === undefined || this.entries.get(toDocumentPath) !== destination) return;
       const sourceServerHeld =
         entry?.kind === 'active' &&
         liveDoc !== null &&
@@ -3895,15 +3947,15 @@ export class ProviderPool {
     const publish = (buffered: BufferedReplayUpdate | null) => {
       if (buffered === null) return;
       holdServerHeldSource();
-      this.bufferedUpdates.set(toDocName, buffered);
+      this.bufferedUpdates.set(toDocumentPath, buffered);
     };
     holdServerHeldSource();
     const capture = () =>
       captureRenamedEdits({
         scope: this.recoveryScope(),
         branch,
-        fromDocName,
-        toDocName,
+        fromDocumentPath,
+        toDocumentPath,
         serverInstanceId: this.persistenceInstanceId(),
         liveDoc,
         hasSynced: entry?.hasSynced ?? false,
@@ -3914,8 +3966,8 @@ export class ProviderPool {
             ? 1
             : 0,
         bufferedState:
-          this.bufferedUpdates.get(toDocName)?.fullState ??
-          this.bufferedUpdates.get(fromDocName)?.fullState ??
+          this.bufferedUpdates.get(toDocumentPath)?.fullState ??
+          this.bufferedUpdates.get(fromDocumentPath)?.fullState ??
           null,
         onServerHeldStoredSource: (forms) => {
           storedSourceServerHeld = forms;
@@ -3923,16 +3975,20 @@ export class ProviderPool {
         },
       });
     publish(await capture());
-    await consumeReplayOutboxEntry({ ...this.recoveryScope(), branch, docName: fromDocName });
+    await consumeReplayOutboxEntry({
+      ...this.recoveryScope(),
+      branch,
+      documentPath: fromDocumentPath,
+    });
     publish(await capture());
-    this.closingForRename.add(fromDocName);
-    const sourceCleared = this.runCloseAndClearPersistence(fromDocName, true);
-    this.closingForRename.delete(fromDocName);
+    this.closingForRename.add(fromDocumentPath);
+    const sourceCleared = this.runCloseAndClearPersistence(fromDocumentPath, true);
+    this.closingForRename.delete(fromDocumentPath);
     await sourceCleared;
-    this.discardBufferedUpdate(fromDocName);
-    this.deleteLineageRecord(fromDocName);
-    this.deleteLineageRecord(toDocName);
-    this.pendingDocumentSync?.remapDocument(fromDocName, toDocName);
+    this.discardBufferedUpdate(fromDocumentPath);
+    this.deleteLineageRecord(fromDocumentPath);
+    this.deleteLineageRecord(toDocumentPath);
+    this.pendingDocumentSync?.remapDocument(fromDocumentPath, toDocumentPath);
   }
 
   private pendingDraftScope(): PendingDraftScope | null {
@@ -3958,20 +4014,20 @@ export class ProviderPool {
     }
   }
 
-  private draftInUnsettledMove(docName: string): boolean {
+  private draftInUnsettledMove(documentPath: string): boolean {
     const scope = this.pendingDraftScope();
-    return scope !== null && draftsHeldByPendingMoves(scope).has(docName);
+    return scope !== null && draftsHeldByPendingMoves(scope).has(documentPath);
   }
 
   private async clearDraftCopy(
     scope: PendingDraftScope,
     branch: string,
-    docName: string,
+    documentPath: string,
   ): Promise<void> {
-    if (this.entries.has(docName)) this.close(docName, false);
-    const clearing = clearAccountBoundCopy({ ...scope, branch, docName });
+    if (this.entries.has(documentPath)) this.close(documentPath, false);
+    const clearing = clearAccountBoundCopy({ ...scope, branch, documentPath });
     try {
-      await this.withClearDataTimeout(docName, clearing);
+      await this.withClearDataTimeout(documentPath, clearing);
     } catch (error) {
       void clearing.then(
         () => this.settleInterruptedDraftMoves(),
@@ -3979,7 +4035,7 @@ export class ProviderPool {
           console.warn('[ProviderPool] clearing a draft copy failed after it timed out', {
             storageScope: scope.storageScope,
             branch,
-            docName,
+            documentPath,
             error: lateError,
           }),
       );
@@ -3997,10 +4053,11 @@ export class ProviderPool {
             const left = draftsLeftByPendingMoves(scope);
             for (const change of draftChangesDecidedByPendingMoves(scope))
               this.onDraftChange?.(change);
-            await settlePendingDraftMoves(scope, (branch, docName) =>
-              this.clearDraftCopy(scope, branch, docName),
+            await settlePendingDraftMoves(scope, (branch, documentPath) =>
+              this.clearDraftCopy(scope, branch, documentPath),
             );
-            for (const docName of left) this.pendingDocumentSync?.releaseDocument(docName);
+            for (const documentPath of left)
+              this.pendingDocumentSync?.releaseDocument(documentPath);
           })
         : Promise.resolve(),
     ).catch((error: unknown) =>
@@ -4029,17 +4086,20 @@ export class ProviderPool {
     const stopMoves = watchPendingDraftMoves(scope, () => {
       if (!this.disposed) this.settleInterruptedDraftMoves();
     });
-    const stopChanges = watchAnnouncedDraftChanges(scope, ({ fromDocName, toDocName }) => {
-      if (this.disposed) return;
-      const wasActive = this.activeDocName === fromDocName;
-      this.onDraftChange?.({ fromDocName, toDocName });
-      if (this.entries.has(fromDocName)) this.close(fromDocName, false);
-      const record = pendingDocumentsOfDrafts(scope, UNKNOWN_BRANCH_SENTINEL);
-      if (toDocName === null) dropPendingDocumentRecord(record, fromDocName);
-      else movePendingDocumentRecord(record, fromDocName, toDocName);
-      this.pendingDocumentSync?.draftChangedElsewhere({ fromDocName, toDocName });
-      this.onDraftChanged?.({ fromDocName, toDocName, wasActive });
-    });
+    const stopChanges = watchAnnouncedDraftChanges(
+      scope,
+      ({ fromDocumentPath, toDocumentPath }) => {
+        if (this.disposed) return;
+        const wasActive = this.activePath === fromDocumentPath;
+        this.onDraftChange?.({ fromDocumentPath, toDocumentPath });
+        if (this.entries.has(fromDocumentPath)) this.close(fromDocumentPath, false);
+        const record = pendingDocumentsOfDrafts(scope, UNKNOWN_BRANCH_SENTINEL);
+        if (toDocumentPath === null) dropPendingDocumentRecord(record, fromDocumentPath);
+        else movePendingDocumentRecord(record, fromDocumentPath, toDocumentPath);
+        this.pendingDocumentSync?.draftChangedElsewhere({ fromDocumentPath, toDocumentPath });
+        this.onDraftChanged?.({ fromDocumentPath, toDocumentPath, wasActive });
+      },
+    );
     return () => {
       stopMoves();
       stopChanges();
@@ -4047,29 +4107,33 @@ export class ProviderPool {
   }
 
   async renamePendingDraft(
-    fromDocName: string,
-    toDocName: string,
+    fromDocumentPath: string,
+    toDocumentPath: string,
     retarget: () => void,
   ): Promise<void> {
-    if (fromDocName === toDocName) return;
+    if (fromDocumentPath === toDocumentPath) return;
     const scope = this.requirePendingDraftScope();
     await this.holdDraftSync(async () => {
-      const entry = this.entries.get(fromDocName);
+      const entry = this.entries.get(fromDocumentPath);
       const branch = entry?.persistenceBranch ?? UNKNOWN_BRANCH_SENTINEL;
-      const move = { branch, fromDocName, toDocName };
-      const failure = { storageScope: scope.storageScope, fromDocName, toDocName };
+      const move = { branch, fromDocumentPath, toDocumentPath };
+      const failure = { storageScope: scope.storageScope, fromDocumentPath, toDocumentPath };
       beginPendingDraftMove(scope, move);
       try {
-        const stored = await readAccountBoundState({ ...scope, branch, docName: fromDocName });
-        const live = this.entries.get(fromDocName);
+        const stored = await readAccountBoundState({
+          ...scope,
+          branch,
+          documentPath: fromDocumentPath,
+        });
+        const live = this.entries.get(fromDocumentPath);
         const held = live?.kind === 'active' ? [Y.encodeStateAsUpdate(live.provider.document)] : [];
         const updates = stored === null ? held : [stored, ...held];
         const state = updates.length === 0 ? null : Y.mergeUpdates(updates);
-        if (live !== undefined) this.close(fromDocName, false);
+        if (live !== undefined) this.close(fromDocumentPath, false);
         if (state !== null)
-          await writeAccountBoundCopy({ ...scope, branch, docName: toDocName }, state);
-        this.onDraftChange?.({ fromDocName, toDocName });
-        this.pendingDocumentSync?.remapDocument(fromDocName, toDocName);
+          await writeAccountBoundCopy({ ...scope, branch, documentPath: toDocumentPath }, state);
+        this.onDraftChange?.({ fromDocumentPath, toDocumentPath });
+        this.pendingDocumentSync?.remapDocument(fromDocumentPath, toDocumentPath);
         notePendingDraftCopied(scope, move);
       } catch (error) {
         console.warn('[ProviderPool] moving a draft failed before its new copy was complete', {
@@ -4084,60 +4148,63 @@ export class ProviderPool {
         );
         throw error;
       }
-      announceDraftChange(scope, { fromDocName, toDocName });
+      announceDraftChange(scope, { fromDocumentPath, toDocumentPath });
       retarget();
       try {
-        await this.clearDraftCopy(scope, branch, fromDocName);
+        await this.clearDraftCopy(scope, branch, fromDocumentPath);
       } catch (error) {
         console.warn('[ProviderPool] the old copy of a moved draft could not be cleared', {
           ...failure,
           error,
         });
-        throw new PendingDraftCopyKeptError(fromDocName, toDocName, error);
+        throw new PendingDraftCopyKeptError(fromDocumentPath, toDocumentPath, error);
       }
       finishPendingDraftMove(scope, move);
     });
   }
 
   private async undoDraftMove(scope: PendingDraftScope, move: PendingDraftMove): Promise<void> {
-    await this.clearDraftCopy(scope, move.branch, move.toDocName);
-    if (this.pendingDocumentSync?.pendingDocNames().includes(move.toDocName)) {
-      this.onDraftChange?.({ fromDocName: move.toDocName, toDocName: move.fromDocName });
-      this.pendingDocumentSync.remapDocument(move.toDocName, move.fromDocName);
+    await this.clearDraftCopy(scope, move.branch, move.toDocumentPath);
+    if (this.pendingDocumentSync?.pendingPaths().includes(move.toDocumentPath)) {
+      this.onDraftChange?.({
+        fromDocumentPath: move.toDocumentPath,
+        toDocumentPath: move.fromDocumentPath,
+      });
+      this.pendingDocumentSync.remapDocument(move.toDocumentPath, move.fromDocumentPath);
     }
     finishPendingDraftMove(scope, move);
   }
 
-  async discardPendingDraft(docName: string): Promise<void> {
+  async discardPendingDraft(documentPath: string): Promise<void> {
     const scope = this.requirePendingDraftScope();
     await this.holdDraftSync(async () => {
-      const branch = this.entries.get(docName)?.persistenceBranch ?? UNKNOWN_BRANCH_SENTINEL;
-      const discard = { branch, docName };
+      const branch = this.entries.get(documentPath)?.persistenceBranch ?? UNKNOWN_BRANCH_SENTINEL;
+      const discard = { branch, documentPath };
       beginPendingDraftDiscard(scope, discard);
-      this.onDraftChange?.({ fromDocName: docName, toDocName: null });
-      this.pendingDocumentSync?.forgetDocument(docName);
-      announceDraftChange(scope, { fromDocName: docName, toDocName: null });
+      this.onDraftChange?.({ fromDocumentPath: documentPath, toDocumentPath: null });
+      this.pendingDocumentSync?.forgetDocument(documentPath);
+      announceDraftChange(scope, { fromDocumentPath: documentPath, toDocumentPath: null });
       try {
-        await this.clearDraftCopy(scope, branch, docName);
+        await this.clearDraftCopy(scope, branch, documentPath);
       } catch (error) {
         console.warn('[ProviderPool] the copy of a discarded draft could not be cleared', {
           storageScope: scope.storageScope,
-          docName,
+          documentPath,
           error,
         });
-        throw new PendingDraftCopyKeptError(docName, null, error);
+        throw new PendingDraftCopyKeptError(documentPath, null, error);
       }
       finishPendingDraftDiscard(scope, discard);
     });
   }
 
   private runCloseAndClearPersistence(
-    docName: string,
+    documentPath: string,
     replayPreserved = false,
     reason: RecoveredEditReason = 'merge-unavailable',
     replacedLineage?: ReplacedLineage,
   ): Promise<void> {
-    const inFlight = this.pendingClears.get(docName);
+    const inFlight = this.pendingClears.get(documentPath);
     if (inFlight !== undefined) {
       return inFlight;
     }
@@ -4146,17 +4213,17 @@ export class ProviderPool {
       resolve: resolveWork,
       reject: rejectWork,
     } = Promise.withResolvers<void>();
-    this.pendingClears.set(docName, work);
+    this.pendingClears.set(documentPath, work);
     const finalize = () => {
-      if (this.pendingClears.get(docName) === work) {
-        this.pendingClears.delete(docName);
+      if (this.pendingClears.get(documentPath) === work) {
+        this.pendingClears.delete(documentPath);
       }
     };
     void work.then(finalize, finalize);
     this.executeCloseAndClearPersistence(
-      docName,
+      documentPath,
       replayPreserved,
-      this.entries.get(docName),
+      this.entries.get(documentPath),
       reason,
       replacedLineage,
     ).then(resolveWork, rejectWork);
@@ -4164,12 +4231,12 @@ export class ProviderPool {
   }
 
   private async keepRestartEdits(
-    docName: string,
+    documentPath: string,
     entry: ActivePoolEntry,
     whileShown: AbortSignal,
   ): Promise<void> {
     const current = Y.encodeStateAsUpdate(entry.provider.document);
-    const buffered = this.bufferedUpdates.get(docName);
+    const buffered = this.bufferedUpdates.get(documentPath);
     if (
       this.hasPendingEdits(entry) &&
       !(
@@ -4182,7 +4249,7 @@ export class ProviderPool {
       try {
         latest = await captureRestartEdits(
           this.recoveryScope(),
-          docName,
+          documentPath,
           entry.persistenceBranch,
           entry.editorKind,
           entry.provider.document,
@@ -4190,24 +4257,24 @@ export class ProviderPool {
           MAX_BUFFER_BYTES,
         );
       } catch (error) {
-        showRecoveryFailure(docName, whileShown, () => {
-          const shown = this.entries.get(docName);
+        showRecoveryFailure(documentPath, whileShown, () => {
+          const shown = this.entries.get(documentPath);
           if (shown?.kind !== 'active') return Promise.resolve();
-          return this.keepRestartEdits(docName, shown, whileShown).then(
+          return this.keepRestartEdits(documentPath, shown, whileShown).then(
             () => {},
             () => {},
           );
         });
         throw error;
       }
-      if (latest === null) this.bufferedUpdates.delete(docName);
-      else this.bufferedUpdates.set(docName, latest);
+      if (latest === null) this.bufferedUpdates.delete(documentPath);
+      else this.bufferedUpdates.set(documentPath, latest);
     }
-    clearRecoveryFailure(docName, whileShown);
+    clearRecoveryFailure(documentPath, whileShown);
   }
 
   private async preserveBeforeClear(
-    docName: string,
+    documentPath: string,
     reason: RecoveredEditReason,
     replacedLineage: ReplacedLineage | undefined,
     clearedEntry: PoolEntry | undefined,
@@ -4215,28 +4282,39 @@ export class ProviderPool {
   ): Promise<StoredCopyPreservation> {
     let preserved: StoredCopyPreservation;
     try {
-      preserved = await this.preservePendingEdits(docName, reason, replacedLineage, clearedEntry);
+      preserved = await this.preservePendingEdits(
+        documentPath,
+        reason,
+        replacedLineage,
+        clearedEntry,
+      );
     } catch (error) {
-      showRecoveryFailure(docName, whileShown, () =>
-        this.preserveBeforeClear(docName, reason, replacedLineage, clearedEntry, whileShown).then(
+      showRecoveryFailure(documentPath, whileShown, () =>
+        this.preserveBeforeClear(
+          documentPath,
+          reason,
+          replacedLineage,
+          clearedEntry,
+          whileShown,
+        ).then(
           () => {},
           () => {},
         ),
       );
       throw new RecoveryPreservationError(error);
     }
-    if (preserved === 'preserved') clearRecoveryFailure(docName, whileShown);
+    if (preserved === 'preserved') clearRecoveryFailure(documentPath, whileShown);
     return preserved;
   }
 
-  private closeKeepingUnreadableCopy(docName: string, entry: PoolEntry | undefined): void {
+  private closeKeepingUnreadableCopy(documentPath: string, entry: PoolEntry | undefined): void {
     if (entry === undefined) return;
-    if (this.entries.get(docName) === entry) this.close(docName, false);
+    if (this.entries.get(documentPath) === entry) this.close(documentPath, false);
     else this.destroyEntry(entry, false);
   }
 
   private async executeCloseAndClearPersistence(
-    docName: string,
+    documentPath: string,
     replayPreserved: boolean,
     entry: PoolEntry | undefined,
     reason: RecoveredEditReason,
@@ -4244,49 +4322,52 @@ export class ProviderPool {
   ): Promise<void> {
     if (
       !replayPreserved &&
-      (await this.preserveBeforeClear(docName, reason, replacedLineage, entry)) ===
+      (await this.preserveBeforeClear(documentPath, reason, replacedLineage, entry)) ===
         'stored-copy-unreadable'
     ) {
-      this.closeKeepingUnreadableCopy(docName, entry);
+      this.closeKeepingUnreadableCopy(documentPath, entry);
       return;
     }
     const branch = entry?.persistenceBranch ?? UNKNOWN_BRANCH_SENTINEL;
     if (!replayPreserved) {
-      await consumeReplayOutboxEntry({ ...this.recoveryScope(), branch, docName });
-      this.bufferedUpdates.delete(docName);
+      await consumeReplayOutboxEntry({ ...this.recoveryScope(), branch, documentPath });
+      this.bufferedUpdates.delete(documentPath);
       if (
-        (await this.preserveBeforeClear(docName, reason, replacedLineage, entry)) ===
+        (await this.preserveBeforeClear(documentPath, reason, replacedLineage, entry)) ===
         'stored-copy-unreadable'
       ) {
-        this.closeKeepingUnreadableCopy(docName, entry);
+        this.closeKeepingUnreadableCopy(documentPath, entry);
         return;
       }
-      this.pendingDocumentSync?.forgetDocument(docName);
+      this.pendingDocumentSync?.forgetDocument(documentPath);
     }
-    this.clearFailures.delete(docName);
+    this.clearFailures.delete(documentPath);
     if (entry?.kind === 'active' && entry.persistence !== null) {
       const persistence = entry.persistence;
       try {
-        if (this.entries.get(docName) === entry) this.close(docName, false);
+        if (this.entries.get(documentPath) === entry) this.close(documentPath, false);
         else this.destroyEntry(entry, false);
       } catch (err) {
-        console.warn(`[ProviderPool] close before clearData threw for ${docName}:`, err);
+        console.warn(`[ProviderPool] close before clearData threw for ${documentPath}:`, err);
       }
       try {
-        await this.withClearDataTimeout(docName, persistence.clearData());
+        await this.withClearDataTimeout(documentPath, persistence.clearData());
       } catch (err) {
-        console.warn(`[ProviderPool] clearData on rename failed for ${docName}:`, err);
-        this.clearFailures.add(docName);
+        console.warn(`[ProviderPool] clearData on rename failed for ${documentPath}:`, err);
+        this.clearFailures.add(documentPath);
         throw err;
       }
       return;
     }
     if (entry) {
       try {
-        if (this.entries.get(docName) === entry) this.close(docName, false);
+        if (this.entries.get(documentPath) === entry) this.close(documentPath, false);
         else this.destroyEntry(entry, false);
       } catch (err) {
-        console.warn(`[ProviderPool] close before IDB-by-name delete threw for ${docName}:`, err);
+        console.warn(
+          `[ProviderPool] close before IDB-by-name delete threw for ${documentPath}:`,
+          err,
+        );
       }
     }
 
@@ -4296,14 +4377,14 @@ export class ProviderPool {
     const dbName = clientPersistenceDbName({
       branch,
       serverInstanceId,
-      docName,
+      documentPath,
       accountId: this.accountId,
       storageScope: this.storage?.scope,
     });
     if (dbName === undefined) return;
     try {
       await this.withClearDataTimeout(
-        docName,
+        documentPath,
         new Promise<void>((resolve, reject) => {
           const req = deleteStoredDatabase(dbName);
           req.onsuccess = () => resolve();
@@ -4315,36 +4396,36 @@ export class ProviderPool {
       );
     } catch (err) {
       console.warn(`[ProviderPool] IDB delete on rename failed for ${dbName}:`, err);
-      this.clearFailures.add(docName);
+      this.clearFailures.add(documentPath);
       throw err;
     }
   }
 
-  private discardBufferedUpdate(docName: string): void {
-    const buffered = this.bufferedUpdates.get(docName);
-    this.bufferedUpdates.delete(docName);
+  private discardBufferedUpdate(documentPath: string): void {
+    const buffered = this.bufferedUpdates.get(documentPath);
+    this.bufferedUpdates.delete(documentPath);
     if (buffered === undefined) return;
     this.emitUnsyncedWork();
     if (!buffered.durable) return;
     void consumeReplayOutboxEntry({
       branch: buffered.branch,
-      docName,
+      documentPath,
       storageScope: this.storage?.scope,
     }).catch((err: unknown) => {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-buffer-replay-outbox-discard-failed',
-        ...this.recoveryTelemetryBase(docName),
+        ...this.recoveryTelemetryBase(documentPath),
         ...this.outboxFailureFields(err),
       });
     });
   }
 
   __test_seedBufferedUpdate(
-    docName: string,
+    documentPath: string,
     update: Uint8Array,
     options: { fullState?: Uint8Array; durable?: boolean; branch?: string } = {},
   ): void {
-    this.bufferedUpdates.set(docName, {
+    this.bufferedUpdates.set(documentPath, {
       delta: update,
       fullState: options.fullState ?? null,
       branch: options.branch ?? UNKNOWN_BRANCH_SENTINEL,
@@ -4354,50 +4435,50 @@ export class ProviderPool {
   __test_bufferedUpdatesSize(): number {
     return this.bufferedUpdates.size;
   }
-  __test_hasBufferedUpdate(docName: string): boolean {
-    return this.bufferedUpdates.has(docName);
+  __test_hasBufferedUpdate(documentPath: string): boolean {
+    return this.bufferedUpdates.has(documentPath);
   }
-  __test_getBufferedUpdate(docName: string): Uint8Array | undefined {
-    return this.bufferedUpdates.get(docName)?.delta;
+  __test_getBufferedUpdate(documentPath: string): Uint8Array | undefined {
+    return this.bufferedUpdates.get(documentPath)?.delta;
   }
 
-  setActive(docName: string): void {
-    const entry = this.entries.get(docName);
+  setActive(documentPath: string): void {
+    const entry = this.entries.get(documentPath);
     if (!entry) {
-      throw new Error(`[ProviderPool] Cannot setActive — "${docName}" is not open`);
+      throw new Error(`[ProviderPool] Cannot setActive — "${documentPath}" is not open`);
     }
     entry.lastAccessedAt = Date.now();
-    this.touch(docName);
-    this.activeDocName = docName;
+    this.touch(documentPath);
+    this.activePath = documentPath;
     this.closeMovedPagesNoLongerShown();
     this.reconcileSubscriptions();
     this.notify();
   }
 
   clearActive(): void {
-    if (this.activeDocName === null) return;
-    this.activeDocName = null;
+    if (this.activePath === null) return;
+    this.activePath = null;
     this.reconcileSubscriptions();
     this.notify();
   }
 
   getActive(): PoolEntry | null {
-    if (!this.activeDocName) return null;
-    return this.entries.get(this.activeDocName) ?? null;
+    if (!this.activePath) return null;
+    return this.entries.get(this.activePath) ?? null;
   }
 
-  getActiveDocName(): string | null {
-    return this.activeDocName;
+  getActivePath(): string | null {
+    return this.activePath;
   }
 
-  has(docName: string): boolean {
-    return this.entries.has(docName);
+  has(documentPath: string): boolean {
+    return this.entries.has(documentPath);
   }
 
-  holdUntilCreated(docName: string): boolean {
-    if (this._entries.has(docName) || this.pagesAwaitingCreate.has(docName)) return false;
+  holdUntilCreated(documentPath: string): boolean {
+    if (this._entries.has(documentPath) || this.pagesAwaitingCreate.has(documentPath)) return false;
     const holdId = randomUUID();
-    this.pagesAwaitingCreate.set(docName, {
+    this.pagesAwaitingCreate.set(documentPath, {
       holdId,
       create: 'sending',
       tabClosed: false,
@@ -4408,33 +4489,33 @@ export class ProviderPool {
     return true;
   }
 
-  docNamesAwaitingCreate(): readonly string[] {
+  documentPathsAwaitingCreate(): readonly string[] {
     return [...this.pagesAwaitingCreate.keys()];
   }
 
   heldNewPages(): HeldNewPages {
     return {
-      awaiting: Array.from(this.pagesAwaitingCreate, ([docName, { holdId }]) => ({
-        docName,
+      awaiting: Array.from(this.pagesAwaitingCreate, ([documentPath, { holdId }]) => ({
+        documentPath,
         holdId,
       })),
       created: [...this.pagesCreatedFromHold],
     };
   }
 
-  noteCreateRefused(docName: string, recovery?: { committed: boolean }): 'kept' | 'abandoned' {
-    const held = this.pagesAwaitingCreate.get(docName);
+  noteCreateRefused(documentPath: string, recovery?: { committed: boolean }): 'kept' | 'abandoned' {
+    const held = this.pagesAwaitingCreate.get(documentPath);
     if (held === undefined) return 'abandoned';
     if (recovery?.committed) held.copies.answered = true;
     if (held.tabClosed) {
-      this.abandonAwaitingCreate(docName, 'refused-after-tab-closed');
+      this.abandonAwaitingCreate(documentPath, 'refused-after-tab-closed');
       return 'abandoned';
     }
     if (held.copies.answered || recovery !== undefined) {
-      const shown = this.isShownInEditor(docName);
-      const wasActive = this.activeDocName === docName;
-      this.abandonAwaitingCreate(docName, 'answered-create-refused');
-      if (shown && this.open(docName) !== null && wasActive) this.setActive(docName);
+      const shown = this.isShownInEditor(documentPath);
+      const wasActive = this.activePath === documentPath;
+      this.abandonAwaitingCreate(documentPath, 'answered-create-refused');
+      if (shown && this.open(documentPath) !== null && wasActive) this.setActive(documentPath);
       return 'abandoned';
     }
     held.create = 'refused';
@@ -4442,13 +4523,13 @@ export class ProviderPool {
     return 'kept';
   }
 
-  noteCreateKey(docName: string, key: string): Promise<void> {
-    const held = this.pagesAwaitingCreate.get(docName);
+  noteCreateKey(documentPath: string, key: string): Promise<void> {
+    const held = this.pagesAwaitingCreate.get(documentPath);
     if (held === undefined) return Promise.resolve();
     if (held.createKey?.key !== key)
       held.createKey = { key, firstSentAt: Date.now(), durable: false };
     const createKey = held.createKey;
-    const entry = this._entries.get(docName);
+    const entry = this._entries.get(documentPath);
     if (createKey.durable || entry?.kind !== 'active' || !this.hasPendingEdits(entry))
       return Promise.resolve();
     return this.keepHoldTextOrReport(held.copies, getBrainScopeSignal()).then((kept) => {
@@ -4456,8 +4537,8 @@ export class ProviderPool {
     });
   }
 
-  beginCreateRetry(docName: string): boolean {
-    const held = this.pagesAwaitingCreate.get(docName);
+  beginCreateRetry(documentPath: string): boolean {
+    const held = this.pagesAwaitingCreate.get(documentPath);
     if (held?.create !== 'refused') return false;
     held.create = 'sending';
     this.scheduleHeldPageCopy(held.copies);
@@ -4465,28 +4546,28 @@ export class ProviderPool {
   }
 
   private abandonAwaitingCreate(
-    docName: string,
+    documentPath: string,
     reason: 'refused-tab-closed' | 'refused-after-tab-closed' | 'answered-create-refused',
   ): void {
-    const held = this.pagesAwaitingCreate.get(docName);
+    const held = this.pagesAwaitingCreate.get(documentPath);
     this.emitStructuredClientRecoveryEvent({
       event: 'ok-pool-held-page-abandoned',
-      ...this.recoveryTelemetryBase(docName),
+      ...this.recoveryTelemetryBase(documentPath),
       reason,
     });
-    this.pagesAwaitingCreate.delete(docName);
-    notePageCreateSettled(docName);
-    this.pendingDocumentSync?.forgetDocument(docName);
-    const entry = this._entries.get(docName);
+    this.pagesAwaitingCreate.delete(documentPath);
+    notePageCreateSettled(documentPath);
+    this.pendingDocumentSync?.forgetDocument(documentPath);
+    const entry = this._entries.get(documentPath);
     if (entry !== undefined) {
       this.destroyEntry(
         entry,
         true,
         held === undefined ? undefined : { copies: held.copies, resume: undefined },
       );
-      this._entries.delete(docName);
-      this.lruOrder = this.lruOrder.filter((name) => name !== docName);
-      if (this.activeDocName === docName) this.activeDocName = null;
+      this._entries.delete(documentPath);
+      this.lruOrder = this.lruOrder.filter((name) => name !== documentPath);
+      if (this.activePath === documentPath) this.activePath = null;
     } else if (held !== undefined) {
       this.endHeldPageCopies(held.copies, held.copies.kept, getBrainScopeSignal());
     }
@@ -4494,13 +4575,13 @@ export class ProviderPool {
     this.notify();
   }
 
-  releaseCreated(docName: string, documentId?: string): void {
-    const held = this.pagesAwaitingCreate.get(docName);
+  releaseCreated(documentPath: string, documentId?: string): void {
+    const held = this.pagesAwaitingCreate.get(documentPath);
     if (held === undefined) return;
-    this.pagesAwaitingCreate.delete(docName);
-    this.pagesCreatedFromHold.push({ docName, holdId: held.holdId });
+    this.pagesAwaitingCreate.delete(documentPath);
+    this.pagesCreatedFromHold.push({ documentPath, holdId: held.holdId });
     held.copies.answered = true;
-    const entry = this._entries.get(docName);
+    const entry = this._entries.get(documentPath);
     let attached: Promise<void> | null = null;
     if (entry?.kind === 'active') {
       const { provider } = entry;
@@ -4513,7 +4594,7 @@ export class ProviderPool {
       const firstSync = ({ state }: { state: boolean }) => {
         if (!state) return;
         provider.off('synced', firstSync);
-        if (this._entries.get(docName) === entry)
+        if (this._entries.get(documentPath) === entry)
           dropServerBlankBesideHeldText(provider.document, writtenHere);
       };
       provider.on('synced', firstSync);
@@ -4524,34 +4605,34 @@ export class ProviderPool {
         attached = this.attachPersistenceOnceCleared(
           entry,
           serverInstanceId,
-          this.pendingClears.get(docName),
+          this.pendingClears.get(documentPath),
         );
     }
-    this.keepCopiesUntilSaved(docName, held.copies, entry, heldPageResume(held), attached);
+    this.keepCopiesUntilSaved(documentPath, held.copies, entry, heldPageResume(held), attached);
     this.pendingDocumentSync?.wake();
     this.emitUnsyncedWork();
     this.notify();
   }
 
   moveAwaitingCreate(
-    fromDocName: string,
-    toDocName: string,
+    fromDocumentPath: string,
+    toDocumentPath: string,
     retarget: (fromShown: boolean) => void,
   ): boolean {
-    const held = this.pagesAwaitingCreate.get(fromDocName);
+    const held = this.pagesAwaitingCreate.get(fromDocumentPath);
     if (
       held === undefined ||
       held.copies.answered ||
-      fromDocName === toDocName ||
-      this._entries.has(toDocName) ||
-      this.pagesAwaitingCreate.has(toDocName)
+      fromDocumentPath === toDocumentPath ||
+      this._entries.has(toDocumentPath) ||
+      this.pagesAwaitingCreate.has(toDocumentPath)
     )
       return false;
-    this.pagesAwaitingCreate.delete(fromDocName);
-    this.pagesAwaitingCreate.set(toDocName, { ...held });
-    const from = this._entries.get(fromDocName);
+    this.pagesAwaitingCreate.delete(fromDocumentPath);
+    this.pagesAwaitingCreate.set(toDocumentPath, { ...held });
+    const from = this._entries.get(fromDocumentPath);
     if (from?.kind === 'active') {
-      const moved = this.open(toDocName);
+      const moved = this.open(toDocumentPath);
       if (moved?.kind === 'active') {
         const source = from.provider.document;
         const target = moved.provider.document;
@@ -4560,13 +4641,13 @@ export class ProviderPool {
           Y.applyUpdate(target, update, HELD_PAGE_MOVE_ORIGIN);
         };
         source.on('update', forward);
-        this.pagesMovedAway.set(fromDocName, () => source.off('update', forward));
+        this.pagesMovedAway.set(fromDocumentPath, () => source.off('update', forward));
       }
     }
-    const fromShown = this.isShownInEditor(fromDocName);
+    const fromShown = this.isShownInEditor(fromDocumentPath);
     retarget(fromShown);
-    this.pendingDocumentSync?.remapDocument(fromDocName, toDocName);
-    if (!fromShown) this.close(fromDocName, false);
+    this.pendingDocumentSync?.remapDocument(fromDocumentPath, toDocumentPath);
+    if (!fromShown) this.close(fromDocumentPath, false);
     this.emitUnsyncedWork();
     this.notify();
     return true;
@@ -4588,7 +4669,7 @@ export class ProviderPool {
     if (copies.final !== null) return;
     const written = await preserveDocument(
       this.recoveryScope(),
-      entry.docName,
+      entry.documentPath,
       entry.persistenceBranch,
       entry.editorKind,
       pageDoc,
@@ -4620,7 +4701,7 @@ export class ProviderPool {
       (err: unknown) => {
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-pool-held-page-copy-failed',
-          ...this.recoveryTelemetryBase(holder.docName),
+          ...this.recoveryTelemetryBase(holder.documentPath),
           errorName: err instanceof Error ? err.name : 'non-error-throw',
           errorMessage: err instanceof Error ? err.message : String(err),
         });
@@ -4634,14 +4715,14 @@ export class ProviderPool {
   }
 
   private entryHolding(copies: HeldPageCopies): ActivePoolEntry | null {
-    for (const [docName, held] of this.pagesAwaitingCreate) {
+    for (const [documentPath, held] of this.pagesAwaitingCreate) {
       if (held.copies !== copies) continue;
-      const entry = this._entries.get(docName);
+      const entry = this._entries.get(documentPath);
       return entry?.kind === 'active' ? entry : null;
     }
-    for (const [docName, beingSaved] of this.copiesOfPagesBeingSaved) {
+    for (const [documentPath, beingSaved] of this.copiesOfPagesBeingSaved) {
       if (beingSaved !== copies) continue;
-      const entry = this._entries.get(docName);
+      const entry = this._entries.get(documentPath);
       return entry?.kind === 'active' ? entry : null;
     }
     return null;
@@ -4654,14 +4735,14 @@ export class ProviderPool {
   }
 
   private heldPageCopiesShownAs(
-    docName: string,
+    documentPath: string,
     provider: HocuspocusProvider,
   ): HeldPageCopies | null {
-    const entry = this._entries.get(docName);
+    const entry = this._entries.get(documentPath);
     if (entry?.kind !== 'active' || entry.provider !== provider) return null;
     return (
-      this.pagesAwaitingCreate.get(docName)?.copies ??
-      this.copiesOfPagesBeingSaved.get(docName) ??
+      this.pagesAwaitingCreate.get(documentPath)?.copies ??
+      this.copiesOfPagesBeingSaved.get(documentPath) ??
       null
     );
   }
@@ -4679,7 +4760,7 @@ export class ProviderPool {
   }
 
   private keepCopiesUntilSaved(
-    docName: string,
+    documentPath: string,
     copies: HeldPageCopies,
     entry: PoolEntry | undefined,
     resume: HeldPageResume | undefined,
@@ -4695,11 +4776,11 @@ export class ProviderPool {
     }
     copies.released = resume;
     clearRecoveryFailure(copies.lock, getBrainScopeSignal());
-    this.copiesOfPagesBeingSaved.set(docName, copies);
+    this.copiesOfPagesBeingSaved.set(documentPath, copies);
     this.scheduleHeldPageCopy(copies);
     if (attached === null) return;
     void this.whenKeptOnThisDevice(entry, attached).then((kept) => {
-      if (kept) this.endCopiesOnceSaved(docName, true);
+      if (kept) this.endCopiesOnceSaved(documentPath, true);
     });
   }
 
@@ -4720,12 +4801,12 @@ export class ProviderPool {
     return stored && entry.persistence === persistence;
   }
 
-  private endCopiesOnceSaved(docName: string, keptOnThisDevice = false): void {
-    const copies = this.copiesOfPagesBeingSaved.get(docName);
-    const entry = this._entries.get(docName);
+  private endCopiesOnceSaved(documentPath: string, keptOnThisDevice = false): void {
+    const copies = this.copiesOfPagesBeingSaved.get(documentPath);
+    const entry = this._entries.get(documentPath);
     if (copies === undefined || entry?.kind !== 'active') return;
     if (!keptOnThisDevice && (!entry.hasSynced || this.hasUncommittedEdits(entry))) return;
-    this.copiesOfPagesBeingSaved.delete(docName);
+    this.copiesOfPagesBeingSaved.delete(documentPath);
     this.endHeldPageCopies(copies, [], getBrainScopeSignal());
   }
 
@@ -4816,7 +4897,7 @@ export class ProviderPool {
     try {
       for (const edit of records) Y.applyUpdate(restored, edit.heldState);
       return this.restoreAwaitingCreate(
-        latest.docName,
+        latest.documentPath,
         copies,
         Y.encodeStateAsUpdate(restored),
         latest.resume,
@@ -4828,15 +4909,14 @@ export class ProviderPool {
   }
 
   private restoreAwaitingCreate(
-    recordedDocName: string,
+    recordedPath: string,
     copies: HeldPageCopies,
     state: Uint8Array,
     resume: HeldPageResume,
     host: HeldPageResumeHost,
   ): ResumedHeldPage | null {
     const nameFree =
-      !this.isAwaitingOrMovedPage(recordedDocName) &&
-      !this.copiesOfPagesBeingSaved.has(recordedDocName);
+      !this.isAwaitingOrMovedPage(recordedPath) && !this.copiesOfPagesBeingSaved.has(recordedPath);
     const createKey =
       nameFree && resume.idempotencyKey !== null && host.keyStillRemembered(resume.keyFirstSentAt)
         ? { key: resume.idempotencyKey, firstSentAt: resume.keyFirstSentAt, durable: true }
@@ -4846,29 +4926,29 @@ export class ProviderPool {
       return null;
     }
     copies.answered = resume.create === 'answered';
-    const docName = nameFree ? storedDocumentPath(recordedDocName) : host.freeName(recordedDocName);
-    const shown = this.isShownInEditor(docName);
-    const wasActive = this.activeDocName === docName;
-    this.close(docName);
-    this.pagesAwaitingCreate.set(docName, {
+    const documentPath = nameFree ? storedDocumentPath(recordedPath) : host.freeName(recordedPath);
+    const shown = this.isShownInEditor(documentPath);
+    const wasActive = this.activePath === documentPath;
+    this.close(documentPath);
+    this.pagesAwaitingCreate.set(documentPath, {
       holdId: copies.lock.slice(HELD_PAGE_COPY_LOCK_PREFIX.length),
       create: 'sending',
       tabClosed: !shown,
       createKey,
       copies,
     });
-    const entry = this.open(docName, !shown);
-    if (entry?.kind !== 'active' || !this.pagesAwaitingCreate.has(docName)) {
-      this.pagesAwaitingCreate.delete(docName);
+    const entry = this.open(documentPath, !shown);
+    if (entry?.kind !== 'active' || !this.pagesAwaitingCreate.has(documentPath)) {
+      this.pagesAwaitingCreate.delete(documentPath);
       this.emitUnsyncedWork();
       return null;
     }
-    if (wasActive) this.setActive(docName);
+    if (wasActive) this.setActive(documentPath);
     Y.applyUpdate(entry.provider.document, state, HELD_PAGE_RESTORE_ORIGIN);
     this.emitUnsyncedWork();
     this.notify();
     return {
-      docName,
+      documentPath,
       createKey:
         createKey === null
           ? { kind: 'new' }
@@ -4918,7 +4998,7 @@ export class ProviderPool {
         for (const { copy, errorName } of left)
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-pool-held-page-copy-left-behind',
-            ...this.recoveryTelemetryBase(copy.docName),
+            ...this.recoveryTelemetryBase(copy.documentPath),
             copyId: copy.id,
             errorName,
           });
@@ -4934,7 +5014,7 @@ export class ProviderPool {
             if (!left.some((still) => still.copy.id === copy.id))
               this.emitStructuredClientRecoveryEvent({
                 event: 'ok-pool-held-page-copy-left-behind-removed',
-                ...this.recoveryTelemetryBase(copy.docName),
+                ...this.recoveryTelemetryBase(copy.documentPath),
                 copyId: copy.id,
                 retries: retries + 1,
                 waitedMs: Date.now() - leftAt,
@@ -4960,7 +5040,7 @@ export class ProviderPool {
           const errorName = error instanceof Error ? error.name : typeof error;
           copies.stale = [...copies.stale, { copy, errorName }];
           console.warn('[Recovery] dropping a superseded copy of a new page failed', {
-            docName: copy.docName,
+            documentPath: copy.documentPath,
             copyId: copy.id,
             errorName,
           });
@@ -4970,23 +5050,23 @@ export class ProviderPool {
     return copies.stale;
   }
 
-  private isAwaitingOrMovedPage(docName: string): boolean {
-    return this.pagesAwaitingCreate.has(docName) || this.pagesMovedAway.has(docName);
+  private isAwaitingOrMovedPage(documentPath: string): boolean {
+    return this.pagesAwaitingCreate.has(documentPath) || this.pagesMovedAway.has(documentPath);
   }
 
   private entriesOutsideCreateHolds(): [string, PoolEntry][] {
     return Array.from(this.entries.entries()).filter(
-      ([docName]) => !this.isAwaitingOrMovedPage(docName),
+      ([documentPath]) => !this.isAwaitingOrMovedPage(documentPath),
     );
   }
 
   private closeMovedPagesNoLongerShown(): void {
-    for (const docName of this.pagesMovedAway.keys())
-      if (!this.isShownInEditor(docName)) this.close(docName, false);
+    for (const documentPath of this.pagesMovedAway.keys())
+      if (!this.isShownInEditor(documentPath)) this.close(documentPath, false);
   }
 
-  peek(docName: string): PoolEntry | null {
-    return this.entries.get(docName) ?? null;
+  peek(documentPath: string): PoolEntry | null {
+    return this.entries.get(documentPath) ?? null;
   }
 
   flushOnHide(): void {
@@ -5001,7 +5081,7 @@ export class ProviderPool {
         void entry.persistence?.flushFullState().catch((err: unknown) => {
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-pool-flush-on-hide-failed',
-            ...this.recoveryTelemetryBase(entry.docName),
+            ...this.recoveryTelemetryBase(entry.documentPath),
             errorName: err instanceof Error ? err.name : 'non-error-throw',
             errorMessage: err instanceof Error ? err.message : String(err),
           });
@@ -5073,7 +5153,7 @@ export class ProviderPool {
 
   private pendingNavigationReplay(entry: ActivePoolEntry): DeviceReplayPending {
     const ready = () =>
-      this._entries.get(entry.docName) === entry &&
+      this._entries.get(entry.documentPath) === entry &&
       this.localEditsReachedServer(entry) &&
       !this.providersReplaying.has(entry.provider);
     let previouslyReady = ready();
@@ -5086,7 +5166,7 @@ export class ProviderPool {
       };
       const stopWork = this.addUnsyncedWorkListener(check);
       const stopCommit = this.addCommitListener((name) => {
-        if (name === entry.docName) check();
+        if (name === entry.documentPath) check();
       });
       queueMicrotask(check);
       return () => {
@@ -5099,7 +5179,7 @@ export class ProviderPool {
   private assertNoLiveNavigationReplay(entry: ActivePoolEntry): void {
     if (
       this.replaysThatCanChangeDocument.has(entry.provider) ||
-      this.bufferedUpdates.has(entry.docName) ||
+      this.bufferedUpdates.has(entry.documentPath) ||
       (entry.replayAwaitingReceipt && !this.serverCommittedDocumentContent(entry))
     ) {
       entry.retryReplayLookup?.();
@@ -5133,12 +5213,12 @@ export class ProviderPool {
     const retryBeforeRead = entry.retryReplayLookup;
     const row = await readReplayOutboxEntry({
       branch: UNKNOWN_BRANCH_SENTINEL,
-      docName: entry.docName,
+      documentPath: entry.documentPath,
       storageScope: this.storage?.scope,
     });
     if (homeDeparture !== undefined) await this.waitForReplayLookups([entry]);
     homeDeparture?.throwIfAborted();
-    const current = this._entries.get(entry.docName);
+    const current = this._entries.get(entry.documentPath);
     if (this.mismatchInFlight !== null) throw new Error('Page changed during navigation save');
     if (
       homeDeparture !== undefined &&
@@ -5177,10 +5257,10 @@ export class ProviderPool {
     const checkedDeviceEntries = new Map<ActivePoolEntry, HeldPageCopies | undefined>();
     const leftWithoutLocalSave = new Set<ActivePoolEntry>();
     const saves = Array.from(this._entries.values(), async (entry) => {
-      if (entry.kind !== 'active' || this.pagesMovedAway.has(entry.docName)) return;
+      if (entry.kind !== 'active' || this.pagesMovedAway.has(entry.documentPath)) return;
       if (device) {
         const replay = this.checkDeviceNavigationReplay(entry, homeDeparture);
-        const held = this.pagesAwaitingCreate.get(entry.docName);
+        const held = this.pagesAwaitingCreate.get(entry.documentPath);
         checkedDeviceEntries.set(entry, held?.copies);
         if (homeDeparture === undefined && held !== undefined) {
           await Promise.all([this.keepHeldPageText(entry, held.copies), replay]);
@@ -5188,7 +5268,7 @@ export class ProviderPool {
         }
         if ((await replay) === 'closed') return;
       }
-      const held = this.pagesAwaitingCreate.get(entry.docName);
+      const held = this.pagesAwaitingCreate.get(entry.documentPath);
       if (held !== undefined) {
         await this.keepHeldPageText(entry, held.copies);
         return;
@@ -5220,7 +5300,7 @@ export class ProviderPool {
         ) {
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-pool-navigation-local-save-skipped',
-            ...this.recoveryTelemetryBase(entry.docName),
+            ...this.recoveryTelemetryBase(entry.documentPath),
             proof: entry.serverHeldClocks === undefined ? 'acknowledged' : 'received',
             errorName: error.name,
             errorMessage: error.message,
@@ -5229,11 +5309,11 @@ export class ProviderPool {
           return;
         }
         if (!(error instanceof ClientPersistenceLineageMismatchError)) throw error;
-        this.reportCopyOfOtherLineage(entry.docName, 'navigation', error);
+        this.reportCopyOfOtherLineage(entry.documentPath, 'navigation', error);
         if (this.hasPendingEdits(entry, pageDoc))
           await preserveDocument(
             this.recoveryScope(),
-            entry.docName,
+            entry.documentPath,
             entry.persistenceBranch,
             entry.editorKind,
             pageDoc,
@@ -5268,7 +5348,7 @@ export class ProviderPool {
       if (this.disposed || this.mismatchInFlight !== null)
         throw new Error('Page changed during navigation save');
       for (const entry of this._entries.values()) {
-        if (entry.kind !== 'active' || this.pagesMovedAway.has(entry.docName)) continue;
+        if (entry.kind !== 'active' || this.pagesMovedAway.has(entry.documentPath)) continue;
         if (!checkedDeviceEntries.has(entry))
           throw new Error('Page changed during navigation save');
         this.assertNoLiveNavigationReplay(entry);
@@ -5278,10 +5358,10 @@ export class ProviderPool {
         }
         const hold = checkedDeviceEntries.get(entry);
         if (!this.hasPendingDeviceSaveEdits(entry)) continue;
-        if (hold !== undefined && !this.pagesAwaitingCreate.has(entry.docName)) {
+        if (hold !== undefined && !this.pagesAwaitingCreate.has(entry.documentPath)) {
           if (
             homeDeparture !== undefined ||
-            this.copiesOfPagesBeingSaved.get(entry.docName) !== hold
+            this.copiesOfPagesBeingSaved.get(entry.documentPath) !== hold
           )
             throw new Error('Page changed during navigation save');
           const current = Y.encodeStateAsUpdate(entry.provider.document);
@@ -5291,7 +5371,7 @@ export class ProviderPool {
             )
           )
             throw new Error('Page changed during navigation save');
-        } else if (entry.persistence === null && !this.pagesAwaitingCreate.has(entry.docName))
+        } else if (entry.persistence === null && !this.pagesAwaitingCreate.has(entry.documentPath))
           throw new Error('Pending edits do not have local persistence');
       }
     };
@@ -5318,31 +5398,37 @@ export class ProviderPool {
     const unsent = Array.from(this._entries.values()).filter(
       (entry): entry is ActivePoolEntry =>
         entry.kind === 'active' &&
-        !this.pagesMovedAway.has(entry.docName) &&
+        !this.pagesMovedAway.has(entry.documentPath) &&
         this.hasPendingEdits(entry),
     );
-    const refused = unsent.filter((entry) => !this.pagesAwaitingCreate.has(entry.docName));
-    const refusedNames = new Set(unsent.map((entry) => entry.docName));
+    const refused = unsent.filter((entry) => !this.pagesAwaitingCreate.has(entry.documentPath));
+    const refusedNames = new Set(unsent.map((entry) => entry.documentPath));
     await Promise.all([
       ...unsent.flatMap((entry) => {
-        const held = this.pagesAwaitingCreate.get(entry.docName);
+        const held = this.pagesAwaitingCreate.get(entry.documentPath);
         return held === undefined ? [] : [this.keepHeldPageText(entry, held.copies)];
       }),
-      ...refused.map((entry) => this.closeAndClearPersistence(entry.docName, true, 'edit-refused')),
+      ...refused.map((entry) =>
+        this.closeAndClearPersistence(entry.documentPath, true, 'edit-refused'),
+      ),
       ...Array.from(this.clearFailures)
-        .filter((docName) => !refusedNames.has(docName) && !this._entries.has(docName))
-        .map((docName) => this.runCloseAndClearPersistence(docName, true, 'edit-refused')),
+        .filter(
+          (documentPath) => !refusedNames.has(documentPath) && !this._entries.has(documentPath),
+        )
+        .map((documentPath) =>
+          this.runCloseAndClearPersistence(documentPath, true, 'edit-refused'),
+        ),
     ]);
   }
 
   private reportCopyOfOtherLineage(
-    docName: string,
+    documentPath: string,
     via: 'navigation' | 'teardown' | 'backfill',
     error: ClientPersistenceLineageMismatchError,
   ): void {
     this.emitStructuredClientRecoveryEvent({
       event: 'ok-doc-lineage-mismatch',
-      ...this.recoveryTelemetryBase(docName),
+      ...this.recoveryTelemetryBase(documentPath),
       via,
       staleEpoch: error.storedEpoch,
       liveEpoch: error.liveEpoch,
@@ -5351,42 +5437,42 @@ export class ProviderPool {
 
   hasAnyUnsyncedWork(): boolean {
     if (this.pendingDocumentSync?.hasWaitingDocuments()) return true;
-    return this.docNamesAwaitingAcknowledgement().length > 0;
+    return this.documentPathsAwaitingAcknowledgement().length > 0;
   }
 
-  private docNamesAwaitingAcknowledgement(): string[] {
-    const docNames: string[] = [];
+  private documentPathsAwaitingAcknowledgement(): string[] {
+    const documentPaths: string[] = [];
     for (const entry of this._entries.values()) {
       if (entry.kind !== 'active' || entry.provider.unsyncedChanges === 0) continue;
       if (this.pendingDocumentSync !== null && !entry.provider.isAttached) continue;
-      docNames.push(entry.docName);
+      documentPaths.push(entry.documentPath);
     }
-    for (const docName of this.pagesAwaitingCreate.keys())
-      if (!docNames.includes(docName)) docNames.push(docName);
-    return docNames;
+    for (const documentPath of this.pagesAwaitingCreate.keys())
+      if (!documentPaths.includes(documentPath)) documentPaths.push(documentPath);
+    return documentPaths;
   }
 
   unsavedWorkReport(): UnsavedWorkReport {
     const sources: UnsavedWorkSourceKind[] = [];
-    const docNames = new Set<string>();
-    const awaiting = this.docNamesAwaitingAcknowledgement();
+    const documentPaths = new Set<string>();
+    const awaiting = this.documentPathsAwaitingAcknowledgement();
     if (awaiting.length > 0) sources.push('unacknowledged');
-    for (const docName of awaiting) docNames.add(docName);
-    const unreadable = this.pendingDocumentSync?.unreadableDocNames() ?? [];
-    const pending = (this.pendingDocumentSync?.waitingDocNames() ?? []).filter(
-      (docName) => !unreadable.includes(docName),
+    for (const documentPath of awaiting) documentPaths.add(documentPath);
+    const unreadable = this.pendingDocumentSync?.unreadablePaths() ?? [];
+    const pending = (this.pendingDocumentSync?.waitingPaths() ?? []).filter(
+      (documentPath) => !unreadable.includes(documentPath),
     );
     if (pending.length > 0) sources.push('pending-sync');
-    for (const docName of pending) docNames.add(docName);
+    for (const documentPath of pending) documentPaths.add(documentPath);
     if (unreadable.length > 0) sources.push('unreadable-record');
-    for (const docName of unreadable) docNames.add(docName);
+    for (const documentPath of unreadable) documentPaths.add(documentPath);
     const buffered = [...this.bufferedUpdates]
       .filter(([, update]) => !update.durable)
-      .map(([docName]) => docName);
+      .map(([documentPath]) => documentPath);
     if (buffered.length > 0) sources.push('buffered-replay');
-    for (const docName of buffered) docNames.add(docName);
+    for (const documentPath of buffered) documentPaths.add(documentPath);
     if (this.providersReplaying.size > 0) sources.push('replay-in-flight');
-    return { sources, docNames: [...docNames].sort() };
+    return { sources, documentPaths: [...documentPaths].sort() };
   }
 
   resyncUnsavedWork(): void {
@@ -5398,20 +5484,20 @@ export class ProviderPool {
     this.pendingDocumentSync?.wake();
   }
 
-  docNamesWithPendingEdits(): string[] {
-    const names = new Set(this.pendingDocumentSync?.pendingDocNames() ?? []);
+  documentPathsWithPendingEdits(): string[] {
+    const names = new Set(this.pendingDocumentSync?.pendingPaths() ?? []);
     if (this.pendingDocumentSync === null) {
       for (const entry of this._entries.values()) {
         if (
           entry.kind === 'active' &&
-          !this.pagesMovedAway.has(entry.docName) &&
+          !this.pagesMovedAway.has(entry.documentPath) &&
           this.hasPendingEdits(entry)
         )
-          names.add(entry.docName);
+          names.add(entry.documentPath);
       }
     }
-    for (const [docName, buffered] of this.bufferedUpdates) {
-      if (!buffered.durable) names.add(docName);
+    for (const [documentPath, buffered] of this.bufferedUpdates) {
+      if (!buffered.durable) names.add(documentPath);
     }
     return [...names].sort();
   }
@@ -5447,7 +5533,7 @@ export class ProviderPool {
     if (earlier === undefined)
       this.emitStructuredClientBreadcrumb({
         event: 'ok-pool-held-write',
-        docName: entry.docName,
+        documentPath: entry.documentPath,
         outcome: 'held',
       });
     this.keepHeldWrite(provider, owner, { handlers, heldAt: earlier?.heldAt ?? Date.now() });
@@ -5497,7 +5583,7 @@ export class ProviderPool {
     }
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-held-write',
-      docName: provider.configuration.name ?? '',
+      documentPath: provider.configuration.name ?? '',
       outcome: end.outcome,
       waitedMs: Date.now() - ended.heldAt,
     });
@@ -5509,7 +5595,7 @@ export class ProviderPool {
     } catch (err) {
       this.emitStructuredClientRecoveryEvent({
         event: 'ok-pool-held-write-threw',
-        docName: provider.configuration.name ?? '',
+        documentPath: provider.configuration.name ?? '',
         error: err instanceof Error ? err.message : String(err),
       });
       return 'taken';
@@ -5523,52 +5609,54 @@ export class ProviderPool {
       this.endHeldWrites(entry.provider, { outcome: 'dispatched' });
   }
 
-  docNamesUncommitted(): string[] {
+  documentPathsUncommitted(): string[] {
     const names = new Set([
-      ...(this.pendingDocumentSync?.waitingDocNames() ?? []),
-      ...this.docNamesUncommittedHere(),
+      ...(this.pendingDocumentSync?.waitingPaths() ?? []),
+      ...this.documentPathsUncommittedHere(),
     ]);
-    for (const docName of this.pagesAwaitingCreate.keys()) names.delete(docName);
-    for (const docName of this.pagesMovedAway.keys()) names.delete(docName);
+    for (const documentPath of this.pagesAwaitingCreate.keys()) names.delete(documentPath);
+    for (const documentPath of this.pagesMovedAway.keys()) names.delete(documentPath);
     return [...names].sort();
   }
 
-  docNamesOnlyUnreadable(): string[] {
-    const uncommittedHere = new Set(this.docNamesUncommittedHere());
-    return (this.pendingDocumentSync?.unreadableDocNames() ?? [])
-      .filter((docName) => !uncommittedHere.has(docName))
+  documentPathsOnlyUnreadable(): string[] {
+    const uncommittedHere = new Set(this.documentPathsUncommittedHere());
+    return (this.pendingDocumentSync?.unreadablePaths() ?? [])
+      .filter((documentPath) => !uncommittedHere.has(documentPath))
       .sort();
   }
 
-  private docNamesUncommittedHere(): string[] {
+  private documentPathsUncommittedHere(): string[] {
     const names: string[] = [];
     for (const entry of this._entries.values()) {
       if (entry.kind !== 'active') continue;
       if (this.pendingDocumentSync !== null && !entry.provider.isAttached) continue;
-      if (this.hasUncommittedEdits(entry)) names.push(entry.docName);
+      if (this.hasUncommittedEdits(entry)) names.push(entry.documentPath);
     }
     names.push(...this.bufferedUpdates.keys());
     return names;
   }
 
-  uncommittedDiagnostics(docNames: readonly string[]): UncommittedDocDiagnostic[] {
-    return docNames.map((docName) => {
-      const entry = this._entries.get(docName);
+  uncommittedDiagnostics(documentPaths: readonly string[]): UncommittedDocDiagnostic[] {
+    return documentPaths.map((documentPath) => {
+      const entry = this._entries.get(documentPath);
       const active = entry?.kind === 'active' ? entry : undefined;
       return {
-        docName,
-        pending: this.pendingDocumentSync?.diagnostic(docName) ?? null,
+        documentPath,
+        pending: this.pendingDocumentSync?.diagnostic(documentPath) ?? null,
         open: active !== undefined,
         attached: active?.provider.isAttached ?? false,
         unsyncedChanges: active?.provider.unsyncedChanges ?? 0,
         uncommittedEdits: active !== undefined && this.hasUncommittedEdits(active),
-        buffered: this.bufferedUpdates.has(docName),
+        buffered: this.bufferedUpdates.has(documentPath),
       };
     });
   }
 
-  docNamesToOpenForSaving(): string[] {
-    return this.docNamesWithPendingEdits().filter((docName) => !this.isShownInEditor(docName));
+  documentPathsToOpenForSaving(): string[] {
+    return this.documentPathsWithPendingEdits().filter(
+      (documentPath) => !this.isShownInEditor(documentPath),
+    );
   }
 
   hasUnsavedWork(): boolean {
@@ -5583,20 +5671,20 @@ export class ProviderPool {
     return false;
   }
 
-  openDocNames(): string[] {
-    const docNames: string[] = [];
-    for (const [docName, entry] of this._entries) {
-      if (entry.kind === 'active') docNames.push(docName);
+  openPaths(): string[] {
+    const documentPaths: string[] = [];
+    for (const [documentPath, entry] of this._entries) {
+      if (entry.kind === 'active') documentPaths.push(documentPath);
     }
-    return docNames;
+    return documentPaths;
   }
 
-  docNamesToOpenForReplay(): string[] {
-    const docNames: string[] = [];
-    for (const [docName, buffered] of this.bufferedUpdates) {
-      if (!buffered.durable && !this.entries.has(docName)) docNames.push(docName);
+  documentPathsToOpenForReplay(): string[] {
+    const documentPaths: string[] = [];
+    for (const [documentPath, buffered] of this.bufferedUpdates) {
+      if (!buffered.durable && !this.entries.has(documentPath)) documentPaths.push(documentPath);
     }
-    return docNames;
+    return documentPaths;
   }
 
   addUnsyncedWorkListener(cb: () => void): () => void {
@@ -5606,17 +5694,17 @@ export class ProviderPool {
     };
   }
 
-  addCommitListener(cb: (docName: string) => void): () => void {
+  addCommitListener(cb: (documentPath: string) => void): () => void {
     this.commitListeners.add(cb);
     return () => {
       this.commitListeners.delete(cb);
     };
   }
 
-  private emitCommitted(docName: string): void {
+  private emitCommitted(documentPath: string): void {
     for (const cb of this.commitListeners) {
       try {
-        cb(docName);
+        cb(documentPath);
       } catch (err) {
         this.emitStructuredClientRecoveryEvent({
           event: 'ok-pool-commit-listener-threw',
@@ -5643,8 +5731,8 @@ export class ProviderPool {
     this.disposeListeners.add(cb);
   }
 
-  recycle(docName: string): void {
-    this.recycleDisconnectedEntry(docName);
+  recycle(documentPath: string): void {
+    this.recycleDisconnectedEntry(documentPath);
   }
 
   dispose(): void {
@@ -5656,7 +5744,7 @@ export class ProviderPool {
     this.unregisterRecoveryBrain();
     this.unsubscribePageList();
     this.lineageChangeGenerations.clear();
-    for (const docName of this.pagesAwaitingCreate.keys()) notePageCreateSettled(docName);
+    for (const documentPath of this.pagesAwaitingCreate.keys()) notePageCreateSettled(documentPath);
     const beingSaved = new Map(this.copiesOfPagesBeingSaved);
     this.copiesOfPagesBeingSaved.clear();
     const holds = new Map(this.pagesAwaitingCreate);
@@ -5670,11 +5758,11 @@ export class ProviderPool {
       hasReachedDeviceHome(departure),
     );
     for (const entry of this._entries.values()) {
-      const held = holds.get(entry.docName);
-      const saving = beingSaved.get(entry.docName);
+      const held = holds.get(entry.documentPath);
+      const saving = beingSaved.get(entry.documentPath);
       this.destroyEntry(
         entry,
-        !movedAway.has(entry.docName),
+        !movedAway.has(entry.documentPath),
         held !== undefined
           ? { copies: held.copies, resume: heldPageResume(held) }
           : saving !== undefined
@@ -5683,16 +5771,16 @@ export class ProviderPool {
         leftForHome,
       );
     }
-    for (const [docName, held] of holds)
-      if (!this._entries.has(docName))
+    for (const [documentPath, held] of holds)
+      if (!this._entries.has(documentPath))
         this.endHeldPageCopies(held.copies, held.copies.kept, getBrainScopeSignal());
-    for (const [docName, copies] of beingSaved)
-      if (!this._entries.has(docName)) this.releaseHeldPageCopies(copies);
+    for (const [documentPath, copies] of beingSaved)
+      if (!this._entries.has(documentPath)) this.releaseHeldPageCopies(copies);
     this._entries.clear();
     this.pagesCreatedFromHold.length = 0;
     this.lruOrder = [];
-    this.activeDocName = null;
-    this.visibleDocNames.clear();
+    this.activePath = null;
+    this.visiblePaths.clear();
     this.onChange = null;
     this.bufferedUpdates.clear();
     this.pendingClears.clear();
@@ -5718,22 +5806,22 @@ export class ProviderPool {
   }
 
   private evictLru(): boolean {
-    for (const docName of this.lruOrder) {
-      const entry = this._entries.get(docName);
+    for (const documentPath of this.lruOrder) {
+      const entry = this._entries.get(documentPath);
       if (
         entry?.kind === 'active' &&
-        (this.pagesAwaitingCreate.has(docName) ||
+        (this.pagesAwaitingCreate.has(documentPath) ||
           (entry.persistence === null && this.hasPendingEdits(entry)) ||
           (this.pendingDocumentSync !== null &&
             ((entry.localLoadedSnapshot && !entry.hasSynced
               ? this.hasPendingEdits(entry)
               : entry.provider.unsyncedChanges > 0) ||
-              this.pendingDocumentSync.isDraining(docName))))
+              this.pendingDocumentSync.isDraining(documentPath))))
       )
         continue;
-      if (!this.isProtected(docName)) {
-        mark('ok/pool/evict-lru', { docName });
-        this.close(docName);
+      if (!this.isProtected(documentPath)) {
+        mark('ok/pool/evict-lru', { documentPath });
+        this.close(documentPath);
         return true;
       }
     }
@@ -5775,10 +5863,10 @@ export class ProviderPool {
           }
         : null;
     const pendingRecycleTimer = entry.pendingRecycleTimer;
-    const docName = entry.docName;
+    const documentPath = entry.documentPath;
     const whileShown = getBrainScopeSignal();
-    clearDocRefusedForStorage(docName);
-    dismissDocumentSaveNotice(docName);
+    clearDocRefusedForStorage(documentPath);
+    dismissDocumentSaveNotice(documentPath);
 
     delete entry.serverDrivenCloseBackoffStartedAt;
     const torn = entry as unknown as TearingDownPoolEntry;
@@ -5792,33 +5880,33 @@ export class ProviderPool {
 
     if (pendingRecycleTimer) clearTimeout(pendingRecycleTimer);
 
-    retireSyncPromise(docName, entry.provider);
-    forgetLocalCopy(docName, entry.provider);
-    this.fireEvict(docName);
+    retireSyncPromise(documentPath, entry.provider);
+    forgetLocalCopy(documentPath, entry.provider);
+    this.fireEvict(documentPath);
     try {
       observerCleanup?.();
     } catch (err) {
-      console.warn(`[ProviderPool] observer cleanup threw for ${docName}:`, err);
+      console.warn(`[ProviderPool] observer cleanup threw for ${documentPath}:`, err);
     }
     try {
       observerFireCounterCleanup?.();
     } catch (err) {
-      console.warn(`[ProviderPool] observer-fire-counter cleanup threw for ${docName}:`, err);
+      console.warn(`[ProviderPool] observer-fire-counter cleanup threw for ${documentPath}:`, err);
     }
-    clearObserverFireCounter(docName);
+    clearObserverFireCounter(documentPath);
 
     const finish = () => {
       if (persistence !== null) {
         void persistence
           .destroy()
           .catch((err: unknown) =>
-            console.warn(`[ProviderPool] persistence destroy failed for ${docName}:`, err),
+            console.warn(`[ProviderPool] persistence destroy failed for ${documentPath}:`, err),
           );
       }
       try {
         destroyCollaborationProvider(torn.provider);
       } catch (err) {
-        console.warn(`[ProviderPool] Provider destroy failed for ${docName}:`, err);
+        console.warn(`[ProviderPool] Provider destroy failed for ${documentPath}:`, err);
       }
     };
     const branch = entry.persistenceBranch;
@@ -5827,7 +5915,7 @@ export class ProviderPool {
     const keepAsRecoveredEdit = (reason?: RecoveredEditReason) =>
       preserveDocument(
         this.recoveryScope(),
-        docName,
+        documentPath,
         branch,
         editorKind,
         pageDoc,
@@ -5850,7 +5938,7 @@ export class ProviderPool {
         () => [],
         (error: unknown) => {
           if (!(error instanceof ClientPersistenceLineageMismatchError)) throw error;
-          this.reportCopyOfOtherLineage(docName, 'teardown', error);
+          this.reportCopyOfOtherLineage(documentPath, 'teardown', error);
           return keepAsRecoveredEdit('document-changed');
         },
       );
@@ -5884,7 +5972,7 @@ export class ProviderPool {
         (kept) => {
           keeping = false;
           finish();
-          clearRecoveryFailure(docName, whileShown);
+          clearRecoveryFailure(documentPath, whileShown);
           clearRecoveryFailure(pageDoc, whileShown);
           if (heldCopies !== undefined) this.endHeldPageCopies(heldCopies, kept, whileShown);
         },
@@ -5901,12 +5989,12 @@ export class ProviderPool {
         .storeUpdate(serverCopy.update, serverCopy.serverContentHash)
         .catch((err: unknown) => {
           if (err instanceof ClientPersistenceLineageMismatchError) {
-            this.reportCopyOfOtherLineage(docName, 'teardown', err);
+            this.reportCopyOfOtherLineage(documentPath, 'teardown', err);
             return;
           }
           this.emitStructuredClientRecoveryEvent({
             event: 'ok-client-persistence-attach-failed',
-            ...this.recoveryTelemetryBase(docName),
+            ...this.recoveryTelemetryBase(documentPath),
             phase: 'backfill',
             via: 'teardown',
             errorName: err instanceof Error ? err.name : 'non-error-throw',
@@ -5917,26 +6005,26 @@ export class ProviderPool {
     if (keepsEdits) return;
     if (heldCopies !== undefined) this.endHeldPageCopies(heldCopies, [], whileShown);
     finish();
-    if (preserve) clearRecoveryFailure(docName, whileShown);
+    if (preserve) clearRecoveryFailure(documentPath, whileShown);
   }
 
-  private recycleDisconnectedEntry(docName: string, preserve = true): void {
-    const entry = this.entries.get(docName);
+  private recycleDisconnectedEntry(documentPath: string, preserve = true): void {
+    const entry = this.entries.get(documentPath);
     if (entry?.kind !== 'active') return;
     if (
       preserve &&
       entry.persistence === null &&
       this.hasPendingEdits(entry) &&
       (entry.hasSynced || hasMaterializedLocalContent(entry.provider.document)) &&
-      !this.bufferedUpdates.has(docName)
+      !this.bufferedUpdates.has(documentPath)
     )
       return;
 
-    const wasActive = this.activeDocName === docName;
-    mark('ok/pool/recycle-disconnected', { docName, wasActive });
+    const wasActive = this.activePath === documentPath;
+    mark('ok/pool/recycle-disconnected', { documentPath, wasActive });
     this.emitStructuredClientBreadcrumb({
       event: 'ok-pool-recycle-entry',
-      docName,
+      documentPath,
       wasActive,
     });
 
@@ -5945,12 +6033,12 @@ export class ProviderPool {
       : undefined;
     if (heldForReplacement !== undefined) this.writesAwaitingServer.delete(entry.provider);
     this.destroyEntry(entry, preserve);
-    this._entries.delete(docName);
-    this.lruOrder = this.lruOrder.filter((n) => n !== docName);
+    this._entries.delete(documentPath);
+    this.lruOrder = this.lruOrder.filter((n) => n !== documentPath);
 
     if (wasActive) {
-      const reopened = this.open(docName);
-      if (reopened) this.setActive(docName);
+      const reopened = this.open(documentPath);
+      if (reopened) this.setActive(documentPath);
       if (heldForReplacement !== undefined) {
         this.writesAwaitingServer.set(entry.provider, heldForReplacement);
         this.endHeldWrites(

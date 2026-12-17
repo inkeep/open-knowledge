@@ -331,12 +331,12 @@ type ComposedAgentWrite =
   | { kind: 'markdown'; existingFm: string; finalFm: string; newContent: string };
 
 function composeAgentWrite(
-  docName: string,
+  documentPath: string,
   currentYText: string,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
 ): ComposedAgentWrite | undefined {
-  return isTextOnlyDoc(docName)
+  return isTextOnlyDoc(documentPath)
     ? composeTextWrite(currentYText, markdown, position)
     : composeMarkdownWrite(currentYText, markdown, position);
 }
@@ -414,14 +414,14 @@ function withoutTrailingNewlines(text: string): string {
 }
 
 function assertComposedFrontmatter(
-  docName: string,
+  documentPath: string,
   { existingFm, finalFm, newContent }: Extract<ComposedAgentWrite, { kind: 'markdown' }>,
 ): boolean {
   if (finalFm !== existingFm) {
     const parsed = parseFrontmatterYaml(unwrapFrontmatterFences(finalFm));
     if (parsed.map === null) {
       throw new FrontmatterMalformedError({
-        file: docName,
+        file: documentPath,
         parseError: parsed.parseError ?? 'unknown YAML parse error',
       });
     }
@@ -429,7 +429,7 @@ function assertComposedFrontmatter(
   }
   if (finalFm === '' && stripFrontmatter(newContent).frontmatter !== '') {
     throw new FrontmatterMalformedError({
-      file: docName,
+      file: documentPath,
       parseError:
         "the payload's leading `---` fence pair would land at byte 0, where the composed document re-reads it as the frontmatter region instead of body",
       refusalClass: 'byte-0-promotion',
@@ -510,7 +510,7 @@ function applyAgentMarkdownWriteInner(
     const divergence = evaluateContentDivergence(actualYText, newContent, position);
     log.debug(
       {
-        docName: document.name,
+        documentPath: document.name,
         position,
         markdownBytes: markdown.length,
         divergent: divergence !== undefined,
@@ -526,7 +526,7 @@ function applyAgentMarkdownWriteInner(
       !isStagingRequest(err)
     ) {
       log.error(
-        { err, docName: document.name, position, markdownLen: markdown.length },
+        { err, documentPath: document.name, position, markdownLen: markdown.length },
         `[applyAgentMarkdownWrite] failed for '${document.name}'`,
       );
     }
@@ -677,7 +677,7 @@ function applyAgentUndoInner(
   const detect: DeriveLossDetectOptions | undefined =
     reporter && shouldRunPairedIntakeDetection(undoOrigin.context.origin)
       ? {
-          report: (obs) => reporter(session.docName, obs, session.agentId),
+          report: (obs) => reporter(session.documentPath, obs, session.agentId),
           baselineFullMd: document.getText('source').toString(),
         }
       : undefined;
@@ -689,7 +689,8 @@ function applyAgentUndoInner(
     undone = changed.has(document.getText('source'));
     if (undone) {
       um.stopCapturing();
-      if (!isTextOnlyDoc(session.docName)) deriveFragmentFromYtext(document, embedResolver, detect);
+      if (!isTextOnlyDoc(session.documentPath))
+        deriveFragmentFromYtext(document, embedResolver, detect);
     }
   }, undoOrigin);
 
@@ -699,7 +700,7 @@ function applyAgentUndoInner(
   }
   log.debug(
     {
-      docName: session.docName,
+      documentPath: session.documentPath,
       agentId: session.agentId,
       steps,
       framesToPop,
@@ -712,7 +713,7 @@ function applyAgentUndoInner(
 }
 
 export type AgentSessionOperationAcquirer = (
-  docName: string,
+  documentPath: string,
   agentId?: string,
   identity?: AgentSessionIdentity,
   expectedResident?: Document,
@@ -731,7 +732,7 @@ interface SessionRecord {
   undoOrigin: PairedWriteOrigin;
   um: Y.UndoManager;
   agentId: string;
-  docName: string;
+  documentPath: string;
   bridgeLossReporter?: BridgeDeriveLossReporter;
   lastUsedAt: number;
 }
@@ -877,8 +878,8 @@ export class AgentSessionManager {
   private idleReleaseTimer: ReturnType<typeof setTimeout> | undefined;
   private idleSweep: Promise<void> | undefined;
   private bridgeLossReporter?: BridgeDeriveLossReporter;
-  private readonly assertDocumentScope?: (docName: string) => void;
-  private readonly admitsDocument?: (document: Document, docName: string) => boolean;
+  private readonly assertDocumentScope?: (documentPath: string) => void;
+  private readonly admitsDocument?: (document: Document, documentPath: string) => boolean;
   private readonly retiredSessions = new Set<SessionRecord>();
   private readonly presenceSessions = new Map<string, Set<string>>();
   private readonly freshAgentCreates = new Map<DocId, Map<RawWriterId, number>>();
@@ -893,9 +894,9 @@ export class AgentSessionManager {
       idleReleaseMs?: number;
       idleReleaseSchedule?: AgentSessionIdleReleaseSchedule;
       bridgeLossReporter?: BridgeDeriveLossReporter;
-      assertDocumentScope?: (docName: string) => void;
+      assertDocumentScope?: (documentPath: string) => void;
       maxRecordedConnections?: number;
-      admitsDocument?: (document: Document, docName: string) => boolean;
+      admitsDocument?: (document: Document, documentPath: string) => boolean;
     } = {},
   ) {
     this.maxRecordedConnections = options.maxRecordedConnections;
@@ -1006,8 +1007,8 @@ export class AgentSessionManager {
     return Object.values(this.sessionSlotCounts(keys)).reduce((total, count) => total + count, 0);
   }
 
-  reserveSlot(docName: string, agentId = UNIDENTIFIED_WRITER_ID): (() => void) | undefined {
-    return this.reserveSlots(new Set([this.sessionKey(docName, agentId)]));
+  reserveSlot(documentPath: string, agentId = UNIDENTIFIED_WRITER_ID): (() => void) | undefined {
+    return this.reserveSlots(new Set([this.sessionKey(documentPath, agentId)]));
   }
 
   private reserveSlots(keys: ReadonlySet<string>): (() => void) | undefined {
@@ -1022,61 +1023,62 @@ export class AgentSessionManager {
     };
   }
 
-  holdClosingDocuments(docNames: Iterable<string>): () => void {
-    const held = [...docNames];
-    for (const docName of held)
-      this.closingDocuments.set(docName, (this.closingDocuments.get(docName) ?? 0) + 1);
+  holdClosingDocuments(documentPaths: Iterable<string>): () => void {
+    const held = [...documentPaths];
+    for (const documentPath of held)
+      this.closingDocuments.set(documentPath, (this.closingDocuments.get(documentPath) ?? 0) + 1);
     return () => {
-      for (const docName of held) {
-        const remaining = (this.closingDocuments.get(docName) ?? 1) - 1;
-        if (remaining > 0) this.closingDocuments.set(docName, remaining);
+      for (const documentPath of held) {
+        const remaining = (this.closingDocuments.get(documentPath) ?? 1) - 1;
+        if (remaining > 0) this.closingDocuments.set(documentPath, remaining);
         else {
-          this.closingDocuments.delete(docName);
-          this.wakeAttachWaiters(docName);
+          this.closingDocuments.delete(documentPath);
+          this.wakeAttachWaiters(documentPath);
         }
       }
     };
   }
 
-  isClosingDocument(docName: string): boolean {
-    return this.closingDocuments.has(docName);
+  isClosingDocument(documentPath: string): boolean {
+    return this.closingDocuments.has(documentPath);
   }
 
-  documentUnloaded(docName: string): void {
-    this.wakeAttachWaiters(docName);
+  documentUnloaded(documentPath: string): void {
+    this.wakeAttachWaiters(documentPath);
   }
 
-  async whenAttachable(docName: string, timeoutMs: number): Promise<boolean> {
+  async whenAttachable(documentPath: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const woken = Promise.withResolvers<boolean>();
       const wake = (): void => woken.resolve(true);
-      const waiters = this.attachWaiters.get(docName) ?? new Set<() => void>();
+      const waiters = this.attachWaiters.get(documentPath) ?? new Set<() => void>();
       waiters.add(wake);
-      this.attachWaiters.set(docName, waiters);
+      this.attachWaiters.set(documentPath, waiters);
       const timer = setTimeout(() => woken.resolve(false), Math.max(0, deadline - Date.now()));
       timer.unref?.();
       try {
-        if (this.isAttachable(docName)) return true;
+        if (this.isAttachable(documentPath)) return true;
         if (!(await woken.promise)) return false;
       } finally {
         clearTimeout(timer);
-        this.attachWaiters.get(docName)?.delete(wake);
-        if (this.attachWaiters.get(docName)?.size === 0) this.attachWaiters.delete(docName);
+        this.attachWaiters.get(documentPath)?.delete(wake);
+        if (this.attachWaiters.get(documentPath)?.size === 0)
+          this.attachWaiters.delete(documentPath);
       }
     }
   }
 
-  private isAttachable(docName: string): boolean {
-    if (this.isClosingDocument(docName)) return false;
-    const resident = this.hocuspocus.documents.get(docName);
-    return resident === undefined || this.admitsDocument?.(resident, docName) !== false;
+  private isAttachable(documentPath: string): boolean {
+    if (this.isClosingDocument(documentPath)) return false;
+    const resident = this.hocuspocus.documents.get(documentPath);
+    return resident === undefined || this.admitsDocument?.(resident, documentPath) !== false;
   }
 
-  private wakeAttachWaiters(docName: string): void {
-    const waiters = this.attachWaiters.get(docName);
+  private wakeAttachWaiters(documentPath: string): void {
+    const waiters = this.attachWaiters.get(documentPath);
     if (waiters === undefined) return;
-    this.attachWaiters.delete(docName);
+    this.attachWaiters.delete(documentPath);
     for (const wake of waiters) wake();
   }
 
@@ -1157,7 +1159,7 @@ export class AgentSessionManager {
 
   async unloadIdleDocumentsUntil(
     satisfied: () => boolean,
-    keep: (docName: string) => boolean = () => false,
+    keep: (documentPath: string) => boolean = () => false,
   ): Promise<boolean> {
     while (!satisfied()) {
       if (!(await this.evictLruIdleDocument(keep))) return false;
@@ -1165,8 +1167,8 @@ export class AgentSessionManager {
     return true;
   }
 
-  private sessionKey(docName: string, agentId: string): string {
-    return `${docName}\0${agentId}`;
+  private sessionKey(documentPath: string, agentId: string): string {
+    return `${documentPath}\0${agentId}`;
   }
 
   linkPresence(presenceKey: string, sessionAgentId: string): void {
@@ -1195,46 +1197,46 @@ export class AgentSessionManager {
       if (matches(key)) yield session;
     }
     for (const session of this.retiredSessions) {
-      if (matches(this.sessionKey(session.docName, session.agentId))) yield session;
+      if (matches(this.sessionKey(session.documentPath, session.agentId))) yield session;
     }
   }
 
-  public getLiveSession(docName: string, agentId: string): SessionRecord | undefined {
-    this.assertDocumentScope?.(docName);
-    const key = this.sessionKey(docName, agentId);
+  public getLiveSession(documentPath: string, agentId: string): SessionRecord | undefined {
+    this.assertDocumentScope?.(documentPath);
+    const key = this.sessionKey(documentPath, agentId);
     const session = this.sessions.get(key);
     if (session) this.touchSession(key, session);
     return session;
   }
 
   bindStagedWriter(
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     epoch: string,
     agentId: string,
     identity: AgentSessionIdentity | undefined,
   ): StagedResidentWriter | undefined {
-    const document = this.hocuspocus.documents.get(docName);
+    const document = this.hocuspocus.documents.get(documentPath);
     if (
       document === undefined ||
-      !this.isAttachable(docName) ||
+      !this.isAttachable(documentPath) ||
       getConvergedFragmentWitness(document) === undefined
     )
       return undefined;
     return {
-      documentName: docName,
+      documentName: documentPath,
       document,
       epoch,
       settle: () => settlePendingFragmentForPublication(document),
       publish: (run) =>
         this.withSessions(async (getSession) => {
-          const session = await getSession(docName, agentId, identity, document);
+          const session = await getSession(documentPath, agentId, identity, document);
           if (
             session.dc.document !== document ||
-            this.sessions.get(this.sessionKey(docName, agentId)) !== session
+            this.sessions.get(this.sessionKey(documentPath, agentId)) !== session
           ) {
-            throw new DocumentClosingError(docName);
+            throw new DocumentClosingError(documentPath);
           }
-          this.assertCurrentResident(docName, document);
+          this.assertCurrentResident(documentPath, document);
           const previous = session.um.undoStack.at(-1);
           session.um.stopCapturing();
           try {
@@ -1247,8 +1249,8 @@ export class AgentSessionManager {
     };
   }
 
-  markUncapturedWrite(docName: string, agentId: string, resident: Y.Doc | undefined): void {
-    const session = this.sessions.get(this.sessionKey(docName, agentId));
+  markUncapturedWrite(documentPath: string, agentId: string, resident: Y.Doc | undefined): void {
+    const session = this.sessions.get(this.sessionKey(documentPath, agentId));
     if (!session || session.dc.document !== resident) return;
     session.um.stopCapturing();
     session.um.undoStack.at(-1)?.meta.set(UNCAPTURED_WRITE_AFTER_FRAME, true);
@@ -1259,12 +1261,14 @@ export class AgentSessionManager {
   }
 
   async reserveStagedPublications(
-    docNames: readonly string[],
+    documentPaths: readonly string[],
     agentId: string,
     keepaliveId: string | undefined,
     presenceKey: string = agentId,
   ): Promise<() => void> {
-    const keys = new Set(docNames.map((docName) => this.sessionKey(docName, agentId)));
+    const keys = new Set(
+      documentPaths.map((documentPath) => this.sessionKey(documentPath, agentId)),
+    );
     const done = Promise.withResolvers<void>();
     const holds = [...keys].map((key) => {
       const held = this.stagedPublications.get(key) ?? new Set<Promise<void>>();
@@ -1300,14 +1304,14 @@ export class AgentSessionManager {
     }
   }
 
-  private assertCurrentResident(docName: string, document: Document): void {
+  private assertCurrentResident(documentPath: string, document: Document): void {
     if (
       document.isDestroyed ||
-      this.hocuspocus.documents.get(docName) !== document ||
-      this.hocuspocus.loadingDocuments.has(docName) ||
-      !this.isAttachable(docName)
+      this.hocuspocus.documents.get(documentPath) !== document ||
+      this.hocuspocus.loadingDocuments.has(documentPath) ||
+      !this.isAttachable(documentPath)
     ) {
-      throw new DocumentClosingError(docName);
+      throw new DocumentClosingError(documentPath);
     }
   }
 
@@ -1316,12 +1320,12 @@ export class AgentSessionManager {
   ): Promise<T> {
     const releases: Array<() => Promise<void>> = [];
     const getSession: AgentSessionOperationAcquirer = async (
-      docName,
+      documentPath,
       agentId = UNIDENTIFIED_WRITER_ID,
       identity,
       expectedResident,
     ) => {
-      const key = this.sessionKey(docName, agentId);
+      const key = this.sessionKey(documentPath, agentId);
       this.pendingOperations.set(key, (this.pendingOperations.get(key) ?? 0) + 1);
       const releasePending = (): void => {
         const remaining = (this.pendingOperations.get(key) ?? 1) - 1;
@@ -1337,11 +1341,11 @@ export class AgentSessionManager {
         } else {
           releasePending();
         }
-        await this.closeRetiredForDoc(docName);
+        await this.closeRetiredForDoc(documentPath);
       };
       let session: SessionRecord;
       try {
-        session = await this.getSession(docName, agentId, identity, expectedResident);
+        session = await this.getSession(documentPath, agentId, identity, expectedResident);
       } catch (error) {
         await release();
         throw error;
@@ -1350,7 +1354,7 @@ export class AgentSessionManager {
       releasePending();
       this.sessionOperations.set(session, (this.sessionOperations.get(session) ?? 0) + 1);
       releases.push(release);
-      await this.closeRetiredForDoc(docName);
+      await this.closeRetiredForDoc(documentPath);
       return session;
     };
     try {
@@ -1361,29 +1365,29 @@ export class AgentSessionManager {
   }
 
   async getSession(
-    docName: string,
+    documentPath: string,
     agentId = UNIDENTIFIED_WRITER_ID,
     identity?: AgentSessionIdentity,
     expectedResident?: Document,
   ): Promise<SessionRecord> {
-    if (isSystemDoc(docName)) {
-      throw new Error(`Cannot create agent session for reserved doc: ${docName}`);
+    if (isSystemDoc(documentPath)) {
+      throw new Error(`Cannot create agent session for reserved doc: ${documentPath}`);
     }
-    this.assertDocumentScope?.(docName);
-    if (this.closingDocuments.has(docName)) throw new DocumentClosingError(docName);
-    const key = this.sessionKey(docName, agentId);
+    this.assertDocumentScope?.(documentPath);
+    if (this.closingDocuments.has(documentPath)) throw new DocumentClosingError(documentPath);
+    const key = this.sessionKey(documentPath, agentId);
 
     const existing = this.sessions.get(key);
     if (existing) {
       if (expectedResident !== undefined && existing.dc.document !== expectedResident)
-        throw new DocumentClosingError(docName);
+        throw new DocumentClosingError(documentPath);
       this.touchSession(key, existing);
       return existing;
     }
 
     const inflight = this.pendingSessions.get(key);
     if (inflight) {
-      log.debug({ docName, agentId }, '[agent-session] joining in-flight session creation');
+      log.debug({ documentPath, agentId }, '[agent-session] joining in-flight session creation');
       return inflight;
     }
 
@@ -1392,24 +1396,24 @@ export class AgentSessionManager {
       if (evictedKey === null) {
         log.warn(
           {
-            docName,
+            documentPath,
             agentId,
             limit: this.maxSessions,
             ...this.sessionSlotCounts(new Set([key])),
             occupiedSlots: this.occupiedSlots(new Set([key])),
             retiredActiveSessions: [...this.retiredSessions].filter((session) =>
-              this.isSessionActive(this.sessionKey(session.docName, session.agentId), session),
+              this.isSessionActive(this.sessionKey(session.documentPath, session.agentId), session),
             ).length,
           },
           '[agent-session] session capacity reached, refusing new session',
         );
         throw new AgentSessionCapacityError(this.maxSessions);
       }
-      if (this.closingDocuments.has(docName)) throw new DocumentClosingError(docName);
+      if (this.closingDocuments.has(documentPath)) throw new DocumentClosingError(documentPath);
     }
 
-    if (expectedResident !== undefined) this.assertCurrentResident(docName, expectedResident);
-    const promise = this._createSession(docName, agentId, identity);
+    if (expectedResident !== undefined) this.assertCurrentResident(documentPath, expectedResident);
+    const promise = this._createSession(documentPath, agentId, identity);
     const admits = this.admitsDocument;
     if (admits !== undefined) {
       const installing = promise.then((session) => this.installAdmitted(key, session, admits));
@@ -1434,7 +1438,7 @@ export class AgentSessionManager {
   private async installAdmitted(
     key: string,
     session: SessionRecord,
-    admits: (document: Document, docName: string) => boolean,
+    admits: (document: Document, documentPath: string) => boolean,
   ): Promise<SessionRecord> {
     const { document } = session.dc;
     if (admits(document, document.name)) {
@@ -1443,11 +1447,11 @@ export class AgentSessionManager {
       return session;
     }
     await this.closeClaimed([[key, session]], { refused: true });
-    throw new DocumentClosingError(session.docName);
+    throw new DocumentClosingError(session.documentPath);
   }
 
   private async _createSession(
-    docName: string,
+    documentPath: string,
     agentId: string,
     identity: AgentSessionIdentity | undefined,
   ): Promise<SessionRecord> {
@@ -1470,11 +1474,11 @@ export class AgentSessionManager {
     };
 
     const dc = (await this.hocuspocus.openDirectConnection(
-      docName,
+      documentPath,
       sessionContext,
     )) as AgentDirectConnection;
     log.debug(
-      { docName, agentId, sessionId: rawSessionId, agentType },
+      { documentPath, agentId, sessionId: rawSessionId, agentType },
       '[agent-session] DirectConnection opened',
     );
 
@@ -1495,8 +1499,8 @@ export class AgentSessionManager {
     um.on('stack-item-updated', stampTime);
 
     log.info(
-      { docName, agentId, sessionId: rawSessionId },
-      `[agent-session] Created session for: ${docName} / ${agentId}`,
+      { documentPath, agentId, sessionId: rawSessionId },
+      `[agent-session] Created session for: ${documentPath} / ${agentId}`,
     );
 
     return {
@@ -1505,7 +1509,7 @@ export class AgentSessionManager {
       undoOrigin,
       um,
       agentId,
-      docName,
+      documentPath,
       lastUsedAt: Date.now(),
       bridgeLossReporter: this.bridgeLossReporter,
     };
@@ -1526,13 +1530,13 @@ export class AgentSessionManager {
     return next.value[0];
   }
 
-  private async evictLruIdleDocument(keep: (docName: string) => boolean): Promise<boolean> {
+  private async evictLruIdleDocument(keep: (documentPath: string) => boolean): Promise<boolean> {
     const holders = new Map<string, Array<[string, SessionRecord]>>();
     for (const entry of this.evictableSessions()) {
-      if (keep(entry[1].docName)) continue;
-      const held = holders.get(entry[1].docName);
+      if (keep(entry[1].documentPath)) continue;
+      const held = holders.get(entry[1].documentPath);
       if (held) held.push(entry);
-      else holders.set(entry[1].docName, [entry]);
+      else holders.set(entry[1].documentPath, [entry]);
     }
     for (const held of holders.values()) {
       const [first] = held;
@@ -1553,14 +1557,18 @@ export class AgentSessionManager {
       incrementAgentSessionEvictions();
       evictionCounter().add(1);
       log.info(
-        { docName: session.docName, agentId: session.agentId, idleMs: now - session.lastUsedAt },
+        {
+          documentPath: session.documentPath,
+          agentId: session.agentId,
+          idleMs: now - session.lastUsedAt,
+        },
         '[agent-session] Evicted LRU idle session under capacity pressure',
       );
     }
   }
 
-  hasSession(docName: string, agentId = UNIDENTIFIED_WRITER_ID): boolean {
-    return this.sessions.has(this.sessionKey(docName, agentId));
+  hasSession(documentPath: string, agentId = UNIDENTIFIED_WRITER_ID): boolean {
+    return this.sessions.has(this.sessionKey(documentPath, agentId));
   }
 
   private claimSessions(
@@ -1594,7 +1602,9 @@ export class AgentSessionManager {
       ...[...this.sessions].filter(([, session]) => session.dc.document === document),
       ...[...this.retiredSessions]
         .filter((session) => session.dc.document === document)
-        .map((session) => [this.sessionKey(session.docName, session.agentId), session] as const),
+        .map(
+          (session) => [this.sessionKey(session.documentPath, session.agentId), session] as const,
+        ),
     ]);
     await Promise.all([this.closeClaimed(claimed, {}), ...inFlight.map(({ closed }) => closed)]);
   }
@@ -1607,7 +1617,9 @@ export class AgentSessionManager {
     const claimed = this.claimSessions([
       ...[...this.sessions].filter(([key]) => matches(key)),
       ...[...this.retiredSessions]
-        .map((session) => [this.sessionKey(session.docName, session.agentId), session] as const)
+        .map(
+          (session) => [this.sessionKey(session.documentPath, session.agentId), session] as const,
+        )
         .filter(([key]) => matches(key)),
     ]);
     await Promise.all([
@@ -1622,7 +1634,11 @@ export class AgentSessionManager {
     context: Record<string, unknown>,
   ): Promise<void> {
     for (const [, session] of claimed) {
-      const logContext = { docName: session.docName, agentId: session.agentId, ...context };
+      const logContext = {
+        documentPath: session.documentPath,
+        agentId: session.agentId,
+        ...context,
+      };
       log.debug(logContext, '[agent-session] closing session');
       try {
         session.um.destroy();
@@ -1637,10 +1653,13 @@ export class AgentSessionManager {
     }
   }
 
-  async closeSession(docName: string, agentId = UNIDENTIFIED_WRITER_ID): Promise<void> {
-    const key = this.sessionKey(docName, agentId);
+  async closeSession(documentPath: string, agentId = UNIDENTIFIED_WRITER_ID): Promise<void> {
+    const key = this.sessionKey(documentPath, agentId);
     if ((await this.closeMatching((candidate) => candidate === key, {})) > 0)
-      log.info({ docName, agentId }, `[agent-session] Closed session for: ${docName} / ${agentId}`);
+      log.info(
+        { documentPath, agentId },
+        `[agent-session] Closed session for: ${documentPath} / ${agentId}`,
+      );
   }
 
   async closeAllForAgent(agentId: string, isCurrent?: () => boolean): Promise<void> {
@@ -1662,19 +1681,19 @@ export class AgentSessionManager {
     await this.closeMatching((key) => key.endsWith(suffix), {});
   }
 
-  async retireDetachedForDoc(docName: string): Promise<number> {
-    const current = this.hocuspocus.documents.get(docName);
+  async retireDetachedForDoc(documentPath: string): Promise<number> {
+    const current = this.hocuspocus.documents.get(documentPath);
     let retired = 0;
     for (const [key, session] of this.sessions) {
-      if (session.docName === docName && session.dc.document !== current) {
+      if (session.documentPath === documentPath && session.dc.document !== current) {
         this.sessions.delete(key);
         this.retiredSessions.add(session);
         retired += 1;
       }
     }
     if (retired > 0)
-      log.info({ docName, retired }, '[agent-session] Retired detached document sessions');
-    await this.closeRetiredForDoc(docName);
+      log.info({ documentPath, retired }, '[agent-session] Retired detached document sessions');
+    await this.closeRetiredForDoc(documentPath);
     return retired;
   }
 
@@ -1686,26 +1705,29 @@ export class AgentSessionManager {
     );
   }
 
-  private async closeRetiredForDoc(docName: string): Promise<void> {
+  private async closeRetiredForDoc(documentPath: string): Promise<void> {
     const claimed = this.claimSessions(
       [...this.retiredSessions]
-        .map((session) => [this.sessionKey(session.docName, session.agentId), session] as const)
+        .map(
+          (session) => [this.sessionKey(session.documentPath, session.agentId), session] as const,
+        )
         .filter(
-          ([key, session]) => session.docName === docName && !this.isSessionActive(key, session),
+          ([key, session]) =>
+            session.documentPath === documentPath && !this.isSessionActive(key, session),
         ),
     );
     await this.closeClaimed(claimed, { retired: true });
   }
 
-  async closeAllForDoc(docName: string): Promise<void> {
-    const prefix = `${docName}\0`;
-    log.debug({ docName }, '[agent-session] closing all sessions for doc');
+  async closeAllForDoc(documentPath: string): Promise<void> {
+    const prefix = `${documentPath}\0`;
+    log.debug({ documentPath }, '[agent-session] closing all sessions for doc');
     await this.closeMatching((key) => key.startsWith(prefix), {});
   }
 
-  async closeAll(docName?: string): Promise<void> {
-    if (docName) {
-      await this.closeAllForDoc(docName);
+  async closeAll(documentPath?: string): Promise<void> {
+    if (documentPath) {
+      await this.closeAllForDoc(documentPath);
       return;
     }
     await this.idleSweep;

@@ -104,8 +104,8 @@ async function expectExactHash(page: Page, address: string, label: string): Prom
     });
 }
 
-async function openDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.waitForSelector(WYSIWYG);
   await page.keyboard.press('Escape');
@@ -131,7 +131,8 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   const INDEX = `idx-${K}/index`;
   const MISS = `missing-${K}`;
 
-  const pathOf = (docName: string) => `${docName}${docName === MDX ? '.mdx' : '.md'}`;
+  const pathOf = (documentPath: string) =>
+    `${documentPath}${documentPath === MDX ? '.mdx' : '.md'}`;
   const corpus = [
     `[[${DOTTED}]]`,
     `[[${DOTTED}.md]]`,
@@ -418,13 +419,13 @@ test('QA-019: cache-missing new-tab click is not replayed after cache republicat
   expect(page.context().pages()).toHaveLength(pagesBefore);
 });
 
-function observedPageList(docName: string) {
+function observedPageList(documentPath: string) {
   const snapshot = (window as Window & { __okPageListCache?: PageListCacheSnapshot })
     .__okPageListCache;
   const hook = window.__test_pageListCache;
   if (snapshot === undefined || hook === undefined || hook.isNull()) return null;
   return {
-    targetPresent: snapshot.pages.has(docName),
+    targetPresent: snapshot.pages.has(documentPath),
     pages: [...snapshot.pages],
     scope: snapshot.scope,
   };

@@ -39,10 +39,10 @@ test('PRD-6914: reporter doc — valid table renders without error chrome; passi
   page,
   api,
 }) => {
-  const docName = `prd-6914-${Date.now()}`;
-  await api.seedDocs([{ name: docName, markdown: REPRO_DOC }]);
+  const documentPath = `prd-6914-${Date.now()}`;
+  await api.seedDocs([{ name: documentPath, markdown: REPRO_DOC }]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   const before = await awaitSourceQuiescence(page);
   expect(before).toBe(REPRO_DOC);
@@ -73,10 +73,10 @@ test('PRD-6914: clicking + escaping real fallback chrome does not mutate source 
     'closing paragraph',
     '',
   ].join('\n');
-  const docName = `prd-6914-interact-${Date.now()}`;
-  await api.seedDocs([{ name: docName, markdown: interactDoc }]);
+  const documentPath = `prd-6914-interact-${Date.now()}`;
+  await api.seedDocs([{ name: documentPath, markdown: interactDoc }]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   const before = await awaitSourceQuiescence(page);
   expect(before).toContain('<Foo>text</Bar>');

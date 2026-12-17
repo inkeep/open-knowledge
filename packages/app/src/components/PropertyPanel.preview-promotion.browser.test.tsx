@@ -8,7 +8,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { PropertyProvider } from './PropertyContext';
 import { PropertyPanel } from './PropertyPanel';
 
-function renderPanel(docName: string) {
+function renderPanel(documentPath: string) {
   const onUserEdit = vi.fn();
   onTestFinished(subscribePreviewTabPromotion(onUserEdit));
 
@@ -17,7 +17,7 @@ function renderPanel(docName: string) {
     autoConnect: false,
   });
   onTestFinished(() => websocketProvider.destroy());
-  const provider = new HocuspocusProvider({ websocketProvider, name: docName });
+  const provider = new HocuspocusProvider({ websocketProvider, name: documentPath });
   onTestFinished(() => provider.destroy());
   const source = provider.document.getText('source');
   source.insert(0, '---\ntitle: Draft\n---\n');
@@ -38,8 +38,8 @@ function renderPanel(docName: string) {
 
 describe('PropertyPanel — preview-tab promotion', () => {
   test('committing a property edit announces the doc as user-edited', async () => {
-    const docName = 'promotion-commit-doc';
-    const { onUserEdit, readSource, title } = renderPanel(docName);
+    const documentPath = 'promotion-commit-doc';
+    const { onUserEdit, readSource, title } = renderPanel(documentPath);
     await expect.element(title).toHaveValue('Draft');
 
     await title.fill('Published');
@@ -47,7 +47,7 @@ describe('PropertyPanel — preview-tab promotion', () => {
     await userEvent.tab();
 
     expect(readSource()).toMatchObject({ title: 'Published' });
-    expect(onUserEdit).toHaveBeenCalledWith(docName);
+    expect(onUserEdit).toHaveBeenCalledWith(documentPath);
   });
 
   test('merely rendering the panel announces nothing', async () => {

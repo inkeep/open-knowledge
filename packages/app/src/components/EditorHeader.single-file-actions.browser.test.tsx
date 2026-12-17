@@ -89,14 +89,14 @@ test('a desktop file opened on its own exports from its header and reclaims the 
 test('a local browser file gives its name priority over folders and keeps actions reachable as it narrows', async () => {
   const title = 'Quarterly roadmap for product launches';
   const folder = 'Planning and cross-team coordination';
-  const docName = `${folder}/${title}`;
+  const documentPath = `${folder}/${title}`;
   const markdown = 'Local browser content.';
   const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
   onTestFinished(() => {
     writeText.mockRestore();
   });
   const originalUrl = location.href;
-  history.replaceState(null, '', hashFromDocPath(storedDocumentPath(`${docName}.md`)));
+  history.replaceState(null, '', hashFromDocPath(storedDocumentPath(`${documentPath}.md`)));
   onTestFinished(() => {
     history.replaceState(null, '', originalUrl);
     switchBrainScope(getBrainScope());
@@ -110,7 +110,7 @@ test('a local browser file gives its name priority over folders and keeps action
     const { pathname } = new URL(input, location.href);
     if (pathname.endsWith('/bootstrap')) return fetch(input);
     if (pathname.endsWith('/files'))
-      return filePageAnswer([documentItem(`${docName}.md`, { title, size: 22 })]);
+      return filePageAnswer([documentItem(`${documentPath}.md`, { title, size: 22 })]);
     return brainServerReadAnswer(input) ?? new Response(null, { status: 404 });
   });
   stubApiRoutes({

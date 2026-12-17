@@ -10,7 +10,7 @@ interface WriteAdvisoryLinkInventory {
 }
 
 interface WriteAdviceInput {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly source: string;
   readonly links?: WriteAdvisoryLinkInventory;
 }
@@ -18,11 +18,11 @@ interface WriteAdviceInput {
 export type WriteAdvisor = (input: WriteAdviceInput) => Promise<WriteLinkAdvisoryProjection>;
 
 export function createWriteAdvisor(): WriteAdvisor {
-  return async ({ docName, source, links }) => {
+  return async ({ documentPath, source, links }) => {
     if (links === undefined) return { brokenLinks: [] };
     return projectWriteAdvisoryLinks(
-      computeWriteAdvisoryLinks(source, docName, links.admitted, links.targets),
-      docName,
+      computeWriteAdvisoryLinks(source, documentPath, links.admitted, links.targets),
+      documentPath,
     );
   };
 }

@@ -18,7 +18,7 @@ vi.mock('./replay-outbox', async (importOriginal) => {
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
-function uniqueDocName(): string {
+function uniquePath(): string {
   return `pp-pending-replay-${randomUUID()}`;
 }
 
@@ -40,8 +40,8 @@ async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<boo
   return predicate();
 }
 
-function openSynced(pool: ProviderPool, docName: string) {
-  const entry = pool.open(docName);
+function openSynced(pool: ProviderPool, documentPath: string) {
+  const entry = pool.open(documentPath);
   if (!entry) throw new Error('expected entry');
   entry.observerCleanup = () => {};
   entry.provider.emit('synced', { state: true });
@@ -58,16 +58,16 @@ afterEach(() => {
 describe('ProviderPool pending replay', () => {
   it('counts an edit buffered only in memory as unsaved until it replays', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `memory-only-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
-    pool.__test_seedBufferedUpdate(docName, delta, { fullState, durable: false });
+    pool.__test_seedBufferedUpdate(documentPath, delta, { fullState, durable: false });
 
     expect(pool.hasAnyUnsyncedWork()).toBe(false);
     expect(pool.hasPendingReplay()).toBe(true);
     await expect(waitForSavedWork(pool, 50)).resolves.toBe('unsaved');
 
-    const entry = openSynced(pool, docName);
+    const entry = openSynced(pool, documentPath);
 
     expect(await waitFor(() => !pool.hasPendingReplay())).toBe(true);
     expect(entry.provider.document.getText('source').toString()).toContain(marker);
@@ -76,17 +76,17 @@ describe('ProviderPool pending replay', () => {
   it('does not hold a reload for a buffered edit that is already in the outbox', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const { delta, fullState } = buildSourceOnlyState(`durable-${randomUUID()}`);
-    pool.__test_seedBufferedUpdate(uniqueDocName(), delta, { fullState, durable: true });
+    pool.__test_seedBufferedUpdate(uniquePath(), delta, { fullState, durable: true });
 
     expect(pool.hasPendingReplay()).toBe(false);
-    expect(pool.docNamesToOpenForReplay()).toEqual([]);
+    expect(pool.documentPathsToOpenForReplay()).toEqual([]);
   });
 
   it('names only unopened documents whose buffered edits live in memory alone', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const memoryOnly = uniqueDocName();
-    const durable = uniqueDocName();
-    const alreadyOpen = uniqueDocName();
+    const memoryOnly = uniquePath();
+    const durable = uniquePath();
+    const alreadyOpen = uniquePath();
     const first = buildSourceOnlyState(`memory-only-${randomUUID()}`);
     const second = buildSourceOnlyState(`durable-${randomUUID()}`);
     const third = buildSourceOnlyState(`already-open-${randomUUID()}`);
@@ -98,13 +98,13 @@ describe('ProviderPool pending replay', () => {
     pool.__test_seedBufferedUpdate(alreadyOpen, third.delta, { durable: false });
     pool.open(alreadyOpen);
 
-    expect(pool.docNamesToOpenForReplay()).toEqual([memoryOnly]);
+    expect(pool.documentPathsToOpenForReplay()).toEqual([memoryOnly]);
     expect(pool.hasPendingReplay()).toBe(true);
   });
 
   it('holds a reload while an open document has edits the server has not acknowledged', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = openSynced(pool, uniqueDocName());
+    const entry = openSynced(pool, uniquePath());
     entry.provider.unsyncedChanges = 1;
     let done = false;
 
@@ -122,11 +122,11 @@ describe('ProviderPool pending replay', () => {
 
   it('counts a replay as unsaved between claiming the outbox entry and applying it', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `claimed-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       { delta, fullState },
     );
     const { promise: claimGate, resolve: releaseClaim } = Promise.withResolvers<void>();
@@ -136,7 +136,7 @@ describe('ProviderPool pending replay', () => {
       return actual.consumeReplayOutboxEntry(key);
     });
 
-    const entry = openSynced(pool, docName);
+    const entry = openSynced(pool, documentPath);
     expect(await waitFor(() => vi.mocked(consumeReplayOutboxEntry).mock.calls.length > 0)).toBe(
       true,
     );
@@ -152,10 +152,10 @@ describe('ProviderPool pending replay', () => {
 
   it('wakes a waiting reload when a replay another tab already claimed ends', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const { delta, fullState } = buildSourceOnlyState(`claimed-elsewhere-${randomUUID()}`);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       { delta, fullState },
     );
     const { promise: claimGate, resolve: releaseClaim } = Promise.withResolvers<void>();
@@ -164,7 +164,7 @@ describe('ProviderPool pending replay', () => {
       return false;
     });
 
-    openSynced(pool, docName);
+    openSynced(pool, documentPath);
     expect(await waitFor(() => vi.mocked(consumeReplayOutboxEntry).mock.calls.length > 0)).toBe(
       true,
     );

@@ -86,7 +86,7 @@ export function createDocumentAccessPublicApi(
     Pick<BrainAbandonedWorkOptions, 'capacity'> & {
       registry: Pick<DocRegistry, 'idForPath'> & Partial<Pick<DocRegistry, 'pathForId'>>;
       documents: Pick<DocumentReadService, 'exists'>;
-      contentScopeOf?: (docName: string) => 'in-scope' | 'retired' | 'out-of-scope';
+      contentScopeOf?: (documentPath: string) => 'in-scope' | 'retired' | 'out-of-scope';
     },
 ) {
   const os = implement({

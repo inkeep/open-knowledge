@@ -1,7 +1,7 @@
 import {
   type CommentThread,
   type CommentThreadPassage,
-  commentDocName,
+  commentPath,
 } from '@inkeep/openknowledge-core/comments-api';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { subscribeToDocPersisted, subscribeToDocumentsChanged } from '@/lib/documents-events';
@@ -22,7 +22,7 @@ export type SavedPassages = ReadonlyMap<string, SavedPassageState>;
 
 export interface SavedPassageScope {
   readonly liveDocId: string | null;
-  readonly fallbackDocName: string | undefined;
+  readonly fallbackPath: string | undefined;
 }
 
 export interface SavedPassageChange {
@@ -44,7 +44,7 @@ interface PassageEntry {
 
 export interface SavedPassageReader {
   sync(threads: readonly CommentThread[], scope: SavedPassageScope): void;
-  persisted(docName: string): { readonly listStale: boolean };
+  persisted(documentPath: string): { readonly listStale: boolean };
   reconnected(): void;
   retry(threadId: string): void;
   subscribe(listener: (change: SavedPassageChange) => void): () => void;
@@ -88,7 +88,7 @@ export function createSavedPassageReader(
 ): SavedPassageReader {
   const entries = new Map<string, PassageEntry>();
   const listeners = new Set<(change: SavedPassageChange) => void>();
-  let scope: SavedPassageScope = { liveDocId: null, fallbackDocName: undefined };
+  let scope: SavedPassageScope = { liveDocId: null, fallbackPath: undefined };
   let reads = 0;
   let failing = false;
   let published: SavedPassages = NO_PASSAGES;
@@ -124,8 +124,8 @@ export function createSavedPassageReader(
     });
   }
 
-  function sourceDocName(thread: CommentThread): string | undefined {
-    return commentDocName(thread) ?? scope.fallbackDocName;
+  function sourceDocumentPath(thread: CommentThread): string | undefined {
+    return commentPath(thread) ?? scope.fallbackPath;
   }
 
   return {
@@ -174,12 +174,12 @@ export function createSavedPassageReader(
       }
       if (changed) publish();
     },
-    persisted(docName) {
+    persisted(documentPath) {
       let listStale = false;
       let changed = false;
       for (const [threadId, entry] of entries) {
-        const source = sourceDocName(entry.thread);
-        if (source !== undefined && source !== docName) continue;
+        const source = sourceDocumentPath(entry.thread);
+        if (source !== undefined && source !== documentPath) continue;
         if (entry.thread.passage !== null) {
           listStale = true;
           continue;
@@ -241,7 +241,7 @@ export function useSavedPassages({
   const [passages, setPassages] = useState<SavedPassages>(NO_PASSAGES);
   const announceUnloaded = useEffectEvent(onUnloaded);
   const refreshList = useEffectEvent(onListStale);
-  const { liveDocId, fallbackDocName } = scope;
+  const { liveDocId, fallbackPath } = scope;
 
   useEffect(
     () =>
@@ -255,13 +255,13 @@ export function useSavedPassages({
   useEffect(() => () => reader.dispose(), [reader]);
 
   useEffect(() => {
-    reader.sync(enabled ? threads : [], { liveDocId, fallbackDocName });
-  }, [reader, enabled, threads, liveDocId, fallbackDocName]);
+    reader.sync(enabled ? threads : [], { liveDocId, fallbackPath });
+  }, [reader, enabled, threads, liveDocId, fallbackPath]);
 
   useEffect(() => {
     if (!enabled) return;
-    const stopPersisted = subscribeToDocPersisted((docName) => {
-      if (reader.persisted(docName).listStale) refreshList();
+    const stopPersisted = subscribeToDocPersisted((documentPath) => {
+      if (reader.persisted(documentPath).listStale) refreshList();
     });
     const stopReconnect = subscribeToDocumentsChanged((_channels, changed) => {
       if (changed?.reconnect === true) reader.reconnected();

@@ -13,7 +13,7 @@ async function openHiddenDocument() {
   ].map(({ path, docExt }) =>
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName: path,
+      documentPath: path,
       docExt,
       path,
       size: 1,

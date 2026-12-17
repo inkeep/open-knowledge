@@ -388,7 +388,7 @@ export interface AssetLink {
   readonly localPath: RelPath;
   readonly localHints: StatHints | null;
   readonly sha256: Sha256Hex;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly createdMs: number;
   readonly fix: LinkFix | null;
   readonly removing: boolean;

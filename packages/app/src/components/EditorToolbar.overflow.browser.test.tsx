@@ -161,7 +161,7 @@ function skillToolbar(width: number, primaryActions: ReactNode = shareAction) {
         <TooltipProvider>
           <div style={{ position: 'relative', width }}>
             <DocumentPageActions
-              activeDocName="__skill__/global/header-preview"
+              activePath="__skill__/global/header-preview"
               isSourceMode={false}
               sourceDisabled={false}
               onModeChange={calls.mode}
@@ -314,7 +314,7 @@ test('a plain document shares one overflow for real export and Add properties', 
           <TooltipProvider>
             <div style={{ position: 'relative', width: 136 }}>
               <DocumentPageActions
-                activeDocName="plain-export"
+                activePath="plain-export"
                 isSourceMode={false}
                 sourceDisabled={false}
                 onModeChange={() => {}}
@@ -323,7 +323,7 @@ test('a plain document shares one overflow for real export and Add properties', 
                 sharing={{ inline: <Button size="sm">Share</Button> }}
                 renderExport={(menu) => (
                   <DocumentExport
-                    docName="plain-export"
+                    documentPath="plain-export"
                     provider={provider}
                     printable={false}
                     menu={menu}
@@ -371,7 +371,7 @@ test('PDF export returns focus to the surviving trigger across resizes from eith
           <TooltipProvider>
             <div style={{ position: 'relative', width: compactWidth }}>
               <DocumentPageActions
-                activeDocName="print-export"
+                activePath="print-export"
                 isSourceMode={false}
                 sourceDisabled={false}
                 onModeChange={() => {}}
@@ -380,7 +380,7 @@ test('PDF export returns focus to the surviving trigger across resizes from eith
                 sharing={{ inline: <Button size="sm">Share</Button> }}
                 renderExport={(menu) => (
                   <DocumentExport
-                    docName="print-export"
+                    documentPath="print-export"
                     provider={provider}
                     printable
                     menu={menu}

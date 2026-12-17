@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from './doc-context';
+import { setEditorPath } from './doc-context';
 import { ImageInlineZoom } from './image-inline-zoom';
 
 const SVG =
@@ -12,16 +12,16 @@ const extensions = [StarterKit, ImageInlineZoom.configure({ inline: true })];
 
 function InlineImageEditor({
   attrs,
-  docName,
+  documentPath,
 }: {
   attrs: { src: string; alt?: string; title?: string };
-  docName?: string;
+  documentPath?: string;
 }) {
   const editor = useEditor({
     extensions,
     immediatelyRender: true,
     onCreate: ({ editor }) => {
-      if (docName !== undefined) setEditorDocName(editor, docName);
+      if (documentPath !== undefined) setEditorPath(editor, documentPath);
       editor.commands.setContent({
         type: 'doc',
         content: [
@@ -42,7 +42,7 @@ function InlineImageEditor({
 
 async function renderImage(
   src: string,
-  options: { alt?: string; title?: string; docName?: string; resolved?: string } = {},
+  options: { alt?: string; title?: string; documentPath?: string; resolved?: string } = {},
 ) {
   const pathname = new URL(options.resolved ?? src, document.baseURI).pathname;
   onTestFinished(() => commands.stopServingPathBytes());
@@ -54,7 +54,7 @@ async function renderImage(
   renderWithI18n(
     <InlineImageEditor
       attrs={{ src, alt: options.alt, title: options.title }}
-      docName={options.docName}
+      documentPath={options.documentPath}
     />,
   );
 }
@@ -109,22 +109,22 @@ describe('ImageInlineZoomView — inline-image lightbox wrap', () => {
 
   test('resolves a `./`-relative inline src against the document folder, not the SPA root', async () => {
     const resolved = '/journal/assets/cat.svg';
-    await renderImage('./assets/cat.svg', { docName: 'journal/today', resolved });
+    await renderImage('./assets/cat.svg', { documentPath: 'journal/today', resolved });
     await expect.element(decorativeImage).toHaveAttribute('src', resolved);
   });
 
   test('resolves a `../`-relative inline src against the document folder', async () => {
     const resolved = '/journal/assets/cat.svg';
-    await renderImage('../../assets/cat.svg', { docName: 'journal/2026/12/today', resolved });
+    await renderImage('../../assets/cat.svg', { documentPath: 'journal/2026/12/today', resolved });
     await expect.element(decorativeImage).toHaveAttribute('src', resolved);
   });
 
-  test('leaves a server-absolute src untouched even with a docName (idempotent)', async () => {
-    await renderImage('/journal/assets/cat.svg', { docName: 'journal/today' });
+  test('leaves a server-absolute src untouched even with a documentPath (idempotent)', async () => {
+    await renderImage('/journal/assets/cat.svg', { documentPath: 'journal/today' });
     await expect.element(decorativeImage).toHaveAttribute('src', '/journal/assets/cat.svg');
   });
 
-  test('falls back to the raw src when no docName is registered (no base to resolve against)', async () => {
+  test('falls back to the raw src when no documentPath is registered (no base to resolve against)', async () => {
     await renderImage('./assets/cat.svg');
     await expect.element(decorativeImage).toHaveAttribute('src', './assets/cat.svg');
   });

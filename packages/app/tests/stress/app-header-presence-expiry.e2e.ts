@@ -25,10 +25,10 @@ async function recordInsertions(page: Page, selectors: readonly string[]) {
 }
 
 async function collapseWithPresence(page: Page, api: ApiHelpers) {
-  const docName = `header-presence-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Header presence\n' }]);
+  const documentPath = `header-presence-${crypto.randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Header presence\n' }]);
   await page.setViewportSize(NARROW_VIEWPORT);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.evaluate(() => document.fonts.ready);
 
@@ -45,7 +45,7 @@ async function collapseWithPresence(page: Page, api: ApiHelpers) {
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.clock.setFixedTime(Date.now());
-  await api.writeAsAgent(docName, '# Header presence\n\nAgent update.\n', {
+  await api.writeAsAgent(documentPath, '# Header presence\n\nAgent update.\n', {
     agentId: `header-agent-${crypto.randomUUID()}`,
     agentName: 'Header agent',
   });

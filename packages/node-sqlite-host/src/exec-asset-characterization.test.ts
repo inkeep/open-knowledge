@@ -35,9 +35,9 @@ const quiet = {
   advisories: [],
 };
 
-const page = (path: string, docName: string, title?: string) => ({
+const page = (path: string, legacyStem: string, title?: string) => ({
   path,
-  docName,
+  docName: legacyStem,
   version: expect.stringMatching(/^[^.]+\.\d+$/),
   ...(title === undefined ? {} : { title }),
   frontmatter: {},

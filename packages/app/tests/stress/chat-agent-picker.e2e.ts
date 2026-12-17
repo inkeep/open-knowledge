@@ -136,9 +136,9 @@ const test = base.extend<{ openTwoAgents: (options?: OpenOptions) => Promise<Two
         second.trackBrowserLaunches(page);
       }
 
-      const docName = `agent-picker-${randomUUID()}`;
-      await api.seedDocs([{ name: docName, markdown: '# Agent picker\n' }]);
-      await page.goto(`/#/${docName}.md`);
+      const documentPath = `agent-picker-${randomUUID()}`;
+      await api.seedDocs([{ name: documentPath, markdown: '# Agent picker\n' }]);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       await setHeaderPane(page, 'agents', true);
       const surface = page.locator('[data-slot="pane-card"][data-pane="agents"]');

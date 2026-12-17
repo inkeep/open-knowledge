@@ -349,7 +349,7 @@ describe('CC1Broadcaster', () => {
     expect(payload.folderSync).toEqual(folderSync);
   });
 
-  test('emitDiskAck publishes payload with docName + base64 sv + seq=1 on first call', () => {
+  test('emitDiskAck publishes payload with documentPath + base64 sv + seq=1 on first call', () => {
     const sv = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
     broadcaster.emitDiskAck('notes/intro', sv);
     expect(broadcasts).toHaveLength(1);
@@ -430,7 +430,7 @@ describe('CC1Broadcaster', () => {
     expect(broadcaster.getLatestDiskAckSVsAsBase64()).toEqual({});
   });
 
-  test('getLatestDiskAckSVsAsBase64 returns the latest SV per docName', () => {
+  test('getLatestDiskAckSVsAsBase64 returns the latest SV per documentPath', () => {
     broadcaster.emitDiskAck('notes/intro', new Uint8Array([0xde, 0xad]));
     broadcaster.emitDiskAck('notes/details', new Uint8Array([0xbe, 0xef]));
     const snapshot = broadcaster.getLatestDiskAckSVsAsBase64();
@@ -439,7 +439,7 @@ describe('CC1Broadcaster', () => {
     expect(snapshot['notes/details']).toBe(Buffer.from([0xbe, 0xef]).toString('base64'));
   });
 
-  test('getLatestDiskAckSVsAsBase64 reflects the most recent emit per docName', () => {
+  test('getLatestDiskAckSVsAsBase64 reflects the most recent emit per documentPath', () => {
     broadcaster.emitDiskAck('doc', new Uint8Array([0x01]));
     broadcaster.emitDiskAck('doc', new Uint8Array([0x01, 0x02]));
     broadcaster.emitDiskAck('doc', new Uint8Array([0x01, 0x02, 0x03]));

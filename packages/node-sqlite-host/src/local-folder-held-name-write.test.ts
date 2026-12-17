@@ -14,19 +14,19 @@ const HELD = 'tra\\cked.md';
 
 async function writeDocument(
   host: LocalFolderHost,
-  docName: string,
+  documentPath: string,
   content: string,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'append',
   });
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-async function documentText(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentText(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -190,11 +190,11 @@ test.skipIf(process.platform === 'win32')(
 );
 
 test.skipIf(process.platform === 'win32').each([
-  { file: 'tracked.md', docName: 'tracked' },
-  { file: 'renamed.md', docName: 'renamed' },
+  { file: 'tracked.md', documentPath: 'tracked' },
+  { file: 'renamed.md', documentPath: 'renamed' },
 ])(
   'renaming the held file to $file releases the page, and the edit reaches that file',
-  async ({ file, docName }) => {
+  async ({ file, documentPath }) => {
     const { sandbox, host, held } = await pageRenamedToAHeldName();
     const accepted = join(sandbox.folder, file);
 
@@ -205,13 +205,15 @@ test.skipIf(process.platform === 'win32').each([
     expect({
       files: (await readdir(sandbox.folder)).filter((name) => name.endsWith('.md')),
       file: await onDisk(accepted),
-      page: await documentText(host, docName),
+      page: await documentText(host, documentPath),
     }).toEqual({
       files: [file],
       file: `${TRACKED}\nAgent text.\n`,
       page: `${TRACKED}\nAgent text.\n`,
     });
-    expect((await writeDocument(host, docName, 'More.\n')).body).toMatchObject({ saved: true });
+    expect((await writeDocument(host, documentPath, 'More.\n')).body).toMatchObject({
+      saved: true,
+    });
     expect(await onDisk(accepted)).toBe(`${TRACKED}\nAgent text.\n\nMore.\n`);
   },
 );

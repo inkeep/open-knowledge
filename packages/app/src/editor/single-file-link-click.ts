@@ -16,7 +16,7 @@ import {
 import {
   buildPagesByBasenameIndex,
   buildPagesBySlugIndex,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
 } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { msg } from '@lingui/core/macro';
 import { createElement, type ReactNode } from 'react';
@@ -40,18 +40,18 @@ const REVEAL_REFUSALS = {
   'resolve-error': 'failed',
 } as const satisfies Record<RevealRefusalReason, LoneFileLinkRefusal>;
 
-function namesThisNote(link: LoneFileLinkRequest, noteDocName: string): boolean {
-  const pages = createTargetNamespace('document', [noteDocName]);
+function namesThisNote(link: LoneFileLinkRequest, notePath: string): boolean {
+  const pages = createTargetNamespace('document', [notePath]);
   if (link.kind === 'markdown') {
-    const target = classifyMarkdownHref(link.text, noteDocName);
-    return target?.kind === 'doc' && resolveName(pages, target.docName) === noteDocName;
+    const target = classifyMarkdownHref(link.text, notePath);
+    return target?.kind === 'doc' && resolveName(pages, target.documentPath) === notePath;
   }
-  const resolved = resolveWikiLinkTargetDocName(link.text, {
+  const resolved = resolveWikiLinkTargetPath(link.text, {
     pages,
     pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
     pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
   });
-  return resolved === noteDocName;
+  return resolved === notePath;
 }
 
 function namesAFile(text: string): boolean {
@@ -60,10 +60,10 @@ function namesAFile(text: string): boolean {
   return scheme === undefined || scheme.length === 1 || scheme.toLowerCase() === 'file';
 }
 
-export function linksToAnotherFile(link: LoneFileLinkRequest, noteDocName: string): boolean {
+export function linksToAnotherFile(link: LoneFileLinkRequest, notePath: string): boolean {
   const text = link.text.trim();
   if (!namesAFile(text)) return false;
-  return URL_SCHEME_RE.test(text) || !namesThisNote(link, noteDocName);
+  return URL_SCHEME_RE.test(text) || !namesThisNote(link, notePath);
 }
 
 function leafName(path: string, linkText: string): string {
@@ -242,11 +242,11 @@ export async function openLinkedFile(link: LoneFileLinkRequest): Promise<void> {
 
 export function claimSingleFileLinkClick(
   link: LoneFileLinkRequest,
-  noteDocName: string,
+  notePath: string,
   gesture: { readonly repeat: boolean },
 ): boolean | null {
   const host = readLocalSingleFileHost();
-  if (host === null || !linksToAnotherFile(link, noteDocName)) return null;
+  if (host === null || !linksToAnotherFile(link, notePath)) return null;
   if (host === 'browser') return false;
   if (!gesture.repeat) void openLinkedFile(link);
   return true;

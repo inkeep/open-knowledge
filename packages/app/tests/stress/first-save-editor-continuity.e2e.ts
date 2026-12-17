@@ -29,8 +29,8 @@ async function openMissingPage(page: Page, api: ApiHelpers) {
   await api.createPage(`${anchor}.md`);
   await page.goto(`/#/${anchor}.md`);
   await fileRow(page, `${anchor}.md`).waitFor({ state: 'visible' });
-  await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}.md`;
+  await page.evaluate((documentPath) => {
+    window.location.hash = `#/${documentPath}.md`;
   }, missing);
   const editor = visibleEditor(page);
   await expect

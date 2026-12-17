@@ -332,20 +332,20 @@ describe('full server-to-disk materialization', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ok-daemon-bound-db-'));
     expect(boundFolder).not.toBe(server.contentDir);
 
-    const docName = `daemon-${crypto.randomUUID()}.md`;
+    const documentPath = `daemon-${crypto.randomUUID()}.md`;
     writeFileSync(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       '# Server Doc\n\nauthored on the server\n',
       'utf-8',
     );
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     const custody = CustodyStore.open(join(dbDir, 'custody.db'));
-    const key: DocKey = { workspaceId: 'ws-harness', docId: docName };
+    const key: DocKey = { workspaceId: 'ws-harness', docId: documentPath };
     const sink = watcherSink();
     const { observed, observations, touched } = sink;
     const { handle: watcher, watcher: native } = await startScriptedWatcher(boundFolder, sink);
@@ -356,7 +356,7 @@ describe('full server-to-disk materialization', () => {
     });
 
     try {
-      const relPath = docName;
+      const relPath = documentPath;
       expect(conn.readSource()).toBe('# Server Doc\n\nauthored on the server\n');
       await materializer.materialize({
         key,

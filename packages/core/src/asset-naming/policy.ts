@@ -221,13 +221,13 @@ export function resolveCloudAssetName(request: CloudAssetNameRequest): CloudAsse
 
 export interface AssetFolderRequest {
   readonly attachmentFolderPath: string;
-  readonly parentDocName: string;
+  readonly parentPath: string;
   readonly dropTargetFolder?: string | undefined;
 }
 
 export function resolveAssetFolder(request: AssetFolderRequest): string {
   if (request.dropTargetFolder !== undefined) return request.dropTargetFolder;
-  return attachmentFolderForDocument(request.attachmentFolderPath, request.parentDocName);
+  return attachmentFolderForDocument(request.attachmentFolderPath, request.parentPath);
 }
 
 function withoutTrailingSlash(folder: string): string {
@@ -243,7 +243,7 @@ function isAdmissibleDropTarget(folder: string): boolean {
 }
 
 export interface UploadFolderRequest {
-  readonly parentDocName: string;
+  readonly parentPath: string;
   readonly placement?: UploadPlacement | undefined;
   readonly dropTargetFolder?: string | undefined;
   readonly attachmentFolderPath?: string | undefined;
@@ -262,14 +262,14 @@ export function resolveUploadFolder(request: UploadFolderRequest): string | unde
   if (!isUsableAttachmentFolderPath(configured)) return undefined;
   const folder = resolveAssetFolder({
     attachmentFolderPath: normalizeAttachmentFolderPath(configured),
-    parentDocName: request.parentDocName,
+    parentPath: request.parentPath,
   });
   return folder.split(/[/\\]/).includes('..') ? undefined : folder;
 }
 
 export interface UploadPlacementRequest {
   readonly folder?: string | undefined;
-  readonly parentDocName?: string | undefined;
+  readonly parentPath?: string | undefined;
   readonly placement?: UploadPlacement | undefined;
 }
 
@@ -278,9 +278,9 @@ function placedByAttachmentSetting(request: UploadPlacementRequest): boolean {
 }
 
 export function uploadAnchorDocument(request: UploadPlacementRequest): string | undefined {
-  const { parentDocName } = request;
-  return parentDocName !== undefined && parentDocName !== '' && placedByAttachmentSetting(request)
-    ? parentDocName
+  const { parentPath } = request;
+  return parentPath !== undefined && parentPath !== '' && placedByAttachmentSetting(request)
+    ? parentPath
     : undefined;
 }
 
@@ -290,7 +290,7 @@ export async function resolveUploadPlacement(
 ): Promise<string | undefined> {
   const readsSetting = placedByAttachmentSetting(request);
   return resolveUploadFolder({
-    parentDocName: request.parentDocName ?? '',
+    parentPath: request.parentPath ?? '',
     placement: request.placement,
     dropTargetFolder: request.folder,
     attachmentFolderPath: readsSetting ? await attachmentFolderPath?.() : undefined,

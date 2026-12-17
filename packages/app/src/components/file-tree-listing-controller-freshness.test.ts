@@ -10,7 +10,7 @@ import type { DocumentEntry, FileEntry, FolderEntry } from './file-tree-utils';
 const startedAt = Date.parse('2026-05-21T00:00:00Z');
 
 function document(path: string): DocumentEntry {
-  return { kind: 'document', docName: path, docExt: '.md', size: 0, modified: '' };
+  return { kind: 'document', documentPath: path, docExt: '.md', size: 0, modified: '' };
 }
 
 function page(

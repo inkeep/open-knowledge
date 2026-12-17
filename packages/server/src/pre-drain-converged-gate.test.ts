@@ -19,7 +19,7 @@ describe('pre-drain already-converged gate', () => {
   });
 
   test('a stale dirty flag over a converged doc skips instead of splicing identity bytes', () => {
-    const rig = createBridgeRaceRig({ docName: 'converged-gate.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'converged-gate.md' });
     try {
       rig.seedSource(BASE);
       rig.settle(1);
@@ -46,7 +46,7 @@ describe('pre-drain already-converged gate', () => {
   });
 
   test('a genuinely pending keystroke still flushes', () => {
-    const rig = createBridgeRaceRig({ docName: 'converged-gate-live.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'converged-gate-live.md' });
     try {
       const componentBase =
         '## Guide\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n\nTail paragraph.\n';

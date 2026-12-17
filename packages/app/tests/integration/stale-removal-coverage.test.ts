@@ -22,7 +22,7 @@ test('a recreation admitted during the final unload hook survives the older remo
   let held = false;
   const extension: Extension = {
     async beforeUnloadDocument({ documentName }) {
-      if (documentName !== scenario.docName || held) return;
+      if (documentName !== scenario.documentPath || held) return;
       held = true;
       reached.resolve();
       await release.promise;
@@ -40,7 +40,7 @@ test('a recreation admitted during the final unload hook survives the older remo
 
   const committed = scenario.lineageCommitted(originalLineage);
   const creating = createPageRequest(scenario.server.baseUrl, {
-    path: scenario.docName,
+    path: scenario.documentPath,
   });
   const replacement = await Promise.race([
     committed,
@@ -51,7 +51,7 @@ test('a recreation admitted during the final unload hook survives the older remo
   expect(replacement).toEqual({ docId: expect.any(String), epoch: expect.any(String) });
   expect(replacement?.docId).not.toBe(originalLineage?.docId);
   expect(replacement?.epoch).not.toBe(originalLineage?.epoch);
-  expect(await scenario.server.readStoredHead(scenario.docName)).toBe('');
+  expect(await scenario.server.readStoredHead(scenario.documentPath)).toBe('');
   expect(await scenario.readDocument()).toMatchObject({
     content: '',
     document: { id: replacement?.docId },
@@ -64,7 +64,7 @@ test('a recreation admitted during the final unload hook survives the older remo
   const response = await creating;
   expect(response.status).toBe(201);
   expect(await response.json()).toMatchObject({
-    document: { id: replacement?.docId, path: scenario.docName },
+    document: { id: replacement?.docId, path: scenario.documentPath },
   });
   const fresh = await opening;
   await scenario.finishDeletion();

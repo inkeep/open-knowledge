@@ -29,7 +29,7 @@ let editorEntry: {
 vi.doMock('./DocumentContext', () => ({
   useDocumentContext: () => ({
     principal: null,
-    activeDocName: DOC_NAME,
+    activePath: DOC_NAME,
     recycleDocument: () => {},
     openTarget: () => {},
   }),
@@ -158,7 +158,7 @@ describe('outline navigation in the WYSIWYG editor', () => {
 
   async function clickOutlineRow(index: number, slug: string): Promise<void> {
     const detail: OutlineNavDetail = {
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       index,
       slug,
       occurrence: 0,
@@ -199,7 +199,7 @@ describe('outline navigation in the WYSIWYG editor', () => {
 
     expect(scrolled).toEqual([]);
     expect(declinedNavigations()).toEqual([
-      expect.objectContaining({ docName: DOC_NAME, seam: 'outline' }),
+      expect.objectContaining({ documentPath: DOC_NAME, seam: 'outline' }),
     ]);
   });
 
@@ -207,7 +207,7 @@ describe('outline navigation in the WYSIWYG editor', () => {
     await renderEditor();
 
     const detail: OutlineNavDetail = {
-      docName: 'some-other-doc',
+      documentPath: 'some-other-doc',
       index: 1,
       slug: 'middle',
       occurrence: 0,

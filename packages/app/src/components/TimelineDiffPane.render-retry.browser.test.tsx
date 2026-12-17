@@ -7,7 +7,7 @@ vi.mock('next-themes', () => ({
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 import {
@@ -37,7 +37,7 @@ const VERSION_ID = 'c'.repeat(40);
 const PARENT_VERSION_ID = 'p'.repeat(40);
 
 const view: TimelineDiffView = {
-  docName: 'notes.md',
+  documentPath: 'notes.md',
   version: VERSION_ID,
   parentVersion: PARENT_VERSION_ID,
   laterEdits: 0,

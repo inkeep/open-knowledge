@@ -84,7 +84,7 @@ import {
   createRecentWritesReader,
   createStoredHeadStatReader,
   createStoredHeadsReader,
-  type DocNameResolver,
+  type PathResolver,
 } from './head-mirror-read.ts';
 import { sweepHeadMirror } from './head-mirror-sweep.ts';
 import type { KeyframeWriter } from './keyframe.ts';
@@ -258,7 +258,7 @@ export interface SocketWriteAdmission {
 
 export interface SqlitePersistenceOptions {
   readonly db: BrainDb;
-  readonly registry: DocLineageResolver & DocNameResolver;
+  readonly registry: DocLineageResolver & PathResolver;
   readonly write?: SqlitePersistenceWriteOptions;
   readonly replayPendingSearchHeads?: boolean;
   readonly mentionByteBudget?: number;

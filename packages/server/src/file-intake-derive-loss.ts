@@ -16,7 +16,7 @@ export interface FileIntakeDeriveLossObserver {
 
 export function createFileIntakeDeriveLossObserver(
   report: BridgeDeriveLossReporter,
-  docName: string,
+  documentPath: string,
   document: Y.Doc,
   embeds:
     | {
@@ -31,18 +31,18 @@ export function createFileIntakeDeriveLossObserver(
   return {
     observe<T>(apply: () => T): T {
       return observeAppliedDeriveLoss(
-        docName,
+        documentPath,
         document,
         (observation) => {
           observed = observation;
         },
-        embeds && { ...embeds, sourcePath: docName },
+        embeds && { ...embeds, sourcePath: documentPath },
         apply,
       );
     },
     settle() {
       if (observed !== undefined)
-        report(docName, observed, FILE_SYSTEM_WRITER.id, DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE);
+        report(documentPath, observed, FILE_SYSTEM_WRITER.id, DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE);
     },
   };
 }

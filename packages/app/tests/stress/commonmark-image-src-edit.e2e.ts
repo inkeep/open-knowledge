@@ -38,18 +38,18 @@ test('a src edit on a doc-relative image in the Properties panel saves the new U
   workerServer,
 }) => {
   const suffix = randomUUID().slice(0, 8);
-  const docName = `notes/image-src-edit-${suffix}`;
+  const documentPath = `notes/image-src-edit-${suffix}`;
   const imageFile = `img-${suffix}.png`;
   const seed = `# Notes\n\n![](${imageFile})\n\nAfter.\n`;
-  await api.createPage(`${docName}.md`);
+  await api.createPage(`${documentPath}.md`);
   ownedContentPaths.push(join(workerServer.contentDir, 'notes', imageFile));
   writeFileSync(
     join(workerServer.contentDir, 'notes', imageFile),
     readFileSync(join(FIXTURES_DIR, 'real-shot.png')),
   );
-  await api.testReset(docName);
-  await api.replaceDoc(docName, seed);
-  await page.goto(`/#/${docName}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, seed);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(IMAGE).first()).toBeVisible();
   expect(await readSource(page), 'opening the document changed its bytes').toBe(seed);

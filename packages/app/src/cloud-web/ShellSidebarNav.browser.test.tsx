@@ -64,7 +64,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: ACME.workspaceId,
   brainId: 'b000001e-0000-4000-8000-000000000000',
   documentId: '00000000-0000-4000-8000-0000000000f1',
-  docName: 'launch-plan',
+  documentPath: 'launch-plan',
   docExt: '.md',
   principalId: 'usr_settings',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

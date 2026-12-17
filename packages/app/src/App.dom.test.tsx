@@ -50,8 +50,8 @@ function AppProviders({ children }: { children: ReactNode }) {
 }
 
 type NavigationTarget =
-  | { kind: 'doc'; target: string; docName: string }
-  | { kind: 'folder-index'; target: string; docName: string; folderPath: string }
+  | { kind: 'doc'; target: string; documentPath: string }
+  | { kind: 'folder-index'; target: string; documentPath: string; folderPath: string }
   | { kind: 'folder'; target: string; folderPath: string }
   | { kind: 'asset'; target: string; assetPath: string; mediaKind: string }
   | { kind: 'missing'; target: string };
@@ -76,10 +76,7 @@ function listedDocumentIndex(): DocumentIndex {
     indexedListing.filesListedByName !== filesListedByName ||
     indexedListing.savedListing !== savedListing
   ) {
-    const paths = new Map([
-      ...Array.from(pages, (path) => [path, storedDocumentPath(path)] as const),
-      ...Array.from(filesListedByName, (path) => [path, storedDocumentPath(path)] as const),
-    ]);
+    const paths = new Set([...pages, ...filesListedByName].map(storedDocumentPath));
     indexedListing = {
       pages,
       pageExtensions,
@@ -134,7 +131,7 @@ function selectedPathForMockTarget(target: NavigationTarget): string | null {
 function applyOpenTargetMock(target: NavigationTarget, options: MockOpenTargetOptions) {
   const activeTabId =
     activeTarget?.kind === 'doc'
-      ? activeTarget.docName
+      ? activeTarget.documentPath
       : activeTarget?.kind === 'missing'
         ? activeTarget.target
         : null;
@@ -151,7 +148,7 @@ function applyOpenTargetMock(target: NavigationTarget, options: MockOpenTargetOp
 
 let openTargetTransitionMock = vi.fn(applyOpenTargetMock);
 let resolveNavigationTargetMock = vi.fn(
-  (docName: string): NavigationTarget => ({ kind: 'doc', target: docName, docName }),
+  (documentPath: string): NavigationTarget => ({ kind: 'doc', target: documentPath, documentPath }),
 );
 let downgradeFolderIndexForHashNavMock = vi.fn((target: NavigationTarget) => target);
 let withLargeFileOpenGuardMock = vi.fn((target: NavigationTarget) => target);
@@ -173,11 +170,11 @@ vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
     collabUrl,
-    activeDocName: activeTarget?.kind === 'doc' ? activeTarget.docName : null,
+    activePath: activeTarget?.kind === 'doc' ? activeTarget.documentPath : null,
     activeNewTabId: null,
     activeTabId:
       activeTarget?.kind === 'doc'
-        ? activeTarget.docName
+        ? activeTarget.documentPath
         : activeTarget?.kind === 'missing'
           ? activeTarget.target
           : null,
@@ -491,7 +488,11 @@ describe('App runtime wiring', () => {
     promoteAllPreviewTabsMock = vi.fn(() => {});
     openTargetTransitionMock = vi.fn(applyOpenTargetMock);
     resolveNavigationTargetMock = vi.fn(
-      (docName: string): NavigationTarget => ({ kind: 'doc', target: docName, docName }),
+      (documentPath: string): NavigationTarget => ({
+        kind: 'doc',
+        target: documentPath,
+        documentPath,
+      }),
     );
     downgradeFolderIndexForHashNavMock = vi.fn((target: NavigationTarget) => target);
     withLargeFileOpenGuardMock = vi.fn((target: NavigationTarget) => target);
@@ -521,7 +522,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'README.md', docName: 'README.md' },
+          { kind: 'doc', target: 'README.md', documentPath: 'README.md' },
           { disposition: 'permanent', consumeActiveNewTab: true, sidebarActivation: 'automatic' },
         ),
       );
@@ -534,7 +535,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'index.md', docName: 'index.md' },
+          { kind: 'doc', target: 'index.md', documentPath: 'index.md' },
           { disposition: 'permanent', consumeActiveNewTab: true, sidebarActivation: 'automatic' },
         ),
       );
@@ -558,17 +559,17 @@ describe('App runtime wiring', () => {
       renderApp();
       await waitFor(() => expect(openTargetTransitionMock).toHaveBeenCalled());
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README.md', docName: 'README.md' },
+        { kind: 'doc', target: 'README.md', documentPath: 'README.md' },
         expect.anything(),
       );
       cleanup();
 
       setHash('');
-      activeTarget = { kind: 'doc', target: 'docs/guide.md', docName: 'docs/guide.md' };
+      activeTarget = { kind: 'doc', target: 'docs/guide.md', documentPath: 'docs/guide.md' };
       renderApp();
       await Promise.resolve();
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README.md', docName: 'README.md' },
+        { kind: 'doc', target: 'README.md', documentPath: 'README.md' },
         expect.anything(),
       );
     });
@@ -590,7 +591,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => expect(openTargetTransitionMock).toHaveBeenCalled());
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README.md', docName: 'README.md' },
+        { kind: 'doc', target: 'README.md', documentPath: 'README.md' },
         expect.anything(),
       );
       expect(window.location.hash).toBe('#/');
@@ -820,7 +821,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: '# 2 - Tokens.md', docName: '# 2 - Tokens.md' },
+        { kind: 'doc', target: '# 2 - Tokens.md', documentPath: '# 2 - Tokens.md' },
         OPEN_FROM_ADDRESS,
       );
     });
@@ -828,14 +829,14 @@ describe('App runtime wiring', () => {
   });
 
   test('delegates an already-active hash target to the provider without reopening it', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+    activeTarget = { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' };
     setHash('#/page-a.md');
 
     renderApp();
 
     await Promise.resolve();
     expect(openTargetTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
+      { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' },
       {
         deliberate: false,
         disposition: 'permanent',
@@ -853,7 +854,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
+        { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' },
         {
           deliberate: false,
           disposition: 'permanent',
@@ -906,12 +907,12 @@ describe('App runtime wiring', () => {
       await waitFor(() => expect(window.location.hash).toBe('#/config.json'));
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'doc', docName: 'config.json' }),
+          expect.objectContaining({ kind: 'doc', documentPath: 'config.json' }),
           expect.anything(),
         ),
       );
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        expect.objectContaining({ docName: '__file__/config.json' }),
+        expect.objectContaining({ documentPath: '__file__/config.json' }),
         expect.anything(),
       );
     });
@@ -990,7 +991,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'doc', docName: 'src/a.ts' }),
+          expect.objectContaining({ kind: 'doc', documentPath: 'src/a.ts' }),
           expect.objectContaining({ preserveActiveTarget: true }),
         ),
       );
@@ -1018,7 +1019,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() =>
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'doc', docName: 'src/a.ts' }),
+        expect.objectContaining({ kind: 'doc', documentPath: 'src/a.ts' }),
         expect.anything(),
       ),
     );
@@ -1036,7 +1037,7 @@ describe('App runtime wiring', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/settings.json'));
     await waitFor(() =>
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'settings.json', docName: 'settings.json' },
+        { kind: 'doc', target: 'settings.json', documentPath: 'settings.json' },
         expect.objectContaining({ consumeActiveNewTab: true, preserveActiveTarget: true }),
       ),
     );
@@ -1146,7 +1147,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-a.md',
-          docName: 'page-a.md',
+          documentPath: 'page-a.md',
         },
         {
           deliberate: false,
@@ -1169,7 +1170,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-b.md',
-          docName: 'page-b.md',
+          documentPath: 'page-b.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1189,7 +1190,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-a.md',
-          docName: 'page-a.md',
+          documentPath: 'page-a.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1209,7 +1210,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-b.md',
-          docName: 'page-b.md',
+          documentPath: 'page-b.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1227,7 +1228,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
+        { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1241,7 +1242,7 @@ describe('App runtime wiring', () => {
     await waitFor(() => {
       expect(window.location.hash).toBe('#/page-b.md');
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
+        { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1258,18 +1259,18 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => expect(retryTransitionMock).toHaveBeenCalledTimes(1));
     expect(retryTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
+      { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' },
       expect.objectContaining({ disposition: 'preview' }),
     );
 
-    activeTarget = { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' };
+    activeTarget = { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' };
     view.rerender(<App />);
     retryTransitionMock.mockClear();
 
     window.location.hash = '#/page-c.md';
     await waitFor(() => {
       expect(retryTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-c.md', docName: 'page-c.md' },
+        { kind: 'doc', target: 'page-c.md', documentPath: 'page-c.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1281,7 +1282,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
+        { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1306,7 +1307,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
+        { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1321,7 +1322,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-a.md',
-          docName: 'page-a.md',
+          documentPath: 'page-a.md',
         },
         {
           deliberate: false,
@@ -1342,7 +1343,7 @@ describe('App runtime wiring', () => {
         {
           kind: 'doc',
           target: 'page-b.md',
-          docName: 'page-b.md',
+          documentPath: 'page-b.md',
         },
         {
           deliberate: true,
@@ -1355,7 +1356,7 @@ describe('App runtime wiring', () => {
   });
 
   test('keeps a sidebar preview disposition while the active workspace publication lags', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+    activeTarget = { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' };
     openTabs = ['page-a.md'];
     setHash('#/page-a.md');
     const view = renderApp();
@@ -1369,7 +1370,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
+        { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1422,7 +1423,7 @@ describe('App runtime wiring', () => {
   });
 
   test('an address change to the document already open shows a hidden editor unless the workspace wrote it', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+    activeTarget = { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' };
     setHash('#/page-a.md');
     renderApp();
     await Promise.resolve();
@@ -1437,7 +1438,7 @@ describe('App runtime wiring', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(requests).toEqual([{ pane: 'editor', open: true }]);
     expect(openTargetTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
+      { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' },
       {
         deliberate: true,
         disposition: 'permanent',
@@ -1450,7 +1451,7 @@ describe('App runtime wiring', () => {
 
   test('active doc and folder targets are pushed to the desktop bridge', async () => {
     const bridge = createBridge();
-    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', docName: 'docs/readme.mdx' };
+    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', documentPath: 'docs/readme.mdx' };
 
     renderApp({ bridge });
     await act(async () => {});
@@ -1555,7 +1556,7 @@ describe('App runtime wiring', () => {
   });
 
   test('active-target push is a web-mode no-op without the desktop bridge', () => {
-    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', docName: 'docs/readme.mdx' };
+    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', documentPath: 'docs/readme.mdx' };
 
     renderApp();
 
@@ -1691,7 +1692,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'other-doc.md', docName: 'other-doc.md' },
+          { kind: 'doc', target: 'other-doc.md', documentPath: 'other-doc.md' },
           {
             deliberate: true,
             disposition: 'permanent',
@@ -1710,7 +1711,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'kept-doc.md', docName: 'kept-doc.md' },
+          { kind: 'doc', target: 'kept-doc.md', documentPath: 'kept-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',
@@ -1738,7 +1739,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'kept-doc.md', docName: 'kept-doc.md' },
+          { kind: 'doc', target: 'kept-doc.md', documentPath: 'kept-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',
@@ -1763,7 +1764,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'poison-doc.md', docName: 'poison-doc.md' },
+          { kind: 'doc', target: 'poison-doc.md', documentPath: 'poison-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',

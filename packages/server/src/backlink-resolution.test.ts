@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { skillLiveDocName } from '@inkeep/openknowledge-core';
+import { skillLivePath } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { BacklinkIndex } from './backlink-index.ts';
 import { getLocalDir } from './config/paths.ts';
@@ -64,7 +64,7 @@ describe('resolved document relationships', () => {
     expect(index.getOrphans(['notes/beta', 'source', 'second'], 'outgoing')).toEqual([
       'notes/beta',
     ]);
-    expect(index.getHubs()).toEqual([{ docName: 'notes/beta', count: 2 }]);
+    expect(index.getHubs()).toEqual([{ documentPath: 'notes/beta', count: 2 }]);
     expect(index.getLinkGraph().links).toEqual([
       { source: 'source', target: 'notes/beta' },
       { source: 'second', target: 'notes/beta' },
@@ -123,7 +123,7 @@ describe('resolved document relationships', () => {
       changedDocs: [],
     });
     expect(
-      reloaded.getRenameSourceInventory().find((entry) => entry.docName === 'source.md'),
+      reloaded.getRenameSourceInventory().find((entry) => entry.documentPath === 'source.md'),
     ).toEqual(expect.objectContaining({ wikiTargets: ['beta'] }));
     verify(reloaded);
     reloaded.updateDocumentFromMarkdown('source.md', '[literal](/beta.md#literal)');
@@ -180,14 +180,14 @@ describe('resolved document relationships', () => {
       );
     const graph = index.getLinkGraph();
     expect(graph.nodes.filter((node) => node.id === 'target')).toEqual([
-      { kind: 'doc', id: 'target', docName: 'target', anchor: 'anchor-0' },
+      { kind: 'doc', id: 'target', documentPath: 'target', anchor: 'anchor-0' },
     ]);
     expect(graph.links).toHaveLength(100);
     index.deleteDocument('sources/000');
     expect(index.getLinkGraph().nodes.find((node) => node.id === 'target')).toEqual({
       kind: 'doc',
       id: 'target',
-      docName: 'target',
+      documentPath: 'target',
       anchor: 'anchor-1',
     });
   });
@@ -229,7 +229,7 @@ describe('resolved document relationships', () => {
       },
     ]);
     expect(index.getOrphans(['notes/beta', 'notes/gamma'], 'incoming')).toEqual(['notes/beta']);
-    expect(index.getHubs()).toEqual([{ docName: 'notes/gamma', count: 1 }]);
+    expect(index.getHubs()).toEqual([{ documentPath: 'notes/gamma', count: 1 }]);
     expect(index.getLinkGraph().links).toEqual([{ source: 'source', target: 'notes/gamma' }]);
     expect(index.getLinkGraphNeighborhood('notes/beta', 1).nodes.map((node) => node.id)).toEqual([
       'notes/beta',
@@ -237,7 +237,7 @@ describe('resolved document relationships', () => {
   });
 
   test('incrementally maintained relationships equal a fresh rebuild after create, delete and edit walks', () => {
-    const docNames = [
+    const documentPaths = [
       'x.md',
       'x.md.md',
       'x.md.md.md',
@@ -281,12 +281,12 @@ describe('resolved document relationships', () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed % bound;
     };
-    const names = [...new Set([...docNames, ...targets])];
+    const names = [...new Set([...documentPaths, ...targets])];
     for (let walk = 0; walk < 40; walk++) {
       const { index } = createIndex();
       const docs = new Map<string, string>();
       for (let step = 0; step < 30; step++) {
-        const name = docNames[next(docNames.length)] as string;
+        const name = documentPaths[next(documentPaths.length)] as string;
         if (docs.has(name) && next(4) === 0) {
           docs.delete(name);
           index.deleteDocument(name);
@@ -329,7 +329,7 @@ describe('resolved document relationships', () => {
 
   test('global skills cannot steal fuzzy targets while explicit and structural skill links survive', () => {
     const { index } = createIndex();
-    const global = skillLiveDocName('global', 'guide');
+    const global = skillLivePath('global', 'guide');
     const globalReference = `${global}/references/beta`;
     index.registerGlobalSkillBundleNode(global);
     index.registerGlobalSkillBundleNode(globalReference);

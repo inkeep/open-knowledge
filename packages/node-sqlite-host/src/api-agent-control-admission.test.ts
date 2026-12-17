@@ -15,9 +15,9 @@ afterAll(async () => {
 });
 
 test('agent writes receive a safe actionable refusal without a created file', async () => {
-  const docName = 'admission-1';
+  const documentPath = 'admission-1';
   const { status, body } = await call(rig.host, 'POST', 'documents', {
-    path: `${docName}.md`,
+    path: `${documentPath}.md`,
     content: unsafe,
   });
   const content = JSON.stringify(body);
@@ -27,5 +27,5 @@ test('agent writes receive a safe actionable refusal without a created file', as
   expect.soft(content).not.toContain('secret-prefix');
   expect.soft(content).not.toContain('secret-suffix');
   expect.soft(content.length).toBeLessThan(2048);
-  expect.soft(existsSync(join(rig.folder, `${docName}.md`))).toBe(false);
+  expect.soft(existsSync(join(rig.folder, `${documentPath}.md`))).toBe(false);
 });

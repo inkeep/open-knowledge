@@ -15,10 +15,13 @@ afterAll(async () => {
 
 describe('test-reset envelope (RFC 9457)', () => {
   test('happy path emits flat success body with application/json', async () => {
-    const docName = `test-reset-target-${crypto.randomUUID().slice(0, 8)}.md`;
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/test-reset?docName=${docName}`, {
-      method: 'POST',
-    });
+    const documentPath = `test-reset-target-${crypto.randomUUID().slice(0, 8)}.md`;
+    const res = await fetch(
+      `http://127.0.0.1:${server.port}/api/test-reset?documentPath=${documentPath}`,
+      {
+        method: 'POST',
+      },
+    );
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -27,9 +30,9 @@ describe('test-reset envelope (RFC 9457)', () => {
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
 
-  test('path-traversal docName emits 400 urn:openknowledge:error:invalid-request', async () => {
+  test('path-traversal documentPath emits 400 urn:openknowledge:error:invalid-request', async () => {
     const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/test-reset?docName=${encodeURIComponent('../escape')}`,
+      `http://127.0.0.1:${server.port}/api/test-reset?documentPath=${encodeURIComponent('../escape')}`,
       { method: 'POST' },
     );
     expect(res.status).toBe(400);

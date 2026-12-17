@@ -102,7 +102,7 @@ test.each(CREATIONS)(
         await expect(access(join(folder, `${creation.path}.md`))).rejects.toThrow();
       expect(await fileTreeOpening(probe.port, creation.path)).toEqual({
         kind: 'document',
-        docName: creation.path,
+        documentPath: creation.path,
         editor: creation.editor,
       });
     });
@@ -141,7 +141,7 @@ test.each(INLINE_NAMINGS)(
       expect(registeredPath(probe, naming.path)).toBe(naming.path);
       expect(await fileTreeOpening(probe.port, naming.path)).toEqual({
         kind: 'document',
-        docName: naming.path,
+        documentPath: naming.path,
         editor: naming.editor,
       });
     });

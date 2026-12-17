@@ -9,7 +9,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
-import { anchorFromHash, docNameFromHash } from '@/lib/doc-hash';
+import { anchorFromHash, documentPathFromHash } from '@/lib/doc-hash';
 import { REPEAT_ANCHOR_NAV_EVENT } from '../anchor-navigation-event.ts';
 import { useEditorDocumentName } from '../document-activity-context.tsx';
 import { getEditorView } from '../utils/get-editor-view.ts';
@@ -170,7 +170,8 @@ export function Tabs({ id, children }: TabsProps) {
     const follow = () => {
       const route = currentRoute();
       const namesThisDocument =
-        documentName === null || docNameFromHash(route, currentDocumentIndex()) === documentName;
+        documentName === null ||
+        documentPathFromHash(route, currentDocumentIndex()) === documentName;
       setPendingAnchor(namesThisDocument ? anchorFromHash(route) : null);
     };
     follow();

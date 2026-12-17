@@ -17,7 +17,7 @@ import type { ReconcileInput, ReconcileOutcome } from './guarded-merge.ts';
 const DOC = 'daemon-doc';
 
 function input(base: string, ours: string, theirs: string): ReconcileInput {
-  return { docName: DOC, base, ours, theirs };
+  return { documentPath: DOC, base, ours, theirs };
 }
 
 describe('the loss tripwire flags dropped ours-only lines by multiset containment', () => {

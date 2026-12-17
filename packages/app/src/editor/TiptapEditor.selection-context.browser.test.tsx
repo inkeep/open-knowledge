@@ -27,7 +27,7 @@ vi.doMock('./DocumentContext', async (importOriginal) => {
     ...actual,
     useDocumentContext: () => ({
       principal: null,
-      activeDocName: DOC_NAME,
+      activePath: DOC_NAME,
       recycleDocument: () => {},
       openTarget: () => {},
     }),
@@ -98,7 +98,7 @@ beforeEach(() => {
     },
   });
   entry = mountTiptapEditor({
-    docName: DOC_NAME,
+    documentPath: DOC_NAME,
     container: construction,
     factory: () => ({
       editor,

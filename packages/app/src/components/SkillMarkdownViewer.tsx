@@ -12,30 +12,30 @@ export function SkillMarkdownViewer({
   fileName,
   text,
   flow = false,
-  linkBaseDocName,
-  skillPathLinkDocName,
+  linkBasePath,
+  skillPathLinkPath,
   onBundlePathClick,
 }: {
   fileName: string;
   text: string;
   flow?: boolean;
-  linkBaseDocName?: string;
-  skillPathLinkDocName?: string;
+  linkBasePath?: string;
+  skillPathLinkPath?: string;
   onBundlePathClick?: (path: string) => boolean;
 }) {
   const body = stripFrontmatter(text).body;
   const baseExtensions = sharedExtensions.map((ext) =>
     ext.name === 'link'
       ? (ext as typeof InternalLink).configure({
-          ...(linkBaseDocName ? { docName: linkBaseDocName } : {}),
+          ...(linkBasePath ? { documentPath: linkBasePath } : {}),
           opensFileUrlLinks: false,
         })
       : ext,
   );
-  const extensions = skillPathLinkDocName
+  const extensions = skillPathLinkPath
     ? [
         ...baseExtensions,
-        SkillPathLinks.configure({ docName: skillPathLinkDocName, onBundlePathClick }),
+        SkillPathLinks.configure({ documentPath: skillPathLinkPath, onBundlePathClick }),
       ]
     : baseExtensions;
   const editor = useEditor(
@@ -49,7 +49,7 @@ export function SkillMarkdownViewer({
         },
       },
     },
-    [text, linkBaseDocName, skillPathLinkDocName],
+    [text, linkBasePath, skillPathLinkPath],
   );
 
   const [portalTarget] = useState(() => {

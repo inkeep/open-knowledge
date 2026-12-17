@@ -77,14 +77,14 @@ export function ComposerMentionMenu({
             const displayPath = isFolder ? `${item.path}/` : item.path;
             return (
               <button
-                key={item.docName}
+                key={item.documentPath}
                 id={`${listboxId}-option-${index}`}
                 type="button"
                 role="option"
                 aria-selected={active}
                 data-selected={active}
                 data-mention-kind={kind}
-                data-testid={`composer-mention-option-${item.docName}`}
+                data-testid={`composer-mention-option-${item.documentPath}`}
                 className={cn(
                   'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
                   active && 'bg-accent text-accent-foreground',

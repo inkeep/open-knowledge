@@ -27,7 +27,7 @@ describe('ConflictEntrySchema', () => {
         file: 'docs/foo.md',
         detectedAt: '2026-04-30T10:00:00.000Z',
         conflict: 'merge-native',
-        docName: 'docs/foo',
+        documentPath: 'docs/foo',
       }).success,
     ).toBe(true);
   });
@@ -37,20 +37,20 @@ describe('ConflictEntrySchema', () => {
         file: 'docs/foo.md',
         detectedAt: '2026-04-30T10:00:00.000Z',
         conflict: 'working-tree',
-        docName: 'docs/foo',
+        documentPath: 'docs/foo',
         theirsSha: 'def5678',
         baseSha: '0000000',
       }).success,
     ).toBe(true);
   });
-  test('parses an entry outside the content dir with a null docName', () => {
+  test('parses an entry outside the content dir with a null documentPath', () => {
     expect(
       ConflictEntrySchema.safeParse({
         file: 'outside/foo.md',
         detectedAt: '2026-04-30T10:00:00.000Z',
         conflict: 'reconcile',
         reason: 'disk-markers',
-        docName: null,
+        documentPath: null,
       }).success,
     ).toBe(true);
   });
@@ -59,7 +59,7 @@ describe('ConflictEntrySchema', () => {
       ConflictEntrySchema.safeParse({
         file: 'docs/foo.md',
         detectedAt: '2026-04-30T10:00:00.000Z',
-        docName: 'docs/foo',
+        documentPath: 'docs/foo',
       }).success,
     ).toBe(false);
   });
@@ -69,7 +69,7 @@ describe('ConflictEntrySchema', () => {
         file: '',
         detectedAt: '2026-04-30T10:00:00.000Z',
         conflict: 'merge-native',
-        docName: null,
+        documentPath: null,
       }).success,
     ).toBe(false);
   });
@@ -87,7 +87,7 @@ describe('ConflictsSuccessSchema', () => {
             file: 'a.md',
             detectedAt: '2026-04-30T10:00:00.000Z',
             conflict: 'merge-native',
-            docName: 'a',
+            documentPath: 'a',
           },
         ],
       }).success,
@@ -104,14 +104,14 @@ describe('ConflictsSuccessSchema', () => {
           detectedAt: '2026-04-30T10:00:00.000Z',
           conflict: 'reconcile',
           reason: 'refused-no-base',
-          docName: 'a',
+          documentPath: 'a',
         },
         {
           file: 'b.md',
           detectedAt: '2026-04-30T10:00:01.000Z',
           conflict: 'reconcile',
           reason: 'a-reason-shipped-after-this-client',
-          docName: 'b',
+          documentPath: 'b',
         },
       ],
     });

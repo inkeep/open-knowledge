@@ -91,9 +91,9 @@ describe('CC1 broadcast — L1 integration', () => {
       await waitForSync(provider);
       await wait(100);
 
-      const docName = `cc1-empty-${crypto.randomUUID()}.md`;
+      const documentPath = `cc1-empty-${crypto.randomUUID()}.md`;
       const filesBefore = Math.max(0, ...signals.map((signal) => signal.seq));
-      writeFileSync(join(server.contentDir, docName), '', 'utf-8');
+      writeFileSync(join(server.contentDir, documentPath), '', 'utf-8');
 
       await pollUntil(
         () => signals.some((signal) => signal.seq > filesBefore),
@@ -107,7 +107,7 @@ describe('CC1 broadcast — L1 integration', () => {
 
       await expect(
         pollUntil(
-          () => isDocumentListed(server.port, docName),
+          () => isDocumentListed(server.port, documentPath),
           5000,
           50,
           'the empty file to appear in documents',
@@ -161,16 +161,16 @@ describe('CC1 broadcast — L1 integration', () => {
 
       const burstDocs: string[] = [];
       for (let i = 0; i < 50; i++) {
-        const docName = `cc1-burst-${i}-${crypto.randomUUID()}.md`;
-        burstDocs.push(docName);
-        writeFileSync(join(server.contentDir, docName), `# burst ${i}\n`, 'utf-8');
+        const documentPath = `cc1-burst-${i}-${crypto.randomUUID()}.md`;
+        burstDocs.push(documentPath);
+        writeFileSync(join(server.contentDir, documentPath), `# burst ${i}\n`, 'utf-8');
       }
 
       await pollUntil(() => signals.length > baseline, 5000, 20, 'a ch:files signal for the burst');
       await pollUntil(
         async () => {
           const listed = new Set(await readListedDocumentNames(server.port));
-          return burstDocs.every((docName) => listed.has(docName));
+          return burstDocs.every((documentPath) => listed.has(documentPath));
         },
         5000,
         50,
@@ -226,7 +226,7 @@ describe('CC1 broadcast — L1 integration', () => {
     expect(systemDocs).toHaveLength(0);
   });
 
-  test('The versioned document create rejects __system__ docName', async () => {
+  test('The versioned document create rejects __system__ documentPath', async () => {
     const res = await createPageRequest(server.port, { path: '__system__' });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
@@ -336,9 +336,9 @@ describe('CC1 broadcast — L1 integration', () => {
     }
   });
 
-  test('reconcile with __system__ docName returns noop', () => {
+  test('reconcile with __system__ documentPath returns noop', () => {
     const result = reconcile({
-      docName: SYSTEM_DOC_NAME,
+      documentPath: SYSTEM_DOC_NAME,
       base: '',
       ours: 'any content',
       theirs: 'different content',

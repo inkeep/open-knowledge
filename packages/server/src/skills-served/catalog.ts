@@ -481,7 +481,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
       key !== undefined &&
       more.length === 0 &&
       read?.version !== undefined &&
-      versionKey(read.version) === versionKey(stats.get(read.docName)?.version);
+      versionKey(read.version) === versionKey(stats.get(read.documentPath)?.version);
     if (key !== undefined && atHead) texts.set(key, text);
     return { text, atHead };
   };

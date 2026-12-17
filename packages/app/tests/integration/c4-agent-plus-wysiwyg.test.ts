@@ -62,13 +62,15 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C4: agent write + concurrent WYSIWYG', () => {
   test('agent write while client types WYSIWYG — both contributions preserved', async () => {
-    const docName = `c4-basic-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const documentPath = `c4-basic-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
+      skipInvariantWatcher: true,
+    });
     try {
       appendParagraph(client, 'C4-WYSIWYG-USER-EDIT');
 
       await agentWriteMd(server.port, '# C4-AGENT-HEADING\n\nC4-agent-body.', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -82,11 +84,13 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('agent write with seed content + WYSIWYG — seed and both edits survive', async () => {
-    const docName = `c4-seed-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const documentPath = `c4-seed-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
+      skipInvariantWatcher: true,
+    });
     try {
       await agentWriteMd(server.port, '# Existing Document\n\nBase content here.', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Base content'), 5000);
@@ -98,7 +102,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
       await wait(200);
 
       await agentWriteMd(server.port, '\n\nC4-SEED-AGENT-APPEND\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -116,10 +120,10 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('agent write + WYSIWYG with two clients — all contributions converge', async () => {
-    const docName = `c4-multi-${crypto.randomUUID()}.md`;
+    const documentPath = `c4-multi-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
@@ -136,7 +140,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
       await wait(400);
 
       await agentWriteMd(server.port, '\n\nC4-MULTI-AGENT-WRITE\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -151,11 +155,13 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('sequential agent then WYSIWYG — bridge invariant holds at each step', async () => {
-    const docName = `c4-seq-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const documentPath = `c4-seq-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
+      skipInvariantWatcher: true,
+    });
     try {
       await agentWriteMd(server.port, '# C4-SEQ-AGENT-FIRST\n\nAgent paragraph.', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('C4-SEQ-AGENT-FIRST'), 5000);
@@ -175,10 +181,12 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('rapid agent writes interleaved with WYSIWYG — no content loss', async () => {
-    const docName = `c4-rapid-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const documentPath = `c4-rapid-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
+      skipInvariantWatcher: true,
+    });
     try {
-      await agentWriteMd(server.port, '# Rapid Test\n', { docName, position: 'replace' });
+      await agentWriteMd(server.port, '# Rapid Test\n', { documentPath, position: 'replace' });
       await pollUntil(() => client.ytext.toString().includes('Rapid Test'), 5000);
       await wait(500);
 
@@ -187,7 +195,10 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
       await pollUntil(() => client.ytext.toString().includes('C4-RAPID-WYSIWYG-0'), 5000);
       await wait(300);
 
-      await agentWriteMd(server.port, '\n\nC4-RAPID-AGENT-0\n', { docName, position: 'append' });
+      await agentWriteMd(server.port, '\n\nC4-RAPID-AGENT-0\n', {
+        documentPath,
+        position: 'append',
+      });
       await pollUntil(() => client.ytext.toString().includes('C4-RAPID-AGENT-0'), 5000);
       await wait(300);
 

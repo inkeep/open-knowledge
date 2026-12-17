@@ -144,7 +144,7 @@ export async function runRemoteShellRequest(
     const listed = new Set<string>(tree.catalog.map((entry) => entry.path));
     views.remember(
       request.connectionId,
-      request.seen.filter((seen) => listed.has(seen.docName)),
+      request.seen.filter((seen) => listed.has(seen.documentPath)),
     );
   }
   const recalled = recalledTexts();

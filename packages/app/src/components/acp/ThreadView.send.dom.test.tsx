@@ -38,8 +38,8 @@ import { SessionsHost } from '../SessionsHost';
 import { ThreadView } from './ThreadView';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 
 afterEach(cleanup);
@@ -151,7 +151,7 @@ test('a launch request reports an oversized create through the real session host
     requestAgentThreadLaunch({
       agent: { source: 'custom', id: QUICK_AGENT.id },
       prompt: 'Keep the launch instruction',
-      docName: null,
+      documentPath: null,
       titleHint: null,
       attachments: [
         {

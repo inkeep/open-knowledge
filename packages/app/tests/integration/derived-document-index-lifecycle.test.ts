@@ -127,7 +127,7 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
 
     const created = await expectRelationSignalsAfter(relationSignals.signals, () =>
       agentWriteMdRequest(server, {
-        docName: 'folder/item.md',
+        documentPath: 'folder/item.md',
         markdown: '---\ntags: [lifecycle]\n---\n\nSee [[target]].\n',
         position: 'replace',
         agentId: 'lifecycle-agent',

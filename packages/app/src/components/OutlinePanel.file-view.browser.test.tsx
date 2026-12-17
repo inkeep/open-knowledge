@@ -50,8 +50,10 @@ class FakeProvider {
 const state = vi.hoisted(() => ({
   documentContext: {
     activeProvider: null as unknown,
-    activeDocName: 'guides/onboarding.md',
-    readOnlyDocument: undefined as { docName: string; docExt: '.md'; content: string } | undefined,
+    activePath: 'guides/onboarding.md',
+    readOnlyDocument: undefined as
+      | { documentPath: string; docExt: '.md'; content: string }
+      | undefined,
   },
   listedPages: new Set<string>(),
 }));
@@ -72,7 +74,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-crew',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: DOC_PATH,
+  documentPath: DOC_PATH,
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -134,13 +136,13 @@ afterEach(() => {
 
 describe('OutlinePanel on a shared file page in Cloud web', () => {
   test('waits for the page and never shows a heading failure while it loads', async () => {
-    state.documentContext.readOnlyDocument = { docName: DOC_PATH, docExt: '.md', content: '' };
+    state.documentContext.readOnlyDocument = { documentPath: DOC_PATH, docExt: '.md', content: '' };
     const provider = new FakeProvider();
     state.documentContext.activeProvider = provider as unknown as HocuspocusProvider;
 
     renderWithI18n(
       <FileAccessContext value={SHARED_FILE}>
-        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
+        <OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />
       </FileAccessContext>,
     );
     expect(await screen.findByRole('heading', { name: 'Outline' })).toBeTruthy();
@@ -186,7 +188,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
         }),
       );
 
-      renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+      renderWithI18n(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
 
       expect(await screen.findByText('Failed to load headings')).toBeTruthy();
       expect(failureShown).toBe(true);
@@ -208,7 +210,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
       }),
     );
 
-    renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    renderWithI18n(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     await waitFor(() => expect(outlineRequests).toEqual([DOC_PATH]));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
@@ -241,7 +243,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
         }),
       );
 
-      renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+      renderWithI18n(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
       await vi.waitFor(() => expect(outlineRequests).toEqual([DOC_PATH]));
       await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
       await act(async () => {
@@ -256,7 +258,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
       await vi.waitFor(() => expect(screen.getByText('Failed to load headings')).toBeTruthy());
       expect(logged).toHaveBeenCalledWith(
         '[outline] heading request failed',
-        expect.objectContaining({ docName: DOC_PATH }),
+        expect.objectContaining({ documentPath: DOC_PATH }),
       );
     } finally {
       logged.mockRestore();

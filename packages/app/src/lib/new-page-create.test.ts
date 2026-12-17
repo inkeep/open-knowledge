@@ -4,10 +4,14 @@ import type { CreatePageResult } from './create-page-request';
 import { createKeyStillRemembered, createNewPage, type NewPageCreateHost } from './new-page-create';
 
 type Event =
-  | { readonly kind: 'sent'; readonly docName: string }
+  | { readonly kind: 'sent'; readonly documentPath: string }
   | { readonly kind: 'renamed'; readonly from: string; readonly to: string }
   | { readonly kind: 'created'; readonly sent: string; readonly created: string }
-  | { readonly kind: 'refused'; readonly docName: string; readonly status: number | 'unconfirmed' }
+  | {
+      readonly kind: 'refused';
+      readonly documentPath: string;
+      readonly status: number | 'unconfirmed';
+    }
   | { readonly kind: 'waited'; readonly resends: number; readonly atLeastMs: number };
 
 const TAKEN: CreatePageResult = {
@@ -45,8 +49,8 @@ function created(path: string): CreatePageResult {
 function host(
   answers: readonly CreatePageResult[],
   signal = new AbortController().signal,
-  usable: (docName: string) => boolean = () => true,
-  adopts: (sent: string, createdDocName: string) => boolean = () => true,
+  usable: (documentPath: string) => boolean = () => true,
+  adopts: (sent: string, createdPath: string) => boolean = () => true,
 ): {
   readonly host: NewPageCreateHost;
   readonly events: Event[];
@@ -65,11 +69,11 @@ function host(
     retries,
     host: {
       signal,
-      send: async (docName, key) => {
-        events.push({ kind: 'sent', docName });
+      send: async (documentPath, key) => {
+        events.push({ kind: 'sent', documentPath });
         keys.push(key);
         const answer = queue.shift();
-        if (answer === undefined) throw new Error(`no answer left for ${docName}`);
+        if (answer === undefined) throw new Error(`no answer left for ${documentPath}`);
         return answer;
       },
       freeName: () => `untitled-${nextFree++}.md`,
@@ -78,15 +82,15 @@ function host(
         events.push({ kind: 'renamed', from, to });
         return true;
       },
-      created: (sent, createdDocName) => {
-        if (!adopts(sent, createdDocName)) return false;
-        events.push({ kind: 'created', sent, created: createdDocName });
+      created: (sent, createdPath) => {
+        if (!adopts(sent, createdPath)) return false;
+        events.push({ kind: 'created', sent, created: createdPath });
         return true;
       },
-      refused: (docName, error, retry) => {
+      refused: (documentPath, error, retry) => {
         events.push({
           kind: 'refused',
-          docName,
+          documentPath,
           status: error.kind === 'http' ? error.status : error.kind,
         });
         if (retry) retries.push(retry);
@@ -117,7 +121,7 @@ describe('creating a new page whose tab is already open', () => {
     expect(await run.retries[0]?.()).toBe(true);
     expect(run.events.slice(-3)).toEqual([
       { kind: 'renamed', from: 'untitled.md', to: 'untitled-2.md' },
-      { kind: 'sent', docName: 'untitled-2.md' },
+      { kind: 'sent', documentPath: 'untitled-2.md' },
       { kind: 'created', sent: 'untitled-2.md', created: 'untitled-2.md' },
     ]);
     expect(run.keys[2]).not.toBe(run.keys[0]);
@@ -158,7 +162,7 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
@@ -169,9 +173,9 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'renamed', from: 'untitled.md', to: 'untitled-2.md' },
-      { kind: 'sent', docName: 'untitled-2.md' },
+      { kind: 'sent', documentPath: 'untitled-2.md' },
       { kind: 'created', sent: 'untitled-2.md', created: 'untitled-2.md' },
     ]);
   });
@@ -187,12 +191,12 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'waited', resends: 0, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'waited', resends: 1, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled.md' },
-      { kind: 'refused', docName: 'untitled.md', status: 'unconfirmed' },
+      { kind: 'sent', documentPath: 'untitled.md' },
+      { kind: 'refused', documentPath: 'untitled.md', status: 'unconfirmed' },
     ]);
   });
 
@@ -201,13 +205,13 @@ describe('creating a new page whose tab is already open', () => {
 
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
-      { kind: 'refused', docName: 'untitled.md', status: 507 },
+      { kind: 'sent', documentPath: 'untitled.md' },
+      { kind: 'refused', documentPath: 'untitled.md', status: 507 },
     ]);
 
     expect(await run.retries[0]?.()).toBe(true);
     expect(run.events.slice(2)).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
@@ -218,7 +222,11 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events.filter((event) => event.kind === 'sent')).toHaveLength(5);
-    expect(run.events.at(-1)).toEqual({ kind: 'refused', docName: 'untitled-5.md', status: 409 });
+    expect(run.events.at(-1)).toEqual({
+      kind: 'refused',
+      documentPath: 'untitled-5.md',
+      status: 409,
+    });
   });
 
   test('does nothing more once the brain it was made in is left', async () => {
@@ -226,8 +234,8 @@ describe('creating a new page whose tab is already open', () => {
     const run = host([UNCONFIRMED], leaving.signal);
     const leavingHost: NewPageCreateHost = {
       ...run.host,
-      send: async (docName) => {
-        run.events.push({ kind: 'sent', docName });
+      send: async (documentPath) => {
+        run.events.push({ kind: 'sent', documentPath });
         leaving.abort();
         return UNCONFIRMED;
       },
@@ -235,7 +243,7 @@ describe('creating a new page whose tab is already open', () => {
 
     expect(await createNewPage('untitled.md', leavingHost)).toBe(false);
 
-    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled.md' }]);
+    expect(run.events).toEqual([{ kind: 'sent', documentPath: 'untitled.md' }]);
   });
 
   test('a created answer that arrives after the brain was left is logged as discarded', async () => {
@@ -243,19 +251,19 @@ describe('creating a new page whose tab is already open', () => {
     const run = host([created('untitled.md')], leaving.signal);
     const leavingHost: NewPageCreateHost = {
       ...run.host,
-      send: async (docName) => {
-        run.events.push({ kind: 'sent', docName });
+      send: async (documentPath) => {
+        run.events.push({ kind: 'sent', documentPath });
         leaving.abort();
-        return created(docName);
+        return created(documentPath);
       },
     };
 
     expect(await createNewPage('untitled.md', leavingHost)).toBe(false);
 
-    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled.md' }]);
+    expect(run.events).toEqual([{ kind: 'sent', documentPath: 'untitled.md' }]);
     expect(console.warn).toHaveBeenCalledWith(
       '[new-page-create] stopped sending a new page',
-      expect.objectContaining({ docName: 'untitled.md', sends: 1, discarded: 'created' }),
+      expect.objectContaining({ documentPath: 'untitled.md', sends: 1, discarded: 'created' }),
     );
   });
 
@@ -265,9 +273,9 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'waited', resends: 0, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
@@ -278,8 +286,8 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
-      { kind: 'refused', docName: 'untitled.md', status: 409 },
+      { kind: 'sent', documentPath: 'untitled.md' },
+      { kind: 'refused', documentPath: 'untitled.md', status: 409 },
     ]);
   });
 
@@ -289,9 +297,9 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'sent', documentPath: 'untitled.md' },
       { kind: 'renamed', from: 'untitled.md', to: 'untitled-3.md' },
-      { kind: 'sent', docName: 'untitled-3.md' },
+      { kind: 'sent', documentPath: 'untitled-3.md' },
       { kind: 'created', sent: 'untitled-3.md', created: 'untitled-3.md' },
     ]);
   });
@@ -302,8 +310,8 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
-      { kind: 'refused', docName: 'untitled.md', status: 503 },
+      { kind: 'sent', documentPath: 'untitled.md' },
+      { kind: 'refused', documentPath: 'untitled.md', status: 503 },
     ]);
   });
 
@@ -348,7 +356,7 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(run.events.at(-1)).toEqual({
       kind: 'refused',
-      docName: 'untitled.md',
+      documentPath: 'untitled.md',
       status: 'unconfirmed',
     });
     expect(await run.retries[0]?.()).toBe(true);
@@ -403,8 +411,8 @@ describe('creating a new page whose tab is already open', () => {
     expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled.md' },
-      { kind: 'refused', docName: 'untitled.md', status: 409 },
+      { kind: 'sent', documentPath: 'untitled.md' },
+      { kind: 'refused', documentPath: 'untitled.md', status: 409 },
     ]);
     expect(await run.retries[0]?.()).toBe(false);
     expect(new Set(run.keys).size).toBe(1);
@@ -440,7 +448,7 @@ describe('a create sent again after a crash', () => {
     expect(run.keys).toEqual(['key-of-the-crashed-window']);
     expect(run.events.at(-1)).toEqual({
       kind: 'refused',
-      docName: 'untitled.md',
+      documentPath: 'untitled.md',
       status: 'unconfirmed',
     });
   });

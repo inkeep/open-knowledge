@@ -72,7 +72,7 @@ describe('NewItemDialog creation', () => {
     window.history.replaceState(null, '', '#/original.md');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: 'server/Chosen Name.mdx' })),
+      vi.fn(async () => Response.json({ documentPath: 'server/Chosen Name.mdx' })),
     );
     render(
       <NewItemDialog
@@ -115,7 +115,7 @@ describe('NewItemDialog creation', () => {
     const onCreated = vi.fn();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: path })),
+      vi.fn(async () => Response.json({ documentPath: path })),
     );
     render(
       <NewItemDialog

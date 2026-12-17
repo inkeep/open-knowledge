@@ -44,9 +44,9 @@ for (const { block, label, seed, typed, saved } of [
     api,
     workerServer,
   }) => {
-    const docName = `fence-info-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: docName, markdown: `Before\n\n${seed}` }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fence-info-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: documentPath, markdown: `Before\n\n${seed}` }]);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await waitForActiveProviderSynced(page);
 
@@ -62,7 +62,7 @@ for (const { block, label, seed, typed, saved } of [
     await expect
       .poll(async () => {
         const response = await page.request.get(
-          documentContentUrl(`${docName}.md`, workerServer.baseURL),
+          documentContentUrl(`${documentPath}.md`, workerServer.baseURL),
           { headers: { 'openknowledge-connection-type': 'browser' } },
         );
         return DocumentContentSchema.parse(await response.json()).content;

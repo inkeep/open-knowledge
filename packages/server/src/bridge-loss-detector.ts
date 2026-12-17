@@ -59,19 +59,19 @@ export const DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE = 'file-watcher-intake';
 export const DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE = 'agent-write-intake';
 
 export type BridgeDeriveLossReporter = (
-  docName: string,
+  documentPath: string,
   obs: DeriveLossObservation,
   writerId?: string | null,
   site?: string,
 ) => void;
 
 export function createDeriveLossReporter(ring: LossCaptureSink): BridgeDeriveLossReporter {
-  return (docName, obs, writerId = null, site = DERIVE_LOSS_SITE_AGENT_UNDO) => {
+  return (documentPath, obs, writerId = null, site = DERIVE_LOSS_SITE_AGENT_UNDO) => {
     const dropped = detectPairedIntakeLoss(obs);
     if (dropped.length === 0) return;
     void ring.record({
       event: LOSS_EVENT_DETECTOR_TRIP,
-      docName,
+      documentPath,
       writerId,
       direction: 'b',
       site,

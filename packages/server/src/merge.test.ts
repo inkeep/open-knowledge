@@ -68,17 +68,17 @@ describe('containsConflictMarkers', () => {
 });
 
 describe('reconcile', () => {
-  const docName = 'test-doc';
+  const documentPath = 'test-doc';
 
   test('noop: theirs equals base', () => {
     const base = '# Hello\n\nWorld.\n';
-    const result = reconcile({ docName, base, ours: '# Hello\n\nEdited.\n', theirs: base });
+    const result = reconcile({ documentPath, base, ours: '# Hello\n\nEdited.\n', theirs: base });
     expect(result.kind).toBe('noop');
   });
 
   test('merged: an extra blank line on the disk side does not manufacture a conflict', () => {
     const result = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n',
       ours: 'A\n\nC\n',
       theirs: 'A\n\n\n\nC\n',
@@ -89,7 +89,7 @@ describe('reconcile', () => {
   test('clean: ours equals base (Y.Doc unchanged)', () => {
     const base = '# Hello\n\nWorld.\n';
     const theirs = '# Hello\n\nExternal edit.\n';
-    const result = reconcile({ docName, base, ours: base, theirs });
+    const result = reconcile({ documentPath, base, ours: base, theirs });
     expect(result.kind).toBe('clean');
     if (result.kind === 'clean') {
       expect(result.newContent).toBe(theirs);
@@ -99,7 +99,7 @@ describe('reconcile', () => {
   test('refused: theirs contains conflict markers', () => {
     const base = '# Hello\n\nWorld.\n';
     const theirs = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n';
-    const result = reconcile({ docName, base, ours: base, theirs });
+    const result = reconcile({ documentPath, base, ours: base, theirs });
     expect(result.kind).toBe('refused');
     if (result.kind === 'refused') {
       expect(result.reason).toBe('conflict-markers');
@@ -109,7 +109,7 @@ describe('reconcile', () => {
   test('refused takes precedence over clean', () => {
     const base = '# Hello\n';
     const theirs = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n';
-    const result = reconcile({ docName, base, ours: base, theirs });
+    const result = reconcile({ documentPath, base, ours: base, theirs });
     expect(result.kind).toBe('refused');
   });
 
@@ -118,7 +118,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nParagraph one EDITED.\n\nParagraph two.\n\nParagraph three.\n';
     const theirs = '# Title\n\nParagraph one.\n\nParagraph two.\n\nParagraph three EDITED.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('merged');
     if (result.kind === 'merged') {
       const blocks = splitMarkdownBlocks(result.newContent);
@@ -133,7 +133,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nParagraph one EDITED.\n';
     const theirs = '# Title\n\nParagraph one.\n\nNew paragraph from disk.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('merged');
     if (result.kind === 'merged') {
       const blocks = splitMarkdownBlocks(result.newContent);
@@ -147,7 +147,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nOur version of shared.\n\nAnother paragraph.\n';
     const theirs = '# Title\n\nTheir version of shared.\n\nAnother paragraph.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('conflicts');
     if (result.kind === 'conflicts') {
       expect(result.conflicts).toHaveLength(1);
@@ -164,7 +164,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nBlock A edited by us.\n\nBlock B.\n\nBlock C edited by us.\n';
     const theirs = '# Title\n\nBlock A.\n\nBlock B edited by them.\n\nBlock C edited by them.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('conflicts');
     if (result.kind === 'conflicts') {
       expect(result.conflicts).toHaveLength(1);
@@ -181,7 +181,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nNew text.\n';
     const theirs = '# Title\n\nNew text.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('merged');
   });
 
@@ -198,7 +198,7 @@ describe('reconcile', () => {
     const ours = buildBlocks('ours', overCapPerSide);
     const theirs = '# Title\n\ntheirs unchanged-but-different.\n';
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('refused');
     if (result.kind === 'refused') {
       expect(result.reason).toBe('too-large');
@@ -210,7 +210,7 @@ describe('reconcile', () => {
     const ours = '# Title\n\nours edit.\n';
     const theirs = buildBlocks('theirs', overCapPerSide);
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('refused');
     if (result.kind === 'refused') {
       expect(result.reason).toBe('too-large');
@@ -223,7 +223,7 @@ describe('reconcile', () => {
     const theirs = buildBlocks('theirs', overCapPerSide);
 
     const start = performance.now();
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     const elapsed = performance.now() - start;
 
     expect(result.kind).toBe('refused');
@@ -236,7 +236,7 @@ describe('reconcile', () => {
     const ours = `${same}\nAdded by us.\n`;
     const theirs = `${same}\nAdded by them.\n`;
 
-    const result = reconcile({ docName, base, ours, theirs });
+    const result = reconcile({ documentPath, base, ours, theirs });
     expect(result.kind).toBe('merged');
     if (result.kind === 'merged') {
       const out = splitMarkdownBlocks(result.newContent);
@@ -248,7 +248,7 @@ describe('reconcile', () => {
   describe('empty base', () => {
     test('refused: identical non-empty sides are not concatenated (no-base)', () => {
       const content = '# SPEC\n\nSection one.\n\nSection two.\n';
-      const result = reconcile({ docName: 'SPEC', base: '', ours: content, theirs: content });
+      const result = reconcile({ documentPath: 'SPEC', base: '', ours: content, theirs: content });
       expect(result.kind).not.toBe('merged');
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -259,7 +259,7 @@ describe('reconcile', () => {
     test('refused: divergent non-empty sides are not concatenated (no-base)', () => {
       const ours = '# SPEC\n\nEditor heading.\n\nEditor paragraph.\n';
       const theirs = '# SPEC\n\nDisk heading.\n\nDisk paragraph.\n';
-      const result = reconcile({ docName, base: '', ours, theirs });
+      const result = reconcile({ documentPath, base: '', ours, theirs });
       expect(result.kind).not.toBe('merged');
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -270,7 +270,7 @@ describe('reconcile', () => {
     test('refused: stale disk content against an edited doc is not concatenated (no-base)', () => {
       const staleDisk = '# SPEC\n\nSection one.\n\nSection two.\n';
       const edited = '# SPEC\n\nSection one.\n\nSection two edited locally.\n';
-      const result = reconcile({ docName, base: '', ours: edited, theirs: staleDisk });
+      const result = reconcile({ documentPath, base: '', ours: edited, theirs: staleDisk });
       expect(result.kind).not.toBe('merged');
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -281,7 +281,7 @@ describe('reconcile', () => {
     test('refused: whitespace-only base with both sides non-empty is not concatenated (no-base)', () => {
       const ours = '# A\n\nMine.\n';
       const theirs = '# A\n\nTheirs.\n';
-      const result = reconcile({ docName, base: '\n \n', ours, theirs });
+      const result = reconcile({ documentPath, base: '\n \n', ours, theirs });
       expect(result.kind).not.toBe('merged');
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -292,7 +292,7 @@ describe('reconcile', () => {
     test('refused: a space-bearing whitespace base emits no content to apply (no-base)', () => {
       const ours = '# SPEC\n\nEditor one.\n\nEditor two.\n';
       const theirs = '# SPEC\n\nDisk one.\n\nDisk two.\n';
-      const result = reconcile({ docName, base: '  \n\n  ', ours, theirs });
+      const result = reconcile({ documentPath, base: '  \n\n  ', ours, theirs });
 
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -304,7 +304,7 @@ describe('reconcile', () => {
 
     test('clean: empty ours with empty base adopts theirs', () => {
       const theirs = '# SPEC\n\nDisk content.\n';
-      const result = reconcile({ docName, base: '', ours: '', theirs });
+      const result = reconcile({ documentPath, base: '', ours: '', theirs });
       expect(result.kind).toBe('clean');
       if (result.kind === 'clean') {
         expect(result.newContent).toBe(theirs);
@@ -313,7 +313,7 @@ describe('reconcile', () => {
 
     test('noop: empty theirs with empty base keeps ours', () => {
       const ours = '# SPEC\n\nEditor content.\n';
-      const result = reconcile({ docName, base: '', ours, theirs: '' });
+      const result = reconcile({ documentPath, base: '', ours, theirs: '' });
       expect(result.kind).toBe('noop');
     });
   });
@@ -324,7 +324,7 @@ describe('reconcile', () => {
       const ours = '# Title\n\nAnchor.\n\nInserted by both.\n\nTail.\n';
       const theirs = '# Title\n\nAnchor.\n\nInserted by both.\n\nTail.\n';
 
-      const result = reconcile({ docName, base, ours, theirs });
+      const result = reconcile({ documentPath, base, ours, theirs });
       expect(result.kind).toBe('merged');
       if (result.kind === 'merged') {
         const blocks = splitMarkdownBlocks(result.newContent);
@@ -339,7 +339,7 @@ describe('reconcile', () => {
       const ours = '# Title\n\nTail.\n\nAppended by both.\n';
       const theirs = '# Title\n\nTail.\n\nAppended by both.\n';
 
-      const result = reconcile({ docName, base, ours, theirs });
+      const result = reconcile({ documentPath, base, ours, theirs });
       expect(result.kind).toBe('merged');
       if (result.kind === 'merged') {
         const blocks = splitMarkdownBlocks(result.newContent);
@@ -353,7 +353,7 @@ describe('reconcile', () => {
       const ours = 'Anchor.\n\nA.\n';
       const theirs = 'Anchor.\n\nB.\n\nA.\n';
 
-      const result = reconcile({ docName, base, ours, theirs });
+      const result = reconcile({ documentPath, base, ours, theirs });
       expect(result.kind).toBe('merged');
       if (result.kind === 'merged') {
         expect(splitMarkdownBlocks(result.newContent)).toEqual(['Anchor.', 'B.', 'A.']);
@@ -369,7 +369,7 @@ describe('reconcile', () => {
       const ours = `Anchor.\n\n${ourBlocks.join('\n\n')}`;
       const theirs = `Anchor.\n\n${theirBlocks.join('\n\n')}`;
 
-      const result = reconcile({ docName, base, ours, theirs });
+      const result = reconcile({ documentPath, base, ours, theirs });
       expect(result.kind).toBe('merged');
       if (result.kind === 'merged') {
         expect(result.dedupSkipped).toBe(true);
@@ -401,7 +401,7 @@ describe('reconcile', () => {
       const ours = `${ourBlocks.join('\n\n')}\n`;
       const theirs = `${theirBlocks.join('\n\n')}\n`;
 
-      const result = reconcile({ docName, base, ours, theirs });
+      const result = reconcile({ documentPath, base, ours, theirs });
       expect(result.kind).toBe('conflicts');
       if (result.kind === 'conflicts') {
         expect(result.conflicts).toHaveLength(1);
@@ -413,7 +413,7 @@ describe('reconcile', () => {
   });
   test('merged: two common blocks in one insert group keep their interleave position exactly once', () => {
     const outcome = reconcile({
-      docName: 'SPEC',
+      documentPath: 'SPEC',
       base: 'Anchor.\n',
       ours: 'Anchor.\n\nX.\n\nA.\n\nY.\n\nC.\n',
       theirs: 'Anchor.\n\nA.\n\nB.\n\nC.\n',
@@ -440,13 +440,13 @@ describe('documents that are not Markdown', () => {
 
   test.each(['src/app.ts', 'flow.mmd', 'board.excalidraw'])(
     'reconcile leaves the text document %s to its own merge',
-    (docName) => {
-      expect(reconcile({ docName, ...sides })).toEqual({ kind: 'noop' });
+    (documentPath) => {
+      expect(reconcile({ documentPath, ...sides })).toEqual({ kind: 'noop' });
     },
   );
 
   test('reconcileMarkdown merges blocks whatever the document is named', () => {
-    expect(reconcileMarkdown({ docName: 'test.py', ...sides })).toEqual({
+    expect(reconcileMarkdown({ documentPath: 'test.py', ...sides })).toEqual({
       kind: 'merged',
       newContent: 'alpha EDITED\n\nbeta\n\ngamma EDITED\n',
       mergedBlocks: 3,

@@ -42,14 +42,14 @@ function findTextNodeContaining(
 
 describe('C13: Path B doc-boundary alignment across clients', () => {
   test('concurrent source + WYSIWYG edits on an FM doc — no duplication, boundary blank line survives on every client', async () => {
-    const docName = `c13-boundary-${crypto.randomUUID()}.md`;
+    const documentPath = `c13-boundary-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
-      await agentWriteMd(server.port, RAW, { docName, position: 'replace' });
+      await agentWriteMd(server.port, RAW, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === RAW), 5000);
       await wait(500);
 

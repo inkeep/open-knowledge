@@ -4,16 +4,16 @@ import type { ApiHelpers } from './_helpers';
 import { expect, focusEditor, test, waitForPmSelectionInNode } from './_helpers';
 
 async function setupDoc(page: Page, api: ApiHelpers, markdown: string): Promise<string> {
-  const docName = `test-sel-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, markdown);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-sel-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, markdown);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  return docName;
+  return documentPath;
 }
 
 async function selectFirstJsxComponent(page: Page, componentName: string) {

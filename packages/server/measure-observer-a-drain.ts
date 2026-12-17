@@ -106,7 +106,7 @@ export function measureDrain(caret: CaretPosition, args: DrainMeasurementArgs): 
     ytext,
     mdManager,
     schema: getSchema(sharedExtensions),
-    docName: 'measure-observer-a-drain',
+    documentPath: 'measure-observer-a-drain',
   });
 
   const texts = collectTextNodes(xmlFragment);

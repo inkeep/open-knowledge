@@ -27,20 +27,20 @@ async function paneIds(page: Page): Promise<string[]> {
   );
 }
 
-function editorForDoc(page: Page, docName: string): Locator {
+function editorForDoc(page: Page, documentPath: string): Locator {
   return page.locator(
-    `[data-editor-activity-mount][data-doc-name="${docName}"] .ProseMirror:not(.composer-prosemirror)`,
+    `[data-editor-activity-mount][data-doc-name="${documentPath}"] .ProseMirror:not(.composer-prosemirror)`,
   );
 }
 
-async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
+async function openDocFromSidebar(page: Page, documentPath: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: docName, exact: true })
+    .getByRole('treeitem', { name: documentPath, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
-    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${docName}"]`,
+    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${documentPath}"]`,
   );
   if ((await tab.getAttribute('data-preview-tab')) === 'true') {
     await tab.click({ button: 'right' });
@@ -100,7 +100,7 @@ async function selectionSnapshot(page: Page) {
       domAnchorOffset: dom?.anchorOffset ?? -1,
       domFocusOffset: dom?.focusOffset ?? -1,
       domSelectedText: dom?.toString() ?? '',
-      activeDocName: window.__activeProvider?.configuration.name ?? null,
+      activePath: window.__activeProvider?.configuration.name ?? null,
       editorFocused:
         editorElement !== null &&
         (document.activeElement === editorElement ||
@@ -238,7 +238,7 @@ for (const projection of ['wide', 'narrow'] as const) {
               domFocusOffset: dom?.focusOffset,
               domSelectedText: dom?.toString(),
               editorIsInitial: editor === initialEditor,
-              editorDocName: editor?.storage.collaboration?.document?.guid ?? null,
+              editorPath: editor?.storage.collaboration?.document?.guid ?? null,
               editorFocused:
                 editorElement !== null &&
                 (document.activeElement === editorElement ||

@@ -144,12 +144,12 @@ vi.doMock('@/lib/use-brain', () => ({
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     collabUrl: 'ws://test',
     activeProvider: null,
   }),
   useOptionalDocumentContext: () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     collabUrl: 'ws://test',
     activeProvider: null,
   }),

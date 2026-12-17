@@ -39,7 +39,7 @@ const listing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'welcome.md',
+    documentPath: 'welcome.md',
     docExt: '.md',
     path: 'welcome.md',
     size: 10,
@@ -47,7 +47,7 @@ const listing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     docExt: '.md',
     path: 'notes.md',
     size: 10,
@@ -64,7 +64,7 @@ const docContext: {
 } & Record<string, unknown> = {
   activeProvider: null,
   collaborationSession: null,
-  activeDocName: null,
+  activePath: null,
   activeTarget: null,
   isNewTabActive: false,
   closeTabs() {},

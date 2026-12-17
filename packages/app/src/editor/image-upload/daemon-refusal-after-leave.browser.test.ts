@@ -23,7 +23,7 @@ import {
   mountTiptapEditor,
   releaseTiptapEditor,
 } from '../editor-cache.ts';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { assetBytes, installTestCloudUploadQueue } from './cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests } from './cloud-upload-queue.ts';
@@ -76,7 +76,7 @@ function mountPage(sizeStats: { viewCount: number; bytes: number }) {
   document.body.appendChild(container);
   onTestFinished(() => container.remove());
   const entry = mountTiptapEditor({
-    docName: 'docs/note',
+    documentPath: 'docs/note',
     container,
     sizeStats,
     factory: (element) => {
@@ -85,7 +85,7 @@ function mountPage(sizeStats: { viewCount: number; bytes: number }) {
         extensions: [...sharedExtensions, uploadDecoration],
         content: '<p>body</p>',
       });
-      setEditorDocName(editor, 'docs/note');
+      setEditorPath(editor, 'docs/note');
       const ydoc = new Y.Doc();
       return {
         editor,

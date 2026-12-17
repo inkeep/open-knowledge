@@ -75,14 +75,14 @@ async function openPoolGate(target: () => number) {
 
 async function serverCoversStateVector(
   port: number,
-  docName: string,
+  documentPath: string,
   vector: Uint8Array,
 ): Promise<boolean> {
   const probe = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document: probe,
   });
   try {
@@ -133,7 +133,7 @@ async function pollMarkerOnce(
   }
 }
 
-async function outboxDbsForDoc(docName: string): Promise<string[]> {
+async function outboxDbsForDoc(documentPath: string): Promise<string[]> {
   const dbs = await indexedDB.databases();
   return dbs
     .map((d) => d.name)
@@ -141,7 +141,7 @@ async function outboxDbsForDoc(docName: string): Promise<string[]> {
     .filter(
       (n) =>
         n.startsWith(`ok@local/${TEST_LOCAL_BRAIN_ID}:replay-outbox-v1:`) &&
-        n.endsWith(`:${encodeURIComponent(docName)}`),
+        n.endsWith(`:${encodeURIComponent(documentPath)}`),
     );
 }
 
@@ -156,10 +156,10 @@ describe('durable replay outbox across server-instance-mismatch', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    const docName = 'durable-doc.md';
-    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
-    pool.open(docName);
-    pool.setActive(docName);
+    const documentPath = 'durable-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), SEED_MD, 'utf-8');
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
     await wait(150);
@@ -183,7 +183,11 @@ describe('durable replay outbox across server-instance-mismatch', () => {
       gate.setOpen(false);
       server = await server.killAndRestartOnSamePort({ downtimeMs: 400 });
       cleanups.unshift(() => server.shutdown());
-      const lineageContinues = await serverCoversStateVector(server.port, docName, syncedVector);
+      const lineageContinues = await serverCoversStateVector(
+        server.port,
+        documentPath,
+        syncedVector,
+      );
       expect(lineageContinues, 'the store-backed host reloads the stored CRDT state').toBe(true);
       gate.setOpen(true);
       return lineageContinues;
@@ -200,7 +204,7 @@ describe('durable replay outbox across server-instance-mismatch', () => {
     const liveSource = () => live.getText('source').toString();
     const copies = async () =>
       (await readRecoveredEdits({ namespace: null, storageScope: localBrainScope() })).filter(
-        (edit) => edit.docName === docName,
+        (edit) => edit.documentPath === documentPath,
       );
     if (lineageContinues) {
       await pollMarkerOnce(liveSource, marker, 5_000, 'the replayed edit in the live source');
@@ -218,20 +222,20 @@ describe('durable replay outbox across server-instance-mismatch', () => {
       expect(liveSource()).not.toContain(marker);
     }
 
-    const outboxDbs = await outboxDbsForDoc(docName);
+    const outboxDbs = await outboxDbsForDoc(documentPath);
     expect(outboxDbs.length).toBeGreaterThanOrEqual(1);
     for (const dbName of outboxDbs) {
-      const withoutDoc = dbName.slice(0, -(encodeURIComponent(docName).length + 1));
+      const withoutDoc = dbName.slice(0, -(encodeURIComponent(documentPath).length + 1));
       const branch = decodeURIComponent(
         withoutDoc.slice(`ok@local/${TEST_LOCAL_BRAIN_ID}:replay-outbox-v1:`.length),
       );
       expect(branch).not.toContain(':');
       expect(
-        await readReplayOutboxEntry({ branch, docName, storageScope: localBrainScope() }),
+        await readReplayOutboxEntry({ branch, documentPath, storageScope: localBrainScope() }),
       ).toBeNull();
     }
 
-    const onDisk = () => readTestDoc(server.contentDir, docName);
+    const onDisk = () => readTestDoc(server.contentDir, documentPath);
     if (lineageContinues) {
       await pollMarkerOnce(onDisk, marker, 5_000, 'the replayed edit on disk');
       expect(occurrences(onDisk(), marker)).toBe(1);

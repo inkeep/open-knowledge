@@ -18,7 +18,7 @@ test('a Source fallback offers Try again while its lazy view is still loading', 
   renderWithI18n(
     <DiffPresentationBody
       body={{ status: 'source', diff }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason="worker"
       retryReason="worker"
       reportSourceRenderFailure={() => {}}

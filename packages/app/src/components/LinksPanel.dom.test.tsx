@@ -26,13 +26,13 @@ vi.doMock('@lingui/react/macro', () => linguiMacroMock);
 const LINT_NAV_EVENT = 'openknowledge:lint-nav';
 vi.doMock('@/editor/lint-nav', () => ({ LINT_NAV_EVENT }));
 
-const rememberedIntents: { docName: string; detail: LintNavDetail }[] = [];
+const rememberedIntents: { documentPath: string; detail: LintNavDetail }[] = [];
 vi.doMock('@/editor/source-editor-navigation', () => ({
   rememberPendingSourceNavigation: (
-    docName: string,
+    documentPath: string,
     intent: { kind: string; detail: LintNavDetail },
   ) => {
-    rememberedIntents.push({ docName, detail: intent.detail });
+    rememberedIntents.push({ documentPath, detail: intent.detail });
   },
 }));
 
@@ -125,7 +125,7 @@ describe('LinksPanel Assets section', () => {
         resolvedAsset('assets/logo.png', [reference('image')]),
       ],
     });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
 
     expect(await screen.findByText('Assets')).toBeTruthy();
     expect(screen.getByText('Outgoing')).toBeTruthy();
@@ -144,7 +144,7 @@ describe('LinksPanel Assets section', () => {
     forwardLinksResult.body = forwardLinksBody({
       assets: [unresolvedAsset('assets/missing.png', 'no_such_asset', [reference('image')])],
     });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
 
     expect(await screen.findByText('Missing')).toBeTruthy();
     expect(
@@ -158,7 +158,7 @@ describe('LinksPanel Assets section', () => {
     forwardLinksResult.body = forwardLinksBody({
       assets: [unresolvedAsset('ignored/ig.png', 'excluded', [reference('image')])],
     });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
 
     expect(await screen.findByText('Excluded')).toBeTruthy();
     expect(
@@ -173,7 +173,7 @@ describe('LinksPanel Assets section', () => {
     forwardLinksResult.body = forwardLinksBody({
       assets: [unresolvedAsset('assets/missing.csv', 'no_such_asset', [reference('link', 7, 2)])],
     });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
 
     const row = await screen.findByRole('button', {
       name: 'Missing file assets/missing.csv, line 8. Go to reference.',
@@ -181,9 +181,9 @@ describe('LinksPanel Assets section', () => {
     expect(row.tagName).toBe('BUTTON');
     fireEvent.click(row);
 
-    expect(navEvents).toEqual([{ docName: 'notes.md', line: 8, column: 3 }]);
+    expect(navEvents).toEqual([{ documentPath: 'notes.md', line: 8, column: 3 }]);
     expect(rememberedIntents).toEqual([
-      { docName: 'notes.md', detail: { docName: 'notes.md', line: 8, column: 3 } },
+      { documentPath: 'notes.md', detail: { documentPath: 'notes.md', line: 8, column: 3 } },
     ]);
 
     expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
@@ -192,7 +192,7 @@ describe('LinksPanel Assets section', () => {
 
   test('shows an empty state when the document references no local files', async () => {
     forwardLinksResult.body = forwardLinksBody({ assets: [] });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
     expect(await screen.findByText('This page references no assets.')).toBeTruthy();
   });
 
@@ -205,7 +205,7 @@ describe('LinksPanel Assets section', () => {
         message: 'Local file index is not ready',
       },
     };
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
     expect((await screen.findAllByText('Local file index is not ready')).length).toBeGreaterThan(0);
   });
 
@@ -215,7 +215,7 @@ describe('LinksPanel Assets section', () => {
       status: 503,
       body: { code: 'SERVICE_UNAVAILABLE', message: 'Backlink index is not ready' },
     };
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
     await screen.findByText('Backlink index is not ready');
 
     const countFor = (title: string) =>
@@ -233,7 +233,7 @@ describe('LinksPanel Assets section', () => {
         message: 'Local file index is not ready',
       },
     };
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
     await screen.findAllByText('Local file index is not ready');
     await screen.findByText('No pages link here yet.');
 
@@ -248,7 +248,7 @@ describe('LinksPanel Assets section', () => {
     forwardLinksResult.body = forwardLinksBody({
       assets: [resolvedAsset('assets/ok.csv')],
     });
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
 
     const row = await screen.findByRole('button', {
       name: 'File assets/ok.csv, line 4. Go to reference.',
@@ -277,7 +277,7 @@ describe('LinksPanel when the tab is resumed', () => {
   }
 
   async function mountLoaded(): Promise<number> {
-    render(<LinksPanel docName="notes.md" />);
+    render(<LinksPanel documentPath="notes.md" />);
     expect(await screen.findByText('Backlinks')).toBeTruthy();
     await vi.waitFor(() => expect(linkRequests()).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 20));

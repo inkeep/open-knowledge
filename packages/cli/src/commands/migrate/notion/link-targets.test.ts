@@ -18,7 +18,7 @@ describe('fixLinkTargets', () => {
     const target = `${encoded}%20${ID}.md`;
     expect(fixLinkTargets(`[x](${target})`)).toBe(`[x](${target})`);
     expect(resolveInternalHrefPath(target, 'Home.md')).toEqual({
-      docName: `${name} ${ID}.md`,
+      documentPath: `${name} ${ID}.md`,
       anchor: null,
     });
   });

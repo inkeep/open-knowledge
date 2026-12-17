@@ -39,7 +39,7 @@ const UNDO_TRACKED_LOCAL_ORIGIN = null;
 export interface SourceClipboardDeps {
   ydoc: Y.Doc;
   ytext: Y.Text;
-  docName: string;
+  documentPath: string;
 }
 
 export function createSourceClipboardExtension(deps: SourceClipboardDeps): Extension {
@@ -285,7 +285,7 @@ export function pasteChunkedIntoSource(paste: ChunkedSourcePaste): Promise<void>
   if (from !== to) {
     view.dispatch({ changes: { from, to, insert: '' }, userEvent: 'input.paste' });
   }
-  requestPreviewTabPromotion(deps.docName);
+  requestPreviewTabPromotion(deps.documentPath);
   const start = Y.createRelativePositionFromTypeIndex(deps.ytext, rawStart, -1);
   const runs: WrittenRun[] = [];
   let pending: { client: number; clock: number; logical: number } | null = null;

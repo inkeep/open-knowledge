@@ -16,22 +16,31 @@ const log = getLogger('removed-docs-journal');
 
 const REMOVED_DOCS_JOURNAL_FILENAME = 'removed-docs.json';
 
+const STORED_PATH = 'docName';
+const STORED_TARGET = 'newDocName';
+
+type JournalEntry = {
+  [STORED_PATH]: string;
+  addedAt: number;
+} & ({ kind: 'renamed'; [STORED_TARGET]: string } | { kind: 'deleted' });
+
 interface RemovedDocsJournal {
   version: 2;
-  entries: Array<{ docName: string } & RemovalEntry>;
+  entries: JournalEntry[];
 }
 
 export function removedDocsJournalPath(brainDir: string): string {
   return join(getLocalDir(brainDir), REMOVED_DOCS_JOURNAL_FILENAME);
 }
 
-function isJournalEntry(value: unknown): value is { docName: string } & RemovalEntry {
+function isJournalEntry(value: unknown): value is JournalEntry {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
-  if (typeof entry.docName !== 'string' || entry.docName.length === 0) return false;
+  const path = entry[STORED_PATH];
+  if (typeof path !== 'string' || path.length === 0) return false;
   if (typeof entry.addedAt !== 'number') return false;
   if (entry.kind === 'deleted') return true;
-  if (entry.kind === 'renamed') return typeof entry.newDocName === 'string';
+  if (entry.kind === 'renamed') return typeof entry[STORED_TARGET] === 'string';
   return false;
 }
 
@@ -47,8 +56,13 @@ export function loadRemovedDocsJournal(brainDir: string): Array<[DocumentPath, R
     const entries: Array<[DocumentPath, RemovalEntry]> = [];
     for (const raw of parsed.entries) {
       if (!isJournalEntry(raw)) continue;
-      const { docName, ...entry } = raw;
-      entries.push([storedDocumentPath(docName), entry as RemovalEntry]);
+      const { kind, addedAt } = raw;
+      entries.push([
+        storedDocumentPath(raw[STORED_PATH]),
+        kind === 'renamed'
+          ? { kind, addedAt, newDocumentPath: storedDocumentPath(raw[STORED_TARGET]) }
+          : { kind, addedAt },
+      ]);
     }
     return entries;
   } catch (err) {
@@ -71,7 +85,13 @@ export function saveRemovedDocsJournal(
   const path = removedDocsJournalPath(brainDir);
   const journal: RemovedDocsJournal = {
     version: 2,
-    entries: entries.map(([docName, entry]) => ({ docName, ...entry })),
+    entries: entries.map(([path, entry]) => ({
+      [STORED_PATH]: path,
+      addedAt: entry.addedAt,
+      ...(entry.kind === 'renamed'
+        ? { kind: entry.kind, [STORED_TARGET]: entry.newDocumentPath }
+        : { kind: entry.kind }),
+    })),
   };
   tracedMkdirSync(dirname(path), { recursive: true, mode: cloudStateDirectoryMode(dirname(path)) });
   const tmpPath = `${path}.tmp`;

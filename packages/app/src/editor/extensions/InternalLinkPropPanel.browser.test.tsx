@@ -87,7 +87,7 @@ function mountPanel(onClose: () => void = () => {}) {
       <InternalLinkPropPanel
         editor={editor}
         nodeId="m1"
-        sourceDocName="notes/source"
+        sourceDocumentPath="notes/source"
         onClose={onClose}
         onNavigate={() => false}
       />
@@ -152,7 +152,7 @@ describe("InternalLinkPropPanel's file: link row", () => {
               } as unknown as Editor
             }
             nodeId="m1"
-            sourceDocName="notes/source"
+            sourceDocumentPath="notes/source"
             onClose={() => {}}
             onNavigate={(newTab) => {
               navigations.push(newTab);
@@ -189,7 +189,7 @@ describe("InternalLinkPropPanel's file: link row", () => {
               } as unknown as Editor
             }
             nodeId="m1"
-            sourceDocName="notes/source"
+            sourceDocumentPath="notes/source"
             onClose={() => {}}
             onNavigate={() => true}
           />
@@ -221,7 +221,7 @@ describe("InternalLinkPropPanel's file: link row", () => {
               } as unknown as Editor
             }
             nodeId="m1"
-            sourceDocName="notes/source"
+            sourceDocumentPath="notes/source"
             onClose={() => {}}
             onNavigate={(newTab) => {
               navigations.push(newTab);

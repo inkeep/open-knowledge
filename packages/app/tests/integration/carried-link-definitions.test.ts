@@ -34,11 +34,13 @@ function insertInFragmentText(fragment: Y.XmlFragment, before: string, text: str
 
 describe('a page with a link definition before a block that fails to parse, shared by two clients', () => {
   test('after an agent writes it, a rich-text edit from one client leaves disk and both clients with one copy of the definition and only the edit', async () => {
-    const docName = `carried-link-definitions-${randomUUID()}.md`;
-    const editor = await createTestClient(server.port, docName);
-    const viewer = await createTestClient(server.port, docName, { createOnStoreBacked: false });
+    const documentPath = `carried-link-definitions-${randomUUID()}.md`;
+    const editor = await createTestClient(server.port, documentPath);
+    const viewer = await createTestClient(server.port, documentPath, {
+      createOnStoreBacked: false,
+    });
     try {
-      await agentWriteMd(server.port, PAGE, { docName, position: 'replace' });
+      await agentWriteMd(server.port, PAGE, { documentPath, position: 'replace' });
       await pollUntil(
         () =>
           editor.ytext.toString() === PAGE &&
@@ -58,13 +60,13 @@ describe('a page with a link definition before a block that fails to parse, shar
 
       await pollUntil(
         () =>
-          readTestDoc(server.contentDir, docName).includes(`${RICH_EDIT}Another`) &&
+          readTestDoc(server.contentDir, documentPath).includes(`${RICH_EDIT}Another`) &&
           viewer.ytext.toString().includes(`${RICH_EDIT}Another`),
         20_000,
         100,
         'the edit reaches disk and the other client',
       );
-      expect(readTestDoc(server.contentDir, docName)).toBe(EDITED);
+      expect(readTestDoc(server.contentDir, documentPath)).toBe(EDITED);
       expect(editor.ytext.toString()).toBe(EDITED);
       expect(viewer.ytext.toString()).toBe(EDITED);
     } finally {

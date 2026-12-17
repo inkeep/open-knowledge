@@ -25,18 +25,18 @@ interface ConstructedTiptapBundle {
 }
 
 interface MountTiptapEditorPromiseParams {
-  docName: string;
+  documentPath: string;
   mountId: string;
   construct: () => ConstructedTiptapBundle;
   sizeStats?: { viewCount: number; bytes: number };
 }
 
 export class MountAbortError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Mount aborted for "${docName}"`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Mount aborted for "${documentPath}"`);
     this.name = 'MountAbortError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
@@ -64,12 +64,12 @@ function clearStalledTimer(entry: MountPromiseEntry): void {
   }
 }
 
-function emitStalledOnce(entry: MountPromiseEntry, docName: string, now: number): void {
+function emitStalledOnce(entry: MountPromiseEntry, documentPath: string, now: number): void {
   if (entry.stalledMarkEmitted) return;
   entry.stalledMarkEmitted = true;
   const elapsed = now - entry.createdAt;
   mark('ok/mount/stalled', {
-    docName,
+    documentPath,
     mountId: entry.mountId,
     elapsedMs: elapsed,
   });
@@ -77,15 +77,15 @@ function emitStalledOnce(entry: MountPromiseEntry, docName: string, now: number)
 
 const cache = new Map<string, MountPromiseEntry>();
 
-type StalledSubscriber = (docName: string, mountId: string) => void;
+type StalledSubscriber = (documentPath: string, mountId: string) => void;
 const stalledSubscribers = new Set<StalledSubscriber>();
 
 export function subscribeMountStalled(callback: StalledSubscriber): () => void {
   stalledSubscribers.add(callback);
-  for (const [docName, entry] of cache) {
+  for (const [documentPath, entry] of cache) {
     if (entry.stalledMarkEmitted && !entry.settled) {
       try {
-        callback(docName, entry.mountId);
+        callback(documentPath, entry.mountId);
       } catch {}
     }
   }
@@ -94,10 +94,10 @@ export function subscribeMountStalled(callback: StalledSubscriber): () => void {
   };
 }
 
-function fanOutStalled(docName: string, entry: MountPromiseEntry): void {
+function fanOutStalled(documentPath: string, entry: MountPromiseEntry): void {
   for (const sub of stalledSubscribers) {
     try {
-      sub(docName, entry.mountId);
+      sub(documentPath, entry.mountId);
     } catch {}
   }
 }
@@ -128,21 +128,21 @@ function uninstallVisibilityHandler(): void {
 
 export function __reapStalledOnVisible(now: number): void {
   const threshold = getStalledThresholdMs();
-  for (const [docName, entry] of cache) {
+  for (const [documentPath, entry] of cache) {
     if (entry.settled) continue;
     if (entry.stalledMarkEmitted) continue;
     if (now - entry.createdAt < threshold) continue;
-    emitStalledOnce(entry, docName, now);
-    fanOutStalled(docName, entry);
+    emitStalledOnce(entry, documentPath, now);
+    fanOutStalled(documentPath, entry);
   }
 }
 
 export function mountTiptapEditorPromise(
   params: MountTiptapEditorPromiseParams,
 ): Promise<TiptapCacheEntry> {
-  const { docName, mountId, construct, sizeStats } = params;
+  const { documentPath, mountId, construct, sizeStats } = params;
 
-  const existing = cache.get(docName);
+  const existing = cache.get(documentPath);
   if (existing) return existing.promise;
 
   const controller = new AbortController();
@@ -168,8 +168,8 @@ export function mountTiptapEditorPromise(
 
   entry.stalledHandle = setTimeout(() => {
     if (entry.settled) return;
-    emitStalledOnce(entry, docName, Date.now());
-    fanOutStalled(docName, entry);
+    emitStalledOnce(entry, documentPath, Date.now());
+    fanOutStalled(documentPath, entry);
   }, getStalledThresholdMs());
 
   controller.signal.addEventListener('abort', () => {
@@ -177,22 +177,22 @@ export function mountTiptapEditorPromise(
     entry.settled = true;
     clearStalledTimer(entry);
     if (entry.preMountEditor) {
-      destroyPreMountEditor(docName, entry.preMountEditor, 'aborted');
+      destroyPreMountEditor(documentPath, entry.preMountEditor, 'aborted');
       entry.preMountEditor = null;
     }
-    cache.delete(docName);
+    cache.delete(documentPath);
     if (cache.size === 0) uninstallVisibilityHandler();
-    mark('ok/mount/reject', { docName, mountId: entry.mountId, reason: 'aborted' });
-    rejectFn(new MountAbortError(docName));
+    mark('ok/mount/reject', { documentPath, mountId: entry.mountId, reason: 'aborted' });
+    rejectFn(new MountAbortError(documentPath));
     finalizeColdMountSpan(entry.mountId);
   });
 
-  cache.set(docName, entry);
+  cache.set(documentPath, entry);
   installVisibilityHandler();
-  mark('ok/mount/create', { docName, mountId: entry.mountId });
+  mark('ok/mount/create', { documentPath, mountId: entry.mountId });
 
   runMountBody({
-    docName,
+    documentPath,
     construct,
     sizeStats,
     entry,
@@ -200,12 +200,12 @@ export function mountTiptapEditorPromise(
     rejectFn,
   }).catch((err) => {
     if (entry.preMountEditor) {
-      destroyPreMountEditor(docName, entry.preMountEditor, 'backstop');
+      destroyPreMountEditor(documentPath, entry.preMountEditor, 'backstop');
       entry.preMountEditor = null;
     }
     if (entry.settled) {
       mark('ok/mount/post-settle-throw', {
-        docName,
+        documentPath,
         mountId: entry.mountId,
         message: err instanceof Error ? err.message : String(err),
       });
@@ -215,7 +215,7 @@ export function mountTiptapEditorPromise(
     clearStalledTimer(entry);
     const wrapped = err instanceof Error ? err : new Error(String(err));
     mark('ok/mount/reject', {
-      docName,
+      documentPath,
       mountId: entry.mountId,
       reason: 'unhandled-body-throw',
       message: wrapped.message,
@@ -227,32 +227,32 @@ export function mountTiptapEditorPromise(
   return promise;
 }
 
-export function mountPromiseHasResolved(docName: string): boolean {
-  return cache.get(docName)?.resolved === true;
+export function mountPromiseHasResolved(documentPath: string): boolean {
+  return cache.get(documentPath)?.resolved === true;
 }
 
-export function getMountAbortController(docName: string): AbortController | null {
-  return cache.get(docName)?.controller ?? null;
+export function getMountAbortController(documentPath: string): AbortController | null {
+  return cache.get(documentPath)?.controller ?? null;
 }
 
-export function invalidateMountPromise(docName: string): void {
-  const entry = cache.get(docName);
+export function invalidateMountPromise(documentPath: string): void {
+  const entry = cache.get(documentPath);
   if (!entry) return;
   entry.settled = true;
   clearStalledTimer(entry);
   if (entry.preMountEditor) {
-    destroyPreMountEditor(docName, entry.preMountEditor, 'aborted');
+    destroyPreMountEditor(documentPath, entry.preMountEditor, 'aborted');
     entry.preMountEditor = null;
   }
-  cache.delete(docName);
+  cache.delete(documentPath);
   if (cache.size === 0) uninstallVisibilityHandler();
-  mark('ok/mount/invalidate', { docName, mountId: entry.mountId });
+  mark('ok/mount/invalidate', { documentPath, mountId: entry.mountId });
   finalizeColdMountSpan(entry.mountId);
   entry.controller.abort();
 }
 
 interface MountBodyParams {
-  docName: string;
+  documentPath: string;
   construct: () => ConstructedTiptapBundle;
   sizeStats?: { viewCount: number; bytes: number };
   entry: MountPromiseEntry;
@@ -265,7 +265,7 @@ interface MountBodyParams {
  * applies at park / evict (precedent #activity-suspense-use-promise(bounded-activity-mounts) leak-cleanup).
  */
 function destroyPreMountEditor(
-  docName: string,
+  documentPath: string,
   editor: Editor,
   stage: 'aborted' | 'mount-failed' | 'v2-register-failed' | 'backstop',
 ): void {
@@ -274,7 +274,7 @@ function destroyPreMountEditor(
     editor.destroy();
   } catch (err) {
     mark('ok/mount/destroy-failed', {
-      docName,
+      documentPath,
       stage,
       message: err instanceof Error ? err.message : String(err),
     });
@@ -285,17 +285,17 @@ function destroyPreMountEditor(
 }
 
 async function runMountBody(params: MountBodyParams): Promise<void> {
-  const { docName, construct, sizeStats, entry, resolveFn, rejectFn } = params;
+  const { documentPath, construct, sizeStats, entry, resolveFn, rejectFn } = params;
 
   const transient = document.createElement('div');
 
-  if (peekTiptap(docName) !== undefined) {
+  if (peekTiptap(documentPath) !== undefined) {
     const v2HitEntry = mountTiptapEditor({
-      docName,
+      documentPath,
       container: transient as unknown as HTMLElement,
       factory: () => {
         throw new Error(
-          `mount-promise: V2 cache contract violation — factory invoked on HIT for "${docName}"`,
+          `mount-promise: V2 cache contract violation — factory invoked on HIT for "${documentPath}"`,
         );
       },
     });
@@ -320,7 +320,7 @@ async function runMountBody(params: MountBodyParams): Promise<void> {
     clearStalledTimer(entry);
     const wrapped = err instanceof Error ? err : new Error(String(err));
     mark('ok/mount/reject', {
-      docName,
+      documentPath,
       mountId: entry.mountId,
       reason: 'construct-failed',
       message: wrapped.message,
@@ -341,13 +341,13 @@ async function runMountBody(params: MountBodyParams): Promise<void> {
   try {
     constructed.editor.mount(transient);
   } catch (err) {
-    destroyPreMountEditor(docName, constructed.editor, 'mount-failed');
+    destroyPreMountEditor(documentPath, constructed.editor, 'mount-failed');
     entry.preMountEditor = null;
     entry.settled = true;
     clearStalledTimer(entry);
     const wrapped = err instanceof Error ? err : new Error(String(err));
     mark('ok/mount/reject', {
-      docName,
+      documentPath,
       mountId: entry.mountId,
       reason: 'mount-failed',
       message: wrapped.message,
@@ -360,19 +360,19 @@ async function runMountBody(params: MountBodyParams): Promise<void> {
   let v2MissEntry: TiptapCacheEntry;
   try {
     v2MissEntry = mountTiptapEditor({
-      docName,
+      documentPath,
       container: transient as unknown as HTMLElement,
       sizeStats,
       factory: () => constructed,
     });
   } catch (err) {
-    destroyPreMountEditor(docName, constructed.editor, 'v2-register-failed');
+    destroyPreMountEditor(documentPath, constructed.editor, 'v2-register-failed');
     entry.preMountEditor = null;
     entry.settled = true;
     clearStalledTimer(entry);
     const wrapped = err instanceof Error ? err : new Error(String(err));
     mark('ok/mount/reject', {
-      docName,
+      documentPath,
       mountId: entry.mountId,
       reason: 'v2-register-failed',
       message: wrapped.message,
@@ -388,17 +388,17 @@ async function runMountBody(params: MountBodyParams): Promise<void> {
   clearStalledTimer(entry);
   const elapsed = Date.now() - entry.createdAt;
   mark('ok/mount/resolve', {
-    docName,
+    documentPath,
     mountId: entry.mountId,
     elapsedMs: elapsed,
   });
-  mark.histogram('ok/mount/resolve-elapsed-ms', { docName, mountId: entry.mountId }, elapsed);
+  mark.histogram('ok/mount/resolve-elapsed-ms', { documentPath, mountId: entry.mountId }, elapsed);
   resolveFn(v2MissEntry);
   const nowMs = Date.now();
   emitColdMountChild(
     entry.mountId,
     'ok.mount-promise',
-    { 'doc.name': docName, elapsed_ms: elapsed },
+    { 'doc.name': documentPath, elapsed_ms: elapsed },
     entry.createdAt,
     nowMs,
   );
@@ -416,16 +416,16 @@ export function __resetMountPromiseCache(): void {
   uninstallVisibilityHandler();
 }
 
-export function __mountPromiseSettled(docName: string): boolean {
-  return cache.get(docName)?.settled ?? false;
+export function __mountPromiseSettled(documentPath: string): boolean {
+  return cache.get(documentPath)?.settled ?? false;
 }
 
 export function __mountPromiseCacheSize(): number {
   return cache.size;
 }
 
-export function __mountPromiseStalledEmitted(docName: string): boolean {
-  return cache.get(docName)?.stalledMarkEmitted ?? false;
+export function __mountPromiseStalledEmitted(documentPath: string): boolean {
+  return cache.get(documentPath)?.stalledMarkEmitted ?? false;
 }
 
 export function __mountPromiseVisibilityHandlerInstalled(): boolean {

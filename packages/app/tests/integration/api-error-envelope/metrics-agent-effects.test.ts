@@ -35,12 +35,12 @@ describe('metrics-agent-effects /v1 envelope', () => {
   });
 
   test('an agent write surfaces as a summarized per-doc block (no raw delta text)', async () => {
-    const docName = `agent-effects-populated-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `agent-effects-populated-${crypto.randomUUID().slice(0, 8)}.md`;
     const written = '# Agent effects probe\n';
     const writeRes = await agentWriteMdRequest(server.port, {
       markdown: written,
       position: 'replace',
-      docName,
+      documentPath,
     });
     expect(writeRes.status).toBe(200);
 
@@ -50,7 +50,7 @@ describe('metrics-agent-effects /v1 envelope', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
 
-    const block = parsed.data.effects.find((b) => b['doc.name'] === docName);
+    const block = parsed.data.effects.find((b) => b['doc.name'] === documentPath);
     expect(block).toBeDefined();
     expect(block?.entries.length).toBeGreaterThan(0);
     const entry = block?.entries[0];

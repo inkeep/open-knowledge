@@ -30,7 +30,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 const NEWEST = 'a'.repeat(40);
@@ -104,7 +104,7 @@ function Timeline() {
   const view = useTimelineDiffView();
   return (
     <>
-      <TimelineContent docName="notes.md" onScreen />
+      <TimelineContent documentPath="notes.md" onScreen />
       {view === null ? null : <TimelineDiffPane view={view} />}
     </>
   );

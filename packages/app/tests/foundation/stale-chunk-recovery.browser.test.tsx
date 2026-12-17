@@ -119,7 +119,7 @@ function makeWebkitSpaFallbackError(): Error {
 const BOUNDARY_RENDERERS: Record<string, (children: ReactNode) => ReactElement> = {
   'app-root': (children) => <AppErrorBoundary>{children}</AppErrorBoundary>,
   document: (children) => (
-    <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={() => {}}>
+    <DocumentErrorBoundary activePath="alpha.md" onRecycle={() => {}}>
       {children}
     </DocumentErrorBoundary>
   ),

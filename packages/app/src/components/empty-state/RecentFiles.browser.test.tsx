@@ -15,7 +15,7 @@ const DAY = 24 * 60 * MINUTE;
 function file(path: string, age: number, fields: Partial<DocumentListEntry> = {}) {
   return DocumentListEntrySchema.parse({
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     path,
     size: 12,

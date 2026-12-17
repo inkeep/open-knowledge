@@ -50,7 +50,7 @@ vi.mock('./document-save-notices', async (importOriginal) => ({
   dismissDocumentSaveNotice: vi.fn(),
 }));
 
-function uniqueDocName(prefix = 'pp-us003'): string {
+function uniquePath(prefix = 'pp-us003'): string {
   return `${prefix}-${randomUUID()}`;
 }
 
@@ -79,8 +79,8 @@ const TEST_SERVER_INSTANCE_ID = 'test-server-instance';
 const BRAIN_A_ID = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const BRAIN_B_ID = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
 
-function copyName(branch: string, serverInstanceId: string, docName: string): string {
-  return `ok@local/${TEST_LOCAL_BRAIN_ID}:ydoc-v1:${[branch, serverInstanceId, docName].map(encodeURIComponent).join(':')}`;
+function copyName(branch: string, serverInstanceId: string, documentPath: string): string {
+  return `ok@local/${TEST_LOCAL_BRAIN_ID}:ydoc-v1:${[branch, serverInstanceId, documentPath].map(encodeURIComponent).join(':')}`;
 }
 
 function lineageEpochsName(brainId = TEST_LOCAL_BRAIN_ID): string {
@@ -111,20 +111,20 @@ describe('ProviderPool basics', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     expect(pool.entries.size).toBe(0);
     expect(pool.getActive()).toBeNull();
-    expect(pool.getActiveDocName()).toBeNull();
+    expect(pool.getActivePath()).toBeNull();
   });
 
   test('open() creates an entry and returns it', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const entry = pool.open('doc1');
     expect(entry).not.toBeNull();
-    expect(entry?.docName).toBe('doc1');
+    expect(entry?.documentPath).toBe('doc1');
     expect(entry?.provider).toBeDefined();
     expect(pool.has('doc1')).toBe(true);
     expect(pool.entries.size).toBe(1);
   });
 
-  test('open() reuses existing entry for same docName', () => {
+  test('open() reuses existing entry for same documentPath', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const entry1 = pool.open('doc1');
     const entry2 = pool.open('doc1');
@@ -136,8 +136,8 @@ describe('ProviderPool basics', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.open('doc1');
     pool.setActive('doc1');
-    expect(pool.getActiveDocName()).toBe('doc1');
-    expect(pool.getActive()?.docName).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
+    expect(pool.getActive()?.documentPath).toBe('doc1');
   });
 
   test('setActive() throws for unopened document', () => {
@@ -161,7 +161,7 @@ describe('ProviderPool basics', () => {
     pool.setActive('doc1');
     pool.close('doc1');
     expect(pool.has('doc1')).toBe(false);
-    expect(pool.getActiveDocName()).toBeNull();
+    expect(pool.getActivePath()).toBeNull();
   });
 
   test('close() is no-op for unknown document', () => {
@@ -174,7 +174,7 @@ describe('ProviderPool basics', () => {
     getCollector()?.reset();
     __resetCardinalityWarnings();
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(uniqueDocName());
+    const entry = pool.open(uniquePath());
     expect(entry).not.toBeNull();
     expect(typeof entry?.poolEventId).toBe('string');
     expect(entry?.poolEventId.length).toBeGreaterThan(0);
@@ -184,7 +184,7 @@ describe('ProviderPool basics', () => {
     expect(counter?.byProp.hit?.true).toBeUndefined();
     const openMark = c?.marks
       .toArray()
-      .find((m) => m.name === 'ok/pool/open' && m.properties?.docName === entry?.docName);
+      .find((m) => m.name === 'ok/pool/open' && m.properties?.documentPath === entry?.documentPath);
     expect(openMark?.properties?.hit).toBe(false);
     expect(openMark?.properties?.poolEventId).toBe(entry?.poolEventId);
   });
@@ -192,13 +192,13 @@ describe('ProviderPool basics', () => {
   test('open() warm-back emits hit:true with previous lastAccessedAt and stable poolEventId', async () => {
     getCollector()?.reset();
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const fresh = pool.open(docName);
+    const documentPath = uniquePath();
+    const fresh = pool.open(documentPath);
     expect(fresh).not.toBeNull();
     const previousAccessedAt = fresh?.lastAccessedAt ?? 0;
     const stableId = fresh?.poolEventId ?? '';
     await wait(2);
-    const second = pool.open(docName);
+    const second = pool.open(documentPath);
     expect(second).toBe(fresh);
     expect(second?.poolEventId).toBe(stableId);
     expect((second?.lastAccessedAt ?? 0) >= previousAccessedAt).toBe(true);
@@ -211,7 +211,7 @@ describe('ProviderPool basics', () => {
       .find(
         (m) =>
           m.name === 'ok/pool/open' &&
-          m.properties?.docName === docName &&
+          m.properties?.documentPath === documentPath &&
           m.properties?.hit === true,
       );
     expect(hitMark?.properties?.lastAccessedAt).toBe(previousAccessedAt);
@@ -232,18 +232,18 @@ describe('ProviderPool basics', () => {
   test('peek() returns the entry without affecting LRU or emitting marks', () => {
     getCollector()?.reset();
     pool = new ProviderPool(3, DUMMY_WS);
-    const a = uniqueDocName();
-    const b = uniqueDocName();
+    const a = uniquePath();
+    const b = uniquePath();
     pool.open(a);
     pool.open(b);
     const c = getCollector();
     const beforeMarks = c?.marks.length ?? 0;
     const peeked = pool.peek(a);
     expect(peeked).not.toBeNull();
-    expect(peeked?.docName).toBe(a);
+    expect(peeked?.documentPath).toBe(a);
     expect(c?.marks.length).toBe(beforeMarks);
-    pool.open(uniqueDocName());
-    pool.open(uniqueDocName());
+    pool.open(uniquePath());
+    pool.open(uniquePath());
     expect(pool.has(a)).toBe(false);
     expect(pool.has(b)).toBe(true);
   });
@@ -251,8 +251,8 @@ describe('ProviderPool basics', () => {
   test('prewarm() inherits open()-path poolEventId mint', () => {
     getCollector()?.reset();
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = pool.prewarm(docName);
+    const documentPath = uniquePath();
+    const entry = pool.prewarm(documentPath);
     expect(entry).not.toBeNull();
     expect(typeof entry?.poolEventId).toBe('string');
     expect(entry?.poolEventId.length).toBeGreaterThan(0);
@@ -298,7 +298,7 @@ describe('ProviderPool LRU eviction', () => {
     pool.open('visible');
     pool.open('hidden');
     pool.setActive('focused');
-    pool.setVisibleDocNames(new Set(['focused', 'visible']));
+    pool.setVisiblePaths(new Set(['focused', 'visible']));
 
     pool.open('new-doc');
 
@@ -310,7 +310,7 @@ describe('ProviderPool LRU eviction', () => {
 
   test('grows beyond the normal capacity for visible documents and trims after pane removal', () => {
     pool = new ProviderPool(2, DUMMY_WS);
-    pool.setVisibleDocNames(new Set(['a', 'b', 'c', 'd']));
+    pool.setVisiblePaths(new Set(['a', 'b', 'c', 'd']));
     pool.open('a');
     pool.open('b');
     pool.open('c');
@@ -319,7 +319,7 @@ describe('ProviderPool LRU eviction', () => {
 
     expect(pool.entries.size).toBe(4);
 
-    pool.setVisibleDocNames(new Set(['a']));
+    pool.setVisiblePaths(new Set(['a']));
 
     expect(pool.entries.size).toBe(2);
     expect(pool.has('a')).toBe(true);
@@ -330,7 +330,7 @@ describe('ProviderPool LRU eviction', () => {
     pool.open('a');
     pool.open('b');
     pool.setActive('a');
-    pool.setVisibleDocNames(new Set(['a', '__system__']));
+    pool.setVisiblePaths(new Set(['a', '__system__']));
 
     pool.open('c');
 
@@ -541,7 +541,7 @@ describe('ProviderPool disconnect recycling', () => {
     const recycled = pool.getActive();
     expect(recycled).not.toBeNull();
     expect(recycled?.provider).not.toBe(originalProvider);
-    expect(recycled?.docName).toBe('doc1');
+    expect(recycled?.documentPath).toBe('doc1');
   });
 
   test('preserves synced local content across disconnect debounce after tab switch', async () => {
@@ -569,7 +569,7 @@ describe('ProviderPool disconnect recycling', () => {
     expect(pool.has('foo')).toBe(true);
     expect(pool.entries.get('foo')?.provider).toBe(originalProvider);
     expect(source.toString()).toContain('Large synced body');
-    expect(pool.getActiveDocName()).toBe('bar');
+    expect(pool.getActivePath()).toBe('bar');
 
     const reopened = pool.open('foo');
     expect(reopened?.provider).toBe(originalProvider);
@@ -609,7 +609,7 @@ describe('ProviderPool disconnect recycling', () => {
     expect(reopened).not.toBeNull();
     expect(reopened?.provider).not.toBe(staleProvider);
     expect(reopened?.syncState).toBe('connecting');
-    expect(pool.getActiveDocName()).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
   });
 
   test('open() re-opens a disconnected background doc from scratch', () => {
@@ -652,7 +652,7 @@ describe('ProviderPool dispose', () => {
     pool.dispose();
     expect(pool.entries.size).toBe(0);
     expect(pool.getActive()).toBeNull();
-    expect(pool.getActiveDocName()).toBeNull();
+    expect(pool.getActivePath()).toBeNull();
   });
 });
 
@@ -684,7 +684,7 @@ describe('ProviderPool setupObservers init-throw recovery (S4)', () => {
       throw new Error('expected promise to reject');
     } catch (err) {
       expect(err).toBeInstanceOf(BridgeSetupError);
-      expect((err as BridgeSetupError).docName).toBe('doc1');
+      expect((err as BridgeSetupError).documentPath).toBe('doc1');
       expect((err as BridgeSetupError).cause).toBeInstanceOf(Error);
       expect(((err as BridgeSetupError).cause as Error).message).toContain(
         'synthetic getXmlFragment failure',
@@ -693,7 +693,7 @@ describe('ProviderPool setupObservers init-throw recovery (S4)', () => {
 
     expect(pool.has('doc1')).toBe(true);
     expect(pool.entries.get('doc1')?.bridgeSetupFailed).toBe(true);
-    expect(pool.getActiveDocName()).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
     expect(pool.getActive()?.provider).toBe(entry.provider);
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -726,7 +726,7 @@ describe('ProviderPool setupObservers init-throw recovery (S4)', () => {
     pool.recycle('doc1');
 
     expect(pool.has('doc1')).toBe(true);
-    expect(pool.getActiveDocName()).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
     const newEntry = pool.entries.get('doc1');
     expect(newEntry).toBeDefined();
     expect(newEntry?.provider).not.toBe(brokenProvider);
@@ -760,7 +760,7 @@ describe('ProviderPool setupObservers init-throw recovery (S4)', () => {
     expect(pool.has('doc2')).toBe(false);
 
     expect(pool.has('doc1')).toBe(true);
-    expect(pool.getActiveDocName()).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
     expect(pool.getActive()?.provider).toBe(entry1.provider);
 
     expect(pool.entries.size).toBe(1);
@@ -1167,8 +1167,8 @@ describe('ProviderPool doc-lineage epoch records', () => {
       persistenceFactory: vi.fn(makePersistenceStub),
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-lineage-record');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-lineage-record');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
 
     entry.provider.document.getMap('lifecycle').set('epoch', 'epoch-live');
@@ -1184,15 +1184,15 @@ describe('ProviderPool doc-lineage epoch records', () => {
       documentIds: Record<string, string>;
     };
     expect(envelope.serverInstanceId).toBe(TEST_SERVER_INSTANCE_ID);
-    expect(envelope.epochs[docName]).toBe('epoch-live');
-    expect(envelope.documentIds[docName]).toBe('document-live');
+    expect(envelope.epochs[documentPath]).toBe('epoch-live');
+    expect(envelope.documentIds[documentPath]).toBe('document-live');
 
     const pool2 = new ProviderPool(3, DUMMY_WS, {
       persistenceFactory: vi.fn(makePersistenceStub),
     });
     try {
       pool2.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const entry2 = pool2.open(docName);
+      const entry2 = pool2.open(documentPath);
       if (!entry2) throw new Error('expected entry2');
       expect(await tokenOf(entry2)).toMatchObject({
         expectedDocLineageEpoch: 'epoch-live',
@@ -1205,15 +1205,18 @@ describe('ProviderPool doc-lineage epoch records', () => {
 
   test('doc-lineage-mismatch rejection drops the record and reopens claim-less', async () => {
     const store = storedValues();
-    const docName = uniqueDocName('pp-lineage-reject');
-    store.set(ENVELOPE_KEY, makeEnvelope(TEST_SERVER_INSTANCE_ID, { [docName]: 'epoch-dead' }));
+    const documentPath = uniquePath('pp-lineage-reject');
+    store.set(
+      ENVELOPE_KEY,
+      makeEnvelope(TEST_SERVER_INSTANCE_ID, { [documentPath]: 'epoch-dead' }),
+    );
     pool = new ProviderPool(3, DUMMY_WS, {
       persistenceFactory: vi.fn(makePersistenceStub),
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     expect((await tokenOf(entry)).expectedDocLineageEpoch).toBe('epoch-dead');
 
     const warnSpy = vi.fn(() => {});
@@ -1221,21 +1224,21 @@ describe('ProviderPool doc-lineage epoch records', () => {
     console.warn = warnSpy;
     entry.provider.emit('authenticationFailed', { reason: 'doc-lineage-mismatch' });
     await vi.waitFor(() => {
-      expect(pool.peek(docName)).not.toBeNull();
-      expect(pool.peek(docName)).not.toBe(entry);
+      expect(pool.peek(documentPath)).not.toBeNull();
+      expect(pool.peek(documentPath)).not.toBe(entry);
     });
     console.warn = origWarn;
 
-    const reopened = pool.peek(docName);
+    const reopened = pool.peek(documentPath);
     if (!reopened) throw new Error('expected reopened entry');
     expect(reopened).not.toBe(entry);
-    expect(pool.getActiveDocName()).toBe(docName);
+    expect(pool.getActivePath()).toBe(documentPath);
     expect((await tokenOf(reopened)).expectedDocLineageEpoch).toBeUndefined();
 
     const raw = store.get(ENVELOPE_KEY);
     if (raw === undefined) throw new Error('expected envelope still present');
     const envelope = JSON.parse(raw) as { epochs: Record<string, string> };
-    expect(envelope.epochs[docName]).toBeUndefined();
+    expect(envelope.epochs[documentPath]).toBeUndefined();
 
     const emitted = warnSpy.mock.calls
       .map((call) => call[0] as string)
@@ -1253,15 +1256,15 @@ describe('ProviderPool doc-lineage epoch records', () => {
     pool = new ProviderPool(3, DUMMY_WS, {
       persistenceFactory: vi.fn(makePersistenceStub),
     });
-    const docName = uniqueDocName('pp-lineage-deferred');
+    const documentPath = uniquePath('pp-lineage-deferred');
 
-    const first = pool.open(docName);
+    const first = pool.open(documentPath);
     if (!first) throw new Error('expected first entry');
     first.provider.document.getMap('lifecycle').set('epoch', 'epoch-dead');
     first.provider.emit('synced', { state: true });
-    pool.close(docName);
+    pool.close(documentPath);
 
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.persistence).toBeNull();
     entry.provider.document.getMap('lifecycle').set('epoch', 'epoch-live');
@@ -1274,10 +1277,10 @@ describe('ProviderPool doc-lineage epoch records', () => {
     console.warn = origWarn;
 
     await vi.waitFor(() => {
-      expect(pool.peek(docName)).not.toBeNull();
-      expect(pool.peek(docName)).not.toBe(entry);
+      expect(pool.peek(documentPath)).not.toBeNull();
+      expect(pool.peek(documentPath)).not.toBe(entry);
     });
-    const reopened = pool.peek(docName);
+    const reopened = pool.peek(documentPath);
     if (!reopened) throw new Error('expected reopened entry');
     expect(reopened).not.toBe(entry);
     expect((await tokenOf(reopened)).expectedDocLineageEpoch).toBe('epoch-live');
@@ -1297,8 +1300,8 @@ describe('ProviderPool doc-lineage epoch records', () => {
 
   test('rename-redirect and doc-deleted rejections prune the lineage record', () => {
     const store = storedValues();
-    const renamedDoc = uniqueDocName('pp-lineage-renamed');
-    const deletedDoc = uniqueDocName('pp-lineage-deleted');
+    const renamedDoc = uniquePath('pp-lineage-renamed');
+    const deletedDoc = uniquePath('pp-lineage-deleted');
     store.set(
       ENVELOPE_KEY,
       makeEnvelope(TEST_SERVER_INSTANCE_ID, {
@@ -1328,7 +1331,7 @@ describe('ProviderPool doc-lineage epoch records', () => {
 
   test("a sibling brain cannot read back this brain's lineage envelope", async () => {
     const store = storedValues();
-    const docName = uniqueDocName('pp-lineage-cross-project');
+    const documentPath = uniquePath('pp-lineage-cross-project');
 
     const brainA = new ProviderPool(3, DUMMY_WS, {
       storageScope: localBrainScope(BRAIN_A_ID),
@@ -1336,7 +1339,7 @@ describe('ProviderPool doc-lineage epoch records', () => {
     });
     try {
       brainA.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const entryA = brainA.open(docName);
+      const entryA = brainA.open(documentPath);
       if (!entryA) throw new Error('expected entry');
       entryA.provider.document.getMap('lifecycle').set('epoch', 'epoch-project-a');
       entryA.provider.emit('synced', { state: true });
@@ -1351,7 +1354,7 @@ describe('ProviderPool doc-lineage epoch records', () => {
     });
     try {
       brainB.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const entryB = brainB.open(docName);
+      const entryB = brainB.open(documentPath);
       if (!entryB) throw new Error('expected entry');
       expect((await tokenOf(entryB)).expectedDocLineageEpoch).toBeUndefined();
     } finally {
@@ -1364,7 +1367,7 @@ describe('ProviderPool doc-lineage epoch records', () => {
     });
     try {
       brainAAgain.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const entryA2 = brainAAgain.open(docName);
+      const entryA2 = brainAAgain.open(documentPath);
       if (!entryA2) throw new Error('expected entry');
       expect((await tokenOf(entryA2)).expectedDocLineageEpoch).toBe('epoch-project-a');
     } finally {
@@ -1410,21 +1413,21 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-refuse');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-refuse');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       expect(entry.persistence).toBeNull();
 
       entry.provider.document.getMap('lifecycle').set('epoch', 'epoch-live');
       entry.provider.emit('synced', { state: true });
 
       const replaced = await waitFor(
-        () => pool.peek(docName) !== null && pool.peek(docName) !== entry,
+        () => pool.peek(documentPath) !== null && pool.peek(documentPath) !== entry,
         2_000,
       );
       expect(replaced).toBe(true);
-      expect(pool.getActiveDocName()).toBe(docName);
+      expect(pool.getActivePath()).toBe(documentPath);
 
       const emitted = warns.lines().filter((line) => line.includes('ok-doc-lineage-mismatch'));
       expect(emitted.length).toBe(1);
@@ -1432,7 +1435,7 @@ describe('ProviderPool stored-state validation spine', () => {
       expect(event.via).toBe('stored-state-validation');
       expect(event.staleEpoch).toBe('epoch-dead');
       expect(event.liveEpoch).toBe('epoch-live');
-      expect(event.docName).toBe(docName);
+      expect(event.documentPath).toBe(documentPath);
 
       await wait(10);
     } finally {
@@ -1449,14 +1452,14 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-live-absent');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-live-absent');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
 
       entry.provider.emit('synced', { state: true });
 
       const replaced = await waitFor(
-        () => pool.peek(docName) !== null && pool.peek(docName) !== entry,
+        () => pool.peek(documentPath) !== null && pool.peek(documentPath) !== entry,
         2_000,
       );
       expect(replaced).toBe(true);
@@ -1493,8 +1496,8 @@ describe('ProviderPool stored-state validation spine', () => {
       peekStoredLineageEpoch: peek,
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-spine-match');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-spine-match');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.provider.document.getMap('lifecycle').set('epoch', 'epoch-live');
     entry.provider.emit('synced', { state: true });
@@ -1513,8 +1516,8 @@ describe('ProviderPool stored-state validation spine', () => {
       peekStoredLineageEpoch: peek,
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-spine-null');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-spine-null');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
 
     await awaitAttachedPersistence(entry);
@@ -1529,15 +1532,15 @@ describe('ProviderPool stored-state validation spine', () => {
       persistenceFactory,
       peekStoredLineageEpoch: peek,
     });
-    const docName = uniqueDocName('pp-spine-wait');
+    const documentPath = uniquePath('pp-spine-wait');
 
-    const first = pool.open(docName);
+    const first = pool.open(documentPath);
     if (!first) throw new Error('expected first entry');
     first.provider.document.getMap('lifecycle').set('epoch', 'epoch-x');
     first.provider.emit('synced', { state: true });
-    pool.close(docName);
+    pool.close(documentPath);
 
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.lineageEpochRecordAtOpen).toBe('epoch-x');
     expect(entry.hasSynced).toBe(false);
@@ -1570,16 +1573,16 @@ describe('ProviderPool stored-state validation spine', () => {
       persistenceFactory,
       peekStoredLineageEpoch: async () => null,
     });
-    const docName = uniqueDocName('pp-eager-backfill');
+    const documentPath = uniquePath('pp-eager-backfill');
 
-    const first = pool.open(docName);
+    const first = pool.open(documentPath);
     if (!first) throw new Error('expected first entry');
     first.provider.document.getMap('lifecycle').set('epoch', 'epoch-x');
     first.provider.emit('synced', { state: true });
-    pool.close(docName);
+    pool.close(documentPath);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
 
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.lineageEpochRecordAtOpen).toBe('epoch-x');
     expect(entry.persistence).not.toBeNull();
@@ -1606,8 +1609,8 @@ describe('ProviderPool stored-state validation spine', () => {
       peekStoredLineageEpoch: peek,
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-spine-own');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-spine-own');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(peek).toHaveBeenCalledTimes(1);
 
@@ -1631,8 +1634,8 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-peek-reject');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-peek-reject');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
 
       const emitted = await waitFor(
@@ -1645,7 +1648,7 @@ describe('ProviderPool stored-state validation spine', () => {
         .filter((line) => line.includes('ok-client-persistence-attach-failed'));
       expect(lines.length).toBe(1);
       const event = JSON.parse(lines[0] ?? '{}') as Record<string, string>;
-      expect(event.docName).toBe(docName);
+      expect(event.documentPath).toBe(documentPath);
       expect(event.phase).toBe('peek');
       expect(event.errorMessage).toBe('idb exploded');
       expect(entry.persistence).toBeNull();
@@ -1666,8 +1669,8 @@ describe('ProviderPool stored-state validation spine', () => {
         clearDataTimeoutMs: 20,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-peek-wedge');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-peek-wedge');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
 
       const emitted = await waitFor(
@@ -1679,7 +1682,7 @@ describe('ProviderPool stored-state validation spine', () => {
         .lines()
         .filter((line) => line.includes('ok-client-persistence-attach-failed'));
       const event = JSON.parse(lines[0] ?? '{}') as Record<string, string>;
-      expect(event.docName).toBe(docName);
+      expect(event.documentPath).toBe(documentPath);
       expect(event.phase).toBe('peek');
       expect(event.errorName).toBe('StoredEpochPeekTimeoutError');
       expect(entry.persistence).toBeNull();
@@ -1701,8 +1704,8 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-factory-throw');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-factory-throw');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
       entry.provider.document.getMap('lifecycle').set('epoch', 'epoch-live');
       entry.provider.emit('synced', { state: true });
@@ -1716,7 +1719,7 @@ describe('ProviderPool stored-state validation spine', () => {
         .lines()
         .filter((line) => line.includes('ok-client-persistence-attach-failed'));
       const event = JSON.parse(lines[0] ?? '{}') as Record<string, string>;
-      expect(event.docName).toBe(docName);
+      expect(event.documentPath).toBe(documentPath);
       expect(event.phase).toBe('attach');
       expect(event.errorMessage).toBe('factory exploded');
       expect(entry.persistence).toBeNull();
@@ -1747,8 +1750,8 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-backfill-fail');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-backfill-fail');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
       await awaitAttachedPersistence(entry);
       entry.provider.emit('synced', { state: true });
@@ -1762,7 +1765,7 @@ describe('ProviderPool stored-state validation spine', () => {
         .lines()
         .filter((line) => line.includes('ok-client-persistence-attach-failed'));
       const event = JSON.parse(lines[0] ?? '{}') as Record<string, string>;
-      expect(event.docName).toBe(docName);
+      expect(event.documentPath).toBe(documentPath);
       expect(event.phase).toBe('backfill');
       expect(event.errorMessage).toBe('backfill exploded');
       expect(entry.persistence).not.toBeNull();
@@ -1794,8 +1797,8 @@ describe('ProviderPool stored-state validation spine', () => {
         peekStoredLineageEpoch: peek,
       });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-spine-backfill-ended');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-spine-backfill-ended');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
       await awaitAttachedPersistence(entry);
       entry.provider.emit('synced', { state: true });
@@ -1832,7 +1835,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
     expect(pool.has('doc3')).toBe(false);
     const postE1 = pool.entries.get('doc1');
     expect(postE1?.provider).not.toBe(originalProvider);
-    expect(pool.getActiveDocName()).toBe('doc1');
+    expect(pool.getActivePath()).toBe('doc1');
   });
 
   test("reason 'server-instance-mismatch' clears the stale current instance claim", async () => {
@@ -1965,7 +1968,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
     expect(pool.getServerRestartRecoveryState()).toMatchObject({
       kind: 'recovering',
       phase: 'clearing-local-cache',
-      docNames: ['doc1'],
+      documentPaths: ['doc1'],
     });
 
     await vi.waitFor(() => expect(persistence.clearData).toHaveBeenCalledOnce());
@@ -1975,7 +1978,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
     expect(pool.getServerRestartRecoveryState()).toMatchObject({
       kind: 'recovering',
       phase: 'reconnecting',
-      docNames: ['doc1'],
+      documentPaths: ['doc1'],
     });
 
     const replacement = pool.getActive();
@@ -2006,8 +2009,8 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
       expect(pool.getServerRestartRecoveryState()).toMatchObject({
         kind: 'failed',
         reason: 'clear-data-failed',
-        docNames: ['doc1'],
-        failedDocNames: ['doc1'],
+        documentPaths: ['doc1'],
+        failedPaths: ['doc1'],
       });
 
       const clearFailed = warnSpy.mock.calls
@@ -2023,14 +2026,14 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
       expect(clearFailed.length).toBe(1);
       const payload = JSON.parse(clearFailed[0] ?? '{}') as {
         event: string;
-        docName: string;
+        documentPath: string;
         branch: string;
         serverInstanceId?: string;
         failureKind: string;
         errorName?: string;
         errorMessage?: string;
       };
-      expect(payload.docName).toBe('doc1');
+      expect(payload.documentPath).toBe('doc1');
       expect(payload.branch).toBe(UNKNOWN_BRANCH_SENTINEL);
       expect(payload.serverInstanceId).toBe('server-old');
       expect(payload.failureKind).toBe('rejected');
@@ -2061,8 +2064,8 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
       expect(pool.getServerRestartRecoveryState()).toMatchObject({
         kind: 'failed',
         reason: 'clear-data-timeout',
-        docNames: ['doc1'],
-        failedDocNames: ['doc1'],
+        documentPaths: ['doc1'],
+        failedPaths: ['doc1'],
       });
 
       const clearFailed = warnSpy.mock.calls
@@ -2287,7 +2290,7 @@ describe('ProviderPool syncPromise lifecycle integration (F15)', () => {
     __resetSyncPromiseCache();
   });
 
-  test('close(docName) invalidates the cached syncPromise', () => {
+  test('close(documentPath) invalidates the cached syncPromise', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const entry = pool.open('doc1');
     if (!entry) throw new Error('expected entry');
@@ -2301,24 +2304,24 @@ describe('ProviderPool syncPromise lifecycle integration (F15)', () => {
   });
 
   test('a stale render leaves the recycled provider waiting for its own sync', async () => {
-    const docName = 'doc1';
+    const documentPath = 'doc1';
     pool = new ProviderPool(3, DUMMY_WS);
-    const previous = pool.open(docName);
+    const previous = pool.open(documentPath);
     if (!previous) throw new Error('expected original provider');
-    pool.setActive(docName);
-    void syncPromise(docName, previous.provider).catch(() => {});
+    pool.setActive(documentPath);
+    void syncPromise(documentPath, previous.provider).catch(() => {});
 
-    pool.recycle(docName);
+    pool.recycle(documentPath);
     const replacement = pool.getActive();
     if (!replacement || replacement.provider === previous.provider) {
       throw new Error('expected replacement provider');
     }
-    const opening = syncPromise(docName, replacement.provider);
+    const opening = syncPromise(documentPath, replacement.provider);
     let opened = false;
     void opening.then(() => {
       opened = true;
     });
-    const stale = syncPromise(docName, previous.provider);
+    const stale = syncPromise(documentPath, previous.provider);
     let staleOutcome: unknown = 'pending';
     void stale.then(
       () => {
@@ -2328,8 +2331,8 @@ describe('ProviderPool syncPromise lifecycle integration (F15)', () => {
         staleOutcome = error;
       },
     );
-    expect(syncPromiseForSuspense(docName, replacement.provider)).toBe(opening);
-    const staleSuspense = syncPromiseForSuspense(docName, previous.provider);
+    expect(syncPromiseForSuspense(documentPath, replacement.provider)).toBe(opening);
+    const staleSuspense = syncPromiseForSuspense(documentPath, previous.provider);
     let staleSuspenseOutcome: 'pending' | 'fulfilled' | 'rejected' = 'pending';
     void staleSuspense.then(
       () => {
@@ -2346,7 +2349,7 @@ describe('ProviderPool syncPromise lifecycle integration (F15)', () => {
     expect(stale).not.toBe(opening);
     expect(staleOutcome).toBeInstanceOf(PreSyncDisconnectError);
     expect(staleSuspenseOutcome).toBe('pending');
-    expect(syncPromiseForSuspense(docName, previous.provider)).toBe(staleSuspense);
+    expect(syncPromiseForSuspense(documentPath, previous.provider)).toBe(staleSuspense);
   });
 
   test('LRU eviction invalidates the cached syncPromise of the evicted doc', () => {
@@ -2713,14 +2716,14 @@ interface OkPerfCountersShape {
   providerObserverFires: Record<string, number>;
 }
 
-function readFireCount(docName: string): number {
+function readFireCount(documentPath: string): number {
   const counters = (globalThis as { __okPerfCounters?: OkPerfCountersShape }).__okPerfCounters;
-  return counters?.providerObserverFires[docName] ?? 0;
+  return counters?.providerObserverFires[documentPath] ?? 0;
 }
 
-function hasFireCountEntry(docName: string): boolean {
+function hasFireCountEntry(documentPath: string): boolean {
   const counters = (globalThis as { __okPerfCounters?: OkPerfCountersShape }).__okPerfCounters;
-  return counters !== undefined && docName in counters.providerObserverFires;
+  return counters !== undefined && documentPath in counters.providerObserverFires;
 }
 
 function resetFireCounts(): void {
@@ -2762,7 +2765,7 @@ describe('US-003 (cap-calibration-probes): observer-fire counter for M5', () => 
     expect(readFireCount('doc-local')).toBe(0);
   });
 
-  test('counter is per-docName (multiple docs tracked independently)', () => {
+  test('counter is per-documentPath (multiple docs tracked independently)', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const a = pool.open('doc-a');
     const b = pool.open('doc-b');
@@ -2887,7 +2890,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
     const fakeYText = { toString: () => '' } as unknown as import('yjs').Text;
 
     cacheModule.mountTiptapEditor({
-      docName: 'doc-eviction-regression',
+      documentPath: 'doc-eviction-regression',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         editor: fakeEditor,
@@ -2897,7 +2900,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
       }),
     });
     cacheModule.mountCmEditor({
-      docName: 'doc-eviction-regression',
+      documentPath: 'doc-eviction-regression',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         view: fakeView,
@@ -2946,7 +2949,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
     const fakeYDoc = { destroy: vi.fn(() => {}) } as unknown as import('yjs').Doc;
     const fakeYText = { toString: () => '' } as unknown as import('yjs').Text;
     cacheModule.mountTiptapEditor({
-      docName: 'doc-recycle-regression',
+      documentPath: 'doc-recycle-regression',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         editor: fakeEditor,
@@ -2956,7 +2959,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
       }),
     });
     cacheModule.mountCmEditor({
-      docName: 'doc-recycle-regression',
+      documentPath: 'doc-recycle-regression',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         view: fakeView,
@@ -2998,7 +3001,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
     const fakeYText = { toString: () => '' } as unknown as import('yjs').Text;
 
     cacheModule.mountTiptapEditor({
-      docName: 'dispose-a',
+      documentPath: 'dispose-a',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         editor: makeFakeEditor(),
@@ -3008,7 +3011,7 @@ describe('ProviderPool → V2 editor cache eviction coupling (Critical #2)', () 
       }),
     });
     cacheModule.mountTiptapEditor({
-      docName: 'dispose-b',
+      documentPath: 'dispose-b',
       container: makeFakeNode() as unknown as HTMLElement,
       factory: () => ({
         editor: makeFakeEditor(),
@@ -3044,8 +3047,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('open() attaches a ClientPersistenceProvider to the pool entry', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = pool.open(docName);
+    const documentPath = uniquePath();
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const persistence = await awaitAttachedPersistence(entry);
     expect(typeof persistence.destroy).toBe('function');
@@ -3054,8 +3057,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
   test('open() before serverInstanceId is known leaves persistence null', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = pool.open(docName);
+    const documentPath = uniquePath();
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.persistence).toBeNull();
   });
@@ -3063,11 +3066,11 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('deferred persistence attach continues after one entry throws', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const badDoc = uniqueDocName('pp-deferred-throw');
-      const goodDoc = uniqueDocName('pp-deferred-ok');
+      const badDoc = uniquePath('pp-deferred-throw');
+      const goodDoc = uniquePath('pp-deferred-ok');
       const goodPersistence = stubPersistence();
-      const persistenceFactory = vi.fn(({ docName }: { docName: string }) => {
-        if (docName === badDoc) {
+      const persistenceFactory = vi.fn(({ documentPath }: { documentPath: string }) => {
+        if (documentPath === badDoc) {
           throw new Error('idb unavailable');
         }
         return goodPersistence;
@@ -3096,22 +3099,22 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     }
   });
 
-  test('re-opening the same docName reuses the existing persistence instance', async () => {
+  test('re-opening the same documentPath reuses the existing persistence instance', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry1 = pool.open(docName);
+    const documentPath = uniquePath();
+    const entry1 = pool.open(documentPath);
     if (!entry1) throw new Error('expected entry1');
     const persistence1 = await awaitAttachedPersistence(entry1);
-    const entry2 = pool.open(docName);
+    const entry2 = pool.open(documentPath);
     expect(entry2?.persistence).toBe(persistence1);
   });
 
   test('prewarm() also attaches a persistence instance', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-prewarm');
-    const entry = pool.prewarm(docName);
+    const documentPath = uniquePath('pp-prewarm');
+    const entry = pool.prewarm(documentPath);
     if (!entry) throw new Error('expected prewarmed entry');
     await awaitAttachedPersistence(entry);
     expect(entry.persistence).not.toBeNull();
@@ -3120,8 +3123,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('close() destroys the persistence before the provider', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-close');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-close');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const attached = await awaitAttachedPersistence(entry);
 
@@ -3137,7 +3140,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
       origProviderDestroy();
     }) as typeof entry.provider.destroy;
 
-    pool.close(docName);
+    pool.close(documentPath);
 
     expect(persistenceSpy).toHaveBeenCalledTimes(1);
     expect(order[0]).toBe('persistence');
@@ -3147,11 +3150,11 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('recycleDisconnectedEntry destroys the persistence before the provider', async () => {
     pool = new ProviderPool(3, DUMMY_WS, { recycleDebounceMs: 50 });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-recycle');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-recycle');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const attached = await awaitAttachedPersistence(entry);
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     entry.observerCleanup = () => {};
 
     const order: string[] = [];
@@ -3182,9 +3185,9 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('evictLru destroys the persistence on the evicted entry', async () => {
     pool = new ProviderPool(2, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const doc1 = uniqueDocName('pp-evict');
-    const doc2 = uniqueDocName('pp-evict');
-    const doc3 = uniqueDocName('pp-evict');
+    const doc1 = uniquePath('pp-evict');
+    const doc2 = uniquePath('pp-evict');
+    const doc3 = uniquePath('pp-evict');
     pool.open(doc1);
     pool.setActive(doc1);
     const entry2 = pool.open(doc2);
@@ -3203,8 +3206,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('dispose() destroys every pool entry’s persistence', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const doc1 = uniqueDocName('pp-dispose');
-    const doc2 = uniqueDocName('pp-dispose');
+    const doc1 = uniquePath('pp-dispose');
+    const doc2 = uniquePath('pp-dispose');
     const e1 = pool.open(doc1);
     const e2 = pool.open(doc2);
     if (!e1 || !e2) throw new Error('expected entries');
@@ -3225,25 +3228,25 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('closeAndClearPersistence calls clearData on a pooled entry, then closes it', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('pp-rename-clear');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-rename-clear');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const attached = await awaitAttachedPersistence(entry);
 
     const clearSpy = vi.fn(async () => {});
     attached.clearData = clearSpy;
 
-    await pool.closeAndClearPersistence(docName);
+    await pool.closeAndClearPersistence(documentPath);
 
     expect(clearSpy).toHaveBeenCalledTimes(1);
-    expect(pool.has(docName)).toBe(false);
+    expect(pool.has(documentPath)).toBe(false);
   });
 
   test('closeAndClearPersistence deletes the IDB directly when the doc is not in the pool', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-rename-orphan');
-    const docName = uniqueDocName('pp-rename-orphan');
-    const dbName = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-rename-orphan', docName);
+    const documentPath = uniquePath('pp-rename-orphan');
+    const dbName = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-rename-orphan', documentPath);
 
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open(dbName);
@@ -3257,8 +3260,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     let dbs = await indexedDB.databases();
     expect(dbs.find((d) => d.name === dbName)).toBeDefined();
 
-    expect(pool.has(docName)).toBe(false);
-    await pool.closeAndClearPersistence(docName);
+    expect(pool.has(documentPath)).toBe(false);
+    await pool.closeAndClearPersistence(documentPath);
 
     dbs = await indexedDB.databases();
     expect(dbs.find((d) => d.name === dbName)).toBeUndefined();
@@ -3266,9 +3269,9 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
   test('closeAndClearPersistence is a no-op when serverInstanceId is unknown and doc not in pool', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-rename-noepoch');
+    const documentPath = uniquePath('pp-rename-noepoch');
 
-    const dbName = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-prior', docName);
+    const dbName = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-prior', documentPath);
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open(dbName);
       req.onsuccess = () => {
@@ -3278,7 +3281,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
       req.onerror = () => reject(req.error);
     });
 
-    await pool.closeAndClearPersistence(docName);
+    await pool.closeAndClearPersistence(documentPath);
 
     const dbs = await indexedDB.databases();
     expect(dbs.find((d) => d.name === dbName)).toBeDefined();
@@ -3293,8 +3296,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('rename round-trip (A→B→A) clears IDB so reopen at A starts fresh', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-roundtrip');
-    const nameA = uniqueDocName('pp-roundtrip-A');
-    const nameB = uniqueDocName('pp-roundtrip-B');
+    const nameA = uniquePath('pp-roundtrip-A');
+    const nameB = uniquePath('pp-roundtrip-B');
     const dbA = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-roundtrip', nameA);
     const dbB = copyName(UNKNOWN_BRANCH_SENTINEL, 'server-roundtrip', nameB);
 
@@ -3332,8 +3335,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('server-instance-mismatch calls clearData on every entry before destroying', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-old');
-    const doc1 = uniqueDocName('pp-mismatch');
-    const doc2 = uniqueDocName('pp-mismatch');
+    const doc1 = uniquePath('pp-mismatch');
+    const doc2 = uniquePath('pp-mismatch');
     const e1 = pool.open(doc1);
     const e2 = pool.open(doc2);
     if (!e1 || !e2) throw new Error('expected entries');
@@ -3359,9 +3362,9 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('server-instance-mismatch with partial clearData failure recycles cleared entries only', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-old');
-    const doc1 = uniqueDocName('pp-partial-ok');
-    const doc2 = uniqueDocName('pp-partial-fail');
-    const doc3 = uniqueDocName('pp-partial-ok2');
+    const doc1 = uniquePath('pp-partial-ok');
+    const doc2 = uniquePath('pp-partial-fail');
+    const doc3 = uniquePath('pp-partial-ok2');
     const e1 = pool.open(doc1);
     const e2 = pool.open(doc2);
     const e3 = pool.open(doc3);
@@ -3409,8 +3412,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
   test('partial clearData with timeout preserves timeout reason after active reconnect syncs', async () => {
     pool = new ProviderPool(3, DUMMY_WS, { clearDataTimeoutMs: 15 });
     pool.setExpectedServerInstanceId('server-old');
-    const docActive = uniqueDocName('pp-partial-timeout-active');
-    const docHung = uniqueDocName('pp-partial-timeout-hung');
+    const docActive = uniquePath('pp-partial-timeout-active');
+    const docHung = uniquePath('pp-partial-timeout-hung');
     const ea = pool.open(docActive);
     const eb = pool.open(docHung);
     if (!ea || !eb) {
@@ -3433,8 +3436,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     expect(pool.getServerRestartRecoveryState()).toMatchObject({
       kind: 'recovering',
       phase: 'reconnecting',
-      docNames: [docActive],
-      failedDocNames: [docHung],
+      documentPaths: [docActive],
+      failedPaths: [docHung],
       clearFailureReason: 'clear-data-timeout',
     });
 
@@ -3443,8 +3446,8 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     expect(pool.getServerRestartRecoveryState()).toMatchObject({
       kind: 'failed',
       reason: 'clear-data-timeout',
-      docNames: [docHung],
-      failedDocNames: [docHung],
+      documentPaths: [docHung],
+      failedPaths: [docHung],
     });
   });
 
@@ -3479,14 +3482,14 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory, clearDataTimeoutMs: 30_000 });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-pending-clears-dedup');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-pending-clears-dedup');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
       await awaitAttachedPersistence(entry);
 
       const deleteDbCallsBefore = deleteDbSpy.mock.calls.length;
-      const call1 = pool.closeAndClearPersistence(docName);
-      const call2 = pool.closeAndClearPersistence(docName);
+      const call1 = pool.closeAndClearPersistence(documentPath);
+      const call2 = pool.closeAndClearPersistence(documentPath);
       await vi.waitFor(() => expect(clearSpy).toHaveBeenCalledTimes(1));
 
       expect(clearSpy).toHaveBeenCalledTimes(1);
@@ -3514,16 +3517,16 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory, clearDataTimeoutMs: 30_000 });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-pending-clears-defer-success');
+      const documentPath = uniquePath('pp-pending-clears-defer-success');
 
-      const entry1 = pool.open(docName);
+      const entry1 = pool.open(documentPath);
       if (!entry1) throw new Error('expected entry1');
       await awaitAttachedPersistence(entry1);
 
-      const clearPromise = pool.closeAndClearPersistence(docName);
-      await vi.waitFor(() => expect(pool.peek(docName)).toBeNull());
+      const clearPromise = pool.closeAndClearPersistence(documentPath);
+      await vi.waitFor(() => expect(pool.peek(documentPath)).toBeNull());
 
-      const entry2 = pool.open(docName);
+      const entry2 = pool.open(documentPath);
       if (!entry2) throw new Error('expected entry2');
       expect(entry2.persistence).toBeNull();
 
@@ -3544,15 +3547,15 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory, clearDataTimeoutMs: 30_000 });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-pending-clears-defer-fail');
+      const documentPath = uniquePath('pp-pending-clears-defer-fail');
 
-      const entry1 = pool.open(docName);
+      const entry1 = pool.open(documentPath);
       if (!entry1) throw new Error('expected entry1');
       await awaitAttachedPersistence(entry1);
-      const clearPromise = pool.closeAndClearPersistence(docName);
-      await vi.waitFor(() => expect(pool.peek(docName)).toBeNull());
+      const clearPromise = pool.closeAndClearPersistence(documentPath);
+      await vi.waitFor(() => expect(pool.peek(documentPath)).toBeNull());
 
-      const entry2 = pool.open(docName);
+      const entry2 = pool.open(documentPath);
       if (!entry2) throw new Error('expected entry2');
       expect(entry2.persistence).toBeNull();
 
@@ -3589,14 +3592,14 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory, clearDataTimeoutMs: 30_000 });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-pending-clears-dispose');
-      const entry1 = pool.open(docName);
+      const documentPath = uniquePath('pp-pending-clears-dispose');
+      const entry1 = pool.open(documentPath);
       if (!entry1) throw new Error('expected entry1');
       await awaitAttachedPersistence(entry1);
 
-      const clearPromise = pool.closeAndClearPersistence(docName);
-      await vi.waitFor(() => expect(pool.peek(docName)).toBeNull());
-      const entry2 = pool.open(docName);
+      const clearPromise = pool.closeAndClearPersistence(documentPath);
+      await vi.waitFor(() => expect(pool.peek(documentPath)).toBeNull());
+      const entry2 = pool.open(documentPath);
       if (!entry2) throw new Error('expected entry2');
       expect(entry2.persistence).toBeNull();
 
@@ -3624,9 +3627,9 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
       const docs = [
-        uniqueDocName('pp-swallow-ok1'),
-        uniqueDocName('pp-swallow-fail'),
-        uniqueDocName('pp-swallow-ok2'),
+        uniquePath('pp-swallow-ok1'),
+        uniquePath('pp-swallow-fail'),
+        uniquePath('pp-swallow-ok2'),
       ];
       for (const d of docs) {
         const entry = pool.open(d);
@@ -3656,9 +3659,9 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 
       pool = new ProviderPool(3, DUMMY_WS, { persistenceFactory, clearDataTimeoutMs: 30_000 });
       pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const docName = uniqueDocName('pp-clearfail-retry');
+      const documentPath = uniquePath('pp-clearfail-retry');
 
-      const entry1 = pool.open(docName);
+      const entry1 = pool.open(documentPath);
       if (!entry1) throw new Error('expected entry1');
       await awaitAttachedPersistence(entry1);
 
@@ -3667,15 +3670,19 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
       try {
         const baselineDeleteCalls = deleteDbSpy.mock.calls.length;
 
-        await pool.closeAndClearPersistence(docName);
+        await pool.closeAndClearPersistence(documentPath);
         await wait(0);
 
-        const entry2 = pool.open(docName);
+        const entry2 = pool.open(documentPath);
         if (!entry2) throw new Error('expected entry2');
 
         expect(entry2.persistence).toBeNull();
 
-        const retryDbName = copyName(UNKNOWN_BRANCH_SENTINEL, TEST_SERVER_INSTANCE_ID, docName);
+        const retryDbName = copyName(
+          UNKNOWN_BRANCH_SENTINEL,
+          TEST_SERVER_INSTANCE_ID,
+          documentPath,
+        );
         await vi.waitFor(() =>
           expect(deleteDbSpy.mock.calls.length).toBeGreaterThan(baselineDeleteCalls),
         );
@@ -3695,7 +3702,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
 describe('ProviderPool buffer-and-replay (US-004)', () => {
   test('captures the last server-synced state vector on every synced event', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(uniqueDocName('pp-sv'));
+    const entry = pool.open(uniquePath('pp-sv'));
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     expect(entry.lastServerSyncedSV).toBeNull();
@@ -3714,21 +3721,21 @@ describe('ProviderPool buffer-and-replay (US-004)', () => {
 describe('ProviderPool observeDiskAck (disk-ack watermark)', () => {
   test('advances lastDiskAckedSV on the active entry', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-dack');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-dack');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.lastDiskAckedSV).toBeNull();
 
     const sv = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
-    pool.observeDiskAck(docName, sv);
+    pool.observeDiskAck(documentPath, sv);
     expect(entry.lastDiskAckedSV).toBe(sv);
   });
 
   test('advances on subsequent observe with a strictly-newer SV', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-dack');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-dack');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
 
     const doc = new Y.Doc();
@@ -3738,16 +3745,16 @@ describe('ProviderPool observeDiskAck (disk-ack watermark)', () => {
     const svAfterAB = Y.encodeStateVector(doc);
     doc.destroy();
 
-    pool.observeDiskAck(docName, svAfterA);
-    pool.observeDiskAck(docName, svAfterAB);
+    pool.observeDiskAck(documentPath, svAfterA);
+    pool.observeDiskAck(documentPath, svAfterAB);
     expect(entry.lastDiskAckedSV).toEqual(svAfterAB);
   });
 
   test('does NOT regress on out-of-order observe with a strictly-older SV', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-dack');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-dack');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
 
     const doc = new Y.Doc();
@@ -3757,12 +3764,12 @@ describe('ProviderPool observeDiskAck (disk-ack watermark)', () => {
     const svAfterAB = Y.encodeStateVector(doc);
     doc.destroy();
 
-    pool.observeDiskAck(docName, svAfterAB);
-    pool.observeDiskAck(docName, svAfterA);
+    pool.observeDiskAck(documentPath, svAfterAB);
+    pool.observeDiskAck(documentPath, svAfterA);
     expect(entry.lastDiskAckedSV).toEqual(svAfterAB);
   });
 
-  test('no-op when entry does not exist for docName', () => {
+  test('no-op when entry does not exist for documentPath', () => {
     pool = new ProviderPool(3, DUMMY_WS);
     expect(() => {
       pool.observeDiskAck('nonexistent-doc', new Uint8Array([1, 2, 3]));
@@ -3771,15 +3778,15 @@ describe('ProviderPool observeDiskAck (disk-ack watermark)', () => {
 
   test('no-op when entry has been removed from the pool', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-dack');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-dack');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const initialSV = Y.encodeStateVector(entry.provider.document);
-    pool.observeDiskAck(docName, initialSV);
+    pool.observeDiskAck(documentPath, initialSV);
 
-    pool.close(docName);
-    pool.observeDiskAck(docName, new Uint8Array([0xcd]));
-    const fresh = pool.open(docName);
+    pool.close(documentPath);
+    pool.observeDiskAck(documentPath, new Uint8Array([0xcd]));
+    const fresh = pool.open(documentPath);
     if (!fresh) throw new Error('expected fresh entry');
     expect(fresh.lastDiskAckedSV).toBeNull();
   });
@@ -3789,8 +3796,8 @@ describe('ProviderPool observeDiskAckBatch (missed-frame recovery)', () => {
   test('updates lastDiskAckedSV for every doc named in the batch', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-batch');
-    const docB = uniqueDocName('pp-batch');
+    const docA = uniquePath('pp-batch');
+    const docB = uniquePath('pp-batch');
     const entryA = pool.open(docA);
     const entryB = pool.open(docB);
     if (!entryA || !entryB) throw new Error('expected entries');
@@ -3813,7 +3820,7 @@ describe('ProviderPool observeDiskAckBatch (missed-frame recovery)', () => {
   test('silently ignores docs in the batch that the pool does not have open', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-batch');
+    const docA = uniquePath('pp-batch');
     const entryA = pool.open(docA);
     if (!entryA) throw new Error('expected entry');
 
@@ -3834,7 +3841,7 @@ describe('ProviderPool observeDiskAckBatch (missed-frame recovery)', () => {
   test('empty batch is a no-op', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-batch');
+    const docA = uniquePath('pp-batch');
     const entryA = pool.open(docA);
     if (!entryA) throw new Error('expected entry');
 
@@ -3851,7 +3858,7 @@ describe('ProviderPool observeDiskAckBatch (missed-frame recovery)', () => {
   test('advances a stale lastDiskAckedSV when the batch carries a strictly-newer SV', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-batch');
+    const docA = uniquePath('pp-batch');
     const entryA = pool.open(docA);
     if (!entryA) throw new Error('expected entry');
 
@@ -3870,7 +3877,7 @@ describe('ProviderPool observeDiskAckBatch (missed-frame recovery)', () => {
   test('does NOT regress a current lastDiskAckedSV when the batch carries an older SV', async () => {
     const Y = await import('yjs');
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-batch');
+    const docA = uniquePath('pp-batch');
     const entryA = pool.open(docA);
     if (!entryA) throw new Error('expected entry');
 
@@ -3893,10 +3900,10 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
     try {
       pool = new ProviderPool(3, DUMMY_WS);
       pool.setExpectedServerInstanceId('server-old');
-      const docName = uniqueDocName('pp-baseline');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-baseline');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       entry.observerCleanup = () => {};
       const doc = entry.provider.document;
 
@@ -3923,7 +3930,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
         }
       }).length;
 
-      const buffered = pool.__test_getBufferedUpdate(docName);
+      const buffered = pool.__test_getBufferedUpdate(documentPath);
       if (!buffered) throw new Error('expected buffered update for active doc');
 
       expect(noBaselineSkipped).toBe(0);
@@ -3941,10 +3948,10 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
   test('handleServerInstanceMismatch falls back to lastServerSyncedSV when lastDiskAckedSV is null', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-old');
-    const docName = uniqueDocName('pp-baseline');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-baseline');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     entry.observerCleanup = () => {};
     const doc = entry.provider.document;
 
@@ -3960,7 +3967,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
     entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
     await wait(100);
 
-    const buffered = pool.__test_getBufferedUpdate(docName);
+    const buffered = pool.__test_getBufferedUpdate(documentPath);
     if (!buffered) throw new Error('expected buffered update');
 
     const expected = Y.encodeStateAsUpdate(doc, svAfterAAA);
@@ -3972,10 +3979,10 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
     try {
       pool = new ProviderPool(3, DUMMY_WS);
       pool.setExpectedServerInstanceId('server-old');
-      const docName = uniqueDocName('pp-baseline');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('pp-baseline');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
 
       entry.provider.document.getText('source').insert(0, 'unacked content');
       expect(entry.lastServerSyncedSV).toBeNull();
@@ -3984,7 +3991,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
       await wait(100);
 
-      expect(pool.__test_getBufferedUpdate(docName)).toBeUndefined();
+      expect(pool.__test_getBufferedUpdate(documentPath)).toBeUndefined();
 
       const noBaselineCalls = warnSpy.mock.calls.filter(([first]) => {
         if (typeof first !== 'string') return false;
@@ -3999,18 +4006,18 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
       expect(typeof firstArg).toBe('string');
       const payload = JSON.parse(firstArg) as {
         event: string;
-        docName: string;
+        documentPath: string;
         branch: string;
         serverInstanceId: string;
         reason: string;
       };
       expect(payload.event).toBe('ok-buffer-replay-skipped-no-baseline');
-      expect(payload.docName).toBe(docName);
+      expect(payload.documentPath).toBe(documentPath);
       expect(payload.branch).toBe(UNKNOWN_BRANCH_SENTINEL);
       expect(payload.serverInstanceId).toBe('server-old');
       expect(payload.reason).toBe('no-disk-ack-or-server-sync-vector');
       expect(new Set(Object.keys(payload))).toEqual(
-        new Set(['event', 'docName', 'branch', 'serverInstanceId', 'reason']),
+        new Set(['event', 'documentPath', 'branch', 'serverInstanceId', 'reason']),
       );
     } finally {
       warnSpy.mockRestore();
@@ -4024,11 +4031,11 @@ describe('ProviderPool structured mismatch telemetry', () => {
     try {
       pool = new ProviderPool(3, DUMMY_WS);
       pool.setExpectedServerInstanceId('epoch-replay-telemetry');
-      const docName = uniqueDocName('replay-flush');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('replay-flush');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
       await awaitAttachedPersistence(entry);
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       entry.observerCleanup = () => {};
 
       const cp = await import('./client-persistence');
@@ -4039,11 +4046,11 @@ describe('ProviderPool structured mismatch telemetry', () => {
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
       await wait(150);
 
-      const neo = pool.entries.get(docName);
+      const neo = pool.entries.get(documentPath);
       if (neo?.kind !== 'active') throw new Error('expected recycled active entry');
 
       neo.observerCleanup = () => {};
-      pool.__test_seedBufferedUpdate(docName, new Uint8Array([255, 0, 254]));
+      pool.__test_seedBufferedUpdate(documentPath, new Uint8Array([255, 0, 254]));
       neo.provider.emit('synced', { state: true });
 
       await wait(20);
@@ -4061,7 +4068,7 @@ describe('ProviderPool structured mismatch telemetry', () => {
       expect(replayFailedCalls.length).toBe(1);
       const payload = JSON.parse(replayFailedCalls[0] ?? '{}') as {
         event: string;
-        docName: string;
+        documentPath: string;
         branch: string;
         serverInstanceId?: string;
         replayByteLength: number;
@@ -4069,7 +4076,7 @@ describe('ProviderPool structured mismatch telemetry', () => {
         errorMessage: string;
       };
       expect(payload.event).toBe('ok-buffer-replay-failed');
-      expect(payload.docName).toBe(docName);
+      expect(payload.documentPath).toBe(documentPath);
       expect(payload.branch).toBe(UNKNOWN_BRANCH_SENTINEL);
       expect(payload.serverInstanceId).toBe('epoch-replay-telemetry');
       expect(payload.replayByteLength).toBe(3);
@@ -4078,7 +4085,7 @@ describe('ProviderPool structured mismatch telemetry', () => {
       expect(new Set(Object.keys(payload))).toEqual(
         new Set([
           'event',
-          'docName',
+          'documentPath',
           'branch',
           'serverInstanceId',
           'replayByteLength',
@@ -4096,10 +4103,10 @@ describe('ProviderPool structured mismatch telemetry', () => {
     try {
       pool = new ProviderPool(3, DUMMY_WS);
       pool.setExpectedServerInstanceId('stale-epoch-telemetry');
-      const docName = uniqueDocName('epoch-msg');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('epoch-msg');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
       await wait(30);
@@ -4117,15 +4124,15 @@ describe('ProviderPool structured mismatch telemetry', () => {
       expect(epochCalls.length).toBe(1);
       const payload = JSON.parse(epochCalls[0] ?? '{}') as {
         event: string;
-        docName: string;
+        documentPath: string;
         branch: string;
         serverInstanceId: string;
       };
-      expect(payload.docName).toBe(docName);
+      expect(payload.documentPath).toBe(documentPath);
       expect(payload.branch).toBe(UNKNOWN_BRANCH_SENTINEL);
       expect(payload.serverInstanceId).toBe('stale-epoch-telemetry');
       expect(new Set(Object.keys(payload))).toEqual(
-        new Set(['event', 'docName', 'branch', 'serverInstanceId']),
+        new Set(['event', 'documentPath', 'branch', 'serverInstanceId']),
       );
     } finally {
       warnSpy.mockRestore();
@@ -4181,8 +4188,8 @@ describe('ProviderPool provider-open gating', () => {
 
   test('open() before serverInstanceId is known does not construct a stale-shape IDB database', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName('pp-cold-boot');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-cold-boot');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     expect(entry.persistence).toBeNull();
     expect(entry.kind).toBe('active');
@@ -4190,15 +4197,15 @@ describe('ProviderPool provider-open gating', () => {
     if (typeof indexedDB !== 'undefined') {
       const dbs = await indexedDB.databases();
       expect(
-        dbs.find((d) => d.name === copyName(UNKNOWN_BRANCH_SENTINEL, '', docName)),
+        dbs.find((d) => d.name === copyName(UNKNOWN_BRANCH_SENTINEL, '', documentPath)),
       ).toBeUndefined();
     }
   });
 
   test('setExpectedServerInstanceId retroactively attaches persistence with the new-shape DB name', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docA = uniqueDocName('pp-retro');
-    const docB = uniqueDocName('pp-retro');
+    const docA = uniquePath('pp-retro');
+    const docB = uniquePath('pp-retro');
     const entryA = pool.open(docA);
     const entryB = pool.open(docB);
     if (!entryA || !entryB) throw new Error('expected entries');
@@ -4231,8 +4238,8 @@ describe('ProviderPool provider-open gating', () => {
   test('re-observing the live epoch leaves already-attached persistence alone', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-warm');
-    const docName = uniqueDocName('pp-warm');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-warm');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const persistenceBefore = await awaitAttachedPersistence(entry);
 
@@ -4245,15 +4252,15 @@ describe('ProviderPool provider-open gating', () => {
   test('observing a rotated epoch recycles the entry onto fresh persistence', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-warm');
-    const docName = uniqueDocName('pp-rotate');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-rotate');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const persistenceBefore = await awaitAttachedPersistence(entry);
 
     pool.setExpectedServerInstanceId('server-warm-update');
     await pool.awaitMismatchSettled();
 
-    const replaced = pool.entries.get(docName);
+    const replaced = pool.entries.get(documentPath);
     expect(replaced?.provider).not.toBe(entry.provider);
     if (replaced !== undefined && replaced.kind === 'active' && replaced.persistence !== null) {
       expect(replaced.persistence).not.toBe(persistenceBefore);
@@ -4263,8 +4270,8 @@ describe('ProviderPool provider-open gating', () => {
   test('setExpectedServerInstanceId(null) does not detach already-attached persistence', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId('server-warm');
-    const docName = uniqueDocName('pp-no-detach');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('pp-no-detach');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     const persistenceBefore = await awaitAttachedPersistence(entry);
 
@@ -4300,8 +4307,8 @@ describe('ProviderPool authenticationFailed: rename-redirect / doc-deleted', () 
   test("'rename-redirect:foo' parses payload and invokes onRenameRedirect", () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const calls: {
-      fromDocName: string;
-      toDocName: string;
+      fromDocumentPath: string;
+      toDocumentPath: string;
       hadOpenProvider: boolean;
       hadSynced: boolean;
     }[] = [];
@@ -4310,7 +4317,12 @@ describe('ProviderPool authenticationFailed: rename-redirect / doc-deleted', () 
     if (!entry) throw new Error('expected entry');
     emit(entry, 'rename-redirect:doc-to');
     expect(calls).toEqual([
-      { fromDocName: 'doc-from', toDocName: 'doc-to', hadOpenProvider: true, hadSynced: false },
+      {
+        fromDocumentPath: 'doc-from',
+        toDocumentPath: 'doc-to',
+        hadOpenProvider: true,
+        hadSynced: false,
+      },
     ]);
   });
 
@@ -4327,12 +4339,12 @@ describe('ProviderPool authenticationFailed: rename-redirect / doc-deleted', () 
 
   test("'rename-redirect' with payload containing colon round-trips on first colon only", () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const calls: { toDocName: string }[] = [];
-    pool.setOnRenameRedirect((args) => calls.push({ toDocName: args.toDocName }));
+    const calls: { toDocumentPath: string }[] = [];
+    pool.setOnRenameRedirect((args) => calls.push({ toDocumentPath: args.toDocumentPath }));
     const entry = pool.open('a');
     if (!entry) throw new Error('expected entry');
     emit(entry, 'rename-redirect:has:colon/in/path');
-    expect(calls[0]?.toDocName).toBe('has:colon/in/path');
+    expect(calls[0]?.toDocumentPath).toBe('has:colon/in/path');
   });
 
   test("'rename-redirect' with empty payload warns and skips cleanup", () => {
@@ -4359,12 +4371,12 @@ describe('ProviderPool authenticationFailed: rename-redirect / doc-deleted', () 
 
   test("'doc-deleted' invokes onDocDeleted with hadOpenProvider true when entry is active", () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const calls: { docName: string; hadOpenProvider: boolean }[] = [];
+    const calls: { documentPath: string; hadOpenProvider: boolean }[] = [];
     pool.setOnDocDeleted((args) => calls.push(args));
     const entry = pool.open('doc-z');
     if (!entry) throw new Error('expected entry');
     emit(entry, 'doc-deleted');
-    expect(calls).toEqual([{ docName: 'doc-z', hadOpenProvider: true }]);
+    expect(calls).toEqual([{ documentPath: 'doc-z', hadOpenProvider: true }]);
   });
 
   test("server-driven 'close' triggers a fresh sendToken so onAuthenticate can re-run", () => {
@@ -4408,7 +4420,7 @@ describe('ProviderPool authenticationFailed: rename-redirect / doc-deleted', () 
         w.includes('ok-provider-server-driven-close-reauth-failed'),
       );
       expect(matched.length).toBeGreaterThanOrEqual(1);
-      expect(matched[0]).toContain('"docName":"doc-warn"');
+      expect(matched[0]).toContain('"documentPath":"doc-warn"');
       expect(matched[0]).toContain('synthetic transport-closed failure');
     } finally {
       console.warn = originalWarn;
@@ -4469,10 +4481,10 @@ function brainOf(namespace: string): ReturnType<typeof localBrainScope> {
   return scope;
 }
 
-async function recoveryCopiesOf(namespace: string, docName: string) {
+async function recoveryCopiesOf(namespace: string, documentPath: string) {
   const { readRecoveredEdits } = await import('./recovered-edits');
   return (await readRecoveredEdits({ namespace, storageScope: brainOf(namespace) }))
-    .filter((edit) => edit.docName === docName)
+    .filter((edit) => edit.documentPath === documentPath)
     .map(({ id, markdown, reason }) => ({ id, markdown, reason }));
 }
 
@@ -4491,24 +4503,24 @@ test.each([
         storageNamespace: namespace,
         storageScope: brainOf(namespace),
       });
-      const docName = uniqueDocName('refused');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('refused');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('Expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       await Promise.resolve();
       entry.provider.emit('synced', { state: true });
       entry.provider.document.getText('source').insert(0, 'Refused 😀 source');
       entry.provider.emit('authenticationFailed', { reason });
       expect(entry.provider.isAttached).toBe(false);
 
-      await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-      const copies = await recoveryCopiesOf(namespace, docName);
+      await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+      const copies = await recoveryCopiesOf(namespace, documentPath);
       expect(copies).toEqual([
         { id: expect.any(String), markdown: 'Refused 😀 source', reason: 'edit-refused' },
       ]);
       expect(shown.mock.calls.map(([, edit]) => edit.id)).toContain(copies[0]?.id);
-      const reopened = pool.entries.get(docName);
-      expect(pool.getActiveDocName()).toBe(docName);
+      const reopened = pool.entries.get(documentPath);
+      expect(pool.getActivePath()).toBe(documentPath);
       expect(reopened?.collaborationError).toBeUndefined();
       expect(reopened?.provider.document.getText('source').toString()).toBe('');
     } finally {
@@ -4526,18 +4538,18 @@ describe('a socket closed because a message was too large', () => {
       storageNamespace: namespace,
       storageScope: brainOf(namespace),
     });
-    const docName = uniqueDocName(prefix);
-    const entry = pool.open(docName);
+    const documentPath = uniquePath(prefix);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
-    pool.setActive(docName);
-    return { namespace, docName, entry };
+    pool.setActive(documentPath);
+    return { namespace, documentPath, entry };
   }
 
   test('a page whose unsent edit is over the message limit keeps the edit as a recovery copy and reopens the saved page instead of sending it again', async () => {
     const notice = await import('./recovered-edits-notice');
     const shown = vi.spyOn(notice, 'showRecoveredEdit');
     try {
-      const { namespace, docName, entry } = openPage('message-too-big');
+      const { namespace, documentPath, entry } = openPage('message-too-big');
       await Promise.resolve();
       entry.provider.emit('synced', { state: true });
       const pasted = 'p'.repeat(LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT + 1);
@@ -4546,21 +4558,23 @@ describe('a socket closed because a message was too large', () => {
       entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
       expect(entry.provider.isAttached).toBe(false);
-      await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-      const copies = await recoveryCopiesOf(namespace, docName);
+      await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+      const copies = await recoveryCopiesOf(namespace, documentPath);
       expect(copies).toEqual([
         { id: expect.any(String), markdown: pasted, reason: 'edit-refused' },
       ]);
       expect(shown.mock.calls.map(([, edit]) => edit.id)).toContain(copies[0]?.id);
-      expect(pool.getActiveDocName()).toBe(docName);
-      expect(pool.entries.get(docName)?.provider.document.getText('source').toString()).toBe('');
+      expect(pool.getActivePath()).toBe(documentPath);
+      expect(pool.entries.get(documentPath)?.provider.document.getText('source').toString()).toBe(
+        '',
+      );
     } finally {
       shown.mockRestore();
     }
   });
 
   test('a page whose unsent edit fits the message limit only without the frame around it keeps the edit as a recovery copy', async () => {
-    const { namespace, docName, entry } = openPage('message-frame-too-big');
+    const { namespace, documentPath, entry } = openPage('message-frame-too-big');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     const document = entry.provider.document;
@@ -4580,14 +4594,14 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(false);
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       { id: expect.any(String), markdown: pasted, reason: 'edit-refused' },
     ]);
   });
 
   test('a page that has not synced since it opened keeps an unsent edit over the message limit as a recovery copy', async () => {
-    const { namespace, docName, entry } = openPage('message-too-big-unsynced');
+    const { namespace, documentPath, entry } = openPage('message-too-big-unsynced');
     await Promise.resolve();
     const pasted = 'u'.repeat(LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT + 1);
     entry.provider.document.getText('source').insert(0, pasted);
@@ -4595,14 +4609,14 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(false);
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       { id: expect.any(String), markdown: pasted, reason: 'edit-refused' },
     ]);
   });
 
   test('a page opened from its stored copy keeps the stored text and a paste over the message limit made before it synced in the recovery copy', async () => {
-    const { namespace, docName, entry } = openPage('message-too-big-stored-copy');
+    const { namespace, documentPath, entry } = openPage('message-too-big-stored-copy');
     const source = entry.provider.document.getText('source');
     source.insert(0, 'Stored paragraph.\n');
     entry.localLoadedSnapshot = Y.snapshot(entry.provider.document);
@@ -4613,8 +4627,8 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(false);
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       {
         id: expect.any(String),
         markdown: `${pasted}Stored paragraph.\n`,
@@ -4624,7 +4638,7 @@ describe('a socket closed because a message was too large', () => {
   });
 
   test('a page holding more saved text than the message limit, whose unsent edit fits it, stays on the connection to send it again', async () => {
-    const { namespace, docName, entry } = openPage('message-fits');
+    const { namespace, documentPath, entry } = openPage('message-fits');
     await Promise.resolve();
     entry.provider.document
       .getText('source')
@@ -4635,8 +4649,8 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(true);
-    expect(pool.entries.get(docName)?.provider).toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+    expect(pool.entries.get(documentPath)?.provider).toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
   });
 
   function onCloudBrain() {
@@ -4652,7 +4666,7 @@ describe('a socket closed because a message was too large', () => {
 
   test('on a cloud brain, a page whose unsent edit is over the local limit but within the Cloud limit stays on the connection', async () => {
     onCloudBrain();
-    const { namespace, docName, entry } = openPage('cloud-message-fits');
+    const { namespace, documentPath, entry } = openPage('cloud-message-fits');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     entry.provider.document
@@ -4662,13 +4676,13 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(true);
-    expect(pool.entries.get(docName)?.provider).toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+    expect(pool.entries.get(documentPath)?.provider).toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
   });
 
   test('on a cloud brain, a page whose unsent edit is over the Cloud limit keeps the edit as a recovery copy', async () => {
     onCloudBrain();
-    const { namespace, docName, entry } = openPage('cloud-message-too-big');
+    const { namespace, documentPath, entry } = openPage('cloud-message-too-big');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     const pasted = 'k'.repeat(CLOUD_REQUEST_MAX_BYTES + 1);
@@ -4677,14 +4691,14 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: MESSAGE_TOO_BIG, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(false);
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       { id: expect.any(String), markdown: pasted, reason: 'edit-refused' },
     ]);
   });
 
   test('a page with a large unsent edit stays on the connection when the socket closes for another reason', async () => {
-    const { namespace, docName, entry } = openPage('dropped-large');
+    const { namespace, documentPath, entry } = openPage('dropped-large');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     entry.provider.document
@@ -4694,8 +4708,8 @@ describe('a socket closed because a message was too large', () => {
     entry.provider.emit('close', { event: { code: 1006, reason: '' } });
 
     expect(entry.provider.isAttached).toBe(true);
-    expect(pool.entries.get(docName)?.provider).toBe(entry.provider);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+    expect(pool.entries.get(documentPath)?.provider).toBe(entry.provider);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
   });
 });
 
@@ -4725,10 +4739,10 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess,
     });
-    const docName = uniqueDocName('demoted');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('demoted');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     expect(canEditDocument(entry.provider)).toBe(true);
@@ -4738,12 +4752,12 @@ describe('a person whose edit access changes while a page is open', () => {
       reason: COLLABORATION_REJECTION.editAccessRequired,
     });
 
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
     expect(refreshEditAccess).toHaveBeenCalledTimes(1);
-    const reopened = pool.entries.get(docName);
+    const reopened = pool.entries.get(documentPath);
     if (!reopened) throw new Error('Expected the page to reopen');
     expect(canEditDocument(reopened.provider)).toBe(false);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       { id: expect.any(String), markdown: 'Typed before the role changed', reason: 'edit-refused' },
     ]);
   });
@@ -4760,10 +4774,10 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess,
     });
-    const docName = uniqueDocName('read-only');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('read-only');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     expect(canEditDocument(entry.provider)).toBe(true);
@@ -4773,12 +4787,12 @@ describe('a person whose edit access changes while a page is open', () => {
       reason: `${COLLABORATION_REJECTION.editAccessRequired}:workspace_read_only`,
     });
 
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
     expect(refreshEditAccess).toHaveBeenCalledTimes(1);
-    const reopened = pool.entries.get(docName);
+    const reopened = pool.entries.get(documentPath);
     if (!reopened) throw new Error('Expected the page to reopen');
     expect(canEditDocument(reopened.provider)).toBe(false);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       {
         id: expect.any(String),
         markdown: 'Typed before the workspace locked',
@@ -4795,8 +4809,8 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess: demotedOnReread(),
     });
-    const docName = uniqueDocName('demoted-clean');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('demoted-clean');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
@@ -4805,11 +4819,11 @@ describe('a person whose edit access changes while a page is open', () => {
       reason: COLLABORATION_REJECTION.editAccessRequired,
     });
 
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    const reopened = pool.entries.get(docName);
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    const reopened = pool.entries.get(documentPath);
     if (!reopened) throw new Error('Expected the page to reopen');
     expect(canEditDocument(reopened.provider)).toBe(false);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
   });
 
   test('a connection the server opens read-only for an editor reopens the page read-only and keeps what they typed', async () => {
@@ -4820,19 +4834,19 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess: demotedOnReread(),
     });
-    const docName = uniqueDocName('readonly-scope');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('readonly-scope');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
     entry.provider.document.getText('source').insert(0, 'Typed while reconnecting');
 
     entry.provider.emit('authenticated', { scope: 'readonly' });
 
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    const reopened = pool.entries.get(docName);
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    const reopened = pool.entries.get(documentPath);
     if (!reopened) throw new Error('Expected the page to reopen');
     expect(canEditDocument(reopened.provider)).toBe(false);
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
       { id: expect.any(String), markdown: 'Typed while reconnecting', reason: 'edit-refused' },
     ]);
   });
@@ -4847,16 +4861,16 @@ describe('a person whose edit access changes while a page is open', () => {
         return getBrowserBrainAccess();
       }),
     });
-    const docName = uniqueDocName('promoted');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('promoted');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
     expect(canEditDocument(entry.provider)).toBe(false);
 
     entry.provider.emit('authenticated', { scope: 'read-write' });
 
-    await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-    const reopened = pool.entries.get(docName);
+    await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+    const reopened = pool.entries.get(documentPath);
     if (!reopened) throw new Error('Expected the page to reopen');
     expect(canEditDocument(reopened.provider)).toBe(true);
   });
@@ -4869,7 +4883,7 @@ describe('a person whose edit access changes while a page is open', () => {
       storageNamespace: `/projects/matching-${randomUUID()}`,
       refreshEditAccess,
     });
-    const entry = pool.open(uniqueDocName('matching'));
+    const entry = pool.open(uniquePath('matching'));
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
 
@@ -4877,7 +4891,7 @@ describe('a person whose edit access changes while a page is open', () => {
 
     await Promise.resolve();
     expect(refreshEditAccess).not.toHaveBeenCalled();
-    expect(pool.entries.get(entry.docName)?.provider).toBe(entry.provider);
+    expect(pool.entries.get(entry.documentPath)?.provider).toBe(entry.provider);
   });
 
   test('an Editor whose page opens while the brain finishes opening keeps it through the open', async () => {
@@ -4890,7 +4904,7 @@ describe('a person whose edit access changes while a page is open', () => {
         storageNamespace: `/projects/opening-${randomUUID()}`,
         refreshEditAccess,
       });
-      const entry = pool.open(uniqueDocName('opening'));
+      const entry = pool.open(uniquePath('opening'));
       if (!entry) throw new Error('Expected entry');
       await Promise.resolve();
       expect(canEditDocument(entry.provider)).toBe(false);
@@ -4900,7 +4914,7 @@ describe('a person whose edit access changes while a page is open', () => {
 
       await Promise.resolve();
       expect(refreshEditAccess).not.toHaveBeenCalled();
-      expect(pool.entries.get(entry.docName)?.provider).toBe(entry.provider);
+      expect(pool.entries.get(entry.documentPath)?.provider).toBe(entry.provider);
       expect(canEditDocument(entry.provider)).toBe(true);
     } finally {
       setBrainOpenState(BRAIN_OPEN);
@@ -4916,8 +4930,8 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess,
     });
-    const docName = uniqueDocName('viewer');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('viewer');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
@@ -4927,7 +4941,7 @@ describe('a person whose edit access changes while a page is open', () => {
     });
 
     await Promise.resolve();
-    expect(pool.entries.get(docName)?.provider).toBe(entry.provider);
+    expect(pool.entries.get(documentPath)?.provider).toBe(entry.provider);
     expect(refreshEditAccess).not.toHaveBeenCalled();
   });
 
@@ -4943,10 +4957,10 @@ describe('a person whose edit access changes while a page is open', () => {
         storageScope: brainOf(namespace),
         refreshEditAccess,
       });
-      const docName = uniqueDocName('viewer-typed');
-      const entry = pool.open(docName);
+      const documentPath = uniquePath('viewer-typed');
+      const entry = pool.open(documentPath);
       if (!entry) throw new Error('Expected entry');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       await Promise.resolve();
       entry.provider.emit('synced', { state: true });
       expect(canEditDocument(entry.provider)).toBe(false);
@@ -4956,11 +4970,11 @@ describe('a person whose edit access changes while a page is open', () => {
         reason: COLLABORATION_REJECTION.editAccessRequired,
       });
 
-      await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
-      const reopened = pool.entries.get(docName);
+      await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
+      const reopened = pool.entries.get(documentPath);
       if (!reopened) throw new Error('Expected the page to reopen');
       expect(canEditDocument(reopened.provider)).toBe(false);
-      expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+      expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
         { id: expect.any(String), markdown: 'Typed in a drawing', reason: 'edit-refused' },
       ]);
       expect(shown).toHaveBeenCalled();
@@ -4979,10 +4993,10 @@ describe('a person whose edit access changes while a page is open', () => {
       storageScope: brainOf(namespace),
       refreshEditAccess,
     });
-    const docName = uniqueDocName('viewer-reopened');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('viewer-reopened');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
     entry.provider.document.getText('source').insert(0, 'Typed in a drawing');
@@ -4991,8 +5005,8 @@ describe('a person whose edit access changes while a page is open', () => {
     });
     expect(refreshEditAccess).toHaveBeenCalledTimes(1);
 
-    pool.close(docName);
-    const newer = pool.open(docName);
+    pool.close(documentPath);
+    const newer = pool.open(documentPath);
     if (!newer) throw new Error('Expected the page to open again');
     const reopens = vi.spyOn(
       pool as unknown as { clearAndReopen: () => Promise<void> },
@@ -5003,7 +5017,7 @@ describe('a person whose edit access changes while a page is open', () => {
     await Promise.resolve();
 
     expect(reopens).not.toHaveBeenCalled();
-    expect(pool.entries.get(docName)?.provider).toBe(newer.provider);
+    expect(pool.entries.get(documentPath)?.provider).toBe(newer.provider);
   });
 });
 
@@ -5016,8 +5030,8 @@ test('a live capacity refusal keeps the page attached with its pending edits and
       storageNamespace: namespace,
       storageScope: brainOf(namespace),
     });
-    const docName = uniqueDocName('capacity');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('capacity');
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('Expected entry');
     await Promise.resolve();
     entry.provider.emit('synced', { state: true });
@@ -5027,12 +5041,12 @@ test('a live capacity refusal keeps the page attached with its pending edits and
     entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
 
     expect(entry.provider.isAttached).toBe(true);
-    expect(pool.entries.get(docName)?.provider).toBe(entry.provider);
+    expect(pool.entries.get(documentPath)?.provider).toBe(entry.provider);
     expect(entry.collaborationError).toBeUndefined();
     expect(entry.provider.document.getText('source').toString()).toBe(
       'Typed while the project is full',
     );
-    expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
     expect(shown).not.toHaveBeenCalled();
   } finally {
     shown.mockRestore();
@@ -5046,13 +5060,13 @@ test.each([
   COLLABORATION_REJECTION.editAccessRequired,
 ])('a clean reconnect with %s keeps the open page attached', async (reason) => {
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(uniqueDocName('clean-refusal'));
+  const entry = pool.open(uniquePath('clean-refusal'));
   if (!entry) throw new Error('Expected entry');
   await Promise.resolve();
   entry.provider.emit('synced', { state: true });
   entry.provider.emit('authenticationFailed', { reason });
   expect(entry.provider.isAttached).toBe(true);
-  expect(pool.entries.get(entry.docName)?.provider).toBe(entry.provider);
+  expect(pool.entries.get(entry.documentPath)?.provider).toBe(entry.provider);
 });
 
 test("edits typed after a text document's connection closes are kept for recovery when the reconnect is refused as not text", async () => {
@@ -5061,7 +5075,7 @@ test("edits typed after a text document's connection closes are kept for recover
     storageNamespace: namespace,
     storageScope: brainOf(namespace),
   });
-  const entry = pool.open(`src/${uniqueDocName('closed-connection')}.ts`);
+  const entry = pool.open(`src/${uniquePath('closed-connection')}.ts`);
   if (!entry) throw new Error('Expected entry');
   entry.provider.emit('synced', { state: true });
 
@@ -5071,7 +5085,7 @@ test("edits typed after a text document's connection closes are kept for recover
   entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.documentNotText });
 
   await expect
-    .poll(() => recoveryCopiesOf(namespace, entry.docName))
+    .poll(() => recoveryCopiesOf(namespace, entry.documentPath))
     .toContainEqual(
       expect.objectContaining({ markdown: 'typed while reconnecting', reason: 'edit-refused' }),
     );
@@ -5083,7 +5097,7 @@ test("a deletion typed after a text document's connection closes is kept for rec
     storageNamespace: namespace,
     storageScope: brainOf(namespace),
   });
-  const entry = pool.open(`src/${uniqueDocName('closed-connection-delete')}.ts`);
+  const entry = pool.open(`src/${uniquePath('closed-connection-delete')}.ts`);
   if (!entry) throw new Error('Expected entry');
   entry.provider.document.getText('source').insert(0, 'kept text and removed text');
   entry.provider.emit('synced', { state: true });
@@ -5095,14 +5109,14 @@ test("a deletion typed after a text document's connection closes is kept for rec
   entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.documentNotText });
 
   await expect
-    .poll(() => recoveryCopiesOf(namespace, entry.docName))
+    .poll(() => recoveryCopiesOf(namespace, entry.documentPath))
     .toContainEqual(expect.objectContaining({ markdown: 'kept text and', reason: 'edit-refused' }));
 });
 
 test('a text file first opened while its sync handshake is pending and refused as not text falls to the file view', async () => {
   const { SyncNotTextError } = await import('./document-refusals');
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(`${uniqueDocName('binary')}.txt`);
+  const entry = pool.open(`${uniquePath('binary')}.txt`);
   if (!entry) throw new Error('Expected entry');
   entry.provider.emit('status', { status: 'connecting' });
   entry.provider.forceSync();
@@ -5116,7 +5130,7 @@ test('a text file first opened while its sync handshake is pending and refused a
 test('an open file replaced by bytes that are not text with nothing typed falls to the file view on reconnect', async () => {
   const { SyncNotTextError } = await import('./document-refusals');
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(`src/${uniqueDocName('replaced-clean')}.ts`);
+  const entry = pool.open(`src/${uniquePath('replaced-clean')}.ts`);
   if (!entry) throw new Error('Expected entry');
   entry.provider.document.getText('source').insert(0, 'saved text');
   entry.provider.emit('synced', { state: true });
@@ -5132,7 +5146,7 @@ test('an open file replaced by bytes that are not text with nothing typed falls 
 test('a page refused access before it ever synced shows the access card instead of its saved copy', async () => {
   const { SyncAccessError } = await import('./sync-promise');
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(uniqueDocName('refused-at-connect'));
+  const entry = pool.open(uniquePath('refused-at-connect'));
   if (!entry) throw new Error('Expected entry');
 
   entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.permissionDenied });
@@ -5142,8 +5156,8 @@ test('a page refused access before it ever synced shows the access card instead 
   expect(entry.collaborationError).toBeUndefined();
 });
 
-function openSavedCopyTypedInTheEditor(docName: string) {
-  const entry = pool.open(docName);
+function openSavedCopyTypedInTheEditor(documentPath: string) {
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected an active entry');
   const doc = entry.provider.document;
   const paragraph = new Y.XmlElement('paragraph');
@@ -5166,14 +5180,14 @@ test('text typed into a saved copy before its connect is refused, by someone who
     storageScope: brainOf(namespace),
     refreshEditAccess,
   });
-  const docName = uniqueDocName('refused-copy');
-  const entry = openSavedCopyTypedInTheEditor(docName);
+  const documentPath = uniquePath('refused-copy');
+  const entry = openSavedCopyTypedInTheEditor(documentPath);
 
   entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.permissionDenied });
 
   expect(entry.collaborationError).toBeInstanceOf(SyncAccessError);
   await expect
-    .poll(() => recoveryCopiesOf(namespace, docName))
+    .poll(() => recoveryCopiesOf(namespace, documentPath))
     .toEqual([
       expect.objectContaining({
         markdown: 'saved text typed before the refusal\n',
@@ -5182,11 +5196,11 @@ test('text typed into a saved copy before its connect is refused, by someone who
     ]);
   await expect
     .poll(() => {
-      const current = pool.entries.get(docName);
+      const current = pool.entries.get(documentPath);
       return current?.kind === 'active' && current !== entry;
     })
     .toBe(true);
-  const reopened = pool.entries.get(docName);
+  const reopened = pool.entries.get(documentPath);
   if (reopened?.kind !== 'active') throw new Error('Expected the refused page to reopen');
   expect(refreshEditAccess).toHaveBeenCalledTimes(1);
 
@@ -5207,8 +5221,8 @@ test('text typed into a saved copy stays in the page when a refused connect turn
     storageScope: brainOf(namespace),
     refreshEditAccess: () => accessCheck.promise,
   });
-  const docName = uniqueDocName('refused-transient');
-  const entry = openSavedCopyTypedInTheEditor(docName);
+  const documentPath = uniquePath('refused-transient');
+  const entry = openSavedCopyTypedInTheEditor(documentPath);
 
   entry.provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.permissionDenied });
   accessCheck.resolve({ canEdit: true, canComment: true });
@@ -5216,11 +5230,11 @@ test('text typed into a saved copy stays in the page when a refused connect turn
   await wait(0);
 
   expect(entry.collaborationError).toBeInstanceOf(SyncAccessError);
-  expect(pool.entries.get(docName)).toBe(entry);
+  expect(pool.entries.get(documentPath)).toBe(entry);
   expect(entry.provider.document.getXmlFragment('default').toString()).toContain(
     'saved text typed before the refusal',
   );
-  expect(await recoveryCopiesOf(namespace, docName)).toEqual([]);
+  expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([]);
 });
 
 test('text typed into a saved copy stays in the page without an access check when the server cannot open the page', async () => {
@@ -5235,8 +5249,8 @@ test('text typed into a saved copy stays in the page without an access check whe
     storageScope: brainOf(namespace),
     refreshEditAccess,
   });
-  const docName = uniqueDocName('open-failed-copy');
-  const entry = openSavedCopyTypedInTheEditor(docName);
+  const documentPath = uniquePath('open-failed-copy');
+  const entry = openSavedCopyTypedInTheEditor(documentPath);
 
   entry.provider.emit('authenticationFailed', {
     reason: COLLABORATION_REJECTION.documentOpenFailed,
@@ -5246,7 +5260,7 @@ test('text typed into a saved copy stays in the page without an access check whe
   await wait(0);
 
   expect(entry.collaborationError).toBeInstanceOf(SyncPageOpenError);
-  expect(pool.entries.get(docName)).toBe(entry);
+  expect(pool.entries.get(documentPath)).toBe(entry);
   expect(entry.provider.document.getXmlFragment('default').toString()).toContain(
     'saved text typed before the refusal',
   );
@@ -5260,7 +5274,7 @@ test('text typed into a saved copy stays in the page without an access check whe
 
 test('a page refused access after it synced keeps showing what the server sent', async () => {
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(uniqueDocName('refused-after-sync'));
+  const entry = pool.open(uniquePath('refused-after-sync'));
   if (!entry) throw new Error('Expected entry');
   entry.provider.emit('synced', { state: true });
 
@@ -5272,7 +5286,7 @@ test('a page refused access after it synced keeps showing what the server sent',
 test('an open text document refused as not text falls to the file view', async () => {
   const { SyncNotTextError } = await import('./document-refusals');
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(`src/${uniqueDocName('not-text')}.ts`);
+  const entry = pool.open(`src/${uniquePath('not-text')}.ts`);
   if (!entry) throw new Error('Expected entry');
   entry.provider.emit('synced', { state: true });
   expect(entry.collaborationError).toBeUndefined();
@@ -5283,20 +5297,23 @@ test('an open text document refused as not text falls to the file view', async (
 });
 
 test.each([
-  ['a page', () => uniqueDocName('viewer-page')],
-  ['a text document', () => `src/${uniqueDocName('viewer')}.ts`],
-])('%s refused for edit access with nothing typed stays open for viewing', async (_, docName) => {
-  pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(docName());
-  if (!entry) throw new Error('Expected entry');
-  entry.provider.emit('synced', { state: true });
+  ['a page', () => uniquePath('viewer-page')],
+  ['a text document', () => `src/${uniquePath('viewer')}.ts`],
+])(
+  '%s refused for edit access with nothing typed stays open for viewing',
+  async (_, documentPath) => {
+    pool = new ProviderPool(3, DUMMY_WS);
+    const entry = pool.open(documentPath());
+    if (!entry) throw new Error('Expected entry');
+    entry.provider.emit('synced', { state: true });
 
-  entry.provider.emit('authenticationFailed', {
-    reason: COLLABORATION_REJECTION.editAccessRequired,
-  });
+    entry.provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.editAccessRequired,
+    });
 
-  expect(entry.collaborationError).toBeUndefined();
-});
+    expect(entry.collaborationError).toBeUndefined();
+  },
+);
 
 test('a refused mixed source insertion and visual deletion keeps both divergent recovery versions', async () => {
   const namespace = `/projects/mixed-refusal-${randomUUID()}`;
@@ -5304,7 +5321,7 @@ test('a refused mixed source insertion and visual deletion keeps both divergent 
     storageNamespace: namespace,
     storageScope: brainOf(namespace),
   });
-  const entry = pool.open(uniqueDocName('mixed-refusal'));
+  const entry = pool.open(uniquePath('mixed-refusal'));
   if (!entry) throw new Error('Expected entry');
   const document = entry.provider.document;
   document.getText('source').insert(0, 'Retained paragraph.\n\nDeleted visual paragraph.\n');
@@ -5325,7 +5342,7 @@ test('a refused mixed source insertion and visual deletion keeps both divergent 
   });
   await expect
     .poll(async () =>
-      (await recoveryCopiesOf(namespace, entry.docName)).map((edit) => edit.markdown).sort(),
+      (await recoveryCopiesOf(namespace, entry.documentPath)).map((edit) => edit.markdown).sort(),
     )
     .toEqual([source, 'Retained paragraph.\n'].sort());
 });
@@ -5339,14 +5356,14 @@ test.each([
   async (reason, expectedError) => {
     const refusals = await import('./document-refusals');
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(uniqueDocName('reconnect-refused'));
+    const entry = pool.open(uniquePath('reconnect-refused'));
     if (!entry) throw new Error('Expected entry');
     entry.provider.emit('synced', { state: true });
     entry.provider.emit('status', { status: 'disconnected' });
     entry.provider.document.getText('source').insert(0, 'Offline text');
     entry.provider.emit('status', { status: 'connecting' });
     entry.provider.emit('authenticationFailed', { reason });
-    expect(pool.entries.get(entry.docName)?.provider).toBe(entry.provider);
+    expect(pool.entries.get(entry.documentPath)?.provider).toBe(entry.provider);
     if (expectedError === undefined) expect(entry.collaborationError).toBeUndefined();
     else expect(entry.collaborationError).toBeInstanceOf(refusals[expectedError]);
     expect(entry.provider.document.getText('source').toString()).toBe('Offline text');
@@ -5368,10 +5385,10 @@ test('a live refusal whose recovery copy cannot be saved leaves the page disconn
       storageScope: brainOf(storageNamespace),
     });
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName('refused-unsaved');
-    const entry = pool.open(docName);
+    const documentPath = uniquePath('refused-unsaved');
+    const entry = pool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected an active entry');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     await (await awaitAttachedPersistence(entry)).whenSynced;
     entry.provider.emit('synced', { state: true });
     entry.provider.document.getText('source').insert(0, 'private refused source');
@@ -5388,12 +5405,12 @@ test('a live refusal whose recovery copy cannot be saved leaves the page disconn
     );
     expect(events).toContainEqual({
       event: 'ok-live-edit-refused',
-      docName,
+      documentPath,
       reason: COLLABORATION_REJECTION.documentOpenTooLarge,
     });
     expect(events).toContainEqual({
       event: 'ok-live-edit-recovery-failed',
-      docName,
+      documentPath,
       reason: COLLABORATION_REJECTION.documentOpenTooLarge,
       step: 'preserve',
       errorName: 'QuotaExceededError',
@@ -5407,7 +5424,7 @@ test('a live refusal whose recovery copy cannot be saved leaves the page disconn
     });
     try {
       reloaded.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-      const copy = reloaded.open(docName);
+      const copy = reloaded.open(documentPath);
       if (copy?.kind !== 'active') throw new Error('Expected the reloaded page to open');
       await (await awaitAttachedPersistence(copy)).whenSynced;
       expect(copy.provider.document.getText('source').toString()).toBe(
@@ -5429,21 +5446,21 @@ test('keeping refused edits saves the text typed into a saved copy as one recove
     storageNamespace: namespace,
     storageScope: brainOf(namespace),
   });
-  const docName = uniqueDocName('refused-brain');
-  openSavedCopyTypedInTheEditor(docName);
-  const untouched = uniqueDocName('refused-brain-untouched');
+  const documentPath = uniquePath('refused-brain');
+  openSavedCopyTypedInTheEditor(documentPath);
+  const untouched = uniquePath('refused-brain-untouched');
   pool.open(untouched);
 
   await pool.keepRefusedEdits();
 
-  expect(await recoveryCopiesOf(namespace, docName)).toEqual([
+  expect(await recoveryCopiesOf(namespace, documentPath)).toEqual([
     expect.objectContaining({
       markdown: 'saved text typed before the refusal\n',
       reason: 'edit-refused',
     }),
   ]);
   expect(await recoveryCopiesOf(namespace, untouched)).toEqual([]);
-  expect(pool.entries.has(docName)).toBe(false);
+  expect(pool.entries.has(documentPath)).toBe(false);
   expect(pool.entries.has(untouched)).toBe(true);
 });
 
@@ -5456,14 +5473,14 @@ test('a local copy that could not be cleared while keeping refused edits is clea
     storageScope: brainOf(namespace),
   });
   pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-  const docName = uniqueDocName('refused-clear');
-  const entry = openSavedCopyTypedInTheEditor(docName);
+  const documentPath = uniquePath('refused-clear');
+  const entry = openSavedCopyTypedInTheEditor(documentPath);
   const persistence = await awaitAttachedPersistence(entry);
   await persistence.whenSynced;
   const stored = clientPersistenceDbName({
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: TEST_SERVER_INSTANCE_ID,
-    docName,
+    documentPath,
     storageScope: brainOf(namespace),
   });
   if (stored === undefined) throw new Error('Expected a stored copy name');
@@ -5476,7 +5493,7 @@ test('a local copy that could not be cleared while keeping refused edits is clea
     await pool.keepRefusedEdits();
 
     expect(await storedDatabaseExists(stored)).toBe(false);
-    expect(await recoveryCopiesOf(namespace, docName)).toHaveLength(1);
+    expect(await recoveryCopiesOf(namespace, documentPath)).toHaveLength(1);
   } finally {
     warn.mockRestore();
   }

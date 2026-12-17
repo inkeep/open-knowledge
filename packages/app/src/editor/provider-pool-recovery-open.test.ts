@@ -53,7 +53,7 @@ test('the first recovery attempt opens the selected uncached document on the rec
   onTestFinished(() => session.dispose());
   const pool = new ProviderPool(2, { session, backgroundSync: true });
   onTestFinished(() => pool.dispose());
-  pool.setActivityDocNames(new Set(['control', target]));
+  pool.setActivityPaths(new Set(['control', target]));
   const control = pool.open('control');
   assert(control);
   await syncPromise('control', control.provider);
@@ -71,7 +71,7 @@ test('the first recovery attempt opens the selected uncached document on the rec
   const retry = createConnectivityRetry(() => {
     pool.recycle(target);
     const current = pool.getActive();
-    if (current?.docName !== target) {
+    if (current?.documentPath !== target) {
       opened.reject(new Error('The selected document is no longer active'));
       return;
     }
@@ -85,5 +85,7 @@ test('the first recovery attempt opens the selected uncached document on the rec
   beforeSocketOpen = retry.failed;
 
   await expect(opened.promise).resolves.toBe(content);
-  await expect.poll(() => pool.docNamesUncommitted(), { timeout: getSyncTimeoutMs() }).toEqual([]);
+  await expect
+    .poll(() => pool.documentPathsUncommitted(), { timeout: getSyncTimeoutMs() })
+    .toEqual([]);
 });

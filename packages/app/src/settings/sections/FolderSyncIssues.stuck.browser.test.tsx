@@ -166,7 +166,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(await screen.findByTestId('cloud-folder-stuck-retry'));
     expect(bridge.retryFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/plan.md',
+      documentPath: 'notes/plan.md',
     });
   });
 
@@ -219,7 +219,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason,
             shape: null,
-            docName: 'asset:media/clip.mov',
+            documentPath: 'asset:media/clip.mov',
             relPath: 'media/clip.mov',
           }),
         ],
@@ -249,7 +249,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'name-refused',
             shape: null,
-            docName: `${folder}/notes.md`,
+            documentPath: `${folder}/notes.md`,
             relPath: `${folder}/notes.md`,
             detail,
           }),
@@ -280,7 +280,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'reserved-path',
             shape: null,
-            docName: 'asset:__file__/x.txt',
+            documentPath: 'asset:__file__/x.txt',
             relPath: '__file__/x.txt',
           }),
         ],
@@ -312,7 +312,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'cloud-copy-damaged',
             shape: null,
-            docName: 'asset:media/photo.png',
+            documentPath: 'asset:media/photo.png',
             relPath: 'media/photo.png',
           }),
         ],
@@ -332,7 +332,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-download-again'));
     expect(bridge.repairFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'asset:media/photo.png',
+      documentPath: 'asset:media/photo.png',
     });
   });
 
@@ -344,7 +344,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'cloud-redirected',
             shape: null,
-            docName: 'asset:media/photo.png',
+            documentPath: 'asset:media/photo.png',
             relPath: 'media/photo.png',
           }),
         ],
@@ -364,7 +364,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-retry'));
     expect(bridge.retryFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'asset:media/photo.png',
+      documentPath: 'asset:media/photo.png',
     });
     expect(bridge.repairFolderDoc).not.toHaveBeenCalled();
   });
@@ -387,7 +387,7 @@ describe('Folder sync settings: files that are not syncing', () => {
             stuckDoc({
               reason,
               shape: null,
-              docName: 'asset:media/photo.png',
+              documentPath: 'asset:media/photo.png',
               relPath: 'media/photo.png',
             }),
           ],
@@ -405,7 +405,7 @@ describe('Folder sync settings: files that are not syncing', () => {
       await userEvent.click(within(row).getByTestId('cloud-folder-stuck-retry'));
       expect(bridge.retryFolderDoc).toHaveBeenCalledWith({
         projectUrl: BRAIN_URL,
-        docName: 'asset:media/photo.png',
+        documentPath: 'asset:media/photo.png',
       });
     },
   );
@@ -416,7 +416,7 @@ describe('Folder sync settings: files that are not syncing', () => {
         incidentId: `incident-${reason}`,
         reason,
         shape: null,
-        docName: `asset:media/${reason}.png`,
+        documentPath: `asset:media/${reason}.png`,
         relPath: `media/${reason}.png`,
       }),
     );
@@ -450,7 +450,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'too-large',
             shape: null,
-            docName: 'media/huge.mov',
+            documentPath: 'media/huge.mov',
             relPath: 'media/huge.mov',
             limitBytes: 5 * 1024 ** 3,
           }),
@@ -480,7 +480,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'page-too-large',
             shape: null,
-            docName: 'notes/big.md',
+            documentPath: 'notes/big.md',
             relPath: 'notes/big.md',
             limitBytes: 512 * 1024,
           }),
@@ -500,7 +500,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-keep-as-file'));
     expect(bridge.resolveFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/big.md',
+      documentPath: 'notes/big.md',
       resolution: { strategy: 'file' },
     });
   });
@@ -513,7 +513,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'page-not-utf8',
             shape: null,
-            docName: 'notes/latin.md',
+            documentPath: 'notes/latin.md',
             relPath: 'notes/latin.md',
           }),
         ],
@@ -532,7 +532,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-keep-as-file'));
     expect(bridge.resolveFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/latin.md',
+      documentPath: 'notes/latin.md',
       resolution: { strategy: 'file' },
     });
   });
@@ -546,7 +546,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'changes-too-often',
             shape: null,
-            docName: 'asset:logs/app.log',
+            documentPath: 'asset:logs/app.log',
             relPath: 'logs/app.log',
             lastSyncedAt,
           }),
@@ -569,7 +569,7 @@ describe('Folder sync settings: files that are not syncing', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-try-again'));
     expect(bridge.retryFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'asset:logs/app.log',
+      documentPath: 'asset:logs/app.log',
     });
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-reveal'));
     expect(bridge.revealAsset).toHaveBeenCalledWith({ relPath: 'logs/app.log' });
@@ -583,7 +583,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'changes-too-often',
             shape: null,
-            docName: 'asset:logs/new\u202egol.txt',
+            documentPath: 'asset:logs/new\u202egol.txt',
             relPath: 'logs/new\u202egol.txt',
             lastSyncedAt: null,
           }),
@@ -627,7 +627,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'page-too-large',
             shape: null,
-            docName: 'notes/big.md',
+            documentPath: 'notes/big.md',
             relPath: 'notes/big.md',
             limitBytes: 512 * 1024,
           }),
@@ -676,7 +676,7 @@ describe('Folder sync settings: files that are not syncing', () => {
           stuckDoc({
             reason: 'name-clash',
             shape: null,
-            docName: 'asset:media/photo.png',
+            documentPath: 'asset:media/photo.png',
             relPath: 'media/photo.png',
             clashesWith: 'media/Photo.png',
           }),
@@ -744,7 +744,7 @@ describe('Folder sync settings: files that are not syncing', () => {
       installDesktop(
         folderState({
           phase: 'needs-attention',
-          stuck: [stuckDoc({ reason, shape: null, docName: `asset:${relPath}`, relPath })],
+          stuck: [stuckDoc({ reason, shape: null, documentPath: `asset:${relPath}`, relPath })],
         }),
       );
       renderFolderSync();
@@ -788,14 +788,14 @@ describe('Folder sync settings: files that are not syncing', () => {
             incidentId: 'incident agents',
             reason: 'symlink',
             shape: null,
-            docName: 'asset:docs/AGENTS.md',
+            documentPath: 'asset:docs/AGENTS.md',
             relPath: 'docs/AGENTS.md',
           }),
           stuckDoc({
             incidentId: 'incident claude',
             reason: 'symlink',
             shape: null,
-            docName: 'asset:docs/CLAUDE.md',
+            documentPath: 'asset:docs/CLAUDE.md',
             relPath: 'docs/CLAUDE.md',
           }),
         ],
@@ -856,7 +856,7 @@ describe('Folder sync settings: files that are not syncing', () => {
       await userEvent.click(await screen.findByTestId('cloud-folder-stuck-repair'));
       expect(bridge.repairFolderDoc).toHaveBeenCalledWith({
         projectUrl: BRAIN_URL,
-        docName: 'notes/plan.md',
+        documentPath: 'notes/plan.md',
       });
       expect(
         await screen.findByRole('button', { name: 'Copy details for notes/plan.md' }),
@@ -898,7 +898,7 @@ describe('Folder sync settings: files that are not syncing', () => {
             stuckDoc({
               reason: 'cloud-copy-damaged',
               shape: null,
-              docName: 'asset:media/photo.png',
+              documentPath: 'asset:media/photo.png',
               relPath: 'media/photo.png',
               ...(failedCheck === undefined ? {} : { failedCheck }),
             }),
@@ -956,7 +956,7 @@ const HELD_PATH = 'media/clip.png';
 function heldFile(overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
   return stuckDoc({
     incidentId: 'incident-held',
-    docName: HELD_PATH,
+    documentPath: HELD_PATH,
     relPath: HELD_PATH,
     reason: 'cloud-removed-by-member',
     shape: null,
@@ -997,7 +997,7 @@ function recoveryOf(
 function machineDoc(overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
   return stuckDoc({
     incidentId: 'incident-machine',
-    docName: 'notes/stuck.md',
+    documentPath: 'notes/stuck.md',
     relPath: 'notes/stuck.md',
     owner: 'system',
     reason: 'internal',
@@ -1412,7 +1412,7 @@ describe('Folder sync settings: held files', () => {
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-retry'));
     expect(bridge.retryFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: HELD_PATH,
+      documentPath: HELD_PATH,
     });
     await userEvent.click(within(row).getByTestId('cloud-folder-stuck-reveal'));
     expect(bridge.revealAsset).toHaveBeenCalledWith({ relPath: HELD_PATH });
@@ -1510,7 +1510,7 @@ describe('Folder sync settings: held files', () => {
           heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL }),
           heldFile({
             incidentId: 'incident-other',
-            docName: other,
+            documentPath: other,
             relPath: other,
             reason: 'cloud-rejected',
             detail: REJECTED_NEW_ATTACHMENT_DETAIL,
@@ -1567,7 +1567,7 @@ describe('Folder sync settings: held files', () => {
           heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL }),
           heldFile({
             incidentId: 'incident-other',
-            docName: other,
+            documentPath: other,
             relPath: other,
             reason: 'cloud-rejected',
             detail: REJECTED_NEW_ATTACHMENT_DETAIL,
@@ -1624,7 +1624,7 @@ describe('Folder sync settings: held files', () => {
           heldFile({ reason: 'cloud-rejected', detail: REJECTED_ATTACHMENT_CHANGE_DETAIL }),
           stuckDoc({
             incidentId: 'incident-page',
-            docName: page,
+            documentPath: page,
             relPath: page,
             reason: 'cloud-rejected',
             shape: null,
@@ -1664,7 +1664,7 @@ describe('Folder sync settings: held files', () => {
           heldFile({ reason: 'cloud-rejected', detail: REJECTED_ATTACHMENT_CHANGE_DETAIL }),
           heldFile({
             incidentId: 'incident-other',
-            docName: other,
+            documentPath: other,
             relPath: other,
             reason: 'cloud-rejected',
             detail: REJECTED_ATTACHMENT_CHANGE_DETAIL,
@@ -1688,7 +1688,7 @@ describe('Folder sync settings: held files', () => {
           heldFile(),
           heldFile({
             incidentId: 'incident-other',
-            docName: 'media/other.png',
+            documentPath: 'media/other.png',
             relPath: 'media/other.png',
             reason: 'name-refused',
           }),
@@ -1934,7 +1934,7 @@ test('a newer-version repair cause leads the badge even after an older unreadabl
 function linkDoc(relPath: string, overrides: Partial<CloudFolderStuckDoc> = {}) {
   return stuckDoc({
     incidentId: `incident ${relPath}`,
-    docName: `asset:${relPath}`,
+    documentPath: `asset:${relPath}`,
     relPath,
     reason: 'symlink',
     shape: null,
@@ -2047,20 +2047,20 @@ describe('Folder sync settings: files grouped by folder and reason', () => {
       folderState({
         phase: 'needs-attention',
         stuck: [
-          stuckDoc({ incidentId: 'both-a', docName: 'notes/a.md', relPath: 'notes/a.md' }),
+          stuckDoc({ incidentId: 'both-a', documentPath: 'notes/a.md', relPath: 'notes/a.md' }),
           stuckDoc({
             incidentId: 'cloud-deleted',
-            docName: 'notes/b.md',
+            documentPath: 'notes/b.md',
             relPath: 'notes/b.md',
             shape: 'modify-delete',
           }),
           stuckDoc({
             incidentId: 'local-deleted',
-            docName: 'notes/c.md',
+            documentPath: 'notes/c.md',
             relPath: 'notes/c.md',
             shape: 'delete-modify',
           }),
-          stuckDoc({ incidentId: 'both-d', docName: 'notes/d.md', relPath: 'notes/d.md' }),
+          stuckDoc({ incidentId: 'both-d', documentPath: 'notes/d.md', relPath: 'notes/d.md' }),
         ],
       }),
     );
@@ -2085,7 +2085,7 @@ describe('Folder sync settings: files grouped by folder and reason', () => {
     ) =>
       stuckDoc({
         incidentId: `carried ${name}`,
-        docName: `notes/${name}.md`,
+        documentPath: `notes/${name}.md`,
         relPath: `notes/${name}.md`,
         shape,
         detail: carriedHoldDetail(cause),
@@ -2098,7 +2098,7 @@ describe('Folder sync settings: files grouped by folder and reason', () => {
         phase: 'needs-attention',
         stuck: [
           carried('a', 'hard-link'),
-          stuckDoc({ incidentId: 'ordinary', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+          stuckDoc({ incidentId: 'ordinary', documentPath: 'notes/b.md', relPath: 'notes/b.md' }),
           carried('c', 'hard-link', 'delete-modify'),
           carried('d', 'outside-file'),
         ],
@@ -2146,8 +2146,8 @@ describe('Folder sync settings: files grouped by folder and reason', () => {
       folderState({
         phase: 'repairing',
         stuck: [
-          machineDoc({ incidentId: 'retry-a', docName: 'notes/a.md', relPath: 'notes/a.md' }),
-          machineDoc({ incidentId: 'retry-b', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+          machineDoc({ incidentId: 'retry-a', documentPath: 'notes/a.md', relPath: 'notes/a.md' }),
+          machineDoc({ incidentId: 'retry-b', documentPath: 'notes/b.md', relPath: 'notes/b.md' }),
         ],
       }),
     );
@@ -2198,7 +2198,7 @@ describe('Folder sync settings: files grouped by folder and reason', () => {
           heldFile(),
           heldFile({
             incidentId: 'incident-sibling',
-            docName: 'media/a.png',
+            documentPath: 'media/a.png',
             relPath: 'media/a.png',
           }),
         ],

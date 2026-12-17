@@ -106,8 +106,8 @@ export function buildSkillPathDecorations(
   return Decoration.set(decorations);
 }
 
-export function createSkillPathLinksSourceExtension(docName: string): Extension {
-  const target = skillDocTarget(docName);
+export function createSkillPathLinksSourceExtension(documentPath: string): Extension {
+  const target = skillDocTarget(documentPath);
   if (target === null) return [];
   const plugin = ViewPlugin.fromClass(
     class {
@@ -139,7 +139,9 @@ export function createSkillPathLinksSourceExtension(docName: string): Extension 
         event.preventDefault();
         const hit = getSkillNameSnapshot()?.get(slug);
         if (hit !== undefined) {
-          pushRoute(skillRefNavHashForHit(slug, hit, isStudioDoc(docName) ? 'studio' : 'plain'));
+          pushRoute(
+            skillRefNavHashForHit(slug, hit, isStudioDoc(documentPath) ? 'studio' : 'plain'),
+          );
         } else {
           requestSkillsDockExpanded();
         }
@@ -149,7 +151,7 @@ export function createSkillPathLinksSourceExtension(docName: string): Extension 
       const path = el instanceof HTMLElement ? el.dataset.skillPath : undefined;
       if (path === undefined) return false;
       event.preventDefault();
-      pushRoute(skillBundlePathNavHash(target, docName, path));
+      pushRoute(skillBundlePathNavHash(target, documentPath, path));
       return true;
     },
   });

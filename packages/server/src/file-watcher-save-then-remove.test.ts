@@ -89,7 +89,7 @@ test('every page removed right after a save is taken in as deleted', async () =>
 
   const deleted = (): string[] =>
     [
-      ...new Set(events.flatMap((event) => (event.kind === 'delete' ? [event.docName] : []))),
+      ...new Set(events.flatMap((event) => (event.kind === 'delete' ? [event.documentPath] : []))),
     ].sort();
   await expect.poll(deleted, { timeout: 15_000 }).toEqual(pages('page'));
   expect(indexedPages(watcher)).toEqual([]);

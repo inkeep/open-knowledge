@@ -17,8 +17,8 @@ const DOC_NAV: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('note
 function missing(target: string): ResolvedNavigationTarget {
   return { kind: 'missing', target };
 }
-function doc(docName: string): ResolvedNavigationTarget {
-  return { kind: 'doc', target: docName, docName };
+function doc(documentPath: string): ResolvedNavigationTarget {
+  return { kind: 'doc', target: documentPath, documentPath };
 }
 
 describe('matchesShareReceiveMiss', () => {

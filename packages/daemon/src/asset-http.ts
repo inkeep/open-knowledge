@@ -353,12 +353,12 @@ export interface AssetHttp {
   rewriteAssetLinks(
     fromPath: RelPath,
     toPath: RelPath,
-    docNames: readonly string[],
+    documentPaths: readonly string[],
     signal?: AbortSignal,
   ): Promise<AssetLinkRewriteOutcome>;
   removeAssetLinks(
     paths: readonly RelPath[],
-    docNames: readonly string[],
+    documentPaths: readonly string[],
     signal?: AbortSignal,
   ): Promise<AssetLinkRemoveOutcome>;
   pageNames(pageIds: ReadonlySet<string>, signal?: AbortSignal): Promise<PageNamesOutcome>;
@@ -1307,13 +1307,13 @@ export function createAssetHttp(
       );
     },
 
-    rewriteAssetLinks(fromPath, toPath, docNames, signal) {
+    rewriteAssetLinks(fromPath, toPath, documentPaths, signal) {
       return editLinks(
         'rewrite',
         signal,
         ({ client, projectId: brainId }, callSignal) =>
           client.brains.assetLinks.rewrite(
-            { brainId, fromPath, toPath, documentPaths: [...docNames] },
+            { brainId, fromPath, toPath, documentPaths: [...documentPaths] },
             { signal: callSignal },
           ),
         (answer): AssetLinkRewriteOutcome => {
@@ -1340,13 +1340,13 @@ export function createAssetHttp(
       );
     },
 
-    removeAssetLinks(paths, docNames, signal) {
+    removeAssetLinks(paths, documentPaths, signal) {
       return editLinks(
         'remove-links',
         signal,
         ({ client, projectId: brainId }, callSignal) =>
           client.brains.assetLinks.remove(
-            { brainId, paths: [...paths], documentPaths: [...docNames] },
+            { brainId, paths: [...paths], documentPaths: [...documentPaths] },
             { signal: callSignal },
           ),
         (answer): AssetLinkRemoveOutcome => {

@@ -37,7 +37,7 @@ async function expectAliasAbsent(): Promise<void> {
 async function writeViaAlias(markdown: string): Promise<void> {
   const res = await agentWriteMdRequest(server, {
     markdown,
-    docName: 'foo.md',
+    documentPath: 'foo.md',
     position: 'replace',
   });
   expect(res.status).toBe(409);
@@ -61,8 +61,8 @@ describe('QA-009: brain listing symlink metadata', () => {
   test('lists the target as a plain page on both hosts, and the alias with link metadata on the Node server only', async () => {
     const body = await readBrainListing(server.port, {});
 
-    const target = body.items.find((d) => d.docName === 'target.md');
-    const foo = body.items.find((d) => d.docName === 'foo.md');
+    const target = body.items.find((d) => d.documentPath === 'target.md');
+    const foo = body.items.find((d) => d.documentPath === 'foo.md');
 
     expect(target).toBeDefined();
     expect(target?.isSymlink).toBe(false);
@@ -77,7 +77,7 @@ describe('QA-009: brain listing symlink metadata', () => {
 describe('QA-010: document read via alias', () => {
   test('a read through the alias returns the target content on the Node server, and the folder host keeps no alias page', async () => {
     await agentWriteMd(server.port, '# Canonical Content', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await wait(300);
@@ -92,7 +92,7 @@ describe('QA-010: document read via alias', () => {
 describe('QA-012: agent-write-md via alias', () => {
   test('a write through the alias name changes the target on the Node server and is refused on the folder host', async () => {
     await agentWriteMd(server.port, '# Before Alias Write', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await writeViaAlias('# Via Alias');
@@ -106,7 +106,7 @@ describe('QA-012: agent-write-md via alias', () => {
 describe('QA-013: agent-patch via alias', () => {
   test('a patch through the alias changes the target on the Node server and is refused on the folder host', async () => {
     await agentWriteMd(server.port, '# Patchable Content\n\nold text here', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await wait(300);
@@ -129,7 +129,7 @@ describe('QA-002: alias and canonical API reads resolve to same Y.Doc content', 
 
   test('a write to the target is readable through the alias on the Node server, and the folder host keeps no alias page', async () => {
     await agentWriteMd(server.port, '# From Canonical', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await wait(300);
@@ -144,7 +144,7 @@ describe('QA-005: persistence preserves symlink', () => {
     const targetFile = join(server.contentDir, 'target.md');
     await writeViaAlias('# Persisted via Symlink');
     await agentWriteMd(server.port, '# Persisted via Canonical', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await pollUntil(
@@ -169,7 +169,7 @@ describe('QA-015: self-write detection after symlink resolution', () => {
   test('a write through the alias does not echo back through the watcher on the Node server, and is refused before reaching the disk on the folder host', async () => {
     const targetFile = join(server.contentDir, 'target.md');
     await agentWriteMd(server.port, '# Before Echo Check', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await pollUntil(

@@ -56,9 +56,12 @@ function typeBefore(client: TestClient, word: string, ch: string): void {
   client.doc.transact(() => target.applyDelta([{ retain: offset }, { insert: ch }]));
 }
 
-function recordServerObserverWrites(docName: string): { bytes: () => number; stop: () => void } {
-  const serverDoc = server.hocuspocus.documents.get(docName);
-  if (!serverDoc) throw new Error(`server has no document ${docName}`);
+function recordServerObserverWrites(documentPath: string): {
+  bytes: () => number;
+  stop: () => void;
+} {
+  const serverDoc = server.hocuspocus.documents.get(documentPath);
+  if (!serverDoc) throw new Error(`server has no document ${documentPath}`);
   let bytes = 0;
   const onUpdate = (update: Uint8Array, origin: unknown): void => {
     if (origin === OBSERVER_SYNC_ORIGIN) bytes += update.byteLength;
@@ -68,9 +71,11 @@ function recordServerObserverWrites(docName: string): { bytes: () => number; sto
 }
 
 async function seededPair(prefix: string, syncControlSecond = false): Promise<TestClient[]> {
-  const docName = `typed-chars-${crypto.randomUUID()}.md`;
-  const writer = await createTestClient(server.port, docName);
-  const peer = await createTestClient(server.port, docName, { syncControl: syncControlSecond });
+  const documentPath = `typed-chars-${crypto.randomUUID()}.md`;
+  const writer = await createTestClient(server.port, documentPath);
+  const peer = await createTestClient(server.port, documentPath, {
+    syncControl: syncControlSecond,
+  });
   const seed = seedFor(prefix);
   writer.doc.transact(() => writer.ytext.insert(0, seed));
   for (const client of [writer, peer]) {
@@ -94,7 +99,7 @@ describe('Observer A stores only the characters a WYSIWYG keystroke typed', () =
   for (const { route, prefix } of ROUTES) {
     test(`${route}: one keystroke in a long paragraph reaches every peer as an update the size of the keystroke`, async () => {
       const clients = await seededPair(prefix);
-      const writes = recordServerObserverWrites(clients[0].docName);
+      const writes = recordServerObserverWrites(clients[0].documentPath);
       try {
         typeBefore(clients[0], 'word1500', 'Z');
         for (const client of clients) {
@@ -114,7 +119,7 @@ describe('Observer A stores only the characters a WYSIWYG keystroke typed', () =
 
     test(`${route}: two peers typing in the same paragraph at once both land once, in place`, async () => {
       const clients = await seededPair(prefix);
-      const writes = recordServerObserverWrites(clients[0].docName);
+      const writes = recordServerObserverWrites(clients[0].documentPath);
       try {
         typeBefore(clients[0], 'word1500', 'Z');
         typeBefore(clients[1], 'word2000', 'Q');

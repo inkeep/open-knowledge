@@ -70,8 +70,8 @@ function embedFragmentOf(document: Y.Doc) {
   return { component: first.getAttribute('componentName'), src: props?.src };
 }
 
-async function embedSource(brain: LocalFolderBrain, docName: string) {
-  const connection = await brain.runtime.hocuspocus.openDirectConnection(docName);
+async function embedSource(brain: LocalFolderBrain, documentPath: string) {
+  const connection = await brain.runtime.hocuspocus.openDirectConnection(documentPath);
   try {
     const document = connection.document;
     return document ? embedFragmentOf(document) : undefined;
@@ -82,14 +82,14 @@ async function embedSource(brain: LocalFolderBrain, docName: string) {
 
 async function agentEdit(
   brain: LocalFolderBrain,
-  docName: string,
+  documentPath: string,
   markdown: string,
   summary: string,
 ) {
   return brain.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName,
-    body: { docName, markdown, position: 'replace' },
+    documentPath,
+    body: { documentPath, markdown, position: 'replace' },
     agent: {
       rawAgentId: undefined,
       suppliedWriterId: undefined,
@@ -166,7 +166,7 @@ test('an agent undo restores the embed pointing at the asset path', async () => 
   await agentEdit(brain, 'journal/today.md', '# Heading\n', 'Replace with a heading');
 
   const undone = await brain.runtime.application.undoDocument(
-    { docName: 'journal/today.md', sessionId: 'agent-embed-test', steps: 1 },
+    { documentPath: 'journal/today.md', sessionId: 'agent-embed-test', steps: 1 },
     { actor: 'agent-embed-test', session: 'embed-test', summary: undefined },
   );
   expect(undone).toMatchObject({ undone: true });
@@ -196,7 +196,7 @@ test('a version restore brings back the embed pointing at the asset path', async
   });
 
   const restored = await brain.runtime.application.rollbackDocument({
-    docName: 'journal/today.md',
+    documentPath: 'journal/today.md',
     version,
     attribution: { actor: 'agent-embed-test', session: 'restore-embed-test', summary: undefined },
   });

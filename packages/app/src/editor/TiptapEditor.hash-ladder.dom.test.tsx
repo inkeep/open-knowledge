@@ -27,7 +27,7 @@ let editorEntry: {
 vi.doMock('./DocumentContext', () => ({
   useDocumentContext: () => ({
     principal: null,
-    activeDocName: DOC_NAME,
+    activePath: DOC_NAME,
     recycleDocument: () => {},
     openTarget: () => {},
   }),
@@ -201,7 +201,7 @@ describe('TiptapEditor deep-link hash ladder', () => {
       window.dispatchEvent(
         new CustomEvent(OUTLINE_NAV_EVENT, {
           detail: {
-            docName: DOC_NAME,
+            documentPath: DOC_NAME,
             index: 0,
             slug: 'target-heading',
             occurrence: 0,

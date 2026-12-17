@@ -40,28 +40,32 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 
 describe('W5 agent undo across an edge-run write (corrected timing)', () => {
   test('FWD-04b: undo restores pre-write bytes and fragments on every peer', async () => {
-    const docName = `qa-undo-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-undo-${crypto.randomUUID()}.md`;
     const rawId = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
     const original = 'Original.\n';
     const withRuns = '\n\nHead.\n\nTail.\n\n\n';
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
-      await agentWriteMd(server.port, original, { docName, position: 'replace', agentId: rawId });
+      await agentWriteMd(server.port, original, {
+        documentPath,
+        position: 'replace',
+        agentId: rawId,
+      });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === original), 10_000);
       await wait(600);
       const session = await agentWriteMdSession(server.port, withRuns, {
-        docName,
+        documentPath,
         position: 'replace',
         agentId: rawId,
       });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === withRuns), 10_000);
       await wait(600);
 
-      await agentUndo(server.port, { docName, sessionId: session });
+      await agentUndo(server.port, { documentPath, sessionId: session });
       const converged = await settle(
         () =>
           clients.every(

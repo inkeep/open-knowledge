@@ -19,8 +19,8 @@ describe('trailing hardBreak bridge convergence', () => {
 
   test('WYSIWYG trailing hardBreak: no stray backslash, survives, fragment and Y.Text converge', async () => {
     server = await createTestServer();
-    const docName = `trailing-hardbreak-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `trailing-hardbreak-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
     try {
       await wait(300);
 
@@ -78,8 +78,8 @@ describe('trailing hardBreak bridge convergence', () => {
 
   test('mid-paragraph hard break still round-trips through the bridge', async () => {
     server = await createTestServer();
-    const docName = `midline-hardbreak-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `midline-hardbreak-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
     try {
       await wait(300);
       const pmDoc = schema.nodeFromJSON({

@@ -78,7 +78,7 @@ export function agentUploadReplayStep(
 
 type AgentUploadTarget = Pick<
   InProcessUploadRequest,
-  'name' | 'sha256' | 'folder' | 'parentDocName' | 'placement'
+  'name' | 'sha256' | 'folder' | 'parentPath' | 'placement'
 >;
 
 export async function agentUploadIdempotencyKey(target: AgentUploadTarget): Promise<string> {
@@ -86,7 +86,7 @@ export async function agentUploadIdempotencyKey(target: AgentUploadTarget): Prom
     target.name,
     target.sha256 ?? null,
     target.folder ?? null,
-    target.parentDocName ?? null,
+    target.parentPath ?? null,
     target.placement === undefined ? null : hashedPlacement(target.placement),
   ]);
   return `agent-${await sha256Hex(new TextEncoder().encode(identity))}`;

@@ -15,7 +15,7 @@ import { parseExcalidrawSource } from '@/lib/excalidraw-source.ts';
 import { createRetryingLoader } from '@/lib/retrying-loader.ts';
 import { cn } from '@/lib/utils.ts';
 import { BoardCursorOverlay, type SnapshotFrame } from './BoardCursorOverlay.tsx';
-import { boardDocNameFromSrc } from './board-src.ts';
+import { boardPathFromSrc } from './board-src.ts';
 import { useEmbeddingDocumentTakesEdits, useJsxComponentHost } from './jsx-host-context.tsx';
 import { LIVE_DOC_POOL_MAX, useLiveDoc } from './live-doc-pool.ts';
 import { loadPanzoom, PanzoomControls } from './Mermaid.tsx';
@@ -85,37 +85,37 @@ export function ExcalidrawEmbed({
   const takesEdits = useEmbeddingDocumentTakesEdits();
   const [loadAttempt, setLoadAttempt] = useState(0);
 
-  const boardDocName = src ? boardDocNameFromSrc(src) : null;
+  const boardPath = src ? boardPathFromSrc(src) : null;
   const boardHash =
-    boardDocName === null ? null : hashFromDocPath(DocumentPathSchema.parse(boardDocName));
-  const { status: live, awareness } = useLiveDoc(boardDocName, loadAttempt);
+    boardPath === null ? null : hashFromDocPath(DocumentPathSchema.parse(boardPath));
+  const { status: live, awareness } = useLiveDoc(boardPath, loadAttempt);
   const [inlineImage, setInlineImage] = useState<HTMLImageElement | null>(null);
 
   const [scene, setScene] = useState<{
-    docName: string;
+    documentPath: string;
     text: string;
     value: ExcalidrawScene;
   } | null>(null);
   const [snapshot, setSnapshot] = useState<{
-    docName: string;
+    documentPath: string;
     url: string;
     sceneValue: ExcalidrawScene;
     colorMode: 'light' | 'dark';
     frame: SnapshotFrame | null;
   } | null>(null);
-  const [error, setError] = useState<{ docName: string; kind: EmbedErrorKind } | null>(null);
+  const [error, setError] = useState<{ documentPath: string; kind: EmbedErrorKind } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const retryFocusRef = useRef(false);
 
   useEffect(() => {
-    if (!boardDocName) return;
+    if (!boardPath) return;
     void loadExcalidraw().catch(() => undefined);
     void loadPanzoom().catch(() => undefined);
-  }, [boardDocName]);
+  }, [boardPath]);
 
   useEffect(() => {
-    if (live.kind !== 'ready' || !boardDocName) return;
-    if (scene && scene.docName === boardDocName && scene.text === live.text) return;
+    if (live.kind !== 'ready' || !boardPath) return;
+    if (scene && scene.documentPath === boardPath && scene.text === live.text) return;
     let cancelled = false;
     (async () => {
       const reading = parseExcalidrawSource(live.text);
@@ -131,27 +131,27 @@ export function ExcalidrawEmbed({
         mod = await loadExcalidraw();
       } catch (err) {
         if (cancelled) return;
-        console.warn('[ExcalidrawEmbed] excalidraw module failed to load:', boardDocName, err);
+        console.warn('[ExcalidrawEmbed] excalidraw module failed to load:', boardPath, err);
         retryFocusRef.current = false;
         setScene(null);
-        setError({ docName: boardDocName, kind: 'module-load' });
+        setError({ documentPath: boardPath, kind: 'module-load' });
         return;
       }
       const value = restoreScene(mod, parsed);
       if (cancelled) return;
-      setScene({ docName: boardDocName, text: live.text, value });
+      setScene({ documentPath: boardPath, text: live.text, value });
       setError(null);
     })().catch((err: unknown) => {
       if (cancelled) return;
-      console.warn('[ExcalidrawEmbed] failed to parse board:', boardDocName, err);
+      console.warn('[ExcalidrawEmbed] failed to parse board:', boardPath, err);
       retryFocusRef.current = false;
       setScene(null);
-      setError({ docName: boardDocName, kind: 'parse' });
+      setError({ documentPath: boardPath, kind: 'parse' });
     });
     return () => {
       cancelled = true;
     };
-  }, [live, boardDocName, scene]);
+  }, [live, boardPath, scene]);
 
   const exportBusyRef = useRef(false);
   const exportDirtyRef = useRef(false);
@@ -160,10 +160,10 @@ export function ExcalidrawEmbed({
 
   useEffect(() => {
     void exportKick;
-    if (!scene || !boardDocName || scene.docName !== boardDocName) return;
+    if (!scene || !boardPath || scene.documentPath !== boardPath) return;
     if (
       snapshot &&
-      snapshot.docName === scene.docName &&
+      snapshot.documentPath === scene.documentPath &&
       snapshot.sceneValue === scene.value &&
       snapshot.colorMode === colorMode
     ) {
@@ -181,10 +181,10 @@ export function ExcalidrawEmbed({
         mod = await loadExcalidraw();
       } catch (err) {
         if (cancelled) return;
-        console.warn('[ExcalidrawEmbed] excalidraw module failed to load:', boardDocName, err);
+        console.warn('[ExcalidrawEmbed] excalidraw module failed to load:', boardPath, err);
         retryFocusRef.current = false;
         setSnapshot(null);
-        setError({ docName: boardDocName, kind: 'module-load' });
+        setError({ documentPath: boardPath, kind: 'module-load' });
         return;
       }
       const svg = await mod.exportToSvg({
@@ -205,7 +205,7 @@ export function ExcalidrawEmbed({
       retainSnapshotUrl(url);
       if (prev) releaseSnapshotUrl(prev);
       setSnapshot({
-        docName: scene.docName,
+        documentPath: scene.documentPath,
         url,
         sceneValue: scene.value,
         colorMode,
@@ -215,10 +215,10 @@ export function ExcalidrawEmbed({
     })()
       .catch((err: unknown) => {
         if (cancelled) return;
-        console.warn('[ExcalidrawEmbed] failed to export board snapshot:', boardDocName, err);
+        console.warn('[ExcalidrawEmbed] failed to export board snapshot:', boardPath, err);
         retryFocusRef.current = false;
         setSnapshot(null);
-        setError({ docName: boardDocName, kind: 'export' });
+        setError({ documentPath: boardPath, kind: 'export' });
       })
       .finally(() => {
         exportBusyRef.current = false;
@@ -230,12 +230,12 @@ export function ExcalidrawEmbed({
     return () => {
       cancelled = true;
     };
-  }, [scene, colorMode, boardDocName, snapshot, exportKick]);
+  }, [scene, colorMode, boardPath, snapshot, exportKick]);
 
-  const currentError = error && error.docName === boardDocName ? error : null;
+  const currentError = error && error.documentPath === boardPath ? error : null;
   const showError =
     currentError !== null || live.kind === 'unreachable' || live.kind === 'at-capacity';
-  const currentSnapshot = snapshot && snapshot.docName === boardDocName ? snapshot : null;
+  const currentSnapshot = snapshot && snapshot.documentPath === boardPath ? snapshot : null;
   const expandable = currentSnapshot !== null && !showError;
 
   useEffect(() => {
@@ -293,7 +293,7 @@ export function ExcalidrawEmbed({
           : currentError?.kind === 'parse'
             ? t`The board's content is not a valid Excalidraw scene.`
             : t`The board snapshot could not be rendered.`;
-  const retryable = showError && boardDocName !== null;
+  const retryable = showError && boardPath !== null;
 
   return (
     <div
@@ -331,7 +331,7 @@ export function ExcalidrawEmbed({
               </div>
             ) : null}
             <div className="mt-1 break-words font-mono text-[11px] opacity-90">
-              {boardDocName ?? src}
+              {boardPath ?? src}
             </div>
           </div>
           {retryable ? (
@@ -368,12 +368,12 @@ export function ExcalidrawEmbed({
             onError={() => {
               console.warn(
                 '[ExcalidrawEmbed] snapshot image failed to decode:',
-                boardDocName,
+                boardPath,
                 currentSnapshot?.url,
               );
-              if (boardDocName) {
+              if (boardPath) {
                 retryFocusRef.current = false;
-                setError({ docName: boardDocName, kind: 'export' });
+                setError({ documentPath: boardPath, kind: 'export' });
               }
             }}
           />

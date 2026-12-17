@@ -1411,7 +1411,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     const recorded = store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 10,
       pageId: 'page-1',
     });
@@ -1423,12 +1423,12 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     reopen();
 
     expect(store.assets.pendingLinkFixes(WS)).toMatchObject([
-      { docName: 'notes/trip', pageId: 'page-1', fix: { to: 'shots/shot-1.png' } },
+      { documentPath: 'notes/trip', pageId: 'page-1', fix: { to: 'shots/shot-1.png' } },
     ]);
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 11,
     });
     expect(store.assets.linkAt(WS, SHOT_FOLD, 'notes/trip')?.pageId).toBe('page-1');
@@ -1441,7 +1441,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
       store.assets.recordLink(WS, {
         sha256: SHA_A,
         relPath: LATER,
-        docName: 'notes/other',
+        documentPath: 'notes/other',
         createdMs: 12,
       }).pageId,
     ).toBeUndefined();
@@ -1451,7 +1451,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 10,
       pageId: 'page-1',
     });
@@ -1466,7 +1466,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     reopen();
 
     expect(store.assets.pendingLinkFixes(WS)).toMatchObject([
-      { docName: 'notes/trip', notLinkedSinceMs: 1_000 },
+      { documentPath: 'notes/trip', notLinkedSinceMs: 1_000 },
     ]);
     store.assets.moveLink(WS, SHOT_FOLD, 'notes/trip', LATER, {
       to: 'shots/shot-1.png' as RelPath,
@@ -1477,7 +1477,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: LATER,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 20,
     });
     expect(store.assets.linkAt(WS, LATER_FOLD, 'notes/trip')?.notLinkedSinceMs).toBeUndefined();
@@ -1487,13 +1487,13 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: LATER,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 2,
       pageId: 'page-1',
     });
@@ -1503,7 +1503,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.moveLink(WS, SHOT_FOLD, 'notes/trip', LATER, null);
 
     expect(store.assets.linksOf(WS, LATER_FOLD)).toMatchObject([
-      { relPath: LATER, docName: 'notes/trip', pageId: 'page-1', notLinkedSinceMs: 3_000 },
+      { relPath: LATER, documentPath: 'notes/trip', pageId: 'page-1', notLinkedSinceMs: 3_000 },
     ]);
   });
 
@@ -1512,7 +1512,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 1,
       pageId: 'page-1',
     });
@@ -1521,7 +1521,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: SHOT,
-      docName: 'notes/journey',
+      documentPath: 'notes/journey',
       createdMs: 2,
     });
 
@@ -1532,7 +1532,7 @@ describe('asset custody ownership, page links, drain marks and owed ends', () =>
     expect(store.assets.linksOf(WS, SHOT_FOLD)).toMatchObject([
       {
         relPath: SHOT,
-        docName: 'notes/journey',
+        documentPath: 'notes/journey',
         fix,
         pageId: 'page-1',
         notLinkedSinceMs: 3_000,
@@ -1739,7 +1739,7 @@ describe('file IDs above 2^53', () => {
     });
     store.assets.recordLink(WS, {
       relPath: b,
-      docName: 'notes',
+      documentPath: 'notes',
       pageId: 'page-1',
       createdMs: 5,
       sha256: SHA,

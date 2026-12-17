@@ -23,12 +23,12 @@ function AppProviders({ children }: { children: ReactNode }) {
   );
 }
 
-type NavigationTarget = { kind: 'doc'; target: string; docName: string };
+type NavigationTarget = { kind: 'doc'; target: string; documentPath: string };
 
 const NOTE_DOCUMENT = {
   kind: 'doc',
   target: 'showcase.md',
-  docName: 'showcase.md',
+  documentPath: 'showcase.md',
 } satisfies NavigationTarget;
 const LOCAL_BRAIN_DIR = '/tmp/ok-project';
 
@@ -62,17 +62,17 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     DocumentProvider: PassThrough,
     useDocumentContext: () => ({
       collabUrl: undefined,
-      activeDocName: activeTarget?.docName ?? null,
+      activePath: activeTarget?.documentPath ?? null,
       activeProvider: null,
       systemProvider: null,
       activeNewTabId: null,
-      activeTabId: activeTarget?.docName ?? null,
+      activeTabId: activeTarget?.documentPath ?? null,
       activeTarget,
       clearTarget: () => {},
       promoteAllPreviewTabs: () => {},
       syncOpenTabsWithKnownTargets: () => {},
       tabSessionLoaded: true,
-      openTabs: activeTarget === null ? [] : [activeTarget.docName],
+      openTabs: activeTarget === null ? [] : [activeTarget.documentPath],
       closeDocument: () => {},
     }),
     useDocumentTransition: () => ({ openTargetTransition: () => {} }),
@@ -90,7 +90,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
       folderPaths: new Set(),
       loading: false,
       pageMeta: new Map(),
-      pages: new Set([NOTE_DOCUMENT.docName]),
+      pages: new Set([NOTE_DOCUMENT.documentPath]),
       pagesBySlug: new Map(),
       pagesByBasename: new Map(),
     });
@@ -106,10 +106,10 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/navigation-targets')>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string): NavigationTarget => ({
+    resolveNavigationTarget: (documentPath: string): NavigationTarget => ({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     }),
     downgradeFolderIndexForHashNav: (target: NavigationTarget) => target,
     withLargeFileOpenGuard: (target: NavigationTarget) => target,
@@ -402,7 +402,7 @@ describe('App menu actions: reveal-in-finder by window kind', () => {
     chooseFileMenuItem('reveal-in-finder');
 
     await waitFor(() =>
-      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase.md' }]),
+      expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'showcase.md' }]),
     );
     expect(host.syncedOpens).toEqual([]);
     expect(showItemInFolder).not.toHaveBeenCalled();

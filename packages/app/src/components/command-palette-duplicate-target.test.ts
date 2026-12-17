@@ -26,7 +26,7 @@ const SKILL_FILE: ResolvedNavigationTarget = {
 const LARGE_FILE: ResolvedNavigationTarget = {
   kind: 'large-file',
   target: 'notes/huge',
-  docName: 'notes/huge',
+  documentPath: 'notes/huge',
   size: 20_000_000,
   limit: 10_000_000,
 };
@@ -49,7 +49,7 @@ function paletteContext(
     storeOwnsDocIdentity: false,
     fileOpsWaitForSetup: false,
     fileOps,
-    activeDocName: null,
+    activePath: null,
     contextualTargetKind: brainContextualTargetKind(target),
     viewMenuState: {},
   } as unknown as PaletteCommandContext;

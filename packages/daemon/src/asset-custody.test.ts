@@ -745,7 +745,7 @@ describe('AssetCustody', () => {
       store.assets.recordLink(WS, {
         sha256: SHA_A,
         relPath: NFD_PATH,
-        docName: 'notes/trip',
+        documentPath: 'notes/trip',
         createdMs: 10,
       }),
     ).toEqual({
@@ -755,7 +755,7 @@ describe('AssetCustody', () => {
       localPath: NFD_PATH,
       localHints: null,
       sha256: SHA_A,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 10,
       fix: null,
       removing: false,
@@ -763,25 +763,25 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: NFC_PATH,
-      docName: 'notes/trip',
+      documentPath: 'notes/trip',
       createdMs: 20,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: NFD_PATH,
-      docName: 'index',
+      documentPath: 'index',
       createdMs: 30,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'img/other.png' as RelPath,
-      docName: 'index',
+      documentPath: 'index',
       createdMs: 40,
     });
     store.assets.recordLink('ws-2', {
       sha256: SHA_A,
       relPath: NFD_PATH,
-      docName: 'elsewhere',
+      documentPath: 'elsewhere',
       createdMs: 50,
     });
     store.close();
@@ -796,8 +796,14 @@ describe('AssetCustody', () => {
       removing: false,
     };
     expect(store.assets.linksAt(WS, fold)).toEqual([
-      { ...link, relPath: NFD_PATH, localPath: NFD_PATH, docName: 'index', createdMs: 30 },
-      { ...link, relPath: NFC_PATH, localPath: NFC_PATH, docName: 'notes/trip', createdMs: 10 },
+      { ...link, relPath: NFD_PATH, localPath: NFD_PATH, documentPath: 'index', createdMs: 30 },
+      {
+        ...link,
+        relPath: NFC_PATH,
+        localPath: NFC_PATH,
+        documentPath: 'notes/trip',
+        createdMs: 10,
+      },
     ]);
 
     store.assets.dropLinks(WS, fold, ['index', 'notes/trip']);
@@ -819,7 +825,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 2,
     });
 
@@ -834,7 +840,7 @@ describe('AssetCustody', () => {
         localPath: 'shot.png',
         localHints: null,
         sha256: SHA_A,
-        docName: 'page',
+        documentPath: 'page',
         createdMs: 2,
         fix: null,
         removing: false,
@@ -846,12 +852,22 @@ describe('AssetCustody', () => {
     const local = 'image.png' as RelPath;
     const reserved = 'pasted-20260922-130405.png' as RelPath;
     const fold = 'image.png' as PathFold;
-    store.assets.recordLink(WS, { sha256: SHA_A, relPath: local, docName: 'notes', createdMs: 1 });
-    store.assets.recordLink(WS, { sha256: SHA_A, relPath: local, docName: 'index', createdMs: 2 });
+    store.assets.recordLink(WS, {
+      sha256: SHA_A,
+      relPath: local,
+      documentPath: 'notes',
+      createdMs: 1,
+    });
+    store.assets.recordLink(WS, {
+      sha256: SHA_A,
+      relPath: local,
+      documentPath: 'index',
+      createdMs: 2,
+    });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'other.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 3,
     });
 
@@ -867,7 +883,7 @@ describe('AssetCustody', () => {
         localPath: local,
         localHints: null,
         sha256: SHA_A,
-        docName: 'notes',
+        documentPath: 'notes',
         createdMs: 1,
         fix: { to: reserved, trigger: 'naming' },
         removing: false,
@@ -875,7 +891,12 @@ describe('AssetCustody', () => {
     ]);
     expect(store.assets.linkAt(WS, fold, 'index')?.fix).toBeNull();
 
-    store.assets.recordLink(WS, { sha256: SHA_A, relPath: local, docName: 'notes', createdMs: 9 });
+    store.assets.recordLink(WS, {
+      sha256: SHA_A,
+      relPath: local,
+      documentPath: 'notes',
+      createdMs: 9,
+    });
     expect(store.assets.linkAt(WS, fold, 'notes')?.fix).toEqual({
       to: reserved,
       trigger: 'naming',
@@ -890,7 +911,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 4,
     });
     store.assets.planLinkFix(WS, fold, 'page', {
@@ -909,7 +930,7 @@ describe('AssetCustody', () => {
         localPath: 'shot.png',
         localHints: null,
         sha256: SHA_A,
-        docName: 'page',
+        documentPath: 'page',
         createdMs: 4,
         fix: null,
         removing: false,
@@ -927,7 +948,7 @@ describe('AssetCustody', () => {
       localPath: 'shot.png',
       localHints: null,
       sha256: SHA_A,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 4,
       fix: { to: 'shot-3.png', trigger: 'naming' },
       removing: false,
@@ -938,13 +959,13 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'a.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'b.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 2,
     });
     store.assets.planLinkFix(WS, 'b.png' as PathFold, 'page', {
@@ -966,38 +987,38 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'a',
+      documentPath: 'a',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'b',
+      documentPath: 'b',
       createdMs: 2,
     });
 
     store.assets.dropLink(WS, fold, 'a');
 
-    expect(store.assets.linksAt(WS, fold).map((link) => link.docName)).toEqual(['b']);
+    expect(store.assets.linksAt(WS, fold).map((link) => link.documentPath)).toEqual(['b']);
   });
 
   test('a removal intent marks every link of the local file, even after a fix moved it, and survives a reopen', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'index',
+      documentPath: 'index',
       createdMs: 2,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'other.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 3,
     });
     store.assets.moveLink(WS, 'image.png' as PathFold, 'notes', 'pasted-1.png' as RelPath, null);
@@ -1014,7 +1035,7 @@ describe('AssetCustody', () => {
     expect(
       store.assets
         .pendingLinkRemovals(WS)
-        .map((link) => [link.relPath, link.docName, link.fix?.to ?? null]),
+        .map((link) => [link.relPath, link.documentPath, link.fix?.to ?? null]),
     ).toEqual([
       ['pasted-1.png', 'notes', null],
       ['image.png', 'index', 'pasted-1.png'],
@@ -1026,7 +1047,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
     });
     store.assets.markLinksRemoved(WS, 'image.png' as PathFold, SHA_A);
@@ -1043,13 +1064,13 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'a.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'b.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 2,
     });
     store.assets.markLinksRemoved(WS, 'b.png' as PathFold, SHA_A);
@@ -1063,7 +1084,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
     });
     store.assets.planLinkFix(WS, 'image.png' as PathFold, 'notes', {
@@ -1075,7 +1096,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 9,
     });
 
@@ -1090,17 +1111,17 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'index',
+      documentPath: 'index',
       createdMs: 2,
     });
-    for (const docName of ['notes', 'index']) {
-      store.assets.planLinkFix(WS, 'image.png' as PathFold, docName, {
+    for (const documentPath of ['notes', 'index']) {
+      store.assets.planLinkFix(WS, 'image.png' as PathFold, documentPath, {
         to: 'pasted-1.png' as RelPath,
         trigger: 'naming',
       });
@@ -1124,7 +1145,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 1,
     });
 
@@ -1135,7 +1156,9 @@ describe('AssetCustody', () => {
     );
 
     expect(
-      store.assets.linksOf(WS, 'shot.png.sync-conflict-x' as PathFold).map((link) => link.docName),
+      store.assets
+        .linksOf(WS, 'shot.png.sync-conflict-x' as PathFold)
+        .map((link) => link.documentPath),
     ).toEqual(['page']);
     expect(store.assets.linksOf(WS, 'shot.png' as PathFold).map((link) => link.relPath)).toEqual([
       'shot.png',
@@ -1146,7 +1169,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
     });
     store.assets.planLinkFix(WS, 'image.png' as PathFold, 'notes', {
@@ -1157,7 +1180,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_B,
       relPath: 'image.png' as RelPath,
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 9,
     });
 
@@ -1172,27 +1195,29 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'old',
+      documentPath: 'old',
       createdMs: 1,
     });
     store.assets.recordLink(WS, {
       sha256: SHA_B,
       relPath: 'shot.png' as RelPath,
-      docName: 'new',
+      documentPath: 'new',
       createdMs: 2,
     });
 
     expect(store.assets.markLinksRemoved(WS, 'shot.png' as PathFold, SHA_B)).toBe(1);
     store.assets.relocateLinks(
       WS,
-      store.assets.linksOf(WS, 'shot.png' as PathFold).filter((link) => link.docName === 'old'),
+      store.assets
+        .linksOf(WS, 'shot.png' as PathFold)
+        .filter((link) => link.documentPath === 'old'),
       'Shot-x.png' as RelPath,
     );
 
     expect(
       store.assets
         .linksOf(WS, 'shot.png' as PathFold)
-        .map((link) => [link.docName, link.localPath, link.removing]),
+        .map((link) => [link.documentPath, link.localPath, link.removing]),
     ).toEqual([
       ['new', 'shot.png', true],
       ['old', 'Shot-x.png', false],
@@ -1209,14 +1234,14 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 1,
       localHints: identity('41'),
     });
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'other.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 2,
       localHints: identity('42'),
     });
@@ -1239,7 +1264,7 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'other.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 3,
       localHints: identity('43', 4_150, 1_791_000_009_000),
     });
@@ -1249,7 +1274,7 @@ describe('AssetCustody', () => {
   });
 
   test('the link records still in their drop lineage follow a replaced file, and only the ones whose inode, size or modified time names another file lose it', () => {
-    for (const [docName, relPath, hints] of [
+    for (const [documentPath, relPath, hints] of [
       ['a', 'shot.png', identity('41')],
       ['b', 'shot.png', identity('44')],
       ['b-size', 'shot.png', identity('44', 4_150)],
@@ -1259,7 +1284,7 @@ describe('AssetCustody', () => {
       store.assets.recordLink(WS, {
         sha256: SHA_A,
         relPath: relPath as RelPath,
-        docName,
+        documentPath,
         createdMs: 1,
         localHints: hints,
       });
@@ -1267,13 +1292,13 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'gone.png' as RelPath,
-      docName: 'd',
+      documentPath: 'd',
       createdMs: 1,
     });
     const lineage = () =>
       store.assets
         .linksInLineage(WS)
-        .map((link) => [link.localPath, link.docName, link.localHints?.ino]);
+        .map((link) => [link.localPath, link.documentPath, link.localHints?.ino]);
     expect(lineage()).toEqual([
       ['other.png', 'c', '42'],
       ['shot.png', 'a', '41'],
@@ -1301,7 +1326,7 @@ describe('AssetCustody', () => {
   });
 
   test('idle links are those recorded before a time with no pending fix or removal', () => {
-    for (const [docName, createdMs] of [
+    for (const [documentPath, createdMs] of [
       ['fixing', 1],
       ['idle', 3],
       ['recent', 50],
@@ -1309,7 +1334,7 @@ describe('AssetCustody', () => {
       store.assets.recordLink(WS, {
         sha256: SHA_A,
         relPath: 'shot.png' as RelPath,
-        docName,
+        documentPath,
         createdMs,
       });
     }
@@ -1320,21 +1345,21 @@ describe('AssetCustody', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_B,
       relPath: 'other.png' as RelPath,
-      docName: 'removing',
+      documentPath: 'removing',
       createdMs: 2,
     });
     store.assets.markLinksRemoved(WS, 'other.png' as PathFold, SHA_B);
 
-    expect(store.assets.idleLinks(WS, 10).map((link) => `${link.relPath} ${link.docName}`)).toEqual(
-      ['shot.png idle'],
-    );
+    expect(
+      store.assets.idleLinks(WS, 10).map((link) => `${link.relPath} ${link.documentPath}`),
+    ).toEqual(['shot.png idle']);
   });
 
   test('a link row with an unknown fix trigger is refused at read time', () => {
     store.assets.recordLink(WS, {
       sha256: SHA_A,
       relPath: 'shot.png' as RelPath,
-      docName: 'page',
+      documentPath: 'page',
       createdMs: 1,
     });
     store.close();

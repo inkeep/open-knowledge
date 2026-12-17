@@ -15,14 +15,14 @@ test('backlink endpoints update after persisted agent writes', async () => {
 
   try {
     const alpha = await agentWriteMdRequest(server.port, {
-      docName: 'alpha.md',
+      documentPath: 'alpha.md',
       markdown: '# Alpha\n\nLinks to [[beta]].\n',
       position: 'replace',
     });
     if (!alpha.ok) throw new Error(`alpha write failed: ${alpha.status}`);
 
     const beta = await agentWriteMdRequest(server.port, {
-      docName: 'beta.md',
+      documentPath: 'beta.md',
       markdown: '# Beta\n\nBody.\n',
       position: 'replace',
     });

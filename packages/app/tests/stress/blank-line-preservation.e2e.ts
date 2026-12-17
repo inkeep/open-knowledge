@@ -41,13 +41,13 @@ function readPmSelection(page: Page): Promise<{ from: number; to: number }> {
 }
 
 test.describe('blank lines typed in the visual editor', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-blank-lines-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, SEED_SOURCE);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-blank-lines-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, SEED_SOURCE);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.waitForFunction(

@@ -23,7 +23,7 @@ describe('a passage card sent with a message', () => {
       label: 'a short phrase',
       snapshot: {
         surface: 'wysiwyg',
-        docName: 'guides/setup',
+        documentPath: 'guides/setup',
         markdown: 'Install the **CLI**',
         charLen: 19,
         lineCount: 1,
@@ -34,7 +34,7 @@ describe('a passage card sent with a message', () => {
       label: 'lines selected in source mode',
       snapshot: {
         surface: 'source',
-        docName: 'guides/setup',
+        documentPath: 'guides/setup',
         markdown: '## Install\n\nRun the installer.',
         charLen: 29,
         lineCount: 3,
@@ -47,7 +47,7 @@ describe('a passage card sent with a message', () => {
       label: 'several paragraphs in the rich editor',
       snapshot: {
         surface: 'wysiwyg',
-        docName: 'guides/setup',
+        documentPath: 'guides/setup',
         markdown: 'First paragraph.\n\nSecond paragraph.',
         charLen: 35,
         lineCount: 3,
@@ -77,7 +77,7 @@ describe('a passage card sent with a message', () => {
 describe('a note asked with a passage', () => {
   const snapshot: SelectionSnapshot = {
     surface: 'wysiwyg',
-    docName: 'guides/setup',
+    documentPath: 'guides/setup',
     markdown: 'Install the CLI',
     charLen: 15,
     lineCount: 1,

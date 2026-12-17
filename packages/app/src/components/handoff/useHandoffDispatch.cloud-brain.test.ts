@@ -43,7 +43,7 @@ test('cloud launch composers preserve the staged identity and parts without a lo
 
   const ask = buildComposerHandoffInput({
     workspace: null,
-    docName: null,
+    documentPath: null,
     instruction: 'Read this',
     mentions: [],
     attachments: STAGED,
@@ -93,7 +93,7 @@ test('cloud launch composers name the brain by the workspace and brain in its ad
   });
   const ask = buildComposerHandoffInput({
     workspace: null,
-    docName: null,
+    documentPath: null,
     instruction: 'Draft the launch post',
     mentions: [],
   });

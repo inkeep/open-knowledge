@@ -5,22 +5,17 @@ import type { PageItem } from '../extensions/wiki-link-suggestion';
 import { buildSourceWikiLinkLookup, resolveSourceWikiLinkDestination } from './wiki-link-source';
 
 const CORPUS: PageItem[] = [
-  { kind: 'page', docName: 'index', title: 'Home' },
-  { kind: 'page', docName: 'notes/acp.daemon', title: 'ACP daemon' },
-  { kind: 'page', docName: 'notes/roadmap', title: 'Roadmap' },
-  { kind: 'asset', docName: '/files/meeting.pdf', title: 'meeting.pdf' },
-  { kind: 'folder', docName: 'notes', title: 'notes' },
+  { kind: 'page', documentPath: 'index.md', title: 'Home' },
+  { kind: 'page', documentPath: 'notes/acp.daemon.md', title: 'ACP daemon' },
+  { kind: 'page', documentPath: 'notes/roadmap.mdx', title: 'Roadmap' },
+  { kind: 'asset', documentPath: '/files/meeting.pdf', title: 'meeting.pdf' },
+  { kind: 'folder', documentPath: 'notes', title: 'notes' },
 ];
 
 const LOOKUP = buildSourceWikiLinkLookup(CORPUS);
 
 function indexOf(documents: Readonly<Record<string, string>>) {
-  return documentIndexOf(
-    new Map(
-      Object.entries(documents).map(([docName, path]) => [docName, storedDocumentPath(path)]),
-    ),
-    true,
-  );
+  return documentIndexOf(new Set(Object.values(documents).map(storedDocumentPath)), true);
 }
 
 const INDEX = indexOf({
@@ -89,7 +84,7 @@ describe('source-mode wiki-link destination', () => {
 describe('buildSourceWikiLinkLookup', () => {
   test('folders are not documents', () => {
     expect(LOOKUP.pages.has('notes')).toBe(false);
-    expect(LOOKUP.pages.has('notes/roadmap')).toBe(true);
+    expect(LOOKUP.pages.has('notes/roadmap.mdx')).toBe(true);
   });
 
   test('asset paths drop the leading slash the documents API adds', () => {
@@ -99,12 +94,12 @@ describe('buildSourceWikiLinkLookup', () => {
 
 describe('source destination preserves Markdown target identity', () => {
   const lookup = buildSourceWikiLinkLookup([
-    { docName: 'notes/beta', title: 'Beta' },
-    { docName: 'notes/beta-md', title: 'Other' },
-    { docName: 'x', title: 'X' },
-    { docName: 'x.md', title: 'Dotted X' },
-    { docName: 'reports/index', title: 'Reports' },
-    { docName: 'fallback-md', title: 'Fallback' },
+    { documentPath: 'notes/beta.md', title: 'Beta' },
+    { documentPath: 'notes/beta-md.mdx', title: 'Other' },
+    { documentPath: 'x.md', title: 'X' },
+    { documentPath: 'x.md.md', title: 'Dotted X' },
+    { documentPath: 'reports/index.md', title: 'Reports' },
+    { documentPath: 'fallback-md.md', title: 'Fallback' },
   ]);
 
   const index = indexOf({
@@ -120,7 +115,7 @@ describe('source destination preserves Markdown target identity', () => {
     ['notes/beta.md', '#/notes/beta.md#setup'],
     ['NOTES/BETA.MDX', '#/notes/beta.md#setup'],
     ['beta.md', '#/notes/beta.md#setup'],
-    ['x.md', '#/x.md.md#setup'],
+    ['x.md', '#/x.md#setup'],
     ['x.md.md', '#/x.md.md#setup'],
     ['reports.md', '#/reports/index.md#setup'],
     ['fallback.md', '#/fallback-md.md#setup'],
@@ -133,8 +128,8 @@ describe('source destination preserves Markdown target identity', () => {
 
   test('distinguishes a filename with a space before the extension from its plain sibling', () => {
     const spacedLookup = buildSourceWikiLinkLookup([
-      { docName: 'planning.md', title: 'Plain plan' },
-      { docName: 'planning .md', title: 'Spaced plan' },
+      { documentPath: 'planning.md', title: 'Plain plan' },
+      { documentPath: 'planning .md', title: 'Spaced plan' },
     ]);
     const spacedIndex = indexOf({
       'planning.md': 'planning.md',

@@ -120,7 +120,7 @@ export async function createNewPage(
   const stopped = (discarded: NewPageCreateAnswer['kind'] | null): false => {
     if (sendsOfName > 0 || tried.size > 1)
       console.warn('[new-page-create] stopped sending a new page', {
-        docName: sending,
+        documentPath: sending,
         sends: sendsOfName,
         elapsedMs: Date.now() - startedAt,
         discarded,
@@ -174,7 +174,7 @@ export async function createNewPage(
             return refuse({ kind: 'unconfirmed' });
         }
         console.warn('[new-page-create] sending a new page again', {
-          docName: sending,
+          documentPath: sending,
           cause: answer.cause,
           sends: sendsOfName,
           elapsedMs: Date.now() - startedAt,

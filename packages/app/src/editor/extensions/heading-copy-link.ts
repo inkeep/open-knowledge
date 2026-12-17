@@ -9,7 +9,7 @@ import { OPT_OUT_ATTR } from '../clipboard/index.ts';
 import { editsParagraphText } from './edits-paragraph-text';
 import { headingAnchorTargets } from './heading-anchors';
 
-function copyLinkMarker(docName: string, slug: string): HTMLElement {
+function copyLinkMarker(documentPath: string, slug: string): HTMLElement {
   const marker = document.createElement('span');
   marker.className = [
     "ok-heading-link ms-[0.3em] cursor-pointer select-none text-[oklch(0.62_0_0)] opacity-0 before:content-['#']",
@@ -22,16 +22,16 @@ function copyLinkMarker(docName: string, slug: string): HTMLElement {
   marker.setAttribute(OPT_OUT_ATTR, 'true');
   marker.addEventListener('mousedown', (event) => event.preventDefault());
   marker.addEventListener('click', () => {
-    copyLinkForHash(hashFromDocOrArtifactName(docName, slug));
+    copyLinkForHash(hashFromDocOrArtifactName(documentPath, slug));
   });
   return marker;
 }
 
-function copyLinkDecorations(doc: PmNode, docName: string): DecorationSet {
+function copyLinkDecorations(doc: PmNode, documentPath: string): DecorationSet {
   return DecorationSet.create(
     doc,
     headingAnchorTargets(doc).map(({ pos, node, id }) =>
-      Decoration.widget(pos + node.nodeSize - 1, () => copyLinkMarker(docName, id), {
+      Decoration.widget(pos + node.nodeSize - 1, () => copyLinkMarker(documentPath, id), {
         side: 1,
         key: `heading-link:${id}`,
         ignoreSelection: true,
@@ -41,24 +41,24 @@ function copyLinkDecorations(doc: PmNode, docName: string): DecorationSet {
   );
 }
 
-export const HeadingCopyLink = Extension.create<{ docName: string }>({
+export const HeadingCopyLink = Extension.create<{ documentPath: string }>({
   name: 'headingCopyLink',
 
   addOptions() {
-    return { docName: '' };
+    return { documentPath: '' };
   },
 
   addProseMirrorPlugins() {
-    const { docName } = this.options;
-    if (!docName) return [];
+    const { documentPath } = this.options;
+    if (!documentPath) return [];
     return [
       new Plugin<DecorationSet>({
         state: {
-          init: (_, state) => copyLinkDecorations(state.doc, docName),
+          init: (_, state) => copyLinkDecorations(state.doc, documentPath),
           apply(tr, decorations) {
             if (!tr.docChanged) return decorations;
             if (editsParagraphText(tr)) return decorations.map(tr.mapping, tr.doc);
-            return copyLinkDecorations(tr.doc, docName);
+            return copyLinkDecorations(tr.doc, documentPath);
           },
         },
         props: {

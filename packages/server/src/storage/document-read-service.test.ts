@@ -24,8 +24,8 @@ function storedHeads(
   const byName = new Map(Object.entries(heads));
   return {
     seedStrategy,
-    readStoredHead: async (docName: DocumentPath): Promise<StoredHeadResult> => {
-      const content = byName.get(docName);
+    readStoredHead: async (documentPath: DocumentPath): Promise<StoredHeadResult> => {
+      const content = byName.get(documentPath);
       return content === undefined ? { ok: false, reason: 'not-found' } : { ok: true, content };
     },
   } as unknown as CollaborationPersistence;

@@ -27,7 +27,7 @@ describe('sizes in the too-large refusal and the read-only note follow the reade
     renderWithI18n(
       <>
         <LargeFileEditorState
-          docName="bigpage.md"
+          documentPath="bigpage.md"
           size={BIG_PAGE_BYTES}
           limit={ASSET_TEXT_MAX_BYTES}
         />
@@ -52,7 +52,7 @@ describe('sizes in the too-large refusal and the read-only note follow the reade
     renderWithI18n(
       <>
         <LargeFileEditorState
-          docName="bigpage.md"
+          documentPath="bigpage.md"
           size={BIG_PAGE_BYTES}
           limit={ASSET_TEXT_MAX_BYTES}
         />

@@ -112,12 +112,12 @@ function AgentAnchor(props: { href?: string; children?: ReactNode }): ReactNode 
   const cloudPageFilenames = use(ReplyPageFilenamesContext);
   const { href, children } = props;
   if (href?.startsWith('#/')) {
-    const docName = docPathFromHash(href) ?? assetPathFromHash(href) ?? href;
+    const documentPath = docPathFromHash(href) ?? assetPathFromHash(href) ?? href;
     return (
       <a
         href={routeHref(href)}
         data-testid="agent-thread-doc-link"
-        title={t`Open ${docName}`}
+        title={t`Open ${documentPath}`}
         className="text-primary underline underline-offset-2 decoration-primary/40 hover:decoration-primary"
       >
         {children}

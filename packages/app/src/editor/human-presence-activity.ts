@@ -9,17 +9,17 @@ const presenceHolders = new Map<HocuspocusProvider, Set<symbol>>();
 registerBrainScopeReset(() => presenceHolders.clear());
 
 export function registerHumanPresenceActivityPublisher(
-  docName: string,
+  documentPath: string,
   publisher: ActivityPublisher,
 ): () => void {
-  publishers.set(docName, publisher);
+  publishers.set(documentPath, publisher);
   return () => {
-    if (publishers.get(docName) === publisher) publishers.delete(docName);
+    if (publishers.get(documentPath) === publisher) publishers.delete(documentPath);
   };
 }
 
-export function markHumanPresenceActivity(docName: string): void {
-  publishers.get(docName)?.();
+export function markHumanPresenceActivity(documentPath: string): void {
+  publishers.get(documentPath)?.();
 }
 
 export function retainBrainHumanPresence(systemProvider: HocuspocusProvider): () => void {

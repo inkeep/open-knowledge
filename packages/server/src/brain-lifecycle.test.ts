@@ -379,7 +379,7 @@ describe('brain lifecycle', () => {
     expect(doc.getMap('lifecycle').get('status')).toBe('renamed');
     expect(rig.recentlyRemovedDocs.peek(storedDocumentPath('a.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'b.md',
+      newDocumentPath: 'b.md',
     });
     expect(rig.closeConnections).toHaveBeenCalledWith('a.md');
     expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a.md');

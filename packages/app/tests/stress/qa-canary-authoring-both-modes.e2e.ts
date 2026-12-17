@@ -33,11 +33,11 @@ async function structure(page: Page) {
   });
 }
 
-let docName: string;
+let documentPath: string;
 test.beforeEach(async ({ page, api }) => {
-  docName = `qa-author-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  documentPath = `qa-author-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
 });
@@ -47,7 +47,7 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
     page,
     api,
   }) => {
-    await api.replaceDoc(docName, '## Guide\n\nIntro paragraph.\n');
+    await api.replaceDoc(documentPath, '## Guide\n\nIntro paragraph.\n');
     await page.waitForFunction(
       () => document.querySelector('.ProseMirror')?.textContent?.includes('Guide'),
       null,
@@ -81,7 +81,7 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
   }) => {
     const seed =
       '## Heading\n\nEditable paragraph.\n\n<Steps>\n\n<Step>\n\nStep body.\n\n</Step>\n\n</Steps>\n\nTrailing paragraph.\n';
-    await api.replaceDoc(docName, seed);
+    await api.replaceDoc(documentPath, seed);
     await page.waitForFunction(
       () => document.querySelector('.ProseMirror')?.textContent?.includes('Editable paragraph'),
       null,
@@ -121,7 +121,7 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
     api,
   }) => {
     const seed = '## Heading\n\n<Steps>\n\n<Step>\n\nOriginal step body.\n\n</Step>\n\n</Steps>\n';
-    await api.replaceDoc(docName, seed);
+    await api.replaceDoc(documentPath, seed);
     await page.waitForFunction(
       () => document.querySelector('.ProseMirror')?.textContent?.includes('Original step body'),
       null,
@@ -151,7 +151,7 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
     page,
     api,
   }) => {
-    await api.replaceDoc(docName, '## Title\n\nBefore.\n');
+    await api.replaceDoc(documentPath, '## Title\n\nBefore.\n');
     await page.waitForFunction(
       () => document.querySelector('.ProseMirror')?.textContent?.includes('Title'),
       null,

@@ -16,11 +16,11 @@ test('a fast second Escape leaves the editor without opening the formatting tool
   api,
 }) => {
   await page.clock.install();
-  const docName = `test-bubble-double-escape-${randomUUID()}`;
+  const documentPath = `test-bubble-double-escape-${randomUUID()}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Title\n\nFirst paragraph text.\n\nSecond paragraph.' },
+    { name: documentPath, markdown: '# Title\n\nFirst paragraph text.\n\nSecond paragraph.' },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
@@ -52,9 +52,11 @@ test('a document change while the toolbar block-type menu is open keeps the tool
   page,
   api,
 }) => {
-  const docName = `test-bubble-menu-open-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: 'First paragraph text.\n\nSecond paragraph.' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-bubble-menu-open-${randomUUID()}`;
+  await api.seedDocs([
+    { name: documentPath, markdown: 'First paragraph text.\n\nSecond paragraph.' },
+  ]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');

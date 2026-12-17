@@ -82,21 +82,21 @@ export function extractLocalAssetHrefs(markdown: string): string[] {
 }
 
 export function localBrainPath(
-  fromDocName: string,
+  fromDocumentPath: string,
   rawHref: string,
   literal: boolean,
 ): string | null {
   const href = stripHrefDecorations(rawHref);
   if (!href || isRemoteOrOpaqueHref(href)) return null;
-  return resolveAssetBrainPath(href, fromDocName, { literal }) || null;
+  return resolveAssetBrainPath(href, fromDocumentPath, { literal }) || null;
 }
 
 export function linkableAssetBrainPath(
-  fromDocName: string,
+  fromDocumentPath: string,
   rawHref: string,
   literal: boolean,
 ): string | null {
-  const relativeAssetPath = localBrainPath(fromDocName, rawHref, literal);
+  const relativeAssetPath = localBrainPath(fromDocumentPath, rawHref, literal);
   if (!relativeAssetPath) return null;
   const ext = extname(relativeAssetPath).slice(1).toLowerCase();
   return LINKABLE_ASSET_EXTENSIONS.has(ext) ? relativeAssetPath : null;

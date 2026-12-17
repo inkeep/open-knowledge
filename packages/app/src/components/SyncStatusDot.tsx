@@ -105,8 +105,8 @@ const TONE_CLASS: Record<SyncTone, string> = {
   red: 'bg-destructive outline-(length:--ok-sync-dot-ring-width) outline-offset-(--ok-sync-dot-ring-offset) outline-(color:--ok-sync-dot-ring-color)',
 };
 
-function pageName(docName: string): string {
-  return escapeNameForDisplay(pageTitleOf(docName));
+function pageName(documentPath: string): string {
+  return escapeNameForDisplay(pageTitleOf(documentPath));
 }
 
 function createFailedTitle(attempt: CreateAttempt) {
@@ -142,15 +142,15 @@ function namedStatusTitle(status: ShownSyncStatus) {
   ) {
     return undefined;
   }
-  const [docName] = status.docNames;
-  if (status.docNames.length !== 1 || docName === undefined) return undefined;
+  const [documentPath] = status.documentPaths;
+  if (status.documentPaths.length !== 1 || documentPath === undefined) return undefined;
   switch (status.kind) {
     case 'creating':
-      return { docName, message: msg({ message: 'Creating {name}' }) };
+      return { documentPath, message: msg({ message: 'Creating {name}' }) };
     case 'save-refused':
-      return { docName, message: msg({ message: "Couldn't save {name}" }) };
+      return { documentPath, message: msg({ message: "Couldn't save {name}" }) };
     case 'edits-kept':
-      return { docName, message: msg({ message: 'Kept unsent edits to {name}' }) };
+      return { documentPath, message: msg({ message: 'Kept unsent edits to {name}' }) };
   }
 }
 
@@ -159,7 +159,7 @@ function useStatusTitle(status: ShownSyncStatus | null, brain: SyncBrainKind): s
   if (status === null) return '';
   const named = namedStatusTitle(status);
   if (named !== undefined) {
-    return i18n._({ ...named.message, values: { name: pageName(named.docName) } });
+    return i18n._({ ...named.message, values: { name: pageName(named.documentPath) } });
   }
   switch (status.kind) {
     case 'connecting':
@@ -172,7 +172,7 @@ function useStatusTitle(status: ShownSyncStatus | null, brain: SyncBrainKind): s
     case 'saving-slow':
       return t`Saving…`;
     case 'creating':
-      return t`Creating ${plural(status.docNames.length, { one: '# page', other: '# pages' })}`;
+      return t`Creating ${plural(status.documentPaths.length, { one: '# page', other: '# pages' })}`;
     case 'setting-up':
       return t`Setting up this brain`;
     case 'moving-to-cloud':
@@ -202,14 +202,14 @@ function useStatusTitle(status: ShownSyncStatus | null, brain: SyncBrainKind): s
     case 'create-failed':
       return i18n._({
         ...createFailedTitle(status.attempt),
-        values: { name: pageName(status.docName) },
+        values: { name: pageName(status.documentPath) },
       });
     case 'no-edit-access':
       return t`Can't save to this brain`;
     case 'save-refused':
-      return t`Couldn't save ${plural(status.docNames.length, { one: '# page', other: '# pages' })}`;
+      return t`Couldn't save ${plural(status.documentPaths.length, { one: '# page', other: '# pages' })}`;
     case 'edits-kept':
-      return t`Kept unsent edits to ${plural(status.docNames.length, { one: '# page', other: '# pages' })}`;
+      return t`Kept unsent edits to ${plural(status.documentPaths.length, { one: '# page', other: '# pages' })}`;
   }
 }
 
@@ -237,13 +237,13 @@ function LastSynced({ at }: { at: number | null }) {
 
 const WAITING_PAGES_SHOWN = 5;
 
-function PageRows({ docNames }: { docNames: readonly string[] }) {
+function PageRows({ documentPaths }: { documentPaths: readonly string[] }) {
   return (
     <ul className="mt-1 list-disc ps-4 text-popover-foreground">
-      {docNames.map((docName) => (
-        <li key={docName} className="break-words">
+      {documentPaths.map((documentPath) => (
+        <li key={documentPath} className="break-words">
           <code dir="auto" translate="no">
-            {escapeNameForDisplay(docName)}
+            {escapeNameForDisplay(documentPath)}
           </code>
         </li>
       ))}
@@ -251,11 +251,11 @@ function PageRows({ docNames }: { docNames: readonly string[] }) {
   );
 }
 
-function WaitingPages({ docNames }: { docNames: readonly string[] }) {
-  const hidden = docNames.length - WAITING_PAGES_SHOWN;
+function WaitingPages({ documentPaths }: { documentPaths: readonly string[] }) {
+  const hidden = documentPaths.length - WAITING_PAGES_SHOWN;
   return (
     <>
-      <PageRows docNames={docNames.slice(0, WAITING_PAGES_SHOWN)} />
+      <PageRows documentPaths={documentPaths.slice(0, WAITING_PAGES_SHOWN)} />
       {hidden > 0 ? (
         <p>
           <Plural value={hidden} one="and # more" other="and # more" />
@@ -287,7 +287,7 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
               </Trans>
             </span>
           ) : null}
-          <PagesBeingCreated docNames={status.creating} after={status.pages.length > 0} />
+          <PagesBeingCreated documentPaths={status.creating} after={status.pages.length > 0} />
           <LastSynced at={status.lastSyncedAt} />
         </>
       );
@@ -299,7 +299,7 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
               <span>
                 <Trans>These edits are saved on this device and sync when you reconnect:</Trans>
               </span>
-              <PageRows docNames={status.pages} />
+              <PageRows documentPaths={status.pages} />
             </>
           ) : status.creating.length === 0 ? (
             <span>
@@ -308,12 +308,12 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
               </Trans>
             </span>
           ) : null}
-          <PagesBeingCreated docNames={status.creating} after={status.pages.length > 0} />
+          <PagesBeingCreated documentPaths={status.creating} after={status.pages.length > 0} />
           <LastSynced at={status.lastSyncedAt} />
         </>
       );
     case 'creating':
-      return <PagesBeingCreated docNames={status.docNames} after={false} />;
+      return <PagesBeingCreated documentPaths={status.documentPaths} after={false} />;
     case 'saving-slow':
       return brain === 'cloud' ? (
         <Trans>
@@ -354,7 +354,7 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
           <span>
             <Trans>Waiting to be saved to the brain:</Trans>
           </span>
-          <WaitingPages docNames={status.pages} />
+          <WaitingPages documentPaths={status.pages} />
           <p className="mt-1">
             {status.unreadable ? (
               <Trans>
@@ -463,15 +463,19 @@ function RecoveryCopies() {
   return (
     <ul className="flex w-full flex-col gap-2" data-testid="sync-status-recovery-copies">
       {shown.map((recovery) => {
-        const basename = pageTitleOf(recovery.docName);
+        const basename = pageTitleOf(recovery.documentPath);
         const sharedName = shown.some(
-          (other) => other.docName !== recovery.docName && pageTitleOf(other.docName) === basename,
+          (other) =>
+            other.documentPath !== recovery.documentPath &&
+            pageTitleOf(other.documentPath) === basename,
         );
-        const name = escapeNameForDisplay(sharedName ? pageLabelOf(recovery.docName) : basename);
+        const name = escapeNameForDisplay(
+          sharedName ? pageLabelOf(recovery.documentPath) : basename,
+        );
         return (
           <li key={recovery.id} className="flex flex-col gap-1">
             <span className="wrap-anywhere">
-              {sharedName && recovery.docName !== basename ? (
+              {sharedName && recovery.documentPath !== basename ? (
                 <code dir="auto" translate="no">
                   {name}
                 </code>
@@ -491,9 +495,15 @@ function RecoveryCopies() {
   );
 }
 
-function PagesBeingCreated({ docNames, after }: { docNames: readonly string[]; after: boolean }) {
+function PagesBeingCreated({
+  documentPaths,
+  after,
+}: {
+  documentPaths: readonly string[];
+  after: boolean;
+}) {
   const copyFailed = useRecoveryFailure() !== null;
-  if (docNames.length === 0) return null;
+  if (documentPaths.length === 0) return null;
   return (
     <div className={after ? 'mt-1' : undefined}>
       {copyFailed ? (
@@ -504,9 +514,9 @@ function PagesBeingCreated({ docNames, after }: { docNames: readonly string[]; a
         </Trans>
       )}
       <ul className="mt-1 list-disc ps-4 text-popover-foreground">
-        {docNames.map((docName) => (
-          <li key={docName} className="break-words">
-            <EntityName>{pageTitleOf(docName)}</EntityName>
+        {documentPaths.map((documentPath) => (
+          <li key={documentPath} className="break-words">
+            <EntityName>{pageTitleOf(documentPath)}</EntityName>
           </li>
         ))}
       </ul>
@@ -572,7 +582,7 @@ function StatusActions({
   status: ShownSyncStatus;
   brain: SyncBrainKind;
   pool: SyncPool | null;
-  retryCreate: (docName: string) => void;
+  retryCreate: (documentPath: string) => void;
 }): ReactNode {
   switch (status.kind) {
     case 'stuck':
@@ -604,7 +614,7 @@ function StatusActions({
       return (
         <SyncNoticeRetry
           busy={isPageCreateRetrying(status.attempt)}
-          onClick={() => retryCreate(status.docName)}
+          onClick={() => retryCreate(status.documentPath)}
         />
       );
     case 'no-edit-access':
@@ -803,7 +813,7 @@ function statusToast(
   dismissible: boolean,
   brain: SyncBrainKind,
   pool: SyncPool | null,
-  retryCreate: (docName: string) => void,
+  retryCreate: (documentPath: string) => void,
 ): SyncToastRequest {
   const opensPopover =
     status.kind === 'save-refused' ||
@@ -835,7 +845,7 @@ function useSyncStatusToasts(
   brain: SyncBrainKind,
   signInUrl: string | null,
   pool: SyncPool | null,
-  retryCreate: (docName: string) => void,
+  retryCreate: (documentPath: string) => void,
 ): void {
   useEffect(() => {
     syncToastHosts += 1;
@@ -879,12 +889,13 @@ export function SyncStatusIndicator({
   useLayoutEffect(() => {
     currentLead.current = lead;
   }, [lead]);
-  const retryCreate = async (docName: string) => {
+  const retryCreate = async (documentPath: string) => {
     const leading = currentLead.current;
     const secondary =
-      leading !== undefined && !(leading.kind === 'create-failed' && leading.docName === docName);
+      leading !== undefined &&
+      !(leading.kind === 'create-failed' && leading.documentPath === documentPath);
     const scope = getBrainScopeSignal();
-    const created = await retryPageCreate(docName);
+    const created = await retryPageCreate(documentPath);
     if (created && secondary && !scope.aborted) announceRetryResult(t`Page created`);
   };
   const requests = useLeaveRequests();
@@ -945,7 +956,7 @@ function SyncStatusAnnouncement({
     status.kind === 'create-failed' && isPageCreateRetrying(status.attempt)
       ? i18n._({
           ...msg({ message: 'Trying again to create {name}' }),
-          values: { name: pageName(status.docName) },
+          values: { name: pageName(status.documentPath) },
         })
       : title;
   return toastAnnounces ? null : <span>{announcement}</span>;
@@ -955,10 +966,10 @@ function StatusTitle({ status, brain }: { status: ShownSyncStatus; brain: SyncBr
   const title = useStatusTitle(status, brain);
   const named =
     status.kind === 'create-failed'
-      ? { docName: status.docName, message: createFailedTitle(status.attempt) }
+      ? { documentPath: status.documentPath, message: createFailedTitle(status.attempt) }
       : namedStatusTitle(status);
   if (named !== undefined) {
-    const name = <EntityName>{pageTitleOf(named.docName)}</EntityName>;
+    const name = <EntityName>{pageTitleOf(named.documentPath)}</EntityName>;
     return (
       <LocalizedTrans id={named.message.id} message={named.message.message} values={{ name }} />
     );
@@ -1113,7 +1124,7 @@ function SyncIssueCards({
   pool: SyncPool | null;
   stayRef: Ref<HTMLButtonElement>;
   onChoose: () => void;
-  retryCreate: (docName: string) => void;
+  retryCreate: (documentPath: string) => void;
 }) {
   const { t } = useLingui();
   return (
@@ -1171,7 +1182,7 @@ function ShownSyncDot({
   requests: readonly LeaveRequest[];
   brain: SyncBrainKind;
   pool: SyncPool | null;
-  retryCreate: (docName: string) => void;
+  retryCreate: (documentPath: string) => void;
 }) {
   const { _ } = useLinguiContext();
   const { t } = useLingui();

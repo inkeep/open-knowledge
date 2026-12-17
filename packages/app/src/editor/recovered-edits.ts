@@ -49,13 +49,13 @@ export type HeldPageResume = { readonly create: 'sending' | 'answered' } & (
 
 export interface RecoveredEdit {
   id: string;
-  docName: string;
+  documentPath: string;
   branch: string;
   markdown: string;
   savedAt: number;
   reason?: RecoveredEditReason;
   editorKind?: DocumentEditorKind;
-  savedDocName?: string;
+  savedPath?: string;
   saveAttempt?: {
     readonly path: string;
     readonly idempotencyKey: string;
@@ -65,6 +65,30 @@ export interface RecoveredEdit {
   heldBy?: string;
   heldState?: Uint8Array;
   resume?: HeldPageResume;
+}
+
+const STORED_PATH = 'docName';
+const STORED_SAVED_PATH = 'savedDocName';
+
+type StoredEdit = Omit<RecoveredEdit, 'documentPath' | 'savedPath'> & {
+  [STORED_PATH]: string;
+  [STORED_SAVED_PATH]?: string;
+};
+
+function readEdit({
+  [STORED_PATH]: documentPath,
+  [STORED_SAVED_PATH]: savedPath,
+  ...edit
+}: StoredEdit): RecoveredEdit {
+  return { ...edit, documentPath, ...(savedPath === undefined ? {} : { savedPath }) };
+}
+
+function storedEdit({ documentPath, savedPath, ...edit }: RecoveredEdit): StoredEdit {
+  return {
+    ...edit,
+    [STORED_PATH]: documentPath,
+    ...(savedPath === undefined ? {} : { [STORED_SAVED_PATH]: savedPath }),
+  };
 }
 
 export interface ResumableHeldPageCopy extends RecoveredEdit {
@@ -116,7 +140,7 @@ export async function readRecoveredEdits(scope: RecoveryScope): Promise<Recovere
   try {
     return await new Promise((resolve, reject) => {
       const request = db.transaction('edits').objectStore('edits').getAll();
-      request.onsuccess = () => resolve(request.result as RecoveredEdit[]);
+      request.onsuccess = () => resolve((request.result as StoredEdit[]).map(readEdit));
       request.onerror = () => reject(request.error);
     });
   } finally {
@@ -128,7 +152,7 @@ export async function saveRecoveredEdit(
   scope: RecoveryScope,
   input: Pick<
     RecoveredEdit,
-    'docName' | 'branch' | 'markdown' | 'reason' | 'heldBy' | 'heldState' | 'resume'
+    'documentPath' | 'branch' | 'markdown' | 'reason' | 'heldBy' | 'heldState' | 'resume'
   > & {
     editorKind: DocumentEditorKind | undefined;
   },
@@ -141,13 +165,14 @@ export async function saveRecoveredEdit(
       const request = store.getAll();
       let edit: RecoveredEdit;
       request.onsuccess = () => {
-        edit = (request.result as RecoveredEdit[]).find(
+        const existing = (request.result as StoredEdit[]).find(
           (row) =>
-            row.docName === input.docName &&
+            row[STORED_PATH] === input.documentPath &&
             row.branch === input.branch &&
             row.markdown === input.markdown &&
             row.heldBy === input.heldBy,
-        ) ?? { ...input, id: randomUUID(), savedAt: Date.now() };
+        );
+        edit = existing ? readEdit(existing) : { ...input, id: randomUUID(), savedAt: Date.now() };
         if (
           input.heldBy !== undefined ||
           edit.reason === undefined ||
@@ -162,7 +187,7 @@ export async function saveRecoveredEdit(
         }
         if (input.resume === undefined) delete edit.resume;
         else edit.resume = input.resume;
-        store.put(edit);
+        store.put(storedEdit(edit));
       };
       tx.oncomplete = () => resolve(edit);
       tx.onerror = () => reject(tx.error);
@@ -186,10 +211,11 @@ async function updateRecoveredEdit(
       let retained = false;
       const request = store.get(id);
       request.onsuccess = () => {
-        const edit = request.result as RecoveredEdit | undefined;
-        if (edit && edit.savedDocName === undefined) {
+        const stored = request.result as StoredEdit | undefined;
+        const edit = stored && readEdit(stored);
+        if (edit && edit.savedPath === undefined) {
           update(edit);
-          store.put(edit);
+          store.put(storedEdit(edit));
           retained = true;
         }
       };
@@ -252,10 +278,10 @@ export async function releaseUnappliedRecoveredEditSave(
 export function recordRecoveredEditSaved(
   scope: RecoveryScope,
   id: string,
-  docName: string,
+  documentPath: string,
 ): Promise<boolean> {
   return updateRecoveredEdit(scope, id, (edit) => {
-    edit.savedDocName = docName;
+    edit.savedPath = documentPath;
     delete edit.saveAttempt;
   });
 }

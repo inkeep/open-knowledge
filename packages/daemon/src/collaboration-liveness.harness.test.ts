@@ -27,14 +27,14 @@ afterEach(() => {
 });
 
 async function seedDoc(): Promise<string> {
-  const docName = `heartbeat-${crypto.randomUUID()}.md`;
-  writeFileSync(join(server.contentDir, docName), '# Quiet\n');
-  await awaitFileWatcherIndexed(server, docName);
-  return docName;
+  const documentPath = `heartbeat-${crypto.randomUUID()}.md`;
+  writeFileSync(join(server.contentDir, documentPath), '# Quiet\n');
+  await awaitFileWatcherIndexed(server, documentPath);
+  return documentPath;
 }
 
 test('a quiet direct daemon binding stays on one real socket past two timeout windows', async () => {
-  const docName = await seedDoc();
+  const documentPath = await seedDoc();
   const sockets: WebSocket[] = [];
   const closed: number[] = [];
   const liveness = createDaemonLiveness();
@@ -48,8 +48,8 @@ test('a quiet direct daemon binding stays on one real socket past two timeout wi
   }
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
-    docName,
-    path: docName,
+    documentPath,
+    path: documentPath,
     liveness,
     transport: { fetch, WebSocketPolyfill: Socket },
   });
@@ -76,11 +76,11 @@ test('a quiet direct daemon binding stays on one real socket past two timeout wi
 test('a fallback acknowledgement cannot clear a source write still awaiting its own acknowledgement', async () => {
   const liveness = createDaemonLiveness();
   const tracked = vi.spyOn(liveness, 'track');
-  const docName = await seedDoc();
+  const documentPath = await seedDoc();
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
-    docName,
-    path: docName,
+    documentPath,
+    path: documentPath,
     liveness,
   });
   const provider = tracked.mock.calls[0]?.[0];
@@ -114,7 +114,7 @@ test('a fallback acknowledgement cannot clear a source write still awaiting its 
     await pollUntil(() => acks.length === 1, 5_000);
     connection.transactSource((source) => source.insert(source.length, '\nLocal write\n'));
     expect(heldUpdates).toHaveLength(1);
-    expect(getServerState(server, docName)?.ytext.toString()).toBe('# Quiet\n');
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe('# Quiet\n');
     expect(provider.unsyncedChanges).toBe(2);
     liveness.tick();
     expect(provider.unsyncedChanges).toBe(2);
@@ -123,14 +123,14 @@ test('a fallback acknowledgement cannot clear a source write still awaiting its 
     receive(probeAck);
     expect(provider.unsyncedChanges).toBe(1);
     expect(connection.hasUnsyncedChanges).toBe(true);
-    expect(getServerState(server, docName)?.ytext.toString()).toBe('# Quiet\n');
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe('# Quiet\n');
     for (const update of heldUpdates) send(update);
     await pollUntil(() => acks.length === 2, 5_000);
     const writeAck = acks[1];
     if (!writeAck) throw new Error('Expected write acknowledgement');
     receive(writeAck);
     await connection.waitForIdle(5_000);
-    expect(getServerState(server, docName)?.ytext.toString()).toBe('# Quiet\n\nLocal write\n');
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe('# Quiet\n\nLocal write\n');
   } finally {
     connection.destroy();
   }
@@ -146,11 +146,11 @@ test('an unanswered fallback still reconnects a broken socket and sends later wr
       sockets.push(this);
     }
   }
-  const docName = await seedDoc();
+  const documentPath = await seedDoc();
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
-    docName,
-    path: docName,
+    documentPath,
+    path: documentPath,
     liveness,
     transport: { fetch, WebSocketPolyfill: Socket },
   });
@@ -168,7 +168,7 @@ test('an unanswered fallback still reconnects a broken socket and sends later wr
     await connection.waitForIdle(10_000);
     connection.transactSource((source) => source.insert(source.length, '\nRecovered\n'));
     await connection.waitForIdle(5_000);
-    expect(getServerState(server, docName)?.ytext.toString()).toBe('# Quiet\n\nRecovered\n');
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe('# Quiet\n\nRecovered\n');
   } finally {
     connection.destroy();
   }

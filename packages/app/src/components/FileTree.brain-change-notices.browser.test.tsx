@@ -79,14 +79,14 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-11-04T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.md',
+    documentPath: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'notes/other.md',
+    documentPath: 'notes/other.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
@@ -101,7 +101,7 @@ function listedAt(kind: 'document' | 'folder', path: string): boolean {
   return DOCUMENTS.some((entry) =>
     kind === 'folder'
       ? entry.kind === 'folder' && entry.path === path
-      : entry.kind === 'document' && entry.docName === path,
+      : entry.kind === 'document' && entry.documentPath === path,
   );
 }
 
@@ -328,8 +328,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.md',
-      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
+      activePath: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', documentPath: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,

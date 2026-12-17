@@ -39,12 +39,12 @@ function sourceWrite(rig: BridgeRaceRig, text: string): void {
 }
 
 function rigWithRing(
-  docName: string,
+  documentPath: string,
   overrides: Partial<SetupServerObserversOpts>,
 ): { rig: BridgeRaceRig; recorded: LossCaptureEventInput[] } {
   const recorded: LossCaptureEventInput[] = [];
   const rig = createBridgeRaceRig({
-    docName,
+    documentPath,
     setupOverrides: {
       lossRing: {
         record: async (input) => {
@@ -85,7 +85,7 @@ function driveOscillation(rig: BridgeRaceRig): void {
 }
 
 async function wiredRigWithFloor(
-  docName: string,
+  documentPath: string,
   overrides: Partial<SetupServerObserversOpts>,
 ): Promise<{ rig: WiredPreDrainRig; recorded: LossCaptureEventInput[] }> {
   const recorded: LossCaptureEventInput[] = [];
@@ -94,7 +94,7 @@ async function wiredRigWithFloor(
       recorded.push(input);
     },
   });
-  const rig = await createWiredPreDrainRig({ docName, reporter, setupOverrides: overrides });
+  const rig = await createWiredPreDrainRig({ documentPath, reporter, setupOverrides: overrides });
   return { rig, recorded };
 }
 
@@ -243,7 +243,7 @@ describe('single-mechanism-OFF degradation', () => {
   });
 
   test('loss capture OFF (no ring wired): the guard still acts, only the record is gone', () => {
-    const rig = createBridgeRaceRig({ docName: 'degrade-ring-off' });
+    const rig = createBridgeRaceRig({ documentPath: 'degrade-ring-off' });
     try {
       stageUnpropagatedKeystroke(rig);
       sourceWrite(rig, 'Another source line.');

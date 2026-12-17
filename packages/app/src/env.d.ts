@@ -55,11 +55,11 @@ declare module 'lucide-react/dist/esm/icons/users' {
 declare namespace globalThis {
   var __graphHarness:
     | {
-        clickDoc: (docName: string) => boolean;
+        clickDoc: (documentPath: string) => boolean;
         clickBackground: () => boolean;
         clickExternal: (url: string) => boolean;
         getNodeVisualState: (
-          docName: string,
+          documentPath: string,
         ) => import('@/components/graph-view-utils').GraphNodeVisualState | null;
         getNodeClickPoint: (nodeKey: string) => {
           x: number;
@@ -71,8 +71,8 @@ declare namespace globalThis {
           availableHeight: number;
         };
         getLinkClickPoint: (
-          sourceDocName: string,
-          targetDocName: string,
+          sourceDocumentPath: string,
+          targetPath: string,
         ) => { x: number; y: number } | null;
         isSimulationSettled: () => boolean;
       }
@@ -98,7 +98,7 @@ declare namespace globalThis {
    * Returns true if an entry was rejected, false otherwise.
    */
   var __test_rejectSyncPromise:
-    | ((docName: string, kind?: 'timeout' | 'disconnect') => boolean)
+    | ((documentPath: string, kind?: 'timeout' | 'disconnect') => boolean)
     | undefined;
   /**
    * Test-only hook: arm a rejection to fire on the NEXT syncPromise creation
@@ -108,7 +108,7 @@ declare namespace globalThis {
    * See sync-promise.ts for timing rationale.
    */
   var __test_armPendingRejection:
-    | ((docName: string, kind?: 'timeout' | 'predisconnect') => void)
+    | ((documentPath: string, kind?: 'timeout' | 'predisconnect') => void)
     | undefined;
   /**
    * Test-only hook: close the active HocuspocusProvider's WebSocket to exercise

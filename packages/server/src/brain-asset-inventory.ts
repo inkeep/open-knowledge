@@ -17,7 +17,10 @@ export interface BrainAssetInventorySource {
 export interface BrainAssetInventory {
   readonly fileTargets: () => TargetNamespace<'file'>;
   readonly folderPaths: () => readonly string[];
-  readonly resolveFileByBasename: (basename: string, sourceDocName: string) => string | undefined;
+  readonly resolveFileByBasename: (
+    basename: string,
+    sourceDocumentPath: string,
+  ) => string | undefined;
   readonly resolveWikiFile: (contentRootRelativePath: string) => string | undefined;
   readonly resolveEmbed: (basename: string, sourcePath: string) => string | null;
   readonly resolveSize: (basename: string, sourcePath: string) => number | null;
@@ -66,8 +69,8 @@ export function createBrainAssetInventory(source: BrainAssetInventorySource): Br
   return {
     fileTargets: () => current().fileTargets,
     folderPaths: () => current().folderPaths,
-    resolveFileByBasename: (basename, sourceDocName) =>
-      current().basenames.resolveEmbed(basename, sourceDocName) ?? undefined,
+    resolveFileByBasename: (basename, sourceDocumentPath) =>
+      current().basenames.resolveEmbed(basename, sourceDocumentPath) ?? undefined,
     resolveWikiFile: (contentRootRelativePath) =>
       current().resolveWikiFile(contentRootRelativePath),
     resolveEmbed,

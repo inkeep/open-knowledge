@@ -12,7 +12,7 @@ import {
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
   resolveWikiLinkTarget,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   type WikiLinkLookupIndex,
 } from './wiki-link-resolve.ts';
 
@@ -167,14 +167,14 @@ function makeFixtures() {
 }
 
 describe('wiki-link resolution equivalence corpus', () => {
-  test('every target resolves to the docName it resolved to before the chain moved', () => {
+  test('every target resolves to the documentPath it resolved to before the chain moved', () => {
     const { pages, assetPaths, filePaths, index } = makeFixtures();
 
     const actual = CORPUS.map(([target]): CorpusRow => {
       return [
         target,
-        resolveWikiLinkTargetDocName(target, pages) ?? null,
-        resolveWikiLinkTargetDocName(target, index) ?? null,
+        resolveWikiLinkTargetPath(target, pages) ?? null,
+        resolveWikiLinkTargetPath(target, index) ?? null,
         resolveWikiLinkAssetTarget(target, assetPaths, filePaths),
         resolveWikiLinkAssetTarget(target, assetPaths),
         isResolvedWikiLinkTarget(target, pages, assetPaths, filePaths),
@@ -188,8 +188,8 @@ describe('wiki-link resolution equivalence corpus', () => {
   test('the bare-set scan and the precomputed index name the same document', () => {
     const { pages, index } = makeFixtures();
     for (const [target] of CORPUS) {
-      expect(resolveWikiLinkTargetDocName(target, index)).toBe(
-        resolveWikiLinkTargetDocName(target, pages),
+      expect(resolveWikiLinkTargetPath(target, index)).toBe(
+        resolveWikiLinkTargetPath(target, pages),
       );
     }
   });
@@ -244,9 +244,9 @@ describe('derived index construction', () => {
       expect(index.pagesBySlug.get('a-b')).toBe('a-b');
       for (const input of [pages, index]) {
         for (const spelling of ['A B', 'A B.md', 'A B.mdx']) {
-          expect(resolveWikiLinkTargetDocName(spelling, input)).toBe('a-b');
+          expect(resolveWikiLinkTargetPath(spelling, input)).toBe('a-b');
         }
-        expect(resolveWikiLinkTargetDocName('a/b', input)).toBe('a/b');
+        expect(resolveWikiLinkTargetPath('a/b', input)).toBe('a/b');
       }
     }
   });
@@ -300,8 +300,8 @@ describe('ambiguous-basename tie-break', () => {
       pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
       pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
     };
-    expect(resolveWikiLinkTargetDocName('summary', pages)).toBe('Notes/Summary');
-    expect(resolveWikiLinkTargetDocName('summary', index)).toBe('Notes/Summary');
+    expect(resolveWikiLinkTargetPath('summary', pages)).toBe('Notes/Summary');
+    expect(resolveWikiLinkTargetPath('summary', index)).toBe('Notes/Summary');
   });
 
   test('an ambiguous asset basename resolves to one winner too', () => {
@@ -313,13 +313,13 @@ describe('ambiguous-basename tie-break', () => {
 describe('resolution chain boundaries', () => {
   test('a document whose filename contains a dot resolves by bare name', () => {
     const { pages, index } = makeFixtures();
-    expect(resolveWikiLinkTargetDocName('acp.daemon', pages)).toBe('notes/acp.daemon');
-    expect(resolveWikiLinkTargetDocName('acp.daemon', index)).toBe('notes/acp.daemon');
+    expect(resolveWikiLinkTargetPath('acp.daemon', pages)).toBe('notes/acp.daemon');
+    expect(resolveWikiLinkTargetPath('acp.daemon', index)).toBe('notes/acp.daemon');
   });
 
   test('a path-shaped target does not fall back to a same-basename document', () => {
     const pages = new Set(['a/foo']);
-    expect(resolveWikiLinkTargetDocName('sub/foo', pages)).toBeUndefined();
+    expect(resolveWikiLinkTargetPath('sub/foo', pages)).toBeUndefined();
   });
 
   test('a voiced kana target does not fall back to the unvoiced page', () => {
@@ -330,17 +330,17 @@ describe('resolution chain boundaries', () => {
       pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
     };
     for (const input of [pages, index]) {
-      expect(resolveWikiLinkTargetDocName('ガラス', input)).toBeUndefined();
-      expect(resolveWikiLinkTargetDocName('パン', input)).toBeUndefined();
-      expect(resolveWikiLinkTargetDocName('カラス', input)).toBe('カラス');
-      expect(resolveWikiLinkTargetDocName('ハン', input)).toBe('notes/ハン');
+      expect(resolveWikiLinkTargetPath('ガラス', input)).toBeUndefined();
+      expect(resolveWikiLinkTargetPath('パン', input)).toBeUndefined();
+      expect(resolveWikiLinkTargetPath('カラス', input)).toBe('カラス');
+      expect(resolveWikiLinkTargetPath('ハン', input)).toBe('notes/ハン');
     }
   });
 
   test('a Devanagari target does not fall back to a page missing its vowel signs', () => {
     const pages = new Set(['कतब', 'किताब']);
-    expect(resolveWikiLinkTargetDocName('किताब', new Set(['कतब']))).toBeUndefined();
-    expect(resolveWikiLinkTargetDocName('किताब', pages)).toBe('किताब');
+    expect(resolveWikiLinkTargetPath('किताब', new Set(['कतब']))).toBeUndefined();
+    expect(resolveWikiLinkTargetPath('किताब', pages)).toBe('किताब');
   });
 
   test('an asset that shares a name with a document resolves as the asset', () => {
@@ -375,7 +375,7 @@ describe('composed wiki-link resolution', () => {
   test('a dotted target naming an existing document resolves as a document', () => {
     expect(resolveWikiLinkTarget('acp.daemon', null, BRAIN)).toEqual({
       kind: 'doc',
-      docName: 'acp.daemon',
+      documentPath: 'acp.daemon',
       anchor: null,
     });
   });
@@ -383,7 +383,7 @@ describe('composed wiki-link resolution', () => {
   test('promotion carries the anchor through', () => {
     expect(resolveWikiLinkTarget('acp.daemon', ' setup ', BRAIN)).toEqual({
       kind: 'doc',
-      docName: 'acp.daemon',
+      documentPath: 'acp.daemon',
       anchor: 'setup',
     });
   });
@@ -391,7 +391,7 @@ describe('composed wiki-link resolution', () => {
   test('a dotted target naming a document with a space and a version resolves too', () => {
     expect(resolveWikiLinkTarget('v1.2 release', null, BRAIN)).toEqual({
       kind: 'doc',
-      docName: 'v1.2 release',
+      documentPath: 'v1.2 release',
       anchor: null,
     });
   });
@@ -458,12 +458,12 @@ describe('composed wiki-link resolution', () => {
   test('a document-classified target passes through untouched', () => {
     expect(resolveWikiLinkTarget('guides/install', 'intro', BRAIN)).toEqual({
       kind: 'doc',
-      docName: 'guides/install',
+      documentPath: 'guides/install',
       anchor: 'intro',
     });
     expect(resolveWikiLinkTarget('does-not-exist', null, BRAIN)).toEqual({
       kind: 'doc',
-      docName: 'does-not-exist',
+      documentPath: 'does-not-exist',
       anchor: null,
     });
   });
@@ -496,7 +496,7 @@ describe('composed wiki-link resolution', () => {
   test('resolution works from a bare Set with no precomputed index', () => {
     expect(resolveWikiLinkTarget('acp.daemon', null, new Set(['notes/acp.daemon']))).toEqual({
       kind: 'doc',
-      docName: 'acp.daemon',
+      documentPath: 'acp.daemon',
       anchor: null,
     });
   });
@@ -520,15 +520,15 @@ describe('explicit Markdown suffix precedence', () => {
     ['missing.md', ['notes/exists.md'], undefined],
   ] satisfies Array<[string, string[], string | undefined]>)(
     '%s in %j resolves to %s',
-    (target, docNames, expected) => {
-      const pages = new Set(docNames);
+    (target, documentPaths, expected) => {
+      const pages = new Set(documentPaths);
       const index: WikiLinkLookupIndex = {
         pages,
         pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
         pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
       };
       for (const input of [pages, index]) {
-        expect(resolveWikiLinkTargetDocName(target, input)).toBe(expected);
+        expect(resolveWikiLinkTargetPath(target, input)).toBe(expected);
         expect(isResolvedWikiLinkTarget(target, input)).toBe(expected !== undefined);
       }
     },
@@ -553,24 +553,24 @@ describe('canonically equivalent spellings', () => {
   test('identity beats the slug bucket: an NFC target lands on the NFD page, not its accent-stripped sibling', () => {
     const lookup = indexOver([RENE_NFD, 'People/Rene']);
     expect(lookup.pagesBySlug.get(toWikiLinkSlug(RENE_NFC))).toBe('People/Rene');
-    expect(resolveWikiLinkTargetDocName(RENE_NFC, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetDocName(`${RENE_NFC}.md`, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetDocName(RENE_NFD, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetDocName('People/Rene', lookup)).toBe('People/Rene');
+    expect(resolveWikiLinkTargetPath(RENE_NFC, lookup)).toBe(RENE_NFD);
+    expect(resolveWikiLinkTargetPath(`${RENE_NFC}.md`, lookup)).toBe(RENE_NFD);
+    expect(resolveWikiLinkTargetPath(RENE_NFD, lookup)).toBe(RENE_NFD);
+    expect(resolveWikiLinkTargetPath('People/Rene', lookup)).toBe('People/Rene');
   });
 
   test('keeps spaces before a Markdown suffix distinct from outer padding and plain siblings', () => {
     const lookup = indexOver(['planning.md', 'planning .md']);
     for (const input of [lookup.pages, lookup]) {
-      expect(resolveWikiLinkTargetDocName(' planning ', input)).toBe('planning.md');
-      expect(resolveWikiLinkTargetDocName(' planning .md ', input)).toBe('planning .md');
-      expect(resolveWikiLinkTargetDocName('planning .mdx', input)).toBe('planning .md');
+      expect(resolveWikiLinkTargetPath(' planning ', input)).toBe('planning.md');
+      expect(resolveWikiLinkTargetPath(' planning .md ', input)).toBe('planning .md');
+      expect(resolveWikiLinkTargetPath('planning .mdx', input)).toBe('planning .md');
     }
   });
 
   test('an NFD target lands on the NFC page and folder notes resolve through identity too', () => {
-    expect(resolveWikiLinkTargetDocName(RENE_NFD, indexOver([RENE_NFC]))).toBe(RENE_NFC);
-    expect(resolveWikiLinkTargetDocName(RENE_NFC, indexOver([`${RENE_NFD}/index`]))).toBe(
+    expect(resolveWikiLinkTargetPath(RENE_NFD, indexOver([RENE_NFC]))).toBe(RENE_NFC);
+    expect(resolveWikiLinkTargetPath(RENE_NFC, indexOver([`${RENE_NFD}/index`]))).toBe(
       `${RENE_NFD}/index`,
     );
   });

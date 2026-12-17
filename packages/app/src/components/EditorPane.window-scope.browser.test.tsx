@@ -39,7 +39,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
 
   const context = () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     readOnlyDocument,
     collabUrl: 'ws://test',
     activeProvider: null,
@@ -223,7 +223,7 @@ describe('EditorPane session-panel wiring', () => {
     switchBrainScope({ brainPath: '/team/elsewhere' });
     showCloudBrain(BRAIN_B);
     readOnlyDocument = {
-      docName: 'docs/notes',
+      documentPath: 'docs/notes',
       docExt: '.md',
       collaborationUrl: 'ws://test',
       principal: brainPrincipalFor('viewer'),

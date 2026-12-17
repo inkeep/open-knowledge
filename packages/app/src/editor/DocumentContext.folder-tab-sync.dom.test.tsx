@@ -56,7 +56,7 @@ function Harness() {
         type="button"
         onClick={() =>
           ctx.openTarget(
-            { kind: 'doc', target: 'readme', docName: 'readme' },
+            { kind: 'doc', target: 'readme.md', documentPath: 'readme.md' },
             { disposition: 'permanent', consumeActiveNewTab: false },
           )
         }
@@ -175,10 +175,10 @@ describe('folder tab survives a stale page-list sync', () => {
   test('a folder the user is not on is still pruned', async () => {
     window.location.hash = '#/readme.md';
     setPageListCache({
-      pages: new Set(['readme']),
+      pages: new Set(['readme.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([['readme', storedDocumentPath('readme.md')]]), true),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('readme.md')]), true),
     });
     const user = userEvent.setup();
     await renderHarness();
@@ -192,6 +192,6 @@ describe('folder tab survives a stale page-list sync', () => {
 
     const openTabs = screen.getByTestId('open-tabs').textContent ?? '';
     expect(openTabs).not.toContain(folderTabId('stale'));
-    expect(openTabs).toContain(docTabId('readme'));
+    expect(openTabs).toContain(docTabId('readme.md'));
   });
 });

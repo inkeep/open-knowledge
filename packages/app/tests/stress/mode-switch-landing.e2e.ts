@@ -23,7 +23,7 @@ const VIEW_IN_SOURCE_BUBBLE = 'view-in-source-bubble-button';
 const LANDING_FLASH = '.cm-editor .ok-landing-flash';
 const ANCHOR_INDEX = 150;
 
-function docName(label: string): string {
+function documentPath(label: string): string {
   return `mode-switch-landing-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -198,7 +198,7 @@ test('plain toggle from WYSIWYG to source keeps the anchor block in view without
   page,
   api,
 }) => {
-  const name = docName('w2s');
+  const name = documentPath('w2s');
   await openTallDoc(page, api, name);
 
   const anchor = blockMarker(ANCHOR_INDEX);
@@ -218,7 +218,7 @@ test('plain toggle from source back to WYSIWYG keeps the anchor block in view wi
   page,
   api,
 }) => {
-  const name = docName('s2w');
+  const name = documentPath('s2w');
   await openTallDoc(page, api, name);
 
   const anchor = blockMarker(ANCHOR_INDEX);
@@ -255,7 +255,7 @@ test('a second entry into source mode still holds the landing against the compos
   page,
   api,
 }) => {
-  const name = docName('second-entry');
+  const name = documentPath('second-entry');
   await openTallDoc(page, api, name);
 
   const first = blockMarker(ANCHOR_INDEX);
@@ -286,7 +286,7 @@ test('view in source from the bubble menu lands the block centered with the care
   page,
   api,
 }) => {
-  const name = docName('jump');
+  const name = documentPath('jump');
   await openTallDoc(page, api, name);
 
   const target = blockMarker(ANCHOR_INDEX);
@@ -329,7 +329,7 @@ test('view in source from the bubble menu lands the block centered with the care
 test('view in source still lands and flashes under reduced motion', async ({ page, api }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
-  const name = docName('jump-reduced-motion');
+  const name = documentPath('jump-reduced-motion');
   await openTallDoc(page, api, name);
 
   const target = blockMarker(ANCHOR_INDEX);
@@ -356,7 +356,7 @@ test('a source-to-WYSIWYG landing that can never settle abandons with a target a
   page,
   api,
 }) => {
-  const name = docName('abandon');
+  const name = documentPath('abandon');
   await openTallDoc(page, api, name);
 
   const anchor = blockMarker(ANCHOR_INDEX);

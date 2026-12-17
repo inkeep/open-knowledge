@@ -79,13 +79,13 @@ test('starting a comment in one of two split panes opens a composer in that pane
     <TooltipProvider>
       <V1CommentSelectionAffordance
         editor={left}
-        docName="left.md"
+        documentPath="left.md"
         docId="left-doc"
         shortcutEnabled={false}
       />
       <V1CommentSelectionAffordance
         editor={right}
-        docName="right.md"
+        documentPath="right.md"
         docId="right-doc"
         shortcutEnabled
       />
@@ -107,13 +107,13 @@ test('the add-comment shortcut opens a composer only in the pane that has focus,
     <TooltipProvider>
       <V1CommentSelectionAffordance
         editor={left}
-        docName="page.md"
+        documentPath="page.md"
         docId="page-doc"
         shortcutEnabled
       />
       <V1CommentSelectionAffordance
         editor={right}
-        docName="page.md"
+        documentPath="page.md"
         docId="page-doc"
         shortcutEnabled
       />

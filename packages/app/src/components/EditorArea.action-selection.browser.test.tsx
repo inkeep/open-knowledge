@@ -4,7 +4,7 @@ import { type Locator, page } from 'vitest/browser';
 import { BRAIN_NOTE_TEXT, openBrainWindow } from './brain-window.test-helper';
 
 const renderGate = vi.hoisted(() => ({
-  hold: null as { docName: string; entered: () => void; release: Promise<void> } | null,
+  hold: null as { documentPath: string; entered: () => void; release: Promise<void> } | null,
 }));
 
 vi.mock(import('./EditorActivityPool'), async (importOriginal) => {
@@ -14,7 +14,7 @@ vi.mock(import('./EditorActivityPool'), async (importOriginal) => {
     ...original,
     EditorActivityPool(props: ComponentProps<typeof Pool>) {
       const hold = renderGate.hold;
-      if (hold !== null && props.activeDocName === hold.docName) {
+      if (hold !== null && props.activePath === hold.documentPath) {
         hold.entered();
         use(hold.release);
       }
@@ -61,7 +61,7 @@ test('Copy page follows the selected tab while its editor render is held', async
   const exportPage = button('Copy page');
   const entered = vi.fn();
   const release = Promise.withResolvers<void>();
-  renderGate.hold = { docName: 'second.md', entered, release: release.promise };
+  renderGate.hold = { documentPath: 'second.md', entered, release: release.promise };
   onTestFinished(() => {
     renderGate.hold = null;
     release.resolve();

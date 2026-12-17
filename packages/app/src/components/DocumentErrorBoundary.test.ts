@@ -14,12 +14,12 @@ import {
   SyncTimeoutError,
 } from '@/editor/sync-promise';
 import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
-import { errorCopy, errorDocName, isServerReachError } from './DocumentErrorBoundary';
+import { errorCopy, errorPath, isServerReachError } from './DocumentErrorBoundary';
 
 describe('errorCopy', () => {
   test('capacity refusals preserve the document name and do not suggest a server restart', () => {
     const error = new SyncCapacityError('docs/busy');
-    expect(errorDocName(error)).toBe('docs/busy');
+    expect(errorPath(error)).toBe('docs/busy');
     expect(isServerReachError(error)).toBe(false);
     expect(errorCopy(error)).toEqual({
       title: 'Brain is at capacity',
@@ -28,7 +28,7 @@ describe('errorCopy', () => {
   });
   test('a page refused because the brain did not finish opening says so, keeps its name and offers no server restart', () => {
     const error = new SyncBrainOpenFailedError('later');
-    expect(errorDocName(error)).toBe('later');
+    expect(errorPath(error)).toBe('later');
     expect(isServerReachError(error)).toBe(false);
     expect(errorCopy(error)).toEqual({
       title: "Couldn't open document",
@@ -131,39 +131,39 @@ describe('isServerReachError (gates the "Restart server" affordance)', () => {
   });
 });
 
-describe('errorDocName', () => {
-  test('SyncTimeoutError → docName', () => {
-    expect(errorDocName(new SyncTimeoutError('docs/timeout', 30_000, 'none'))).toBe('docs/timeout');
+describe('errorPath', () => {
+  test('SyncTimeoutError → documentPath', () => {
+    expect(errorPath(new SyncTimeoutError('docs/timeout', 30_000, 'none'))).toBe('docs/timeout');
   });
 
-  test('PreSyncDisconnectError → docName', () => {
-    expect(errorDocName(new PreSyncDisconnectError('docs/dropped', 'none'))).toBe('docs/dropped');
+  test('PreSyncDisconnectError → documentPath', () => {
+    expect(errorPath(new PreSyncDisconnectError('docs/dropped', 'none'))).toBe('docs/dropped');
   });
 
-  test('DocumentNotFoundError → docName', () => {
-    expect(errorDocName(new DocumentNotFoundError('docs/missing'))).toBe('docs/missing');
+  test('DocumentNotFoundError → documentPath', () => {
+    expect(errorPath(new DocumentNotFoundError('docs/missing'))).toBe('docs/missing');
   });
 
-  test('BridgeSetupError → docName', () => {
-    expect(errorDocName(new BridgeSetupError('docs/bridge', new Error('observer')))).toBe(
+  test('BridgeSetupError → documentPath', () => {
+    expect(errorPath(new BridgeSetupError('docs/bridge', new Error('observer')))).toBe(
       'docs/bridge',
     );
   });
 
-  test('ServerCapabilityMismatchError → docName', () => {
-    expect(errorDocName(new ServerCapabilityMismatchError('docs/caps', 'ws'))).toBe('docs/caps');
+  test('ServerCapabilityMismatchError → documentPath', () => {
+    expect(errorPath(new ServerCapabilityMismatchError('docs/caps', 'ws'))).toBe('docs/caps');
   });
 
-  test('MountAbortError → docName', () => {
-    expect(errorDocName(new MountAbortError('docs/abort'))).toBe('docs/abort');
+  test('MountAbortError → documentPath', () => {
+    expect(errorPath(new MountAbortError('docs/abort'))).toBe('docs/abort');
   });
 
   test('untyped Error → null', () => {
-    expect(errorDocName(new Error('plain'))).toBeNull();
+    expect(errorPath(new Error('plain'))).toBeNull();
   });
 
   test('non-Error value → null', () => {
-    expect(errorDocName('string-thrown')).toBeNull();
-    expect(errorDocName(null)).toBeNull();
+    expect(errorPath('string-thrown')).toBeNull();
+    expect(errorPath(null)).toBeNull();
   });
 });

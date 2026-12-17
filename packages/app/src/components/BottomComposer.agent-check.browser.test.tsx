@@ -25,8 +25,8 @@ import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { catalogBrainPath } from '@/lib/cloud-brain-catalog';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 vi.mock('@/lib/use-brain', () => ({
   useBrain: () => ({ contentDir: '/tmp/project', pathSeparator: '/' }),
@@ -97,7 +97,7 @@ function renderComposer() {
       <QueryClientProvider client={query}>
         <SettingsPageOpenerContext value={async () => {}}>
           <TooltipProvider>
-            <BottomComposer docName="field-guide" surface="wysiwyg" />
+            <BottomComposer documentPath="field-guide" surface="wysiwyg" />
           </TooltipProvider>
         </SettingsPageOpenerContext>
       </QueryClientProvider>
@@ -112,7 +112,7 @@ function renderDesktopComposer() {
         <SettingsPageOpenerContext value={async () => {}}>
           <TooltipProvider>
             <DesktopTerminalLaunchProvider bridge={window.okDesktop ?? null}>
-              <BottomComposer docName="field-guide" surface="wysiwyg" />
+              <BottomComposer documentPath="field-guide" surface="wysiwyg" />
             </DesktopTerminalLaunchProvider>
           </TooltipProvider>
         </SettingsPageOpenerContext>

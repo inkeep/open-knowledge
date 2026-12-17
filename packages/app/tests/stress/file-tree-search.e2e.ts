@@ -6,8 +6,8 @@ function sidebarOf(page: Page) {
   return page.locator('[data-slot="sidebar-container"]');
 }
 
-function fileRow(page: Page, docName: string) {
-  return sidebarOf(page).getByRole('treeitem', { name: `${docName}.md`, exact: true });
+function fileRow(page: Page, documentPath: string) {
+  return sidebarOf(page).getByRole('treeitem', { name: `${documentPath}.md`, exact: true });
 }
 
 function searchBox(page: Page) {

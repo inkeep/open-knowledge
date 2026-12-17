@@ -17,10 +17,10 @@ const REQUIRED_COUNTERS = [
 describe('GET /v1/local/metrics/reconciliation exposes the regression counters', () => {
   test('the mechanism counters survive serialization and read zero on a healthy editing session', async () => {
     server = await createTestServer();
-    const docName = `qa039-${randomUUID().slice(0, 8)}.md`;
+    const documentPath = `qa039-${randomUUID().slice(0, 8)}.md`;
 
     await agentWriteMd(server.port, '# Healthy\n\nordinary body\n', {
-      docName,
+      documentPath,
       position: 'replace',
     });
 

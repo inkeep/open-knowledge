@@ -107,10 +107,10 @@ async function chatMcpClient(context: TestContext, path: '/brain-mcp', thread: s
   return client;
 }
 
-async function pageFlashes(context: TestContext, docName: string) {
-  await createDocument(server.port, docName);
+async function pageFlashes(context: TestContext, documentPath: string) {
+  await createDocument(server.port, documentPath);
   context.signal.throwIfAborted();
-  const page = await syncedProvider(docName, (release) => context.onTestFinished(release));
+  const page = await syncedProvider(documentPath, (release) => context.onTestFinished(release));
   return page.document.getMap<AgentFlashEntry>('agent-flash');
 }
 
@@ -118,8 +118,8 @@ test("a chat's own write through this host's project MCP door moves the person f
   await followAsThisHostsPerson(context);
   const thread = randomUUID();
   const chat = threadAgentSessionId(thread);
-  const docName = `chat-follow-${randomUUID().slice(0, 8)}.md`;
-  const flashes = await pageFlashes(context, docName);
+  const documentPath = `chat-follow-${randomUUID().slice(0, 8)}.md`;
+  const flashes = await pageFlashes(context, documentPath);
   const opened = new Set<string>();
   const followedInChatPanel = new Set<string>();
   const onAwareness = () => {
@@ -134,7 +134,7 @@ test("a chat's own write through this host's project MCP door moves the person f
 
   const written = await client.callTool({
     name: 'exec',
-    arguments: { command: `printf '%s\\n' 'chat line' >> '${docName}'` },
+    arguments: { command: `printf '%s\\n' 'chat line' >> '${documentPath}'` },
   });
   expect(written.isError ?? false, JSON.stringify(written)).toBe(false);
   await pollUntil(() => flashes.size > 0, 5_000, 20, 'the chat write flashes the page');
@@ -149,5 +149,5 @@ test("a chat's own write through this host's project MCP door moves the person f
     opens: [...opened],
     followsInChatPanel: [...followedInChatPanel],
     scrolls: [...flashes.values()].map((entry) => agentFlashFollowWriter(entry)),
-  }).toEqual({ opens: [docName], followsInChatPanel: [docName], scrolls: [chat] });
+  }).toEqual({ opens: [documentPath], followsInChatPanel: [documentPath], scrolls: [chat] });
 });

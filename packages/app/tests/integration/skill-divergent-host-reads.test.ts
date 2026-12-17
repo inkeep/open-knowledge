@@ -49,8 +49,8 @@ async function skillOf(name: string): Promise<ServedSkill> {
   return (await res.json()) as ServedSkill;
 }
 
-async function docAt(docName: string) {
-  const res = await fetchDocumentContent(base(), `${docName}.md`);
+async function docAt(documentPath: string) {
+  const res = await fetchDocumentContent(base(), `${documentPath}.md`);
   return { status: res.status, content: ((await res.json()) as { content?: string }).content };
 }
 

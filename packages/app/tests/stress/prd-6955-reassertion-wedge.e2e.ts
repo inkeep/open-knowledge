@@ -17,11 +17,11 @@ test('PRD-6955(b) wedge: Y→PM apply dropped + local touch → does stale PM re
   page,
   api,
 }) => {
-  const docName = `prd-6955-wedge-${randomUUID().slice(0, 8)}`;
+  const documentPath = `prd-6955-wedge-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Wedge probe\n\nstate one STALE marker.\n\ntail para.\n' },
+    { name: documentPath, markdown: '# Wedge probe\n\nstate one STALE marker.\n\ntail para.\n' },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').last()).toContainText(
     'state one STALE marker.',
@@ -59,7 +59,7 @@ test('PRD-6955(b) wedge: Y→PM apply dropped + local touch → does stale PM re
   console.log('[wedge] dispatch patch:', patched);
   expect(patched).toBe('patched');
 
-  await api.patchDoc(docName, 'state one STALE marker.', 'state two FIXED marker.');
+  await api.patchDoc(documentPath, 'state one STALE marker.', 'state two FIXED marker.');
 
   await expect
     .poll(() => sourceText(page), { timeout: 10_000 })

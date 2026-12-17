@@ -39,7 +39,7 @@ describe('openSidebarDropPayload', () => {
     }
 
     expect(openTarget).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'notes/Intro.md', docName: 'notes/Intro.md' },
+      { kind: 'doc', target: 'notes/Intro.md', documentPath: 'notes/Intro.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(fakePushState).toHaveBeenCalledWith(
@@ -62,7 +62,7 @@ describe('sidebarDropReference', () => {
           size: null,
         }),
       ),
-    ).toEqual({ kind: 'page', docName: 'notes/Intro.md' });
+    ).toEqual({ kind: 'page', documentPath: 'notes/Intro.md' });
   });
 
   test('a non-Markdown document drag references its file path', () => {

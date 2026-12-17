@@ -25,7 +25,7 @@ export type LandingOutcome =
   | { status: 'abandoned'; delta: number };
 
 export interface StartLandingParams {
-  docName: string;
+  documentPath: string;
   container: HTMLElement;
   contentColumn?: HTMLElement | null;
   measureTarget: () => TargetMetrics | null;
@@ -61,7 +61,7 @@ function clampScroll(value: number, container: HTMLElement): number {
 
 export function startLanding(params: StartLandingParams): LandingHandle {
   const {
-    docName,
+    documentPath,
     container,
     measureTarget,
     placement,
@@ -77,8 +77,8 @@ export function startLanding(params: StartLandingParams): LandingHandle {
   } = params;
   const contentColumn = params.contentColumn ?? container.firstElementChild;
 
-  const suppression = acquireScrollRestoreSuppression(docName, 'landing');
-  const scrollOwner = registerLandingScrollOwner(docName, {
+  const suppression = acquireScrollRestoreSuppression(documentPath, 'landing');
+  const scrollOwner = registerLandingScrollOwner(documentPath, {
     yieldsToNavigation: intent === 'toggle',
     supersede: () => cancel('superseded'),
   });
@@ -144,7 +144,7 @@ export function startLanding(params: StartLandingParams): LandingHandle {
       delta = finalDelta();
       if (lastTarget !== null) {
         writeLandingResult({
-          docName,
+          documentPath,
           container,
           targetScrollTop: container.scrollTop,
           mode: landedMode,

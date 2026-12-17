@@ -16,7 +16,7 @@ import { InternalLink } from './internal-link';
 import { markIdentityKey } from './mark-identity';
 import { toWikiLinkSlug } from './wiki-link-helpers';
 
-const PAGES = createTargetNamespace('document', ['R2Code', 'notes/plan']);
+const PAGES = createTargetNamespace('document', ['R2Code.md', 'notes/plan.md']);
 const liveEditors = new Set<Editor>();
 
 beforeEach(() => {
@@ -28,10 +28,7 @@ beforeEach(() => {
     filePaths: createTargetNamespace('file', []),
     pagesBySlug: buildPagesBySlugIndex(PAGES, toWikiLinkSlug),
     pagesByBasename: buildPagesByBasenameIndex(PAGES, toWikiLinkSlug),
-    documentIndex: documentIndexOf(
-      new Map(Array.from(PAGES, (page) => [page, storedDocumentPath(`${page}.md`)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(Array.from(PAGES, storedDocumentPath)), true),
   });
   window.location.hash = '#/R2Code.md';
 });
@@ -53,7 +50,7 @@ function newTabActivation(href: string): () => boolean | undefined {
     content: `<p><a href="${href}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'R2Code' }),
+      InternalLink.configure({ documentPath: 'R2Code.md' }),
     ],
   });
   liveEditors.add(editor);

@@ -43,11 +43,11 @@ describe('C18: a rich-text edit on a recovered page keeps the bytes outside the 
       `---\ntitle: T\n---\n\n\nIntro\n\n${MISMATCHED}\n\nAnother\n`,
     ],
   ])('a page with %s', async (_name, page) => {
-    const docName = `c18-recovered-${crypto.randomUUID()}.md`;
+    const documentPath = `c18-recovered-${crypto.randomUUID()}.md`;
     const edited = page.replace('Another', 'ZZ Another');
-    const clients = await createTestClients(server.port, { count: 2, docName });
+    const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
-      await agentWriteMd(server.port, page, { docName, position: 'replace' });
+      await agentWriteMd(server.port, page, { documentPath, position: 'replace' });
       await pollUntil(
         () => clients.every((c) => c.ytext.toString() === page && holdsRawFallback(c.fragment)),
         10_000,

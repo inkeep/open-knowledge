@@ -13,7 +13,7 @@ const BROKEN_PICTURE = 'data:image/png;base64,bm90IGEgcGljdHVyZQ==';
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'roadmap',
+    activePath: 'roadmap',
     systemProvider: null,
     openDocument: () => {},
     readOnlyDocument: undefined,

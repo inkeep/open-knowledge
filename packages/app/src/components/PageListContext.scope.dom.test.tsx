@@ -15,8 +15,8 @@ const listBrainEntries =
   vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function page(docName: string, extra: Record<string, unknown> = {}) {
-  return { kind: 'document', docName, title: docName, docExt: '.md', ...extra };
+function page(documentPath: string, extra: Record<string, unknown> = {}) {
+  return { kind: 'document', documentPath, title: documentPath, docExt: '.md', ...extra };
 }
 
 function listed(...entries: unknown[]): BrainListing {

@@ -6,10 +6,10 @@ import { type GraphData, getGraphLinkEndpointId } from './graph-view-utils';
 
 export type GraphSkillVisibility = 'all' | 'hide-builtins' | 'none';
 
-function bundleKeyForDocName(docName: string): string | null {
-  const brain = parseBrainSkillBundleDoc(docName);
+function bundleKeyForPath(documentPath: string): string | null {
+  const brain = parseBrainSkillBundleDoc(documentPath);
   if (brain) return `project:${brain.name}`;
-  const global = parseGlobalSkillBundleDoc(docName);
+  const global = parseGlobalSkillBundleDoc(documentPath);
   if (global) return `global:${global.name}`;
   return null;
 }
@@ -25,7 +25,7 @@ export function filterGraphSkillNodes(
   const managedBundleKeys = new Set<string>();
   for (const node of data.nodes) {
     if (node.kind !== 'doc') continue;
-    const bundleKey = bundleKeyForDocName(node.docName);
+    const bundleKey = bundleKeyForPath(node.documentPath);
     if (bundleKey === null) continue;
     bundleKeyByNodeId.set(node.id, bundleKey);
     if (node.managed === true) managedBundleKeys.add(bundleKey);

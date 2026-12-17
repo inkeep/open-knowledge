@@ -41,8 +41,8 @@ vi.mock('@/components/emoji-picker', async () => {
 vi.mock('../editor/mentions/mention-discovery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../editor/mentions/mention-discovery')>()),
   loadMentionPages: async () => [
-    { docName: 'notes/plan.md', title: 'Plan', kind: 'page' },
-    { docName: 'notes', title: 'Notes', kind: 'folder' },
+    { documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' },
+    { documentPath: 'notes', title: 'Notes', kind: 'folder' },
   ],
 }));
 

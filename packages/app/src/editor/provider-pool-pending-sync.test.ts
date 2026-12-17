@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
-  createdDocName,
+  createdPath,
   createPageRequest,
   createTestServer,
   deletePageRequest,
@@ -84,16 +84,16 @@ async function createPool(
 async function createPage(content?: string) {
   const res = await createPageRequest(server, { path: `pending-${randomUUID()}.md`, content });
   expect(res.ok).toBe(true);
-  return createdDocName(res);
+  return createdPath(res);
 }
 
-async function open(pool: ProviderPool, docName: string) {
-  pool.setActivityDocNames(new Set([...pool.editorEntries.keys(), docName]));
-  if (pool.open(docName)?.kind !== 'active') throw new Error('expected active entry');
+async function open(pool: ProviderPool, documentPath: string) {
+  pool.setActivityPaths(new Set([...pool.editorEntries.keys(), documentPath]));
+  if (pool.open(documentPath)?.kind !== 'active') throw new Error('expected active entry');
   await expect
-    .poll(() => pool.entries.get(docName)?.provider.isSynced, { timeout: 5_000 })
+    .poll(() => pool.entries.get(documentPath)?.provider.isSynced, { timeout: 5_000 })
     .toBe(true);
-  const entry = pool.entries.get(docName);
+  const entry = pool.entries.get(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected synchronized entry');
   await expect.poll(() => entry.persistence?.synced).toBe(true);
   await expect.poll(() => entry.provider.unsyncedChanges).toBe(0);
@@ -105,21 +105,21 @@ function cutNetwork() {
   for (const socket of sockets) socket.close();
 }
 
-async function serverText(docName: string) {
-  const resident = server.hocuspocus.documents.get(docName);
+async function serverText(documentPath: string) {
+  const resident = server.hocuspocus.documents.get(documentPath);
   if (resident) return resident.getText('source').toString();
-  return server.readStoredHead(docName);
+  return server.readStoredHead(documentPath);
 }
 
 test('cloud prewarms stay local until selected while the foreground document keeps syncing', async () => {
   const pool = await createPool({ maxSize: 14 });
   const foregroundName = await createPage();
   const prewarmNames = await Promise.all(Array.from({ length: 12 }, () => createPage()));
-  pool.setVisibleDocNames(new Set([foregroundName]));
+  pool.setVisiblePaths(new Set([foregroundName]));
   const foreground = await open(pool, foregroundName);
   pool.setActive(foregroundName);
-  const prewarmed = prewarmNames.map((docName) => {
-    const entry = pool.prewarm(docName);
+  const prewarmed = prewarmNames.map((documentPath) => {
+    const entry = pool.prewarm(documentPath);
     if (entry?.kind !== 'active') throw new Error('expected prewarmed entry');
     return entry;
   });
@@ -128,19 +128,21 @@ test('cloud prewarms stay local until selected while the foreground document kee
   await expect.poll(() => foreground.provider.unsyncedChanges).toBe(0);
   expect(pool.entries.size).toBe(13);
   expect(prewarmed.every((entry) => !entry.provider.isAttached)).toBe(true);
-  expect(prewarmNames.filter((docName) => server.hocuspocus.documents.has(docName))).toEqual([]);
+  expect(
+    prewarmNames.filter((documentPath) => server.hocuspocus.documents.has(documentPath)),
+  ).toEqual([]);
   expect(server.hocuspocus.documents.get(foregroundName)?.getConnectionsCount()).toBe(1);
 
   const selected = prewarmed[0];
   if (!selected) throw new Error('expected cached prewarm');
   const selectedDocument = selected.provider.document;
   selectedDocument.getText('source').insert(0, 'edit retained on selection');
-  pool.setVisibleDocNames(new Set([selected.docName]));
-  pool.setActive(selected.docName);
-  pool.setActivityDocNames(new Set([selected.docName]));
-  expect(pool.open(selected.docName)).toBe(selected);
+  pool.setVisiblePaths(new Set([selected.documentPath]));
+  pool.setActive(selected.documentPath);
+  pool.setActivityPaths(new Set([selected.documentPath]));
+  expect(pool.open(selected.documentPath)).toBe(selected);
   await expect.poll(() => selected.provider.isSynced, { timeout: 5_000 }).toBe(true);
-  await expect.poll(() => serverText(selected.docName)).toBe('edit retained on selection');
+  await expect.poll(() => serverText(selected.documentPath)).toBe('edit retained on selection');
   await expect.poll(() => selected.provider.unsyncedChanges).toBe(0);
   expect(selected.provider.document).toBe(selectedDocument);
   expect(selectedDocument.getText('source').toString()).toBe('edit retained on selection');
@@ -150,9 +152,9 @@ test('cloud prewarms stay local until selected while the foreground document kee
     .toBe(0);
   expect(prewarmed.slice(1).every((entry) => !entry.provider.isAttached)).toBe(true);
   expect(
-    prewarmNames.slice(1).filter((docName) => server.hocuspocus.documents.has(docName)),
+    prewarmNames.slice(1).filter((documentPath) => server.hocuspocus.documents.has(documentPath)),
   ).toEqual([]);
-  expect(server.hocuspocus.documents.get(selected.docName)?.getConnectionsCount()).toBe(1);
+  expect(server.hocuspocus.documents.get(selected.documentPath)?.getConnectionsCount()).toBe(1);
 });
 
 test('cached offline edits drain one background document at a time beside the mounted foreground', async () => {
@@ -161,8 +163,8 @@ test('cached offline edits drain one background document at a time beside the mo
   const backgroundNames = await Promise.all(Array.from({ length: 4 }, () => createPage()));
   const foreground = await open(pool, foregroundName);
   const background = [];
-  for (const docName of backgroundNames) background.push(await open(pool, docName));
-  pool.setVisibleDocNames(new Set([foregroundName]));
+  for (const documentPath of backgroundNames) background.push(await open(pool, documentPath));
+  pool.setVisiblePaths(new Set([foregroundName]));
   pool.setActive(foregroundName);
   cutNetwork();
   await expect.poll(() => foreground.syncState).toBe('disconnected');
@@ -172,14 +174,15 @@ test('cached offline edits drain one background document at a time beside the mo
   await expect
     .poll(() =>
       backgroundNames.every(
-        (docName) => (server.hocuspocus.documents.get(docName)?.getConnectionsCount() ?? 0) === 0,
+        (documentPath) =>
+          (server.hocuspocus.documents.get(documentPath)?.getConnectionsCount() ?? 0) === 0,
       ),
     )
     .toBe(true);
   for (const [index, entry] of background.entries()) {
     entry.provider.document.getText('source').insert(0, `offline marker ${index}`);
   }
-  pool.setActivityDocNames(new Set([foregroundName]));
+  pool.setActivityPaths(new Set([foregroundName]));
   expect(background.every((entry) => !entry.provider.isAttached)).toBe(true);
   expect(pool.entries.size).toBe(5);
   let recording = true;
@@ -203,8 +206,8 @@ test('cached offline edits drain one background document at a time beside the mo
       maxConnectedBackground = Math.max(
         maxConnectedBackground,
         backgroundNames.reduce(
-          (count, docName) =>
-            count + (server.hocuspocus.documents.get(docName)?.getConnectionsCount() ?? 0),
+          (count, documentPath) =>
+            count + (server.hocuspocus.documents.get(documentPath)?.getConnectionsCount() ?? 0),
           0,
         ),
       );
@@ -225,17 +228,17 @@ test('cached offline edits drain one background document at a time beside the mo
   recording = false;
   for (const entry of background) {
     entry.provider.off('outgoingMessage', recordAttachments);
-    await pool.closeAndClearPersistence(entry.docName, true);
+    await pool.closeAndClearPersistence(entry.documentPath, true);
     await expect
-      .poll(() => server.hocuspocus.documents.get(entry.docName)?.getConnectionsCount() ?? 0)
+      .poll(() => server.hocuspocus.documents.get(entry.documentPath)?.getConnectionsCount() ?? 0)
       .toBe(0);
-    await unloadDocument(server, entry.docName, { whenLoaded: true });
+    await unloadDocument(server, entry.documentPath, { whenLoaded: true });
   }
-  for (const [index, docName] of backgroundNames.entries()) {
-    const reopened = await open(pool, docName);
+  for (const [index, documentPath] of backgroundNames.entries()) {
+    const reopened = await open(pool, documentPath);
     expect(reopened.provider.document).not.toBe(background[index]?.provider.document);
     expect(reopened.provider.document.getText('source').toString()).toBe(`offline marker ${index}`);
-    expect(await serverText(docName)).toBe(`offline marker ${index}`);
+    expect(await serverText(documentPath)).toBe(`offline marker ${index}`);
   }
 }, 30_000);
 
@@ -247,9 +250,9 @@ test('offline downloads and pending edits share one background subscription with
   const nextDownloadName = await createPage('next offline copy');
   const foreground = await open(pool, foregroundName);
   const pending = await open(pool, pendingName);
-  pool.setVisibleDocNames(new Set([foregroundName]));
+  pool.setVisiblePaths(new Set([foregroundName]));
   pool.setActive(foregroundName);
-  pool.setActivityDocNames(new Set([foregroundName]));
+  pool.setActivityPaths(new Set([foregroundName]));
   await expect.poll(() => pending.provider.isAttached).toBe(false);
   await expect
     .poll(() => server.hocuspocus.documents.get(pendingName)?.getConnectionsCount() ?? 0)
@@ -387,17 +390,17 @@ test('renaming a pending document transfers its background sync work to the dest
 
 test('deleting a pending document stops background sync from reopening it', async () => {
   const pool = await createPool();
-  const docName = await createPage();
-  const source = await open(pool, docName);
-  pool.setActive(docName);
+  const documentPath = await createPage();
+  const source = await open(pool, documentPath);
+  pool.setActive(documentPath);
   cutNetwork();
   await expect.poll(() => source.syncState).toBe('disconnected');
   source.provider.document.getText('source').insert(0, 'offline edit before delete');
   const deleted = vi.fn(async () => {
-    await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+    await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
   });
   pool.setOnDocDeleted(() => void deleted());
-  const response = await deletePageRequest(server, docName);
+  const response = await deletePageRequest(server, documentPath);
   expect(response.ok).toBe(true);
   offline = false;
   await source.provider.connect();
@@ -405,11 +408,13 @@ test('deleting a pending document stops background sync from reopening it', asyn
     .poll(() => readRecoveredEdits(recoveryScopeOf(pool)), {
       timeout: 5_000,
     })
-    .toContainEqual(expect.objectContaining({ docName, markdown: 'offline edit before delete' }));
+    .toContainEqual(
+      expect.objectContaining({ documentPath, markdown: 'offline edit before delete' }),
+    );
   await expect.poll(() => pool.hasAnyUnsyncedWork(), { timeout: 5_000 }).toBe(false);
   await new Promise((resolve) => setTimeout(resolve, 1_500));
   expect(deleted).toHaveBeenCalledOnce();
-  expect(pool.has(docName)).toBe(false);
+  expect(pool.has(documentPath)).toBe(false);
 });
 
 test('a visible provider reconnect flushes a hidden offline edit, then suspends it without reconnecting clean hidden documents', async () => {
@@ -474,7 +479,7 @@ test.each([undefined, 'account-a'])(
         backgroundWasEligible ||= second.editorEntries.has(x);
       }
     });
-    second.setActivityDocNames(new Set([y]));
+    second.setActivityPaths(new Set([y]));
     expect(second.hasAnyUnsyncedWork()).toBe(true);
     const visible = second.open(y);
     if (!visible) throw new Error('expected visible entry');
@@ -503,7 +508,7 @@ test('background draining never evicts a document with pending edits to load a p
   await first.prepareForNavigation();
   first.dispose();
   const second = await createPool({ storageScope: sharedStorage, maxSize: 1 });
-  second.setActivityDocNames(new Set([y]));
+  second.setActivityPaths(new Set([y]));
   const resident = second.open(y);
   if (!resident) throw new Error('expected resident');
   resident.provider.document.getText('source').insert(0, 'resident pending');
@@ -525,7 +530,7 @@ test('local pools retain their existing hidden-provider behavior', async () => {
   await expect.poll(() => entry.syncState).toBe('disconnected');
   entry.provider.document.getText('source').insert(0, 'local pending');
   pool.session.detach(entry.provider);
-  pool.setActivityDocNames(new Set());
+  pool.setActivityPaths(new Set());
   offline = false;
   await new Promise((resolve) => setTimeout(resolve, 600));
   expect(await serverText(x)).not.toContain('local pending');
@@ -539,7 +544,7 @@ test('a fully suspended cloud window drains its edits without an online event or
   const x = await createPage();
   const entry = await open(pool, x);
   pool.setActive(x);
-  pool.setActivityDocNames(new Set([x]));
+  pool.setActivityPaths(new Set([x]));
   cutNetwork();
   await expect.poll(() => entry.syncState).toBe('disconnected');
   await new Promise((resolve) => setTimeout(resolve, 1_500));
@@ -565,7 +570,7 @@ test('lifecycle resume reconnects mounted cloud documents while clean hidden doc
   const hidden = await open(pool, x);
   const visible = await open(pool, y);
   pool.setActive(y);
-  pool.setActivityDocNames(new Set([y]));
+  pool.setActivityPaths(new Set([y]));
   lifecycle.setHidden(true);
   await expect.poll(() => lifecycle.isSuspended).toBe(true);
   const cleanConnect = vi.spyOn(hidden.provider, 'attach');
@@ -573,7 +578,7 @@ test('lifecycle resume reconnects mounted cloud documents while clean hidden doc
   await expect.poll(() => visible.syncState).toBe('synced');
   expect(cleanConnect).not.toHaveBeenCalled();
   expect(hidden.syncState).toBe('suspended');
-  pool.setActivityDocNames(new Set([x, y]));
+  pool.setActivityPaths(new Set([x, y]));
   await expect.poll(() => hidden.syncState).toBe('synced');
 });
 
@@ -621,7 +626,7 @@ test('a hidden offline deletion is uploaded without reopening the document', asy
   source.delete(0, source.length);
   pool.setActive(y);
   pool.session.detach(hidden.provider);
-  pool.setActivityDocNames(new Set([y]));
+  pool.setActivityPaths(new Set([y]));
   offline = false;
   await visible.provider.configuration.websocketProvider.connect();
   await expect.poll(() => serverText(x), { timeout: 5_000 }).toBe('');
@@ -638,7 +643,7 @@ test('a background-only prewarm becomes eligible for an editor when the user ope
   expect(entry.provider.isAttached).toBe(false);
   expect(pool.editorEntries.has(x)).toBe(false);
   expect(entry.observerCleanup).toBeNull();
-  pool.setActivityDocNames(new Set([x]));
+  pool.setActivityPaths(new Set([x]));
   expect(pool.open(x)).toBe(entry);
   expect(pool.editorEntries.has(x)).toBe(true);
   expect(entry.backgroundOnly).toBe(false);

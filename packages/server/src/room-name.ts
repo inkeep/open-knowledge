@@ -1,5 +1,5 @@
 import {
-  isManagedArtifactDocName,
+  isManagedArtifactRoom,
   isStoredFileSessionName,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
@@ -19,7 +19,7 @@ export type Room = DocumentRoom | ReservedRoom;
 
 export function parseRoomName(name: string): Room {
   if (name === SYSTEM_DOC_NAME) return { kind: 'system', name: SYSTEM_DOC_NAME };
-  if (isManagedArtifactDocName(name)) return { kind: 'managed-artifact', name };
+  if (isManagedArtifactRoom(name)) return { kind: 'managed-artifact', name };
   if (isStoredFileSessionName(name)) return { kind: 'stored-file', name };
   return { kind: 'document', name: storedDocumentPath(name) };
 }

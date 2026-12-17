@@ -840,7 +840,7 @@ test('overlapping edits keep both versions side by side and publish them', async
   expect(notices).toEqual([
     expect.objectContaining({
       kind: 'both_kept',
-      docName: 'note.md',
+      documentPath: 'note.md',
       file: 'note.md',
       events: 1,
       kept,
@@ -881,7 +881,10 @@ test('a kept-version notice follows its document to a new path in the served fol
     'INSERT INTO doc_mapping (workspace_id, doc_id, rel_path, seq) VALUES (?, ?, ?, 1)',
     ['0-retired-binding:1:1', proposal.docId, 'retired.md'],
   );
-  const moved = expect.objectContaining({ docName: 'notes/renamed.md', file: 'notes/renamed.md' });
+  const moved = expect.objectContaining({
+    documentPath: 'notes/renamed.md',
+    file: 'notes/renamed.md',
+  });
   expect(await resolvedNotices()).toEqual([{ state: 'updated', notice: moved }]);
   expect(await resolvedNotices()).toEqual([{ state: 'current', notice: moved }]);
 });

@@ -1,7 +1,7 @@
 import {
   type DependencySlug,
   dependencySlug,
-  folderIndexDocNames,
+  folderIndexPaths,
   type IdentityKey,
   identityKey,
   JSX_SRC_REF_TAGS,
@@ -162,7 +162,7 @@ export function extractRawLinks(markdown: string): RawLink[] {
 
 export function classifyRawLinks(
   raw: readonly LocatedRawLink[],
-  sourceDocName: string,
+  sourceDocumentPath: string,
   files: GraphFileOracle | undefined,
 ): ClassifiedLinks {
   const links: ExtractedWikiLink[] = [];
@@ -172,7 +172,7 @@ export function classifyRawLinks(
     switch (link.form) {
       case 'wiki':
         links.push({
-          target: resolveSkillBundleWikiTarget(link.target, sourceDocName) ?? link.target,
+          target: resolveSkillBundleWikiTarget(link.target, sourceDocumentPath) ?? link.target,
           anchor: link.anchor,
           snippet: link.snippet,
           sourceForm: 'wiki',
@@ -190,7 +190,7 @@ export function classifyRawLinks(
         });
         break;
       case 'markdown': {
-        const classified = classifyMarkdownLink(link.href, sourceDocName, files);
+        const classified = classifyMarkdownLink(link.href, sourceDocumentPath, files);
         if (classified === null) break;
         if (classified.kind === 'text-document') {
           links.push({
@@ -217,7 +217,7 @@ export function classifyRawLinks(
       }
       case 'jsx': {
         const spec = JSX_SRC_REF_TAGS.find((candidate) => candidate.tagName === link.tag);
-        const target = spec ? resolveJsxSrcRefTarget(spec, link.src, sourceDocName) : null;
+        const target = spec ? resolveJsxSrcRefTarget(spec, link.src, sourceDocumentPath) : null;
         if (target === null) break;
         links.push({
           target,
@@ -240,13 +240,13 @@ export function classifyRawLinks(
 
 export function classifyPageLinks(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   files: GraphFileOracle | undefined,
 ): ClassifiedLinks & { readonly body: string; readonly linksByTarget: ExtractedWikiLink[] } {
   const { frontmatter, body } = stripFrontmatter(markdown);
   const classified = classifyRawLinks(
     extractLocatedLinksFromBody(body, frontmatterLineCount(frontmatter)),
-    sourceDocName,
+    sourceDocumentPath,
     files,
   );
   return { ...classified, body, linksByTarget: firstLinkPerTarget(classified.links) };
@@ -322,7 +322,7 @@ function addWikiDependencies(dependencies: Set<DependencyKey>, target: string): 
     dependencies.add(`p:${slug}`);
     if (!form.includes('/')) dependencies.add(`b:${slug}`);
     dependencies.add(`f:${identityKey('folder', form)}`);
-    for (const name of folderIndexDocNames(form)) {
+    for (const name of folderIndexPaths(form)) {
       dependencies.add(`p:${dependencySlug(name)}`);
       const indexStem = wikiLinkStem(name);
       if (indexStem !== name) dependencies.add(`p:${dependencySlug(indexStem)}`);
@@ -332,10 +332,10 @@ function addWikiDependencies(dependencies: Set<DependencyKey>, target: string): 
 
 export function resolveRawLinks(
   raw: readonly RawLink[],
-  sourceDocName: string,
+  sourceDocumentPath: string,
   catalog: LinkTargetCatalog,
 ): ResolvedLinks {
-  const classified = classifyRawLinks(raw, sourceDocName, catalog);
+  const classified = classifyRawLinks(raw, sourceDocumentPath, catalog);
   const { edges, dependencies } = resolveClassifiedLinks(classified.links, catalog);
   return {
     edges,

@@ -73,7 +73,7 @@ const POPULATED_DOCUMENTS: readonly DocumentListEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     isSymlink: false,
     targetPath: null,
@@ -190,7 +190,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: () => {},
       closeDocument: () => {},
@@ -517,7 +517,7 @@ function rootWrite(file: File): DesktopWriteCall {
     file,
     target: {
       projectUrl: BRAIN_URL,
-      parentDocName: file.name,
+      parentPath: file.name,
       linksPage: false,
       placement: 'parent_dir',
       folder: '',
@@ -640,7 +640,7 @@ describe('FileTree external file drop in a Desktop window showing a Cloud brain'
         file: first,
         target: {
           projectUrl: BRAIN_URL,
-          parentDocName: 'notes/a.png',
+          parentPath: 'notes/a.png',
           linksPage: false,
           placement: 'parent_dir',
           folder: 'notes',
@@ -651,7 +651,7 @@ describe('FileTree external file drop in a Desktop window showing a Cloud brain'
         file: second,
         target: {
           projectUrl: BRAIN_URL,
-          parentDocName: 'notes/b.png',
+          parentPath: 'notes/b.png',
           linksPage: false,
           placement: 'parent_dir',
           folder: 'notes',

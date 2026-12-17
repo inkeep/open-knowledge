@@ -98,7 +98,7 @@ const { subscribeToFileTreeMenuActionDelete, subscribeToFileTreeMenuActionDuplic
 const DOC_TARGET = {
   kind: 'doc',
   target: 'notes/source.md',
-  docName: 'notes/source.md',
+  documentPath: 'notes/source.md',
 } as ResolvedNavigationTarget;
 
 const ASSET_TARGET = {

@@ -6,7 +6,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 const SKILL_DOC = '.agents/skills/ask-matt/SKILL.md';
@@ -71,7 +71,7 @@ vi.mock('@/editor/DocumentContext', () => {
   return {
     isBlobRunnerNewTabId: () => false,
     useDocumentContext: () => ({
-      activeDocName: rig.tabs[0] ?? null,
+      activePath: rig.tabs[0] ?? null,
       activeTabId: rig.tabs[0] ?? null,
       openTabs: rig.tabs,
       visibleTabIds: rig.tabs,
@@ -105,7 +105,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  publishStudioDocNames(new Set());
+  publishStudioPaths(new Set());
   setBrowserBrainId(null);
   rig.managed = false;
 });
@@ -131,7 +131,7 @@ const FILE_ACTIONS = [/^Duplicate/, /^Rename/, /^(Delete|Move to trash)$/, /^Cop
 
 describe("a skill's SKILL.md tab", () => {
   test('in the Studio view is labelled with the skill and offers the skill menu', async () => {
-    publishStudioDocNames(new Set([SKILL_DOC]));
+    publishStudioPaths(new Set([SKILL_DOC]));
 
     const menu = await openTabMenu([SKILL_DOC], 'ask-matt');
 
@@ -142,7 +142,7 @@ describe("a skill's SKILL.md tab", () => {
 
   test('in the Studio view of a skill OpenKnowledge manages offers no skill menu', async () => {
     rig.managed = true;
-    publishStudioDocNames(new Set([SKILL_DOC]));
+    publishStudioPaths(new Set([SKILL_DOC]));
 
     const menu = await openTabMenu([SKILL_DOC], 'ask-matt');
 

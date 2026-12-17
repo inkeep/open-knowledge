@@ -17,15 +17,15 @@ async function runSessionBatch(
   n: number,
   transactsPerSession: number,
 ): Promise<{ durationMs: number; heapDeltaBytes: number }> {
-  const docName = `nfr7-${crypto.randomUUID()}.md`;
-  const created = await createPageRequest(server, { path: docName });
+  const documentPath = `nfr7-${crypto.randomUUID()}.md`;
+  const created = await createPageRequest(server, { path: documentPath });
   expect(created.status, await created.clone().text()).toBe(201);
 
   const heapBefore = process.memoryUsage().heapUsed;
   const start = performance.now();
 
   for (let i = 0; i < n; i++) {
-    const session = await server.sessionManager.getSession(docName, `perf-agent-${i}`);
+    const session = await server.sessionManager.getSession(documentPath, `perf-agent-${i}`);
     for (let t = 0; t < transactsPerSession; t++) {
       session.dc.document.transact(() => {
         session.dc.document.getText('source').insert(0, 'x');
@@ -36,7 +36,7 @@ async function runSessionBatch(
   const durationMs = performance.now() - start;
   const heapDeltaBytes = process.memoryUsage().heapUsed - heapBefore;
 
-  await server.sessionManager.closeAllForDoc(docName);
+  await server.sessionManager.closeAllForDoc(documentPath);
 
   return { durationMs, heapDeltaBytes };
 }

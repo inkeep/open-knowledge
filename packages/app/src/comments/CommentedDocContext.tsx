@@ -1,29 +1,29 @@
 import { createContext, type ReactNode, use } from 'react';
 
 interface CommentedDocContextValue {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly docId: string | null;
 }
 
 const CommentedDocContext = createContext<CommentedDocContextValue>({
-  docName: null,
+  documentPath: null,
   docId: null,
 });
 
 export function CommentedDocProvider({
-  docName,
+  documentPath,
   docId,
   children,
 }: {
-  docName: string | null;
+  documentPath: string | null;
   docId: string | null;
   children: ReactNode;
 }) {
-  return <CommentedDocContext value={{ docName, docId }}>{children}</CommentedDocContext>;
+  return <CommentedDocContext value={{ documentPath, docId }}>{children}</CommentedDocContext>;
 }
 
-export function useCommentedDocName(): string | null {
-  return use(CommentedDocContext).docName;
+export function useCommentedPath(): string | null {
+  return use(CommentedDocContext).documentPath;
 }
 
 export function useCommentedDocId(): string | null {

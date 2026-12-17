@@ -396,8 +396,8 @@ async function savedFolder() {
   const passes = async (count: number) => {
     for (let pass = 0; pass < count; pass += 1) await host.localBrain.files.reconcile();
   };
-  const write = async (docName: string, content: string) =>
-    (await (await replaceExisting(host, `${docName}.md`, content)).json()) as {
+  const write = async (documentPath: string, content: string) =>
+    (await (await replaceExisting(host, `${documentPath}.md`, content)).json()) as {
       outcome?: string;
       saved?: boolean;
       detail?: string;

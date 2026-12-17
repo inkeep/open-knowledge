@@ -38,9 +38,9 @@ export async function startDeletionScenario(
   registerCleanup: (cleanup: () => Promise<void>) => void,
 ) {
   resetMetrics();
-  const docName = `deletion-${randomUUID()}.md`;
+  const documentPath = `deletion-${randomUUID()}.md`;
   const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-delete-')));
-  const filePath = join(contentDir, docName);
+  const filePath = join(contentDir, documentPath);
   const followers = Promise.withResolvers<void>();
   const clients = new Set<TestClient>();
   const admittedDocuments = new WeakMap<TestClient, Document | undefined>();
@@ -96,12 +96,12 @@ export async function startDeletionScenario(
   const post = (route: string, body: unknown) => postToHost(running.baseUrl, route, body);
 
   const open = async (options: { createOnStoreBacked?: boolean } = {}) => {
-    const client = await createTestClient(running.port, docName, {
+    const client = await createTestClient(running.port, documentPath, {
       resetOnCleanup: false,
       ...options,
     });
     clients.add(client);
-    admittedDocuments.set(client, running.hocuspocus.documents.get(docName));
+    admittedDocuments.set(client, running.hocuspocus.documents.get(documentPath));
     client.provider.on('close', () => closedClients.add(client));
     return client;
   };
@@ -112,10 +112,10 @@ export async function startDeletionScenario(
   };
 
   const create = async () => {
-    expect((await createPageRequest(running, { path: docName })).status).toBe(201);
+    expect((await createPageRequest(running, { path: documentPath })).status).toBe(201);
     const client = await open();
     const response = await post('/api/agent-write-md', {
-      docName,
+      documentPath,
       markdown: RECREATED,
       position: 'replace',
       agentId: 'deletion-test',
@@ -128,9 +128,9 @@ export async function startDeletionScenario(
   const finishDeletion = () => recheckLocalFiles(running);
 
   const snapshot = async (client?: TestClient) => {
-    const resident = running.hocuspocus.documents.get(docName);
+    const resident = running.hocuspocus.documents.get(documentPath);
     const listedNames = await readListedDocumentNames(running.baseUrl);
-    const linksResponse = await fetchForwardLinks(running.baseUrl, docName);
+    const linksResponse = await fetchForwardLinks(running.baseUrl, documentPath);
     expect([200, 404]).toContain(linksResponse.status);
     const forwardLinks =
       linksResponse.status === 404
@@ -148,12 +148,12 @@ export async function startDeletionScenario(
       clientContent: client?.ytext.toString() ?? null,
       clientLifecycleStatus: client?.doc.getMap('lifecycle').get('status') ?? null,
       clientClosed: client !== undefined && closedClients.has(client),
-      listed: listedNames.includes(docName),
+      listed: listedNames.includes(documentPath),
       forwardLinks,
     };
   };
 
-  const lineage = () => running.readLineage(docName);
+  const lineage = () => running.readLineage(documentPath);
 
   const lineageCommitted = (from: ReturnType<typeof lineage>) => {
     const committed = Promise.withResolvers<NonNullable<ReturnType<typeof lineage>>>();
@@ -182,7 +182,7 @@ export async function startDeletionScenario(
   };
 
   const loadedLineages = (client: TestClient) => {
-    const resident = running.hocuspocus.documents.get(docName);
+    const resident = running.hocuspocus.documents.get(documentPath);
     return {
       resident: resident === undefined ? undefined : identifiedLineageOfLoadedDoc(resident),
       client: identifiedLineageOfLoadedDoc(client.doc),
@@ -194,7 +194,7 @@ export async function startDeletionScenario(
     const extensions = running.hocuspocus.configuration.extensions;
     const witness: Extension = {
       async onConnect({ documentName }) {
-        if (documentName === docName) attempted.resolve();
+        if (documentName === documentPath) attempted.resolve();
       },
     };
     extensions.push(witness);
@@ -206,7 +206,7 @@ export async function startDeletionScenario(
 
   return {
     server: running,
-    docName,
+    documentPath,
     open,
     lineage,
     lineageCommitted,
@@ -219,11 +219,11 @@ export async function startDeletionScenario(
     finishDeletion,
     releaseFollowers: followers.resolve,
     async deleteThroughApi() {
-      expect((await deletePageRequest(running, docName)).status).toBe(200);
+      expect((await deletePageRequest(running, documentPath)).status).toBe(200);
     },
     deleteExternally: () => unlinkSync(filePath),
     async readDocument() {
-      const response = await fetchDocumentContent(running.baseUrl, docName);
+      const response = await fetchDocumentContent(running.baseUrl, documentPath);
       expect(response.status).toBe(200);
       return DocumentContentSchema.parse(await response.json());
     },

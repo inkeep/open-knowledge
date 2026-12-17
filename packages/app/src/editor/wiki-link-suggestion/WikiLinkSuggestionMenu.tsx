@@ -36,7 +36,7 @@ interface WikiLinkSuggestionMenuProps {
 
 function itemKey(item: WikiLinkSuggestionItem): string {
   if (item.kind === 'asset') return item.target;
-  return item.kind === 'anchor' ? `${item.docName}#${item.slug}` : item.docName;
+  return item.kind === 'anchor' ? `${item.documentPath}#${item.slug}` : item.documentPath;
 }
 
 function announcementText(item: WikiLinkSuggestionItem): string {
@@ -202,9 +202,9 @@ export function WikiLinkSuggestionMenu({
               <span className="truncate font-medium">
                 {item.kind === 'create' || item.kind === 'link' ? item.actionLabel : item.title}
               </span>
-              {item.kind === 'page' && item.title !== pageLabelOf(item.docName) && (
+              {item.kind === 'page' && item.title !== pageLabelOf(item.documentPath) && (
                 <span className="line-clamp-2 break-all text-xs text-muted-foreground">
-                  {pageLabelOf(item.docName)}
+                  {pageLabelOf(item.documentPath)}
                 </span>
               )}
               {item.kind === 'asset' && (
@@ -214,7 +214,7 @@ export function WikiLinkSuggestionMenu({
               )}
               {item.kind === 'create' && (
                 <span className="line-clamp-2 break-all text-xs text-muted-foreground">
-                  {item.docName}.md
+                  {item.documentPath}.md
                 </span>
               )}
             </span>

@@ -42,7 +42,9 @@ export interface AssetContextMenuProps {
 
 function syncedFileOf(target: ContextMenuTarget): CloudSyncedFile | null {
   if (target.kind !== 'wiki-link') return syncedFileAt(target.relPath);
-  return target.docName === null ? null : { kind: 'document', docName: target.docName };
+  return target.documentPath === null
+    ? null
+    : { kind: 'document', documentPath: target.documentPath };
 }
 
 export function AssetContextMenu({ request, onClose }: AssetContextMenuProps) {

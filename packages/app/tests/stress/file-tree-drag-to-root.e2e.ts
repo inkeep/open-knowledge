@@ -7,7 +7,7 @@ import {
 } from './_helpers';
 import { browserTabSessionStorageKey } from './_helpers/tab-session-storage-key.ts';
 
-async function expectDocNames(
+async function expectPaths(
   baseURL: string,
   { present, absent }: { present: string; absent: string },
 ): Promise<void> {
@@ -59,7 +59,7 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
 
     await dragTreeRowToEmptyRootArea(page, 'parent/child', true);
 
-    await expectDocNames(workerServer.baseURL, {
+    await expectPaths(workerServer.baseURL, {
       present: 'child/note.md',
       absent: 'parent/child/note.md',
     });
@@ -100,7 +100,7 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
 
     await dragTreeRowToEmptyRootArea(page, 'folder/note', false);
 
-    await expectDocNames(workerServer.baseURL, { present: 'note.md', absent: 'folder/note.md' });
+    await expectPaths(workerServer.baseURL, { present: 'note.md', absent: 'folder/note.md' });
 
     await expect(sidebar.locator('[role="treeitem"][data-item-path="note.md"]')).toBeVisible({
       timeout: 10_000,

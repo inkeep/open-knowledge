@@ -109,7 +109,7 @@ async function renderToolbar(
       <TooltipProvider>
         <DocumentPageActions
           deckSourceOnly={slideDecks !== 'dual-mode'}
-          activeDocName={DOC}
+          activePath={DOC}
           activeProvider={provider}
           isSourceMode={false}
           sourceDisabled={false}
@@ -236,7 +236,7 @@ describe('EditorToolbar — no device place serves the Slidev setting', () => {
         <TooltipProvider>
           <DocumentPageActions
             deckSourceOnly
-            activeDocName={DOC}
+            activePath={DOC}
             activeProvider={provider}
             isSourceMode={false}
             sourceDisabled={false}

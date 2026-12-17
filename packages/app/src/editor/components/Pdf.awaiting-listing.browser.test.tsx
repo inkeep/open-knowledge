@@ -79,7 +79,7 @@ describe('local: a PDF shown while the first listing is in flight', () => {
           listingOf([
             {
               kind: 'asset',
-              docName: PDF_PATH,
+              documentPath: PDF_PATH,
               path: PDF_PATH,
               docExt: '.pdf',
               assetExt: '.pdf',

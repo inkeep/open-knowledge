@@ -8,8 +8,8 @@ import {
   configContentNavigationTarget,
   createDirForNavigationTarget,
   deriveKnownFolderPaths,
-  docNameForNavigationTarget,
   docNavigationTarget,
+  documentPathForNavigationTarget,
   downgradeFolderIndexForHashNav,
   hashFromDocNavigationTarget,
   largeFileNavigationTarget,
@@ -39,17 +39,17 @@ describe('resolveNavigationTarget', () => {
       expect(resolveNavigationTarget('A B', { pages: listedPages(...order) })).toEqual({
         kind: 'doc',
         target: 'a-b.md',
-        docName: 'a-b.md',
+        documentPath: 'a-b.md',
       });
     }
   });
 
   test('resolves managed-artifact docs as real doc targets (never missing)', () => {
-    const docName = '__skill__/global/foo';
-    expect(resolveNavigationTarget(docName, { pages: new Set() })).toEqual({
+    const documentPath = '__skill__/global/foo';
+    expect(resolveNavigationTarget(documentPath, { pages: new Set() })).toEqual({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     });
   });
 
@@ -58,7 +58,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolveNavigationTarget(target, { pages: new Set() })).toEqual({
       kind: 'doc',
       target,
-      docName: target,
+      documentPath: target,
     });
   });
 
@@ -68,7 +68,7 @@ describe('resolveNavigationTarget', () => {
     ).toEqual({
       kind: 'doc',
       target: '__skill__/global/demo/references/notes.md',
-      docName: '__skill__/global/demo/references/notes.md',
+      documentPath: '__skill__/global/demo/references/notes.md',
     });
     expect(
       resolveNavigationTarget('__skill__/global/demo/references/sub/deep.mdx', {
@@ -77,7 +77,7 @@ describe('resolveNavigationTarget', () => {
     ).toEqual({
       kind: 'doc',
       target: '__skill__/global/demo/references/sub/deep.mdx',
-      docName: '__skill__/global/demo/references/sub/deep.mdx',
+      documentPath: '__skill__/global/demo/references/sub/deep.mdx',
     });
   });
 
@@ -85,7 +85,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolveNavigationTarget('__skill__/global/demo', { pages: new Set() })).toEqual({
       kind: 'doc',
       target: '__skill__/global/demo',
-      docName: '__skill__/global/demo',
+      documentPath: '__skill__/global/demo',
     });
   });
 
@@ -93,7 +93,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolveNavigationTarget('__skill__/project/foo', { pages: new Set() })).toEqual({
       kind: 'doc',
       target: '.openknowledge/skills/foo/SKILL.md',
-      docName: '.openknowledge/skills/foo/SKILL.md',
+      documentPath: '.openknowledge/skills/foo/SKILL.md',
     });
   });
 
@@ -102,7 +102,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolveNavigationTarget(skillDoc, { pages: listedPages(skillDoc) })).toEqual({
       kind: 'doc',
       target: skillDoc,
-      docName: skillDoc,
+      documentPath: skillDoc,
     });
   });
 
@@ -115,7 +115,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'reports.md',
-      docName: 'reports.md',
+      documentPath: 'reports.md',
     });
   });
 
@@ -128,7 +128,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'docs/guide.md',
-      docName: 'docs/guide.md',
+      documentPath: 'docs/guide.md',
     });
   });
 
@@ -141,7 +141,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'docs/guide.md',
-      docName: 'docs/guide.md',
+      documentPath: 'docs/guide.md',
     });
   });
 
@@ -153,7 +153,7 @@ describe('resolveNavigationTarget', () => {
         folderPaths: new Set(['docs']),
       });
 
-      expect(resolved).toEqual({ kind: 'doc', target: path, docName: path });
+      expect(resolved).toEqual({ kind: 'doc', target: path, documentPath: path });
     },
   );
 
@@ -166,7 +166,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'hello.md',
-      docName: 'hello.md',
+      documentPath: 'hello.md',
     });
   });
 
@@ -192,7 +192,7 @@ describe('resolveNavigationTarget', () => {
       kind: 'folder-index',
       target: 'reports',
       folderPath: 'reports',
-      docName: 'reports/index.md',
+      documentPath: 'reports/index.md',
       noteKind: 'canonical-index',
     });
   });
@@ -206,7 +206,7 @@ describe('resolveNavigationTarget', () => {
       kind: 'folder-index',
       target: 'reports',
       folderPath: 'reports',
-      docName: 'reports/reports.mdx',
+      documentPath: 'reports/reports.mdx',
       noteKind: 'legacy-folder-note',
     });
   });
@@ -244,7 +244,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'team-data/project-x/analysis.md',
-      docName: 'team-data/project-x/analysis.md',
+      documentPath: 'team-data/project-x/analysis.md',
     });
   });
 
@@ -257,7 +257,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'subfolder/project-x.md',
-      docName: 'subfolder/project-x.md',
+      documentPath: 'subfolder/project-x.md',
     });
   });
 
@@ -270,7 +270,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'analysis.md',
-      docName: 'analysis.md',
+      documentPath: 'analysis.md',
     });
   });
 
@@ -290,7 +290,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'Sub-Analysis.md',
-      docName: 'Sub-Analysis.md',
+      documentPath: 'Sub-Analysis.md',
     });
   });
 
@@ -307,7 +307,7 @@ describe('resolveNavigationTarget', () => {
       kind: 'folder-index',
       target: 'reports',
       folderPath: 'reports',
-      docName: 'reports/index.md',
+      documentPath: 'reports/index.md',
       noteKind: 'canonical-index',
     });
   });
@@ -322,7 +322,7 @@ describe('resolveNavigationTarget', () => {
       kind: 'folder-index',
       target: 'reports',
       folderPath: 'reports',
-      docName: 'reports/reports.md',
+      documentPath: 'reports/reports.md',
       noteKind: 'legacy-folder-note',
     });
   });
@@ -352,7 +352,7 @@ describe('resolveNavigationTarget', () => {
     expect(resolved).toEqual({
       kind: 'doc',
       target: 'other/analysis.md',
-      docName: 'other/analysis.md',
+      documentPath: 'other/analysis.md',
     });
   });
 
@@ -534,7 +534,7 @@ describe('resolveNavigationTarget — folder-shaped .openknowledge targets', () 
     ).toEqual({
       kind: 'doc',
       target: '.openknowledge/skills/writer/SKILL.md',
-      docName: '.openknowledge/skills/writer/SKILL.md',
+      documentPath: '.openknowledge/skills/writer/SKILL.md',
     });
     expect(resolveNavigationTarget('articles/.openknowledge/notes.md', options)).toMatchObject({
       kind: 'asset',
@@ -577,7 +577,7 @@ describe('resolveNavigationTarget .openknowledge guard', () => {
     expect(resolveNavigationTarget('.openknowledge/skills/writer/SKILL.md', options)).toEqual({
       kind: 'doc',
       target: '.openknowledge/skills/writer/SKILL.md',
-      docName: '.openknowledge/skills/writer/SKILL.md',
+      documentPath: '.openknowledge/skills/writer/SKILL.md',
     });
   });
 
@@ -597,10 +597,10 @@ describe('resolveNavigationTarget .openknowledge guard', () => {
   });
 });
 
-describe('docNameForNavigationTarget', () => {
+describe('documentPathForNavigationTarget', () => {
   test('returns null for folder targets so folder navigation stays doc-free', () => {
     expect(
-      docNameForNavigationTarget({
+      documentPathForNavigationTarget({
         kind: 'folder',
         target: 'reports',
         folderPath: 'reports',
@@ -610,17 +610,17 @@ describe('docNameForNavigationTarget', () => {
 
   test('returns the editable doc name for live and missing targets', () => {
     expect(
-      docNameForNavigationTarget({
+      documentPathForNavigationTarget({
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/index',
+        documentPath: 'reports/index',
         noteKind: 'canonical-index',
       }),
     ).toBe('reports/index');
 
     expect(
-      docNameForNavigationTarget({
+      documentPathForNavigationTarget({
         kind: 'missing',
         target: 'reports/new-note',
       }),
@@ -629,10 +629,10 @@ describe('docNameForNavigationTarget', () => {
 
   test('returns the represented doc name for large-file targets', () => {
     expect(
-      docNameForNavigationTarget({
+      documentPathForNavigationTarget({
         kind: 'large-file',
         target: 'big',
-        docName: 'big',
+        documentPath: 'big',
         size: 101,
         limit: 100,
       }),
@@ -654,7 +654,7 @@ describe('createDirForNavigationTarget', () => {
       createDirForNavigationTarget({
         kind: 'large-file',
         target: 'Cabinet/huge',
-        docName: 'Cabinet/huge',
+        documentPath: 'Cabinet/huge',
         size: 101,
         limit: 100,
       }),
@@ -663,7 +663,7 @@ describe('createDirForNavigationTarget', () => {
       createDirForNavigationTarget({
         kind: 'doc',
         target: 'notes/q1/plan',
-        docName: 'notes/q1/plan',
+        documentPath: 'notes/q1/plan',
       }),
     ).toBe('notes/q1');
     expect(createDirForNavigationTarget({ kind: 'missing', target: 'reports/new-note' })).toBe(
@@ -672,9 +672,9 @@ describe('createDirForNavigationTarget', () => {
   });
 
   test('a selected root-level file or no selection places new items at the root', () => {
-    expect(createDirForNavigationTarget({ kind: 'doc', target: 'README', docName: 'README' })).toBe(
-      '',
-    );
+    expect(
+      createDirForNavigationTarget({ kind: 'doc', target: 'README', documentPath: 'README' }),
+    ).toBe('');
     expect(
       createDirForNavigationTarget({
         kind: 'asset',
@@ -699,7 +699,7 @@ describe('createDirForNavigationTarget', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/index',
+        documentPath: 'reports/index',
         noteKind: 'canonical-index',
       }),
     ).toBe('reports');
@@ -708,7 +708,7 @@ describe('createDirForNavigationTarget', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/reports',
+        documentPath: 'reports/reports',
         noteKind: 'legacy-folder-note',
       }),
     ).toBe('reports');
@@ -719,7 +719,7 @@ describe('createDirForNavigationTarget', () => {
       createDirForNavigationTarget({
         kind: 'doc',
         target: '.openknowledge/skills/writer/SKILL',
-        docName: '.openknowledge/skills/writer/SKILL',
+        documentPath: '.openknowledge/skills/writer/SKILL',
       }),
     ).toBe('');
     expect(
@@ -747,7 +747,7 @@ describe('large-file open guard', () => {
         {
           kind: 'doc',
           target: 'big',
-          docName: 'big',
+          documentPath: 'big',
         },
         new Map([['big', { size: 101 }]]),
         100,
@@ -755,7 +755,7 @@ describe('large-file open guard', () => {
     ).toEqual({
       kind: 'large-file',
       target: 'big',
-      docName: 'big',
+      documentPath: 'big',
       size: 101,
       limit: 100,
     });
@@ -765,7 +765,7 @@ describe('large-file open guard', () => {
     const target = {
       kind: 'doc',
       target: 'exact',
-      docName: 'exact',
+      documentPath: 'exact',
     } as const;
 
     expect(withLargeFileOpenGuard(target, new Map([['exact', { size: 100 }]]), 100)).toBe(target);
@@ -778,7 +778,7 @@ describe('large-file open guard', () => {
           kind: 'folder-index',
           target: 'reports',
           folderPath: 'reports',
-          docName: 'reports/index',
+          documentPath: 'reports/index',
           noteKind: 'canonical-index',
         },
         new Map([['reports/index', { size: 101 }]]),
@@ -787,7 +787,7 @@ describe('large-file open guard', () => {
     ).toEqual({
       kind: 'large-file',
       target: 'reports/index',
-      docName: 'reports/index',
+      documentPath: 'reports/index',
       size: 101,
       limit: 100,
     });
@@ -801,14 +801,14 @@ describe('large-file open guard', () => {
         {
           kind: 'doc',
           target: 'oversized',
-          docName: 'oversized',
+          documentPath: 'oversized',
         },
         new Map([['oversized', { size: oversizedBytes }]]),
       ),
     ).toEqual({
       kind: 'large-file',
       target: 'oversized',
-      docName: 'oversized',
+      documentPath: 'oversized',
       size: oversizedBytes,
       limit: DOCUMENT_OPEN_BYTE_LIMIT,
     });
@@ -826,7 +826,7 @@ describe('downgradeFolderIndexForHashNav', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/index',
+        documentPath: 'reports/index',
         noteKind: 'canonical-index',
       }),
     ).toEqual({
@@ -842,7 +842,7 @@ describe('downgradeFolderIndexForHashNav', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/reports',
+        documentPath: 'reports/reports',
         noteKind: 'legacy-folder-note',
       }),
     ).toEqual({
@@ -853,7 +853,7 @@ describe('downgradeFolderIndexForHashNav', () => {
   });
 
   test('passes through non-folder-index targets unchanged', () => {
-    const doc = { kind: 'doc', target: 'foo', docName: 'foo' } as const;
+    const doc = { kind: 'doc', target: 'foo', documentPath: 'foo' } as const;
     expect(downgradeFolderIndexForHashNav(doc)).toBe(doc);
 
     const folder = { kind: 'folder', target: 'reports', folderPath: 'reports' } as const;
@@ -870,12 +870,12 @@ describe('resolveNavigationTarget — Mermaid docs', () => {
     expect(resolveNavigationTarget('assets/flow.mmd', { pages })).toEqual({
       kind: 'doc',
       target: 'assets/flow.mmd',
-      docName: 'assets/flow.mmd',
+      documentPath: 'assets/flow.mmd',
     });
     expect(resolveNavigationTarget('diagrams/seq.mermaid', { pages })).toEqual({
       kind: 'doc',
       target: 'diagrams/seq.mermaid',
-      docName: 'diagrams/seq.mermaid',
+      documentPath: 'diagrams/seq.mermaid',
     });
   });
 
@@ -892,7 +892,7 @@ describe('editable text docs resolve as doc targets', () => {
       folderPaths: new Set<string>(),
       assetPaths: new Set<string>(['src/util.ts']),
     } as never);
-    expect(target).toMatchObject({ kind: 'doc', docName: 'src/util.ts' });
+    expect(target).toMatchObject({ kind: 'doc', documentPath: 'src/util.ts' });
   });
 });
 
@@ -905,7 +905,7 @@ describe('markdown-extension normalization preserves document identity', () => {
     ).toEqual({
       kind: 'doc',
       target: '__skill__/global/my-skill/references/guide.mdx',
-      docName: '__skill__/global/my-skill/references/guide.mdx',
+      documentPath: '__skill__/global/my-skill/references/guide.mdx',
     });
   });
 
@@ -916,7 +916,7 @@ describe('markdown-extension normalization preserves document identity', () => {
       }),
     ).toMatchObject({
       kind: 'doc',
-      docName: '__extskill__/my-skill/references/guide.mdx',
+      documentPath: '__extskill__/my-skill/references/guide.mdx',
     });
   });
 
@@ -925,7 +925,7 @@ describe('markdown-extension normalization preserves document identity', () => {
     expect(resolveNavigationTarget('specs/demo/SPEC.md', { pages })).toEqual({
       kind: 'doc',
       target: 'specs/demo/SPEC.md',
-      docName: 'specs/demo/SPEC.md',
+      documentPath: 'specs/demo/SPEC.md',
     });
   });
 
@@ -937,7 +937,7 @@ describe('markdown-extension normalization preserves document identity', () => {
     pages.add('notes/idea.md.md');
     expect(resolveNavigationTarget('notes/idea.md.md', { pages })).toMatchObject({
       kind: 'doc',
-      docName: 'notes/idea.md.md',
+      documentPath: 'notes/idea.md.md',
     });
   });
 
@@ -946,24 +946,26 @@ describe('markdown-extension normalization preserves document identity', () => {
     expect(resolveNavigationTarget('specs/demo/NOTE.md', { pages })).toEqual({
       kind: 'doc',
       target: 'specs/demo/NOTE.md',
-      docName: 'specs/demo/NOTE.md',
+      documentPath: 'specs/demo/NOTE.md',
     });
   });
 
   test('the system document name passes through untouched', () => {
-    const docName = '__system__';
-    expect(resolveNavigationTarget(docName, { pages: new Set([docName]) })).toEqual({
+    const documentPath = '__system__';
+    expect(resolveNavigationTarget(documentPath, { pages: new Set([documentPath]) })).toEqual({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     });
-    expect(resolveNavigationTarget(docName, { pages: new Set<string>() }).target).toBe(docName);
+    expect(resolveNavigationTarget(documentPath, { pages: new Set<string>() }).target).toBe(
+      documentPath,
+    );
   });
 
   test('non-markdown doc names keep their extension', () => {
     expect(resolveNavigationTarget('assets/flow.mmd', { pages: new Set<string>() })).toMatchObject({
       kind: 'doc',
-      docName: 'assets/flow.mmd',
+      documentPath: 'assets/flow.mmd',
     });
   });
 });
@@ -977,7 +979,7 @@ describe('resolveNavigationTarget across canonically equivalent spellings', () =
       resolveNavigationTarget(NFC, {
         pages: createTargetNamespace('document', [`${NFD}.md`, 'notes.md']),
       }),
-    ).toEqual({ kind: 'doc', target: `${NFD}.md`, docName: `${NFD}.md` });
+    ).toEqual({ kind: 'doc', target: `${NFD}.md`, documentPath: `${NFD}.md` });
   });
 
   test('a folder-shaped target resolves its index note under the stored spelling', () => {
@@ -986,14 +988,14 @@ describe('resolveNavigationTarget across canonically equivalent spellings', () =
       kind: 'folder-index',
       target: NFC,
       folderPath: NFD,
-      docName: `${NFD}/index.md`,
+      documentPath: `${NFD}/index.md`,
       noteKind: 'canonical-index',
     });
     expect(resolveNavigationTarget(NFC, { pages })).toEqual({
       kind: 'folder-index',
       target: NFC,
       folderPath: NFD,
-      docName: `${NFD}/index.md`,
+      documentPath: `${NFD}/index.md`,
       noteKind: 'canonical-index',
     });
   });
@@ -1021,7 +1023,7 @@ describe('machineSkillOpen', () => {
       machineSkillOpen({
         kind: 'doc',
         target: '__skill__/global/demo@codex',
-        docName: '__skill__/global/demo@codex',
+        documentPath: '__skill__/global/demo@codex',
       }),
     ).toEqual({
       kind: 'skill-file',
@@ -1039,19 +1041,19 @@ describe('machineSkillOpen', () => {
         machineSkillOpen({
           kind: 'doc',
           target: `__skill__/global/demo@codex/${path}`,
-          docName: `__skill__/global/demo@codex/${path}`,
+          documentPath: `__skill__/global/demo@codex/${path}`,
         }),
       ).toMatchObject({ kind: 'skill-file', name: 'demo', host: 'codex', path });
     }
   });
 
   test('project skills, ordinary documents and other targets are left alone', () => {
-    for (const docName of [
+    for (const documentPath of [
       '__skill__/project/demo',
       '.claude/skills/demo/SKILL.md',
       'notes/a.md',
     ]) {
-      expect(machineSkillOpen({ kind: 'doc', target: docName, docName })).toBeNull();
+      expect(machineSkillOpen({ kind: 'doc', target: documentPath, documentPath })).toBeNull();
     }
     expect(machineSkillOpen({ kind: 'folder', target: 'notes', folderPath: 'notes' })).toBeNull();
   });
@@ -1063,7 +1065,7 @@ describe('the view a document opens in', () => {
     expect(target).toEqual({
       kind: 'doc',
       target: '.claude/skills/run tests/SKILL.md',
-      docName: '.claude/skills/run tests/SKILL.md',
+      documentPath: '.claude/skills/run tests/SKILL.md',
       view: 'studio',
     });
     expect(hashFromDocNavigationTarget(target)).toBe(
@@ -1072,9 +1074,9 @@ describe('the view a document opens in', () => {
   });
 
   function listDocuments(documents: readonly string[]) {
-    const paths = new Map(documents.map((path) => [path, storedDocumentPath(path)]));
+    const paths = new Set(documents.map(storedDocumentPath));
     setPageListCache({
-      pages: new Set(paths.keys()),
+      pages: paths,
       folderPaths: new Set(),
       pagesBySlug: new Map(),
       documentIndex: documentIndexOf(paths, true),
@@ -1089,10 +1091,10 @@ describe('the view a document opens in', () => {
     ['.agents/skills/demo/references/notes.mdx', '#/.agents/skills/demo/references/notes.mdx'],
     ['notes/SKILL.md', '#/notes/SKILL.md'],
     ['__skill__/global/demo', '#/__skill__/global/demo'],
-  ])('%s has only the plain view, at its file address %s', (docName, address) => {
+  ])('%s has only the plain view, at its file address %s', (documentPath, address) => {
     listDocuments(['.agents/skills/demo/references/notes.mdx', 'notes/SKILL.md']);
-    const target = docNavigationTarget(docName, 'studio');
-    expect(target).toEqual({ kind: 'doc', target: docName, docName });
+    const target = docNavigationTarget(documentPath, 'studio');
+    expect(target).toEqual({ kind: 'doc', target: documentPath, documentPath });
     expect(hashFromDocNavigationTarget(target)).toBe(address);
   });
 
@@ -1102,7 +1104,7 @@ describe('the view a document opens in', () => {
     expect(target).toEqual({
       kind: 'doc',
       target: '.agents/skills/demo/SKILL.md',
-      docName: '.agents/skills/demo/SKILL.md',
+      documentPath: '.agents/skills/demo/SKILL.md',
     });
     expect(hashFromDocNavigationTarget(target)).toBe('#/.agents/skills/demo/SKILL.md');
   });

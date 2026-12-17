@@ -123,7 +123,7 @@ describe.each(PAGES)('a page with $name', (page) => {
         ytext: server.getText('source'),
         mdManager,
         schema,
-        docName: 'per-block-blank-lines.md',
+        documentPath: 'per-block-blank-lines.md',
       });
       try {
         seed(server, viewer, route, page.body);

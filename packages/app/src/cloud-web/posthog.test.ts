@@ -264,7 +264,7 @@ test('sends route templates and no file path, page title or element text', async
   const { setPostHogAccount } = await import('./posthog');
   await setPostHogAccount('account-1');
   const page =
-    'https://app.example/acme/q4-roadmap/~/plans/q4-roadmap.md?docName=q4-roadmap#Quarterly';
+    'https://app.example/acme/q4-roadmap/~/plans/q4-roadmap.md?documentPath=q4-roadmap#Quarterly';
   const event: CaptureResult = {
     uuid: 'event-1',
     event: '$autocapture',
@@ -306,7 +306,7 @@ test('sends route templates and no file path, page title or element text', async
     timestamp: new Date('2026-11-11T00:00:00Z'),
   };
   const sent = configuration?.before_send?.(event);
-  expect(JSON.stringify(sent)).not.toMatch(/q4-roadmap|Quarterly|docName/);
+  expect(JSON.stringify(sent)).not.toMatch(/q4-roadmap|Quarterly|docName|documentPath/);
   expect(sent).toEqual({
     uuid: 'event-1',
     event: '$autocapture',

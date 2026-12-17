@@ -24,9 +24,9 @@ test.describe('Spelling settings — browser host', () => {
   });
 
   test('the editor leaves spelling to the browser', async ({ page, api }) => {
-    const docName = `test-spellcheck-browser-${Date.now().toString(36)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-spellcheck-browser-${Date.now().toString(36)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector(EDITOR);
     await expectBrowserHost(page);
 

@@ -75,8 +75,8 @@ describe('CrdtFileSystem reads', () => {
     await bash.exec('cat notes/plan.md src/a.ts');
 
     expect(fs.readLog()).toEqual([
-      { path: 'notes/plan.md', docName: 'notes/plan.md', version: { epoch: 'e1', seq: 1 } },
-      { path: 'src/a.ts', docName: 'src/a.ts', version: { epoch: 'e1', seq: 1 } },
+      { path: 'notes/plan.md', documentPath: 'notes/plan.md', version: { epoch: 'e1', seq: 1 } },
+      { path: 'src/a.ts', documentPath: 'src/a.ts', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
 
@@ -88,7 +88,7 @@ describe('CrdtFileSystem reads', () => {
     expect((await bash.exec('cat fresh.md')).stdout).toBe('just written\n');
     expect(store.counts.headReads).toBe(1);
     expect(fs.readLog()).toEqual([
-      { path: 'fresh.md', docName: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
+      { path: 'fresh.md', documentPath: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
 
@@ -109,7 +109,7 @@ describe('CrdtFileSystem reads', () => {
       expect((await bash.exec('cat todo.md')).stdout).toBe('first\nappended\n');
       expect(store.counts.headReads).toBe(1);
       expect(fs.readLog()).toEqual([
-        { path: 'todo.md', docName: 'todo.md', version: { epoch: 'e1', seq: 2 } },
+        { path: 'todo.md', documentPath: 'todo.md', version: { epoch: 'e1', seq: 2 } },
       ]);
     },
   );
@@ -140,8 +140,8 @@ describe('CrdtFileSystem reads', () => {
 
     expect(result.stdout).toBe('first\nappended\nother\n');
     expect(fs.readLog()).toEqual([
-      { path: 'todo.md', docName: 'todo.md', version: { epoch: 'e1', seq: 2 } },
-      { path: 'other.md', docName: 'other.md', version: { epoch: 'e1', seq: 1 } },
+      { path: 'todo.md', documentPath: 'todo.md', version: { epoch: 'e1', seq: 2 } },
+      { path: 'other.md', documentPath: 'other.md', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
 
@@ -328,7 +328,7 @@ describe('CrdtFileSystem staged writes', () => {
     const [document] = fs.stagedChanges().documents;
     expect(document).toMatchObject({
       path: 'plan.md',
-      docName: 'plan.md',
+      documentPath: 'plan.md',
       baseVersion: { epoch: 'e1', seq: 1 },
     });
     expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(
@@ -361,7 +361,7 @@ describe('CrdtFileSystem staged writes', () => {
     const [document] = fs.stagedChanges().documents;
     expect(document).toMatchObject({
       path: 'src/a.ts',
-      docName: undefined,
+      documentPath: undefined,
       baseVersion: undefined,
     });
     const doc = new Y.Doc();
@@ -694,7 +694,7 @@ describe('CrdtFileSystem mutation set', () => {
       ],
       createdFolders: ['notes'],
     });
-    expect(changes.documents).toMatchObject([{ path: 'archive/a.md', docName: 'notes/a.md' }]);
+    expect(changes.documents).toMatchObject([{ path: 'archive/a.md', documentPath: 'notes/a.md' }]);
   });
 
   test('a folder moved inside a moved folder stages its own rename, and a folder swap stages both', async () => {
@@ -741,7 +741,7 @@ describe('CrdtFileSystem mutation set', () => {
       { path: 'b.md', op: 'rename', from: 'a.md' },
       { path: 'b.md', op: 'update', bytes: 4 },
     ]);
-    expect(changes.documents).toMatchObject([{ path: 'b.md', docName: 'a.md' }]);
+    expect(changes.documents).toMatchObject([{ path: 'b.md', documentPath: 'a.md' }]);
   });
 
   test('moving onto an existing document writes into it and deletes the moved one', async () => {
@@ -753,7 +753,7 @@ describe('CrdtFileSystem mutation set', () => {
     ]);
     expect(result.changes.catalog.renamedDocs).toEqual([]);
     expect(result.changes.catalog.deletedDocs).toEqual([{ path: 'a.md' }]);
-    expect(result.changes.documents.map((document) => document.docName)).toEqual(['b.md']);
+    expect(result.changes.documents.map((document) => document.documentPath)).toEqual(['b.md']);
   });
 
   test.each([
@@ -768,7 +768,7 @@ describe('CrdtFileSystem mutation set', () => {
 
     expect(changes.wrote).toEqual([{ path: 'b.md', op: 'update', bytes: 4 }]);
     expect(changes.catalog.deletedDocs).toEqual([]);
-    expect(changes.documents.map((document) => document.docName)).toEqual(['b.md']);
+    expect(changes.documents.map((document) => document.documentPath)).toEqual(['b.md']);
   });
 
   test('the catalog plan names deleted documents by stored name and only the outermost deleted folder', async () => {

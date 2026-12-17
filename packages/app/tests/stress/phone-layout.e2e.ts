@@ -20,10 +20,10 @@ const editorOf = (page: Page) => page.locator('.ProseMirror:not(.composer-prosem
 const treeRow = (files: Locator, path: string) =>
   files.getByRole('treeitem').and(files.locator(`[data-item-path="${path}"]`));
 
-async function openDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await expect(
-    page.locator(`[data-editor-tab-id="${docName}.md"][data-active-tab="true"]`),
+    page.locator(`[data-editor-tab-id="${documentPath}.md"][data-active-tab="true"]`),
   ).toBeAttached();
   await waitForActiveProviderSynced(page);
 }

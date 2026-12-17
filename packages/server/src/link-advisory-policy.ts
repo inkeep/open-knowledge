@@ -33,9 +33,9 @@ export function deferredWriteLinkAdvisory(): WriteLinkAdvisory {
 
 export function projectWriteAdvisoryLinks(
   detected: WriteAdvisoryLink[],
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): WriteLinkAdvisoryProjection {
-  if (detected.length === 0 || !isReservedLogDoc(sourceDocName)) {
+  if (detected.length === 0 || !isReservedLogDoc(sourceDocumentPath)) {
     return { brokenLinks: detected };
   }
   return {

@@ -15,7 +15,7 @@ const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fe
 function assetRow(path: string, extra: Record<string, unknown> = {}) {
   return {
     kind: 'asset',
-    docName: path,
+    documentPath: path,
     path,
     docExt: '.png',
     assetExt: '.png',

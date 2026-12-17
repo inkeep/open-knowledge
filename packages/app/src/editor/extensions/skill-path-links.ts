@@ -18,7 +18,7 @@ import { docNavigationTarget, hashFromDocNavigationTarget } from '@/components/n
 import { requestSkillsDockExpanded } from '@/components/skills-dock-expanded-store';
 import { pushRoute } from '@/lib/app-route';
 import { hashFromDocPath, hashFromSkillFile, hashFromSkillPreview } from '@/lib/doc-hash';
-import { skillEntryFileLiveDocName, skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryFileLivePath, skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { getSkillNameSnapshot, skillRefNavHashForHit } from '@/lib/skill-name-set';
 import { resolveSkillRef } from '@/lib/skills-api';
 import { isStudioDoc } from '@/lib/studio-doc-views';
@@ -27,17 +27,17 @@ export const BUNDLE_PATH_RE = /^\.?\/?((?:references|scripts)(?:\/[A-Za-z0-9_-][
 
 export { isSkillRefCandidate, SKILL_REF_RE };
 
-export function skillDocTarget(docName: string): { scope: SkillScope; name: string } | null {
-  const inPlace = parseBrainSkillBundleDoc(docName);
+export function skillDocTarget(documentPath: string): { scope: SkillScope; name: string } | null {
+  const inPlace = parseBrainSkillBundleDoc(documentPath);
   if (inPlace) return { scope: 'project', name: inPlace.name };
-  const managed = parseManagedArtifactName(docName);
+  const managed = parseManagedArtifactName(documentPath);
   if (managed?.kind === 'skill') return { scope: managed.scope, name: managed.name };
   return null;
 }
 
 export function skillBundlePathNavHash(
   target: { scope: SkillScope; name: string },
-  skillDocName: string,
+  skillPath: string,
   path: string,
 ): string {
   const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
@@ -45,10 +45,10 @@ export function skillBundlePathNavHash(
   if (!editable) return hashFromSkillFile({ ...target, path });
   if (target.scope !== 'project') {
     return artifactLinkHash(
-      skillEntryFileLiveDocName({ scope: target.scope, name: target.name, path: '' }, path),
+      skillEntryFileLivePath({ scope: target.scope, name: target.name, path: '' }, path),
     );
   }
-  const skillDir = skillDocName.replace(/(?:^|\/)SKILL\.mdx?$/i, '');
+  const skillDir = skillPath.replace(/(?:^|\/)SKILL\.mdx?$/i, '');
   return hashFromDocPath(DocumentPathSchema.parse(skillDir === '' ? path : `${skillDir}/${path}`));
 }
 
@@ -109,19 +109,19 @@ function buildDecorations(doc: PMNode): DecorationSet {
 const key = new PluginKey<DecorationSet>('okSkillPathLinks');
 
 export const SkillPathLinks = Extension.create<{
-  docName: string;
+  documentPath: string;
   onBundlePathClick?: (path: string) => boolean;
 }>({
   name: 'skillPathLinks',
 
   addOptions() {
-    return { docName: '' };
+    return { documentPath: '' };
   },
 
   addProseMirrorPlugins() {
-    const docName = this.options.docName;
+    const documentPath = this.options.documentPath;
     const onBundlePathClick = this.options.onBundlePathClick;
-    const target = skillDocTarget(docName);
+    const target = skillDocTarget(documentPath);
     if (target === null) return [];
     return [
       new Plugin<DecorationSet>({
@@ -142,7 +142,7 @@ export const SkillPathLinks = Extension.create<{
             if (slug !== undefined) {
               const known = getSkillNameSnapshot();
               const hit = known?.get(slug);
-              const view = isStudioDoc(docName) ? 'studio' : 'plain';
+              const view = isStudioDoc(documentPath) ? 'studio' : 'plain';
               if (hit !== undefined) {
                 pushRoute(skillRefNavHashForHit(slug, hit, view));
               } else {
@@ -152,7 +152,7 @@ export const SkillPathLinks = Extension.create<{
                       pushRoute(
                         hashFromDocNavigationTarget(
                           docNavigationTarget(
-                            skillEntryLiveDocName({
+                            skillEntryLivePath({
                               scope: r.scope,
                               name: r.name,
                               path: r.dir !== undefined ? `${r.dir}/SKILL.md` : '',
@@ -184,7 +184,7 @@ export const SkillPathLinks = Extension.create<{
             const path = node ? pathOfCodeSpan(node) : null;
             if (path === null) return false;
             if (onBundlePathClick?.(path) === true) return true;
-            pushRoute(skillBundlePathNavHash(target, docName, path));
+            pushRoute(skillBundlePathNavHash(target, documentPath, path));
             return true;
           },
         },

@@ -7,7 +7,7 @@ function startsAtBrainRoot(src: string): boolean {
   return src.startsWith('/') && !src.startsWith('//');
 }
 
-export function boardDocNameFromSrc(
+export function boardPathFromSrc(
   src: string,
   base: string = typeof window !== 'undefined' && window.location?.href
     ? window.location.href
@@ -35,14 +35,14 @@ export function boardDocNameFromSrc(
         /[\u0000-\u001f]/.test(segment),
     );
     if (smuggled) return null;
-    const docName = segments.join('/');
-    if (!isExcalidrawDocFile(docName)) return null;
-    return docName;
+    const documentPath = segments.join('/');
+    if (!isExcalidrawDocFile(documentPath)) return null;
+    return documentPath;
   } catch {
     return null;
   }
 }
 
 export function isLiveBoardSrc(src: unknown): boolean {
-  return typeof src === 'string' && boardDocNameFromSrc(src) !== null;
+  return typeof src === 'string' && boardPathFromSrc(src) !== null;
 }

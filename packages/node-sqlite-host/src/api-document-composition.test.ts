@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { APP_SHELL_ORIGIN, PUBLIC_API_CORS_ALLOW_METHODS } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
-import { brainListingUrl, docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
+import { brainListingUrl, documentPathOf, fetchBrainListing } from './files-listing.test-helper.ts';
 import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-helper.ts';
 
 let contentDir: string;
@@ -28,8 +28,8 @@ afterAll(async () => {
   await Promise.allSettled([server?.close(), ephemeral?.close()]);
 });
 
-const documentContent = (docName: string) =>
-  `${server.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`;
+const documentContent = (documentPath: string) =>
+  `${server.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`;
 
 const NATIVE_READ = '/v1/brains/local/bootstrap';
 const NATIVE_WRITE = '/v1/brains/local/documents';
@@ -107,10 +107,10 @@ describe('document reads over the composed listener — served natively', () => 
 
   test('the brain tree lists both docs with derived titles; headings extract', async () => {
     const { items } = await fetchBrainListing(server.port);
-    const names = items.map(docNameOf);
+    const names = items.map(documentPathOf);
     expect(names).toContain('alpha');
     expect(names).toContain('beta');
-    const alphaEntry = items.find((entry) => docNameOf(entry) === 'alpha');
+    const alphaEntry = items.find((entry) => documentPathOf(entry) === 'alpha');
     expect(alphaEntry?.kind === 'document' ? alphaEntry.title : undefined).toBe('Alpha Title');
 
     const alpha = (await (

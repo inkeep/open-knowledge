@@ -26,7 +26,7 @@ export const LossCaptureEventSchema = z.object({
   schemaVersion: z.number(),
   seq: z.number(),
   event: z.string(),
-  docName: z.string(),
+  documentPath: z.string(),
   writerId: z.string().nullable(),
   site: z.string().optional(),
   direction: z.string().optional(),
@@ -42,7 +42,7 @@ export type LossCaptureEvent = z.infer<typeof LossCaptureEventSchema>;
 
 export interface LossCaptureEventInput {
   event: LossEventKind;
-  docName: string;
+  documentPath: string;
   writerId: string | null;
   site?: string;
   direction?: string;

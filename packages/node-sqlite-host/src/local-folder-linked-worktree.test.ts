@@ -10,7 +10,7 @@ import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings'
 import { initContent, readServerLock, spansCurrentPath } from '@inkeep/openknowledge-server';
 import { afterEach, expect, test, vi } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
-import { docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
+import { documentPathOf, fetchBrainListing } from './files-listing.test-helper.ts';
 import {
   type LocalFolderHost,
   type LocalFolderHostOptions,
@@ -146,7 +146,7 @@ async function servedNote(host: LocalFolderHost): Promise<string> {
 
 async function listedDocuments(host: LocalFolderHost): Promise<string[]> {
   const { items } = await fetchBrainListing(host.url, { recursive: true, kind: ['document'] });
-  return items.flatMap((item) => docNameOf(item) ?? []);
+  return items.flatMap((item) => documentPathOf(item) ?? []);
 }
 
 function slashSeparatedPath(path: string): string {

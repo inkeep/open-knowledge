@@ -94,11 +94,11 @@ interface StoreFileOpsCleanup {
   readonly renamedAssetsForFolder?: (from: string, to: string) => readonly RenamedAssetMapping[];
   readonly recentlyRemovedDocs: RecentlyRemovedDocs | undefined;
   readonly captureAndCloseDocuments: (
-    docNames: DocumentPath[],
+    documentPaths: DocumentPath[],
     lifecycleStatus: 'deleted-upstream' | 'renamed',
   ) => Promise<unknown>;
   readonly closeRemovedDocuments?: (
-    docNames: DocumentPath[],
+    documentPaths: DocumentPath[],
     lifecycleStatus: 'deleted-upstream' | 'renamed',
     removed: readonly DocDeleteEntry[],
   ) => Promise<unknown>;

@@ -86,7 +86,7 @@ const { revealComment } = await import('./reveal-comment');
 
 function reveal() {
   revealComment({
-    docName: 'recipes/stir-fry',
+    documentPath: 'recipes/stir-fry',
     path: storedDocumentPath('recipes/stir-fry.md'),
     quote: 'the tofu',
     threadId: 't1',
@@ -253,7 +253,7 @@ describe('revealing a comment', () => {
   test('a thread with no body passage lands on the document itself', () => {
     editor = makeEditor('press the tofu first');
     revealComment({
-      docName: 'recipes/stir-fry',
+      documentPath: 'recipes/stir-fry',
       path: storedDocumentPath('recipes/stir-fry.md'),
       quote: '',
       threadId: 't1',
@@ -269,7 +269,7 @@ describe('revealing a comment', () => {
     editor = makeEditor('press the tofu first');
     editorVisible = false;
     revealComment({
-      docName: 'recipes/stir-fry',
+      documentPath: 'recipes/stir-fry',
       path: storedDocumentPath('recipes/stir-fry.md'),
       quote: '',
       threadId: 't1',

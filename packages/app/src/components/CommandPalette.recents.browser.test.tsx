@@ -23,7 +23,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
       pageListDouble({
         filePaths,
         documentIndex: documentIndexOf(
-          new Map(textFilePaths.map((path) => [path, storedDocumentPath(path)])),
+          new Set(textFilePaths.map((path) => storedDocumentPath(path))),
           true,
         ),
       }),
@@ -35,7 +35,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useOpenBlobRunner: () => null,
-    useDocumentContext: () => ({ activeDocName: null, activeTarget: null }),
+    useDocumentContext: () => ({ activePath: null, activeTarget: null }),
   };
 });
 

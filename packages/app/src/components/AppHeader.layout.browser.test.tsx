@@ -27,7 +27,7 @@ vi.mock('@/lib/brain-capabilities', async () => {
 });
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     activeTarget: { kind: 'doc' },
     activeProvider: null,
   }),

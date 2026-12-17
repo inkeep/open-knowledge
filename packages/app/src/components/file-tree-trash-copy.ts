@@ -67,7 +67,7 @@ interface WebTrashConfirmOptions {
 const LINK_HOP_LIMIT = 40;
 
 function entryPath(entry: FileEntry): string {
-  return entry.kind === 'document' ? entry.docName : entry.path;
+  return entry.kind === 'document' ? entry.documentPath : entry.path;
 }
 
 function linkDestination(linkPath: string, target: string): string {

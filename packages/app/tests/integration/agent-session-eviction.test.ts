@@ -22,11 +22,11 @@ describe('agent-session LRU eviction (real Hocuspocus + persistence)', () => {
       minEvictableIdleMs: 0,
     });
 
-    const docName = `evict-persist-${randomUUID()}.md`;
+    const documentPath = `evict-persist-${randomUUID()}.md`;
     const content = '# Evicted Doc\n\nBytes written before eviction.\n';
 
-    await createDocument(server, docName);
-    const session = await manager.getSession(docName, 'agent-evict-int');
+    await createDocument(server, documentPath);
+    const session = await manager.getSession(documentPath, 'agent-evict-int');
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(session.dc.document, content, 'replace');
     }, session.origin);
@@ -36,13 +36,13 @@ describe('agent-session LRU eviction (real Hocuspocus + persistence)', () => {
       await manager.getSession(fill, 'agent-evict-int');
     }
 
-    expect(manager.hasSession(docName, 'agent-evict-int')).toBe(false);
+    expect(manager.hasSession(documentPath, 'agent-evict-int')).toBe(false);
     expect(manager.evictionCount).toBeGreaterThanOrEqual(1);
 
     await server.settleLocalFiles();
-    expect(readTestDoc(server.contentDir, docName)).toBe(content);
+    expect(readTestDoc(server.contentDir, documentPath)).toBe(content);
 
-    const fresh = await manager.getSession(docName, 'agent-evict-int');
+    const fresh = await manager.getSession(documentPath, 'agent-evict-int');
     expect(fresh.dc.document.getText('source').toString()).toBe(content);
     expect(fresh.um.undoStack.length).toBe(0);
     expect(fresh.origin.context.session_id).toBe(session.origin.context.session_id);

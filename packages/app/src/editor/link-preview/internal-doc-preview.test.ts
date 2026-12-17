@@ -39,12 +39,12 @@ import {
 } from './internal-doc-preview.ts';
 
 describe('deriveFolderPath', () => {
-  test('returns the folder segment of a nested docName', () => {
+  test('returns the folder segment of a nested documentPath', () => {
     expect(deriveFolderPath('guides/setup/install')).toBe('guides/setup');
     expect(deriveFolderPath('notes/todo')).toBe('notes');
   });
 
-  test('returns null for a root-level docName', () => {
+  test('returns null for a root-level documentPath', () => {
     expect(deriveFolderPath('readme')).toBe(null);
     expect(deriveFolderPath('')).toBe(null);
   });
@@ -291,13 +291,13 @@ describe('loadBacklinkCount — bounded LRU count cache', () => {
 describe('loadDocContent: brain API read', () => {
   test('reads the target through the brain documents API, never the legacy route', async () => {
     const { requests, urls } = countingFetch();
-    const docName = uniqueDoc();
-    await expect(loadDocContent(docName)).resolves.toBe(`body of ${docName}`);
+    const documentPath = uniqueDoc();
+    await expect(loadDocContent(documentPath)).resolves.toBe(`body of ${documentPath}`);
     expect(requests).toEqual([
       {
         route: `/v1/brains/${BRAIN_ID}/documents/content`,
         brainId: BRAIN_ID,
-        documentPath: docName,
+        documentPath: documentPath,
       },
     ]);
     expect(urls.some((url) => url.includes('/api/document'))).toBe(false);
@@ -328,8 +328,8 @@ describe('loadDocContent: brain API read', () => {
     vi.stubGlobal('window', { location: new URL('http://cloud.example/acme/handbook/') });
     initializeBrainScope(brainScopeFromPath('/acme/handbook/'));
     const { urls } = countingFetch();
-    const docName = uniqueDoc();
-    await loadDocContent(docName);
+    const documentPath = uniqueDoc();
+    await loadDocContent(documentPath);
     expect(urls.map((url) => new URL(url).pathname)).toEqual([
       `/acme/handbook/v1/brains/${BRAIN_ID}/documents/content`,
     ]);
@@ -387,8 +387,8 @@ describe('loadDocContent: brain API read', () => {
     const canonical = uniqueDoc();
     const intent = resolveLinkTargetIntent(alias, { pages: new Set([canonical, alias]) });
     expect(intent).toMatchObject({ kind: 'navigate', displayState: 'resolved' });
-    const previewDocName = intent.kind === 'navigate' ? intent.hashDocName : null;
-    expect(previewDocName).toBe(alias);
+    const previewPath = intent.kind === 'navigate' ? intent.hashPath : null;
+    expect(previewPath).toBe(alias);
     countingFetch();
     await expect(loadDocContent(alias)).resolves.toBe(`body of ${alias}`);
   });
@@ -443,10 +443,10 @@ describe('loadDocContent: failures keep the preview without an excerpt', () => {
     async (_label, answer) => {
       const { attempts } = failingFetch(() => Promise.resolve(jsonResponse(answer)));
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const docName = uniqueDoc();
-      await expect(loadDocContent(docName)).resolves.toBe(null);
-      await expect(loadDocContent(docName)).resolves.toBe(null);
-      expect(attempts).toEqual([docName, docName]);
+      const documentPath = uniqueDoc();
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
+      expect(attempts).toEqual([documentPath, documentPath]);
       expect(warn).toHaveBeenCalledTimes(2);
       expect(warn).toHaveBeenCalledWith(
         '[link-preview] public API response this build cannot read',
@@ -464,10 +464,10 @@ describe('loadDocContent: failures keep the preview without an excerpt', () => {
     async (_label, failure, kind, detail) => {
       const { attempts } = failingFetch(failure);
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const docName = uniqueDoc();
-      await expect(loadDocContent(docName)).resolves.toBe(null);
-      await expect(loadDocContent(docName)).resolves.toBe(null);
-      expect(attempts).toEqual([docName, docName]);
+      const documentPath = uniqueDoc();
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
+      expect(attempts).toEqual([documentPath, documentPath]);
       expect(warn).toHaveBeenCalledWith('[link-preview] internal doc read failed:', kind, detail);
     },
   );
@@ -503,13 +503,13 @@ describe('loadDocContent: failures keep the preview without an excerpt', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const reported = vi.fn();
       const stop = onServerWithoutBrainApi(reported);
-      const docName = uniqueDoc();
+      const documentPath = uniqueDoc();
 
-      await expect(loadDocContent(docName)).resolves.toBe(null);
-      await expect(loadDocContent(docName)).resolves.toBe(null);
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
+      await expect(loadDocContent(documentPath)).resolves.toBe(null);
       stop();
 
-      expect(attempts).toEqual([docName, docName]);
+      expect(attempts).toEqual([documentPath, documentPath]);
       expect(reported).toHaveBeenCalledOnce();
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         JSON.stringify({

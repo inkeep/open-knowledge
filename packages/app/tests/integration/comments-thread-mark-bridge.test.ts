@@ -75,8 +75,8 @@ async function seedAndComment(
   threadId: string,
 ): Promise<TestClient[]> {
   const clients = await createTestClients(server.port, { count: 2 });
-  const docName = clients[0].docName;
-  await agentWriteMd(server.port, markdown, { docName, position: 'replace' });
+  const documentPath = clients[0].documentPath;
+  await agentWriteMd(server.port, markdown, { documentPath, position: 'replace' });
   for (const client of clients) {
     await pollUntil(
       () => client.ytext.toString().includes(phrase),
@@ -173,7 +173,7 @@ describe('comment anchors across the markdown bridge', () => {
       await agentWriteMd(
         server.port,
         'A brand new opening line.\n\nAlpha beta gamma delta.\n\nAnd a new closing line.\n',
-        { docName: clients[0].docName, position: 'replace' },
+        { documentPath: clients[0].documentPath, position: 'replace' },
       );
 
       for (const client of clients) {
@@ -203,7 +203,7 @@ describe('comment anchors across the markdown bridge', () => {
     try {
       await letConcurrentReplaceWindowLapse();
       await agentWriteMd(server.port, 'The swift red hound jumps over the lazy dog.\n', {
-        docName: clients[0].docName,
+        documentPath: clients[0].documentPath,
         position: 'replace',
       });
 

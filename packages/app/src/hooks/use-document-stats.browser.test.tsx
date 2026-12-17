@@ -6,12 +6,12 @@ import * as Y from 'yjs';
 import { type DocumentStats, EMPTY_STATS } from '@/lib/document-stats';
 import { useDocumentStats } from './use-document-stats';
 
-function fakeProvider(source: string, docName: string): HocuspocusProvider {
+function fakeProvider(source: string, documentPath: string): HocuspocusProvider {
   const document = new Y.Doc();
   document.getText('source').insert(0, source);
   return {
     document,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
   } as unknown as HocuspocusProvider;
 }
 
@@ -63,19 +63,19 @@ describe('useDocumentStats', () => {
     const first = fakeProvider('**one** `two`', 'first');
     const second = fakeProvider('one', 'second');
     const { result, rerender } = renderHook(
-      ({ provider, docName }) => useDocumentStats(provider, docName),
-      { initialProps: { provider: first, docName: 'first' } },
+      ({ provider, documentPath }) => useDocumentStats(provider, documentPath),
+      { initialProps: { provider: first, documentPath: 'first' } },
     );
     expect(result.current).toBe('pending');
     expect(requests).not.toHaveBeenCalled();
     await waitForReply('**one** `two`');
     expect(result.current).toEqual({ words: 2, chars: 7, tokens: 2 });
-    rerender({ provider: second, docName: 'second' });
+    rerender({ provider: second, documentPath: 'second' });
     expect(requests.mock.calls.map(([source]) => source)).toEqual(['**one** `two`']);
     expect(result.current).toBe('pending');
     await waitForReply('one');
     expect(result.current).toEqual({ words: 1, chars: 3, tokens: 1 });
-    rerender({ provider: first, docName: 'first' });
+    rerender({ provider: first, documentPath: 'first' });
     expect(result.current).toEqual({ words: 2, chars: 7, tokens: 2 });
     expect(requests.mock.calls.map(([source]) => source)).toEqual(['**one** `two`', 'one']);
     expect(replies).toEqual([
@@ -89,16 +89,16 @@ describe('useDocumentStats', () => {
     const first = fakeProvider('**one** `two`', 'first');
     const second = fakeProvider('one', 'second');
     const { result, rerender } = renderHook(
-      ({ provider, docName }) => useDocumentStats(provider, docName),
-      { initialProps: { provider: first, docName: 'first' } },
+      ({ provider, documentPath }) => useDocumentStats(provider, documentPath),
+      { initialProps: { provider: first, documentPath: 'first' } },
     );
     await waitForReply('**one** `two`');
     expect(result.current).toEqual({ words: 2, chars: 7, tokens: 2 });
-    rerender({ provider: second, docName: 'second' });
+    rerender({ provider: second, documentPath: 'second' });
     await waitForReply('one');
     expect(result.current).toEqual({ words: 1, chars: 3, tokens: 1 });
     first.document.getText('source').insert(first.document.getText('source').length, ' three');
-    rerender({ provider: first, docName: 'first' });
+    rerender({ provider: first, documentPath: 'first' });
     expect(requests.mock.calls.map(([source]) => source)).toEqual(['**one** `two`', 'one']);
     expect(replies).toEqual([
       { words: 2, chars: 7, tokens: 2 },
@@ -167,33 +167,36 @@ describe('useDocumentStats', () => {
   }) => {
     const { waitForReply } = observeWorkerCounts(signal);
     const provider = fakeProvider('**one**', 'first');
-    const { result, rerender } = renderHook(({ docName }) => useDocumentStats(provider, docName), {
-      initialProps: { docName: 'first.md' },
-    });
+    const { result, rerender } = renderHook(
+      ({ documentPath }) => useDocumentStats(provider, documentPath),
+      {
+        initialProps: { documentPath: 'first.md' },
+      },
+    );
     await waitForReply('**one**');
     expect(result.current).toEqual({ words: 1, chars: 3, tokens: 1 });
-    rerender({ docName: 'first.csv' });
+    rerender({ documentPath: 'first.csv' });
     expect(result.current).toBe('pending');
     await waitFor(() => expect(result.current).toEqual({ words: 1, chars: 7, tokens: 2 }));
   });
 
   test.each([
     {
-      docName: 'glossary.csv',
+      documentPath: 'glossary.csv',
       source: 'name,description\nwidget,**bold**\n',
       expected: { words: 2, chars: 33, tokens: 9 },
     },
     {
-      docName: 'settings.json',
+      documentPath: 'settings.json',
       source: '---\n{"name":"widget"}\n---\n',
       expected: { words: 1, chars: 26, tokens: 7 },
     },
   ])(
-    '$docName counts its literal source instead of interpreting Markdown',
-    async ({ docName, source, expected }) => {
-      expect(isEditableTextDocFile(docName)).toBe(true);
-      const provider = fakeProvider(source, docName);
-      const { result } = renderHook(() => useDocumentStats(provider, docName));
+    '$documentPath counts its literal source instead of interpreting Markdown',
+    async ({ documentPath, source, expected }) => {
+      expect(isEditableTextDocFile(documentPath)).toBe(true);
+      const provider = fakeProvider(source, documentPath);
+      const { result } = renderHook(() => useDocumentStats(provider, documentPath));
 
       await waitFor(() => expect(result.current).toEqual(expected));
     },

@@ -71,10 +71,7 @@ beforeEach(() => {
     pages: new Set(['docs/note.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['docs/note.md', storedDocumentPath('docs/note.md')]]),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/note.md')]), true),
   });
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
   setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);

@@ -57,12 +57,12 @@ async function startServer(): Promise<InspectableServer> {
   return server;
 }
 
-async function readWithFreshTab(port: number, docName: string): Promise<string> {
+async function readWithFreshTab(port: number, documentPath: string): Promise<string> {
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document,
   });
   try {
@@ -84,7 +84,7 @@ async function deletionPublished(server: InspectableServer, relPath: string): Pr
 
 async function openFirstTimeThenGoOffline(
   server: InspectableServer,
-  docName: string,
+  documentPath: string,
   cache: boolean,
 ) {
   const url = `ws://127.0.0.1:${server.port}/collab`;
@@ -95,8 +95,8 @@ async function openFirstTimeThenGoOffline(
     session.dispose();
   });
   if (cache) await seedPoolServerInstanceId({ port: server.port }, pool);
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
   await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
   await pollUntil(() => (pool.getActive()?.persistence !== null) === cache, 15_000, 50);
@@ -113,24 +113,24 @@ function typeOffline(provider: HocuspocusProvider): void {
   expect(provider.unsyncedChanges).toBeGreaterThan(0);
 }
 
-async function replaceOnDisk(server: InspectableServer, docName: string): Promise<string> {
-  const filePath = join(server.contentDir, docName);
+async function replaceOnDisk(server: InspectableServer, documentPath: string): Promise<string> {
+  const filePath = join(server.contentDir, documentPath);
   unlinkSync(filePath);
-  await pollUntil(async () => !(await isDocumentListed(server.port, docName)), 20_000, 50);
+  await pollUntil(async () => !(await isDocumentListed(server.port, documentPath)), 20_000, 50);
   await pollUntil(
-    () => deletionPublished(server, docName),
+    () => deletionPublished(server, documentPath),
     20_000,
     50,
     'the deletion to be published',
   );
   writeFileSync(filePath, NEW, 'utf-8');
   await pollUntil(
-    () => isDocumentListed(server.port, docName),
+    () => isDocumentListed(server.port, documentPath),
     20_000,
     50,
     'the new document listed',
   );
-  expect(await readWithFreshTab(server.port, docName)).toContain('NEW-DOCUMENT-ONLY');
+  expect(await readWithFreshTab(server.port, documentPath)).toContain('NEW-DOCUMENT-ONLY');
   return filePath;
 }
 
@@ -169,12 +169,12 @@ function noticeMessages(): string[] {
 
 async function expectOnlyTheNewDocument(
   server: InspectableServer,
-  docName: string,
+  documentPath: string,
   filePath: string,
 ) {
   for (const text of [
-    await readWithFreshTab(server.port, docName),
-    server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '',
+    await readWithFreshTab(server.port, documentPath),
+    server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '',
     readFileSync(filePath, 'utf-8'),
   ]) {
     expect(text).toContain('NEW-DOCUMENT-ONLY');
@@ -192,13 +192,13 @@ test.each([
   'a first-open tab refused after the replacement merged in keeps its offline edit and is told (cache: $cache, snapshot repeated: $repeated)',
   async ({ cache, repeated }) => {
     const server = await startServer();
-    const docName = 'launch-tracker.md';
-    writeFileSync(join(server.contentDir, docName), OLD, 'utf-8');
-    await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
-    const tab = await openFirstTimeThenGoOffline(server, docName, cache);
+    const documentPath = 'launch-tracker.md';
+    writeFileSync(join(server.contentDir, documentPath), OLD, 'utf-8');
+    await pollUntil(() => isDocumentListed(server.port, documentPath), 20_000, 50);
+    const tab = await openFirstTimeThenGoOffline(server, documentPath, cache);
 
     typeOffline(tab.provider);
-    const filePath = await replaceOnDisk(server, docName);
+    const filePath = await replaceOnDisk(server, documentPath);
     if (repeated) repeatTheServerSnapshot(tab.provider);
     await reconnectOntoTheNewDocument(tab);
 
@@ -212,7 +212,7 @@ test.each([
     expect(noticeMessages()).toEqual([
       `Unsent edits to launch-tracker were saved on this device because the document was changed elsewhere.`,
     ]);
-    await expectOnlyTheNewDocument(server, docName, filePath);
+    await expectOnlyTheNewDocument(server, documentPath, filePath);
   },
   90_000,
 );
@@ -221,12 +221,12 @@ test.each([{ cache: false }, { cache: true }])(
   'a first-open tab that typed nothing keeps no copy when its document is replaced (cache: $cache)',
   async ({ cache }) => {
     const server = await startServer();
-    const docName = 'launch-tracker.md';
-    writeFileSync(join(server.contentDir, docName), OLD, 'utf-8');
-    await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
-    const tab = await openFirstTimeThenGoOffline(server, docName, cache);
+    const documentPath = 'launch-tracker.md';
+    writeFileSync(join(server.contentDir, documentPath), OLD, 'utf-8');
+    await pollUntil(() => isDocumentListed(server.port, documentPath), 20_000, 50);
+    const tab = await openFirstTimeThenGoOffline(server, documentPath, cache);
 
-    const filePath = await replaceOnDisk(server, docName);
+    const filePath = await replaceOnDisk(server, documentPath);
     await reconnectOntoTheNewDocument(tab);
 
     expect(getMetrics().docLineageForeignFrameCount).toBeGreaterThan(0);
@@ -234,23 +234,23 @@ test.each([{ cache: false }, { cache: true }])(
       [],
     );
     expect(noticeMessages()).toEqual([]);
-    await expectOnlyTheNewDocument(server, docName, filePath);
+    await expectOnlyTheNewDocument(server, documentPath, filePath);
   },
   90_000,
 );
 
 test('an offline edit to a document that was not replaced lands with no copy', async () => {
   const server = await startServer();
-  const docName = 'launch-tracker.md';
-  const filePath = join(server.contentDir, docName);
+  const documentPath = 'launch-tracker.md';
+  const filePath = join(server.contentDir, documentPath);
   writeFileSync(filePath, OLD, 'utf-8');
-  await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
-  const tab = await openFirstTimeThenGoOffline(server, docName, true);
+  await pollUntil(() => isDocumentListed(server.port, documentPath), 20_000, 50);
+  const tab = await openFirstTimeThenGoOffline(server, documentPath, true);
 
   typeOffline(tab.provider);
   tab.reconnect();
   await pollUntil(
-    async () => (await readWithFreshTab(server.port, docName)).includes(OFFLINE_EDIT),
+    async () => (await readWithFreshTab(server.port, documentPath)).includes(OFFLINE_EDIT),
     20_000,
     100,
     'the offline edit to reach the server',

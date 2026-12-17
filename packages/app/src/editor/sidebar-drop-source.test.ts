@@ -29,7 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mountSource(markdown: string, docName = 'notes/today.md') {
+function mountSource(markdown: string, documentPath = 'notes/today.md') {
   const ydoc = new Y.Doc();
   const ytext = ydoc.getText('source');
   ytext.insert(0, markdown);
@@ -42,7 +42,7 @@ function mountSource(markdown: string, docName = 'notes/today.md') {
       doc: ytext.toString(),
       extensions: [
         yCollab(ytext, null, { undoManager }),
-        createSidebarDropSourceExtension({ docName, undoManager, slideDeck: false }),
+        createSidebarDropSourceExtension({ documentPath, undoManager, slideDeck: false }),
       ],
     }),
   });
@@ -170,7 +170,7 @@ describe('placeSidebarDropText', () => {
 describe('sidebarDropSourceText', () => {
   test('a page becomes a wiki link to its doc name', () => {
     expect(
-      sidebarDropSourceText({ kind: 'page', docName: 'guides/setup.md' }, 'notes/today.md'),
+      sidebarDropSourceText({ kind: 'page', documentPath: 'guides/setup.md' }, 'notes/today.md'),
     ).toBe('[[guides/setup]]');
   });
 

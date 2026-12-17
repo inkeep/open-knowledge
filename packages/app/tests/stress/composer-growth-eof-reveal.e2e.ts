@@ -274,15 +274,15 @@ test.describe('the Ask AI composer keeps the end-of-document line visible as it 
     page,
     api,
   }) => {
-    const docName = `composer-eof-wysiwyg-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
+    const documentPath = `composer-eof-wysiwyg-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: `${documentPath}.md`, markdown: markdownBody }]);
     const surface: Surface = {
       label: 'markdown WYSIWYG',
       lineSelector: WYSIWYG_LINE,
       scrollportSelector: OUTER_SCROLLPORT,
     };
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -299,15 +299,15 @@ test.describe('the Ask AI composer keeps the end-of-document line visible as it 
     page,
     api,
   }) => {
-    const docName = `composer-eof-source-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
+    const documentPath = `composer-eof-source-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: `${documentPath}.md`, markdown: markdownBody }]);
     const surface: Surface = {
       label: 'markdown source mode',
       lineSelector: SOURCE_LINE,
       scrollportSelector: OUTER_SCROLLPORT,
     };
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -332,16 +332,16 @@ test.describe('the Ask AI composer keeps the end-of-document line visible as it 
     page,
     workerServer,
   }) => {
-    const docName = `composer-eof-text-${randomUUID().slice(0, 8)}.ts`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
+    const documentPath = `composer-eof-text-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), textDocBody(), 'utf-8');
     const surface: Surface = {
       label: 'editable text doc',
       lineSelector: TEXT_DOC_LINE,
       scrollportSelector: TEXT_DOC_SCROLLPORT,
     };
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(TEXT_DOC_CONTENT).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -358,16 +358,16 @@ test.describe('the Ask AI composer keeps the end-of-document line visible as it 
     page,
     workerServer,
   }) => {
-    const docName = `composer-eof-mermaid-${randomUUID().slice(0, 8)}.mmd`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), mermaidDocBody(), 'utf-8');
+    const documentPath = `composer-eof-mermaid-${randomUUID().slice(0, 8)}.mmd`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), mermaidDocBody(), 'utf-8');
     const surface: Surface = {
       label: 'mermaid doc source mode',
       lineSelector: MERMAID_LINE,
       scrollportSelector: MERMAID_SCROLLPORT,
     };
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator('[data-mermaid-doc-editor]').first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -390,16 +390,16 @@ test.describe('the Ask AI composer keeps the end-of-document line visible as it 
     page,
     workerServer,
   }) => {
-    const docName = `composer-eof-reopen-${randomUUID().slice(0, 8)}.ts`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
+    const documentPath = `composer-eof-reopen-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), textDocBody(), 'utf-8');
     const surface: Surface = {
       label: 'editable text doc, composer reopened',
       lineSelector: TEXT_DOC_LINE,
       scrollportSelector: TEXT_DOC_SCROLLPORT,
     };
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(TEXT_DOC_CONTENT).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });

@@ -18,18 +18,18 @@ type EditorMode = 'wysiwyg' | 'source';
 const sourceDocument = new Y.Doc();
 afterAll(() => sourceDocument.destroy());
 
-function docCtxFor(docName: string, folder = false) {
+function docCtxFor(documentPath: string, folder = false) {
   return {
-    activeDocName: docName,
+    activePath: documentPath,
     activeProvider: {
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       document: sourceDocument,
       on: () => {},
       off: () => {},
     },
     activeTarget: folder
-      ? { kind: 'folder' as const, folderPath: docName }
-      : { kind: 'doc' as const, target: docName, docName },
+      ? { kind: 'folder' as const, folderPath: documentPath }
+      : { kind: 'doc' as const, target: documentPath, documentPath },
     activeNewTabId: null,
     recycleDocument: () => {},
   };
@@ -83,7 +83,7 @@ vi.doMock('@/hooks/use-selection-stats', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-selection-stats')>();
   return {
     ...actual,
-    useSelectionStats: (_activeDocName: string | null, surface: string) => {
+    useSelectionStats: (_activePath: string | null, surface: string) => {
       selectionStatsSurfaces.push(surface);
       return null;
     },
@@ -128,13 +128,13 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
       }) => ReactNode;
     }) =>
       renderPane({
         pane: { id: 'pane-test' },
         isFocused: true,
-        activityDocName: null,
+        activityPath: null,
       }),
   };
 });
@@ -235,16 +235,16 @@ function renderEditorArea(editorMode: EditorMode, panes: PaneProps = {}) {
   };
 }
 
-function composerSurfaceFor(docName: string, editorMode: EditorMode): string {
+function composerSurfaceFor(documentPath: string, editorMode: EditorMode): string {
   cleanup();
-  docCtx = docCtxFor(docName);
+  docCtx = docCtxFor(documentPath);
   renderEditorArea(editorMode);
   return screen.getByTestId('bottom-composer').getAttribute('data-surface') ?? '';
 }
 
-function footerSelectionSurfaceFor(docName: string, editorMode: EditorMode): string {
+function footerSelectionSurfaceFor(documentPath: string, editorMode: EditorMode): string {
   cleanup();
-  docCtx = docCtxFor(docName);
+  docCtx = docCtxFor(documentPath);
   selectionStatsSurfaces = [];
   renderEditorArea(editorMode);
   const surface = selectionStatsSurfaces.at(-1);

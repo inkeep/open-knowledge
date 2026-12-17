@@ -93,7 +93,13 @@ async function openTrashWindow(answerDelete: DeleteAnswer): Promise<TrashServer>
       if (listingHold !== null) await listingHold;
       return listed.map((item) =>
         item.kind === 'document'
-          ? { kind: 'document', docName: item.path, docExt: '.md', size: 1, modified: MODIFIED }
+          ? {
+              kind: 'document',
+              documentPath: item.path,
+              docExt: '.md',
+              size: 1,
+              modified: MODIFIED,
+            }
           : { kind: 'folder', path: item.path, size: 0, modified: MODIFIED },
       );
     },

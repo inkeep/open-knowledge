@@ -65,10 +65,10 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
   api,
   workerServer,
 }) => {
-  const docName = `chat-shortcut-${randomUUID()}`;
+  const documentPath = `chat-shortcut-${randomUUID()}`;
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await api.seedDocs([{ name: docName, markdown: '# Chat shortcut fixture\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat shortcut fixture\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   fixture.trackBrowserLaunches(page);
   await registerFixtureAgent(page, fixture.agentId);
@@ -81,7 +81,7 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
   });
   try {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const button = page.getByTestId('header-pane-button-agents');
     await expect(button).toBeVisible();
@@ -235,7 +235,7 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
     await page.screenshot({ path: test.info().outputPath('chat-shortcut-restored.png') });
     await test.info().attach('chat-shortcut-observations', {
       body: JSON.stringify(
-        { docName, threadId: fixture.threadId, firstWidth, unitReplaced, samples, pageErrors },
+        { documentPath, threadId: fixture.threadId, firstWidth, unitReplaced, samples, pageErrors },
         null,
         2,
       ),
@@ -258,15 +258,15 @@ for (const action of [
     api,
     workerServer,
   }) => {
-    const docName = `chat-shortcut-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '# Chat reveal fixture\n' }]);
+    const documentPath = `chat-shortcut-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '# Chat reveal fixture\n' }]);
     const fixture = await startHiddenChatAgent(workerServer);
     fixture.trackBrowserLaunches(page);
     await registerFixtureAgent(page, fixture.agentId);
     const createdThreadIds = collectBrowserThreadIds(page, fixture.threadId);
     try {
       await page.setViewportSize({ width: 1600, height: 900 });
-      await page.goto(`/#/${docName}.md`);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       const button = page.getByTestId('header-pane-button-agents');
       const mount = page.locator('[data-agents-panel-mount]');
@@ -299,7 +299,7 @@ for (const action of [
         }, action === 'open Ask AI in a new tab');
       } else {
         await sendAgentThreadLaunches(page, [
-          { sender: action, agentId: fixture.agentId, docName },
+          { sender: action, agentId: fixture.agentId, documentPath },
         ]);
       }
 
@@ -373,8 +373,8 @@ test('two agent thread launches sent back to back each open a chat, and each sen
   const outcomeWaitMs = 35_000;
   const closeBudgetMs = 160_000;
   test.setTimeout(setupBudgetMs + bodyBudgetMs + outcomeWaitMs + closeBudgetMs);
-  const docName = `launch-queue-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Launch queue fixture\n' }]);
+  const documentPath = `launch-queue-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Launch queue fixture\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   const createdThreadIds = collectBrowserThreadIds(page, fixture.threadId);
   const outcomes = () =>
@@ -385,15 +385,15 @@ test('two agent thread launches sent back to back each open a chat, and each sen
     fixture.trackBrowserLaunches(page);
     await registerFixtureAgent(page, fixture.agentId);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const tabs = page.locator('[data-agents-panel-mount] [role="tab"][data-tab-id]');
     await expect(page.locator(`[role="tab"][data-tab-id="${fixture.threadId}"]`)).toHaveCount(1);
 
     launchesSent = true;
     await sendAgentThreadLaunches(page, [
-      { sender: 'first', agentId: fixture.agentId, docName },
-      { sender: 'second', agentId: fixture.agentId, docName },
+      { sender: 'first', agentId: fixture.agentId, documentPath },
+      { sender: 'second', agentId: fixture.agentId, documentPath },
     ]);
 
     await expect.poll(async () => (await outcomes())?.[0]).toBe('first: true');

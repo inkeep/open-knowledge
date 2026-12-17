@@ -12,8 +12,8 @@ import {
   waitForSlashMenuOpen,
 } from './_helpers';
 
-async function resetEditor(_api: ApiHelpers, page: Page, docName: string) {
-  await page.goto(`/#/${docName}.md`);
+async function resetEditor(_api: ApiHelpers, page: Page, documentPath: string) {
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -105,20 +105,20 @@ async function getCursorRect(page: Page) {
 }
 
 test.describe('slash command — triggering and filtering', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-slash-trigger-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    documentPath = `test-slash-trigger-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('typing / in an empty paragraph opens the command menu', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -133,7 +133,7 @@ test.describe('slash command — triggering and filtering', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/heading');
     await waitForSlashMenuFilteredBy(page, 'heading');
 
@@ -144,7 +144,7 @@ test.describe('slash command — triggering and filtering', () => {
   });
 
   test('query matching is case-insensitive', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/HEADING');
     await waitForSlashMenuFilteredBy(page, 'heading');
 
@@ -156,7 +156,7 @@ test.describe('slash command — triggering and filtering', () => {
   });
 
   test('typing / after whitespace mid-line opens the menu', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('hello world ');
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
       'hello world',
@@ -173,7 +173,7 @@ test.describe('slash command — triggering and filtering', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/xyz');
     await waitForSlashMenuClosed(page);
 
@@ -183,15 +183,15 @@ test.describe('slash command — triggering and filtering', () => {
 });
 
 test.describe('slash command — item insertion', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-slash-insert-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    documentPath = `test-slash-insert-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
@@ -199,7 +199,7 @@ test.describe('slash command — item insertion', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/h2');
     await waitForSlashMenuFirstOption(page, 'heading 2');
     await page.keyboard.press('Enter');
@@ -211,7 +211,7 @@ test.describe('slash command — item insertion', () => {
   });
 
   test('Tab inserts the selected item (same as Enter)', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/h2');
     await waitForSlashMenuFirstOption(page, 'heading 2');
     await page.keyboard.press('Tab');
@@ -223,7 +223,7 @@ test.describe('slash command — item insertion', () => {
   });
 
   test('clicking an item with the mouse inserts it', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/quote');
     await waitForSlashMenuFirstOption(page, 'quote');
 
@@ -242,7 +242,7 @@ test.describe('slash command — item insertion', () => {
   });
 
   test('table command inserts a table with a header row', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/table');
     await waitForSlashMenuFirstOption(page, 'table');
     await page.keyboard.press('Enter');
@@ -266,7 +266,7 @@ test.describe('slash command — item insertion', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('hello world ');
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
       'hello world',
@@ -286,7 +286,7 @@ test.describe('slash command — item insertion', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.press('Slash');
     await page.keyboard.press('Enter');
     await expect
@@ -302,7 +302,7 @@ test.describe('slash command — item insertion', () => {
   });
 
   test('no trigger text remains in the document after any insertion', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/bulletList');
     await waitForSlashMenuFirstOption(page, 'bullet list');
     await page.keyboard.press('Enter');
@@ -315,20 +315,20 @@ test.describe('slash command — item insertion', () => {
 });
 
 test.describe('slash command — keyboard navigation', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-slash-nav-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    documentPath = `test-slash-nav-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('arrow keys move the selection through menu items', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -351,7 +351,7 @@ test.describe('slash command — keyboard navigation', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -373,7 +373,7 @@ test.describe('slash command — keyboard navigation', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -397,7 +397,7 @@ test.describe('slash command — keyboard navigation', () => {
   });
 
   test('Escape closes the menu without inserting anything', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
     expect(await getMenuState(page).then((m) => m.open)).toBe(true);
@@ -410,7 +410,7 @@ test.describe('slash command — keyboard navigation', () => {
   });
 
   test('navigating past the last item keeps the selected item visible', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -439,20 +439,20 @@ test.describe('slash command — keyboard navigation', () => {
 });
 
 test.describe('slash command — accessibility', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-slash-a11y-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    documentPath = `test-slash-a11y-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('the menu uses listbox role with labeled options', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -480,7 +480,7 @@ test.describe('slash command — accessibility', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -527,7 +527,7 @@ test.describe('slash command — accessibility', () => {
   });
 
   test('live region announces the selected item label on navigation', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -552,7 +552,7 @@ test.describe('slash command — accessibility', () => {
   });
 
   test('items are grouped under category headers', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -570,7 +570,7 @@ test.describe('slash command — accessibility', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -588,20 +588,20 @@ test.describe('slash command — accessibility', () => {
 });
 
 test.describe('slash command — menu positioning', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-slash-pos-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    documentPath = `test-slash-pos-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('the menu appears just below the cursor', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 
@@ -620,7 +620,7 @@ test.describe('slash command — menu positioning', () => {
     page,
     api,
   }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     for (let i = 0; i < 18; i++) {
       await page.keyboard.type(`line ${i}`);
       await page.keyboard.press('Enter');
@@ -637,7 +637,7 @@ test.describe('slash command — menu positioning', () => {
   });
 
   test('the menu max-height adapts to available viewport space', async ({ page, api }) => {
-    await resetEditor(api, page, docName);
+    await resetEditor(api, page, documentPath);
     await page.keyboard.type('/');
     await waitForSlashMenuOpen(page);
 

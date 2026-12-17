@@ -10,9 +10,9 @@ const pool = vi.hoisted(() => {
   return {
     entries,
     session: { id: 'session' },
-    acquire: (docName: string) => {
-      const entry = entries.get(docName);
-      if (entry === undefined) throw new Error(`no live doc for ${docName}`);
+    acquire: (documentPath: string) => {
+      const entry = entries.get(documentPath);
+      if (entry === undefined) throw new Error(`no live doc for ${documentPath}`);
       return { ok: true as const, entry };
     },
   };

@@ -79,8 +79,8 @@ export function readBridgeParseEquivalence(document: Y.Doc): BridgeParseEquivale
 
 function recordingParseEquivalence(memo: ParseEquivalenceMemo, doc: Y.Doc): ParseEquivalenceMemo {
   return {
-    recall(docName, source, rendered) {
-      const recalled = memo.recall(docName, source, rendered);
+    recall(documentPath, source, rendered) {
+      const recalled = memo.recall(documentPath, source, rendered);
       bridgeParseEquivalences.set(
         doc,
         recalled !== undefined && bridgeParseEquivalences.get(doc) !== 'computed'
@@ -89,8 +89,8 @@ function recordingParseEquivalence(memo: ParseEquivalenceMemo, doc: Y.Doc): Pars
       );
       return recalled;
     },
-    remember: (docName, source, rendered, verdict) =>
-      memo.remember(docName, source, rendered, verdict),
+    remember: (documentPath, source, rendered, verdict) =>
+      memo.remember(documentPath, source, rendered, verdict),
   };
 }
 
@@ -310,7 +310,7 @@ function compareFragmentToSource(
   const embeds = watchEmbedLookups(check);
   const canonicalize = createDocCanonicalizer(check.mdManager, {
     ...embeds.resolvers,
-    docName: documentName,
+    documentPath: documentName,
   });
   let canonicalSource: AttachedFragment['canonicalSource'];
   let canonicalizeAttempted = false;
@@ -425,7 +425,7 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
             ytext,
             mdManager: opts.mdManager,
             schema: opts.schema,
-            docName: documentName,
+            documentPath: documentName,
             resolveEmbed: opts.resolveEmbed,
             resolveSize: opts.resolveSize,
             maxMergedSourceBytes: opts.maxMergedSourceBytes,
@@ -448,7 +448,7 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
         } catch (err) {
           bridgeAttachments.set(doc, 'attach-failed');
           log.error(
-            { docName: documentName, err },
+            { documentPath: documentName, err },
             `[ServerObserverExtension] Failed to attach observers for '${documentName}'`,
           );
           incrementServerObserverError('a');
@@ -465,12 +465,12 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
         try {
           if (!resident() || cleanups.has(documentName)) return;
           log.warn(
-            { docName: documentName },
+            { documentPath: documentName },
             `[ServerObserverExtension] Retrying observer attachment for '${documentName}'`,
           );
           if (attach()) return;
           log.error(
-            { docName: documentName },
+            { documentPath: documentName },
             `[ServerObserverExtension] Observers for '${documentName}' still failed to attach; the document refuses changes until recovery attaches them`,
           );
           opts.attachExhausted?.(documentName, doc);
@@ -485,7 +485,7 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
           if (cleanups.has(documentName)) return;
           retry().catch((err: unknown) => {
             log.error(
-              { docName: documentName, err },
+              { documentPath: documentName, err },
               `[ServerObserverExtension] Observer attachment retry was not admitted for '${documentName}'; the document refuses changes until recovery attaches them`,
             );
             if (resident() && !cleanups.has(documentName))
@@ -513,11 +513,14 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
       for (const id of pendingRetries.values()) clearTimeout(id);
       pendingRetries.clear();
 
-      for (const [docName, cleanup] of cleanups.entries()) {
+      for (const [documentPath, cleanup] of cleanups.entries()) {
         try {
           cleanup();
         } catch (err) {
-          log.error({ docName, err }, `[ServerObserverExtension] Cleanup failed for '${docName}'`);
+          log.error(
+            { documentPath, err },
+            `[ServerObserverExtension] Cleanup failed for '${documentPath}'`,
+          );
         }
       }
       cleanups.clear();

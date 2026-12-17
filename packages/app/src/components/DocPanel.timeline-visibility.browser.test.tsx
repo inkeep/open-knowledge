@@ -6,7 +6,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes' }),
 }));
 
 function heldUntilAborted(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -21,7 +21,7 @@ function panel(isCollapsed: boolean) {
     <TooltipProvider>
       <div className="h-[32rem]">
         <DocPanel
-          docName="notes"
+          documentPath="notes"
           isSourceMode={false}
           activeTab="timeline"
           onActiveTabChange={() => {}}

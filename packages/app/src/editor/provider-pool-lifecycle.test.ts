@@ -76,7 +76,7 @@ describe('provider pool suspension', () => {
       storageScope: localBrainScope(),
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: 'lifecycle-persistence',
-      docName: 'persisted',
+      documentPath: 'persisted',
       doc: restored,
     });
     try {

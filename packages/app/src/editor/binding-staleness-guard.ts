@@ -12,7 +12,7 @@ export interface WedgeDetail {
 
 export interface BindingStalenessGuardOptions {
   fragment: Y.XmlFragment;
-  docName: string;
+  documentPath: string;
   onWedged: (detail: WedgeDetail) => void;
 }
 
@@ -43,7 +43,7 @@ export function rateCapAllows(priorFiringTimestampsMs: readonly number[], nowMs:
   return inWindow < RATE_CAP_MAX_FIRINGS;
 }
 
-const wedgeFiringsByDocName = new Map<string, number[]>();
+const wedgeFiringsByPath = new Map<string, number[]>();
 
 function transactionTouchesFragment(transaction: Y.Transaction, fragment: Y.XmlFragment): boolean {
   for (const changedType of transaction.changed.keys()) {
@@ -66,7 +66,7 @@ function isSnapshotActive(state: EditorState): boolean {
 }
 
 export function bindingStalenessGuardPlugin(options: BindingStalenessGuardOptions): Plugin {
-  const { fragment, docName, onWedged } = options;
+  const { fragment, documentPath, onWedged } = options;
 
   let externalSeq = 0;
   let appliedSeq = 0;
@@ -85,11 +85,11 @@ export function bindingStalenessGuardPlugin(options: BindingStalenessGuardOption
     if (!binding) return;
     if (typeof binding._prosemirrorChanged !== 'function') {
       mark.count('ok/editor/binding-guard-disarmed', {
-        docName,
+        documentPath,
         reason: 'no-prosemirror-changed',
       });
       console.warn(
-        `[binding-staleness-guard] ySync binding on "${docName}" exposes no _prosemirrorChanged — write-back gate disarmed (vendored y-tiptap contract change?)`,
+        `[binding-staleness-guard] ySync binding on "${documentPath}" exposes no _prosemirrorChanged — write-back gate disarmed (vendored y-tiptap contract change?)`,
       );
       return;
     }
@@ -109,32 +109,32 @@ export function bindingStalenessGuardPlugin(options: BindingStalenessGuardOption
     if (viewRef !== null && isSnapshotActive(viewRef.state)) return;
     reported = true;
     const now = Date.now();
-    for (const [name, timestamps] of wedgeFiringsByDocName) {
+    for (const [name, timestamps] of wedgeFiringsByPath) {
       if (timestamps.every((ts) => now - ts >= RATE_CAP_WINDOW_MS)) {
-        wedgeFiringsByDocName.delete(name);
+        wedgeFiringsByPath.delete(name);
       }
     }
-    const prior = wedgeFiringsByDocName.get(docName) ?? [];
+    const prior = wedgeFiringsByPath.get(documentPath) ?? [];
     const recent = prior.filter((ts) => now - ts < RATE_CAP_WINDOW_MS);
     if (!rateCapAllows(recent, now)) {
-      wedgeFiringsByDocName.set(docName, recent);
-      mark.count('ok/editor/binding-wedge-rate-capped', { docName });
+      wedgeFiringsByPath.set(documentPath, recent);
+      mark.count('ok/editor/binding-wedge-rate-capped', { documentPath });
       console.warn(
-        `[binding-staleness-guard] wedge on "${docName}" rate-capped (externalSeq=${externalSeq}, appliedSeq=${appliedSeq}) — publication gate stays closed, no further recycle`,
+        `[binding-staleness-guard] wedge on "${documentPath}" rate-capped (externalSeq=${externalSeq}, appliedSeq=${appliedSeq}) — publication gate stays closed, no further recycle`,
       );
       return;
     }
     recent.push(now);
-    wedgeFiringsByDocName.set(docName, recent);
+    wedgeFiringsByPath.set(documentPath, recent);
     console.warn(
-      `[binding-staleness-guard] wedged binding on "${docName}" — Y→PM apply missing (externalSeq=${externalSeq}, appliedSeq=${appliedSeq})`,
+      `[binding-staleness-guard] wedged binding on "${documentPath}" — Y→PM apply missing (externalSeq=${externalSeq}, appliedSeq=${appliedSeq})`,
     );
     try {
       onWedged({ externalSeq, appliedSeq });
     } catch (err) {
       reported = false;
-      mark.count('ok/editor/binding-wedge-recovery-error', { docName });
-      console.error(`[binding-staleness-guard] wedge recovery threw for "${docName}":`, err);
+      mark.count('ok/editor/binding-wedge-recovery-error', { documentPath });
+      console.error(`[binding-staleness-guard] wedge recovery threw for "${documentPath}":`, err);
     }
   };
 
@@ -155,7 +155,7 @@ export function bindingStalenessGuardPlugin(options: BindingStalenessGuardOption
         if (isCatchUpApply(tr.getMeta(ySyncPluginKey))) {
           appliedSeq = externalSeq;
           if (reported) {
-            mark.count('ok/editor/binding-wedge-recovered', { docName });
+            mark.count('ok/editor/binding-wedge-recovered', { documentPath });
           }
           reported = false;
         }
@@ -170,9 +170,9 @@ export function bindingStalenessGuardPlugin(options: BindingStalenessGuardOption
     view: (editorView) => {
       const doc = fragment.doc;
       if (doc == null) {
-        mark.count('ok/editor/binding-guard-disarmed', { docName, reason: 'no-ydoc' });
+        mark.count('ok/editor/binding-guard-disarmed', { documentPath, reason: 'no-ydoc' });
         console.error(
-          `[binding-staleness-guard] fragment has no Y.Doc for "${docName}" — staleness guard disarmed`,
+          `[binding-staleness-guard] fragment has no Y.Doc for "${documentPath}" — staleness guard disarmed`,
         );
         return {};
       }

@@ -107,7 +107,7 @@ function createHarness({
     let yields = 0;
     return pasteChunkedIntoSource({
       view,
-      deps: { ydoc, ytext, docName: 'chunked-placement.md' },
+      deps: { ydoc, ytext, documentPath: 'chunked-placement.md' },
       from,
       to,
       markdown,

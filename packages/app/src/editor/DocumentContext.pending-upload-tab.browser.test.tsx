@@ -171,7 +171,7 @@ function liveContext(): DocumentContextValue {
 
 function listedEntries(assetPaths: readonly string[]): FileEntry[] {
   return [
-    { kind: 'document', docName: PREVIOUS_PAGE, size: 1, modified: '' },
+    { kind: 'document', documentPath: PREVIOUS_PAGE, size: 1, modified: '' },
     ...assetPaths.map(
       (path): FileEntry => ({
         kind: 'asset',
@@ -240,7 +240,7 @@ async function openRowTab(rows: PendingUploadRows): Promise<void> {
   if (action.kind !== 'asset') throw new Error(`the pending row opened as ${action.kind}`);
   await act(async () => {
     liveContext().openTarget(
-      { kind: 'doc', target: PREVIOUS_PAGE, docName: PREVIOUS_PAGE },
+      { kind: 'doc', target: PREVIOUS_PAGE, documentPath: PREVIOUS_PAGE },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
   });

@@ -12,7 +12,7 @@ const follow = vi.hoisted(() => ({ target: null as FollowTarget | null }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'roadmap',
+    activePath: 'roadmap',
     systemProvider: null,
     openDocument: () => {},
     readOnlyDocument: undefined,

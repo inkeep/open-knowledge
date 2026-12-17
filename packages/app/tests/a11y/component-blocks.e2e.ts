@@ -11,13 +11,13 @@ async function waitForProvider(page: Page) {
 }
 
 async function setupDoc(page: Page, api: ApiHelpers, content: string): Promise<string> {
-  const docName = `a11y-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, content);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `a11y-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, content);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
-  return docName;
+  return documentPath;
 }
 
 test('A11Y01: Tab key cycles through PropPanel controls in visual DOM order', async ({
@@ -137,7 +137,7 @@ test('A11Y07: Empty Tabs placeholder activatable via keyboard inserts a Tab', as
   page,
   api,
 }) => {
-  const docName = await setupDoc(page, api, '<Tabs></Tabs>');
+  const documentPath = await setupDoc(page, api, '<Tabs></Tabs>');
   await page.waitForFunction(() => Boolean(window.__activeEditor?.state.doc.childCount), null, {
     timeout: 5000,
   });
@@ -186,7 +186,7 @@ test('A11Y07: Empty Tabs placeholder activatable via keyboard inserts a Tab', as
 
   await expect(page.locator('.jsx-empty-child-placeholder')).toHaveCount(0);
 
-  expect(docName).toContain('a11y-');
+  expect(documentPath).toContain('a11y-');
 });
 
 test('A11Y09: Wildcard block chrome has accessible name', async ({ page, api }) => {

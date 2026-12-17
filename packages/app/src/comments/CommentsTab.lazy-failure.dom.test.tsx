@@ -43,7 +43,7 @@ function renderAppWithCommentsTab() {
   render(
     <AppErrorBoundary>
       <p>The rest of the app</p>
-      <CommentsTab docName="doc.md" />
+      <CommentsTab documentPath="doc.md" />
     </AppErrorBoundary>,
   );
 }

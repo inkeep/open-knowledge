@@ -9,24 +9,24 @@ function notifyListeners(): void {
   for (const listener of listeners) listener();
 }
 
-export function registerEditor(docName: string, editor: Editor): void {
-  editors.set(docName, editor);
+export function registerEditor(documentPath: string, editor: Editor): void {
+  editors.set(documentPath, editor);
   notifyListeners();
 }
 
-export function unregisterEditor(docName: string, editor: Editor): void {
-  if (editors.get(docName) === editor) {
-    editors.delete(docName);
+export function unregisterEditor(documentPath: string, editor: Editor): void {
+  if (editors.get(documentPath) === editor) {
+    editors.delete(documentPath);
     notifyListeners();
   }
 }
 
-export function getEditorForDoc(docName: string): Editor | null {
-  return editors.get(docName) ?? null;
+export function getEditorForDoc(documentPath: string): Editor | null {
+  return editors.get(documentPath) ?? null;
 }
 
-export function getVisibleEditorForDoc(docName: string): Editor | null {
-  const editor = editors.get(docName);
+export function getVisibleEditorForDoc(documentPath: string): Editor | null {
+  const editor = editors.get(documentPath);
   if (!editor || editor.isDestroyed) return null;
   const dom = getEditorView(editor)?.dom;
   if (!dom?.isConnected) return null;
@@ -38,10 +38,10 @@ export function subscribeEditorRegistry(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useVisibleEditorForDoc(docName: string): Editor | null {
+export function useVisibleEditorForDoc(documentPath: string): Editor | null {
   return useSyncExternalStore(
     subscribeEditorRegistry,
-    () => getVisibleEditorForDoc(docName),
+    () => getVisibleEditorForDoc(documentPath),
     () => null,
   );
 }

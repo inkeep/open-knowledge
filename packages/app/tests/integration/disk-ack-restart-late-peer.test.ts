@@ -30,7 +30,7 @@ function clientsBehind(
     .map(([client]) => client);
 }
 
-async function connectPeer(port: number, docName: string) {
+async function connectPeer(port: number, documentPath: string) {
   const pool = new ProviderPool(3, `ws://127.0.0.1:${port}/collab`);
   const system = attachSystemDocSubscriber(pool, port);
   let closed = false;
@@ -42,8 +42,8 @@ async function connectPeer(port: number, docName: string) {
   };
   cleanups.push(close);
   await seedPoolServerInstanceId({ port }, pool);
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
   await system.ready;
   return { pool, close };
@@ -53,19 +53,19 @@ describe('disk acknowledgements after a host restart', () => {
   it('a peer that connects after the restart learns which edits are already on disk', async () => {
     let server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
-    const docName = `late-peer-${crypto.randomUUID()}.md`;
-    expect((await createPageRequest(server.port, { path: docName })).ok).toBe(true);
+    const documentPath = `late-peer-${crypto.randomUUID()}.md`;
+    expect((await createPageRequest(server.port, { path: documentPath })).ok).toBe(true);
 
-    const early = await connectPeer(server.port, docName);
+    const early = await connectPeer(server.port, documentPath);
     const earlyEntry = early.pool.getActive();
     if (!earlyEntry) throw new Error('early peer has no active document');
     const beforeWrite = Y.decodeStateVector(Y.encodeStateVector(earlyEntry.provider.document));
     await agentWriteMd(server.port, `# Late peer\n\n${MARKER}\n`, {
-      docName,
+      documentPath,
       position: 'replace',
     });
     await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (content) => content.includes(MARKER),
       { timeoutMs: 8_000, settleMs: 400 },
     );
@@ -91,7 +91,7 @@ describe('disk acknowledgements after a host restart', () => {
 
     server = await server.gracefulRestartOnSamePort();
 
-    const late = await connectPeer(server.port, docName);
+    const late = await connectPeer(server.port, documentPath);
     expect(await refreshServerInfoAt(late.pool, `http://127.0.0.1:${server.port}`)).toBe(
       'answered',
     );

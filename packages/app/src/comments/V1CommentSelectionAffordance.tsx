@@ -57,12 +57,12 @@ function newCommentSubmission(): CommentSubmission {
 
 export function V1CommentSelectionAffordance({
   editor,
-  docName,
+  documentPath,
   docId,
   shortcutEnabled,
 }: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   docId: string | null;
   shortcutEnabled: boolean;
 }) {
@@ -121,7 +121,7 @@ export function V1CommentSelectionAffordance({
       key={state.id}
       id={state.id}
       editor={editor}
-      docName={docName}
+      documentPath={documentPath}
       docId={docId}
       captured={state.selection}
       onSubmitted={session.submitted}
@@ -133,7 +133,7 @@ export function V1CommentSelectionAffordance({
 function SelectionComposer({
   id,
   editor,
-  docName,
+  documentPath,
   docId,
   captured,
   onSubmitted,
@@ -141,7 +141,7 @@ function SelectionComposer({
 }: {
   id: string;
   editor: Editor;
-  docName: string;
+  documentPath: string;
   docId: string | null;
   captured: CapturedCommentSelection;
   onSubmitted: () => void;
@@ -266,7 +266,7 @@ function SelectionComposer({
     const unregisterPending = registerPendingCommentAnchor(operationId, editor, selection);
     try {
       await queueCommentAwaitingDocument(await openCommentDraftSession(scope), {
-        docName,
+        documentPath,
         draftId: id,
         operationId,
         clientCreatedAt,
@@ -313,7 +313,7 @@ function SelectionComposer({
       );
     }
     onSubmitted();
-    revealComments('doc', docName);
+    revealComments('doc', documentPath);
   }
 
   if (captured === null) return null;

@@ -564,7 +564,7 @@ describe('ReportBugDialog', () => {
   test('a crash context recommends detailed diagnostics without ticking it and folds the context into the note on create and send', async () => {
     const log = installBridge();
     await renderDialog({
-      crashContext: { source: 'document view', docName: 'alpha.md', errorMessage: 'boom' },
+      crashContext: { source: 'document view', documentPath: 'alpha.md', errorMessage: 'boom' },
     });
 
     expect(within(itemRow('Detailed diagnostics')).getByText('Recommended')).not.toBeNull();
@@ -590,7 +590,7 @@ describe('ReportBugDialog', () => {
   test('a crash context names the document only when detailed diagnostics is ticked', async () => {
     const log = installBridge();
     await renderDialog({
-      crashContext: { source: 'document view', docName: 'alpha.md', errorMessage: 'boom' },
+      crashContext: { source: 'document view', documentPath: 'alpha.md', errorMessage: 'boom' },
     });
 
     await userEvent.click(checkbox('Detailed diagnostics'));

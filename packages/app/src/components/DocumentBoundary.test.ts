@@ -5,8 +5,8 @@ import { DocumentBoundary } from './DocumentBoundary';
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
-function makeProvider(docName: string): HocuspocusProvider {
-  return new HocuspocusProvider({ url: DUMMY_WS, name: docName, autoConnect: false });
+function makeProvider(documentPath: string): HocuspocusProvider {
+  return new HocuspocusProvider({ url: DUMMY_WS, name: documentPath, autoConnect: false });
 }
 
 let providers: HocuspocusProvider[] = [];
@@ -35,14 +35,14 @@ describe('DocumentBoundary', () => {
     expect(typeof DocumentBoundary).toBe('function');
   });
 
-  test('syncPromise contract — same (docName, provider) returns stable reference (StrictMode double-invoke safe)', () => {
+  test('syncPromise contract — same (documentPath, provider) returns stable reference (StrictMode double-invoke safe)', () => {
     const provider = track(makeProvider('doc-a'));
     const first = syncPromise('doc-a', provider);
     const second = syncPromise('doc-a', provider);
     expect(second).toBe(first);
   });
 
-  test('syncPromise contract — different docNames produce distinct promises', () => {
+  test('syncPromise contract — different documentPaths produce distinct promises', () => {
     const a = track(makeProvider('doc-a'));
     const b = track(makeProvider('doc-b'));
     const pa = syncPromise('doc-a', a);

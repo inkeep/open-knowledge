@@ -75,7 +75,10 @@ export interface RemoteShellRequest {
   readonly env?: Readonly<Record<string, string>>;
   readonly tree: RemoteShellTreeRef | null;
   readonly connectionId?: string;
-  readonly seen: readonly { readonly docName: DocumentPath; readonly version: StoredHeadVersion }[];
+  readonly seen: readonly {
+    readonly documentPath: DocumentPath;
+    readonly version: StoredHeadVersion;
+  }[];
   readonly recent: RecentlyWritten;
   readonly base: readonly (readonly [string, StoredHeadVersion])[];
   readonly expectedHeads: readonly (readonly [DocumentPath, StoredHeadVersion])[];

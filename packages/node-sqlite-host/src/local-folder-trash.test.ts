@@ -111,10 +111,10 @@ describe('the OK trash in a local brain', () => {
     return { status: response.status, body: await response.json() };
   };
   const post = (path: string, body: unknown) => send('POST', path, body);
-  const writePage = async (docName: string, markdown: string) => {
+  const writePage = async (documentPath: string, markdown: string) => {
     const response = await writeDocumentAt(
       url('/v1/brains/local'),
-      `${docName}.md`,
+      `${documentPath}.md`,
       { content: markdown, mode: 'replace' },
       {
         headers: { [SESSION_NAME_HEADER]: 'trash-test', [SESSION_ID_HEADER]: 'trash-test' },
@@ -143,9 +143,9 @@ describe('the OK trash in a local brain', () => {
   const emptyTrash = () => send('DELETE', v1('trash'), {});
   const listTrash = async (): Promise<TrashListing> =>
     (await fetch(url(v1('trash')), { headers: { 'openknowledge-connection-type': 'cli' } })).json();
-  const documentId = async (docName: string): Promise<string> => {
+  const documentId = async (documentPath: string): Promise<string> => {
     const response = await fetch(
-      url(v1(`documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`)),
+      url(v1(`documents/lookup?${new URLSearchParams({ path: `${documentPath}.md` })}`)),
       { headers: { 'openknowledge-connection-type': 'cli' } },
     );
     const body = await response.json();
@@ -166,8 +166,8 @@ describe('the OK trash in a local brain', () => {
     expect(response.status, JSON.stringify(body)).toBe(200);
     return (body.items as { version: string }[]).map((entry) => entry.version);
   };
-  const history = async (docName: string): Promise<string[]> =>
-    historyById(await documentId(docName));
+  const history = async (documentPath: string): Promise<string[]> =>
+    historyById(await documentId(documentPath));
   const sidebar = async (): Promise<string[]> =>
     (await fetchBrainListing(url(''), { recursive: false })).items
       .map((entry) => `${entry.kind}:${entry.path}`)

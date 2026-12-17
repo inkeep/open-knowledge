@@ -67,7 +67,7 @@ import { consumePendingLinkEdit } from './link-edit-autoopen';
 import { isResolvedAssetHref } from './link-resolution';
 import { getCurrentMarkInfo } from './mark-interaction-bridge';
 import { useHeadings } from './use-headings';
-import { isResolvedWikiLinkTarget, resolveWikiLinkTargetDocName } from './wiki-link-helpers';
+import { isResolvedWikiLinkTarget, resolveWikiLinkTargetPath } from './wiki-link-helpers';
 
 export type MarkdownLinkEditMode = 'doc' | 'anchor' | 'external';
 
@@ -134,7 +134,7 @@ function EditMarkdownLinkDialog({
     const classified = classifyCurrentMarkdownHref(href);
     setEditMode(getInitialMarkdownLinkEditMode(classified));
     if (classified?.kind === 'doc') {
-      setEditTarget(resolveName(pages, classified.docName) ?? classified.docName);
+      setEditTarget(resolveName(pages, classified.documentPath) ?? classified.documentPath);
       setEditAnchor(classified.anchor ?? '');
       return;
     }
@@ -148,7 +148,7 @@ function EditMarkdownLinkDialog({
   }, [open, href, text, pages]);
 
   const docTarget = normalizeDocPathInput(editTarget);
-  const targetPath = resolveWikiLinkTargetDocName(docTarget, pages) ?? docTarget;
+  const targetPath = resolveWikiLinkTargetPath(docTarget, pages) ?? docTarget;
   const docTargetMode = editMode === 'doc';
   const resolvedDocTarget = docTargetMode && isResolvedWikiLinkTarget(docTarget, pages);
   const headings = useHeadings(targetPath, resolvedDocTarget && open);
@@ -289,7 +289,7 @@ function EditMarkdownLinkDialog({
 interface InternalLinkPropPanelProps {
   editor: Editor;
   nodeId: string;
-  sourceDocName: string;
+  sourceDocumentPath: string;
   onClose: () => void;
   onNavigate: ChipLinkNavigation;
 }
@@ -297,7 +297,7 @@ interface InternalLinkPropPanelProps {
 export function InternalLinkPropPanel({
   editor,
   nodeId,
-  sourceDocName,
+  sourceDocumentPath,
   onClose,
   onNavigate,
 }: InternalLinkPropPanelProps) {
@@ -328,13 +328,13 @@ export function InternalLinkPropPanel({
   const singleFileHost = useLocalSingleFileHost();
   const browserNoteId = useId();
 
-  const target = href ? classifyMarkdownHref(href, sourceDocName) : null;
+  const target = href ? classifyMarkdownHref(href, sourceDocumentPath) : null;
   const namesTrackedFile =
     target?.kind === 'doc' &&
-    isResolvedAssetHref(href, sourceDocName, assetPaths, filePaths, { literal: false });
+    isResolvedAssetHref(href, sourceDocumentPath, assetPaths, filePaths, { literal: false });
   const docIntent =
     target?.kind === 'doc' && !namesTrackedFile
-      ? resolveLinkTargetIntent(target.docName, {
+      ? resolveLinkTargetIntent(target.documentPath, {
           pages,
           folderPaths,
           pagesBySlug,
@@ -347,11 +347,11 @@ export function InternalLinkPropPanel({
     target?.kind === 'doc' && !namesTrackedFile ? { form: 'markdown', text: href } : null,
   );
   const docPreview = useInternalDocPreview({
-    docName:
+    documentPath:
       target?.kind === 'doc' &&
       docIntent?.kind === 'navigate' &&
       docIntent.displayState === 'resolved'
-        ? docIntent.hashDocName
+        ? docIntent.hashPath
         : null,
     anchor: target?.kind === 'doc' ? target.anchor : null,
     enabled: true,
@@ -434,7 +434,7 @@ export function InternalLinkPropPanel({
 
   const displayHref =
     target?.kind === 'doc'
-      ? `${pageLabelOf(target.docName)}${target.anchor ? `#${target.anchor}` : ''}`
+      ? `${pageLabelOf(target.documentPath)}${target.anchor ? `#${target.anchor}` : ''}`
       : target?.kind === 'anchor'
         ? `#${target.anchor}`
         : target?.kind === 'external'
@@ -542,7 +542,7 @@ export function InternalLinkPropPanel({
     }
   } else if (
     singleFileHost !== null &&
-    linksToAnotherFile({ text: href, kind: 'markdown' }, sourceDocName)
+    linksToAnotherFile({ text: href, kind: 'markdown' }, sourceDocumentPath)
   ) {
     isFileBesideNote = true;
     stateLabel = {
@@ -569,12 +569,13 @@ export function InternalLinkPropPanel({
       : target?.kind === 'doc'
         ? hrefOfRoute(
             toMarkdownTargetHashHref({
-              docName: docIntent?.kind === 'navigate' ? docIntent.hashDocName : target.docName,
+              documentPath:
+                docIntent?.kind === 'navigate' ? docIntent.hashPath : target.documentPath,
               anchor: target.anchor,
             }),
           )
         : target?.kind === 'anchor'
-          ? hrefOfRoute(sectionHashHref(target.anchor, sourceDocName))
+          ? hrefOfRoute(sectionHashHref(target.anchor, sourceDocumentPath))
           : target?.kind === 'external' &&
               (isSafeNavigationUrl(target.url) ||
                 (editorOpensFileUrlLinks(editor) && opensFileUrlLink(target.url)))

@@ -1,5 +1,5 @@
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
-import { isHiddenDocName, type PathRefusal } from '@inkeep/openknowledge-core/util/doc-name';
+import { isHiddenPath, type PathRefusal } from '@inkeep/openknowledge-core/util/doc-name';
 import { t } from '@lingui/core/macro';
 import type { SeparatorRefusal } from './path-input';
 
@@ -35,7 +35,7 @@ export function pathInputError(refusal: PathRefusal | SeparatorRefusal): string 
 
 export function pathInputHint(path: string, changed: boolean): string | null {
   const name = escapeNameForDisplay(path);
-  if (isHiddenDocName(path))
+  if (isHiddenPath(path))
     return t`“${name}” is hidden by default. Open it by link or turn on “Show hidden files” where available.`;
   return changed ? t`Save as “${name}”` : null;
 }

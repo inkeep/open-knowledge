@@ -25,7 +25,7 @@ describe('extractPageIdentity', () => {
     ].join('\n');
 
     expect(extractPageIdentity(content, 'project-alpha')).toEqual({
-      docName: 'project-alpha',
+      documentPath: 'project-alpha',
       title: 'Project Alpha',
       aliases: ['Alpha Project', 'Project, A'],
       matchLabels: ['Project Alpha', 'Alpha Project', 'Project, A'],
@@ -46,7 +46,7 @@ describe('extractPageIdentity', () => {
     ].join('\n');
 
     expect(extractPageIdentity(content, 'cafe-menu')).toEqual({
-      docName: 'cafe-menu',
+      documentPath: 'cafe-menu',
       title: 'Café Menu',
       aliases: ['Cafe Menu', '東京 2026'],
       matchLabels: ['Café Menu', 'Cafe Menu', '東京 2026'],

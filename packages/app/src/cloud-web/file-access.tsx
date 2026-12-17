@@ -13,7 +13,7 @@ export interface FileAccess {
   readonly brainId: string;
   readonly documentId: string;
   readonly path: DocumentPath;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly docExt: string;
   readonly principalId: string;
 }

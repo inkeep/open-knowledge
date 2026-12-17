@@ -158,7 +158,7 @@ for (const scenario of scenarios) {
     render(
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
-          <DocumentShare docName="launch-plan" provider={provider} />
+          <DocumentShare documentPath="launch-plan" provider={provider} />
         </PublishSiteProvider>
       </I18nProvider>,
     );

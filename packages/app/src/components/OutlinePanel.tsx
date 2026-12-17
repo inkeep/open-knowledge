@@ -1,7 +1,7 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isManagedArtifactRoom } from '@inkeep/openknowledge-core/constants/cc1';
 import { publicApiNotFoundResource } from '@inkeep/openknowledge-core/public-api';
 import {
   extractHeadings,
@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { useFileAccess } from '@/cloud-web/file-access';
 import { CopyButton } from '@/components/copy/CopyButton';
 import { usePageList } from '@/components/PageListContext';
-import { isKnownPageDocName } from '@/components/page-membership';
+import { isKnownPagePath } from '@/components/page-membership';
 import { Button } from '@/components/ui/base-button';
 import {
   Panel,
@@ -132,8 +132,8 @@ function useProviderSynced(provider: HocuspocusProvider | null): boolean {
 const LEVEL_W = 12;
 const MARKER_SIZE = 6;
 
-function outlineHeadingId(docName: string, slug: string): string {
-  return `outline-heading-${encodeURIComponent(docName)}-${slug}`;
+function outlineHeadingId(documentPath: string, slug: string): string {
+  return `outline-heading-${encodeURIComponent(documentPath)}-${slug}`;
 }
 
 function revealOutlineRow(row: HTMLElement | null | undefined) {
@@ -155,7 +155,7 @@ function revealOutlineRow(row: HTMLElement | null | undefined) {
 }
 
 export interface OutlineNavDetail {
-  docName: string;
+  documentPath: string;
   index: number;
   slug: string;
   occurrence: number;
@@ -172,7 +172,7 @@ export const OUTLINE_NAV_DISPATCH_BREADCRUMB = 'ok-outline-nav-dispatch';
 export const OUTLINE_NAV_SETTLED_BREADCRUMB = 'ok-outline-nav-settled';
 
 export function OutlinePanel(props: {
-  docName: string;
+  documentPath: string;
   isSourceMode: boolean;
   className?: string;
   onNavigated?: (target: HTMLElement) => void;
@@ -185,12 +185,12 @@ export function OutlinePanel(props: {
 }
 
 function OutlinePanelInner({
-  docName,
+  documentPath,
   isSourceMode,
   className = '',
   onNavigated,
 }: {
-  docName: string;
+  documentPath: string;
   isSourceMode: boolean;
   className?: string;
   onNavigated?: (target: HTMLElement) => void;
@@ -198,14 +198,15 @@ function OutlinePanelInner({
   const { t } = useLingui();
   const linkAddress = useDocumentLinkAddress();
   const { pages, loading, error: pageListError } = usePageList();
-  const { activeProvider, activeDocName, readOnlyDocument } = useDocumentContext();
-  const isKnownPage = readOnlyDocument?.docName === docName || isKnownPageDocName(pages, docName);
+  const { activeProvider, activePath, readOnlyDocument } = useDocumentContext();
+  const isKnownPage =
+    readOnlyDocument?.documentPath === documentPath || isKnownPagePath(pages, documentPath);
   const canResolve = !loading && isKnownPage;
-  const editorKind = useDocumentEditorKind(docName);
+  const editorKind = useDocumentEditorKind(documentPath);
   const hasOutline = editorKind === 'markdown';
   const kindPending = canResolve && editorKind === null;
   const localProvider =
-    canResolve && hasOutline && activeDocName === docName ? activeProvider : null;
+    canResolve && hasOutline && activePath === documentPath ? activeProvider : null;
   const settingUp = usePresentedPendingBrain() !== null;
   const localSynced = useProviderSynced(localProvider);
   const localHeadings = useLocalHeadings(localProvider, settingUp);
@@ -213,9 +214,9 @@ function OutlinePanelInner({
   const isFileView = useFileAccess() !== null;
   const awaitsLocalHeadings = (isFileView || settingUp) && hasOutline && !hasLocalHeadings;
   const [resolvedDoc, setResolvedDoc] = useState<string | null>(null);
-  if (canResolve && resolvedDoc !== docName) setResolvedDoc(docName);
+  if (canResolve && resolvedDoc !== documentPath) setResolvedDoc(documentPath);
   const isUnresolvable =
-    !loading && pageListError === null && !isKnownPage && resolvedDoc === docName;
+    !loading && pageListError === null && !isKnownPage && resolvedDoc === documentPath;
   const remote = useResourceQuery(
     pageHeadings,
     {
@@ -226,9 +227,9 @@ function OutlinePanelInner({
         !settingUp &&
         !localSynced &&
         !hasLocalHeadings &&
-        !isManagedArtifactDocName(docName),
+        !isManagedArtifactRoom(documentPath),
     },
-    docName,
+    documentPath,
   );
   const { isLoading, status, refetch } = remote;
   const [openPageWaitEndedFor, setOpenPageWaitEndedFor] = useState<string | null>(null);
@@ -236,7 +237,7 @@ function OutlinePanelInner({
     localProvider !== null &&
     !hasLocalHeadings &&
     remote.data === undefined &&
-    openPageWaitEndedFor !== docName &&
+    openPageWaitEndedFor !== documentPath &&
     isPageNotOnServer(remote.error);
   const error = hasOutline && localHeadings === null && !awaitsOpenPage ? remote.error : null;
   const headings = hasOutline ? (localHeadings ?? remote.data?.items ?? []) : [];
@@ -253,21 +254,24 @@ function OutlinePanelInner({
   useEffect(() => {
     if (status === 'success') recordedFailure.current = null;
     if (error === null) return;
-    const failure = `${docName}\n${String(error)}`;
+    const failure = `${documentPath}\n${String(error)}`;
     if (recordedFailure.current === failure) return;
     recordedFailure.current = failure;
-    console.error('[outline] heading request failed', { docName, error });
-  }, [error, status, docName]);
+    console.error('[outline] heading request failed', { documentPath, error });
+  }, [error, status, documentPath]);
 
   useEffect(() => {
     if (!awaitsOpenPage) return;
-    const timer = setTimeout(() => setOpenPageWaitEndedFor(docName), OUTLINE_OPEN_PAGE_WAIT_MS);
+    const timer = setTimeout(
+      () => setOpenPageWaitEndedFor(documentPath),
+      OUTLINE_OPEN_PAGE_WAIT_MS,
+    );
     return () => clearTimeout(timer);
-  }, [awaitsOpenPage, docName]);
+  }, [awaitsOpenPage, documentPath]);
 
   useEffect(() => {
-    if (isUnresolvable || hasLocalHeadings) void resetObservedResource(pageHeadings, docName);
-  }, [isUnresolvable, hasLocalHeadings, docName]);
+    if (isUnresolvable || hasLocalHeadings) void resetObservedResource(pageHeadings, documentPath);
+  }, [isUnresolvable, hasLocalHeadings, documentPath]);
 
   const isResolving =
     loading ||
@@ -278,32 +282,35 @@ function OutlinePanelInner({
     (localSynced && localHeadings === null);
   const [heldHeading, setHeldHeading] = useState<HeldHeading | null>(null);
   const scrollport = useRef<HTMLDivElement>(null);
-  const initialScroll = useRef<{ docName: string; top: number } | null>(null);
+  const initialScroll = useRef<{ documentPath: string; top: number } | null>(null);
   useLayoutEffect(() => {
     const panel = scrollport.current;
-    if (panel) initialScroll.current = { docName, top: panel.scrollTop };
-  }, [docName]);
+    if (panel) initialScroll.current = { documentPath, top: panel.scrollTop };
+  }, [documentPath]);
 
   const activeSlug = useActiveHeading(headings, {
     isSourceMode,
-    docName,
+    documentPath,
     held: heldHeading,
     onReveal(slug) {
       const initial = initialScroll.current;
       initialScroll.current = null;
-      if (initial?.docName === docName && scrollport.current?.scrollTop !== initial.top) return;
-      revealOutlineRow(document.getElementById(outlineHeadingId(docName, slug))?.parentElement);
+      if (initial?.documentPath === documentPath && scrollport.current?.scrollTop !== initial.top)
+        return;
+      revealOutlineRow(
+        document.getElementById(outlineHeadingId(documentPath, slug))?.parentElement,
+      );
     },
   });
   const activeIndex = activeSlug ? headings.findIndex((h) => h.slug === activeSlug) : -1;
 
   function handleNav(index: number, { slug, occurrence }: OutlineRowRef) {
     pushHashWithoutNavigation(
-      hashFromDocOrArtifactName(docName, slug),
+      hashFromDocOrArtifactName(documentPath, slug),
       readManagedHashHistoryEntry(window.history.state)?.disposition ?? 'permanent',
     );
     const detail: OutlineNavDetail = {
-      docName,
+      documentPath,
       index,
       slug,
       occurrence,
@@ -311,10 +318,10 @@ function OutlinePanelInner({
       onNavigated,
     };
     if (detail.mode === 'source') {
-      rememberPendingSourceNavigation(docName, { kind: 'outline', detail });
+      rememberPendingSourceNavigation(documentPath, { kind: 'outline', detail });
     }
     emitDiagnosticBreadcrumb(OUTLINE_NAV_DISPATCH_BREADCRUMB, {
-      docName,
+      documentPath,
       index,
       mode: detail.mode,
       outlineCount: headings.length,
@@ -322,7 +329,7 @@ function OutlinePanelInner({
       activeIndex,
     });
     window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT, { detail }));
-    setHeldHeading({ docName, slug });
+    setHeldHeading({ documentPath, slug });
   }
 
   const activeLevel = activeIndex >= 0 ? headings[activeIndex].level : 1;
@@ -372,8 +379,8 @@ function OutlinePanelInner({
             {withSlugOccurrences(headings).map((heading, index) => {
               const isActive = heading.slug === activeSlug;
               const label = labels[index];
-              const headingId = outlineHeadingId(docName, heading.slug);
-              const link = documentLink(docName, heading.slug, linkAddress);
+              const headingId = outlineHeadingId(documentPath, heading.slug);
+              const link = documentLink(documentPath, heading.slug, linkAddress);
               return (
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: headings are positionally stable per load

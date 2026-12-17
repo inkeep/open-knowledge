@@ -57,29 +57,29 @@ function expectEntry(result: AcquireLiveDocResult): LiveDocPoolEntry {
 
 describe('live-doc pool machinery', () => {
   test('two acquires on one key share a single entry; last release destroys it', async () => {
-    const docName = `test-${crypto.randomUUID()}`;
-    const first = expectEntry(acquireLiveDocProvider(docName, session));
-    const second = expectEntry(acquireLiveDocProvider(docName, session));
+    const documentPath = `test-${crypto.randomUUID()}`;
+    const first = expectEntry(acquireLiveDocProvider(documentPath, session));
+    const second = expectEntry(acquireLiveDocProvider(documentPath, session));
     expect(second).toBe(first);
     expect(first.refcount).toBe(2);
     expect(__liveDocPoolSize()).toBe(1);
 
-    releaseLiveDocProvider(docName, session);
+    releaseLiveDocProvider(documentPath, session);
     expect(__liveDocPoolSize()).toBe(1);
     expect(first.refcount).toBe(1);
 
-    releaseLiveDocProvider(docName, session);
+    releaseLiveDocProvider(documentPath, session);
     expect(__liveDocPoolSize()).toBe(0);
-    const third = expectEntry(acquireLiveDocProvider(docName, session));
+    const third = expectEntry(acquireLiveDocProvider(documentPath, session));
     expect(third).not.toBe(first);
-    releaseLiveDocProvider(docName, session);
+    releaseLiveDocProvider(documentPath, session);
   });
 
   test('syncs a real doc and fans live edits out to every subscriber', async () => {
     const client = await createTestClient(server.port);
     client.ytext.insert(0, 'first line');
 
-    const entry = expectEntry(acquireLiveDocProvider(client.docName, session));
+    const entry = expectEntry(acquireLiveDocProvider(client.documentPath, session));
 
     let syncs = 0;
     let updates = 0;
@@ -97,7 +97,7 @@ describe('live-doc pool machinery', () => {
 
     unsubscribeA();
     unsubscribeB();
-    releaseLiveDocProvider(client.docName, session);
+    releaseLiveDocProvider(client.documentPath, session);
     await client.cleanup();
   });
 

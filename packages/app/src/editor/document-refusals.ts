@@ -1,54 +1,54 @@
 export class DocumentNotFoundError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Document not found: "${docName}"`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Document not found: "${documentPath}"`);
     this.name = 'DocumentNotFoundError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class SyncPageOpenError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`The server couldn't open "${docName}".`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`The server couldn't open "${documentPath}".`);
     this.name = 'SyncPageOpenError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class SyncCapacityError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Brain capacity reached while opening "${docName}"`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Brain capacity reached while opening "${documentPath}"`);
     this.name = 'SyncCapacityError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class SyncPageSizeError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Document "${docName}" exceeds the cloud page-open limit`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Document "${documentPath}" exceeds the cloud page-open limit`);
     this.name = 'SyncPageSizeError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class SyncNotTextError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`File "${docName}" holds bytes that are not text`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`File "${documentPath}" holds bytes that are not text`);
     this.name = 'SyncNotTextError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class ClientOutdatedError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`This editor is too old to open "${docName}"`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`This editor is too old to open "${documentPath}"`);
     this.name = 'ClientOutdatedError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 

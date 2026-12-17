@@ -25,7 +25,7 @@ import {
   hashFromDocPath,
   hashFromSkillFile,
   hashFromSkillPreview,
-  hashFromStudioDocName,
+  hashFromStudioPath,
   hashFromThreadId,
   pushHashWithoutNavigation,
   type SkillPreviewHashTarget,
@@ -147,10 +147,13 @@ function applyOpen(target: ResolvedNavigationTarget, options: OpenOptions = {}) 
   workspace = transition.workspace;
 }
 
-function clickDocRow(docName: string, previewTabsEnabled: boolean) {
+function clickDocRow(documentPath: string, previewTabsEnabled: boolean) {
   const disposition = previewOpenDisposition(previewTabsEnabled);
-  applyOpen({ kind: 'doc', target: docName, docName }, { disposition, consumeActiveNewTab: true });
-  pushHashWithoutNavigation(pageHash(docName), disposition);
+  applyOpen(
+    { kind: 'doc', target: documentPath, documentPath },
+    { disposition, consumeActiveNewTab: true },
+  );
+  pushHashWithoutNavigation(pageHash(documentPath), disposition);
 }
 
 function clickSkillPreviewRow(preview: SkillPreviewHashTarget, previewTabsEnabled: boolean) {
@@ -186,7 +189,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     DocumentProvider: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     useDocumentContext: () => ({
       activeProvider: null,
-      activeDocName:
+      activePath:
         focusedPane().activeTarget?.kind === 'doc' ? focusedPane().activeTarget?.target : null,
       activeTabId: focusedPane().activeTabId,
       activeTarget: focusedPane().activeTarget,
@@ -223,10 +226,10 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/navigation-targets')>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string) => ({
+    resolveNavigationTarget: (documentPath: string) => ({
       kind: 'doc' as const,
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     }),
     downgradeFolderIndexForHashNav: (target: ResolvedNavigationTarget) => target,
     withLargeFileOpenGuard: (target: ResolvedNavigationTarget) => target,
@@ -560,7 +563,7 @@ describe('skill file addresses on the Cloud web app', () => {
 
 function activeDocAndView(): string {
   const target = focusedPane().activeTarget;
-  return target?.kind === 'doc' ? `${target.docName} in ${target.view ?? 'plain'}` : '';
+  return target?.kind === 'doc' ? `${target.documentPath} in ${target.view ?? 'plain'}` : '';
 }
 
 describe('Skills Studio addresses', () => {
@@ -612,7 +615,7 @@ describe('Skills Studio addresses', () => {
       if (cloudWeb) markCloudWeb();
       renderApp();
 
-      window.location.hash = hashFromStudioDocName(SKILL);
+      window.location.hash = hashFromStudioPath(SKILL);
       await waitFor(() => expect(activeDocAndView()).toBe(`${SKILL} in studio`));
       expect(openTabIds()).toEqual([SKILL]);
 
@@ -631,7 +634,7 @@ describe('Skills Studio addresses', () => {
       if (cloudWeb) markCloudWeb();
       renderApp();
 
-      window.location.hash = hashFromStudioDocName('.claude/skills/missing/SKILL.md');
+      window.location.hash = hashFromStudioPath('.claude/skills/missing/SKILL.md');
 
       await waitFor(() =>
         expect(screen.getByTestId('unresolved-address').textContent).toBe('not-found'),
@@ -642,14 +645,14 @@ describe('Skills Studio addresses', () => {
 
   test('back and forward between the two addresses of one SKILL.md switch its one tab between the views', async () => {
     renderApp();
-    window.location.hash = hashFromStudioDocName(SKILL);
+    window.location.hash = hashFromStudioPath(SKILL);
     await waitFor(() => expect(activeDocAndView()).toBe(`${SKILL} in studio`));
     window.location.hash = pageHash(SKILL);
     await waitFor(() => expect(activeDocAndView()).toBe(`${SKILL} in plain`));
 
     window.history.back();
     await waitFor(() => expect(activeDocAndView()).toBe(`${SKILL} in studio`));
-    expect(window.location.hash).toBe(hashFromStudioDocName(SKILL));
+    expect(window.location.hash).toBe(hashFromStudioPath(SKILL));
     expect(openTabIds()).toEqual([SKILL]);
 
     window.history.forward();
@@ -660,7 +663,7 @@ describe('Skills Studio addresses', () => {
   test('a Studio address naming another file of a skill opens it at its file address', async () => {
     renderApp();
 
-    window.location.hash = hashFromStudioDocName(REFERENCE);
+    window.location.hash = hashFromStudioPath(REFERENCE);
 
     await waitFor(() => expect(window.location.hash).toBe(pageHash(REFERENCE)));
     await waitFor(() => expect(activeDocAndView()).toBe(`${REFERENCE} in plain`));

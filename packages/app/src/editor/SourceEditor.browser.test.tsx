@@ -41,21 +41,21 @@ import {
   rememberPendingSourceNavigation,
 } from './source-editor-navigation';
 
-function listPages(...docNames: readonly string[]): void {
+function listPages(...documentPaths: readonly string[]): void {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: new Set(documentPaths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map(docNames.map((docName) => [docName, storedDocumentPath(`${docName}.md`)])),
+      new Set(documentPaths.map((documentPath) => storedDocumentPath(documentPath))),
       true,
     ),
   });
   onTestFinished(__resetPageListCacheForTests);
 }
 
-function pageHash(docName: string, anchor?: string | null): string {
-  return hashFromDocPath(storedDocumentPath(`${docName}.md`), anchor);
+function pageHash(documentPath: string, anchor?: string | null): string {
+  return hashFromDocPath(storedDocumentPath(documentPath), anchor);
 }
 
 vi.mock('@/lib/brain-listing', () => ({
@@ -63,13 +63,13 @@ vi.mock('@/lib/brain-listing', () => ({
 }));
 
 const originalFetch = globalThis.fetch;
-const mountedDocNames = new Set<string>();
+const mountedPaths = new Set<string>();
 
 let composerOpenRequests = 0;
 let unsubscribeComposer: (() => void) | null = null;
 
 function makeProvider(
-  docName: string,
+  documentPath: string,
   content = '# heading\n\nbody',
 ): { provider: HocuspocusProvider; ytext: Y.Text; awareness: Awareness } {
   const document = new Y.Doc();
@@ -79,13 +79,13 @@ function makeProvider(
   const provider = {
     document,
     awareness,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     destroy: () => {
       awareness.destroy();
       document.destroy();
     },
   } as unknown as HocuspocusProvider;
-  mountedDocNames.add(docName);
+  mountedPaths.add(documentPath);
   return { provider, ytext, awareness };
 }
 
@@ -105,7 +105,7 @@ function Harness({
   return (
     <PersonalSettingsTestProvider settings={{ 'editor.wordWrap': wordWrap }}>
       <SourceEditor
-        docName={provider.configuration.name ?? 'test-source'}
+        documentPath={provider.configuration.name ?? 'test-source'}
         ytext={ytext}
         provider={provider}
         isSourceModeActive={sourceModeActive}
@@ -155,21 +155,21 @@ describe('SourceEditor host contract', () => {
   afterEach(() => {
     cleanup();
     i18n.activate('en');
-    for (const docName of mountedDocNames) {
-      evictCmEditor(docName);
+    for (const documentPath of mountedPaths) {
+      evictCmEditor(documentPath);
     }
-    mountedDocNames.clear();
+    mountedPaths.clear();
   });
 
   test('a file Viewer can select raw source but cannot modify it', async () => {
-    const docName = 'viewer-source';
-    const { provider, ytext } = makeProvider(docName);
+    const documentPath = 'viewer-source';
+    const { provider, ytext } = makeProvider(documentPath);
     markReadOnlyDocumentProvider(provider);
     const before = ytext.toString();
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap />);
     const content = await findCmContent(container);
     expect(content.getAttribute('contenteditable')).toBe('false');
-    const entry = getFullPageCmEntryForDoc(docName);
+    const entry = getFullPageCmEntryForDoc(documentPath);
     if (entry === null) throw new Error('Expected normal source editor');
     act(() => entry.view.dispatch({ changes: { from: 0, insert: 'not allowed' } }));
     expect(entry.view.state.doc.toString()).toBe(before);
@@ -187,14 +187,14 @@ describe('SourceEditor host contract', () => {
   });
 
   test('a shared file stays read-only in source mode even when its answer says your brain role edits it, since its connection cannot send edits', async () => {
-    const docName = 'brain-editor-file-view';
-    const { provider, ytext } = makeProvider(docName);
+    const documentPath = 'brain-editor-file-view';
+    const { provider, ytext } = makeProvider(documentPath);
     const file: FileAccess = {
       kind: 'file',
       workspaceId: 'review-team',
       brainId: '11111111-2222-4333-8444-555555555555',
       documentId: '22222222-2222-4333-8444-555555555555',
-      docName,
+      documentPath,
       docExt: '.md',
       principalId: 'principal-editor',
       capabilities: documentCapabilities({
@@ -212,7 +212,7 @@ describe('SourceEditor host contract', () => {
     );
     const content = await findCmContent(container);
     expect(content.getAttribute('contenteditable')).toBe('false');
-    const entry = getFullPageCmEntryForDoc(docName);
+    const entry = getFullPageCmEntryForDoc(documentPath);
     if (entry === null) throw new Error('Expected normal source editor');
     act(() => entry.view.dispatch({ changes: { from: 0, insert: 'typed on a read-only file' } }));
     expect(entry.view.state.doc.toString()).toBe(before);
@@ -229,12 +229,12 @@ describe('SourceEditor host contract', () => {
   });
 
   test('registers its CodeMirror under the sourceEditor host while it is mounted', async () => {
-    const docName = 'source-full-page-cm-host';
-    const { provider, ytext } = makeProvider(docName);
+    const documentPath = 'source-full-page-cm-host';
+    const { provider, ytext } = makeProvider(documentPath);
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
 
     await findCmContent(container);
-    const entry = getFullPageCmEntryForDoc(docName);
+    const entry = getFullPageCmEntryForDoc(documentPath);
 
     expect(
       entry?.host,
@@ -251,11 +251,11 @@ describe('SourceEditor host contract', () => {
   });
 
   test('inserts a sidebar document dropped on its content, linked relative to this page', async () => {
-    const docName = 'notes/source-sidebar-drop';
-    const { provider, ytext } = makeProvider(docName, 'Bravo\n\nCharlie\n');
+    const documentPath = 'notes/source-sidebar-drop';
+    const { provider, ytext } = makeProvider(documentPath, 'Bravo\n\nCharlie\n');
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
     const content = await findCmContent(container);
-    const view = getFullPageCmEntryForDoc(docName)?.view;
+    const view = getFullPageCmEntryForDoc(documentPath)?.view;
     if (!view) throw new Error('the source editor must register its CodeMirror view');
     vi.spyOn(view, 'posAtCoords').mockReturnValue('Bravo\n'.length);
     const dataTransfer = new DataTransfer();
@@ -296,13 +296,13 @@ describe('SourceEditor host contract', () => {
   }
 
   test('a sidebar image dropped into a deck lands as a Markdown image the deck can show', async () => {
-    const docName = 'talks/source-deck-drop';
-    const { provider, ytext } = makeProvider(docName, 'Bravo\n');
+    const documentPath = 'talks/source-deck-drop';
+    const { provider, ytext } = makeProvider(documentPath, 'Bravo\n');
     const { container } = render(
       <Harness provider={provider} ytext={ytext} wordWrap={true} isSlideDeck={true} />,
     );
     const content = await findCmContent(container);
-    const view = getFullPageCmEntryForDoc(docName)?.view;
+    const view = getFullPageCmEntryForDoc(documentPath)?.view;
     if (!view) throw new Error('the source editor must register its CodeMirror view');
 
     dropChartAtEnd(content, view, ytext);
@@ -311,13 +311,13 @@ describe('SourceEditor host contract', () => {
   });
 
   test('a page that becomes a deck while its source editor is open takes a Markdown image on the next sidebar drop', async () => {
-    const docName = 'talks/source-page-turns-deck';
-    const { provider, ytext } = makeProvider(docName, 'Bravo\n');
+    const documentPath = 'talks/source-page-turns-deck';
+    const { provider, ytext } = makeProvider(documentPath, 'Bravo\n');
     const { container, rerender } = render(
       <Harness provider={provider} ytext={ytext} wordWrap={true} isSlideDeck={false} />,
     );
     const content = await findCmContent(container);
-    const view = getFullPageCmEntryForDoc(docName)?.view;
+    const view = getFullPageCmEntryForDoc(documentPath)?.view;
     if (!view) throw new Error('the source editor must register its CodeMirror view');
     dropChartAtEnd(content, view, ytext);
     expect(ytext.toString()).toBe('Bravo\n\n<img src="/images/chart.png" />\n');
@@ -334,18 +334,18 @@ describe('SourceEditor host contract', () => {
 describe('SourceEditor presence', () => {
   afterEach(() => {
     cleanup();
-    for (const docName of mountedDocNames) evictCmEditor(docName);
-    mountedDocNames.clear();
+    for (const documentPath of mountedPaths) evictCmEditor(documentPath);
+    mountedPaths.clear();
     vi.restoreAllMocks();
   });
 
   test('does not publish source selections through awareness', async () => {
-    const docName = 'source-presence-disabled';
-    const { provider, ytext, awareness } = makeProvider(docName, 'original');
+    const documentPath = 'source-presence-disabled';
+    const { provider, ytext, awareness } = makeProvider(documentPath, 'original');
     const publish = vi.spyOn(awareness, 'setLocalStateField');
     const rendered = render(<Harness provider={provider} ytext={ytext} wordWrap />);
     await findCmContent(rendered.container);
-    const view = getFullPageCmEntryForDoc(docName)?.view;
+    const view = getFullPageCmEntryForDoc(documentPath)?.view;
     if (!view) throw new Error('Source view missing');
 
     act(() =>
@@ -359,41 +359,41 @@ describe('SourceEditor presence', () => {
 describe('SourceEditor selection read at the moment of a keypress', () => {
   afterEach(() => {
     cleanup();
-    for (const docName of mountedDocNames) evictCmEditor(docName);
-    mountedDocNames.clear();
+    for (const documentPath of mountedPaths) evictCmEditor(documentPath);
+    mountedPaths.clear();
   });
 
-  async function mountedSourceView(docName: string): Promise<EditorView> {
-    const { provider, ytext } = makeProvider(docName, '# heading\n\nbody');
+  async function mountedSourceView(documentPath: string): Promise<EditorView> {
+    const { provider, ytext } = makeProvider(documentPath, '# heading\n\nbody');
     const rendered = render(<Harness provider={provider} ytext={ytext} wordWrap />);
     await findCmContent(rendered.container);
-    const view = getFullPageCmEntryForDoc(docName)?.view;
+    const view = getFullPageCmEntryForDoc(documentPath)?.view;
     if (!view) throw new Error('Source view missing');
     return view;
   }
 
   test('a read of the source selection right after the person selects text returns that text', async () => {
-    const docName = 'source-selection-read-after-select';
-    const view = await mountedSourceView(docName);
-    expect(getSelectionContext(docName, 'source')).toBeNull();
+    const documentPath = 'source-selection-read-after-select';
+    const view = await mountedSourceView(documentPath);
+    expect(getSelectionContext(documentPath, 'source')).toBeNull();
 
     view.dispatch({ selection: EditorSelection.range(2, 9) });
-    const atRead = readCurrentSelectionContext(docName, 'source');
+    const atRead = readCurrentSelectionContext(documentPath, 'source');
 
     expect(view.state.sliceDoc(2, 9)).toBe('heading');
     expect(atRead?.markdown).toBe('heading');
   });
 
   test('a read of the source selection right after the person collapses it to a caret returns no selection', async () => {
-    const docName = 'source-selection-read-after-collapse';
-    const view = await mountedSourceView(docName);
+    const documentPath = 'source-selection-read-after-collapse';
+    const view = await mountedSourceView(documentPath);
     view.dispatch({ selection: EditorSelection.range(2, 9) });
     await expect
-      .poll(() => getSelectionContext(docName, 'source')?.markdown ?? null)
+      .poll(() => getSelectionContext(documentPath, 'source')?.markdown ?? null)
       .toBe('heading');
 
     view.dispatch({ selection: EditorSelection.cursor(9) });
-    const atRead = readCurrentSelectionContext(docName, 'source');
+    const atRead = readCurrentSelectionContext(documentPath, 'source');
 
     expect(view.state.selection.main.empty).toBe(true);
     expect(atRead).toBeNull();
@@ -417,10 +417,10 @@ describe('SourceEditor word-wrap preference wiring', () => {
     unsubscribeComposer?.();
     unsubscribeComposer = null;
     cleanup();
-    for (const docName of mountedDocNames) {
-      evictCmEditor(docName);
+    for (const documentPath of mountedPaths) {
+      evictCmEditor(documentPath);
     }
-    mountedDocNames.clear();
+    mountedPaths.clear();
     globalThis.fetch = originalFetch;
   });
 
@@ -488,51 +488,55 @@ describe('SourceEditor outline navigation', () => {
 
   afterEach(() => {
     cleanup();
-    for (const docName of mountedDocNames) {
-      evictCmEditor(docName);
+    for (const documentPath of mountedPaths) {
+      evictCmEditor(documentPath);
     }
-    mountedDocNames.clear();
+    mountedPaths.clear();
     globalThis.fetch = originalFetch;
   });
 
-  async function dispatchOutlineNav(docName: string, index: number, slug: string): Promise<void> {
-    const detail: OutlineNavDetail = { docName, index, slug, occurrence: 0, mode: 'source' };
+  async function dispatchOutlineNav(
+    documentPath: string,
+    index: number,
+    slug: string,
+  ): Promise<void> {
+    const detail: OutlineNavDetail = { documentPath, index, slug, occurrence: 0, mode: 'source' };
     await act(async () => {
       window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT, { detail }));
     });
   }
 
   test('heading hash traversal preserves duplicate-heading ordinals and ignores other documents', async () => {
-    const docName = 'source-outline-history';
-    listPages(docName, 'another-doc');
-    const { provider, ytext } = makeProvider(docName, '# Same\n\n## Same\n\n## Last');
+    const documentPath = 'source-outline-history.md';
+    listPages(documentPath, 'another-doc.md');
+    const { provider, ytext } = makeProvider(documentPath, '# Same\n\n## Same\n\n## Last');
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
     await waitFor(() => expect(container.querySelector('.cm-content')).not.toBeNull());
     const content = container.querySelector<HTMLElement>('.cm-content');
     const view = content && EditorView.findFromDOM(content);
     if (!view) throw new Error('Source editor unavailable');
     await act(async () => {
-      window.history.replaceState(null, '', pageHash(docName, 'same-1'));
+      window.history.replaceState(null, '', pageHash(documentPath, 'same-1'));
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(view.state.selection.main.head).toBe(view.state.doc.line(3).from);
     await act(async () => {
-      window.history.replaceState(null, '', pageHash(docName, 'last'));
+      window.history.replaceState(null, '', pageHash(documentPath, 'last'));
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(view.state.selection.main.head).toBe(view.state.doc.line(5).from);
     await act(async () => {
-      window.history.replaceState(null, '', pageHash('another-doc', 'same'));
+      window.history.replaceState(null, '', pageHash('another-doc.md', 'same'));
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(view.state.selection.main.head).toBe(view.state.doc.line(5).from);
   });
 
   test('a copied section hash present before source hydration lands when the heading arrives', async () => {
-    const docName = 'source-outline-cold-link';
-    listPages(docName);
-    window.history.replaceState(null, '', pageHash(docName, 'target'));
-    const { provider, ytext } = makeProvider(docName, '');
+    const documentPath = 'source-outline-cold-link.md';
+    listPages(documentPath);
+    window.history.replaceState(null, '', pageHash(documentPath, 'target'));
+    const { provider, ytext } = makeProvider(documentPath, '');
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
     await waitFor(() => expect(container.querySelector('.cm-content')).not.toBeNull());
     const content = container.querySelector<HTMLElement>('.cm-content');
@@ -574,7 +578,7 @@ describe('SourceEditor outline navigation', () => {
       window.dispatchEvent(
         new CustomEvent(OUTLINE_NAV_EVENT, {
           detail: {
-            docName: 'source-outline-owner',
+            documentPath: 'source-outline-owner',
             index: 1,
             slug: 'first-target',
             mode: 'source',
@@ -689,8 +693,8 @@ describe('SourceEditor outline navigation', () => {
       });
     }
 
-    async function mountSource(docName: string, content: string): Promise<void> {
-      const { provider, ytext } = makeProvider(docName, content);
+    async function mountSource(documentPath: string, content: string): Promise<void> {
+      const { provider, ytext } = makeProvider(documentPath, content);
       const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
       await findCmContent(container);
     }
@@ -700,7 +704,7 @@ describe('SourceEditor outline navigation', () => {
       await dispatchOutlineNav('source-outline-crumb', 2, 'third');
       expect(breadcrumbs()).toEqual([
         expect.objectContaining({
-          docName: 'source-outline-crumb',
+          documentPath: 'source-outline-crumb',
           mode: 'source',
           index: 2,
           sourceHeadingCount: 3,
@@ -813,35 +817,35 @@ describe('SourceEditor banked focus', () => {
   afterEach(() => {
     clearPendingSourceNavigationsForTest();
     cleanup();
-    for (const docName of mountedDocNames) evictCmEditor(docName);
-    mountedDocNames.clear();
+    for (const documentPath of mountedPaths) evictCmEditor(documentPath);
+    mountedPaths.clear();
     globalThis.fetch = originalFetch;
   });
 
   test('a banked focus request lands in the source editor once it mounts in source mode', async () => {
-    const docName = 'source-banked-focus';
-    rememberPendingSourceNavigation(docName, { kind: 'focus' });
-    const { provider, ytext } = makeProvider(docName);
+    const documentPath = 'source-banked-focus';
+    rememberPendingSourceNavigation(documentPath, { kind: 'focus' });
+    const { provider, ytext } = makeProvider(documentPath);
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
     const content = await findCmContent(container);
     await waitFor(() => expect(content.contains(document.activeElement)).toBe(true));
-    expect(peekPendingSourceNavigation(docName)).toBeNull();
+    expect(peekPendingSourceNavigation(documentPath)).toBeNull();
   });
 
   test('a banked focus request waits while the source editor is not in source mode', async () => {
-    const docName = 'source-banked-focus-hidden';
-    rememberPendingSourceNavigation(docName, { kind: 'focus' });
-    const { provider, ytext } = makeProvider(docName);
+    const documentPath = 'source-banked-focus-hidden';
+    rememberPendingSourceNavigation(documentPath, { kind: 'focus' });
+    const { provider, ytext } = makeProvider(documentPath);
     const { container } = render(
       <Harness provider={provider} ytext={ytext} wordWrap={true} sourceModeActive={false} />,
     );
     await findCmContent(container);
-    expect(peekPendingSourceNavigation(docName)).toEqual({ kind: 'focus' });
+    expect(peekPendingSourceNavigation(documentPath)).toEqual({ kind: 'focus' });
   });
 });
 
 describe('SourceEditor Problems-row navigation', () => {
-  const detailFor = (docName: string): LintNavDetail => ({ docName, line: 3, column: 1 });
+  const detailFor = (documentPath: string): LintNavDetail => ({ documentPath, line: 3, column: 1 });
 
   beforeEach(() => {
     __resetScrollRestoreCoordination();
@@ -853,39 +857,42 @@ describe('SourceEditor Problems-row navigation', () => {
     __resetScrollRestoreCoordination();
     clearPendingSourceNavigationsForTest();
     cleanup();
-    for (const docName of mountedDocNames) evictCmEditor(docName);
-    mountedDocNames.clear();
+    for (const documentPath of mountedPaths) evictCmEditor(documentPath);
+    mountedPaths.clear();
     globalThis.fetch = originalFetch;
   });
 
-  async function clickProblemsRow(docName: string): Promise<void> {
-    const { provider, ytext } = makeProvider(docName, '# heading\n\nbody\n\nmore body');
+  async function clickProblemsRow(documentPath: string): Promise<void> {
+    const { provider, ytext } = makeProvider(documentPath, '# heading\n\nbody\n\nmore body');
     const { container } = render(<Harness provider={provider} ytext={ytext} wordWrap={true} />);
     await findCmContent(container);
-    rememberPendingSourceNavigation(docName, { kind: 'lint', detail: detailFor(docName) });
+    rememberPendingSourceNavigation(documentPath, {
+      kind: 'lint',
+      detail: detailFor(documentPath),
+    });
     await act(async () => {
-      window.dispatchEvent(new CustomEvent(LINT_NAV_EVENT, { detail: detailFor(docName) }));
+      window.dispatchEvent(new CustomEvent(LINT_NAV_EVENT, { detail: detailFor(documentPath) }));
     });
   }
 
   test('keeps the banked intent when a landing refuses the scroller', async () => {
-    const docName = 'source-problems-row-refused';
-    registerLandingScrollOwner(docName, { yieldsToNavigation: false, supersede: () => {} });
+    const documentPath = 'source-problems-row-refused';
+    registerLandingScrollOwner(documentPath, { yieldsToNavigation: false, supersede: () => {} });
 
-    await clickProblemsRow(docName);
+    await clickProblemsRow(documentPath);
 
-    expect(peekPendingSourceNavigation(docName)).toEqual({
+    expect(peekPendingSourceNavigation(documentPath)).toEqual({
       kind: 'lint',
-      detail: detailFor(docName),
+      detail: detailFor(documentPath),
     });
   });
 
   test('consumes it once the jump has run', async () => {
-    const docName = 'source-problems-row-granted';
+    const documentPath = 'source-problems-row-granted';
 
-    await clickProblemsRow(docName);
+    await clickProblemsRow(documentPath);
 
-    expect(peekPendingSourceNavigation(docName)).toBeNull();
+    expect(peekPendingSourceNavigation(documentPath)).toBeNull();
   });
 });
 
@@ -907,7 +914,7 @@ function ActivityHarness({
     <PersonalSettingsTestProvider settings={{ 'editor.wordWrap': true }}>
       <Activity mode={visible ? 'visible' : 'hidden'}>
         <SourceEditor
-          docName={provider.configuration.name ?? 'test-source'}
+          documentPath={provider.configuration.name ?? 'test-source'}
           ytext={ytext}
           provider={provider}
           isSourceModeActive={visible && sourceMode}
@@ -934,19 +941,19 @@ describe('SourceEditor undo after leaving and returning to source mode', () => {
 
   afterEach(() => {
     cleanup();
-    for (const docName of mountedDocNames) {
-      evictCmEditor(docName);
+    for (const documentPath of mountedPaths) {
+      evictCmEditor(documentPath);
     }
-    mountedDocNames.clear();
+    mountedPaths.clear();
     globalThis.fetch = originalFetch;
   });
 
-  async function mountAndType(docName: string): Promise<{
+  async function mountAndType(documentPath: string): Promise<{
     ytext: Y.Text;
     content: HTMLElement;
     rerender: (state: { visible: boolean; sourceMode?: boolean }) => void;
   }> {
-    const { provider, ytext } = makeProvider(docName, '');
+    const { provider, ytext } = makeProvider(documentPath, '');
     const view = render(<ActivityHarness provider={provider} ytext={ytext} visible={true} />);
     const content = await findCmContent(view.container);
     const cm = EditorView.findFromDOM(content);

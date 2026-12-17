@@ -8,7 +8,7 @@ import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabi
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { createQueryClient } from '@/lib/data/query-client';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { createSlidevSettingFixture } from '@/settings/root/slidev-setting.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
@@ -46,7 +46,7 @@ afterEach(() => {
   setBrowserBrainId(null);
   switchBrainScope({ brainPath: null });
   Reflect.deleteProperty(window, 'okDesktop');
-  publishStudioDocNames(new Set());
+  publishStudioPaths(new Set());
 });
 
 function showCloudBrainWindow(brainId: string): void {
@@ -78,13 +78,13 @@ function showCloudBrainWindow(brainId: string): void {
 async function renderSkillToolbarAs(role: 'viewer' | 'editor') {
   setBrowserBrainId('11111111-2222-4333-8444-555555555555');
   bindBrowserBrainPrincipal(brainPrincipalFor(role));
-  publishStudioDocNames(new Set([SKILL_PAGE]));
+  publishStudioPaths(new Set([SKILL_PAGE]));
   await act(async () => {
     renderWithI18n(
       <QueryClientProvider client={createQueryClient()}>
         <TooltipProvider>
           <DocumentPageActions
-            activeDocName={SKILL_PAGE}
+            activePath={SKILL_PAGE}
             isSourceMode={false}
             sourceDisabled={false}
             onModeChange={() => {}}
@@ -128,7 +128,7 @@ describe('EditorToolbar on a slide deck for each brain role', () => {
           <Wrapper>
             <TooltipProvider>
               <DocumentPageActions
-                activeDocName="talks/launch.md"
+                activePath="talks/launch.md"
                 activeProvider={{} as never}
                 isSourceMode={false}
                 sourceDisabled={false}

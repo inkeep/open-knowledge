@@ -12,22 +12,26 @@ vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 describe('pageItemToPath', () => {
   test('a page serializes to its exact path', () => {
-    const item: PageItem = { kind: 'page', docName: 'specs/foo/SPEC.mdx', title: 'SPEC' };
+    const item: PageItem = { kind: 'page', documentPath: 'specs/foo/SPEC.mdx', title: 'SPEC' };
     expect(pageItemToPath(item)).toBe('specs/foo/SPEC.mdx');
   });
 
   test('an asset strips its leading slash and keeps its extension', () => {
-    const item: PageItem = { kind: 'asset', docName: '/docs/public/Wide.png', title: 'Wide.png' };
+    const item: PageItem = {
+      kind: 'asset',
+      documentPath: '/docs/public/Wide.png',
+      title: 'Wide.png',
+    };
     expect(pageItemToPath(item)).toBe('docs/public/Wide.png');
   });
 
   test('a folder serializes to its bare path with no .md suffix', () => {
-    const item: PageItem = { kind: 'folder', docName: 'specs/foo', title: 'foo' };
+    const item: PageItem = { kind: 'folder', documentPath: 'specs/foo', title: 'foo' };
     expect(pageItemToPath(item)).toBe('specs/foo');
   });
 
   test('a top-level folder serializes to its bare name', () => {
-    const item: PageItem = { kind: 'folder', docName: 'specs', title: 'specs' };
+    const item: PageItem = { kind: 'folder', documentPath: 'specs', title: 'specs' };
     expect(pageItemToPath(item)).toBe('specs');
   });
 });
@@ -43,7 +47,7 @@ describe('createMentionCorpus — default corpus', () => {
       listingOf([
         {
           kind: 'document',
-          docName: 'notes.md',
+          documentPath: 'notes.md',
           path: 'notes.md',
           title: 'Notes',
           docExt: '.md',
@@ -61,7 +65,7 @@ describe('createMentionCorpus — default corpus', () => {
 });
 
 describe('createMentionCorpus — fetch retry contract', () => {
-  const PAGE: PageItem = { kind: 'page', docName: 'notes.md', title: 'Notes' };
+  const PAGE: PageItem = { kind: 'page', documentPath: 'notes.md', title: 'Notes' };
 
   test('a rejected first fetch leaves the corpus unloaded so the next @ re-fetches', async () => {
     let calls = 0;
@@ -84,9 +88,9 @@ describe('createMentionCorpus — fetch retry contract', () => {
 
   test('the corpus assigns `kind: file` to pages/assets and `kind: folder` to folders', async () => {
     const items: PageItem[] = [
-      { kind: 'page', docName: 'notes.md', title: 'Notes' },
-      { kind: 'asset', docName: '/assets/logo.png', title: 'logo.png' },
-      { kind: 'folder', docName: 'specs', title: 'specs' },
+      { kind: 'page', documentPath: 'notes.md', title: 'Notes' },
+      { kind: 'asset', documentPath: '/assets/logo.png', title: 'logo.png' },
+      { kind: 'folder', documentPath: 'specs', title: 'specs' },
     ];
     const corpus = createMentionCorpus(() => Promise.resolve(items));
     const first = await corpus.getItems('');
@@ -129,17 +133,17 @@ describe('createMentionCorpus — fetch retry contract', () => {
 
 describe('createMentionCorpus — what the empty picker shows first', () => {
   const pages: PageItem[] = [
-    { docName: 'changesets/a.md', title: 'A' },
-    { docName: 'changesets/b.md', title: 'B' },
-    { docName: 'plan.md', title: 'Plan' },
-    { docName: 'notes/today.md', title: 'Today' },
-    { docName: 'specs/api.md', title: 'API' },
+    { documentPath: 'changesets/a.md', title: 'A' },
+    { documentPath: 'changesets/b.md', title: 'B' },
+    { documentPath: 'plan.md', title: 'Plan' },
+    { documentPath: 'notes/today.md', title: 'Today' },
+    { documentPath: 'specs/api.md', title: 'API' },
   ];
   const corpus = () => createMentionCorpus(async () => pages);
 
   test('the document being edited comes first, then what the chat already attached', async () => {
     const items = await corpus().getItems('', {
-      currentDocName: 'notes/today.md',
+      currentPath: 'notes/today.md',
       recentPaths: ['specs/api.md', 'plan.md'],
     });
 
@@ -166,7 +170,7 @@ describe('createMentionCorpus — what the empty picker shows first', () => {
 
   test('a typed query searches as it always did and ignores recency', async () => {
     const items = await corpus().getItems('changesets', {
-      currentDocName: 'notes/today.md',
+      currentPath: 'notes/today.md',
       recentPaths: ['plan.md'],
     });
 
@@ -175,7 +179,7 @@ describe('createMentionCorpus — what the empty picker shows first', () => {
 
   test('an attached path that is no longer in the workspace is simply skipped', async () => {
     const items = await corpus().getItems('', {
-      currentDocName: null,
+      currentPath: null,
       recentPaths: ['gone.md', 'plan.md'],
     });
 
@@ -184,9 +188,12 @@ describe('createMentionCorpus — what the empty picker shows first', () => {
   });
 
   test('a folder the chat attached is pinned like a file', async () => {
-    const withFolder: PageItem[] = [...pages, { kind: 'folder', docName: 'specs', title: 'specs' }];
+    const withFolder: PageItem[] = [
+      ...pages,
+      { kind: 'folder', documentPath: 'specs', title: 'specs' },
+    ];
     const items = await createMentionCorpus(async () => withFolder).getItems('', {
-      currentDocName: null,
+      currentPath: null,
       recentPaths: ['specs'],
     });
 
@@ -195,15 +202,15 @@ describe('createMentionCorpus — what the empty picker shows first', () => {
 
   test('a long chat cannot push the workspace out of the default list', async () => {
     const many: PageItem[] = Array.from({ length: 12 }, (_, i) => ({
-      docName: `a/${i}.md`,
+      documentPath: `a/${i}.md`,
       title: `A${i}`,
     }));
     const attached = many
       .slice(3)
       .reverse()
-      .map((page) => page.docName);
+      .map((page) => page.documentPath);
     const items = await createMentionCorpus(async () => many).getItems('', {
-      currentDocName: null,
+      currentPath: null,
       recentPaths: attached,
     });
 

@@ -26,7 +26,7 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => {
 });
 
 const noDocumentOpen = {
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
   activeTarget: null,
   activeNewTabId: null,
@@ -81,13 +81,13 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
       }) => ReactNode;
     }) =>
       renderPane({
         pane: { id: 'pane-test' },
         isFocused: true,
-        activityDocName: null,
+        activityPath: null,
       }),
   };
 });
@@ -150,7 +150,7 @@ function oneDocumentListing(): DocumentListing {
     entries: [
       {
         kind: 'document' as const,
-        docName: 'welcome',
+        documentPath: 'welcome',
         docExt: '.md',
         path: 'welcome.md',
         size: 12,

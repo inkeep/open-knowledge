@@ -19,7 +19,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'notes.md',
+    activePath: 'notes.md',
     systemProvider: null,
   }),
   useDocumentTransition: () => ({ openTargetTransition: () => {} }),
@@ -76,7 +76,7 @@ const surfaces: { name: string; ui: () => ReactElement; existing: string | null 
     ui: () => (
       <TimelineDiffPane
         view={{
-          docName: 'notes.md',
+          documentPath: 'notes.md',
           version: 'a'.repeat(40),
           parentVersion: null,
           laterEdits: 0,

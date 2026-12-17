@@ -185,16 +185,16 @@ async function servedSource(page: Page, pageName: string): Promise<string> {
 async function seedOnDisk(
   page: Page,
   workerServer: WorkerServer,
-  docName: string,
+  documentPath: string,
   markdown: string,
 ): Promise<void> {
   await resetContentToFixtureBaseline(workerServer.baseURL, workerServer.contentDir);
-  const filePath = join(workerServer.contentDir, `${docName}.md`);
+  const filePath = join(workerServer.contentDir, `${documentPath}.md`);
   diskSeededFiles.push(filePath);
   writeFileSync(filePath, markdown, 'utf-8');
   const rescan = await page.request.post('/api/test-rescan-files');
   expect(rescan.status()).toBe(200);
-  await expect.poll(() => servedSource(page, docName)).toBe(markdown);
+  await expect.poll(() => servedSource(page, documentPath)).toBe(markdown);
 }
 
 function clientSource(page: Page): Promise<string> {
@@ -204,10 +204,10 @@ function clientSource(page: Page): Promise<string> {
 async function rewriteOnDisk(
   page: Page,
   workerServer: WorkerServer,
-  docName: string,
+  documentPath: string,
   markdown: string,
 ): Promise<void> {
-  const filePath = join(workerServer.contentDir, `${docName}.md`);
+  const filePath = join(workerServer.contentDir, `${documentPath}.md`);
   const staging = `${filePath}.staging`;
   diskSeededFiles.push(staging);
   writeFileSync(staging, markdown, 'utf-8');
@@ -273,9 +273,9 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
   });
 
   test('FR2 — renaming a property preserves its position', async ({ page, api }) => {
-    const docName = `fm-rename-pos-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-rename-pos-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect(panel).toBeVisible();
@@ -291,9 +291,9 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
   });
 
   test('FR4 — drag-to-reorder commits the new order', async ({ page, api }) => {
-    const docName = `fm-reorder-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-reorder-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect(panel).toBeVisible();
@@ -319,9 +319,9 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
   });
 
   test('FR5 — keyboard drag: space + ArrowDown + space reorders', async ({ page, api }) => {
-    const docName = `fm-reorder-kbd-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-reorder-kbd-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect(panel).toBeVisible();
@@ -342,15 +342,15 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-untouched-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-untouched-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     const fieldOf = (key: string) => panel.getByRole('textbox', { name: `${key} value` });
     await fieldOf('status').click();
     await api.replaceDoc(
-      docName,
+      documentPath,
       BASE_FM_DOC.replace('status: draft', 'owner: Alex\nstatus: ready'),
     );
     await expect.poll(() => propertyOrder(panel)).toEqual(['title', 'owner', 'status', 'cluster']);
@@ -361,7 +361,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
 
     await expect(fieldOf('status')).toHaveValue('ready');
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain('owner: Alex\nstatus: ready\ncluster: design\n');
   });
 
@@ -432,15 +432,15 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-nested-reorder-${crypto.randomUUID()}`;
+    const documentPath = `fm-nested-reorder-${crypto.randomUUID()}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown:
           '---\nmetadata:\n  version: 1.0.0\n  author: Alex\n  license: MIT\n---\n\n# Body\n',
       },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     await expect
       .poll(() => propertyOrder(panel))
@@ -453,15 +453,15 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       .toEqual(['metadata', 'version', 'license', 'author']);
     await expect(dragHandle(panel, 'license')).toBeFocused();
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain('metadata:\n  version: 1.0.0\n  license: MIT\n  author: Alex\n');
   });
 
   test('Enter in a new nested property saves the typed value', async ({ page, api }) => {
-    const docName = `fm-nested-add-enter-${crypto.randomUUID()}`;
+    const documentPath = `fm-nested-add-enter-${crypto.randomUUID()}`;
     const markdown = '---\nmetadata:\n  version: 1.0.0\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
 
     await panel.getByRole('button', { name: 'Add property to metadata' }).click();
@@ -470,13 +470,13 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await value.press('Enter');
     await expect(panel.getByText('Value is required')).toBeVisible();
     expect(await propertyOrder(panel)).toEqual(['metadata', 'version']);
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
 
     await value.fill('Alex');
     await value.press('Enter');
 
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain('metadata:\n  version: 1.0.0\n  owner: Alex\n');
   });
 
@@ -484,14 +484,14 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-nested-move-draft-${crypto.randomUUID()}`;
+    const documentPath = `fm-nested-move-draft-${crypto.randomUUID()}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: '---\nmetadata:\n  a: one\n  child:\n    x: 1\n  b: two\n---\n\n# Body\n',
       },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
 
     await expandObjectAndClickAdd(panel, 'child');
@@ -503,7 +503,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       'draft',
     );
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain('metadata:\n  a: one\n  b: two\n  child:\n');
   });
 
@@ -511,15 +511,15 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-list-swap-draft-${crypto.randomUUID()}`;
+    const documentPath = `fm-list-swap-draft-${crypto.randomUUID()}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown:
           '---\nitems:\n  - name: A\n    details:\n      x: one\n  - details:\n      y: two\n    name: B\n---\n\n# Body\n',
       },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -544,18 +544,18 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await value.press('Enter');
 
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain(
         'items:\n  - details:\n      y: two\n    name: B\n  - name: A\n    details:\n      x: one\n      draft: three\n',
       );
   });
 
   test('a refused move keeps an unsaved property in the moved row', async ({ page, api }) => {
-    const docName = `fm-refused-move-${crypto.randomUUID()}`;
+    const documentPath = `fm-refused-move-${crypto.randomUUID()}`;
     const markdown =
       '---\nbase: &level reviewed\nother: &level draft\nmeta:\n  status: *level\ngroup:\n  first: &mark one\n  second: &mark two\n  inner:\n    tag: *mark\n  label: plain\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const row = (key: string) => propertyRow(panel, key);
     const refusal = 'This move would change the value of a property';
@@ -600,7 +600,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await dragRowOntoRow(panel, 'inner', 'second');
     await expect.poll(heardRefusals).toBe(3);
 
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
     await dragRowOntoRow(panel, 'label', 'first');
     await dragRowOntoRow(panel, 'base', 'meta');
     await expect
@@ -626,11 +626,11 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-list-peer-edit-draft-${crypto.randomUUID()}`;
+    const documentPath = `fm-list-peer-edit-draft-${crypto.randomUUID()}`;
     const markdown =
       '---\nitems:\n  - name: A\n    details:\n      x: one\n  - name: B\n    details:\n      y: two\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -638,7 +638,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expandObjectAndClickAdd(item(1), 'details');
     await item(1).getByTestId('add-property-name-input').fill('draft');
     await api.replaceDoc(
-      docName,
+      documentPath,
       markdown.replace(
         'name: A\n    details:\n      x: one',
         'name: B\n    details:\n      y: two',
@@ -653,7 +653,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await value.press('Enter');
 
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain(
         'items:\n  - name: B\n    details:\n      y: two\n  - name: B\n    details:\n      y: two\n      draft: three\n',
       );
@@ -663,11 +663,11 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-refused-nested-edit-${crypto.randomUUID()}`;
+    const documentPath = `fm-refused-nested-edit-${crypto.randomUUID()}`;
     const markdown =
       '---\nitems:\n  - name: A\n    meta:\n      x: one\n  - null\n  - name: B\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -686,18 +686,18 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(item(0).getByText(refusal)).toBeVisible();
     await expect(item(0).getByTestId('add-property-name-input')).toHaveValue('draft');
 
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
   });
 
   test('a refused change to a list with a null item keeps what you typed and the list', async ({
     page,
     api,
   }) => {
-    const docName = `fm-refused-list-${crypto.randomUUID()}`;
+    const documentPath = `fm-refused-list-${crypto.randomUUID()}`;
     const markdown =
       '---\nstatus: [draft, null, done]\nitems:\n  - name: A\n  - null\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const status = propertyRow(panel, 'status');
     const refusal =
@@ -720,16 +720,16 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await items.getByRole('button', { name: 'Remove item 1' }).click();
     await expect(items.getByText(refusal)).toBeVisible();
 
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
   });
 
   test('adding or removing a list item keeps the drafts of the other items', async ({
     page,
     api,
   }) => {
-    const docName = `fm-list-add-remove-draft-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '---\nitems:\n  - {}\n---\n\n# Body\n' }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-list-add-remove-draft-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '---\nitems:\n  - {}\n---\n\n# Body\n' }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -744,18 +744,18 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await item(0).getByRole('button', { name: 'Remove item 1' }).click();
     await expect(item(1)).toHaveCount(0);
     await expect(item(0).getByTestId('add-property-name-input')).toHaveCount(0);
-    await expect.poll(() => servedSource(page, docName)).toContain('items:\n  - {}\n---');
+    await expect.poll(() => servedSource(page, documentPath)).toContain('items:\n  - {}\n---');
   });
 
   test('an unsaved property follows its list item when someone else reorders the items', async ({
     page,
     api,
   }) => {
-    const docName = `fm-list-peer-move-draft-${crypto.randomUUID()}`;
+    const documentPath = `fm-list-peer-move-draft-${crypto.randomUUID()}`;
     const markdown =
       '---\nitems:\n  - name: A\n    details:\n      x: one\n  - name: B\n    details:\n      y: two\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -763,7 +763,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expandObjectAndClickAdd(item(0), 'details');
     await item(0).getByTestId('add-property-name-input').fill('draft');
     await api.replaceDoc(
-      docName,
+      documentPath,
       '---\nitems:\n  - name: B\n    details:\n      y: two\n  - name: A\n    details:\n      x: one\n---\n\n# Body\n',
     );
     await expect(item(0).getByText('B', { exact: true })).toBeVisible();
@@ -775,7 +775,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await value.press('Enter');
 
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toContain('  - name: A\n    details:\n      x: one\n      draft: three\n');
   });
 
@@ -783,14 +783,14 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-list-peer-remove-draft-${crypto.randomUUID()}`;
+    const documentPath = `fm-list-peer-remove-draft-${crypto.randomUUID()}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: '---\nitems:\n  - name: A\n  - name: B\n  - name: A\n---\n\n# Body\n',
       },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     const item = (index: number) =>
       panel.locator(`[data-testid="array-item"][data-index="${index}"]`);
@@ -799,7 +799,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await item(0).getByTestId('add-property-name-input').fill('fromA');
     await item(1).getByRole('button', { name: 'Add property to items[1]' }).click();
     await item(1).getByTestId('add-property-name-input').fill('fromB');
-    await api.replaceDoc(docName, '---\nitems:\n  - name: B\n  - name: A\n---\n\n# Body\n');
+    await api.replaceDoc(documentPath, '---\nitems:\n  - name: B\n  - name: A\n---\n\n# Body\n');
     await expect(item(2)).toHaveCount(0);
 
     await expect(item(0).getByRole('textbox', { name: 'name value' })).toHaveValue('B');
@@ -812,9 +812,9 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-reorder-menu-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-reorder-menu-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect(panel).toBeVisible();
@@ -829,7 +829,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(menu).toHaveCount(0);
     await expect(grip).toBeFocused();
     await expect
-      .poll(() => servedSource(page, docName))
+      .poll(() => servedSource(page, documentPath))
       .toMatch(/^---\nstatus: draft\ntitle: Initial\ncluster: research\n---/);
 
     await page.keyboard.press('ArrowDown');
@@ -857,11 +857,11 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     api,
   }) => {
-    const docName = `fm-menu-refused-${crypto.randomUUID()}`;
+    const documentPath = `fm-menu-refused-${crypto.randomUUID()}`;
     const markdown =
       '---\nbase: &level reviewed\nother: &level draft\nmeta:\n  status: *level\n---\n\n# Body\n';
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     const panel = page.getByTestId('property-panel');
     await expect(propertyRow(panel, 'meta')).toBeVisible();
 
@@ -875,16 +875,16 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       propertyRow(panel, 'meta').getByText('This move would change the value of a property'),
     ).toBeVisible();
     expect(await clientSource(page)).toBe(markdown);
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
   });
 
   test('a drag that another edit interrupts is cancelled and moves nothing', async ({
     page,
     api,
   }) => {
-    const docName = `fm-reorder-stale-${crypto.randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: BASE_FM_DOC }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-reorder-stale-${crypto.randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: BASE_FM_DOC }]);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect.poll(() => propertyOrder(panel)).toEqual(['title', 'status', 'cluster']);
@@ -895,7 +895,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       'cluster: research\n',
       'cluster: research\npriority: high\n',
     );
-    await api.replaceDoc(docName, edited);
+    await api.replaceDoc(documentPath, edited);
     await expect
       .poll(() => propertyOrder(panel))
       .toEqual(['title', 'status', 'cluster', 'priority']);
@@ -908,17 +908,17 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(grip).not.toHaveAttribute('aria-pressed', 'true');
     expect(await propertyOrder(panel)).toEqual(['title', 'status', 'cluster', 'priority']);
     expect(await clientSource(page)).toBe(edited);
-    expect(await servedSource(page, docName)).toBe(edited);
+    expect(await servedSource(page, documentPath)).toBe(edited);
   });
 
   test('a drag of a repeated name is cancelled when another edit changes its entry', async ({
     page,
     workerServer,
   }) => {
-    const docName = `fm-reorder-dup-edit-${crypto.randomUUID()}`;
+    const documentPath = `fm-reorder-dup-edit-${crypto.randomUUID()}`;
     const markdown = '---\nstatus: draft\nowner: Alex\nstatus: final\n---\n# Body\n';
-    await seedOnDisk(page, workerServer, docName, markdown);
-    await page.goto(`/#/${docName}.md`);
+    await seedOnDisk(page, workerServer, documentPath, markdown);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect.poll(() => propertyOrder(panel)).toEqual(['status', 'owner', 'status']);
@@ -926,7 +926,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     const grip = panel.getByTestId('property-drag-handle').first();
     await liftWithKeyboard(grip);
     const edited = markdown.replace('status: draft', 'status: review');
-    await rewriteOnDisk(page, workerServer, docName, edited);
+    await rewriteOnDisk(page, workerServer, documentPath, edited);
     await afterKeyboardSensorAttaches(page);
     await page.keyboard.press('ArrowDown');
     await expect(dragAnnouncement(panel)).toContainText('over droppable area owner');
@@ -934,17 +934,17 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
 
     await expect(dragAnnouncement(panel)).toContainText('Dragging was cancelled');
     expect(await clientSource(page)).toBe(edited);
-    expect(await servedSource(page, docName)).toBe(edited);
+    expect(await servedSource(page, documentPath)).toBe(edited);
   });
 
   test('a drag of a repeated name still moves after a first paragraph and a reconnect', async ({
     page,
     workerServer,
   }) => {
-    const docName = `fm-reorder-dup-resync-${crypto.randomUUID()}`;
+    const documentPath = `fm-reorder-dup-resync-${crypto.randomUUID()}`;
     const markdown = '---\nstatus: draft\nowner: Alex\nstatus: final\n---';
-    await seedOnDisk(page, workerServer, docName, markdown);
-    await page.goto(`/#/${docName}.md`);
+    await seedOnDisk(page, workerServer, documentPath, markdown);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect.poll(() => propertyOrder(panel)).toEqual(['status', 'owner', 'status']);
@@ -952,7 +952,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     const grip = panel.getByTestId('property-drag-handle').first();
     await liftWithKeyboard(grip);
     const withParagraph = `${markdown}\n\nA paragraph added during the drag.\n`;
-    await rewriteOnDisk(page, workerServer, docName, withParagraph);
+    await rewriteOnDisk(page, workerServer, documentPath, withParagraph);
     await reconnectAndResync(page);
     await expect(grip).toHaveAttribute('aria-pressed', 'true');
     await afterKeyboardSensorAttaches(page);
@@ -966,7 +966,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       'owner: Alex\nstatus: draft\n',
     );
     await expect.poll(() => clientSource(page)).toBe(moved);
-    const filePath = join(workerServer.contentDir, `${docName}.md`);
+    const filePath = join(workerServer.contentDir, `${documentPath}.md`);
     await expect.poll(() => readSavedFile(filePath), { timeout: 15_000 }).toBe(moved);
   });
 
@@ -974,11 +974,11 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     page,
     workerServer,
   }) => {
-    const docName = `fm-reorder-dup-cross-${crypto.randomUUID()}`;
+    const documentPath = `fm-reorder-dup-cross-${crypto.randomUUID()}`;
     const markdown =
       '---\nstatus: draft\nowner: Alex\nstatus: final\npriority: high\n---\n# Body\n';
-    await seedOnDisk(page, workerServer, docName, markdown);
-    await page.goto(`/#/${docName}.md`);
+    await seedOnDisk(page, workerServer, documentPath, markdown);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect
@@ -997,18 +997,18 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(dragAnnouncement(panel)).toContainText('Dragging was cancelled');
     expect(await propertyOrder(panel)).toEqual(['status', 'owner', 'status', 'priority']);
     expect(await clientSource(page)).toBe(markdown);
-    expect(await servedSource(page, docName)).toBe(markdown);
+    expect(await servedSource(page, documentPath)).toBe(markdown);
   });
 
   test('FR6 — duplicate names render with a marker on each row', async ({ page, workerServer }) => {
-    const docName = `fm-dup-name-${crypto.randomUUID()}`;
+    const documentPath = `fm-dup-name-${crypto.randomUUID()}`;
     await seedOnDisk(
       page,
       workerServer,
-      docName,
+      documentPath,
       '---\ntitle: First\ntitle: Second\n---\n# Body\n',
     );
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
 
     const panel = page.getByTestId('property-panel');
     await expect(panel).toBeVisible();
@@ -1018,9 +1018,9 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
   });
 
   test('FR9 — malformed YAML region surfaces an inline banner', async ({ page, workerServer }) => {
-    const docName = `fm-malformed-${crypto.randomUUID()}`;
-    await seedOnDisk(page, workerServer, docName, '---\n: : : invalid\n---\n# Body\n');
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `fm-malformed-${crypto.randomUUID()}`;
+    await seedOnDisk(page, workerServer, documentPath, '---\n: : : invalid\n---\n# Body\n');
+    await page.goto(`/#/${documentPath}.md`);
 
     const banner = page.getByTestId('property-panel-yaml-error');
     await expect(banner).toBeVisible();

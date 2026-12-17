@@ -46,9 +46,9 @@ async function openDocInSourceMode(
   page: Page,
   api: { createPage: (name: string) => Promise<unknown> },
 ) {
-  const docName = `test-source-undo-flip-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-source-undo-flip-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await sourceToggle(page).click();

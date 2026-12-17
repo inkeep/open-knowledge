@@ -110,7 +110,7 @@ export function OpenInDesktopButton({ doc }: { doc: string | null }) {
     !isCloudDesktopBrowser(navigator)
   )
     return null;
-  const path = doc === null ? null : (documentIndex.pathOf(doc) ?? null);
+  const path = doc === null ? null : (documentIndex.listedPath(doc) ?? null);
   const currentUrl = (currentHash = currentRoute()) =>
     cloudDesktopHandoffUrl(
       window.location.origin,

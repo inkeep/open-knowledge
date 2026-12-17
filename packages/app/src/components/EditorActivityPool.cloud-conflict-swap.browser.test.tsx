@@ -13,7 +13,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     configuration: { name: string };
@@ -69,11 +69,11 @@ function issued<T>(value: T | undefined): T {
 }
 const DOC = 'docs/notes.md';
 
-function stuckConflict(docName: string): CloudFolderStuckDoc {
+function stuckConflict(documentPath: string): CloudFolderStuckDoc {
   return {
-    incidentId: `incident-${docName}`,
-    docName,
-    relPath: docName,
+    incidentId: `incident-${documentPath}`,
+    documentPath,
+    relPath: documentPath,
     reason: 'conflict',
     owner: 'user',
     shape: 'both-modified',
@@ -126,18 +126,18 @@ function installCloudWindow(seed: Promise<CloudFolderState | null>): void {
   });
 }
 
-function makeEntry(docName: string): FakePoolEntry {
+function makeEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, '# Notes\n\nbody\n');
   return {
-    docName,
+    documentPath,
     provider: {
       document,
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
 }
@@ -145,7 +145,7 @@ function makeEntry(docName: string): FakePoolEntry {
 function mountPool() {
   render(
     <ConflictsProvider>
-      <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+      <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
     </ConflictsProvider>,
   );
 }

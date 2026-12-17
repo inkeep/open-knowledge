@@ -1,7 +1,7 @@
 import {
   type CommentMention,
   type CommentMessage,
-  commentDocName,
+  commentPath,
   parseCommentTokens,
 } from '@inkeep/openknowledge-core/comments-api';
 import { displayNameFromClientName } from '@inkeep/openknowledge-core/utils/identity';
@@ -53,7 +53,7 @@ export function draftFromCommentMessage(
     if (part.kind === 'file') {
       const resolved = message.resolvedDocuments?.find((item) => item.target === part.target);
       const label =
-        part.alias ?? (resolved === undefined ? null : commentDocName(resolved)) ?? part.target;
+        part.alias ?? (resolved === undefined ? null : commentPath(resolved)) ?? part.target;
       mentions.push({
         kind: 'file',
         target: part.target,

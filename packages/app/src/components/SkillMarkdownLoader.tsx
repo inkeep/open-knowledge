@@ -1,4 +1,4 @@
-import { skillFileLiveDocName, skillLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { skillFileLivePath, skillLivePath } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { SkillMarkdownViewer } from '@/components/SkillMarkdownViewer';
 import { ViewerErrorPane, ViewerLoadingPane } from '@/components/ViewerStatusPane';
@@ -34,8 +34,8 @@ export function SkillMarkdownLoader({
     <SkillMarkdownViewer
       fileName={fileName}
       text={fetchState.content}
-      linkBaseDocName={skillFileLiveDocName(scope, name, path)}
-      skillPathLinkDocName={skillLiveDocName(scope, name)}
+      linkBasePath={skillFileLivePath(scope, name, path)}
+      skillPathLinkPath={skillLivePath(scope, name)}
     />
   );
 }

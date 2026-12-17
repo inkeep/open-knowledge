@@ -122,15 +122,15 @@ export function PropertyPanel({ provider, reservedKeys, identitySlot }: Property
     Record<string, FrontmatterValue>
   >({});
   const [resetCounters, setResetCounters] = useState<Record<string, number>>({});
-  const docName = provider.configuration.name ?? '';
+  const documentPath = provider.configuration.name ?? '';
   const coverScope: PageCoverScope | undefined =
-    docName === ''
+    documentPath === ''
       ? undefined
-      : { docName, readValue: (key) => readInitialSnapshot(provider).map[key] };
+      : { documentPath, readValue: (key) => readInitialSnapshot(provider).map[key] };
   const commentDocId = useCommentDocumentId(provider);
 
   const panelRef = useRef<HTMLDivElement>(null);
-  usePublishFrontmatterSelection(panelRef, docName);
+  usePublishFrontmatterSelection(panelRef, documentPath);
 
   function commitPatch(patch: FrontmatterPatch): PatchResult {
     if (!binding) {
@@ -338,14 +338,14 @@ export function PropertyPanel({ provider, reservedKeys, identitySlot }: Property
   }
 
   const { addPropertySignal, clearAddProperty } = useProperties();
-  const addSignal = addPropertySignal.get(docName) ?? 0;
+  const addSignal = addPropertySignal.get(documentPath) ?? 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `beginAddBlank` closes over live render state and is a new function every render — depending on it would re-stage the rows continuously, discarding whatever the user had typed. The counter is the signal; the effect must fire on it alone.
   useEffect(() => {
     if (addSignal > 0 && !readOnly) beginAddBlank();
   }, [addSignal]);
   useEffect(() => {
-    return () => clearAddProperty(docName);
-  }, [docName, clearAddProperty]);
+    return () => clearAddProperty(documentPath);
+  }, [documentPath, clearAddProperty]);
 
   function updateDraft(id: string, patch: (draft: StagedDraft) => StagedDraft) {
     setAdding((prev) => prev.map((draft) => (draft.id === id ? patch(draft) : draft)));
@@ -418,7 +418,7 @@ export function PropertyPanel({ provider, reservedKeys, identitySlot }: Property
   ];
   const holdsWritesForEdits = namesHeldForEdits.length > 0;
   const [heldWriteOwner] = useState(() => ({}));
-  const pageName = <EntityName>{docName}</EntityName>;
+  const pageName = <EntityName>{documentPath}</EntityName>;
 
   const writeHeldForEdits = useEffectEvent((heldProvider: HocuspocusProvider): HeldWriteAttempt => {
     if (!canEditDocument(heldProvider)) {
@@ -606,8 +606,11 @@ export function PropertyPanel({ provider, reservedKeys, identitySlot }: Property
   const PROP_GUTTER_COMPENSATE = 'ml-(--prop-drag-gutter)';
 
   return (
-    <FrontmatterBindingProvider binding={binding} docName={docName}>
-      <CommentedDocProvider docName={docName === '' ? null : docName} docId={commentDocId}>
+    <FrontmatterBindingProvider binding={binding} documentPath={documentPath}>
+      <CommentedDocProvider
+        documentPath={documentPath === '' ? null : documentPath}
+        docId={commentDocId}
+      >
         <PropertyDisclosure
           ref={panelRef}
           title={<Trans>Properties</Trans>}

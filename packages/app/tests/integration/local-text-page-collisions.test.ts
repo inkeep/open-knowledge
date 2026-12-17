@@ -54,7 +54,7 @@ async function expectPageWins(probe: LocalHostProbe, pair: (typeof PAIRS)[number
   expect(registeredPath(probe, pair.text)).toBeUndefined();
   expect(await fileTreeOpening(probe.port, pair.page)).toEqual({
     kind: 'document',
-    docName: pair.page,
+    documentPath: pair.page,
     editor: 'markdown',
   });
   await expect
@@ -106,7 +106,7 @@ describe.each(DIAGRAM_KINDS)('the diagram-shaped logical name $name', ({ name, p
       expect(registeredPath(probe, page)).toBe(page);
       const clients = await createTestClients(probe.port, {
         count: 2,
-        docName: page,
+        documentPath: page,
         perClientOptions: { resetOnCleanup: false },
       });
       try {
@@ -127,7 +127,7 @@ describe.each(DIAGRAM_KINDS)('the diagram-shaped logical name $name', ({ name, p
       expect(registeredPath(probe, name)).toBe(name);
       const clients = await createTestClients(probe.port, {
         count: 2,
-        docName: name,
+        documentPath: name,
         perClientOptions: {
           skipInvariantWatcher: true,
           resetOnCleanup: false,

@@ -98,7 +98,7 @@ test('Cloud export omits brain-root exclusions from its manifest and seed payloa
     include: { history: false, comments: false, attachments: false, settings: false },
   });
   expect(exported.manifest.counts.docs).toBe(1);
-  expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control.md']);
+  expect(exported.seeds.map((seed) => seed.documentPath)).toEqual(['control.md']);
 });
 
 test.each(['import', 'inventory', 'export'] as const)(
@@ -145,7 +145,7 @@ test.each(['import', 'inventory', 'export'] as const)(
         include: { history: false, comments: false, attachments: false, settings: false },
       });
       expect(exported.manifest.counts.docs).toBe(1);
-      expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control.md']);
+      expect(exported.seeds.map((seed) => seed.documentPath)).toEqual(['control.md']);
     }
   },
 );

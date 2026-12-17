@@ -35,11 +35,11 @@ function serve(answer: unknown) {
 function listPages(paths: Readonly<Record<string, string>>) {
   const entries = Object.entries(paths);
   setPageListCache({
-    pages: new Set(entries.map(([docName]) => docName)),
+    pages: new Set(entries.map(([documentPath]) => documentPath)),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map(entries.map(([docName, path]) => [docName, storedDocumentPath(path)])),
+      new Set(entries.map(([, path]) => storedDocumentPath(path))),
       true,
     ),
   });
@@ -94,7 +94,7 @@ describe('link graph client', () => {
           linkKind: 'document',
           id: 'n1',
           label: 'A',
-          docName: 'notes/a.md',
+          documentPath: 'notes/a.md',
           path: 'notes/a.md',
           anchor: null,
           cluster: 'c',
@@ -107,7 +107,7 @@ describe('link graph client', () => {
           linkKind: 'missing_document',
           id: 'n2',
           label: 'notes/gone',
-          docName: 'notes/gone',
+          documentPath: 'notes/gone',
           anchor: null,
         },
         {
@@ -115,7 +115,7 @@ describe('link graph client', () => {
           linkKind: 'folder',
           id: 'n3',
           label: 'notes',
-          docName: 'notes',
+          documentPath: 'notes',
           anchor: null,
         },
         { kind: 'external', id: 'n4', label: 'Example', url: 'https://example.com' },

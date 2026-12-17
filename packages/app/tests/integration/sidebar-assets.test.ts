@@ -85,7 +85,7 @@ describe('brain tree listing asset rows', () => {
       referencedBy: [],
     });
 
-    const doc = body.items.find((entry) => entry.docName === 'docs/guide.md');
+    const doc = body.items.find((entry) => entry.documentPath === 'docs/guide.md');
     expect(doc?.kind).toBe('document');
 
     const asset = body.items.find((entry) => entry.path === 'docs/media/diagram.png');
@@ -102,7 +102,7 @@ describe('brain tree listing asset rows', () => {
     const htmlHrefAsset = body.items.find((entry) => entry.path === 'docs/media/spec.pdf');
     expect(htmlHrefAsset).toMatchObject(referencedAsset('docs/media/spec.pdf', 'pdf', 'pdf'));
 
-    const textDocument = body.items.find((entry) => entry.docName === 'docs/media/data.csv');
+    const textDocument = body.items.find((entry) => entry.documentPath === 'docs/media/data.csv');
     expect(textDocument).toMatchObject({ kind: 'document', docExt: '' });
 
     const wikiLinkAsset = body.items.find((entry) => entry.path === 'docs/media/wiki-file.pdf');

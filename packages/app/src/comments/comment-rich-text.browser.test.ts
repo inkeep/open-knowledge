@@ -26,10 +26,7 @@ beforeEach(() => {
     pages: createTargetNamespace('document', paths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(paths.map((path) => storedDocumentPath(path))), true),
   });
 });
 afterEach(() => {

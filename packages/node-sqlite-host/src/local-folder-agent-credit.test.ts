@@ -57,18 +57,18 @@ async function bootFolder() {
   return { host, folder, principal };
 }
 
-async function documentIdAt(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentIdAt(host: LocalFolderHost, documentPath: string): Promise<string> {
   const metadata = await fetch(
-    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(metadata.status, await metadata.clone().text()).toBe(200);
   return ((await metadata.json()) as { id: string }).id;
 }
 
-async function agentVersions(host: LocalFolderHost, docName: string): Promise<VersionEntry[]> {
+async function agentVersions(host: LocalFolderHost, documentPath: string): Promise<VersionEntry[]> {
   await host.settleProjection(10_000);
-  const id = await documentIdAt(host, docName);
+  const id = await documentIdAt(host, documentPath);
   const response = await fetch(
     `${host.url}/v1/brains/local/documents/${encodeURIComponent(id)}/versions?limit=50`,
     { headers: { 'openknowledge-connection-type': 'cli' } },

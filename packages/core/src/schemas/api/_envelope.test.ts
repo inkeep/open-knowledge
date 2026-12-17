@@ -229,7 +229,7 @@ describe('ProblemDetailsSchema', () => {
   test('preserves unknown extension fields (RFC 9457 §3.2 / .loose())', () => {
     const result = ProblemDetailsSchema.safeParse({
       ...validProblem,
-      errors: [{ field: 'parentDocName', message: 'required' }],
+      errors: [{ field: 'parentPath', message: 'required' }],
       documentation_url: 'https://example.com/docs/upload',
     });
     expect(result.success).toBe(true);

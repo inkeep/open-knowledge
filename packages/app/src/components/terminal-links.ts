@@ -133,7 +133,7 @@ export function toBrainRelative(rawPath: string, brainPath: string): string | nu
 
 function isListedDocument(relPath: string, snapshot: PageListCacheSnapshot | null): boolean {
   const index = snapshot?.documentIndex;
-  return index !== undefined && index.docNameAt(DocumentPathSchema.parse(relPath)) !== undefined;
+  return index !== undefined && index.listedPath(DocumentPathSchema.parse(relPath)) !== undefined;
 }
 
 export function classifyTarget(

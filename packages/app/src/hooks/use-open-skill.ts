@@ -17,7 +17,7 @@ import {
   replaceHashWithoutNavigation,
 } from '@/lib/doc-hash';
 import { beginSkillWrite, endSkillWrite } from '@/lib/documents-events';
-import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { openSkillPreviewTab } from '@/lib/open-managed-artifact-tab';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { SKILL_MD_PATH } from '@/lib/skill-sort';
@@ -39,7 +39,7 @@ export function useOpenSkill(): (
   const skillsState = useSkills();
   return (scope, name, opts) => {
     const skillName = renderEntityName(name);
-    const open = (docName: string) => {
+    const open = (documentPath: string) => {
       const listed =
         skillsState.status === 'ready' &&
         skillsState.data.some((sk) => sk.scope === scope && sk.name === name);
@@ -48,7 +48,7 @@ export function useOpenSkill(): (
         void whenSkillsListContains(scope, name).then(() => endSkillWrite(scope, name));
       }
       const disposition: TabOpenDisposition = opts?.replaceActive ? 'preview' : 'permanent';
-      const target = docNavigationTarget(docName, 'studio');
+      const target = docNavigationTarget(documentPath, 'studio');
       openTarget(target, { disposition });
       const hash = hashFromDocNavigationTarget(target);
       if (opts?.replaceHistory) replaceHashWithoutNavigation(hash, disposition);
@@ -109,7 +109,7 @@ export function useOpenSkill(): (
       return;
     }
     if (scope === 'global') return openGlobalFile();
-    if (entry) return open(skillEntryLiveDocName(entry));
+    if (entry) return open(skillEntryLivePath(entry));
     if (scope === 'project' && opts?.path) return open(opts.path);
     void (async () => {
       try {
@@ -135,7 +135,7 @@ export function useOpenSkill(): (
           });
           return;
         }
-        open(skillEntryLiveDocName(fresh));
+        open(skillEntryLivePath(fresh));
       } catch (err) {
         toast.show({
           title: renderLocalizedMessage(msg({ message: "Couldn't open {name}: {0}" }), {

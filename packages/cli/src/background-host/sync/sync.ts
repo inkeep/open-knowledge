@@ -76,9 +76,13 @@ import {
   RELAYED_FOLDER_METHODS,
   RELAYED_FOLDER_QUERIES,
   type RetiredCloudFolderBinding,
+  readFolderMessage,
+  readFolderRequest,
   STAGING_ROOTS_DIR,
   type StagingRoot,
   sameCloudFolderBindingSlot,
+  sameHandoffSlot,
+  writeFolderMessage,
 } from '@inkeep/openknowledge-daemon/bindings';
 import { type DiscoverBrainResult, discoverBrain, folderState } from '@inkeep/openknowledge-server';
 import { z } from 'zod';
@@ -541,15 +545,6 @@ export function createHostHandoffs(
   };
 }
 
-function sameHandoffSlot(a: AssetHandoffRecord, b: AssetHandoffRecord): boolean {
-  return (
-    a.root === b.root &&
-    a.folder === b.folder &&
-    a.relPath === b.relPath &&
-    a.pageDocName === b.pageDocName
-  );
-}
-
 function moveDirectory(from: string, to: string): void {
   try {
     renameSync(from, to);
@@ -828,12 +823,13 @@ export function startHostSync(options: HostSyncOptions): HostSync {
       return {
         postMessage: (message) => {
           if (!child.connected) return;
-          child.send(message, (error) => {
+          child.send(writeFolderMessage({ ...message }), (error) => {
             if (error) log(`folder sync child did not receive a message: ${error.message}`);
           });
         },
         on: ((event: 'message' | 'exit', cb: (value: unknown) => void) => {
-          child.on(event, cb);
+          if (event === 'message') child.on(event, (message) => cb(readFolderMessage(message)));
+          else child.on(event, cb);
         }) as never,
         kill: () => child.kill('SIGKILL'),
       };
@@ -1136,14 +1132,17 @@ export function startHostSync(options: HostSyncOptions): HostSync {
 
   const handlers: Record<string, ControlHandler> = {
     'folder-states': () =>
-      bindingsForService().map((binding) => ({
-        projectUrl: binding.projectUrl,
-        folder: binding.folder,
-        ...(binding.projectDir === undefined ? {} : { projectDir: binding.projectDir }),
-        principalId: binding.principalId,
-        state: manager.getState(binding.projectUrl),
-      })),
-    folder: async (params, connection, progress) => {
+      bindingsForService().map((binding) =>
+        writeFolderMessage({
+          projectUrl: binding.projectUrl,
+          folder: binding.folder,
+          ...(binding.projectDir === undefined ? {} : { projectDir: binding.projectDir }),
+          principalId: binding.principalId,
+          state: manager.getState(binding.projectUrl),
+        }),
+      ),
+    folder: async (input, connection, progress) => {
+      const params = readFolderRequest(input);
       if (params.method === 'remove' && connection !== options.appConnection())
         throw new ControlError('bad-request', 'Only the connected app can remove a folder.');
       if (!folderRelayArgsValid(params.method, params.args))
@@ -1163,7 +1162,8 @@ export function startHostSync(options: HostSyncOptions): HostSync {
           await options.credentials.ensure(brainUrl, userStarted ? 'manual' : 'automatic');
       }
       assertRunning(params.method);
-      return relayFolder(relayed, connection, progress);
+      const result = await relayFolder(relayed, connection, progress);
+      return writeFolderMessage(result as { value: unknown });
     },
     [FOLDER_SYNC_RUNNING_REQUEST]: () => ({ running: runState.kind === 'running' }),
     [FOLDER_SYNC_HOLD_REQUEST]: (_params, connection) => {
@@ -1199,7 +1199,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
       return { syncing: runState.kind === 'running', released };
     },
     'folder-query': (params, connection, progress) =>
-      queryFolder(addressForRelay(params).params, connection, progress),
+      queryFolder(addressForRelay(readFolderRequest(params)).params, connection, progress),
     'import-bindings': async (params) => {
       assertNotClosing();
       const held = registry.current();

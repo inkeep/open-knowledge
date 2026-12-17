@@ -43,7 +43,7 @@ async function uploadedHere(name: string): Promise<string> {
   });
   __resetCloudUploadQueueForTests(queue);
   const result = await queue.enqueue(new File([assetBytes('png')], name, { type: 'image/png' }), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
   }).settled;
   if (result.kind !== 'done') throw new Error(`expected ${name} to finish, got ${result.kind}`);
   return result.path;
@@ -285,7 +285,7 @@ test('an unreachable upload part shows Waiting to upload over an uploading listi
   });
   __resetCloudUploadQueueForTests(queue);
   const handle = queue.enqueue(pngNamed('offline.png'), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
     folder: 'docs',
   });
   onTestFinished(() => {
@@ -319,7 +319,7 @@ test('the sender can cancel the active upload over an unfinished listing', async
     screen.getByRole('status', { name: "Couldn't finish uploading sending.png" }),
   ).toBeVisible();
   const handle = queue.enqueue(pngNamed('sending.png'), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
     folder: 'docs',
   });
   onTestFinished(async () => {

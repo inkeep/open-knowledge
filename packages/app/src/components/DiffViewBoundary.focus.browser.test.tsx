@@ -36,7 +36,7 @@ const DOC = 'notes/plan.md';
 const FILE = DOC;
 const REVIEW_HOLD = { kind: 'bulk-review-required', since: 1, detail: {} };
 
-const resolveCalls: { docName: string; resolution: CloudFolderResolution }[] = [];
+const resolveCalls: { documentPath: string; resolution: CloudFolderResolution }[] = [];
 const stageCalls: (CloudFolderStageChoiceRequest & { projectUrl: string })[] = [];
 const unstageCalls: (CloudFolderUnstageChoiceRequest & { projectUrl: string })[] = [];
 let resolveResults: CloudFolderCommandResult[] = [];
@@ -75,7 +75,7 @@ function folderState(holds: CloudFolderSafety['holds']): CloudFolderState {
 
 function conflictContent(shape: CloudFolderConflictShape): CloudFolderConflictContent {
   return {
-    docName: DOC,
+    documentPath: DOC,
     relPath: FILE,
     base: '# Plan\n\n- ship in October\n',
     ours: '# Plan\n\n- ship in November\n',
@@ -108,10 +108,10 @@ function installCloudWindow(shape: CloudFolderConflictShape, holds: CloudFolderS
         folderSafetyStatus: async () => ({ ok: true, status: safety([]) }),
         folderConflictContent: fetchContent,
         resolveFolderDoc: async (input: {
-          docName: string;
+          documentPath: string;
           resolution: CloudFolderResolution;
         }): Promise<CloudFolderCommandResult> => {
-          resolveCalls.push({ docName: input.docName, resolution: input.resolution });
+          resolveCalls.push({ documentPath: input.documentPath, resolution: input.resolution });
           return resolveResults.shift() ?? { ok: true };
         },
         stageFolderConflictChoice: async (
@@ -152,7 +152,7 @@ const ENTRY = {
   file: FILE,
   detectedAt: '2026-09-17T00:00:00.000Z',
   conflict: 'reconcile' as const,
-  docName: DOC,
+  documentPath: DOC,
 };
 
 beforeAll(async () => {
@@ -189,7 +189,7 @@ describe('Chromium held conflict focus', () => {
     const cloud = window.okDesktop?.cloud;
     if (cloud === undefined) throw new Error('Cloud bridge was not installed');
     vi.spyOn(cloud, 'stageFolderConflictChoice').mockReturnValueOnce(stage.promise);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     const diff = await screen.findByRole('region', { name: `Conflict diff for ${FILE}` });
     await userEvent.click(
       await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
@@ -218,7 +218,7 @@ describe('Chromium held conflict focus', () => {
         stageCalls.push(input);
         return refusal.promise;
       });
-      const { container } = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+      const { container } = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
       await userEvent.click(
         await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
       );
@@ -252,7 +252,7 @@ describe('Chromium held conflict focus', () => {
   test('an external hold clear drops pending content without stealing focus from the merge', async () => {
     installCloudWindow('both-modified', []);
     resolveResults = [{ ok: false, reason: 'held-stage-instead', message: 'paused' }];
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(
       await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
     );
@@ -272,7 +272,7 @@ describe('Chromium held conflict focus', () => {
   test('an unpaused failed refresh announces an alert and Retry focuses the exact persistent view', async () => {
     const fetchContent = installCloudWindow('both-modified', []);
     resolveResults = [{ ok: false, reason: 'stale', message: 'changed' }];
-    const { container } = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    const { container } = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(
       await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
     );
@@ -304,7 +304,7 @@ describe('Chromium held conflict focus', () => {
         const cloud = window.okDesktop?.cloud;
         if (cloud === undefined) throw new Error('Cloud bridge was not installed');
         vi.spyOn(cloud, 'resolveFolderDoc').mockReturnValueOnce(resolution.promise);
-        const { container } = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+        const { container } = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
         const actionButton = await screen.findByTestId(action);
         const view = container.firstElementChild;
         await userEvent.click(actionButton);
@@ -327,7 +327,7 @@ describe('Chromium held conflict focus', () => {
       const cloud = window.okDesktop?.cloud;
       if (cloud === undefined) throw new Error('Cloud bridge was not installed');
       vi.spyOn(cloud, 'resolveFolderDoc').mockReturnValueOnce(resolution.promise);
-      const { container } = render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+      const { container } = render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
       const diff = await screen.findByRole('region', { name: `Conflict diff for ${FILE}` });
       await userEvent.click(
         await screen.findByRole('button', { name: 'Use the cloud change for conflict 1' }),
@@ -349,7 +349,7 @@ describe('Chromium held conflict focus', () => {
   for (const noticeControl of ['Stage this choice', 'Cancel']) {
     test(`external hold clear drops pending choice and transfers focus from ${noticeControl}`, async () => {
       installCloudWindow('both-modified', [REVIEW_HOLD]);
-      render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+      render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
       const opener = await screen.findByTestId('conflict-keep-mine');
       const diff = screen.getByRole('region', { name: `Conflict diff for ${FILE}` });
       await userEvent.click(opener);
@@ -373,7 +373,7 @@ describe('Chromium held conflict focus', () => {
     if (cloud === undefined) throw new Error('Cloud bridge was not installed');
     vi.spyOn(cloud, 'stageFolderConflictChoice').mockReturnValueOnce(stage.promise);
     vi.spyOn(cloud, 'unstageFolderConflictChoice').mockReturnValueOnce(unstage.promise);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
     await userEvent.click(screen.getByTestId('conflict-stage-confirm'));
     const notice = screen.getByTestId('conflict-held-notice');
@@ -402,7 +402,7 @@ describe('Chromium held conflict focus', () => {
     const cloud = window.okDesktop?.cloud;
     if (cloud === undefined) throw new Error('Cloud bridge was not installed');
     vi.spyOn(cloud, 'unstageFolderConflictChoice').mockReturnValueOnce(unstage.promise);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     await userEvent.click(await screen.findByTestId('conflict-unstage'));
     const notice = screen.getByTestId('conflict-held-notice');
     expect(document.activeElement).toBe(notice);
@@ -416,7 +416,7 @@ describe('Chromium held conflict focus', () => {
 
   test('Cancel returns focus to the control that opened the pending choice', async () => {
     installCloudWindow('modify-delete', [REVIEW_HOLD]);
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
     const opener = await screen.findByTestId('conflict-keep-mine');
     await userEvent.click(opener);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -429,7 +429,7 @@ describe('Chromium held conflict focus', () => {
       installCloudWindow('modify-delete', []);
       resolveResults = [{ ok: false, reason: 'held-stage-instead', message: 'paused' }];
       stageResults = [{ ok: false, reason, message: 'changed', status: safety([]) }];
-      render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+      render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
       const opener = await screen.findByTestId('conflict-keep-mine');
       await userEvent.click(opener);
       await userEvent.click(await screen.findByTestId('conflict-stage-confirm'));

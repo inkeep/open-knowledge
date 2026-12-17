@@ -50,7 +50,7 @@ test.each([
         workspaceId: 'review-crew',
         brainId: 'project-id',
         documentId: 'document-id',
-        docName: 'shared',
+        documentPath: 'shared',
         docExt: '.md',
         principalId: 'guest-id',
         capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -86,7 +86,7 @@ test.each([
         workspaceId: 'review-crew',
         brainId: 'project-id',
         documentId: 'document-id',
-        docName: 'shared',
+        documentPath: 'shared',
         docExt: '.md',
         principalId: 'guest-id',
         capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })

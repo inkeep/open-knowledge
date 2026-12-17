@@ -123,7 +123,7 @@ const UPLOAD_TOOL_MESSAGES: Readonly<Record<BrainUploadProblemType, string>> = {
     'A file at that name is still uploading or did not finish.',
   'urn:openknowledge:error:asset-not-found': 'The file this upload replaces no longer exists.',
   'urn:openknowledge:error:document-not-found':
-    'No document exists at the `parentDocName` path. Name the parent document by its full path. Nothing was saved.',
+    'No document exists at the `parentPath` path. Name the parent document by its full path. Nothing was saved.',
   'urn:openknowledge:error:asset-name-refused':
     'That file name cannot be used in the destination folder.',
   'urn:openknowledge:error:not-a-folder':

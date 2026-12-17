@@ -63,7 +63,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
     await server.cleanup();
   });
 
-  test('a symlink-aliased docName answers like its target on the Node server, and on the folder host reads 404 while a write through it is refused', async () => {
+  test('a symlink-aliased documentPath answers like its target on the Node server, and on the folder host reads 404 while a write through it is refused', async () => {
     const [docFoo, docTarget] = await Promise.all([
       getDocument(server.port, 'foo.md'),
       getDocument(server.port, 'target.md'),
@@ -80,7 +80,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
     expect(headFoo.status).toBe(404);
     const write = await agentWriteMdRequest(server, {
       markdown: '# Via Alias\n',
-      docName: 'foo.md',
+      documentPath: 'foo.md',
       position: 'replace',
     });
     expect(write.status).toBe(409);
@@ -111,7 +111,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
     const writeRes = await agentWriteMdRequest(server.port, {
       markdown: '# Written\n\n## Now Loaded\n',
       position: 'replace',
-      docName: 'secret.md',
+      documentPath: 'secret.md',
     });
     expect(writeRes.ok).toBe(true);
     await pollUntil(() => server.hocuspocus.documents.has('secret.md'), 5_000, 25);

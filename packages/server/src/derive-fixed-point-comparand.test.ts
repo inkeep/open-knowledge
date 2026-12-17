@@ -26,7 +26,7 @@ describe('raw-byte fixed point on an A-then-B drain', () => {
   test('a dual-CRDT drain that settles residual-bearing does NOT release a live backstop freeze', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'ab-comparand.md',
+      documentPath: 'ab-comparand.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -48,7 +48,7 @@ describe('raw-byte fixed point on an A-then-B drain', () => {
   test('a genuinely converged drain still unfreezes', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'ab-comparand-converge.md',
+      documentPath: 'ab-comparand-converge.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {

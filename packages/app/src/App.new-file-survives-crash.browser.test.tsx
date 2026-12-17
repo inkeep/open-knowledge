@@ -79,9 +79,9 @@ function listingOf(pages: readonly string[], { loading = false } = {}): PageList
 let listing = listingOf([OPEN_PAGE]);
 const listingSubscribers = new Set<() => void>();
 
-function listPage(docName: string): void {
-  if (listing.pages.has(docName)) return;
-  showListing(listingOf([...listing.pages, docName]));
+function listPage(documentPath: string): void {
+  if (listing.pages.has(documentPath)) return;
+  showListing(listingOf([...listing.pages, documentPath]));
 }
 
 function publishListing(next: PageList): void {
@@ -288,7 +288,7 @@ const KEPT_TEXT = 'Kept through a crash';
 const recoveryTitleStart = 'Unsent edits to notes/untitled were saved on this device';
 
 function expectNoRecoveryOffer(): void {
-  expect(recoveryCopyOffers().map(({ docName }) => docName)).not.toContain(HELD_PAGE);
+  expect(recoveryCopyOffers().map(({ documentPath }) => documentPath)).not.toContain(HELD_PAGE);
   expect(shownNotices().filter(({ title }) => title?.startsWith(recoveryTitleStart))).toHaveLength(
     0,
   );
@@ -306,7 +306,7 @@ function heldPageState(text: string): Uint8Array {
 
 async function keepCopyOfCrashedWindow(resume: RecoveredEdit['resume']): Promise<void> {
   await saveRecoveredEdit(RECOVERY_SCOPE, {
-    docName: HELD_PAGE,
+    documentPath: HELD_PAGE,
     branch: '_unknown_',
     markdown: `${KEPT_TEXT}\n`,
     reason: 'page-not-created',
@@ -318,7 +318,9 @@ async function keepCopyOfCrashedWindow(resume: RecoveredEdit['resume']): Promise
 }
 
 async function copiesOfHeldPage(): Promise<RecoveredEdit[]> {
-  return (await readRecoveredEdits(RECOVERY_SCOPE)).filter((edit) => edit.docName === HELD_PAGE);
+  return (await readRecoveredEdits(RECOVERY_SCOPE)).filter(
+    (edit) => edit.documentPath === HELD_PAGE,
+  );
 }
 
 beforeEach(async () => {
@@ -404,7 +406,8 @@ describe('a new page a window was still creating when it crashed', () => {
     await renderApp();
 
     await waitFor(
-      () => expect(recoveryCopyOffers().map(({ docName }) => docName)).toContain(HELD_PAGE),
+      () =>
+        expect(recoveryCopyOffers().map(({ documentPath }) => documentPath)).toContain(HELD_PAGE),
       { timeout: 10_000 },
     );
     expect(creates).toEqual([]);
@@ -418,7 +421,8 @@ describe('a new page a window was still creating when it crashed', () => {
     const app = await renderApp();
 
     await waitFor(
-      () => expect(recoveryCopyOffers().map(({ docName }) => docName)).toContain(HELD_PAGE),
+      () =>
+        expect(recoveryCopyOffers().map(({ documentPath }) => documentPath)).toContain(HELD_PAGE),
       { timeout: 10_000 },
     );
     expect(creates).toEqual([]);

@@ -12,14 +12,14 @@ import type { SessionPlacements } from './EditorArea';
 import { tabTitles } from './sessions-host-tabs.test-helper';
 
 const COLD_START_DOC_CTX = {
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
-  activeTarget: { kind: 'doc', target: 'some-doc', docName: 'some-doc' },
+  activeTarget: { kind: 'doc', target: 'some-doc', documentPath: 'some-doc' },
   recycleDocument: () => {},
 };
 const LIVE_DOC_CTX = {
   ...COLD_START_DOC_CTX,
-  activeDocName: 'some-doc',
+  activePath: 'some-doc',
   activeProvider: { configuration: { name: 'some-doc' } } as never,
 };
 let docCtx: typeof COLD_START_DOC_CTX | typeof LIVE_DOC_CTX = COLD_START_DOC_CTX;
@@ -61,7 +61,7 @@ vi.doMock('./EditorWorkspace', () => ({
     renderPane: (context: {
       pane: { id: string };
       isFocused: boolean;
-      activityDocName: string | null;
+      activityPath: string | null;
       activityMount: ReactNode;
     }) => ReactNode;
   }) => (
@@ -69,7 +69,7 @@ vi.doMock('./EditorWorkspace', () => ({
       {renderPane({
         pane: { id: 'pane-test' },
         isFocused: true,
-        activityDocName: docCtx.activeDocName,
+        activityPath: docCtx.activePath,
         activityMount: <div data-testid="activity-mount" />,
       })}
     </>

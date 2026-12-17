@@ -608,11 +608,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "{displayName} 설치됨. OpenKnowledge 도구 연결 대기 중."
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "{docName}은 {0}입니다. OpenKnowledge는 현재 최대 {1} 크기의 파일을 엽니다."
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "{documentPath}은 {0}입니다. OpenKnowledge는 현재 최대 {1} 크기의 파일을 엽니다."
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{pageName} 페이지가 이름을 가져가서 {docName}은(는) 이제 읽기 전용 파일입니다. 파일에는 전송된 편집 내용이 유지되며, 전송되지 않은 편집 내용은 이 기기에 저장되었습니다."
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "{pageName} 페이지가 이름을 가져가서 {documentPath}은(는) 이제 읽기 전용 파일입니다. 파일에는 전송된 편집 내용이 유지되며, 전송되지 않은 편집 내용은 이 기기에 저장되었습니다."
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, other {문서 #개}}"
@@ -1989,8 +1989,8 @@ msgstr "인용문이 주변 텍스트에서 돋보입니다."
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "다른 페이지의 미러 소스 블록을 읽기 전용으로 복사한 내용입니다. 소스를 편집하면 복사본이 실시간으로 업데이트됩니다."
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "편집이 거부되어 {docName}의 복구 사본이 이 기기에 저장되었습니다."
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "편집이 거부되어 {documentPath}의 복구 사본이 이 기기에 저장되었습니다."
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}에 다음 스킬의 불필요한 중복 사본이 남았습니다: {names}. 각 원본이 변경되지 않았음을 확인했으니 그 사본을 삭제한 뒤 이동을 다시 시도하세요."
@@ -4885,8 +4885,8 @@ msgstr "이 브레인에 연결할 수 없습니다. 다시 온라인 상태가 
 msgid "Couldn't read {0}."
 msgstr "{0}을(를) 읽을 수 없습니다."
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "{docName} 파일을 읽을 수 없습니다. 다시 시도하세요."
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "{documentPath} 파일을 읽을 수 없습니다. 다시 시도하세요."
 
 msgid "Couldn't read {fileName}."
 msgstr "{fileName} 읽기 실패."
@@ -9135,8 +9135,8 @@ msgstr "아래로 이동했습니다."
 msgid "moved in the cloud to {cloudPath}"
 msgstr "클라우드에서 {cloudPath}(으)로 이동됨"
 
-msgid "Moved to {toDocName}"
-msgstr "{toDocName}(으)로 이동됨"
+msgid "Moved to {toDocumentPath}"
+msgstr "{toDocumentPath}(으)로 이동됨"
 
 msgid "Moved to the top level"
 msgstr "최상위 수준으로 이동됨"
@@ -9664,11 +9664,11 @@ msgstr "일치하는 페이지가 없습니다."
 msgid "No matching paths"
 msgstr "일치하는 경로 없음"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "{docName}에 이 입력란의 텍스트와 일치하는 미러 소스 블록이 없습니다. 모두 보려면 입력란을 비우세요."
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "{documentPath}에 이 입력란의 텍스트와 일치하는 미러 소스 블록이 없습니다. 모두 보려면 입력란을 비우세요."
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "{docName}에 미러 소스 블록이 없습니다"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "{documentPath}에 미러 소스 블록이 없습니다"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "<0>{src}</0>에 선택한 미러 소스 이름 없음"
@@ -10283,8 +10283,8 @@ msgstr "{brainName}을(를) {workspaceName}의 모든 사람에게 공개할까�
 msgid "Open {displayName} Desktop"
 msgstr "{displayName} Desktop 열기"
 
-msgid "Open {docName}"
-msgstr "{docName} 열기"
+msgid "Open {documentPath}"
+msgstr "{documentPath} 열기"
 
 msgid "Open {file}"
 msgstr "{file} 열기"
@@ -17000,23 +17000,23 @@ msgstr "해결할 수 없는 이미지 {identity}, {line}행. 참조로 이동�
 msgid "Unsafe file path in upload."
 msgstr "업로드에 안전하지 않은 파일 경로가 있습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "{docName}이(가) 문서에서 파일로 변환되어 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "{documentPath}이(가) 문서에서 파일로 변환되어 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "문서가 다른 곳에서 변경되어 {docName}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "문서가 다른 곳에서 변경되어 {documentPath}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "문서가 다른 곳에서 삭제되어 {docName}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "문서가 다른 곳에서 삭제되어 {documentPath}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "페이지가 만들어지지 않아 {docName}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "페이지가 만들어지지 않아 {documentPath}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "병합할 수 없어 {docName}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "병합할 수 없어 {documentPath}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "페이지가 만들어진 뒤에도 페이지에 전달되지 않아 {docName}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "페이지가 만들어진 뒤에도 페이지에 전달되지 않아 {documentPath}의 전송되지 않은 편집 내용이 이 기기에 저장되었습니다."
 
 msgid "Unstage"
 msgstr "예약 취소"
@@ -18048,8 +18048,8 @@ msgstr "이 초대를 거절했습니다"
 msgid "You declined this invitation to {workspace}."
 msgstr "{workspace}에 대한 이 초대를 거절했습니다."
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "전송되지 않은 편집 내용이 있는 상태에서 {docName}을(를) 삭제했습니다. 편집 내용은 이 기기에 저장되었습니다."
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "전송되지 않은 편집 내용이 있는 상태에서 {documentPath}을(를) 삭제했습니다. 편집 내용은 이 기기에 저장되었습니다."
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "로컬에서 {path}을 삭제했지만, 원격에서 수정되었습니다."

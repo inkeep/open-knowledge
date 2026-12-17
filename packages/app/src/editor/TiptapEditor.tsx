@@ -102,7 +102,7 @@ import {
   isUserIntentOrigin,
 } from './extensions/autonomous-fragment-edit.ts';
 import { createBareHtmlImageDecoration } from './extensions/bare-html-image-decoration';
-import { setEditorDocName, setEditorDocument } from './extensions/doc-context.ts';
+import { setEditorDocument, setEditorPath } from './extensions/doc-context.ts';
 import { setEditorSingleFileMode, setEditorSourceMode } from './extensions/editor-mode-context.ts';
 import { FrozenTableHeaders } from './extensions/frozen-table-headers.ts';
 import { LineNavigation } from './extensions/line-navigation.ts';
@@ -296,7 +296,7 @@ function buildPrewarmBoundCollaboration(
     guard: [
       walkCurrencyExtension({
         fragment: provider.document.getXmlFragment('default'),
-        docName: provider.configuration.name ?? '',
+        documentPath: provider.configuration.name ?? '',
       }),
     ],
   };
@@ -317,8 +317,8 @@ export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[]
       placeholder: () => placeholder ?? t`Type '/' for commands`,
       showOnlyCurrent: true,
     }),
-    SkillPathLinks.configure({ docName: provider.configuration.name ?? '' }),
-    SidebarDropInsert.configure({ docName: provider.configuration.name ?? '' }),
+    SkillPathLinks.configure({ documentPath: provider.configuration.name ?? '' }),
+    SidebarDropInsert.configure({ documentPath: provider.configuration.name ?? '' }),
     collaboration,
     ...(isReadOnlyDocumentProvider(provider)
       ? [
@@ -378,7 +378,7 @@ export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[]
         return [
           bindingStalenessGuardPlugin({
             fragment: provider.document.getXmlFragment('default'),
-            docName: provider.configuration.name ?? '',
+            documentPath: provider.configuration.name ?? '',
             onWedged: onWedged ?? (() => {}),
           }),
         ];
@@ -387,7 +387,7 @@ export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[]
     ...guard,
     FrozenTableHeaders,
     LineNavigation.configure({
-      docName: provider.configuration.name ?? '',
+      documentPath: provider.configuration.name ?? '',
       getSource: () => provider.document.getText('source').toString(),
     }),
   ];
@@ -502,7 +502,7 @@ function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions
       mark(
         'ok/editor/create-tiptap',
         {
-          docName: provider.configuration.name ?? 'unknown',
+          documentPath: provider.configuration.name ?? 'unknown',
           ytextLength: provider.document.getText('source').length,
         },
         { startTime: start, duration: Math.max(0, now - start) },
@@ -589,8 +589,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const flashStateRef = useRef(INITIAL_FLASH_STATE);
   const identity = useIdentity();
-  const { principal, activeDocName, recycleDocument, systemProvider } = useDocumentContext();
-  const docName = provider.configuration.name ?? '';
+  const { principal, activePath, recycleDocument, systemProvider } = useDocumentContext();
+  const documentPath = provider.configuration.name ?? '';
 
   const [clipboard] = useState(buildClipboardState);
 
@@ -603,8 +603,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
         clipboard,
         ctorStart,
         onWedged: ({ externalSeq, appliedSeq }) => {
-          mark('ok/editor/binding-wedge-recycle', { docName, externalSeq, appliedSeq });
-          recycleDocument(docName);
+          mark('ok/editor/binding-wedge-recycle', { documentPath, externalSeq, appliedSeq });
+          recycleDocument(documentPath);
         },
       }),
     );
@@ -619,8 +619,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
   const bytes = provider.document.getText('source').length;
   const sizeStats = { viewCount: 0, bytes };
 
-  const mountId = getMountId(docName) ?? randomUUID();
-  const entry = use(mountTiptapEditorPromise({ docName, mountId, construct, sizeStats }));
+  const mountId = getMountId(documentPath) ?? randomUUID();
+  const entry = use(mountTiptapEditorPromise({ documentPath, mountId, construct, sizeStats }));
   const editor = entry.editor;
 
   useEffect(() => {
@@ -649,8 +649,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
     <TiptapEditorChrome
       provider={provider}
       isSourceMode={isSourceMode}
-      docName={docName}
-      activeDocName={activeDocName}
+      documentPath={documentPath}
+      activePath={activePath}
       identity={identity}
       principal={principal}
       systemProvider={systemProvider}
@@ -668,8 +668,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
 interface TiptapEditorChromeProps {
   provider: HocuspocusProvider;
   isSourceMode: boolean;
-  docName: string;
-  activeDocName: string | null;
+  documentPath: string;
+  activePath: string | null;
   identity: ReturnType<typeof useIdentity>;
   principal: ReturnType<typeof useDocumentContext>['principal'];
   systemProvider: ReturnType<typeof useDocumentContext>['systemProvider'];
@@ -685,8 +685,8 @@ interface TiptapEditorChromeProps {
 const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   provider,
   isSourceMode,
-  docName,
-  activeDocName,
+  documentPath,
+  activePath,
   identity,
   principal,
   systemProvider,
@@ -719,38 +719,38 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
   }, [editor, portalTarget]);
   useEffect(() => {
-    const docName = provider.configuration.name ?? null;
-    setEditorDocName(editor, docName);
+    const documentPath = provider.configuration.name ?? null;
+    setEditorPath(editor, documentPath);
     setEditorDocument(editor, provider.document, provider);
     return () => {
-      setEditorDocName(editor, null);
+      setEditorPath(editor, null);
       setEditorDocument(editor, null);
     };
   }, [editor, provider]);
 
   useEffect(() => {
-    const docName = provider.configuration.name;
-    if (!docName) return;
-    registerEditor(docName, editor);
-    return () => unregisterEditor(docName, editor);
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
+    registerEditor(documentPath, editor);
+    return () => unregisterEditor(documentPath, editor);
   }, [editor, provider]);
 
   useEffect(() => {
     if (isSourceMode) return;
-    const docName = provider.configuration.name;
-    if (!docName) return;
-    if (!peekPendingWysiwygNavigation(docName)) return;
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
+    if (!peekPendingWysiwygNavigation(documentPath)) return;
 
     let cancelled = false;
     let landing: LandingHandle | null = null;
     const begin = (): void => {
       queueMicrotask(() => {
         if (cancelled) return;
-        const navigation = consumePendingWysiwygNavigation(docName);
+        const navigation = consumePendingWysiwygNavigation(documentPath);
         if (navigation?.kind !== 'selection-offset') return;
         landing = startWysiwygLanding({
           editor,
-          docName,
+          documentPath,
           navigation,
           ydoc: provider.document,
           transition: { from: 'source', to: 'wysiwyg' },
@@ -770,19 +770,23 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   }, [editor, provider, isSourceMode]);
 
   useEffect(() => {
-    const docName = provider.configuration.name;
-    if (!docName) return;
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const publish = () => {
       timer = null;
-      publishSelectionStats(docName, 'wysiwyg', selectionStatsFromWysiwyg(editor));
-      publishSelectionContext(docName, 'wysiwyg', selectionSnapshotFromWysiwyg(editor, docName));
+      publishSelectionStats(documentPath, 'wysiwyg', selectionStatsFromWysiwyg(editor));
+      publishSelectionContext(
+        documentPath,
+        'wysiwyg',
+        selectionSnapshotFromWysiwyg(editor, documentPath),
+      );
     };
     const schedule = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(publish, SELECTION_STATS_DEBOUNCE_MS);
-      markSelectionContextPending(docName, 'wysiwyg', () =>
-        selectionSnapshotFromWysiwyg(editor, docName),
+      markSelectionContextPending(documentPath, 'wysiwyg', () =>
+        selectionSnapshotFromWysiwyg(editor, documentPath),
       );
     };
     publish();
@@ -792,27 +796,27 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       if (timer) clearTimeout(timer);
       editor.off('selectionUpdate', schedule);
       editor.off('update', schedule);
-      publishSelectionStats(docName, 'wysiwyg', null);
-      publishSelectionContext(docName, 'wysiwyg', null);
+      publishSelectionStats(documentPath, 'wysiwyg', null);
+      publishSelectionContext(documentPath, 'wysiwyg', null);
     };
   }, [editor, provider]);
 
   useEffect(() => {
-    const docName = provider.configuration.name;
-    if (!docName) return;
-    return recordWysiwygEditOperations(editor, docName);
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
+    return recordWysiwygEditOperations(editor, documentPath);
   }, [editor, provider]);
 
   useEffect(() => {
     if (import.meta.env.PROD) return;
     if (!editor) return;
-    const docName = provider.configuration.name;
-    if (!docName) return;
-    const mountId = getMountId(docName);
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
+    const mountId = getMountId(documentPath);
     if (!mountId) return;
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName,
+      documentPath,
       mountId,
     });
     const onTransaction = (arg: unknown) => {
@@ -869,11 +873,11 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   }, [editor]);
 
   useEffect(() => {
-    const docName = provider.configuration.name;
-    if (!docName) return;
+    const documentPath = provider.configuration.name;
+    if (!documentPath) return;
     const onTransaction = ({ transaction }: { transaction: PMTransaction }) => {
       if (!isUserIntentPmTransaction(transaction)) return;
-      requestPreviewTabPromotion(docName);
+      requestPreviewTabPromotion(documentPath);
     };
     editor.on('transaction', onTransaction);
     return () => {
@@ -889,9 +893,9 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         return;
       }
       const brainPath = getBrainScope().brainPath;
-      const awaited = arrivalSelectionFor(brainPath, docName);
+      const awaited = arrivalSelectionFor(brainPath, documentPath);
       if (awaited !== null && editor.state.doc.content.size < awaited.head) return;
-      const arrival = claimArrivalEditorFocus(brainPath, docName);
+      const arrival = claimArrivalEditorFocus(brainPath, documentPath);
       if (arrival === null) return;
       if (arrival.selection === null) {
         editor.commands.focus();
@@ -918,7 +922,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       focused = true;
     };
     const noteBlur = () => {
-      if (!isMovingArrivalPage(docName)) focused = false;
+      if (!isMovingArrivalPage(documentPath)) focused = false;
     };
     editor.on('focus', noteFocus);
     editor.on('blur', noteBlur);
@@ -929,9 +933,13 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       editor.off('focus', noteFocus);
       editor.off('blur', noteBlur);
       const { anchor, head } = editor.state.selection;
-      handFocusToMovedPage(getBrainScope().brainPath, docName, focused ? { anchor, head } : null);
+      handFocusToMovedPage(
+        getBrainScope().brainPath,
+        documentPath,
+        focused ? { anchor, head } : null,
+      );
     };
-  }, [editor, docName]);
+  }, [editor, documentPath]);
 
   useLayoutEffect(() => {
     let fired = false;
@@ -939,7 +947,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       if (fired || editor.isDestroyed) return;
       if (!getEditorView(editor)) return;
       fired = true;
-      const selection = peekRenameSnapshot(docName)?.selection ?? null;
+      const selection = peekRenameSnapshot(documentPath)?.selection ?? null;
       if (selection) {
         try {
           const docSize = editor.state.doc.content.size;
@@ -954,16 +962,16 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.warn(
-            JSON.stringify({ event: 'ok-editor-selection-restore-failed', docName, message }),
+            JSON.stringify({ event: 'ok-editor-selection-restore-failed', documentPath, message }),
           );
-          mark('ok/editor/selection-restore-failed', { docName, message });
+          mark('ok/editor/selection-restore-failed', { documentPath, message });
         }
       }
-      clearRenameSnapshot(docName);
+      clearRenameSnapshot(documentPath);
       const view = getEditorView(editor);
       if (view?.dom.isConnected && (editorContentRevision > 0 || portalTarget.contains(view.dom))) {
         claimRenameFocus(
-          docName,
+          documentPath,
           'wysiwyg',
           canClaimRenameFocus,
           mountToken,
@@ -983,7 +991,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     };
   }, [
     editor,
-    docName,
+    documentPath,
     canClaimRenameFocus,
     editorContentRevision,
     portalTarget,
@@ -998,7 +1006,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       return;
     }
     claimRenameFocus(
-      docName,
+      documentPath,
       'wysiwyg',
       canClaimRenameFocus,
       mountToken,
@@ -1009,7 +1017,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     finishRenameFocus(mountToken, view.dom);
   }, [
     editor,
-    docName,
+    documentPath,
     canClaimRenameFocus,
     renameFocusSettled,
     mountToken,
@@ -1196,7 +1204,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
           sv.dom.closest('[data-editor-pane-panel][inert]')
         )
           return;
-        if (followLanding !== null || isScrollRestoreSuppressed(docName)) return;
+        if (followLanding !== null || isScrollRestoreSuppressed(documentPath)) return;
         const range = changedExtent(sv);
         if (range === null) return;
         const region = editorVisibleBand(editor, clampedPos(sv, from));
@@ -1204,7 +1212,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         const container = editorScrollContainerOf(sv.dom);
         if (container === null) return;
         followLanding = startLanding({
-          docName,
+          documentPath,
           container,
           contentColumn: sv.dom,
           measureTarget: () => {
@@ -1238,7 +1246,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         | undefined;
       if (syncMeta?.isChangeOrigin !== true) return;
       if (!hasNewEntries(activityMap, Date.now() - AGENT_INSERT_FLASH_MS)) return;
-      if (docName !== activeDocName) return;
+      if (documentPath !== activePath) return;
       const fresh = freshestFlashEntry(activityMap, Date.now() - AGENT_INSERT_FLASH_MS);
       if (fresh !== null && fresh.key === lastAgentFlashKeyRef.current) return;
       const range = computeChangedRange(transaction.before, transaction.doc);
@@ -1258,7 +1266,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     editor.on('transaction', onTransaction);
 
     const replayFromEntry = (): void => {
-      if (disposed || docName !== activeDocName) return;
+      if (disposed || documentPath !== activePath) return;
       const view = liveView();
       if (view == null) return;
       const fresh = freshestFlashEntry(activityMap, Date.now() - AGENT_INSERT_FLASH_ACTIVATION_MS);
@@ -1293,7 +1301,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       followLanding?.cancel('superseded');
       editor.unregisterPlugin(agentInsertFlashKey);
     };
-  }, [editor, provider.document, docName, activeDocName, provider.on, provider.off]);
+  }, [editor, provider.document, documentPath, activePath, provider.on, provider.off]);
 
   useEffect(() => {
     if (isSourceMode) return;
@@ -1323,7 +1331,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       if (!view) return false;
       landing?.cancel('superseded');
       const started = startHeadingLanding(
-        docName,
+        documentPath,
         el,
         editorScrollContainerOf(view.dom),
         view.dom,
@@ -1335,7 +1343,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
 
     function tryScroll() {
       if (!pendingAnchor) return;
-      if (docName !== activeDocName) return;
+      if (documentPath !== activePath) return;
       const anchor = pendingAnchor;
       const hash = pendingHash;
       if (!hash) {
@@ -1353,7 +1361,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
 
     function scheduleScrollFromHash() {
-      if (docName !== activeDocName) return;
+      if (documentPath !== activePath) return;
       const hash = currentRoute();
       if (!pendingAnchor && handledHash === hash) return;
       const anchor = anchorFromHash(hash);
@@ -1374,7 +1382,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
 
     function retryPendingOrSchedule() {
-      if (docName !== activeDocName) return;
+      if (documentPath !== activePath) return;
       if (pendingAnchor) {
         tryScroll();
         return;
@@ -1390,7 +1398,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     scheduleScrollFromHash();
     function onOutlineNavigation(event: Event) {
       const detail = (event as CustomEvent<OutlineNavDetail>).detail;
-      if (detail?.docName !== docName || detail.mode !== 'wysiwyg') return;
+      if (detail?.documentPath !== documentPath || detail.mode !== 'wysiwyg') return;
       handledHash = currentRoute();
       landing?.cancel('superseded');
       landing = null;
@@ -1416,7 +1424,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       window.removeEventListener(OUTLINE_NAV_EVENT, onOutlineNavigation);
       window.removeEventListener(REPEAT_ANCHOR_NAV_EVENT, repeatScrollFromHash);
     };
-  }, [provider, editor, docName, activeDocName, isSourceMode]);
+  }, [provider, editor, documentPath, activePath, isSourceMode]);
 
   useEffect(() => {
     if (isSourceMode) return;
@@ -1425,9 +1433,14 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
 
     function onNav(e: Event) {
       const detail = (e as CustomEvent<OutlineNavDetail>).detail;
-      if (!detail || detail.docName !== docName || detail.mode !== 'wysiwyg' || editor.isDestroyed)
+      if (
+        !detail ||
+        detail.documentPath !== documentPath ||
+        detail.mode !== 'wysiwyg' ||
+        editor.isDestroyed
+      )
         return;
-      const trace = { docName, mode: 'wysiwyg', index: detail.index };
+      const trace = { documentPath, mode: 'wysiwyg', index: detail.index };
       const realView = getEditorView(editor);
       if (!realView) {
         emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, { ...trace, outcome: 'no-view' });
@@ -1453,7 +1466,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       const targetTopBefore = targetTop();
       const scrollHeightBefore = scroller?.scrollHeight;
       landing?.cancel('superseded');
-      const started = startHeadingLanding(docName, target, scroller, realView.dom, 'outline');
+      const started = startHeadingLanding(documentPath, target, scroller, realView.dom, 'outline');
       landing = started.landing;
       const claimed = started.accepted;
       emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, {
@@ -1468,7 +1481,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         emitDiagnosticBreadcrumb(OUTLINE_NAV_SETTLED_BREADCRUMB, {
-          docName,
+          documentPath,
           mode: 'wysiwyg',
           index: detail.index,
           scrollTopAfter: scroller?.isConnected === true ? scroller.scrollTop : undefined,
@@ -1485,12 +1498,12 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       window.removeEventListener(OUTLINE_NAV_EVENT, onNav);
       clearTimeout(settleTimer);
     };
-  }, [editor, docName, isSourceMode]);
+  }, [editor, documentPath, isSourceMode]);
 
   useLayoutEffect(() => {
     const awareness = provider.awareness;
     if (!awareness) return;
-    if (docName !== activeDocName) {
+    if (documentPath !== activePath) {
       awareness.setLocalState(null);
       return;
     }
@@ -1500,7 +1513,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     const publishBrainPresence = () => {
       systemProvider?.awareness?.setLocalState({
         user,
-        humanPresence: { user, currentDoc: docName, lastActiveAt },
+        humanPresence: { user, currentDoc: documentPath, lastActiveAt },
       });
     };
     awareness.setLocalState(buildEditorAwarenessState(user, isSourceMode, lastActiveAt));
@@ -1509,7 +1522,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       awareness.setLocalStateField('lastActiveAt', lastActiveAt);
       publishBrainPresence();
     }, EDITOR_ACTIVITY_INTERVAL_MS);
-    const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(docName, () => {
+    const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(documentPath, () => {
       lastActiveAt = Date.now();
       if (isSourceMode) publishBrainPresence();
       else activity.request();
@@ -1523,19 +1536,19 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       unregisterActivityPublisher();
       heartbeat.clearAwareness(awareness);
     };
-  }, [provider, systemProvider, docName, activeDocName, identity, principal, isSourceMode]);
+  }, [provider, systemProvider, documentPath, activePath, identity, principal, isSourceMode]);
 
   useEffect(() => {
-    if (docName !== activeDocName || isSourceMode) return;
+    if (documentPath !== activePath || isSourceMode) return;
     const markActivity = ({ transaction }: { transaction: PMTransaction }) => {
       if (!isLocalUserActivityOrigin(transaction)) return;
-      markHumanPresenceActivity(docName);
+      markHumanPresenceActivity(documentPath);
     };
     editor.on('selectionUpdate', markActivity);
     return () => {
       editor.off('selectionUpdate', markActivity);
     };
-  }, [editor, docName, activeDocName, isSourceMode]);
+  }, [editor, documentPath, activePath, isSourceMode]);
 
   useEffect(() => {
     setEditorSourceMode(editor, isSourceMode);
@@ -1563,30 +1576,37 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         editorPaneOnScreen && (
           <BubbleMenuBar
             editor={editor}
-            shortcutEnabled={docName === activeDocName}
+            shortcutEnabled={documentPath === activePath}
             commentOnly={!access.canEdit}
           />
         )}
       {access.canEdit && !isSourceMode && (
-        <AskAiSelectionBox editor={editor} docName={docName} active={docName === activeDocName} />
+        <AskAiSelectionBox
+          editor={editor}
+          documentPath={documentPath}
+          active={documentPath === activePath}
+        />
       )}
       {access.canComment && !isSourceMode && (
         <CommentsBoundary>
           <CommentSelectionAffordance
             editor={editor}
-            docName={docName}
+            documentPath={documentPath}
             docId={commentDocId}
-            shortcutEnabled={docName === activeDocName}
+            shortcutEnabled={documentPath === activePath}
           />
           <CommentAnchorLayer editor={editor} docId={commentDocId} />
-          {docName === activeDocName && (
-            <CommentMarginRail editor={editor} docName={docName} docId={commentDocId} />
+          {documentPath === activePath && (
+            <CommentMarginRail editor={editor} documentPath={documentPath} docId={commentDocId} />
           )}
         </CommentsBoundary>
       )}
       {access.canEdit && !isSourceMode && <TableCellHandles editor={editor} />}
       <div ref={portalSlotRef} style={{ display: 'contents' }} />
-      <EditorDocumentActivityProvider active={docName === activeDocName} docName={docName}>
+      <EditorDocumentActivityProvider
+        active={documentPath === activePath}
+        documentPath={documentPath}
+      >
         <DocumentEditsContext value={access.canEdit}>
           {createPortal(
             <EditorContent

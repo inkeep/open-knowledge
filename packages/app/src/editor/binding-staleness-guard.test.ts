@@ -125,7 +125,7 @@ function flushDetection(): Promise<void> {
 }
 
 interface HarnessOptions {
-  docName?: string;
+  documentPath?: string;
   seedText?: string;
   simulatedBinding?: 'none' | 'registered-before-guard' | 'registered-after-guard';
   onWedged?: (detail: { externalSeq: number; appliedSeq: number }) => void;
@@ -133,7 +133,7 @@ interface HarnessOptions {
 }
 
 interface GuardHarness {
-  docName: string;
+  documentPath: string;
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
   view: EditorView;
@@ -152,7 +152,7 @@ afterEach(() => {
 });
 
 function createHarness(options: HarnessOptions = {}): GuardHarness {
-  const docName = options.docName ?? `staleness-guard-${randomUUID()}`;
+  const documentPath = options.documentPath ?? `staleness-guard-${randomUUID()}`;
   const simulatedBinding = options.simulatedBinding ?? 'none';
   const ydoc = new Y.Doc();
   const fragment = ydoc.getXmlFragment('default');
@@ -175,7 +175,7 @@ function createHarness(options: HarnessOptions = {}): GuardHarness {
       createYSyncStandIn(options.binding),
       bindingStalenessGuardPlugin({
         fragment,
-        docName,
+        documentPath,
         onWedged: (detail: { externalSeq: number; appliedSeq: number }) => {
           wedgedCalls.push(detail);
           options.onWedged?.(detail);
@@ -191,7 +191,7 @@ function createHarness(options: HarnessOptions = {}): GuardHarness {
   }
 
   const harness: GuardHarness = {
-    docName,
+    documentPath,
     ydoc,
     fragment,
     view,
@@ -407,10 +407,10 @@ describe('wedge trigger', () => {
   });
 
   test('rate-capped per docName: beyond 3 firings the gate still blocks but onWedged stays silent', async () => {
-    const docName = `rate-cap-${randomUUID()}`;
+    const documentPath = `rate-cap-${randomUUID()}`;
     const fired: boolean[] = [];
     for (let i = 0; i < 4; i++) {
-      const harness = createHarness({ docName });
+      const harness = createHarness({ documentPath });
       harness.remoteReplace(`remote ${i}`);
       await flushDetection();
       fired.push(harness.wedgedCalls.length === 1);
@@ -485,7 +485,7 @@ describe('binding write-back seam', () => {
           createYSyncStandIn(),
           bindingStalenessGuardPlugin({
             fragment: orphanFragment,
-            docName: `orphan-${randomUUID()}`,
+            documentPath: `orphan-${randomUUID()}`,
             onWedged: () => {},
           }),
         ],

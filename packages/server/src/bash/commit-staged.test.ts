@@ -119,7 +119,10 @@ test('a link rewrite that lands while a linking page is open reports the page an
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
+    links: {
+      rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }],
+      skipped: [],
+    },
   });
   expect(unloaded).toEqual(['index.md']);
 });
@@ -182,8 +185,8 @@ test('a link rewrite that a shell move lands on an open linking page is marked u
     shellSessions: {
       bindStagedWriter: () => undefined,
       reserveStagedPublications: async () => () => {},
-      markUncapturedWrite: (docName, agentId, resident) => {
-        marked.push([docName, agentId, resident]);
+      markUncapturedWrite: (documentPath, agentId, resident) => {
+        marked.push([documentPath, agentId, resident]);
       },
     },
     runExecCommit: inertExecCommit(),
@@ -198,7 +201,7 @@ test('a link rewrite that a shell move lands on an open linking page is marked u
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }] },
+    links: { rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }] },
   });
   expect(marked).toEqual([['index.md', toBroadcasterKey('session'), index]]);
 });
@@ -395,7 +398,10 @@ test('a link rewrite whose linking page did not settle unloads only the lifetime
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
+    links: {
+      rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }],
+      skipped: [],
+    },
   });
   expect(unloads).toEqual([['index.md', undefined, linking]]);
 });
@@ -522,7 +528,7 @@ test('a move within the link cap opens one rename window and closes it after the
       rewriteRenameReferences: async () => {
         windows.events.push('rewrite');
         return {
-          rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }],
+          rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }],
           skipped: [],
         };
       },
@@ -545,7 +551,10 @@ test('a move within the link cap opens one rename window and closes it after the
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
+    links: {
+      rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }],
+      skipped: [],
+    },
   });
   expect(windows.events).toEqual(['open', 'rewrite', 'close:window-1']);
 });
@@ -556,7 +565,7 @@ test('the save measures source bytes instead of trusting the staged byte count',
       noPageReplay,
       {
         path: storedDocumentPath('page.md'),
-        docName: undefined,
+        documentPath: undefined,
         baseVersion: undefined,
         text: 'é'.repeat(9),
         bytes: 0,
@@ -600,7 +609,7 @@ test('the save bounds aggregate encoded updates before any append', async () => 
         files: [],
         documents: Array.from({ length: 8 }, (_, index) => ({
           path: storedDocumentPath(`page-${index}.md`),
-          docName: undefined,
+          documentPath: undefined,
           baseVersion: undefined,
           text,
           bytes: text.length,
@@ -663,7 +672,7 @@ function stagedRequest(documents: readonly StagedDocument[]): StagedCommitReques
 
 const existingPage: StagedDocument = {
   path: storedDocumentPath('page.md'),
-  docName: storedDocumentPath('page.md'),
+  documentPath: storedDocumentPath('page.md'),
   baseVersion: { epoch: 'e', seq: 1 },
   text: 'before\nagent\n',
   bytes: 13,
@@ -711,7 +720,7 @@ for (const [replayed, code, retryable] of [
         fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
         persistence: {
           replayStoredState: async (name, _into, at): Promise<StoredStateReplay> => {
-            expect([name, at]).toEqual([existingPage.docName, existingPage.baseVersion]);
+            expect([name, at]).toEqual([existingPage.documentPath, existingPage.baseVersion]);
             return replayed;
           },
           commitStagedWrites: async () => {
@@ -821,7 +830,7 @@ test.each([
     await stagedUpdate(
       async () => ({ ok: true, version }),
       {
-        docName: storedDocumentPath('page.md'),
+        documentPath: storedDocumentPath('page.md'),
         baseVersion: { epoch: 'page-epoch', seq: 0 },
         path: storedDocumentPath('page.md'),
         text: 'replacement\n',
@@ -1302,7 +1311,7 @@ describe('a staged replace of a stored file', () => {
     const pages = Array.from({ length: 50 }, (_, index) => ({
       ...existingPage,
       path: storedDocumentPath(`notes/p${index}.md`),
-      docName: storedDocumentPath(`notes/p${index}.md`),
+      documentPath: storedDocumentPath(`notes/p${index}.md`),
     }));
 
     const outcome = await commitStagedChanges(deps, {
@@ -1333,7 +1342,7 @@ describe('a staged replace of a stored file', () => {
     const pages = Array.from({ length: 101 }, (_, index) => ({
       ...existingPage,
       path: storedDocumentPath(`notes/p${index}.md`),
-      docName: storedDocumentPath(`notes/p${index}.md`),
+      documentPath: storedDocumentPath(`notes/p${index}.md`),
     }));
 
     const outcome = await commitStagedChanges(deps, {
@@ -1407,7 +1416,7 @@ test.each([
       {
         ...existingPage,
         path: storedDocumentPath(path),
-        docName: storedDocumentPath(path),
+        documentPath: storedDocumentPath(path),
         text: '# Title\r\n- appended\r\n',
       },
       1024,
@@ -1440,7 +1449,7 @@ test('an exec BOM restore preserves a text document caret, peer edit, and owner 
       },
       {
         path: storedDocumentPath('selection.txt'),
-        docName: 'selection.txt' as DocumentPath,
+        documentPath: 'selection.txt' as DocumentPath,
         baseVersion: version,
         text,
         bytes: Buffer.byteLength(text),

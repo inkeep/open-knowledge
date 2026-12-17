@@ -1,6 +1,6 @@
 import {
   uploadedPathForSidebarDrop,
-  uploadParentDocNameForFolderDrop,
+  uploadParentPathForFolderDrop,
 } from '@/components/file-tree-adapter';
 import {
   type CloudUploadQueue,
@@ -82,12 +82,12 @@ export async function startCloudSidebarUpload(
       },
     });
   const target: DaemonWriteTarget = {
-    parentDocName: uploadParentDocNameForFolderDrop(parentDir, file.name || 'upload'),
+    parentPath: uploadParentPathForFolderDrop(parentDir, file.name || 'upload'),
     linksPage: false,
     placement: 'parent_dir',
     folder: parentDir,
   };
-  const row = holdDroppedUploadRow(target.parentDocName);
+  const row = holdDroppedUploadRow(target.parentPath);
   const attempt = noteUploadAttempt(file, 'file-tree', { targetFolder: parentDir });
   const written = await writeThroughDaemon(file, target);
   if (written.kind === 'not-active') {

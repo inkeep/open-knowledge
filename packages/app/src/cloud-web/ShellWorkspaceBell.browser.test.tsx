@@ -100,7 +100,7 @@ const SHARED_FILE: FileAccess = {
   kind: 'file',
   brainId: '9d3a4e56-7f8b-4c0d-9e2f-3a4b5c6d7e8f',
   documentId: '00000000-0000-4000-8000-0000000000f1',
-  docName: 'launch-plan',
+  documentPath: 'launch-plan',
   docExt: '.md',
   principalId: 'usr_bell',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

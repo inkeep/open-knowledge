@@ -63,10 +63,10 @@ function enterLocalBrain() {
 function renderRefusal(path: string, backNav?: { onNavigateBack: (doc: string) => void }) {
   renderWithI18n(
     <LargeFileEditorState
-      docName={path}
+      documentPath={path}
       size={OVERSIZE_BYTES}
       limit={ASSET_TEXT_MAX_BYTES}
-      backNav={backNav && { previousDocName: 'small-note.md', ...backNav }}
+      backNav={backNav && { previousPath: 'small-note.md', ...backNav }}
     />,
   );
 }
@@ -172,7 +172,7 @@ describe('the File too large screen offers Open in default app where the host op
     listPages({ 'design-review.md': '.md' });
     renderWithI18n(
       <LargeFileEditorState
-        docName="design-review.md"
+        documentPath="design-review.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,

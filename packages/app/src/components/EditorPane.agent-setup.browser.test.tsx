@@ -25,7 +25,7 @@ import { requestAskAiAboutSelection } from './handoff/ask-ai-selection-events';
 import { subscribeToActiveTerminalInput } from './handoff/terminal-input-events';
 
 const provider = { document: new Y.Doc(), on: () => {}, off: () => {} };
-let readOnlyDocument: { docName: string } | undefined;
+let readOnlyDocument: { documentPath: string } | undefined;
 
 vi.doMock('@/lib/use-brain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/use-brain')>();
@@ -34,7 +34,7 @@ vi.doMock('@/lib/use-brain', async (importOriginal) => {
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   const context = () => ({
-    activeDocName: 'notes',
+    activePath: 'notes',
     collabUrl: 'ws://test',
     activeProvider: provider,
     readOnlyDocument,
@@ -257,7 +257,7 @@ describe('a Cloud brain in a browser', () => {
     await renderBrain();
     publishSelectionContext('notes', 'wysiwyg', {
       surface: 'wysiwyg',
-      docName: 'notes',
+      documentPath: 'notes',
       markdown: 'a selected passage',
       charLen: 18,
       lineCount: 1,
@@ -276,7 +276,7 @@ describe('a Cloud brain in a browser', () => {
       requestAskAiAboutSelection({
         snapshot: {
           surface: 'wysiwyg',
-          docName: 'notes',
+          documentPath: 'notes',
           markdown: 'a selected passage',
           charLen: 18,
           lineCount: 1,
@@ -372,7 +372,7 @@ describe('a Cloud brain in a browser', () => {
   });
 
   test('offers no Agents toggle or shortcut on a page shared read-only', async () => {
-    readOnlyDocument = { docName: 'notes' };
+    readOnlyDocument = { documentPath: 'notes' };
     await renderBrain();
     expect(headerButtons()).toEqual([]);
 

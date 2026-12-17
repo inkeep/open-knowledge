@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { installSettingsApi } from '@/lib/data/settings-api.test-helper';
 import { serveDeviceSkills } from '@/lib/device-skills.test-helper';
-import { skillEntryFileLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryFileLivePath } from '@/lib/managed-artifact-doc-name';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { localBrainScope, TEST_LOCAL_BRAIN_ID } from './stored-names.test-helper';
 
@@ -25,7 +25,7 @@ const { docTabId, editorTabSessionItem, skillFileTabId, writeEditorTabSession } 
 );
 
 const GLOBAL_SKILL_DOC = '__skill__/global/demo@codex';
-const GLOBAL_REFERENCE_DOC = skillEntryFileLiveDocName(
+const GLOBAL_REFERENCE_DOC = skillEntryFileLivePath(
   { scope: 'global', name: 'demo', path: '', hostQualifier: 'codex' },
   'references/notes.mdx',
 );
@@ -57,13 +57,13 @@ function Harness() {
         GLOBAL_EXTENSIONLESS_DOC,
         GLOBAL_SCRIPT_DOC,
         NOTES_DOC,
-      ].map((docName) => (
+      ].map((documentPath) => (
         <button
-          key={docName}
+          key={documentPath}
           type="button"
-          onClick={() => ctx.openTarget({ kind: 'doc', target: docName, docName })}
+          onClick={() => ctx.openTarget({ kind: 'doc', target: documentPath, documentPath })}
         >
-          {docName}
+          {documentPath}
         </button>
       ))}
       <button type="button" onClick={() => ctx.activateTab(SKILL_TAB)}>
@@ -103,9 +103,9 @@ function activeTab(): string {
   return screen.getByTestId('active-tab').textContent ?? '';
 }
 
-async function open(docName: string): Promise<string> {
+async function open(documentPath: string): Promise<string> {
   await renderProvider();
-  await click(docName);
+  await click(documentPath);
   return openTabs();
 }
 
@@ -164,19 +164,19 @@ describe('opening a global skill document', () => {
   test.each([
     {
       label: 'an extensionless reference opens the exact path it names',
-      docName: GLOBAL_EXTENSIONLESS_DOC,
+      documentPath: GLOBAL_EXTENSIONLESS_DOC,
       path: 'references/notes',
     },
     {
       label: 'a reference that names a non-markdown file opens that exact file',
-      docName: GLOBAL_SCRIPT_DOC,
+      documentPath: GLOBAL_SCRIPT_DOC,
       path: 'scripts/run.sh',
     },
-  ])('$label', async ({ docName, path }) => {
+  ])('$label', async ({ documentPath, path }) => {
     withBrainRuntime();
     const endpoint = serveEveryFile();
 
-    expect(await open(docName)).toBe(
+    expect(await open(documentPath)).toBe(
       skillFileTabId({ scope: 'global', name: 'demo', path, host: 'codex' }),
     );
     expect(fileReads(endpoint)).toBe(0);

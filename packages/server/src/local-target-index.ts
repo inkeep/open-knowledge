@@ -132,7 +132,7 @@ export function isExcludedFileOnDisk(
 
 function assessmentTargetDeps(
   assessment: LocalTargetAssessment,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): {
   docs: string[];
   files: string[];
@@ -144,13 +144,14 @@ function assessmentTargetDeps(
     else if (assessment.targetKind === 'file') files.push(assessment.resolvedTarget);
   }
   if (assessment.occurrence.role === 'link') {
-    const classified = classifyMarkdownHref(assessment.occurrence.href, sourceDocName);
+    const classified = classifyMarkdownHref(assessment.occurrence.href, sourceDocumentPath);
     if (classified?.kind === 'doc') {
-      docs.push(classified.docName);
-      const filePath = resolveAssetBrainPath(assessment.occurrence.href, sourceDocName, {
+      docs.push(classified.documentPath);
+      const filePath = resolveAssetBrainPath(assessment.occurrence.href, sourceDocumentPath, {
         literal: false,
       });
-      if (filePath === classified.docName && !isSupportedDocFile(filePath)) files.push(filePath);
+      if (filePath === classified.documentPath && !isSupportedDocFile(filePath))
+        files.push(filePath);
     }
   }
   if (assessment.fallbackTarget !== null) docs.push(assessment.fallbackTarget);
@@ -281,7 +282,7 @@ export class LocalTargetIndex {
   private sourceTolerantDeps = new Map<string, Set<string>>();
 
   private documents: MutableTargetNamespace<'document'> = createTargetNamespace('document');
-  private tolerantDocumentResolver: (docName: string) => string | null = () => null;
+  private tolerantDocumentResolver: (documentPath: string) => string | null = () => null;
   private files: MutableTargetNamespace<'file'> = createTargetNamespace('file');
   private fileBasenames: BasenameIndex = createBasenameIndex();
   private wikiFileResolver: ((relativePath: string) => string | undefined) | null = null;
@@ -295,17 +296,17 @@ export class LocalTargetIndex {
   private injectedFolderPaths: MutableTargetNamespace<'folder'> = createTargetNamespace('folder');
 
   private readonly inventory: LocalTargetInventory = {
-    resolveDocument: (docName) => this.documents.resolve(docName),
+    resolveDocument: (documentPath) => this.documents.resolve(documentPath),
     resolveFile: (relativePath) => this.files.resolve(relativePath),
-    resolveFileByBasename: (basename, sourceDocName) =>
-      this.fileBasenames.resolveEmbed(basename, sourceDocName) ?? undefined,
+    resolveFileByBasename: (basename, sourceDocumentPath) =>
+      this.fileBasenames.resolveEmbed(basename, sourceDocumentPath) ?? undefined,
     resolveWikiFile: (relativePath) => {
       this.wikiFileResolver ??= createWikiAssetResolver(this.files);
       return this.wikiFileResolver(relativePath);
     },
     isExcludedFile: (relativePath) =>
       isExcludedFileOnDisk(this.contentDir, this.contentFilter, relativePath),
-    resolveTolerantDocument: (docName) => this.tolerantDocumentResolver(docName),
+    resolveTolerantDocument: (documentPath) => this.tolerantDocumentResolver(documentPath),
     resolveFolder: (folderPath) =>
       this.folderPaths.resolve(folderPath) ?? this.injectedFolderPaths.resolve(folderPath),
   };
@@ -338,8 +339,8 @@ export class LocalTargetIndex {
     return `${this.generationValue}:${this.freshnessEpoch}`;
   }
 
-  getAssessments(docName: string): readonly LocalTargetAssessment[] {
-    return projectableAssessments(this.sourceAssessments.get(docName) ?? []);
+  getAssessments(documentPath: string): readonly LocalTargetAssessment[] {
+    return projectableAssessments(this.sourceAssessments.get(documentPath) ?? []);
   }
 
   getAssessmentsForSources(sourceNames?: readonly string[]): LocalTargetSourceAssessments[] {
@@ -353,9 +354,9 @@ export class LocalTargetIndex {
     return out;
   }
 
-  getDocumentDependents(docName: string): string[] {
-    const sources = new Set(this.reverseByDoc.get(documentKey(docName)) ?? []);
-    for (const key of documentMutationKeys(docName)) {
+  getDocumentDependents(documentPath: string): string[] {
+    const sources = new Set(this.reverseByDoc.get(documentKey(documentPath)) ?? []);
+    for (const key of documentMutationKeys(documentPath)) {
       for (const source of this.reverseByTolerant.get(key) ?? []) sources.add(source);
     }
     return [...sources].sort((a, b) => a.localeCompare(b));
@@ -395,28 +396,28 @@ export class LocalTargetIndex {
     this.closed = true;
   }
 
-  setSource(docName: string, markdown: string): boolean {
-    if (isLinkIndexExcludedDoc(docName)) return false;
+  setSource(documentPath: string, markdown: string): boolean {
+    if (isLinkIndexExcludedDoc(documentPath)) return false;
     const update = instrumentIndexUpdate(
       'local-target',
       'source',
       () => {
-        const previous = this.sourceAssessments.get(docName) ?? [];
-        const becameDocument = !this.documents.has(docName);
-        this.documents.add(docName);
+        const previous = this.sourceAssessments.get(documentPath) ?? [];
+        const becameDocument = !this.documents.has(documentPath);
+        this.documents.add(documentPath);
         if (becameDocument) this.refreshTolerantDocumentIndexes();
 
         const occurrences = extractLocalTargetOccurrences(markdown);
         const assessments = maintainedAssessments(
-          assessLocalTargetOccurrences(occurrences, docName, this.inventory),
+          assessLocalTargetOccurrences(occurrences, documentPath, this.inventory),
         );
         if (!assessmentsEqual(previous, assessments)) {
-          this.applySourceAssessments(docName, assessments);
+          this.applySourceAssessments(documentPath, assessments);
         }
         const projectable = projectableAssessments(assessments);
         const sourceChanged = !assessmentsEqual(projectableAssessments(previous), projectable);
 
-        const healed = becameDocument ? this.reassessDocumentDependents(docName) : 0;
+        const healed = becameDocument ? this.reassessDocumentDependents(documentPath) : 0;
         const changed = sourceChanged || healed > 0;
         if (changed) this.generationValue++;
         return {
@@ -433,20 +434,20 @@ export class LocalTargetIndex {
     return update.changed;
   }
 
-  removeSource(docName: string): boolean {
-    if (isLinkIndexExcludedDoc(docName)) return false;
+  removeSource(documentPath: string): boolean {
+    if (isLinkIndexExcludedDoc(documentPath)) return false;
     const update = instrumentIndexUpdate(
       'local-target',
       'document-target',
       () => {
         const occurrences = projectableAssessments(
-          this.sourceAssessments.get(docName) ?? [],
+          this.sourceAssessments.get(documentPath) ?? [],
         ).length;
         const hadOccurrences = occurrences > 0;
-        const wasDocument = this.documents.delete(docName);
+        const wasDocument = this.documents.delete(documentPath);
         if (wasDocument) this.refreshTolerantDocumentIndexes();
-        this.applySourceAssessments(docName, []);
-        const broke = wasDocument ? this.reassessDocumentDependents(docName) : 0;
+        this.applySourceAssessments(documentPath, []);
+        const broke = wasDocument ? this.reassessDocumentDependents(documentPath) : 0;
         const changed = hadOccurrences || broke > 0;
         if (changed) this.generationValue++;
         return {
@@ -463,9 +464,9 @@ export class LocalTargetIndex {
     return update.changed;
   }
 
-  renameSource(oldDocName: string, newDocName: string, markdown: string): boolean {
-    const removed = this.removeSource(oldDocName);
-    const set = this.setSource(newDocName, markdown);
+  renameSource(oldDocumentPath: string, newDocumentPath: string, markdown: string): boolean {
+    const removed = this.removeSource(oldDocumentPath);
+    const set = this.setSource(newDocumentPath, markdown);
     return removed || set;
   }
 
@@ -499,20 +500,20 @@ export class LocalTargetIndex {
   reconcileDocumentTargets(documentTargets: Iterable<string>): number {
     const next = createTargetNamespace('document', documentTargets);
     const changedIdentities = new Set<string>();
-    for (const docName of this.documents) {
-      if (!next.has(docName)) changedIdentities.add(docName);
+    for (const documentPath of this.documents) {
+      if (!next.has(documentPath)) changedIdentities.add(documentPath);
     }
-    for (const docName of next) {
-      if (!this.documents.has(docName)) changedIdentities.add(docName);
+    for (const documentPath of next) {
+      if (!this.documents.has(documentPath)) changedIdentities.add(documentPath);
     }
     if (changedIdentities.size === 0) return 0;
 
     const affected = new Set<string>();
-    for (const docName of changedIdentities) {
-      for (const source of this.reverseByDoc.get(documentKey(docName)) ?? []) {
+    for (const documentPath of changedIdentities) {
+      for (const source of this.reverseByDoc.get(documentKey(documentPath)) ?? []) {
         affected.add(source);
       }
-      for (const key of documentMutationKeys(docName)) {
+      for (const key of documentMutationKeys(documentPath)) {
         for (const source of this.reverseByTolerant.get(key) ?? []) affected.add(source);
       }
     }
@@ -699,7 +700,7 @@ export class LocalTargetIndex {
   private async populateFromDisk(
     inventory: LocalTargetRebuildInventory,
   ): Promise<LocalTargetRebuildResult> {
-    for (const docName of inventory.documentTargets) this.documents.add(docName);
+    for (const documentPath of inventory.documentTargets) this.documents.add(documentPath);
     for (const relativePath of inventory.fileTargets) {
       this.files.add(relativePath);
       this.fileBasenames.add(relativePath);
@@ -715,7 +716,7 @@ export class LocalTargetIndex {
     }
 
     const docs = await this.listDocsWithPaths();
-    for (const { docName } of docs) this.documents.add(docName);
+    for (const { documentPath } of docs) this.documents.add(documentPath);
     this.refreshTolerantDocumentIndexes();
 
     let sourceCount = 0;
@@ -724,18 +725,18 @@ export class LocalTargetIndex {
     for (let i = 0; i < docs.length && !this.closed; i += BATCH_SIZE) {
       const batch = docs.slice(i, i + BATCH_SIZE);
       const results = await Promise.all(
-        batch.map(async ({ docName, filePath }) => ({
-          docName,
+        batch.map(async ({ documentPath, filePath }) => ({
+          documentPath,
           markdown: await this.readDocument(filePath),
         })),
       );
       for (const result of results) {
-        if (isLinkIndexExcludedDoc(result.docName)) continue;
+        if (isLinkIndexExcludedDoc(result.documentPath)) continue;
         const occurrences = extractLocalTargetOccurrences(result.markdown);
         const assessments = maintainedAssessments(
-          assessLocalTargetOccurrences(occurrences, result.docName, this.inventory),
+          assessLocalTargetOccurrences(occurrences, result.documentPath, this.inventory),
         );
-        this.applySourceAssessments(result.docName, assessments);
+        this.applySourceAssessments(result.documentPath, assessments);
         const projectable = projectableAssessments(assessments).length;
         if (projectable > 0) sourceCount++;
         occurrenceCount += projectable;
@@ -746,13 +747,13 @@ export class LocalTargetIndex {
     return { sources: sourceCount, occurrences: occurrenceCount };
   }
 
-  private applySourceAssessments(docName: string, assessments: LocalTargetAssessment[]): void {
+  private applySourceAssessments(documentPath: string, assessments: LocalTargetAssessment[]): void {
     const nextDocKeys = new Set<IdentityKey<'document'>>();
     const nextFileDeps = new Set<string>();
     const nextFileKeys = new Set<IdentityKey<'file'>>();
     const nextTolerantDeps = new Set<string>();
     for (const assessment of assessments) {
-      const { docs, files } = assessmentTargetDeps(assessment, docName);
+      const { docs, files } = assessmentTargetDeps(assessment, documentPath);
       for (const doc of docs) nextDocKeys.add(documentKey(doc));
       for (const file of files) {
         nextFileDeps.add(file);
@@ -770,43 +771,53 @@ export class LocalTargetIndex {
       for (const key of wikiAssetDependencyKeys(assessment)) nextTolerantDeps.add(key);
     }
 
-    syncReverseEdges(this.reverseByDoc, this.sourceDocKeys.get(docName), nextDocKeys, docName);
-    syncReverseEdges(this.reverseByFile, this.sourceFileKeys.get(docName), nextFileKeys, docName);
+    syncReverseEdges(
+      this.reverseByDoc,
+      this.sourceDocKeys.get(documentPath),
+      nextDocKeys,
+      documentPath,
+    );
+    syncReverseEdges(
+      this.reverseByFile,
+      this.sourceFileKeys.get(documentPath),
+      nextFileKeys,
+      documentPath,
+    );
     syncReverseEdges(
       this.reverseByTolerant,
-      this.sourceTolerantDeps.get(docName),
+      this.sourceTolerantDeps.get(documentPath),
       nextTolerantDeps,
-      docName,
+      documentPath,
     );
 
     if (assessments.length === 0) {
-      this.sourceAssessments.delete(docName);
-      this.sourceDocKeys.delete(docName);
-      this.sourceFileDeps.delete(docName);
-      this.sourceFileKeys.delete(docName);
-      this.sourceTolerantDeps.delete(docName);
+      this.sourceAssessments.delete(documentPath);
+      this.sourceDocKeys.delete(documentPath);
+      this.sourceFileDeps.delete(documentPath);
+      this.sourceFileKeys.delete(documentPath);
+      this.sourceTolerantDeps.delete(documentPath);
       return;
     }
-    this.sourceAssessments.set(docName, assessments);
-    this.sourceDocKeys.set(docName, nextDocKeys);
-    this.sourceFileDeps.set(docName, nextFileDeps);
-    this.sourceFileKeys.set(docName, nextFileKeys);
-    this.sourceTolerantDeps.set(docName, nextTolerantDeps);
+    this.sourceAssessments.set(documentPath, assessments);
+    this.sourceDocKeys.set(documentPath, nextDocKeys);
+    this.sourceFileDeps.set(documentPath, nextFileDeps);
+    this.sourceFileKeys.set(documentPath, nextFileKeys);
+    this.sourceTolerantDeps.set(documentPath, nextTolerantDeps);
   }
 
-  private reassessSource(docName: string): boolean {
-    const assessments = this.sourceAssessments.get(docName);
+  private reassessSource(documentPath: string): boolean {
+    const assessments = this.sourceAssessments.get(documentPath);
     if (!assessments) return false;
     const occurrences = assessments.map((assessment) => assessment.occurrence);
-    const next = assessLocalTargetOccurrences(occurrences, docName, this.inventory);
+    const next = assessLocalTargetOccurrences(occurrences, documentPath, this.inventory);
     if (assessmentsEqual(assessments, next)) return false;
-    this.applySourceAssessments(docName, next);
+    this.applySourceAssessments(documentPath, next);
     return !assessmentsEqual(projectableAssessments(assessments), projectableAssessments(next));
   }
 
-  private reassessDocumentDependents(docName: string): number {
-    const affected = new Set(this.reverseByDoc.get(documentKey(docName)) ?? []);
-    for (const key of documentMutationKeys(docName)) {
+  private reassessDocumentDependents(documentPath: string): number {
+    const affected = new Set(this.reverseByDoc.get(documentKey(documentPath)) ?? []);
+    for (const key of documentMutationKeys(documentPath)) {
       for (const source of this.reverseByTolerant.get(key) ?? []) affected.add(source);
     }
     let changed = 0;
@@ -838,19 +849,21 @@ export class LocalTargetIndex {
     this.folderPaths = addDocumentFolders(createTargetNamespace('folder'), this.documents);
   }
 
-  private async listDocsWithPaths(): Promise<Array<{ docName: string; filePath: string }>> {
-    const out: Array<{ docName: string; filePath: string }> = [];
+  private async listDocsWithPaths(): Promise<Array<{ documentPath: string; filePath: string }>> {
+    const out: Array<{ documentPath: string; filePath: string }> = [];
     await this.walkContentDir(this.contentDir, out);
-    const stems = new Map(out.map(({ docName }) => [docName, wikiLinkStem(docName)]));
+    const stems = new Map(
+      out.map(({ documentPath }) => [documentPath, wikiLinkStem(documentPath)]),
+    );
     const stemOf = (path: string) => stems.get(path) ?? path;
     out.sort((a, b) =>
-      stemOf(a.docName) === stemOf(b.docName)
+      stemOf(a.documentPath) === stemOf(b.documentPath)
         ? b.filePath.localeCompare(a.filePath)
-        : stemOf(a.docName).localeCompare(stemOf(b.docName)),
+        : stemOf(a.documentPath).localeCompare(stemOf(b.documentPath)),
     );
     const seen = new Set<string>();
-    return out.filter(({ docName }) => {
-      const stem = stemOf(docName);
+    return out.filter(({ documentPath }) => {
+      const stem = stemOf(documentPath);
       if (seen.has(stem)) return false;
       seen.add(stem);
       return true;
@@ -859,7 +872,7 @@ export class LocalTargetIndex {
 
   private async walkContentDir(
     dir: string,
-    out: Array<{ docName: string; filePath: string }>,
+    out: Array<{ documentPath: string; filePath: string }>,
   ): Promise<void> {
     const entries = await this.readDirectory(dir);
     for (const entry of entries) {
@@ -873,7 +886,7 @@ export class LocalTargetIndex {
       if (!entry.isFile() || !isSupportedDocFile(entry.name)) continue;
       const relPath = toPosix(relative(this.contentDir, fullPath));
       if (this.contentFilter?.isExcluded(relPath)) continue;
-      out.push({ docName: relPath, filePath: fullPath });
+      out.push({ documentPath: relPath, filePath: fullPath });
     }
   }
 }

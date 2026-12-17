@@ -67,7 +67,7 @@ describe('formatAuthRejectionWire', () => {
     expect(formatAuthRejectionWire('rename-redirect', 'a:b:c')).toBe('rename-redirect:a:b:c');
   });
 
-  it('preserves payloads that contain slashes (docName shape)', () => {
+  it('preserves payloads that contain slashes (documentPath shape)', () => {
     expect(formatAuthRejectionWire('rename-redirect', 'haiku/new-haiku')).toBe(
       'rename-redirect:haiku/new-haiku',
     );

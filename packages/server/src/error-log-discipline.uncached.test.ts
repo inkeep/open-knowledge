@@ -176,7 +176,9 @@ describe('error-log payload discipline (server + cli + desktop main)', () => {
     ).toBe(1);
 
     expect(findStringifiedErrorFields(["  log.warn({ err }, 'x');"]).length).toBe(0);
-    expect(findStringifiedErrorFields(["  log.error({ err: e, docName }, 'x');"]).length).toBe(0);
+    expect(findStringifiedErrorFields(["  log.error({ err: e, documentPath }, 'x');"]).length).toBe(
+      0,
+    );
     expect(
       findStringifiedErrorFields([
         "  log.warn({ err: err instanceof Error ? err : new Error(String(err)) }, 'x');",

@@ -281,8 +281,8 @@ test('an agent write while the folder is on another branch is held in the brain 
 
   const edited = await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'plan.md',
-    body: { docName: 'plan.md', markdown: 'Written while paused.\n', position: 'append' },
+    documentPath: 'plan.md',
+    body: { documentPath: 'plan.md', markdown: 'Written while paused.\n', position: 'append' },
     agent: {
       rawAgentId: undefined,
       suppliedWriterId: undefined,

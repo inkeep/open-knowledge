@@ -11,7 +11,7 @@ export function isPageCreateRetrying(attempt: CreateAttempt | undefined): boolea
 }
 
 export interface RefusedPageCreate {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly detail: string | null;
   readonly attempt: CreateAttempt;
   readonly keptIn: RefusedPageKeptIn;
@@ -33,8 +33,8 @@ function notify(): void {
   snapshot =
     refused.size === 0
       ? NONE
-      : [...refused].map(([docName, { detail, attempt, keptIn }]) => ({
-          docName,
+      : [...refused].map(([documentPath, { detail, attempt, keptIn }]) => ({
+          documentPath,
           detail,
           attempt,
           keptIn,
@@ -43,18 +43,20 @@ function notify(): void {
 }
 
 export function notePageCreateRefused(
-  docName: string,
+  documentPath: string,
   retry: PageCreateRetry,
   detail: string | null = null,
   keptIn: RefusedPageKeptIn = 'device',
 ): void {
-  const attempt = isPageCreateRetrying(refused.get(docName)?.attempt) ? 'refused-again' : 'refused';
-  refused.set(docName, { detail, retry, attempt, keptIn });
+  const attempt = isPageCreateRetrying(refused.get(documentPath)?.attempt)
+    ? 'refused-again'
+    : 'refused';
+  refused.set(documentPath, { detail, retry, attempt, keptIn });
   notify();
 }
 
-export function notePageCreateSettled(docName: string): void {
-  if (!refused.delete(docName)) return;
+export function notePageCreateSettled(documentPath: string): void {
+  if (!refused.delete(documentPath)) return;
   notify();
 }
 
@@ -62,19 +64,19 @@ export function pageCreateRefusals(): readonly RefusedPageCreate[] {
   return snapshot;
 }
 
-export async function retryPageCreate(docName: string): Promise<boolean> {
-  const entry = refused.get(docName);
+export async function retryPageCreate(documentPath: string): Promise<boolean> {
+  const entry = refused.get(documentPath);
   if (entry === undefined) return false;
   if (isPageCreateRetrying(entry.attempt)) return false;
   const retrying: Refused = {
     ...entry,
     attempt: entry.attempt === 'refused-again' ? 'retrying-again' : 'retrying',
   };
-  refused.set(docName, retrying);
+  refused.set(documentPath, retrying);
   notify();
   const created = await retrying.retry();
-  if (refused.get(docName) === retrying) {
-    refused.set(docName, entry);
+  if (refused.get(documentPath) === retrying) {
+    refused.set(documentPath, entry);
     notify();
   }
   return created;

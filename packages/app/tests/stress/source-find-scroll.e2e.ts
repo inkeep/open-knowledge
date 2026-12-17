@@ -10,7 +10,7 @@ import {
   waitForLandingSettled,
 } from './_helpers';
 
-function uniqueDocName(label: string): string {
+function uniquePath(label: string): string {
   return `test-source-find-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -19,7 +19,7 @@ function visibleScrollContainer(page: Page) {
 }
 
 test('source-mode find scrolls an off-screen match into view', async ({ page, api }) => {
-  const docName = uniqueDocName('scroll');
+  const documentPath = uniquePath('scroll');
   const filler = Array.from(
     { length: 120 },
     (_, index) => `Filler line ${index + 1} with enough plain text to create real scroll distance.`,
@@ -28,12 +28,12 @@ test('source-mode find scrolls an off-screen match into view', async ({ page, ap
 
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `# Source Find Scroll\n\n${filler}\n\nThe ${marker} token lives near the bottom.`,
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
     'Source Find Scroll',

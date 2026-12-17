@@ -60,7 +60,7 @@ test('moving a document back clears the redirect its first move left at the name
   expect(journal.cache.peek(storedDocumentPath('notes/a.md'))).toBeUndefined();
   expect(journal.cache.peek(storedDocumentPath('notes/b.md'))).toMatchObject({
     kind: 'renamed',
-    newDocName: 'notes/a.md',
+    newDocumentPath: 'notes/a.md',
   });
 });
 
@@ -202,7 +202,7 @@ test('forgetting a name keeps a rename redirect recorded at it', () => {
 
   expect(journal.cache.peek(storedDocumentPath('plan.md'))).toMatchObject({
     kind: 'renamed',
-    newDocName: 'plan-2.md',
+    newDocumentPath: 'plan-2.md',
   });
 });
 

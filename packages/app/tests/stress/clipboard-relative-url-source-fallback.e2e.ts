@@ -36,12 +36,12 @@ async function pasteWithMimes(
 }
 
 test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-fr2-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-fr2-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
@@ -50,7 +50,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
     page,
     api,
   }) => {
-    await api.replaceDoc(docName, '![chart](./Q3-sales.png)\n\nSurrounding prose.\n');
+    await api.replaceDoc(documentPath, '![chart](./Q3-sales.png)\n\nSurrounding prose.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![chart](./Q3-sales.png)');
     }).toPass({ timeout: 5_000 });
@@ -72,7 +72,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
     api,
   }) => {
     await api.replaceDoc(
-      docName,
+      documentPath,
       '![remote](https://invalid.invalid/missing.png)\n\nSurrounding prose.\n',
     );
     await expect(async () => {
@@ -95,7 +95,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
     page,
     api,
   }) => {
-    await api.replaceDoc(docName, 'Some prose with an ![alt](./x.jpg) image.\n');
+    await api.replaceDoc(documentPath, 'Some prose with an ![alt](./x.jpg) image.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![alt](./x.jpg)');
     }).toPass({ timeout: 5_000 });
@@ -114,7 +114,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
     page,
     api,
   }) => {
-    await api.replaceDoc(docName, 'Lead **bold ![alt](./y.png) tail** end.\n');
+    await api.replaceDoc(documentPath, 'Lead **bold ![alt](./y.png) tail** end.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![alt](./y.png)');
     }).toPass({ timeout: 5_000 });
@@ -141,7 +141,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
       if (['warning', 'warn', 'log'].includes(msg.type())) warns.push(msg.text());
     });
     await api.replaceDoc(
-      docName,
+      documentPath,
       '![public](https://example.com/x.jpg)\n\n[click](https://acme.com)\n\n[[OtherDoc]]\n\n[jump](#section)\n\n[mail](mailto:foo@bar.com)\n',
     );
     await expect(async () => {
@@ -164,7 +164,7 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
     api,
   }) => {
     const seedMarkdown = '# H\n\n- a\n- b\n\n![chart](./local.png)\n';
-    await api.replaceDoc(docName, seedMarkdown);
+    await api.replaceDoc(documentPath, seedMarkdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('![chart](./local.png)');
     }).toPass({ timeout: 5_000 });
@@ -184,14 +184,14 @@ test.describe('FR-13 sister tiebreak — Source→Source OpenKnowledge→OpenKno
     api,
   }) => {
     const seedMarkdown = '# H1\n\n- a\n- b\n\n![alt](./local.jpg)\n\n[[OtherDoc#Section]]\n';
-    const sourceDocName = `test-q4-src-${randomUUID().slice(0, 8)}`;
-    const targetDocName = `test-q4-dst-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${sourceDocName}.md`);
-    await api.createPage(`${targetDocName}.md`);
+    const sourceDocumentPath = `test-q4-src-${randomUUID().slice(0, 8)}`;
+    const targetPath = `test-q4-dst-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${sourceDocumentPath}.md`);
+    await api.createPage(`${targetPath}.md`);
 
-    await api.replaceDoc(sourceDocName, seedMarkdown);
+    await api.replaceDoc(sourceDocumentPath, seedMarkdown);
 
-    await page.goto(`/#/${sourceDocName}.md`);
+    await page.goto(`/#/${sourceDocumentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     const modeToggle = page.getByRole('button', { name: 'Markdown editor' });
@@ -208,7 +208,7 @@ test.describe('FR-13 sister tiebreak — Source→Source OpenKnowledge→OpenKno
     expect(captured.html).toContain('<pre class="mdx-component">');
     expect(captured.html).toContain('[[OtherDoc#Section]]');
 
-    await page.goto(`/#/${targetDocName}.md`);
+    await page.goto(`/#/${targetPath}.md`);
     await waitForProvider(page);
     await expect(modeToggle).toBeVisible();
     if ((await modeToggle.getAttribute('aria-pressed')) === 'false') {
@@ -242,9 +242,9 @@ test.describe('FR-6 / FR-7 partial-failure mid-walk continuation', () => {
     page,
     api,
   }) => {
-    const docName = `test-q29-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-q29-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -252,7 +252,10 @@ test.describe('FR-6 / FR-7 partial-failure mid-walk continuation', () => {
     page.on('console', (msg) => {
       if (['warning', 'warn', 'log'].includes(msg.type())) warns.push(msg.text());
     });
-    await api.replaceDoc(docName, '![first](./a.jpg)\n\nProse paragraph.\n\n![third](./b.jpg)\n');
+    await api.replaceDoc(
+      documentPath,
+      '![first](./a.jpg)\n\nProse paragraph.\n\n![third](./b.jpg)\n',
+    );
     await expect(async () => {
       expect(await getYText(page)).toContain('![first](./a.jpg)');
     }).toPass({ timeout: 5_000 });
@@ -276,13 +279,16 @@ test.describe('container-nested leaf — descriptor boundary (over-climb regress
     page,
     api,
   }) => {
-    const docName = `test-container-desc-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-container-desc-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-    await api.replaceDoc(docName, '<Callout type="note">\n\n![shot](./shot.png)\n\n</Callout>\n');
+    await api.replaceDoc(
+      documentPath,
+      '<Callout type="note">\n\n![shot](./shot.png)\n\n</Callout>\n',
+    );
     await expect(async () => {
       expect(await getYText(page)).toContain('![shot](./shot.png)');
     }).toPass({ timeout: 5_000 });
@@ -322,9 +328,9 @@ test.describe('NFR Performance — walker post-pass under typical selections', (
     page,
     api,
   }) => {
-    const docName = `test-q40-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-q40-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -332,7 +338,7 @@ test.describe('NFR Performance — walker post-pass under typical selections', (
     for (let i = 0; i < 50; i++) lines.push(`![img${i}](./img-${i}.jpg)`);
     const markdown = `${lines.join('\n\n')}\n`;
 
-    await api.replaceDoc(docName, markdown);
+    await api.replaceDoc(documentPath, markdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('![img0](./img-0.jpg)');
       expect(await getYText(page)).toContain('![img49](./img-49.jpg)');

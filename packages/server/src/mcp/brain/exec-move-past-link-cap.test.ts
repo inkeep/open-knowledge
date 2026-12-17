@@ -128,7 +128,7 @@ test('exec mv whose link rewrite stopped partway counts the pages it did rewrite
   const exec = registeredExec(memoryStore(PAGES), inertExecCommit(), undefined, {
     tallyRenameReferences: async () => undefined,
     rewriteRenameReferences: async () => ({
-      rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }],
+      rewritten: [{ documentPath: storedDocumentPath('index.md'), rewrites: 1 }],
       skipped: [],
       notRewritten: { reason: 'storage_full', message: 'no room' },
     }),
@@ -162,9 +162,9 @@ test('exec mv that skipped linking pages names each one with its reason', async 
       rewriteRenameReferences: async () => ({
         rewritten: [],
         skipped: [
-          { docName: storedDocumentPath('index.md'), reason: 'unreadable' },
-          { docName: storedDocumentPath('notes/busy.md'), reason: 'changing' },
-          { docName: storedDocumentPath('notes/broken.md'), reason: 'rewrite_failed' },
+          { documentPath: storedDocumentPath('index.md'), reason: 'unreadable' },
+          { documentPath: storedDocumentPath('notes/busy.md'), reason: 'changing' },
+          { documentPath: storedDocumentPath('notes/broken.md'), reason: 'rewrite_failed' },
         ],
       }),
     },

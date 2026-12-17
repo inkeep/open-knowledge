@@ -87,7 +87,7 @@ const FILE_ACCESS: FileAccess = {
   workspaceId: 'review-team',
   brainId: BRAIN_ID,
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: PAGE,
+  documentPath: PAGE,
   docExt: '.md',
   principalId: 'principal-reader',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -149,20 +149,25 @@ function textDocument(): Y.Doc {
   return document;
 }
 
-function openEntry(state: ClientState, docName: string, document: Y.Doc) {
+function openEntry(state: ClientState, documentPath: string, document: Y.Doc) {
   created.push(document);
   const provider = {
     document,
     awareness: new Awareness(document),
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     on: () => {},
     off: () => {},
   };
   if (state === 'file view') markReadOnlyDocumentProvider(provider as never);
-  poolEntries.push({ docName, provider, poolEventId: `pool-${docName}`, lastAccessedAt: 1 });
+  poolEntries.push({
+    documentPath,
+    provider,
+    poolEventId: `pool-${documentPath}`,
+    lastAccessedAt: 1,
+  });
 }
 
-async function mount(state: ClientState, docName: string, isSourceMode = false) {
+async function mount(state: ClientState, documentPath: string, isSourceMode = false) {
   await act(async () => {
     renderWithPersonalSettings(
       <FileAccessContext value={state === 'file view' ? FILE_ACCESS : null}>
@@ -170,8 +175,8 @@ async function mount(state: ClientState, docName: string, isSourceMode = false) 
           <PropertyProvider>
             <ConflictsProvider>
               <EditorActivityPool
-                activeDocName={docName}
-                focusedDocName={docName}
+                activePath={documentPath}
+                focusedPath={documentPath}
                 isSourceMode={isSourceMode}
                 onRecycle={() => {}}
               />
@@ -317,14 +322,14 @@ describe.each(STATES)('a page opened in the $state', ({ state, edits }) => {
 
 async function openFile(
   state: ClientState,
-  docName: string,
+  documentPath: string,
   document: Y.Doc,
   isSourceMode = false,
 ) {
   stubConflicts();
   enter(state);
-  openEntry(state, docName, document);
-  await mount(state, docName, isSourceMode);
+  openEntry(state, documentPath, document);
+  await mount(state, documentPath, isSourceMode);
 }
 
 async function sourceContent(text: string): Promise<HTMLElement> {
@@ -802,10 +807,10 @@ describe('while the brain finishes opening', () => {
     ['a Mermaid diagram in source mode', DIAGRAM, diagramDocument, 'Finish'],
   ])(
     '%s takes no typing during the check, then takes it in place at the open',
-    async (_name, docName, build, shown) => {
+    async (_name, documentPath, build, shown) => {
       const document = build();
       act(() => setBrainOpenState(CHECKING));
-      await openFile('Project Editor', docName, document, true);
+      await openFile('Project Editor', documentPath, document, true);
       const content = await sourceContent(shown);
       const before = document.getText('source').toString();
       expect(content.getAttribute('contenteditable')).toBe('false');

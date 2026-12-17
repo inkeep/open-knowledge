@@ -165,7 +165,7 @@ describe('Remove reaches only the app’s own drops that are still uploading', (
       target: {
         projectUrl: BRAIN,
         uploadLimits: CLOUD_UPLOAD_LIMITS,
-        parentDocName: 'notes',
+        parentPath: 'notes',
         linksPage: true,
       },
     });
@@ -411,7 +411,7 @@ describe('Remove and Show in folder for a drop staged in a brain with no synced 
       target: {
         projectUrl: BRAIN,
         uploadLimits: CLOUD_UPLOAD_LIMITS,
-        parentDocName: 'notes',
+        parentPath: 'notes',
         linksPage: true,
       },
     });

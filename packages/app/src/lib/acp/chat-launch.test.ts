@@ -217,7 +217,7 @@ function sentLaunch(
   prompt: string,
   agent: ChatAgentRef | null = { source: 'registry', id: 'acme-agent' },
 ): AgentThreadLaunchDetail {
-  return { agent, prompt, docName: null, titleHint: null, attachments: null };
+  return { agent, prompt, documentPath: null, titleHint: null, attachments: null };
 }
 
 function servingHost() {

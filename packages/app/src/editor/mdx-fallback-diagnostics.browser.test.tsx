@@ -14,7 +14,7 @@ import {
   installBrowserRecorder,
 } from '@/settings/root/browser-device-settings.test-helper';
 import { renderWithPersonalSettings } from '@/test-utils/personal-settings.test-helper';
-import { setEditorDocName } from './extensions/doc-context';
+import { setEditorPath } from './extensions/doc-context';
 import { sharedExtensions } from './extensions/shared';
 
 vi.mock('@/lib/brain-listing', () => ({
@@ -67,7 +67,7 @@ function MdxEditor({
   const editor = useEditor({ extensions: sharedExtensions, immediatelyRender: true, content });
   useEffect(() => {
     if (editor === null) return;
-    setEditorDocName(editor, DOC_NAME);
+    setEditorPath(editor, DOC_NAME);
     onEditor(editor);
   }, [editor, onEditor]);
   return <EditorContent editor={editor} />;

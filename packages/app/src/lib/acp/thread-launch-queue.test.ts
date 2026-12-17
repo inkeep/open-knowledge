@@ -12,7 +12,7 @@ function launch(
   return {
     agent,
     prompt,
-    docName: null,
+    documentPath: null,
     titleHint: null,
     attachments: null,
     ...(onSettled === undefined ? {} : { onSettled }),

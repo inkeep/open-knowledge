@@ -24,9 +24,9 @@ describe('a write to a document whose path cannot be resolved', () => {
     brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-path-fault-http-')));
     const contentDir = join(brainDir, 'notes');
     mkdirSync(contentDir);
-    const docName = `cycle-${randomUUID()}`;
-    const path = join(contentDir, `${docName}.md`);
-    const other = join(contentDir, `${docName}-loop.md`);
+    const documentPath = `cycle-${randomUUID()}`;
+    const path = join(contentDir, `${documentPath}.md`);
+    const other = join(contentDir, `${documentPath}-loop.md`);
     symlinkSync(other, path);
     symlinkSync(path, other);
     const target = await createTestServer({
@@ -38,7 +38,7 @@ describe('a write to a document whose path cannot be resolved', () => {
     server = target;
 
     const response = await agentWriteMdRequest(target.baseUrl, {
-      docName,
+      documentPath,
       markdown: 'body\n',
       position: 'append',
     });
@@ -51,7 +51,7 @@ describe('a write to a document whose path cannot be resolved', () => {
     expect(response.headers.get('content-type')).toBe('application/json');
     expect(body).toMatchObject({
       code: 'BAD_REQUEST',
-      message: expect.stringContaining(`'${docName}.md' is a link`),
+      message: expect.stringContaining(`'${documentPath}.md' is a link`),
     });
   });
 });

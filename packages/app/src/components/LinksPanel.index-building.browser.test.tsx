@@ -45,7 +45,7 @@ let backlinksRequests = 0;
 function mount(): void {
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes" />
+      <LinksPanel documentPath="notes" />
     </TooltipProvider>,
   );
 }

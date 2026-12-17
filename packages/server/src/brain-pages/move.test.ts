@@ -234,7 +234,7 @@ describe('moveBrainPath — links the move left alone are reported in fixed sent
           ...renamed(request, ids),
           links: {
             rewritten: [],
-            skipped: [{ docName: storedDocumentPath('notes/inner.md'), reason: 'unreadable' }],
+            skipped: [{ documentPath: storedDocumentPath('notes/inner.md'), reason: 'unreadable' }],
             notRewritten,
           },
         })),

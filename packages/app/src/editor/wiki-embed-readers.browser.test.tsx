@@ -14,7 +14,7 @@ import { isCloudBrain } from '@/lib/cloud-connection-copy';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { FileBubbleButtons } from './bubble-menu/FileBubbleButtons';
-import { setEditorDocName } from './extensions/doc-context';
+import { setEditorPath } from './extensions/doc-context';
 import { scopeExtensionsToDocument, sharedExtensions } from './extensions/shared';
 import { uploadAndInsert } from './image-upload';
 import { lifecycleCloud } from './image-upload/cloud-lifecycle.test-helper';
@@ -62,7 +62,7 @@ function sizeLabelALocalBrainStores(): string {
 
 const PAGE_ROW = {
   kind: 'document',
-  docName: DOC_NAME,
+  documentPath: DOC_NAME,
   docExt: '.md',
   title: 'readme',
   isSymlink: false,
@@ -84,7 +84,7 @@ const SPEC_ROW = {
 
 const TEXT_FILE_ROW = {
   kind: 'document',
-  docName: 'data/report.csv',
+  documentPath: 'data/report.csv',
   docExt: '',
   title: 'report.csv',
   isSymlink: false,
@@ -93,7 +93,7 @@ const TEXT_FILE_ROW = {
 
 const PAGE_NAMED_LIKE_A_FILE_ROW = {
   kind: 'document',
-  docName: 'archive/notes.zip.md',
+  documentPath: 'archive/notes.zip.md',
   docExt: '.md',
   title: 'A page named notes.zip',
   isSymlink: false,
@@ -118,7 +118,7 @@ function CloudPageEditor({
   const editor = useEditor({ extensions: editorExtensions(), immediatelyRender: true });
   useEffect(() => {
     if (!editor) return;
-    setEditorDocName(editor, DOC_NAME);
+    setEditorPath(editor, DOC_NAME);
     editor.commands.setContent(parseLikeCloud(markdown));
     onEditor(editor);
   }, [editor, markdown, onEditor]);

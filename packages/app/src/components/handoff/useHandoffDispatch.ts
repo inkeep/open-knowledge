@@ -100,11 +100,11 @@ export interface HandoffDispatchInput {
 }
 
 export function buildHandoffInput(args: {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
-  if (!args.docName || !args.workspace) return null;
-  const relativePath = args.docName;
+  if (!args.documentPath || !args.workspace) return null;
+  const relativePath = args.documentPath;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: { relativePath },
@@ -197,14 +197,14 @@ export function buildFolderHandoffInput(args: {
 }
 
 export function buildSelectionHandoffInput(args: {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly workspace: Brain | null;
   readonly instruction: string;
   readonly selectionMarkdown: string;
 }): HandoffDispatchInput | null {
-  if (!args.docName || !args.workspace) return null;
+  if (!args.documentPath || !args.workspace) return null;
   if (!args.selectionMarkdown) return null;
-  const relativePath = args.docName;
+  const relativePath = args.documentPath;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: null,
@@ -233,12 +233,12 @@ export function buildSkillHandoffInput(args: {
 }
 
 export function buildAskHandoffInput(args: {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly workspace: Brain | null;
   readonly instruction: string;
 }): HandoffDispatchInput | null {
-  if (!args.docName || !args.workspace) return null;
-  const relativePath = args.docName;
+  if (!args.documentPath || !args.workspace) return null;
+  const relativePath = args.documentPath;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: null,
@@ -252,7 +252,7 @@ export function buildAskHandoffInput(args: {
 }
 
 interface ComposerRequest {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly docRelativePath?: string;
   readonly folderRelativePath?: string;
   readonly instruction: string;
@@ -263,8 +263,8 @@ interface ComposerRequest {
 }
 
 function composerContext(args: ComposerRequest): ComposeContext {
-  if (args.docName) {
-    const relativePath = args.docRelativePath ?? args.docName;
+  if (args.documentPath) {
+    const relativePath = args.docRelativePath ?? args.documentPath;
     const base = {
       scope: 'doc' as const,
       docRelativePath: relativePath,
@@ -315,7 +315,7 @@ export function buildComposerHandoffInput(
 }
 
 export function buildSelectionOrDocHandoffInput(args: {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly workspace: Brain | null;
   readonly instruction: string;
   readonly selectionMarkdown: string;
@@ -484,7 +484,7 @@ function composeThreadLaunchPrompt(input: HandoffDispatchInput): string {
   return composeThreadBareLaunchPrompt(input.docContext?.relativePath ?? null);
 }
 
-function docNameFromInput(input: HandoffDispatchInput): string | null {
+function documentPathFromInput(input: HandoffDispatchInput): string | null {
   const rel = input.docContext?.relativePath;
   return typeof rel !== 'string' || rel === '' ? null : rel;
 }
@@ -515,7 +515,7 @@ export function startAgentThreadForInput(
   requestAgentThreadLaunch({
     agent: opts?.agent ?? null,
     prompt: composeThreadLaunchPrompt(input),
-    docName: docNameFromInput(input),
+    documentPath: documentPathFromInput(input),
     titleHint: threadTitleHintFromInput(input),
     attachments: input.attachments ?? null,
     ...(opts?.onSettled === undefined ? {} : { onSettled: opts.onSettled }),

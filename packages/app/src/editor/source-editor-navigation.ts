@@ -34,10 +34,10 @@ interface PendingNavigationEntry<T> {
 }
 
 interface PendingNavigationStore<T> {
-  remember(docName: string, navigation: T): void;
-  peek(docName: string): T | null;
-  consume(docName: string): T | null;
-  clear(docName: string): void;
+  remember(documentPath: string, navigation: T): void;
+  peek(documentPath: string): T | null;
+  consume(documentPath: string): T | null;
+  clear(documentPath: string): void;
   clearForTest(): void;
 }
 
@@ -48,19 +48,19 @@ function createPendingNavigationStore<T>(): PendingNavigationStore<T> {
     return Date.now() - entry.rememberedAt > PENDING_NAVIGATION_TTL_MS ? null : entry.navigation;
   };
   return {
-    remember(docName, navigation) {
-      entries.set(docName, { navigation, rememberedAt: Date.now() });
+    remember(documentPath, navigation) {
+      entries.set(documentPath, { navigation, rememberedAt: Date.now() });
     },
-    peek(docName) {
-      return live(entries.get(docName));
+    peek(documentPath) {
+      return live(entries.get(documentPath));
     },
-    consume(docName) {
-      const entry = entries.get(docName);
-      entries.delete(docName);
+    consume(documentPath) {
+      const entry = entries.get(documentPath);
+      entries.delete(documentPath);
       return live(entry);
     },
-    clear(docName) {
-      entries.delete(docName);
+    clear(documentPath) {
+      entries.delete(documentPath);
     },
     clearForTest() {
       entries.clear();
@@ -84,13 +84,13 @@ export const clearPendingWysiwygNavigation = wysiwygNavigations.clear;
 export const clearPendingWysiwygNavigationsForTest = wysiwygNavigations.clearForTest;
 
 export function clearPendingNavigationForExitedMode(
-  docName: string,
+  documentPath: string,
   exitedMode: EditorModeValue,
 ): void {
   if (exitedMode === 'source') {
-    clearPendingSourceNavigation(docName);
+    clearPendingSourceNavigation(documentPath);
   } else {
-    clearPendingWysiwygNavigation(docName);
+    clearPendingWysiwygNavigation(documentPath);
   }
 }
 

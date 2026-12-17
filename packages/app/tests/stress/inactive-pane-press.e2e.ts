@@ -11,16 +11,16 @@ import {
 
 const TARGET_LINE = 'A line in the other pane with several words to click inside.';
 
-function editorForDoc(page: Page, docName: string): Locator {
+function editorForDoc(page: Page, documentPath: string): Locator {
   return page.locator(
-    `[data-editor-activity-mount][data-doc-name="${docName}"] .ProseMirror:not(.composer-prosemirror)`,
+    `[data-editor-activity-mount][data-doc-name="${documentPath}"] .ProseMirror:not(.composer-prosemirror)`,
   );
 }
 
-async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
+async function openDocFromSidebar(page: Page, documentPath: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: docName, exact: true })
+    .getByRole('treeitem', { name: documentPath, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
 }

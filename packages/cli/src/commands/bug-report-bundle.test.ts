@@ -176,7 +176,7 @@ describe('collectStandardBundle — relocated brain diagnostics', () => {
     const currentDir = expectedBrainLogsDir(brainDir);
     const earlierDir = join(dirname(dirname(currentDir)), 'projects', basename(currentDir));
     const secret = `ghp_${'a'.repeat(40)}`;
-    const body = `${JSON.stringify({ docName: 'private-note', token: secret })}\n`;
+    const body = `${JSON.stringify({ documentPath: 'private-note', token: secret })}\n`;
     for (const [filename, legacyPath] of relocatedDiagnostics) {
       writeAt(currentDir, filename, body);
       writeAt(earlierDir, filename, body);
@@ -1118,12 +1118,12 @@ describe('defaultBugReportZipPath', () => {
 
 describe('collectStandardBundle — document names are a Detailed-diagnostics field', () => {
   const scrollLog = [
-    '{"level":30,"msg":"ok-outline-nav-dispatch","docName":"notes/salary-negotiation.md","index":3}',
-    '{"level":30,"msg":"ok-scroll-restore","docName":"notes/salary-negotiation.md","top":120}',
-    '{"level":30,"msg":"ok-outline-nav","docName":"private/board-deck.md","index":0}',
+    '{"level":30,"msg":"ok-outline-nav-dispatch","documentPath":"notes/salary-negotiation.md","index":3}',
+    '{"level":30,"msg":"ok-scroll-restore","documentPath":"notes/salary-negotiation.md","top":120}',
+    '{"level":30,"msg":"ok-outline-nav","documentPath":"private/board-deck.md","index":0}',
   ].join('\n');
 
-  test('replaces every docName with a digest that still groups one document', async () => {
+  test('replaces every documentPath with a digest that still groups one document', async () => {
     const userLogsDir = makeTmpDir();
     writeAt(userLogsDir, 'desktop.2026-08-27.log', `${scrollLog}\n`);
     const outputPath = join(makeTmpDir(), 'report.zip');
@@ -1142,13 +1142,13 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
       .split('\n')
       .map(
         (line) =>
-          JSON.parse(line) as { msg: string; docName: string; index?: number; top?: number },
+          JSON.parse(line) as { msg: string; documentPath: string; index?: number; top?: number },
       );
     expect(records).toHaveLength(3);
-    expect(records.every((r) => /^doc#[0-9a-f]{12}$/.test(r.docName))).toBe(true);
+    expect(records.every((r) => /^doc#[0-9a-f]{12}$/.test(r.documentPath))).toBe(true);
 
-    expect(records[0].docName).toBe(records[1].docName);
-    expect(records[0].docName).not.toBe(records[2].docName);
+    expect(records[0].documentPath).toBe(records[1].documentPath);
+    expect(records[0].documentPath).not.toBe(records[2].documentPath);
 
     expect(records[0].index).toBe(3);
     expect(records[1].top).toBe(120);
@@ -1171,7 +1171,7 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
     writeAt(
       userLogsDir,
       'desktop.2026-08-27.log',
-      '{"level":30,"msg":"ok-scroll-restore","docName":"notes/she said \\"hi\\".md","top":9}\n',
+      '{"level":30,"msg":"ok-scroll-restore","documentPath":"notes/she said \\"hi\\".md","top":9}\n',
     );
     const outputPath = join(makeTmpDir(), 'report.zip');
 
@@ -1179,16 +1179,16 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
 
     const staged = readZipEntry(outputPath, 'logs/desktop.2026-08-27.log');
     expect(staged).not.toContain('she said');
-    const record = JSON.parse(staged.trim()) as { docName: string; top: number };
-    expect(record.docName).toMatch(/^doc#[0-9a-f]{12}$/);
+    const record = JSON.parse(staged.trim()) as { documentPath: string; top: number };
+    expect(record.documentPath).toMatch(/^doc#[0-9a-f]{12}$/);
     expect(record.top).toBe(9);
   });
-  test('revealDocNames ships the names as written — the Detailed-diagnostics tier', async () => {
+  test('revealPaths ships the names as written — the Detailed-diagnostics tier', async () => {
     const userLogsDir = makeTmpDir();
     writeAt(userLogsDir, 'desktop.2026-08-27.log', `${scrollLog}\n`);
     const outputPath = join(makeTmpDir(), 'report.zip');
 
-    await collectStandardBundle({ redact: true, outputPath, userLogsDir, revealDocNames: true });
+    await collectStandardBundle({ redact: true, outputPath, userLogsDir, revealPaths: true });
 
     const staged = readZipEntry(outputPath, 'logs/desktop.2026-08-27.log');
     expect(staged).toContain('notes/salary-negotiation.md');
@@ -1200,7 +1200,7 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
       userLogsDir,
       'desktop.2026-08-27.log',
       `${[
-        '{"level":30,"msg":"ok-scroll-restore","docName":"notes/salary-negotiation.md","top":1}',
+        '{"level":30,"msg":"ok-scroll-restore","documentPath":"notes/salary-negotiation.md","top":1}',
         '{"level":30,"msg":"[syncPromise] notes/salary-negotiation.md resolved synchronously (warm provider)"}',
       ].join('\n')}\n`,
     );
@@ -1213,13 +1213,13 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
     const records = staged
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line) as { msg: string; docName?: string });
-    const digest = records[0].docName as string;
+      .map((line) => JSON.parse(line) as { msg: string; documentPath?: string });
+    const digest = records[0].documentPath as string;
     expect(digest).toMatch(/^doc#[0-9a-f]{12}$/);
     expect(records[1].msg).toBe(`[syncPromise] ${digest} resolved synchronously (warm provider)`);
   });
 
-  test('masks documentName, which does not contain the literal docName', async () => {
+  test('masks documentName, which does not contain the literal documentPath', async () => {
     const userLogsDir = makeTmpDir();
     writeAt(
       userLogsDir,
@@ -1305,8 +1305,8 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
       userLogsDir,
       'desktop.2026-08-27.log',
       `${[
-        '{"level":30,"docName":"notes/plan","msg":"opened notes/plan"}',
-        '{"level":30,"docName":"notes/plan-b","msg":"opened notes/plan-b"}',
+        '{"level":30,"documentPath":"notes/plan","msg":"opened notes/plan"}',
+        '{"level":30,"documentPath":"notes/plan-b","msg":"opened notes/plan-b"}',
       ].join('\n')}\n`,
     );
     const outputPath = join(makeTmpDir(), 'report.zip');
@@ -1319,8 +1319,8 @@ describe('collectStandardBundle — document names are a Detailed-diagnostics fi
     const records = staged
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line) as { docName: string; msg: string });
-    expect(records[0].docName).not.toBe(records[1].docName);
-    expect(records[1].msg).toBe(`opened ${records[1].docName}`);
+      .map((line) => JSON.parse(line) as { documentPath: string; msg: string });
+    expect(records[0].documentPath).not.toBe(records[1].documentPath);
+    expect(records[1].msg).toBe(`opened ${records[1].documentPath}`);
   });
 });

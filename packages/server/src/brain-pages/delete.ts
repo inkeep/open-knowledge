@@ -36,7 +36,7 @@ export async function deleteBrainPath(
     registry.symlinkAt?.(path) !== undefined
   ) {
     await removeSymlinkAt({ application, attribution }, authority, path);
-    return { deletedDocNames: [], trashEntryId: null };
+    return { deletedPaths: [], trashEntryId: null };
   }
   const input = { ...requested, path };
   if (input.kind === 'asset' && !assetKindNamesDocument(application.docRegistry, input.path)) {
@@ -53,7 +53,7 @@ export async function deleteBrainPath(
     });
     if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
     application.signal('files', directoryScopeOf([input.path]));
-    return { deletedDocNames: [], ...trashEntryOf(outcome) };
+    return { deletedPaths: [], ...trashEntryOf(outcome) };
   }
   const mutation = {
     attribution,
@@ -70,7 +70,7 @@ export async function deleteBrainPath(
   if (!result) throw unavailable('Deletion');
   if (!result.ok) throw operationProblem(404, 'document-not-found', 'Document not found.');
   return {
-    deletedDocNames: result.deleted.map(({ path }) => path).sort(),
+    deletedPaths: result.deleted.map(({ path }) => path).sort(),
     ...trashEntryOf(result),
   };
 }

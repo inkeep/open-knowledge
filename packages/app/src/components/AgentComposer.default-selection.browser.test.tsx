@@ -40,7 +40,7 @@ const PROMPT = 'Summarize the field notes';
 const surfaces = [
   {
     name: 'document',
-    composer: <BottomComposer docName="field-notes" surface="wysiwyg" />,
+    composer: <BottomComposer documentPath="field-notes" surface="wysiwyg" />,
     inputName: 'Ask AI',
     sendId: 'ask-ai-send',
     pickerId: 'ask-ai-agent-trigger',
@@ -305,7 +305,7 @@ test('document composer follows an in-app agent picked elsewhere while its draft
 }) => {
   saveStickyAgent(terminalCliId('claude'));
   const cliLaunches = mountLocalComposer(
-    <BottomComposer docName="field-notes" surface="wysiwyg" />,
+    <BottomComposer documentPath="field-notes" surface="wysiwyg" />,
   );
   const threadLaunches: AgentThreadLaunchDetail[] = [];
   onTestFinished(

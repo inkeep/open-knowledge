@@ -9,7 +9,7 @@ import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings'
 import { SearchProjection } from '@inkeep/openknowledge-sqlite-storage/search-projection';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { testAuthorityRegistryPath } from '../../../test-support/server-authority-registry.test-helper.ts';
-import { docNameOf } from './files-listing.test-helper.ts';
+import { documentPathOf } from './files-listing.test-helper.ts';
 import { holdFirstOpenCheck, nextAdmission } from './first-open-window.test-helper.ts';
 import {
   type LocalFolderBrain,
@@ -141,7 +141,7 @@ test('a serving host lists its pages and leaves background indexing for its grac
 
   expect(listing.status, await listing.clone().text()).toBe(200);
   const listed = FilePageSchema.parse(await listing.json())
-    .items.flatMap((item) => docNameOf(item) ?? [])
+    .items.flatMap((item) => documentPathOf(item) ?? [])
     .sort();
   expect(listed).toEqual(['heron', 'pelican']);
   expect(alarm).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ test('a first open lists each page by its own title and size while it checks its
       Object.fromEntries(
         items.flatMap((item) =>
           item.kind === 'document'
-            ? [[docNameOf(item), { title: item.title, size: item.size }]]
+            ? [[documentPathOf(item), { title: item.title, size: item.size }]]
             : [],
         ),
       ),
@@ -304,9 +304,9 @@ test('a host restarted in the middle of projecting lists every page by its own t
   expect(
     Object.fromEntries(
       entries.flatMap((entry) => {
-        const docName = docNameOf(entry);
-        return entry.kind === 'document' && (docName === 'heron' || docName === 'pelican')
-          ? [[docName, entry.title]]
+        const documentPath = documentPathOf(entry);
+        return entry.kind === 'document' && (documentPath === 'heron' || documentPath === 'pelican')
+          ? [[documentPath, entry.title]]
           : [];
       }),
     ),

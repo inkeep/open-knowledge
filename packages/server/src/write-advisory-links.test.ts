@@ -37,10 +37,10 @@ describe('computeWriteAdvisoryLinks', () => {
     expect(
       computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), NOTHING_TRACKED).length,
     ).toBeGreaterThan(0);
-    for (const docName of ['src/app.ts', 'config.json', 'diagrams/flow.mmd']) {
-      expect(computeWriteAdvisoryLinks(md, docName, new Set<string>(), NOTHING_TRACKED)).toEqual(
-        [],
-      );
+    for (const documentPath of ['src/app.ts', 'config.json', 'diagrams/flow.mmd']) {
+      expect(
+        computeWriteAdvisoryLinks(md, documentPath, new Set<string>(), NOTHING_TRACKED),
+      ).toEqual([]);
     }
   });
 

@@ -27,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountPage(markdown: string, docName = 'notes/today.md'): Editor {
+function mountPage(markdown: string, documentPath = 'notes/today.md'): Editor {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -44,7 +44,7 @@ function mountPage(markdown: string, docName = 'notes/today.md'): Editor {
     extensions: [
       ...sharedExtensions,
       Collaboration.configure({ document: ydoc }),
-      SidebarDropInsert.configure({ docName }),
+      SidebarDropInsert.configure({ documentPath }),
     ],
   });
   editor.commands.setContent(getSharedMarkdownManager().parse(markdown));

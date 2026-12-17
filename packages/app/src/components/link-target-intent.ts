@@ -18,7 +18,7 @@ type LinkTargetIntent =
       kind: 'navigate';
       displayState: 'resolved' | 'folder';
       resolvedTarget: NavigableTarget | SkillFileNavigationTarget;
-      hashDocName: string;
+      hashPath: string;
       hash: string | null;
     }
   | {
@@ -36,7 +36,7 @@ function skillFileNavigate(
     kind: 'navigate',
     displayState: 'resolved',
     resolvedTarget: target,
-    hashDocName: target.target,
+    hashPath: target.target,
     hash: hashFromSkillFile({ scope: target.scope, name: target.name, path: target.path }),
   };
 }
@@ -79,7 +79,7 @@ export function resolveLinkTargetIntent(
       kind: 'navigate',
       displayState: resolvedTarget.kind === 'folder' ? 'folder' : 'resolved',
       resolvedTarget,
-      hashDocName: addressNameForNavigationTarget(resolvedTarget),
+      hashPath: addressNameForNavigationTarget(resolvedTarget),
       hash: null,
     };
   }
@@ -98,7 +98,7 @@ export function resolveLinkTargetIntent(
       kind: 'navigate',
       displayState: resolvedFallback.kind === 'folder' ? 'folder' : 'resolved',
       resolvedTarget: resolvedFallback,
-      hashDocName: addressNameForNavigationTarget(resolvedFallback),
+      hashPath: addressNameForNavigationTarget(resolvedFallback),
       hash: null,
     };
   }

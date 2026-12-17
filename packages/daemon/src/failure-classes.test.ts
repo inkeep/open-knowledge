@@ -373,7 +373,7 @@ describe('classifyFailure', () => {
 describe('folder-wide failures never become stuck documents', () => {
   test('ENOSPC is the disk-full sentinel and drops the document name', () => {
     const wide = folderWideFailure(FOLDER_WIDE_FIXTURES[DISK_FULL]?.());
-    expect(wide).toEqual({ message: DISK_FULL, keepsDocName: false });
+    expect(wide).toEqual({ message: DISK_FULL, keepsPath: false });
   });
 
   test('a SQLite full error is also disk-full', () => {

@@ -41,24 +41,24 @@ import { publicApiWriteDidNotApply } from './public-api-failure';
 import { cloudAccountRef, cloudBrainStorageScope } from './storage-scope';
 
 export interface PendingWritingPage {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly branch: string;
 }
 
 export interface PendingWritingFile {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly markdown: string;
 }
 
 export class PendingWritingTargetOccupiedError extends Error {
-  readonly docNames: readonly string[];
+  readonly documentPaths: readonly string[];
 
-  constructor(brainId: string, docNames: readonly string[]) {
+  constructor(brainId: string, documentPaths: readonly string[]) {
     super(
-      `Brain ${brainId} already holds other writing for ${docNames.join(', ')} on this device, so copying this writing there would merge two drafts`,
+      `Brain ${brainId} already holds other writing for ${documentPaths.join(', ')} on this device, so copying this writing there would merge two drafts`,
     );
     this.name = 'PendingWritingTargetOccupiedError';
-    this.docNames = docNames;
+    this.documentPaths = documentPaths;
   }
 }
 
@@ -90,28 +90,28 @@ export class PendingWritingHandOffError extends Error {
 }
 
 export class PendingWritingSourceNotClearedError extends Error {
-  readonly docNames: readonly string[];
+  readonly documentPaths: readonly string[];
 
-  constructor(brainId: string, docNames: readonly string[], cause: unknown) {
+  constructor(brainId: string, documentPaths: readonly string[], cause: unknown) {
     super(
       `The writing reached its new Brain, but the copies left under Brain ${brainId} could not be cleared; moving again finishes the clean-up`,
       { cause },
     );
     this.name = 'PendingWritingSourceNotClearedError';
-    this.docNames = docNames;
+    this.documentPaths = documentPaths;
   }
 }
 
 export class PendingWritingUnreadableError extends Error {
-  readonly docNames: readonly string[];
+  readonly documentPaths: readonly string[];
   readonly arrived: readonly string[];
 
-  constructor(brainId: string, docNames: readonly string[], arrived: readonly string[] = []) {
+  constructor(brainId: string, documentPaths: readonly string[], arrived: readonly string[] = []) {
     super(
-      `Some writing kept for Brain ${brainId} could not be read on this device, so it was not moved: ${docNames.join(', ')}`,
+      `Some writing kept for Brain ${brainId} could not be read on this device, so it was not moved: ${documentPaths.join(', ')}`,
     );
     this.name = 'PendingWritingUnreadableError';
-    this.docNames = docNames;
+    this.documentPaths = documentPaths;
     this.arrived = arrived;
   }
 }
@@ -140,7 +140,7 @@ async function writingCopies(
   const scope = draftScopeOf(accountId, brainId);
   const left = draftsLeftByPendingMoves(scope);
   return (await listAccountBoundCopies(scope.storageScope, accountId)).filter(
-    (copy) => !left.has(copy.docName),
+    (copy) => !left.has(copy.documentPath),
   );
 }
 
@@ -148,8 +148,8 @@ export async function listPendingWriting(
   accountId: string,
   brainId: string,
 ): Promise<readonly PendingWritingPage[]> {
-  return (await writingCopies(accountId, brainId)).map(({ docName, branch }) => ({
-    docName,
+  return (await writingCopies(accountId, brainId)).map(({ documentPath, branch }) => ({
+    documentPath,
     branch,
   }));
 }
@@ -163,18 +163,18 @@ async function readPageMarkdown(copy: AccountBoundCopy): Promise<string | null> 
     },
   );
   return withAccountBoundCopy(copy, (doc) =>
-    pageMarkdown(copy.docName, documentMarkdownForms(doc)),
+    pageMarkdown(copy.documentPath, documentMarkdownForms(doc)),
   );
 }
 
-function pageMarkdown(docName: string, forms: readonly DocumentMarkdownForm[]): string {
+function pageMarkdown(documentPath: string, forms: readonly DocumentMarkdownForm[]): string {
   const [only] = forms;
   if (only === undefined) return '';
   if (forms.length === 1) return only.markdown;
   return forms
     .map(
       ({ view, markdown }) =>
-        `## ${docName} (${view === 'source' ? 'version from the source view' : 'version from the visual editor'})\n\n${markdown}`,
+        `## ${documentPath} (${view === 'source' ? 'version from the source view' : 'version from the visual editor'})\n\n${markdown}`,
     )
     .join('\n');
 }
@@ -186,7 +186,8 @@ export async function pendingWritingFiles(
   const files: PendingWritingFile[] = [];
   for (const copy of await writingCopies(accountId, brainId)) {
     const markdown = await readPageMarkdown(copy);
-    if (markdown !== null && markdown.length > 0) files.push({ docName: copy.docName, markdown });
+    if (markdown !== null && markdown.length > 0)
+      files.push({ documentPath: copy.documentPath, markdown });
   }
   return files;
 }
@@ -198,8 +199,10 @@ export function pendingWritingDownload(
   if (only === undefined) return null;
   if (files.length === 1) return only;
   return {
-    docName: 'pages',
-    markdown: files.map(({ docName, markdown }) => `# ${docName}\n\n${markdown}`).join('\n'),
+    documentPath: 'pages',
+    markdown: files
+      .map(({ documentPath, markdown }) => `# ${documentPath}\n\n${markdown}`)
+      .join('\n'),
   };
 }
 
@@ -210,7 +213,7 @@ export async function downloadPendingWriting(
 ): Promise<boolean> {
   const download = pendingWritingDownload(await pendingWritingFiles(accountId, brainId));
   if (download === null) return false;
-  const page = download.docName.split('/').at(-1) ?? download.docName;
+  const page = download.documentPath.split('/').at(-1) ?? download.documentPath;
   downloadMarkdown(`${brainName.replaceAll('/', ' ')} ${page}`, download.markdown, 'draft');
   return true;
 }
@@ -250,7 +253,7 @@ export async function moveFailedWritingToBrain(
   for (const copy of await writingCopies(accountId, fromBrainId)) {
     const state = await readAccountBoundState(copy).catch((error: unknown) => {
       console.warn('[pending-brain] a kept copy could not be read', error);
-      unreadable.push(copy.docName);
+      unreadable.push(copy.documentPath);
       return null;
     });
     if (state !== null) sources.push({ copy, state });
@@ -266,7 +269,7 @@ export async function moveFailedWritingToBrain(
     if (source === undefined) continue;
     const heldState = await readAccountBoundState(held);
     if (heldState !== null && !contains(source, heldState) && !contains(heldState, source))
-      occupied.push(held.docName);
+      occupied.push(held.documentPath);
   }
   if (occupied.length > 0) throw new PendingWritingTargetOccupiedError(toBrainId, occupied);
   const written = sources.map(({ copy }) => ({ ...copy, storageScope: target.storageScope }));
@@ -277,7 +280,7 @@ export async function moveFailedWritingToBrain(
     for (const branch of branches) {
       const marked = markPendingDocuments(
         pendingDocumentsRecord(target.storageScope, branch),
-        sources.filter(({ copy }) => copy.branch === branch).map(({ copy }) => copy.docName),
+        sources.filter(({ copy }) => copy.branch === branch).map(({ copy }) => copy.documentPath),
       );
       if (!marked) throw new PendingWritingMarkFailedError(toBrainId);
     }
@@ -296,14 +299,14 @@ export async function moveFailedWritingToBrain(
     await withdrawCopies(target, written, branches);
     throw error;
   }
-  const docNames = [...new Set(sources.map(({ copy }) => copy.docName))];
+  const documentPaths = [...new Set(sources.map(({ copy }) => copy.documentPath))];
   try {
     await clearWriting(accountId, fromBrainId);
   } catch (error) {
-    throw new PendingWritingSourceNotClearedError(fromBrainId, docNames, error);
+    throw new PendingWritingSourceNotClearedError(fromBrainId, documentPaths, error);
   }
   discardPendingBrain(accountId, fromBrainId);
-  return docNames;
+  return documentPaths;
 }
 
 async function withdrawCopies(
@@ -328,7 +331,7 @@ async function importWritingPage(
   markdown: string,
 ): Promise<string> {
   const bytes = new TextEncoder().encode(markdown);
-  const path = copy.docName;
+  const path = copy.documentPath;
   const digest = await sha256Hex(bytes);
   const request = JSON.stringify([brainId, copy.branch, path, digest]);
   const attempt = preparePendingBrainWrite(copy.accountId, fromBrainId, request);
@@ -336,7 +339,7 @@ async function importWritingPage(
   const verifyPath = async (assignedPath: string) => {
     const current = await api.brains.documents.content.lookup({ brainId, path: assignedPath });
     if (current.document.path !== assignedPath || current.content !== markdown)
-      throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
+      throw new PendingWritingTargetOccupiedError(brainId, [copy.documentPath]);
     return assignedPath;
   };
   if (attempt.status === 'verify') return verifyPath(attempt.verifyPath ?? path);
@@ -370,13 +373,13 @@ async function importWritingPage(
     if (attempt.status === 'new') return imported.path;
     const current = await api.brains.documents.content.get({ brainId, documentId: imported.id });
     if (current.document.id !== imported.id || current.content !== markdown)
-      throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
+      throw new PendingWritingTargetOccupiedError(brainId, [copy.documentPath]);
     return current.document.path;
   }
   if (attempt.status === 'new') return imported.path;
   const current = await api.brains.assets.get({ brainId, assetId: imported.id });
   if (current.id !== imported.id || current.status !== 'complete' || current.sha256 !== digest)
-    throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
+    throw new PendingWritingTargetOccupiedError(brainId, [copy.documentPath]);
   return current.path;
 }
 
@@ -402,7 +405,7 @@ export async function moveFailedWritingInto(
   const delivered = new Set(prior?.deliveredCopies);
   const arrived = copies
     .filter((copy) => delivered.has(pendingWritingCopyKey(copy)))
-    .map((copy) => prior?.renamedCopies?.[pendingWritingCopyKey(copy)] ?? copy.docName);
+    .map((copy) => prior?.renamedCopies?.[pendingWritingCopyKey(copy)] ?? copy.documentPath);
   const unreadable: string[] = [];
   for (const copy of copies) {
     const key = pendingWritingCopyKey(copy);
@@ -414,7 +417,7 @@ export async function moveFailedWritingInto(
       if (error instanceof PendingWritingReaderLoadError)
         throw new PendingWritingPartlyMovedError(fromBrainId, arrived, error);
       console.warn('[pending-brain] a kept copy could not be read', error);
-      unreadable.push(copy.docName);
+      unreadable.push(copy.documentPath);
       continue;
     }
     if (markdown === null) continue;
@@ -430,7 +433,7 @@ export async function moveFailedWritingInto(
       fromBrainId,
       target.brainId,
       key,
-      assigned === copy.docName ? undefined : assigned,
+      assigned === copy.documentPath ? undefined : assigned,
     );
   }
   if (unreadable.length > 0)

@@ -151,19 +151,20 @@ function writeInit(brain: LocalFolderBrain) {
   };
 }
 
-async function agentWrite(brain: LocalFolderBrain, docName: string, content: string) {
+async function agentWrite(brain: LocalFolderBrain, documentPath: string, content: string) {
   const response = await writeDocumentAt(
     BRAIN_URL,
-    `${docName}.md`,
+    `${documentPath}.md`,
     { content, mode: 'replace' },
     writeInit(brain),
   );
   expect(response.status, await response.clone().text()).toBe(200);
 }
 
-async function heldAgentWrite(brain: LocalFolderBrain, docName: string) {
-  const document = await documentAt(BRAIN_URL, `${docName}.md`, writeInit(brain));
-  if (!document.found) throw new Error(`${docName} has no document: ${document.refusal.status}`);
+async function heldAgentWrite(brain: LocalFolderBrain, documentPath: string) {
+  const document = await documentAt(BRAIN_URL, `${documentPath}.md`, writeInit(brain));
+  if (!document.found)
+    throw new Error(`${documentPath} has no document: ${document.refusal.status}`);
   const writeUrl = `${BRAIN_URL}/documents/${encodeURIComponent(document.id)}/content/write`;
   const body = new TransformStream<Uint8Array, Uint8Array>();
   const streamed: RequestInit & { readonly duplex: 'half' } = {
@@ -183,7 +184,7 @@ async function heldAgentWrite(brain: LocalFolderBrain, docName: string) {
       await writer.write(
         new TextEncoder().encode(
           JSON.stringify({
-            content: `# ${docName}\n\nHeld in flight.\n`,
+            content: `# ${documentPath}\n\nHeld in flight.\n`,
             mode: 'replace',
           }),
         ),

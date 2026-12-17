@@ -193,10 +193,10 @@ function stagedAdmissionKeys(
   expectedHeads: StagedCommitRequest['expectedHeads'],
 ): AdmissionKey[] {
   const { catalog } = changes;
-  const docNames = [
+  const documentPaths = [
     ...changes.documents.flatMap((document) => [
       document.path,
-      ...(document.docName === undefined ? [] : [document.docName]),
+      ...(document.documentPath === undefined ? [] : [document.documentPath]),
     ]),
     ...catalog.deletedDocs.map((entry) => entry.path),
     ...renames.flatMap((rename) => [rename.from, rename.to]),
@@ -213,7 +213,7 @@ function stagedAdmissionKeys(
     ...(catalog.createdSymlinks ?? []).map((created) => created.path),
   ];
   return [
-    ...docNames.flatMap((name) => documentNameKeys(admission, name)),
+    ...documentPaths.flatMap((name) => documentNameKeys(admission, name)),
     ...[...catalog.deletedFolders, ...catalog.renamedFolders.map((rename) => rename.from)].flatMap(
       (folder) => admission.keysForSubtree(folder),
     ),
@@ -335,16 +335,16 @@ export async function stagedUpdate(
     };
   const doc = new Y.Doc();
   try {
-    if (document.docName !== undefined) {
+    if (document.documentPath !== undefined) {
       let replayed: StoredStateReplay;
       try {
-        replayed = await replay(document.docName, doc, document.baseVersion);
+        replayed = await replay(document.documentPath, doc, document.baseVersion);
       } catch (error) {
         log.warn(
           {
             err: error,
             connectionId,
-            docName: document.docName,
+            documentPath: document.documentPath,
             baseVersion: document.baseVersion,
             op: 'commit',
             path: document.path,
@@ -544,7 +544,7 @@ function residentsByOrigin(
   documents: StagedChanges['documents'],
 ): ResidentDocuments {
   const origins = new Map<DocumentPath, DocumentPath | undefined>(
-    documents.map(({ path, docName: origin }) => [
+    documents.map(({ path, documentPath: origin }) => [
       path,
       origin !== undefined && !pageBecomesTextOnly(origin, path) ? origin : undefined,
     ]),
@@ -567,7 +567,9 @@ function symlinkedDestination(
   { documents, files, catalog, movedDocs, movedAssets }: StagedCommitRequest['changes'],
 ): Refusal | undefined {
   const edited = findSymlinkedPath(findSymlink, [
-    ...documents.flatMap((document) => (document.docName === undefined ? [document.path] : [])),
+    ...documents.flatMap((document) =>
+      document.documentPath === undefined ? [document.path] : [],
+    ),
     ...files.map(({ path }) => path),
   ]);
   if (edited !== undefined) return symlinkRefusal(edited, 'edit');
@@ -711,7 +713,7 @@ async function commitStoredChanges(
   const refusedInTurn = stagedRefusal(deps, request);
   if (refusedInTurn !== undefined) return refusedInTurn;
   const residents = residentsByOrigin(deps.residents, documents);
-  const createdDocuments = documents.filter((document) => document.docName === undefined);
+  const createdDocuments = documents.filter((document) => document.documentPath === undefined);
   const created = createdDocuments.map((document) => document.path);
   const renames = planRenames(catalog.renamedDocs);
   const moves = [
@@ -751,8 +753,8 @@ async function commitStoredChanges(
     ...(request.deletes === undefined ? {} : { deletes: request.deletes }),
     expectedFolders: request.expectedFolders,
     deletedDocs: catalog.deletedDocs.map((entry) => entry.path),
-    writtenDocs: documents.flatMap(({ docName, baseVersion }) =>
-      docName === undefined ? [] : [{ name: docName, epoch: baseVersion.epoch }],
+    writtenDocs: documents.flatMap(({ documentPath, baseVersion }) =>
+      documentPath === undefined ? [] : [{ name: documentPath, epoch: baseVersion.epoch }],
     ),
     deletedFolders: catalog.deletedFolders,
     renamedDocs: renames.map((rename) => ({
@@ -826,7 +828,7 @@ async function commitStoredChanges(
     const documentName = document.path;
     const writerEpoch =
       writer?.paths.has(documentName) === true &&
-      document.docName === documentName &&
+      document.documentPath === documentName &&
       isSupportedDocFile(documentName)
         ? document.baseVersion.epoch
         : undefined;
@@ -861,7 +863,7 @@ async function commitStoredChanges(
       const writes: StagedDocumentWrite[] = [];
       for (const { documentName: stagedPath, document, update, writerEpoch } of preparedWrites) {
         const documentName = storedPath(stagedPath);
-        const { docName } = document;
+        const { documentPath } = document;
         const residentWriter =
           writerEpoch === undefined
             ? undefined
@@ -884,7 +886,9 @@ async function commitStoredChanges(
               : withDerivedFragment(
                   live,
                   update,
-                  docName === undefined ? undefined : persistence.unwrittenEmptyPageSeed?.(docName),
+                  documentPath === undefined
+                    ? undefined
+                    : persistence.unwrittenEmptyPageSeed?.(documentPath),
                 ),
           ...(request.flash === undefined ? {} : { flash: request.flash }),
         });
@@ -903,7 +907,7 @@ async function commitStoredChanges(
               {
                 err: error,
                 connectionId: request.connection?.id,
-                docName: rename.from,
+                documentPath: rename.from,
                 op: 'commit',
                 path: rename.to,
               },
@@ -999,7 +1003,10 @@ async function commitStoredChanges(
       const { connection } = request;
       connection?.views.remember(
         connection.id,
-        outcome.committed.map(({ documentName, version }) => ({ docName: documentName, version })),
+        outcome.committed.map(({ documentName, version }) => ({
+          documentPath: documentName,
+          version,
+        })),
       );
       await afterCommit(async () => {
         const settlement = plan.settle();

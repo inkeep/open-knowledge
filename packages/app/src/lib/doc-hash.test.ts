@@ -5,8 +5,8 @@ import {
   anchorFromHash,
   assetPathFromHash,
   clearHashWithoutNavigation,
-  docNameFromHash,
   docPathFromHash,
+  documentPathFromHash,
   encodeShareTargetForHash,
   encodeSkillPreviewSegments,
   hashAddressesPage,
@@ -17,7 +17,7 @@ import {
   hashFromListedDocOrNewPage,
   hashFromSkillFile,
   hashFromSkillPreview,
-  hashFromStudioDocName,
+  hashFromStudioPath,
   hashFromThreadId,
   hashIfListed,
   hashNamesDocumentOrFolder,
@@ -35,14 +35,14 @@ import {
   skillFileFromHash,
   skillPreviewFromHash,
   skillsFromHash,
-  studioDocNameFromHash,
+  studioPathFromHash,
   threadIdFromHash,
 } from './doc-hash';
-import { skillLiveDocName } from './managed-artifact-doc-name';
+import { skillLivePath } from './managed-artifact-doc-name';
 
 const at = storedDocumentPath;
 const listing = documentIndexOf(
-  new Map(
+  new Set(
     [
       'guides/setup.md',
       'notes/draft.mdx',
@@ -51,7 +51,7 @@ const listing = documentIndexOf(
       'foo.mdx',
       'README',
       '.claude/skills/run tests/SKILL.md',
-    ].map((path) => [path, at(path)]),
+    ].map((path) => at(path)),
   ),
   true,
 );
@@ -120,39 +120,39 @@ describe('docPathFromHash', () => {
   });
 });
 
-describe('docNameFromHash', () => {
+describe('documentPathFromHash', () => {
   test('names the document listed at the exact path the address carries', () => {
-    expect(docNameFromHash('#/guides/setup.md', listing)).toBe('guides/setup.md');
-    expect(docNameFromHash('#/notes/draft.mdx#intro', listing)).toBe('notes/draft.mdx');
-    expect(docNameFromHash('#/beta.md.md', listing)).toBe('beta.md.md');
-    expect(docNameFromHash('#/README', listing)).toBe('README');
+    expect(documentPathFromHash('#/guides/setup.md', listing)).toBe('guides/setup.md');
+    expect(documentPathFromHash('#/notes/draft.mdx#intro', listing)).toBe('notes/draft.mdx');
+    expect(documentPathFromHash('#/beta.md.md', listing)).toBe('beta.md.md');
+    expect(documentPathFromHash('#/README', listing)).toBe('README');
   });
 
   test('each file of a same-stem pair is its own document', () => {
-    expect(docNameFromHash('#/foo.md', listing)).toBe('foo.md');
-    expect(docNameFromHash('#/foo.mdx', listing)).toBe('foo.mdx');
+    expect(documentPathFromHash('#/foo.md', listing)).toBe('foo.md');
+    expect(documentPathFromHash('#/foo.mdx', listing)).toBe('foo.mdx');
   });
 
   test('an address without the extension, or with another one, names no document', () => {
-    expect(docNameFromHash('#/guides/setup', listing)).toBeNull();
-    expect(docNameFromHash('#/guides/setup.mdx', listing)).toBeNull();
-    expect(docNameFromHash('#/beta.md', listing)).toBeNull();
-    expect(docNameFromHash('#/README.md', listing)).toBeNull();
+    expect(documentPathFromHash('#/guides/setup', listing)).toBeNull();
+    expect(documentPathFromHash('#/guides/setup.mdx', listing)).toBeNull();
+    expect(documentPathFromHash('#/beta.md', listing)).toBeNull();
+    expect(documentPathFromHash('#/README.md', listing)).toBeNull();
   });
 
   test('a path nothing lists names no document', () => {
-    expect(docNameFromHash('#/guides/setup.md', UNLISTED_DOCUMENT_INDEX)).toBeNull();
+    expect(documentPathFromHash('#/guides/setup.md', UNLISTED_DOCUMENT_INDEX)).toBeNull();
   });
 
   test('preserves trailing slash for folder intent', () => {
-    expect(docNameFromHash('#/folder/sub/', listing)).toBe('folder/sub/');
+    expect(documentPathFromHash('#/folder/sub/', listing)).toBe('folder/sub/');
   });
 
   test('returns null for an address that names no page', () => {
-    expect(docNameFromHash('', listing)).toBeNull();
-    expect(docNameFromHash('#/', listing)).toBeNull();
-    expect(docNameFromHash('#heading', listing)).toBeNull();
-    expect(docNameFromHash('#/bad%ZZpath', listing)).toBeNull();
+    expect(documentPathFromHash('', listing)).toBeNull();
+    expect(documentPathFromHash('#/', listing)).toBeNull();
+    expect(documentPathFromHash('#heading', listing)).toBeNull();
+    expect(documentPathFromHash('#/bad%ZZpath', listing)).toBeNull();
   });
 });
 
@@ -179,33 +179,33 @@ describe('the Skills Studio address of a page', () => {
   const SKILL = '.claude/skills/run tests/SKILL.md';
 
   test('names the page under the skills route and reads back to it', () => {
-    const hash = hashFromStudioDocName(SKILL);
+    const hash = hashFromStudioPath(SKILL);
     expect(hash).toBe('#/__skills__/.claude/skills/run%20tests/SKILL.md');
-    expect(studioDocNameFromHash(hash)).toBe(SKILL);
+    expect(studioPathFromHash(hash)).toBe(SKILL);
   });
 
   test('is the same page to every reader of a hash page name', () => {
-    expect(docNameFromHash(hashFromStudioDocName(SKILL), UNLISTED_DOCUMENT_INDEX)).toBe(SKILL);
+    expect(documentPathFromHash(hashFromStudioPath(SKILL), UNLISTED_DOCUMENT_INDEX)).toBe(SKILL);
   });
 
   test('is not the plain page address, and the plain address is not a Studio address', () => {
     const fileAddress = hashFromDocOrArtifactName(SKILL);
     expect(fileAddress).toBe('#/.claude/skills/run%20tests/SKILL.md');
-    expect(isSameHash(hashFromStudioDocName(SKILL), fileAddress)).toBe(false);
-    expect(studioDocNameFromHash(fileAddress)).toBeNull();
+    expect(isSameHash(hashFromStudioPath(SKILL), fileAddress)).toBe(false);
+    expect(studioPathFromHash(fileAddress)).toBeNull();
   });
 
   test('names the same page the file address names, for an upload or a page load', () => {
-    expect(pageNameFromHash(hashFromStudioDocName(SKILL), listing)).toBe(SKILL);
+    expect(pageNameFromHash(hashFromStudioPath(SKILL), listing)).toBe(SKILL);
     expect(pageNameFromHash('#/.claude/skills/run%20tests/SKILL.md', listing)).toBe(SKILL);
     expect(pageNameFromHash('#/__skills__', listing)).toBeNull();
   });
 
   test('the bare skills route still opens the Files surface and names no page', () => {
     expect(skillsFromHash('#/__skills__')).toBe(true);
-    expect(studioDocNameFromHash('#/__skills__')).toBeNull();
-    expect(docNameFromHash('#/__skills__', listing)).toBeNull();
-    expect(skillsFromHash(hashFromStudioDocName(SKILL))).toBe(false);
+    expect(studioPathFromHash('#/__skills__')).toBeNull();
+    expect(documentPathFromHash('#/__skills__', listing)).toBeNull();
+    expect(skillsFromHash(hashFromStudioPath(SKILL))).toBe(false);
   });
 });
 
@@ -419,7 +419,7 @@ describe('doc and folder hashes round-trip through the browser', () => {
   }
 
   function roundTripFolder(folderPath: string): string | null {
-    return docNameFromHash(
+    return documentPathFromHash(
       browserNormalizedHash(hashFromFolderPath(folderPath)),
       UNLISTED_DOCUMENT_INDEX,
     );
@@ -530,9 +530,9 @@ describe('isSameHash', () => {
 
   test('tells a "#" in a name apart from the anchor delimiter', () => {
     const anchorOnDocA = hashFromDocPath(at('a'), 'b');
-    const docNamedAHashB = hashFromDocPath(at('a#b'));
-    expect(anchorOnDocA).not.toBe(docNamedAHashB);
-    expect(isSameHash(anchorOnDocA, docNamedAHashB)).toBe(false);
+    const documentPathdAHashB = hashFromDocPath(at('a#b'));
+    expect(anchorOnDocA).not.toBe(documentPathdAHashB);
+    expect(isSameHash(anchorOnDocA, documentPathdAHashB)).toBe(false);
   });
 
   test('falls back to raw comparison on malformed escapes', () => {
@@ -751,15 +751,17 @@ describe('asset hash helpers', () => {
 
 describe('skill doc names round-trip as documents', () => {
   test('skill doc name round-trips through the hash', () => {
-    const docName = skillLiveDocName('global', 'run-tests');
-    expect(docName).toBe('__skill__/global/run-tests');
-    expect(hashFromDocOrArtifactName(docName)).toBe('#/__skill__/global/run-tests');
-    expect(docNameFromHash('#/__skill__/global/run-tests', UNLISTED_DOCUMENT_INDEX)).toBe(docName);
+    const documentPath = skillLivePath('global', 'run-tests');
+    expect(documentPath).toBe('__skill__/global/run-tests');
+    expect(hashFromDocOrArtifactName(documentPath)).toBe('#/__skill__/global/run-tests');
+    expect(documentPathFromHash('#/__skill__/global/run-tests', UNLISTED_DOCUMENT_INDEX)).toBe(
+      documentPath,
+    );
     expect(docPathFromHash('#/__skill__/global/run-tests')).toBeNull();
   });
 
   test('a legacy `__template__/…` hash still decodes (input to the navigation redirect)', () => {
-    expect(docNameFromHash('#/__template__/My%20Notes/plan', UNLISTED_DOCUMENT_INDEX)).toBe(
+    expect(documentPathFromHash('#/__template__/My%20Notes/plan', UNLISTED_DOCUMENT_INDEX)).toBe(
       '__template__/My Notes/plan',
     );
   });
@@ -806,9 +808,9 @@ describe('skill-file hash', () => {
     });
   });
 
-  test('a skill-file hash is not read as a docName or asset path', () => {
+  test('a skill-file hash is not read as a documentPath or asset path', () => {
     const hash = hashFromSkillFile({ scope: 'global', name: 'x', path: 'scripts/run.sh' });
-    expect(docNameFromHash(hash, listing)).toBeNull();
+    expect(documentPathFromHash(hash, listing)).toBeNull();
     expect(docPathFromHash(hash)).toBeNull();
     expect(assetPathFromHash(hash)).toBeNull();
   });
@@ -928,14 +930,14 @@ describe('skill-preview hash', () => {
     expect(skillPreviewFromHash('#/__skill-preview__/bogus/owner%2Frepo/x/y')).toBeNull();
   });
 
-  test('docNameFromHash ignores the skill-preview route', () => {
+  test('documentPathFromHash ignores the skill-preview route', () => {
     const hash = hashFromSkillPreview({
       flavor: 'explore',
       source: 'o/r',
       name: 'x',
       subtitle: 'o/r',
     });
-    expect(docNameFromHash(hash, listing)).toBeNull();
+    expect(documentPathFromHash(hash, listing)).toBeNull();
     expect(docPathFromHash(hash)).toBeNull();
   });
 });
@@ -981,7 +983,7 @@ describe('thread links', () => {
   });
 
   test('a thread link opens no document by its own path', () => {
-    expect(docNameFromHash(hashFromThreadId('t-1'), listing)).toBeNull();
+    expect(documentPathFromHash(hashFromThreadId('t-1'), listing)).toBeNull();
     expect(docPathFromHash(hashFromThreadId('t-1'))).toBeNull();
   });
 });

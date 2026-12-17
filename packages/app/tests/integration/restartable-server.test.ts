@@ -9,7 +9,7 @@ test('the server process exits when its owning IPC channel closes without losing
   const server = await createRestartableServer();
   try {
     const write = await agentWriteMdRequest(server.port, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       markdown: 'Owned paragraph\n',
       position: 'replace',
       agentId: 'owner',
@@ -38,7 +38,7 @@ test('process crash releases ownership only after exit and replacement uses a fr
     expect(server.pid).not.toBe(initial.pid);
     expect(server.serverInstanceId).not.toBe(initial.serverInstanceId);
     const write = await agentWriteMdRequest(server.port, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       markdown: 'Replacement owner\n',
       position: 'replace',
       agentId: 'replacement-owner',

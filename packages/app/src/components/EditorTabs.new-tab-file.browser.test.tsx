@@ -63,7 +63,7 @@ vi.mock('@/editor/DocumentContext', () => {
     useOptionalDocumentContext: () => null,
     useDocumentTransition: () => ({ pending: false }),
     useDocumentContext: () => ({
-      activeDocName: tabs[0],
+      activePath: tabs[0],
       activeTabId: tabs[0],
       openTabs: tabs,
       visibleTabIds: tabs,

@@ -6,15 +6,15 @@ import { watchDocumentStats } from '@/lib/document-stats-watch';
 
 export function useDocumentStats(
   provider: HocuspocusProvider | null,
-  activeDocName: string | null,
+  activePath: string | null,
 ): DocumentStats | 'pending' {
   const [stats, setStats] = useState<DocumentStats | 'pending'>(EMPTY_STATS);
-  const editorKind = useDocumentEditorKind(activeDocName);
+  const editorKind = useDocumentEditorKind(activePath);
   const kindKnown = editorKind !== null;
   const plainText = editorKind === 'text';
 
   useLayoutEffect(() => {
-    if (!provider || !activeDocName || !kindKnown) {
+    if (!provider || !activePath || !kindKnown) {
       setStats(EMPTY_STATS);
       return;
     }
@@ -23,7 +23,7 @@ export function useDocumentStats(
       plainText,
       onStats: setStats,
     });
-  }, [provider, activeDocName, kindKnown, plainText]);
+  }, [provider, activePath, kindKnown, plainText]);
 
   return stats;
 }

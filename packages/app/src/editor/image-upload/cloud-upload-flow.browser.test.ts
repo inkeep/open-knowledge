@@ -17,7 +17,7 @@ import {
 } from '@/lib/desktop-cloud-host.test-helper';
 import type { Notice } from '@/lib/toast';
 import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import {
   assetBytes,
@@ -164,7 +164,7 @@ function mountEditor(): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   return editor;
 }
 
@@ -335,7 +335,7 @@ test.each(['part', 'complete'] as const)(
         uploadDecoration,
       ],
     });
-    setEditorDocName(editor, 'docs/note.md');
+    setEditorPath(editor, 'docs/note.md');
     editor.commands.setContent('<p>Body text before drops.</p>');
     const answer = stall();
     const linked = stall();
@@ -402,7 +402,7 @@ test('leaving the page warns only while an upload is pending, and pagehide ends 
   expect(idle.defaultPrevented).toBe(false);
 
   const handle = queue.enqueue(new File([GATE_BYTES], 'gate.png'), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
   });
   await vi.waitFor(() => expect(queue.jobForPath('docs/gate.png')).toBeDefined());
 
@@ -614,7 +614,7 @@ describe('a Desktop cloud window', () => {
         file,
         target: {
           projectUrl: DESKTOP_CLOUD_BRAIN_URL,
-          parentDocName: 'docs/note.md',
+          parentPath: 'docs/note.md',
           linksPage: true,
           linkedAssetPaths: [],
           uploadLimits: CLOUD_UPLOAD_LIMITS,
@@ -1211,7 +1211,7 @@ describe('a Desktop cloud window', () => {
         file,
         target: {
           projectUrl: DESKTOP_CLOUD_BRAIN_URL,
-          parentDocName: 'docs/note.md',
+          parentPath: 'docs/note.md',
           linksPage: true,
           linkedAssetPaths: [],
           uploadLimits: CLOUD_UPLOAD_LIMITS,

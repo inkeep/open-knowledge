@@ -14,14 +14,14 @@ export type ConflictReading =
   | { readonly kind: 'clear'; readonly resolved: boolean };
 
 interface ConflictHeldRemovalPorts {
-  read(docName: string, held: HeldConflict | null): ConflictReading;
+  read(documentPath: string, held: HeldConflict | null): ConflictReading;
   subscribe(listener: () => void): () => void;
-  reconnect(docName: string): void;
-  remove(docName: string, hadOpenProvider: boolean): void;
+  reconnect(documentPath: string): void;
+  remove(documentPath: string, hadOpenProvider: boolean): void;
 }
 
 export interface ConflictHeldRemoval {
-  docDeleted(input: { docName: string; hadOpenProvider: boolean }): void;
+  docDeleted(input: { documentPath: string; hadOpenProvider: boolean }): void;
   dispose(): void;
 }
 
@@ -37,10 +37,12 @@ export const HELD_UNDETERMINED_CONFLICT_LIMIT_MS = 5 * 60_000;
 function log(
   level: 'info' | 'warn',
   event: string,
-  docName: string,
+  documentPath: string,
   detail: Record<string, string> = {},
 ): void {
-  console[level](JSON.stringify({ event, kind: 'deleted', fromDocName: docName, ...detail }));
+  console[level](
+    JSON.stringify({ event, kind: 'deleted', fromDocumentPath: documentPath, ...detail }),
+  );
 }
 
 export function createConflictHeldRemoval(ports: ConflictHeldRemovalPorts): ConflictHeldRemoval {
@@ -59,19 +61,19 @@ export function createConflictHeldRemoval(ports: ConflictHeldRemovalPorts): Conf
     entry.armed = null;
   }
 
-  function settle(docName: string): void {
-    const entry = waiting.get(docName);
+  function settle(documentPath: string): void {
+    const entry = waiting.get(documentPath);
     if (entry !== undefined) disarm(entry);
-    waiting.delete(docName);
+    waiting.delete(documentPath);
   }
 
-  function end(docName: string, entry: Waiting, detail: Record<string, string>): void {
-    settle(docName);
-    log('warn', 'removal.conflict-hold-ended', docName, detail);
-    ports.remove(docName, entry.hadOpenProvider);
+  function end(documentPath: string, entry: Waiting, detail: Record<string, string>): void {
+    settle(documentPath);
+    log('warn', 'removal.conflict-hold-ended', documentPath, detail);
+    ports.remove(documentPath, entry.hadOpenProvider);
   }
 
-  function apply(docName: string, entry: Waiting, reading: ConflictReading): void {
+  function apply(documentPath: string, entry: Waiting, reading: ConflictReading): void {
     if (reading.kind === 'unknown') {
       if (entry.armed !== null) {
         entry.armed.why = reading.why;
@@ -79,7 +81,7 @@ export function createConflictHeldRemoval(ports: ConflictHeldRemovalPorts): Conf
       }
       const timer = setTimeout(
         () => {
-          end(docName, entry, { cause: 'state-unavailable', why: armed.why });
+          end(documentPath, entry, { cause: 'state-unavailable', why: armed.why });
           releaseIfIdle();
         },
         entry.held === null ? UNDETERMINED_CONFLICT_LIMIT_MS : HELD_UNDETERMINED_CONFLICT_LIMIT_MS,
@@ -90,46 +92,47 @@ export function createConflictHeldRemoval(ports: ConflictHeldRemovalPorts): Conf
     }
     disarm(entry);
     if (reading.kind === 'conflict') {
-      if (entry.held === null) log('info', 'removal.cleanup-held-by-conflict', docName);
+      if (entry.held === null) log('info', 'removal.cleanup-held-by-conflict', documentPath);
       entry.held = { relPath: reading.relPath, sinceMs: reading.sinceMs };
       return;
     }
     if (entry.held === null) {
-      settle(docName);
-      ports.remove(docName, entry.hadOpenProvider);
+      settle(documentPath);
+      ports.remove(documentPath, entry.hadOpenProvider);
       return;
     }
     if (reading.kind === 'unbound') {
-      end(docName, entry, { cause: 'no-folder-state' });
+      end(documentPath, entry, { cause: 'no-folder-state' });
       return;
     }
-    settle(docName);
-    if (reading.resolved) log('info', 'removal.cleanup-released-by-resolution', docName);
-    else log('warn', 'removal.conflict-hold-cleared-unresolved', docName);
-    ports.reconnect(docName);
+    settle(documentPath);
+    if (reading.resolved) log('info', 'removal.cleanup-released-by-resolution', documentPath);
+    else log('warn', 'removal.conflict-hold-cleared-unresolved', documentPath);
+    ports.reconnect(documentPath);
   }
 
   function review(): void {
-    for (const [docName, entry] of waiting) apply(docName, entry, ports.read(docName, entry.held));
+    for (const [documentPath, entry] of waiting)
+      apply(documentPath, entry, ports.read(documentPath, entry.held));
     releaseIfIdle();
   }
 
   return {
-    docDeleted({ docName, hadOpenProvider }) {
-      if (waiting.has(docName)) return;
-      const reading = ports.read(docName, null);
+    docDeleted({ documentPath, hadOpenProvider }) {
+      if (waiting.has(documentPath)) return;
+      const reading = ports.read(documentPath, null);
       if (reading.kind === 'clear' || reading.kind === 'unbound') {
-        ports.remove(docName, hadOpenProvider);
+        ports.remove(documentPath, hadOpenProvider);
         return;
       }
       const entry: Waiting = { hadOpenProvider, held: null, armed: null };
-      waiting.set(docName, entry);
-      apply(docName, entry, reading);
+      waiting.set(documentPath, entry);
+      apply(documentPath, entry, reading);
       if (unsubscribe === null) unsubscribe = ports.subscribe(review);
       releaseIfIdle();
     },
     dispose() {
-      for (const docName of waiting.keys()) settle(docName);
+      for (const documentPath of waiting.keys()) settle(documentPath);
       releaseIfIdle();
     },
   };
@@ -137,25 +140,29 @@ export function createConflictHeldRemoval(ports: ConflictHeldRemovalPorts): Conf
 
 interface ReconnectablePool {
   readonly entries: ReadonlyMap<string, unknown>;
-  prewarm(docName: string): unknown;
+  prewarm(documentPath: string): unknown;
 }
 
 export function reconnectHeldDocument(
   pool: ReconnectablePool,
-  docName: string,
-  recycle: (docName: string) => void,
+  documentPath: string,
+  recycle: (documentPath: string) => void,
 ): void {
-  const before = pool.entries.get(docName);
+  const before = pool.entries.get(documentPath);
   if (before === undefined) return;
-  recycle(docName);
-  const after = pool.entries.get(docName);
+  recycle(documentPath);
+  const after = pool.entries.get(documentPath);
   if (after === undefined) {
-    pool.prewarm(docName);
+    pool.prewarm(documentPath);
     return;
   }
   if (after === before) {
     console.warn(
-      JSON.stringify({ event: 'removal.reconnect-skipped', kind: 'deleted', fromDocName: docName }),
+      JSON.stringify({
+        event: 'removal.reconnect-skipped',
+        kind: 'deleted',
+        fromDocumentPath: documentPath,
+      }),
     );
   }
 }

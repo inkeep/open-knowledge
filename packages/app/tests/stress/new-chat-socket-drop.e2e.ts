@@ -23,8 +23,8 @@ test('a new chat whose socket drops before the answer becomes one chat, and its 
   api,
   workerServer,
 }) => {
-  const docName = `socket-drop-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Socket drop fixture\n' }]);
+  const documentPath = `socket-drop-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Socket drop fixture\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   const answeredChats: string[] = [];
   let socketsOpened = 0;
@@ -68,13 +68,13 @@ test('a new chat whose socket drops before the answer becomes one chat, and its 
       });
     });
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const tabs = page.locator('[data-agents-panel-mount] [role="tab"][data-tab-id]');
     await expect(page.locator(`[role="tab"][data-tab-id="${fixture.threadId}"]`)).toHaveCount(1);
 
     await sendAgentThreadLaunches(page, [
-      { sender: 'new chat', agentId: fixture.agentId, docName },
+      { sender: 'new chat', agentId: fixture.agentId, documentPath },
     ]);
 
     const launchOutcomes = () => readLaunchOutcomes(page);

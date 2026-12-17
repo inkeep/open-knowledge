@@ -20,7 +20,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useLinkedFilePath } from '@/components/linked-document-path';
 import { usePageList } from '@/components/PageListContext';
-import { isKnownPageOrTextDocName } from '@/components/page-membership';
+import { isKnownPageOrTextPath } from '@/components/page-membership';
 import { Badge } from '@/components/ui/base-badge';
 import { Button } from '@/components/ui/base-button';
 import {
@@ -64,9 +64,9 @@ import { cn } from '@/lib/utils';
 
 const INITIAL_VISIBLE = 5;
 
-function compactDocPath(docName: string): string {
-  const segments = docName.split('/');
-  if (segments.length <= 2) return docName;
+function compactDocPath(documentPath: string): string {
+  const segments = documentPath.split('/');
+  if (segments.length <= 2) return documentPath;
   return `…/${segments.slice(-2).join('/')}`;
 }
 
@@ -238,11 +238,11 @@ function LinkRow({
 }
 
 function BacklinksSection({
-  docName,
+  documentPath,
   onDestinationRequested,
 }: {
-  docName: string;
-  onDestinationRequested?: (docName: string) => void;
+  documentPath: string;
+  onDestinationRequested?: (documentPath: string) => void;
 }) {
   const { t } = useLingui();
   const {
@@ -254,8 +254,8 @@ function BacklinksSection({
     error: pageListError,
     refetch: refetchListing,
   } = usePageList();
-  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
-  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const known = isKnownPageOrTextPath({ pages, filePaths, assetPaths }, documentPath);
+  const linkedPath = useLinkedFilePath(documentPath, { documentIndex, assetPaths });
   const {
     data,
     isLoading: fetching,
@@ -273,9 +273,9 @@ function BacklinksSection({
   const backlinks = data?.items ?? [];
   const isUnresolvable = !loading && pageListError === null && !known && data !== undefined;
   const [expanded, setExpanded] = useState(false);
-  const [prevDocName, setPrevDocName] = useState(docName);
-  if (prevDocName !== docName) {
-    setPrevDocName(docName);
+  const [prevPath, setPrevPath] = useState(documentPath);
+  if (prevPath !== documentPath) {
+    setPrevPath(documentPath);
     setExpanded(false);
   }
   const visible = expanded ? backlinks : backlinks.slice(0, INITIAL_VISIBLE);
@@ -319,7 +319,7 @@ function BacklinksSection({
               <div className="flex flex-col gap-1">
                 {visible.map((backlink) => {
                   const backlinkPath = DocumentPathSchema.parse(backlink.path);
-                  const backlinkDocName = documentIndex.docNameAt(backlinkPath);
+                  const backlinkDocumentPath = documentIndex.listedPath(backlinkPath);
                   return (
                     <LinkRow
                       key={backlink.id}
@@ -330,8 +330,8 @@ function BacklinksSection({
                       anchor={backlink.anchor}
                       href={routeHref(hashFromDocPath(backlinkPath, backlink.anchor))}
                       onClick={() => {
-                        if (backlinkDocName !== undefined)
-                          onDestinationRequested?.(backlinkDocName);
+                        if (backlinkDocumentPath !== undefined)
+                          onDestinationRequested?.(backlinkDocumentPath);
                       }}
                     />
                   );
@@ -351,11 +351,11 @@ function BacklinksSection({
 }
 
 function ForwardLinksSection({
-  docName,
+  documentPath,
   onDestinationRequested,
 }: {
-  docName: string;
-  onDestinationRequested?: (docName: string) => void;
+  documentPath: string;
+  onDestinationRequested?: (documentPath: string) => void;
 }) {
   const { t } = useLingui();
   const {
@@ -368,8 +368,8 @@ function ForwardLinksSection({
     error: pageListError,
     refetch: refetchListing,
   } = usePageList();
-  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
-  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const known = isKnownPageOrTextPath({ pages, filePaths, assetPaths }, documentPath);
+  const linkedPath = useLinkedFilePath(documentPath, { documentIndex, assetPaths });
   const {
     data,
     isLoading: fetching,
@@ -390,9 +390,9 @@ function ForwardLinksSection({
   const isUnresolvable = !pagesLoading && pageListError === null && !known && data !== undefined;
   const [creatingKey, setCreatingKey] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [prevDocName, setPrevDocName] = useState(docName);
-  if (prevDocName !== docName) {
-    setPrevDocName(docName);
+  const [prevPath, setPrevPath] = useState(documentPath);
+  if (prevPath !== documentPath) {
+    setPrevPath(documentPath);
     setExpanded(false);
     setCreatingKey(null);
   }
@@ -503,7 +503,7 @@ function ForwardLinksSection({
     }
 
     const linkedPath = DocumentPathSchema.parse(link.path);
-    const linkedDocName = documentIndex.docNameAt(linkedPath);
+    const linkedDocumentPath = documentIndex.listedPath(linkedPath);
     return (
       <LinkRow
         key={key}
@@ -514,7 +514,7 @@ function ForwardLinksSection({
         anchor={link.anchor}
         href={routeHref(hashFromDocPath(linkedPath, link.anchor))}
         onClick={() => {
-          if (linkedDocName !== undefined) onDestinationRequested?.(linkedDocName);
+          if (linkedDocumentPath !== undefined) onDestinationRequested?.(linkedDocumentPath);
         }}
       />
     );
@@ -592,10 +592,10 @@ function UnsupportedLinks() {
 }
 
 function LocalFilesSection({
-  docName,
+  documentPath,
   onDestinationComplete,
 }: {
-  docName: string;
+  documentPath: string;
   onDestinationComplete?: (target?: HTMLElement) => void;
 }) {
   const { t } = useLingui();
@@ -608,8 +608,8 @@ function LocalFilesSection({
     error: pageListError,
     refetch: refetchListing,
   } = usePageList();
-  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
-  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const known = isKnownPageOrTextPath({ pages, filePaths, assetPaths }, documentPath);
+  const linkedPath = useLinkedFilePath(documentPath, { documentIndex, assetPaths });
   const {
     data,
     isLoading: fetching,
@@ -626,9 +626,9 @@ function LocalFilesSection({
   const building = useLinkIndexBuilding(error, () => void refetch());
   const isUnresolvable = !pagesLoading && pageListError === null && !known && data !== undefined;
   const [expanded, setExpanded] = useState(false);
-  const [prevDocName, setPrevDocName] = useState(docName);
-  if (prevDocName !== docName) {
-    setPrevDocName(docName);
+  const [prevPath, setPrevPath] = useState(documentPath);
+  if (prevPath !== documentPath) {
+    setPrevPath(documentPath);
     setExpanded(false);
   }
   const assets = data?.assets;
@@ -642,12 +642,12 @@ function LocalFilesSection({
 
   function navigateToReference(reference: ForwardLinkAssetReference): void {
     const detail: LintNavDetail = {
-      docName,
+      documentPath,
       line: reference.line + 1,
       column: reference.column + 1,
       onNavigated: onDestinationComplete,
     };
-    rememberPendingSourceNavigation(docName, { kind: 'lint', detail });
+    rememberPendingSourceNavigation(documentPath, { kind: 'lint', detail });
     window.dispatchEvent(new CustomEvent(LINT_NAV_EVENT, { detail }));
   }
 
@@ -765,24 +765,33 @@ function LocalFilesSection({
 }
 
 export function LinksPanel({
-  docName,
+  documentPath,
   className = '',
   onDestinationRequested,
   onDestinationComplete,
 }: {
-  docName: string;
+  documentPath: string;
   className?: string;
-  onDestinationRequested?: (docName: string) => void;
+  onDestinationRequested?: (documentPath: string) => void;
   onDestinationComplete?: (target?: HTMLElement) => void;
 }) {
   return (
     <Panel className={className}>
       <PanelBody className="px-0 py-0">
-        <ForwardLinksSection docName={docName} onDestinationRequested={onDestinationRequested} />
+        <ForwardLinksSection
+          documentPath={documentPath}
+          onDestinationRequested={onDestinationRequested}
+        />
         <Separator />
-        <LocalFilesSection docName={docName} onDestinationComplete={onDestinationComplete} />
+        <LocalFilesSection
+          documentPath={documentPath}
+          onDestinationComplete={onDestinationComplete}
+        />
         <Separator />
-        <BacklinksSection docName={docName} onDestinationRequested={onDestinationRequested} />
+        <BacklinksSection
+          documentPath={documentPath}
+          onDestinationRequested={onDestinationRequested}
+        />
       </PanelBody>
     </Panel>
   );

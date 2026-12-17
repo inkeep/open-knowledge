@@ -79,18 +79,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function armReplay(serverContent: string): { docName: string; ytext: Y.Text } {
-  const docName = `pp-diverged-${randomUUID()}`;
+function armReplay(serverContent: string): { documentPath: string; ytext: Y.Text } {
+  const documentPath = `pp-diverged-${randomUUID()}`;
   const { delta, fullState } = buildTwoSurfaceState(BASE_MD, BUFFERED_MD);
   pool = new ProviderPool(3, DUMMY_WS);
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (!entry) throw new Error('expected entry');
   entry.observerCleanup = () => {};
   const ytext = entry.provider.document.getText('source');
   ytext.insert(0, serverContent);
-  pool.__test_seedBufferedUpdate(docName, delta, { fullState, durable: false });
+  pool.__test_seedBufferedUpdate(documentPath, delta, { fullState, durable: false });
   entry.provider.emit('synced', { state: true });
-  return { docName, ytext };
+  return { documentPath, ytext };
 }
 
 describe('content-level replay against content the server has moved past', () => {
@@ -122,15 +122,15 @@ describe('content-level replay of an edit the comparator cannot see', () => {
   const BLANK_RUN_MD = '# Notes\n\n\n\nSettled paragraph.\n';
 
   it('recovers buffered blank lines the server state lacks', async () => {
-    const docName = `pp-blank-${randomUUID()}`;
+    const documentPath = `pp-blank-${randomUUID()}`;
     const { delta, fullState } = buildTwoSurfaceState(BASE_MD, BLANK_RUN_MD);
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     const ytext = entry.provider.document.getText('source');
     ytext.insert(0, BASE_MD);
-    pool.__test_seedBufferedUpdate(docName, delta, { fullState, durable: false });
+    pool.__test_seedBufferedUpdate(documentPath, delta, { fullState, durable: false });
     entry.provider.emit('synced', { state: true });
 
     await vi.waitFor(() => {
@@ -159,7 +159,7 @@ describe('content-level replay of a rich-text edit keeps the page head', () => {
       '\r\n',
     ],
   ])('a page with %s', async (_shape, head, eol) => {
-    const docName = `pp-head-${randomUUID()}`;
+    const documentPath = `pp-head-${randomUUID()}`;
     const serverPage = `${head}${BASE_MD.replaceAll('\n', eol)}`;
     const editedPage = `${head}${EDITED_BODY.replaceAll('\n', eol)}`;
     const buffered = new Y.Doc();
@@ -175,12 +175,12 @@ describe('content-level replay of a rich-text edit keeps the page head', () => {
     const fullState = Y.encodeStateAsUpdate(buffered);
     buffered.destroy();
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     const ytext = entry.provider.document.getText('source');
     ytext.insert(0, serverPage);
-    pool.__test_seedBufferedUpdate(docName, fullState, { fullState, durable: false });
+    pool.__test_seedBufferedUpdate(documentPath, fullState, { fullState, durable: false });
     entry.provider.emit('synced', { state: true });
 
     await vi.waitFor(() => {
@@ -192,7 +192,7 @@ describe('content-level replay of a rich-text edit keeps the page head', () => {
 
 describe('content-level replay of a deletion onto a rebuilt page', () => {
   it('removes the deleted line the rebuilt page still shows', async () => {
-    const docName = `pp-rebuilt-deletion-${randomUUID()}`;
+    const documentPath = `pp-rebuilt-deletion-${randomUUID()}`;
     const buffered = new Y.Doc();
     buffered.transact(() => {
       buffered.getText('source').insert(0, BUFFERED_MD);
@@ -211,12 +211,12 @@ describe('content-level replay of a deletion onto a rebuilt page', () => {
     buffered.destroy();
     expect(Y.decodeUpdate(delta).structs, 'the saved edit only deletes').toHaveLength(0);
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     const ytext = entry.provider.document.getText('source');
     ytext.insert(0, BUFFERED_MD);
-    pool.__test_seedBufferedUpdate(docName, delta, { fullState, durable: false });
+    pool.__test_seedBufferedUpdate(documentPath, delta, { fullState, durable: false });
     entry.provider.emit('synced', { state: true });
 
     await vi.waitFor(() => {
@@ -229,7 +229,7 @@ describe('content-level replay of a deletion onto a rebuilt page', () => {
 
 describe('content-level replay of an edit typed into an empty page the server rebuilt', () => {
   it('writes the typed text into the rebuilt empty page', async () => {
-    const docName = `pp-rebuilt-empty-${randomUUID()}`;
+    const documentPath = `pp-rebuilt-empty-${randomUUID()}`;
     const typed = 'Typed into an empty page.';
     const buffered = new Y.Doc();
     const paragraphText = new Y.XmlText();
@@ -245,7 +245,7 @@ describe('content-level replay of an edit typed into an empty page the server re
     const fullState = Y.encodeStateAsUpdate(buffered);
     buffered.destroy();
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     const live = entry.provider.document;
@@ -256,7 +256,7 @@ describe('content-level replay of an edit typed into an empty page the server re
       live.getXmlFragment('default').insert(0, [paragraph]);
     });
     const ytext = live.getText('source');
-    pool.__test_seedBufferedUpdate(docName, delta, { fullState, durable: false });
+    pool.__test_seedBufferedUpdate(documentPath, delta, { fullState, durable: false });
     entry.provider.emit('synced', { state: true });
 
     await vi.waitFor(() => {

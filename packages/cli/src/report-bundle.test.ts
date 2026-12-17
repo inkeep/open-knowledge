@@ -1772,7 +1772,7 @@ describe('collectReportBundle — loss events the writer just recorded', () => {
 
     const recorded = {
       event: 'guard-defer',
-      docName: 'notes/plan',
+      documentPath: 'notes/plan',
       writerId: null,
       site: 'site-2',
       lostLen: 12,
@@ -1795,6 +1795,9 @@ describe('collectReportBundle — loss events the writer just recorded', () => {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line));
-    expect(lines).toEqual([expect.objectContaining({ ...recorded, ts: 4242, seq: 1 })]);
+    const { documentPath, ...event } = recorded;
+    expect(lines).toEqual([
+      expect.objectContaining({ ...event, docName: documentPath, ts: 4242, seq: 1 }),
+    ]);
   });
 });

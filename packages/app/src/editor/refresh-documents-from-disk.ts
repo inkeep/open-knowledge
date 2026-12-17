@@ -10,18 +10,18 @@ function failureMessage(err: unknown): string {
   return String(err instanceof Error ? err.message : err);
 }
 
-export async function refreshDocumentsFromDisk(docNames: readonly string[]): Promise<void> {
-  if (docNames.length === 0) return;
+export async function refreshDocumentsFromDisk(documentPaths: readonly string[]): Promise<void> {
+  if (documentPaths.length === 0) return;
   let api: Awaited<ReturnType<typeof connectLocalApi>>;
   try {
     api = await connectLocalApi({ validation: 'full' });
   } catch (err) {
-    warnRefreshFailed({ docCount: docNames.length, message: failureMessage(err) });
+    warnRefreshFailed({ docCount: documentPaths.length, message: failureMessage(err) });
     return;
   }
   if (api === undefined) return;
-  for (let start = 0; start < docNames.length; start += DOCUMENT_REFRESH_MAX_DOCS) {
-    const batch = docNames.slice(start, start + DOCUMENT_REFRESH_MAX_DOCS);
+  for (let start = 0; start < documentPaths.length; start += DOCUMENT_REFRESH_MAX_DOCS) {
+    const batch = documentPaths.slice(start, start + DOCUMENT_REFRESH_MAX_DOCS);
     try {
       await api.documents.refresh({ paths: batch });
     } catch (err) {

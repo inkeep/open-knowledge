@@ -14,7 +14,7 @@ const SIZE_DRIFT_PCT_THRESHOLD = 15;
 const DISTANCE_DRIFT_RATIO_THRESHOLD = 0.3;
 
 interface TraceEvent {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly contentBytes: number;
   readonly openedAt: number;
 }
@@ -72,18 +72,18 @@ export function computeMedianRotationDistance(events: ReadonlyArray<TraceEvent>)
   const distances: number[] = [];
   for (let i = 0; i < events.length; i++) {
     const ev = events[i] as TraceEvent;
-    const prior = lastVisit.get(ev.docName);
+    const prior = lastVisit.get(ev.documentPath);
     if (prior !== undefined) {
       const distinctBetween = new Set<string>();
       for (let j = prior + 1; j < i; j++) {
         const between = events[j] as TraceEvent;
-        if (between.docName !== ev.docName) {
-          distinctBetween.add(between.docName);
+        if (between.documentPath !== ev.documentPath) {
+          distinctBetween.add(between.documentPath);
         }
       }
       distances.push(distinctBetween.size);
     }
-    lastVisit.set(ev.docName, i);
+    lastVisit.set(ev.documentPath, i);
   }
   if (distances.length === 0) return null;
   distances.sort((a, b) => a - b);
@@ -115,12 +115,12 @@ export function loadTraces(traceDir: string): TraceEvent[] {
         continue;
       }
       if (
-        typeof parsed.docName === 'string' &&
+        typeof parsed.documentPath === 'string' &&
         typeof parsed.contentBytes === 'number' &&
         typeof parsed.openedAt === 'number'
       ) {
         events.push({
-          docName: parsed.docName,
+          documentPath: parsed.documentPath,
           contentBytes: parsed.contentBytes,
           openedAt: parsed.openedAt,
         });
@@ -133,7 +133,7 @@ export function loadTraces(traceDir: string): TraceEvent[] {
 
 export function summarizeTraces(events: ReadonlyArray<TraceEvent>): RealismStats {
   const classes = events.map((e) => classifyContentBytes(e.contentBytes));
-  const distinct = new Set(events.map((e) => e.docName));
+  const distinct = new Set(events.map((e) => e.documentPath));
   return {
     totalEvents: events.length,
     distinctDocs: distinct.size,
@@ -314,7 +314,7 @@ function main(): void {
         `defensible via the parallel-design verdict-robustness check (D20).`,
         '',
         `To capture traces, log doc-open events as JSONL into ${args.traceDir}`,
-        `with shape { docName, contentBytes, openedAt }.`,
+        `with shape { documentPath, contentBytes, openedAt }.`,
       ].join('\n'),
     );
     return;

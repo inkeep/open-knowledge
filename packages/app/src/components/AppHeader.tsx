@@ -198,10 +198,10 @@ function AppHeaderBar({
   const singleFile = useSingleFileMode();
   const searchAvailable = useServerServesSearch();
   const { cloudFolderMirror } = brainCapabilities();
-  const { activeDocName, activeProvider, systemProvider } = useDocumentContext();
-  const presence = usePresence(activeProvider, systemProvider, activeDocName);
+  const { activePath, activeProvider, systemProvider } = useDocumentContext();
+  const presence = usePresence(activeProvider, systemProvider, activePath);
   useShowReportableDocument(activeProvider);
-  const managedArtifact = activeDocName ? parseManagedArtifactName(activeDocName) : null;
+  const managedArtifact = activePath ? parseManagedArtifactName(activePath) : null;
   const desktopBridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   const isElectronHost = desktopBridge != null;
   const foldsBadges = isElectronHost && desktopBridge.platform !== 'darwin';
@@ -347,7 +347,7 @@ function AppHeaderBar({
       {hostJoinAction}
       {!managedArtifact && (
         <Suspense fallback={null}>
-          <OpenInDesktopButton doc={activeDocName} />
+          <OpenInDesktopButton doc={activePath} />
         </Suspense>
       )}
       {canStartSync && desktopBridge !== undefined ? (
@@ -396,7 +396,7 @@ function AppHeaderBar({
       <ErrorBoundary
         fallbackRender={() => null}
         onError={onPillRenderError}
-        resetKeys={[activeDocName]}
+        resetKeys={[activePath]}
       >
         <HeaderSearchBar
           onClick={onOpenSearch}

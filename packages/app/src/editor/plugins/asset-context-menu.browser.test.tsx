@@ -36,7 +36,7 @@ import {
 import { stubApiRoutes } from '../../../tests/foundation/api-routes.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { OK_CHUNK_WRAPPER_CLASS } from '../extensions/chunk-wrapper-decoration';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { InternalLink } from '../extensions/internal-link';
 import { sharedExtensions } from '../extensions/shared';
 import { InteractionLayerView } from '../interaction-layer';
@@ -76,7 +76,7 @@ const DOC_SCOPED_EXTENSIONS = new Set([
 
 const CHIP_SELECTOR = '[data-wiki-link][data-target="guides/install"]';
 
-const LINKED_DOCUMENT: CloudSyncedFile = { kind: 'document', docName: 'guides/install.md' };
+const LINKED_DOCUMENT: CloudSyncedFile = { kind: 'document', documentPath: 'guides/install.md' };
 
 const ON_CHIP = 'the [[guides/install]] chip';
 const ON_EDITOR = 'the editor';
@@ -88,11 +88,13 @@ const CHIP_PREVIEW_NAME = /: guides\/install$/;
 function editorExtensions(trace?: AssetMenuTrace) {
   const tracedLink =
     trace &&
-    InternalLink.configure({ docName: DOC_NAME }).extend({
+    InternalLink.configure({ documentPath: DOC_NAME }).extend({
       addProseMirrorPlugins() {
         const plugins = this.parent?.() ?? [];
-        const key = createAssetContextMenuPlugin({ editor: this.editor, sourceDocName: DOC_NAME })
-          .spec.key;
+        const key = createAssetContextMenuPlugin({
+          editor: this.editor,
+          sourceDocumentPath: DOC_NAME,
+        }).spec.key;
         const assetMenu = plugins.find((plugin) => plugin.spec.key === key);
         if (assetMenu) traceAssetMenuHandler(assetMenu, trace);
         return plugins;
@@ -102,7 +104,7 @@ function editorExtensions(trace?: AssetMenuTrace) {
     tracedLink && ext.name === tracedLink.name
       ? tracedLink
       : DOC_SCOPED_EXTENSIONS.has(ext.name)
-        ? ext.configure({ docName: DOC_NAME })
+        ? ext.configure({ documentPath: DOC_NAME })
         : ext,
   );
 }
@@ -132,7 +134,7 @@ function SyncedCloudEditor({
   }, [portalTarget]);
   useEffect(() => {
     if (!editor) return;
-    setEditorDocName(editor, DOC_NAME);
+    setEditorPath(editor, DOC_NAME);
     editor.commands.setContent(documentContent(markdown));
   }, [editor, markdown]);
   useEffect(() => {
@@ -163,9 +165,9 @@ function installSyncedCloudWindow(): DesktopCloudHost {
       folderItem('guides', { hasChildren: true }),
       folderItem('assets', { hasChildren: true }),
       folderItem('notes', { hasChildren: true }),
-      ...['guides/install', DOC_NAME].map((docName) =>
-        documentItem(`${docName}.md`, {
-          title: docName,
+      ...['guides/install', DOC_NAME].map((documentPath) =>
+        documentItem(`${documentPath}.md`, {
+          title: documentPath,
           size: 1,
           updatedAt: '2026-10-20T00:00:00.000Z',
         }),
@@ -1401,7 +1403,7 @@ describe('image menu in single-file sessions', () => {
     workspaceId: 'review-team',
     brainId: '11111111-2222-4333-8444-555555555555',
     documentId: '22222222-2222-4333-8444-555555555555',
-    docName: 'trip-notes',
+    documentPath: 'trip-notes',
     docExt: '.md',
     principalId: 'principal-guest',
     capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })

@@ -138,9 +138,9 @@ export function ownsRecoveryBrain(scope: RecoveryScope): boolean {
 
 function recoveredDocumentPath(edit: RecoveredEdit, recovered: string, suffix: number): string {
   const numbered = `${recovered}${suffix === 1 ? '' : ` ${suffix}`}`;
-  const slash = edit.docName.lastIndexOf('/');
-  const folder = slash < 0 ? '' : edit.docName.slice(0, slash + 1);
-  const leaf = edit.docName.slice(slash + 1);
+  const slash = edit.documentPath.lastIndexOf('/');
+  const folder = slash < 0 ? '' : edit.documentPath.slice(0, slash + 1);
+  const leaf = edit.documentPath.slice(slash + 1);
   const dot = leaf.lastIndexOf('.');
   if (dot > 0) return `${folder}${leaf.slice(0, dot)} (${numbered})${leaf.slice(dot)}`;
   return `${folder}${numbered}/${leaf}`;

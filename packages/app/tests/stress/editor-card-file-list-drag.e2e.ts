@@ -48,10 +48,10 @@ for (const grab of GRABS) {
     page,
     api,
   }) => {
-    const docName = `editor-card-file-list-drag-${test.info().workerIndex}-${grab.offsetPx + 4}`;
-    await api.seedDocs([{ name: docName, markdown: `# ${docName}\n\nbody\n` }]);
+    const documentPath = `editor-card-file-list-drag-${test.info().workerIndex}-${grab.offsetPx + 4}`;
+    await api.seedDocs([{ name: documentPath, markdown: `# ${documentPath}\n\nbody\n` }]);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForEditorWithFileList(page);
 
     const fileList = page.locator(FILE_LIST);

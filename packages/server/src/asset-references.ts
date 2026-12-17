@@ -61,11 +61,11 @@ interface ResolvedReferencedAsset {
 
 function resolveReferencedAssetWithinContentDir(args: {
   contentDir: string;
-  fromDocName: string;
+  fromDocumentPath: string;
   href: string;
   literal: boolean;
 }): ResolvedReferencedAsset | null {
-  const relativeAssetPath = linkableAssetBrainPath(args.fromDocName, args.href, args.literal);
+  const relativeAssetPath = linkableAssetBrainPath(args.fromDocumentPath, args.href, args.literal);
   if (!relativeAssetPath) return null;
   const requestedPath = resolve(args.contentDir, relativeAssetPath);
   let canonicalPath: string;
@@ -94,7 +94,7 @@ function resolveReferencedAssetWithinContentDir(args: {
 
 export function resolveReferencedAssetPath(args: {
   contentDir: string;
-  fromDocName: string;
+  fromDocumentPath: string;
   href: string;
   literal: boolean;
 }): string | null {
@@ -131,13 +131,13 @@ export function collectReferencedAssets(args: {
     return [];
   }
   const byPath = new Map<string, ReferencedAssetEntry>();
-  for (const [docName, entry] of args.fileIndex) {
+  for (const [documentPath, entry] of args.fileIndex) {
     const markdown = args.readMarkdown(entry.canonicalPath);
     if (markdown === null) continue;
     for (const ref of extractLocalAssetReferences(markdown)) {
       const asset = resolveReferencedAssetWithinContentDir({
         contentDir,
-        fromDocName: docName,
+        fromDocumentPath: documentPath,
         href: ref.href,
         literal: ref.literal,
       });
@@ -146,7 +146,7 @@ export function collectReferencedAssets(args: {
       const mediaKind = mediaKindForAssetPath(asset.absolutePath);
       const existing = byPath.get(asset.relativePath);
       if (existing) {
-        if (!existing.referencedBy.includes(docName)) existing.referencedBy.push(docName);
+        if (!existing.referencedBy.includes(documentPath)) existing.referencedBy.push(documentPath);
         continue;
       }
       byPath.set(asset.relativePath, {
@@ -157,7 +157,7 @@ export function collectReferencedAssets(args: {
         size: asset.stat.size,
         modified: asset.stat.mtime.toISOString(),
         changeKey: asset.changeKey,
-        referencedBy: [docName],
+        referencedBy: [documentPath],
       });
     }
   }

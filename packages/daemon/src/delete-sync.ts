@@ -294,13 +294,13 @@ export class DeleteSync {
     );
   }
 
-  #recordLostRace(actor: string, docName: string, detail: string): void {
+  #recordLostRace(actor: string, documentPath: string, detail: string): void {
     this.#notices.record({
       workspaceId: this.#workspaceId,
       actor,
-      doc: docName,
+      doc: documentPath,
       reason: DELETE_LOST_TO_EDIT,
-      detail: `delete of '${docName}' lost to ${detail}; the doc survives`,
+      detail: `delete of '${documentPath}' lost to ${detail}; the doc survives`,
     });
   }
 }

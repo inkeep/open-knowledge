@@ -16,10 +16,10 @@ vi.doMock('@/lib/documents-events', () => ({
 const { PageListProvider, usePageList } = await import('./PageListContext');
 const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
 
-function registryDocumentRow(docName: string) {
+function registryDocumentRow(documentPath: string) {
   return {
     kind: 'document',
-    docName,
+    documentPath,
     docExt: '.md',
     size: 0,
     modified: '1970-01-01T00:00:00.000Z',
@@ -28,9 +28,13 @@ function registryDocumentRow(docName: string) {
   };
 }
 
-function titledDocumentRow(docName: string, title: string, extra: Record<string, unknown> = {}) {
+function titledDocumentRow(
+  documentPath: string,
+  title: string,
+  extra: Record<string, unknown> = {},
+) {
   return {
-    ...registryDocumentRow(docName),
+    ...registryDocumentRow(documentPath),
     title,
     size: 1,
     modified: '2026-01-01T00:00:00.000Z',
@@ -78,18 +82,18 @@ afterEach(() => {
 
 describe('PageListContext membership across storage profiles', () => {
   test('cloud profile: an untitled registry document is a pages member titled by its name once loading settles', async () => {
-    const registryDocNames = [
+    const registryPaths = [
       'qa-empty',
       'qa-journey-alpha',
       'qa-link-source',
       'qa-link-target',
       'qa-no-headings',
     ];
-    listedEntries = registryDocNames.map(registryDocumentRow);
+    listedEntries = registryPaths.map(registryDocumentRow);
 
     const content = await mountAndSettle();
 
-    expect(content.textContent).toBe(registryDocNames.join(','));
+    expect(content.textContent).toBe(registryPaths.join(','));
     const list = currentPageList();
     expect(list.pages.has('qa-journey-alpha')).toBe(true);
     expect(list.pagesBySlug.get('qa-journey-alpha')).toBe('qa-journey-alpha');
@@ -152,7 +156,7 @@ describe('PageListContext membership across storage profiles', () => {
       },
       {
         kind: 'asset',
-        docName: 'images/pic.png',
+        documentPath: 'images/pic.png',
         path: 'images/pic.png',
         docExt: '.png',
         assetExt: '.png',

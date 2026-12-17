@@ -73,7 +73,7 @@ function Page({ access }: { access: Member }) {
       <BrainAccessBoundary access={access} brainPath={BRAIN_PATH}>
         {() => (
           <PublishSiteProvider>
-            <DocumentShare docName="launch-plan" provider={provider} />
+            <DocumentShare documentPath="launch-plan" provider={provider} />
           </PublishSiteProvider>
         )}
       </BrainAccessBoundary>

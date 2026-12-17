@@ -106,7 +106,7 @@ describe('resolving a synced item for a cloud window', () => {
     const { resolver } = rig(agent);
 
     await expect(
-      resolver.resolve(EDITOR_WINDOW, { kind: 'document', docName: 'plans/notes' }),
+      resolver.resolve(EDITOR_WINDOW, { kind: 'document', documentPath: 'plans/notes' }),
     ).resolves.toEqual({
       kind: 'synced',
       folder: FOLDER_A,
@@ -142,11 +142,11 @@ describe('resolving a synced item for a cloud window', () => {
       ['broken', { kind: 'unanswered', reason: 'error' }],
     ]);
     const agent = agentAnswering(async (_brainUrl, item) => {
-      const key = item.kind === 'document' ? item.docName : item.kind;
+      const key = item.kind === 'document' ? item.documentPath : item.kind;
       return answers.get(key) ?? { kind: 'not-bound' };
     });
     const { resolver } = rig(agent);
-    const document = (docName: string): SyncedItem => ({ kind: 'document', docName });
+    const document = (documentPath: string): SyncedItem => ({ kind: 'document', documentPath });
 
     await expect(resolver.resolve(EDITOR_WINDOW, { kind: 'root' })).resolves.toEqual({
       kind: 'synced',
@@ -228,7 +228,7 @@ describe('resolving a synced item for a cloud window', () => {
         [NOTE_WINDOW, spec(BRAIN_B)],
       ]),
     });
-    const item: SyncedItem = { kind: 'document', docName: 'x' };
+    const item: SyncedItem = { kind: 'document', documentPath: 'x' };
 
     await expect(resolver.resolve(NOTE_WINDOW, item)).resolves.toMatchObject({
       folder: FOLDER_B,
@@ -257,7 +257,7 @@ describe('resolving while the sync agent is not running', () => {
       const { resolver } = rig(agent, { host: hostAt(status) });
 
       await expect(
-        resolver.resolve(EDITOR_WINDOW, { kind: 'document', docName: 'notes' }),
+        resolver.resolve(EDITOR_WINDOW, { kind: 'document', documentPath: 'notes' }),
       ).resolves.toEqual({ kind: 'refused', reason: 'not-running' });
       expect(agent.asks).toEqual([]);
     },
@@ -283,7 +283,7 @@ describe('resolving while the sync agent is not running', () => {
     const { resolver, warnings } = rig(agent, { host });
 
     await expect(
-      resolver.resolve(EDITOR_WINDOW, { kind: 'document', docName: 'notes' }),
+      resolver.resolve(EDITOR_WINDOW, { kind: 'document', documentPath: 'notes' }),
     ).resolves.toEqual({ kind: 'refused', reason: 'not-running' });
     expect(warnings).toEqual([{ data: { code: 'failed' }, message: 'synced item query failed' }]);
   });
@@ -301,7 +301,7 @@ describe('resolving while the sync agent is not running', () => {
       const { resolver, warnings } = rig(agent, { host });
 
       await expect(
-        resolver.resolve(EDITOR_WINDOW, { kind: 'document', docName: 'notes' }),
+        resolver.resolve(EDITOR_WINDOW, { kind: 'document', documentPath: 'notes' }),
       ).resolves.toEqual({ kind: 'refused', reason: 'not-running' });
       expect(host.status()).toBe('running');
       expect(warnings).toEqual([
@@ -339,7 +339,7 @@ describe('resolving while the sync agent is not running', () => {
         return { kind: 'synced', folder: FOLDER_A, relPath: 'Notes.md', entry: 'file' };
       });
       const { resolver, warnings } = rig(agent);
-      const item: SyncedItem = { kind: 'document', docName: 'notes' };
+      const item: SyncedItem = { kind: 'document', documentPath: 'notes' };
 
       await expect(resolver.resolve(EDITOR_WINDOW, item)).resolves.toEqual({
         kind: 'refused',
@@ -361,7 +361,7 @@ describe('resolving while the sync agent is not running', () => {
       return { kind: 'synced', folder: FOLDER_A, relPath: 'Notes.md', entry: 'file' };
     });
     const { resolver, host } = rig(agent);
-    const item: SyncedItem = { kind: 'document', docName: 'notes' };
+    const item: SyncedItem = { kind: 'document', documentPath: 'notes' };
     if (host === null) throw new Error('rig without a host');
 
     await expect(resolver.resolve(EDITOR_WINDOW, item)).resolves.toEqual({
@@ -467,7 +467,7 @@ describe('resolving while the background host does not answer', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { agent, rejectFirst } = agentHoldingFirstAsk();
     const { resolver, warnings } = rig(agent);
-    const item: SyncedItem = { kind: 'document', docName: 'notes' };
+    const item: SyncedItem = { kind: 'document', documentPath: 'notes' };
 
     let settled: unknown = 'pending';
     void resolver.resolve(EDITOR_WINDOW, item).then((resolution) => {
@@ -522,7 +522,7 @@ describe('locating a handed file around the background host connecting', () => {
     vi.useRealTimers();
   });
 
-  const NOTES: SyncedItem = { kind: 'document', docName: 'notes' };
+  const NOTES: SyncedItem = { kind: 'document', documentPath: 'notes' };
   const SYNCED_NOTES = {
     kind: 'synced',
     folder: FOLDER_A,

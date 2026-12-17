@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { testDocumentPath } from './test-document-path.ts';
 
-export async function waitForActiveEditor(page: Page, docName: string): Promise<void> {
-  const documentPath = testDocumentPath(docName);
+export async function waitForActiveEditor(page: Page, documentPath: string): Promise<void> {
+  const expectedDocumentPath = testDocumentPath(documentPath);
   await expect
     .poll(
       () =>
@@ -12,8 +12,10 @@ export async function waitForActiveEditor(page: Page, docName: string): Promise<
           if (!editor?.isInitialized) return false;
           const dom = editor.view.dom;
           return dom.isConnected && dom.getClientRects().length > 0;
-        }, documentPath),
-      { message: `Registered editor for document "${documentPath}" is ready for file events` },
+        }, expectedDocumentPath),
+      {
+        message: `Registered editor for document "${expectedDocumentPath}" is ready for file events`,
+      },
     )
     .toBe(true);
 }

@@ -4,13 +4,13 @@ import { redactSecrets, SECRET_PATTERN_NAMES, scrubSecrets } from './secret-scru
 describe('scrubbing a serialized JSON payload', () => {
   it('every replacement leaves the payload parseable with its other fields intact', () => {
     const payloads: Record<string, unknown>[] = [
-      { event: 'ok-fs-error', reason: 'EACCES on /Users/alice', docName: 'notes/a' },
+      { event: 'ok-fs-error', reason: 'EACCES on /Users/alice', documentPath: 'notes/a' },
       { home: '/Users/bob', db: 'postgres://u:p@h/x' },
-      { event: 'ok-x', detail: 'authorization: Bearer abc123', docName: 'notes/b' },
-      { event: 'ok-x', authorization: 'Bearer abc123', docName: 'notes/c' },
+      { event: 'ok-x', detail: 'authorization: Bearer abc123', documentPath: 'notes/b' },
+      { event: 'ok-x', authorization: 'Bearer abc123', documentPath: 'notes/c' },
       { a: '/home/alice', b: { c: 'x/y' } },
       { msg: 'content dir /Users/alice missing entry "plan"' },
-      { token: 'ghp_0123456789abcdefghijklmnopqrstuvwxyz', docName: 'notes/d' },
+      { token: 'ghp_0123456789abcdefghijklmnopqrstuvwxyz', documentPath: 'notes/d' },
     ];
     for (const payload of payloads) {
       const parsed = JSON.parse(scrubSecrets(JSON.stringify(payload))) as Record<string, unknown>;

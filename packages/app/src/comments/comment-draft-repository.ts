@@ -122,13 +122,14 @@ const outboxSchema = z.object({
   threadId: z.string().nullable(),
 });
 const outboxHoldSchema = z.object({ notBefore: z.number().int().nonnegative() });
+const STORED_PATH = 'docName';
 const awaitingDocumentSchema = z.object({
   schemaVersion: z.literal(1),
   awaiting: z.literal('document'),
   account: z.string(),
   scope: z.string(),
   branch: z.string().optional(),
-  docName: z.string().min(1),
+  documentPath: z.string().min(1),
   draftId: z.string().min(1),
   operationId: CommentOperationIdSchema,
   clientCreatedAt: z.number().int().nonnegative(),
@@ -378,7 +379,9 @@ function listedOutbox(value: unknown): CommentOutboxRecord | null {
   }
 }
 function awaitingDocument(value: unknown): CommentAwaitingDocument | null {
-  const parsed = awaitingDocumentSchema.safeParse(value);
+  if (typeof value !== 'object' || value === null || !(STORED_PATH in value)) return null;
+  const { [STORED_PATH]: documentPath, ...fields } = value;
+  const parsed = awaitingDocumentSchema.safeParse({ ...fields, documentPath });
   return parsed.success ? parsed.data : null;
 }
 function readableOutboxRecords(values: readonly unknown[]): CommentOutboxRecord[] {
@@ -875,9 +878,11 @@ export async function queueCommentAwaitingDocument(
     body: serializeCommentDraft(waiting.displayDraft.body, waiting.displayDraft.mentions),
   });
   await withSession<void>(session, 'readwrite', (tx, finish, fail) => {
+    const { documentPath, ...fields } = waiting;
+    const storedWaiting = { ...fields, [STORED_PATH]: documentPath };
     const request = tx
       .objectStore(OUTBOX)
-      .add(waiting, awaitingKey(session.scope, waiting.operationId));
+      .add(storedWaiting, awaitingKey(session.scope, waiting.operationId));
     request.onerror = () => fail(request.error);
     request.onsuccess = () => finish();
   });
@@ -906,7 +911,7 @@ export async function bindCommentAwaitingDocument(
   session: CommentDraftSession,
   operationId: string,
   page: {
-    readonly docName: string;
+    readonly documentPath: string;
     readonly docId: string;
     readonly target: CommentTarget;
     readonly anchor: { from: number; to: number; text: string } | undefined;
@@ -925,7 +930,7 @@ export async function bindCommentAwaitingDocument(
           const waiting = awaitingDocument(request.result);
           if (
             waiting === null ||
-            waiting.docName !== page.docName ||
+            waiting.documentPath !== page.documentPath ||
             !awaitingCommentFitsScope(waiting, session.scope)
           )
             return finish({ kind: 'not-waiting' });

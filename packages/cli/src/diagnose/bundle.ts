@@ -178,7 +178,7 @@ export interface CollectBundleDeps {
 interface BundleSummary {
   totalBytes: number;
   fileCount: number;
-  docNameCount: number;
+  documentPathCount: number;
   stagedDiagnosticReports: number;
   contentDirVisible: boolean;
   redacted: boolean;
@@ -360,9 +360,9 @@ function countLines(filePath: string): number {
   return count;
 }
 
-const DOC_NAME_MARKERS = ['"doc.name"', '"docName"'] as const;
+const DOC_NAME_MARKERS = ['"doc.name"', '"docName"', '"documentPath"'] as const;
 
-function countDocNameOccurrences(filePath: string): number {
+function countPathOccurrences(filePath: string): number {
   const content = readFileSync(filePath, 'utf-8');
   let count = 0;
   for (const marker of DOC_NAME_MARKERS) {
@@ -759,7 +759,7 @@ export async function collectBundle(opts: CollectBundleOpts): Promise<CollectedB
     const stagedFiles = walkStagedFiles(stagingDir);
     const files: BundleFileEntry[] = [];
     let totalBytes = 0;
-    let docNameCount = 0;
+    let documentPathCount = 0;
     for (const absPath of stagedFiles) {
       const relPath = relativeZipPath(stagingDir, absPath);
       const bytes = statSync(absPath).size;
@@ -768,7 +768,7 @@ export async function collectBundle(opts: CollectBundleOpts): Promise<CollectedB
       totalBytes += bytes;
       const diagnosticPath = relPath.replace(/^(?:legacy|earlier)\//, '');
       if (diagnosticPath.startsWith('telemetry/') || diagnosticPath.startsWith('logs/')) {
-        docNameCount += countDocNameOccurrences(absPath);
+        documentPathCount += countPathOccurrences(absPath);
       }
     }
 
@@ -818,7 +818,7 @@ export async function collectBundle(opts: CollectBundleOpts): Promise<CollectedB
       stagedDiagnosticReports,
       totalBytes,
       fileCount: files.length,
-      docNameCount,
+      documentPathCount,
       contentDirVisible,
       redacted: redactApplied,
     };

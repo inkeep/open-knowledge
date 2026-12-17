@@ -8,7 +8,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
 import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
-import { resolveWikiLinkTargetDocName } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import { resolveWikiLinkTargetPath } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { queryOptions } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { getPageListCache } from '@/editor/page-list-cache';
@@ -78,10 +78,10 @@ function versionListing(
 async function readDocumentId(
   area: string,
   brain: BrainApiConnection,
-  docName: string,
+  documentPath: string,
   signal: AbortSignal | undefined,
 ): Promise<string> {
-  return readDocumentIdAt(area, brain, storedDocumentPath(docName), signal);
+  return readDocumentIdAt(area, brain, storedDocumentPath(documentPath), signal);
 }
 
 async function readDocumentIdAt(
@@ -99,7 +99,7 @@ async function readDocumentIdAt(
 }
 
 export async function listDocumentVersions(
-  docName: string,
+  documentPath: string,
   options: {
     readonly limit: number;
     readonly cursor?: string;
@@ -109,7 +109,7 @@ export async function listDocumentVersions(
 ): Promise<VersionListing> {
   const { scope } = options;
   const brain = await connectBrainApi('except-outputs', scope === undefined ? {} : { scope });
-  const documentId = await readDocumentId('history', brain, docName, options.signal);
+  const documentId = await readDocumentId('history', brain, documentPath, options.signal);
   const page = await callBrainApi(LIST_DOCUMENT_VERSIONS, brain, (list, brainId) =>
     list(
       { brainId: brainId, documentId, limit: options.limit, cursor: options.cursor },
@@ -120,7 +120,7 @@ export async function listDocumentVersions(
 }
 
 function logHistoryRequestFailed(
-  docName: string,
+  documentPath: string,
   historyRead: 'newest' | 'older',
   error: unknown,
 ): void {
@@ -128,7 +128,7 @@ function logHistoryRequestFailed(
   console.error(
     JSON.stringify({
       event: 'ok-timeline-history-request-failed',
-      docName,
+      documentPath,
       historyRead,
       errorName: error instanceof Error ? error.name : typeof error,
       errorMessage: error instanceof Error ? error.message : String(error),
@@ -144,20 +144,20 @@ function logHistoryRequestFailed(
 const TIMELINE_VERSION_LIMIT = 100;
 const TIMELINE_POLL_MS = 10_000;
 
-export function documentVersionsOptions(scope: BrainReadScope, docName: string) {
+export function documentVersionsOptions(scope: BrainReadScope, documentPath: string) {
   return queryOptions({
     queryKey: brainReadKey(scope, ['brains', 'documents', 'versions', 'list'], {
       brainId: scope.brainId,
-      docName,
+      documentPath,
       limit: TIMELINE_VERSION_LIMIT,
     }),
     queryFn: async ({ signal }) => {
       try {
-        return await listDocumentVersions(docName, { limit: TIMELINE_VERSION_LIMIT, signal });
+        return await listDocumentVersions(documentPath, { limit: TIMELINE_VERSION_LIMIT, signal });
       } catch (error) {
         if (publicApiNotFoundResource(error) === 'document')
           return { entries: [], nextCursor: null };
-        if (!signal.aborted) logHistoryRequestFailed(docName, 'newest', error);
+        if (!signal.aborted) logHistoryRequestFailed(documentPath, 'newest', error);
         throw error;
       }
     },
@@ -172,12 +172,12 @@ export type OlderVersionsPage =
   | { readonly kind: 'absent' };
 
 export async function listOlderDocumentVersions(
-  docName: string,
+  documentPath: string,
   cursor: string,
   scope: BrainRequestScope,
 ): Promise<OlderVersionsPage> {
   try {
-    const listing = await listDocumentVersions(docName, {
+    const listing = await listDocumentVersions(documentPath, {
       limit: TIMELINE_VERSION_LIMIT,
       cursor,
       scope,
@@ -186,14 +186,14 @@ export async function listOlderDocumentVersions(
   } catch (error) {
     if (scope.signal.aborted) throw error;
     if (publicApiNotFoundResource(error) === 'document') return { kind: 'absent' };
-    logHistoryRequestFailed(docName, 'older', error);
+    logHistoryRequestFailed(documentPath, 'older', error);
     throw error;
   }
 }
 
-export async function openDocumentVersionReader(docName: string, signal?: AbortSignal) {
+export async function openDocumentVersionReader(documentPath: string, signal?: AbortSignal) {
   const brain = await connectBrainApi('except-outputs', { scope: takeBrainRequestScope() });
-  const documentId = await readDocumentId('history', brain, docName, signal);
+  const documentId = await readDocumentId('history', brain, documentPath, signal);
   return async (version: string): Promise<DocumentVersionContent> => {
     signal?.throwIfAborted();
     const answer = await callBrainApi(GET_DOCUMENT_VERSION, brain, (get, brainId) =>
@@ -206,11 +206,11 @@ export async function openDocumentVersionReader(docName: string, signal?: AbortS
 }
 
 export async function getDocumentVersion(
-  docName: string,
+  documentPath: string,
   version: string,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<DocumentVersionContent> {
-  const readVersion = await openDocumentVersionReader(docName, options.signal);
+  const readVersion = await openDocumentVersionReader(documentPath, options.signal);
   return readVersion(version);
 }
 
@@ -220,14 +220,14 @@ export async function listWikiLinkTargetHeadings(target: string): Promise<Headin
   return listHeadingsAt(
     brain,
     storedDocumentPath(
-      listing === null ? target : (resolveWikiLinkTargetDocName(target, listing) ?? target),
+      listing === null ? target : (resolveWikiLinkTargetPath(target, listing) ?? target),
     ),
   );
 }
 
-export async function listDocumentHeadings(docName: string): Promise<HeadingEntry[]> {
+export async function listDocumentHeadings(documentPath: string): Promise<HeadingEntry[]> {
   const brain = await connectBrainApi('except-outputs');
-  return listHeadingsAt(brain, storedDocumentPath(docName));
+  return listHeadingsAt(brain, storedDocumentPath(documentPath));
 }
 
 async function listHeadingsAt(

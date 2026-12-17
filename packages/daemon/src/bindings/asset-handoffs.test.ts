@@ -23,7 +23,7 @@ const DROP: UploadNowHandoff = {
   size: 2048,
   mtimeMs: 1_700_000_000_000,
   inode: '77',
-  pageDocName: 'notes',
+  pagePath: 'notes',
   pageId: 'doc-1',
 };
 
@@ -60,7 +60,13 @@ describe('createAssetHandoffQueue', () => {
 
   test('a hand-off an earlier build saved under the /projects/ address is waiting under the /brains/ address', () => {
     queue.hold(BRAIN, STAGED, DROP);
-    const savedByEarlierBuild = JSON.parse(JSON.stringify(stored));
+    const { pagePath, ...file } = DROP;
+    const savedByEarlierBuild = {
+      [BRAIN]: [
+        { ...file, pageDocName: pagePath, root: STAGED.kind, folder: STAGED.folder, heldMs: clock },
+      ],
+    };
+    expect(JSON.parse(JSON.stringify(stored))).toEqual(savedByEarlierBuild);
     stored = parseAssetHandoffs(savedByEarlierBuild);
     const brainAddress = BRAIN.replace('/projects/', '/brains/');
 
@@ -69,7 +75,7 @@ describe('createAssetHandoffQueue', () => {
   });
 
   test('a hand-off without a page id comes back without one', () => {
-    const { pageId: _dropped, ...unlinked } = { ...DROP, pageDocName: null };
+    const { pageId: _dropped, ...unlinked } = { ...DROP, pagePath: null };
 
     queue.hold(BRAIN, SYNCED, unlinked);
 
@@ -80,7 +86,7 @@ describe('createAssetHandoffQueue', () => {
   test('holding the same file for the same page again replaces the waiting hand-off in place', () => {
     const other: UploadNowHandoff = { ...DROP, relPath: 'notes/other.png' };
     const redropped: UploadNowHandoff = { ...DROP, sha256: 'b'.repeat(64), inode: '78' };
-    const otherPage: UploadNowHandoff = { ...DROP, pageDocName: 'elsewhere' };
+    const otherPage: UploadNowHandoff = { ...DROP, pagePath: 'elsewhere' };
 
     queue.hold(BRAIN, STAGED, DROP);
     queue.hold(BRAIN, STAGED, other);
@@ -115,7 +121,7 @@ describe('createAssetHandoffQueue', () => {
 
   test('dropping a file removes its hand-offs for every page in that root only', () => {
     queue.hold(BRAIN, STAGED, DROP);
-    queue.hold(BRAIN, STAGED, { ...DROP, pageDocName: 'elsewhere' });
+    queue.hold(BRAIN, STAGED, { ...DROP, pagePath: 'elsewhere' });
     queue.hold(BRAIN, STAGED, { ...DROP, relPath: 'notes/kept.png' });
     queue.hold(BRAIN, OTHER_ACCOUNT, DROP);
 

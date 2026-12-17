@@ -43,7 +43,7 @@ function mountReaders(anchorFirst: boolean) {
   editor = new Editor({ extensions: [StarterKit], content: '<p>Shared text</p>' });
   setCommentsAvailable(true);
   const anchor = <V1CommentAnchorLayer key="anchor" editor={editor} docId={docId} />;
-  const rail = <CommentMarginRail key="rail" editor={editor} docId={docId} docName={docId} />;
+  const rail = <CommentMarginRail key="rail" editor={editor} docId={docId} documentPath={docId} />;
   render(anchorFirst ? [anchor, rail] : [rail, anchor]);
   return { workspaceId: 'project-1', docId };
 }
@@ -82,7 +82,7 @@ test.each(['ready', 'error'] as const)(
     const mounted = render(
       <TooltipProvider>
         <V1CommentAnchorLayer editor={editor} docId={scope.docId} />
-        <CommentMarginRail editor={editor} docId={scope.docId} docName={scope.docId} />
+        <CommentMarginRail editor={editor} docId={scope.docId} documentPath={scope.docId} />
         <V1CommentsPanel docId={scope.docId} editor={editor} principalId="principal-1" />
       </TooltipProvider>,
     );

@@ -14,13 +14,13 @@ export type ReadOnlyRejection =
   | 'policy-close';
 
 export interface ReadOnlyDocument {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly docExt: string;
   readonly collaborationUrl: string;
   readonly principal: PrincipalIdentity;
   readonly onRejected: (rejection: ReadOnlyRejection) => void;
   readonly onDisconnected: () => void;
-  readonly onRenameRedirect: (docName: string) => void;
+  readonly onRenameRedirect: (documentPath: string) => void;
 }
 
 // precedent #project-scope-as-one-unit app-wide: weak provider identity must remain read-only through teardown after a project switch.

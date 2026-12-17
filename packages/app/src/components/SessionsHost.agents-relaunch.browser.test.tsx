@@ -20,7 +20,7 @@ import { tabTitles } from './sessions-host-tabs.test-helper';
 
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeDocName: null, activeTarget: null, systemProvider: null }),
+  useDocumentContext: () => ({ activePath: null, activeTarget: null, systemProvider: null }),
 }));
 
 const composers = { ready: true, listeners: new Set<() => void>() };
@@ -218,7 +218,7 @@ describe('SessionsHost — launch notices', () => {
   const LAUNCH_INTENT: AgentThreadLaunchDetail = {
     agent: { source: 'registry', id: 'claude-acp' },
     prompt: 'the words I just typed',
-    docName: null,
+    documentPath: null,
     titleHint: null,
     attachments: null,
   };
@@ -289,7 +289,7 @@ describe('SessionsHost — launch notices', () => {
     const card = passageAttachment(
       {
         surface: 'wysiwyg',
-        docName: 'guides/setup.md',
+        documentPath: 'guides/setup.md',
         markdown: 'Install the CLI first.',
         charLen: 22,
         lineCount: 1,

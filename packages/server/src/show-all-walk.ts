@@ -260,7 +260,7 @@ export async function* streamShowAllEntries(
           if (isSupportedDocFile(entry.name)) {
             const document: KnownDocumentListEntry = {
               kind: 'document',
-              docName: relPath,
+              documentPath: relPath,
               path: relPath,
               docExt: extname(entry.name),
               size: canonStat.size,
@@ -274,7 +274,7 @@ export async function* streamShowAllEntries(
             const assetExt = synthesizeShowAllAssetExt(entry.name);
             yield {
               kind: 'asset',
-              docName: relPath,
+              documentPath: relPath,
               docExt: assetExt,
               path: relPath,
               assetExt,
@@ -309,7 +309,7 @@ export async function* streamShowAllEntries(
           emitted += 1;
           const document: KnownDocumentListEntry = {
             kind: 'document',
-            docName: relPath,
+            documentPath: relPath,
             path: relPath,
             docExt,
             size: fileStat.size,
@@ -327,7 +327,7 @@ export async function* streamShowAllEntries(
         emitted += 1;
         yield {
           kind: 'asset',
-          docName: relPath,
+          documentPath: relPath,
           docExt: assetExt,
           path: relPath,
           assetExt,

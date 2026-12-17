@@ -40,7 +40,7 @@ export function isSelfAwarenessEntry(args: {
 export function usePresence(
   activeProvider: HocuspocusProvider | null,
   systemProvider: HocuspocusProvider | null,
-  activeDocName: string | null,
+  activePath: string | null,
 ): PresenceGroups {
   const [state, setState] = useState<PresenceGroups>({
     current: [],
@@ -98,7 +98,7 @@ export function usePresence(
             clientId,
             user,
             tabCount: 1,
-            currentDoc: activeDocName,
+            currentDoc: activePath,
             lastActiveAt: awarenessTimestamp(s.lastActiveAt),
           });
         }
@@ -139,7 +139,7 @@ export function usePresence(
             currentDoc: typeof presence.currentDoc === 'string' ? presence.currentDoc : null,
             lastActiveAt: awarenessTimestamp(presence.lastActiveAt),
           };
-          if (presence.currentDoc === activeDocName) systemCurrentHumans.push(participant);
+          if (presence.currentDoc === activePath) systemCurrentHumans.push(participant);
           else systemCrossDocHumans.push(participant);
         }
       }
@@ -166,7 +166,7 @@ export function usePresence(
 
       const now = Date.now();
       const { current: currentAgents, crossDoc: crossDocAgents } = systemAwareness
-        ? pickAgentsForDoc(systemAwareness, activeDocName, now)
+        ? pickAgentsForDoc(systemAwareness, activePath, now)
         : { current: [], crossDoc: [] };
 
       const toParticipant = ({
@@ -212,7 +212,7 @@ export function usePresence(
       systemProvider?.awareness?.off('change', handleSystem);
       clearInterval(interval);
     };
-  }, [activeProvider, systemProvider, activeDocName]);
+  }, [activeProvider, systemProvider, activePath]);
 
   return state;
 }

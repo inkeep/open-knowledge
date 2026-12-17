@@ -16,13 +16,13 @@ withAppStylesheet();
 describe.each([
   {
     name: 'folder',
-    props: { docName: 'Guides/Examples/Charlie.md' },
+    props: { documentPath: 'Guides/Examples/Charlie.md' },
     labels: ['Guides', 'Examples'],
   },
   {
     name: 'filename',
     props: {
-      docName: 'Guides/Examples/Charlie.md',
+      documentPath: 'Guides/Examples/Charlie.md',
       includeCurrentPage: true,
       emphasizeCurrentPage: false,
       showFolders: false,
@@ -67,7 +67,7 @@ describe('EditorBreadcrumb emphasized current page contrast', () => {
     applyTheme(theme);
     renderWithI18n(
       <div className="bg-background p-4 text-foreground">
-        <EditorBreadcrumb docName="Guides/Examples/Charlie.md" includeCurrentPage />
+        <EditorBreadcrumb documentPath="Guides/Examples/Charlie.md" includeCurrentPage />
       </div>,
     );
     const breadcrumb = screen.getByRole('navigation', { name: 'breadcrumb' });
@@ -91,7 +91,7 @@ describe('EditorBreadcrumb collapsed path contrast', () => {
       applyTheme(theme);
       const { container } = renderWithI18n(
         <div className="bg-background p-4 text-foreground">
-          <EditorBreadcrumb docName="alpha/beta/gamma/delta/epsilon/zeta/long-path" />
+          <EditorBreadcrumb documentPath="alpha/beta/gamma/delta/epsilon/zeta/long-path" />
         </div>,
       );
       const breadcrumb = screen.getByRole('navigation', { name: 'breadcrumb' });
@@ -114,18 +114,18 @@ describe('EditorBreadcrumb collapsed path contrast', () => {
 });
 
 describe('EditorBreadcrumb path display', () => {
-  test('renders nothing for a null docName', () => {
-    const { container } = renderWithI18n(<EditorBreadcrumb docName={null} />);
+  test('renders nothing for a null documentPath', () => {
+    const { container } = renderWithI18n(<EditorBreadcrumb documentPath={null} />);
     expect(container.firstChild).toBeNull();
   });
 
-  test('renders nothing for a project-root docName (no folder prefix)', () => {
-    const { container } = renderWithI18n(<EditorBreadcrumb docName="notes" />);
+  test('renders nothing for a project-root documentPath (no folder prefix)', () => {
+    const { container } = renderWithI18n(<EditorBreadcrumb documentPath="notes" />);
     expect(container.firstChild).toBeNull();
   });
 
   test('optionally renders the active document as the current breadcrumb page', () => {
-    renderWithI18n(<EditorBreadcrumb docName="meetings/2026/notes" includeCurrentPage />);
+    renderWithI18n(<EditorBreadcrumb documentPath="meetings/2026/notes" includeCurrentPage />);
 
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const pages = [...nav.querySelectorAll('[data-slot="breadcrumb-page"]')];
@@ -146,7 +146,7 @@ describe('EditorBreadcrumb path display', () => {
     const shown = `${String.fromCharCode(92)}u202e`;
     renderWithI18n(
       <EditorBreadcrumb
-        docName={`a${rlo}1/b${rlo}2/c${rlo}3/d${rlo}4/notes${rlo}y`}
+        documentPath={`a${rlo}1/b${rlo}2/c${rlo}3/d${rlo}4/notes${rlo}y`}
         includeCurrentPage
       />,
     );
@@ -162,7 +162,7 @@ describe('EditorBreadcrumb path display', () => {
   });
 
   test('renders a root-level document when the current page is requested', () => {
-    renderWithI18n(<EditorBreadcrumb docName="notes" includeCurrentPage />);
+    renderWithI18n(<EditorBreadcrumb documentPath="notes" includeCurrentPage />);
 
     const currentPage = screen
       .getByRole('navigation', { name: /breadcrumb/i })
@@ -171,10 +171,10 @@ describe('EditorBreadcrumb path display', () => {
     expect(currentPage?.getAttribute('aria-current')).toBe('page');
   });
 
-  test('renders folder segments with chevron separators for a nested docName', () => {
+  test('renders folder segments with chevron separators for a nested documentPath', () => {
     renderWithI18n(
       <div className="flex">
-        <EditorBreadcrumb docName="meetings/2026/q1/notes" />
+        <EditorBreadcrumb documentPath="meetings/2026/q1/notes" />
       </div>,
     );
 
@@ -196,8 +196,8 @@ describe('EditorBreadcrumb path display', () => {
     expect(getComputedStyle(list).overflowX).toBe('hidden');
   });
 
-  test('renders the basename folder for a one-deep docName', () => {
-    renderWithI18n(<EditorBreadcrumb docName="meetings/notes" />);
+  test('renders the basename folder for a one-deep documentPath', () => {
+    renderWithI18n(<EditorBreadcrumb documentPath="meetings/notes" />);
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const itemEls = nav.querySelectorAll('li[data-slot="breadcrumb-item"]');
     expect(itemEls.length).toBe(1);
@@ -207,7 +207,9 @@ describe('EditorBreadcrumb path display', () => {
   });
 
   test('exposes the full segment text via title for truncation reveal', () => {
-    renderWithI18n(<EditorBreadcrumb docName="a-very-long-folder-name/another-folder/some-doc" />);
+    renderWithI18n(
+      <EditorBreadcrumb documentPath="a-very-long-folder-name/another-folder/some-doc" />,
+    );
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const itemEls = Array.from(
       nav.querySelectorAll<HTMLLIElement>('li[data-slot="breadcrumb-item"]'),
@@ -218,7 +220,7 @@ describe('EditorBreadcrumb path display', () => {
   });
 
   test('deep paths collapse middle segments into an accessible ellipsis', () => {
-    renderWithI18n(<EditorBreadcrumb docName="one/two/three/four/five/six/notes" />);
+    renderWithI18n(<EditorBreadcrumb documentPath="one/two/three/four/five/six/notes" />);
 
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const itemEls = Array.from(
@@ -238,23 +240,23 @@ describe('EditorBreadcrumb path display', () => {
     expect(ellipsis?.querySelector('.sr-only')?.textContent).toBe('two / three / four');
   });
 
-  test('reactivity: changing docName re-renders with new segments', () => {
-    const { rerender } = renderWithI18n(<EditorBreadcrumb docName="alpha/notes" />);
+  test('reactivity: changing documentPath re-renders with new segments', () => {
+    const { rerender } = renderWithI18n(<EditorBreadcrumb documentPath="alpha/notes" />);
     let nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     let itemEls = nav.querySelectorAll('li[data-slot="breadcrumb-item"]');
     expect(Array.from(itemEls).map((li) => li.textContent)).toEqual(['alpha']);
 
-    rerender(<EditorBreadcrumb docName="beta/gamma/notes" />);
+    rerender(<EditorBreadcrumb documentPath="beta/gamma/notes" />);
     nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     itemEls = nav.querySelectorAll('li[data-slot="breadcrumb-item"]');
     expect(Array.from(itemEls).map((li) => li.textContent)).toEqual(['beta', 'gamma']);
 
-    rerender(<EditorBreadcrumb docName="notes" />);
+    rerender(<EditorBreadcrumb documentPath="notes" />);
     expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).toBeNull();
   });
 
   test('emits no click/hover handlers — breadcrumb is pure display', () => {
-    renderWithI18n(<EditorBreadcrumb docName="meetings/notes" />);
+    renderWithI18n(<EditorBreadcrumb documentPath="meetings/notes" />);
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     expect(nav.tagName.toLowerCase()).toBe('nav');
     for (const li of nav.querySelectorAll('li[data-slot="breadcrumb-item"]')) {
@@ -268,7 +270,7 @@ describe('EditorBreadcrumb path display', () => {
   });
 
   test('folder segments do not carry aria-current="page" — only the current page should', () => {
-    renderWithI18n(<EditorBreadcrumb docName="meetings/2026/q1/notes" />);
+    renderWithI18n(<EditorBreadcrumb documentPath="meetings/2026/q1/notes" />);
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const pages = nav.querySelectorAll('[data-slot="breadcrumb-page"]');
     expect(pages.length).toBe(3);
@@ -278,7 +280,7 @@ describe('EditorBreadcrumb path display', () => {
   });
 
   test('folder segments take their direction from the folder name', () => {
-    renderWithI18n(<EditorBreadcrumb docName="meetings/עברית/q1/notes" />);
+    renderWithI18n(<EditorBreadcrumb documentPath="meetings/עברית/q1/notes" />);
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
     const segments = [...nav.querySelectorAll('[data-slot="breadcrumb-page"]')];
     const names = segments.map((segment) => segment.querySelector('bdi') ?? expect.unreachable());

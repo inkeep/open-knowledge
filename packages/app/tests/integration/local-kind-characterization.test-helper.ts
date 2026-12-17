@@ -92,13 +92,17 @@ const BRAIN_CONFIG = '';
 export type LocalKindRoute = 'document' | 'asset' | 'unlisted';
 
 export type LocalKindOpening =
-  | { readonly kind: 'document'; readonly docName: string; readonly editor: DocumentEditorKind }
+  | {
+      readonly kind: 'document';
+      readonly documentPath: string;
+      readonly editor: DocumentEditorKind;
+    }
   | { readonly kind: 'asset' | 'folder' | 'none' };
 
 export interface LocalKindRow {
   readonly path: string;
   readonly route: LocalKindRoute;
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly suffix: string | null;
   readonly markdownBridged: boolean | null;
   readonly opensAs: LocalKindOpening;
@@ -111,7 +115,7 @@ export type LocalKindField = Exclude<keyof LocalKindRow, 'path'>;
 
 export const LOCAL_KIND_FIELDS = [
   'route',
-  'docName',
+  'documentPath',
   'suffix',
   'markdownBridged',
   'opensAs',
@@ -227,11 +231,11 @@ function openingFor(entry: FileEntry | undefined, entries: readonly FileEntry[])
   const action = resolveFileTreeSelectionAction(fileEntryToTreePath(entry), entries);
   if (action.kind !== 'document') return { kind: action.kind };
   const listed = entries.find(
-    (item): item is DocumentEntry => isDocumentEntry(item) && item.docName === action.path,
+    (item): item is DocumentEntry => isDocumentEntry(item) && item.documentPath === action.path,
   );
   return {
     kind: 'document',
-    docName: action.path,
+    documentPath: action.path,
     editor: documentEditorKind(action.path, listed?.docExt),
   };
 }
@@ -317,12 +321,13 @@ export interface LoadedDocument {
 
 export async function readLoadedDocument(
   probe: LocalHostProbe,
-  docName: string,
+  documentPath: string,
 ): Promise<LoadedDocument> {
-  const connection = await probe.server.serverInstance.hocuspocus.openDirectConnection(docName);
+  const connection =
+    await probe.server.serverInstance.hocuspocus.openDirectConnection(documentPath);
   try {
     const document = connection.document;
-    if (document === null) throw new Error(`${docName} did not load`);
+    if (document === null) throw new Error(`${documentPath} did not load`);
     return {
       source: document.getText('source').toString(),
       fragmentLength: document.getXmlFragment('default').length,
@@ -352,17 +357,17 @@ async function characterizeRows(
   }
   const rows: LocalKindRow[] = [];
   for (const path of [...fixture.keys()].sort()) {
-    const docName = registered.has(path) ? path : null;
+    const documentPath = registered.has(path) ? path : null;
     const listedDocument = entries.find(
-      (entry) => entry.kind === 'document' && entry.docName === docName,
+      (entry) => entry.kind === 'document' && entry.documentPath === documentPath,
     );
     const listedAsset = entries.find((entry) => entry.kind === 'asset' && entry.path === path);
     const listed = listedDocument ?? listedAsset;
-    if (docName === null) {
+    if (documentPath === null) {
       rows.push({
         path,
         route: routeOf(listedDocument, listedAsset),
-        docName: null,
+        documentPath: null,
         suffix: null,
         markdownBridged: null,
         opensAs: openingFor(listed, entries),
@@ -377,8 +382,8 @@ async function characterizeRows(
     rows.push({
       path,
       route: routeOf(listedDocument, listedAsset),
-      docName,
-      suffix: path.slice(docName.length),
+      documentPath,
+      suffix: path.slice(documentPath.length),
       markdownBridged: null,
       opensAs: openingFor(listed, entries),
       linksOut: [
@@ -388,16 +393,16 @@ async function characterizeRows(
         ),
       ].sort(),
       linksIn: back.items.map((link) => link.path).sort(),
-      tags: tagged.get(docName) ?? [],
+      tags: tagged.get(documentPath) ?? [],
     });
   }
   const bridged: LocalKindRow[] = [];
   for (const row of rows) {
-    if (row.docName === null) {
+    if (row.documentPath === null) {
       bridged.push(row);
       continue;
     }
-    const loaded = await readLoadedDocument(probe, row.docName);
+    const loaded = await readLoadedDocument(probe, row.documentPath);
     bridged.push({ ...row, markdownBridged: loaded.fragmentLength > 0 });
   }
   return bridged;

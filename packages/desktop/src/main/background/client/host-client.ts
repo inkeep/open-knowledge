@@ -69,6 +69,7 @@ import {
   type FolderTrashAnswer,
   parseBranchProposal,
   type RemoteFolderBindingManager,
+  readFolderMessage,
   STAGING_ROOTS_DIR,
   type StagingRoots,
 } from '@inkeep/openknowledge-daemon/bindings';
@@ -703,7 +704,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           return;
         }
         if (topic !== 'folders') return;
-        const current = withCurrentAddress(event as unknown as FolderRelayEvent);
+        const current = withCurrentAddress(readFolderMessage(event) as FolderRelayEvent);
         for (const listener of folderListeners) listener(current);
         if (current.kind === 'state' && !stateEventMatchesApp(current)) mirrorOnStateEvent(client);
       },

@@ -195,14 +195,14 @@ interface FuzzWriter {
 
 async function outsideWriteOutcome(
   server: TestServer,
-  docName: string,
+  documentPath: string,
   op: Extract<Op, { kind: 'external-change' }>,
   checkFailedBefore: number,
 ): Promise<'live' | 'check-failed'> {
   const prefix = prefixOf(op.marker);
-  const path = join(server.contentDir, docName);
+  const path = join(server.contentDir, documentPath);
   for (let settles = 1; ; settles++) {
-    if ((await server.readStoredHead(docName))?.includes(prefix) === true) return 'live';
+    if ((await server.readStoredHead(documentPath))?.includes(prefix) === true) return 'live';
     if (getMetrics().reconcileCheckFailed > checkFailedBefore) return 'check-failed';
     const onDisk = readFileSync(path, 'utf-8').includes(prefix);
     if (!onDisk || settles === OUTSIDE_WRITE_SETTLES)
@@ -220,7 +220,7 @@ async function applyOp(
   op: Op,
   clients: TestClient[],
   server: TestServer,
-  docName: string,
+  documentPath: string,
   writer: FuzzWriter,
 ): Promise<boolean> {
   switch (op.kind) {
@@ -263,7 +263,7 @@ async function applyOp(
       if (!client) return;
       const end = client.ytext.length;
       await pasteChunkedIntoSource({
-        deps: { ydoc: client.doc, ytext: client.ytext, docName },
+        deps: { ydoc: client.doc, ytext: client.ytext, documentPath },
         view: {
           state: {
             doc: client.ytext,
@@ -285,7 +285,7 @@ async function applyOp(
     case 'agent-write': {
       try {
         writer.session = await agentWriteMdSession(server, `${op.text}\n`, {
-          docName,
+          documentPath,
           position: op.position,
           agentId: FUZZ_AGENT_ID,
         });
@@ -298,7 +298,7 @@ async function applyOp(
     case 'large-embed': {
       try {
         writer.session = await agentWriteMdSession(server, `\n\n${op.text}\n`, {
-          docName,
+          documentPath,
           position: 'append',
           agentId: FUZZ_AGENT_ID,
         });
@@ -310,7 +310,7 @@ async function applyOp(
     }
     case 'agent-patch': {
       try {
-        const result = await agentPatch(server.port, op.find, op.replace, docName, {
+        const result = await agentPatch(server.port, op.find, op.replace, documentPath, {
           agentId: FUZZ_AGENT_ID,
         });
         if (!result.ok) return false;
@@ -320,7 +320,7 @@ async function applyOp(
       break;
     }
     case 'agent-undo': {
-      const res = await agentUndoRequest(server, { docName, sessionId: writer.session });
+      const res = await agentUndoRequest(server, { documentPath, sessionId: writer.session });
       if (!res.ok)
         throw new Error(
           `fuzz agent-undo for ${writer.session} was refused: ${res.status} ${await res.text()}`,
@@ -332,9 +332,9 @@ async function applyOp(
     }
     case 'external-change': {
       const checkFailedBefore = getMetrics().reconcileCheckFailed;
-      writeFileSync(join(server.contentDir, docName), op.newContent, 'utf-8');
+      writeFileSync(join(server.contentDir, documentPath), op.newContent, 'utf-8');
       await recheckLocalFiles(server);
-      return (await outsideWriteOutcome(server, docName, op, checkFailedBefore)) === 'live';
+      return (await outsideWriteOutcome(server, documentPath, op, checkFailedBefore)) === 'live';
     }
     case 'sync-pause': {
       try {
@@ -565,12 +565,12 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
       let clients: Awaited<ReturnType<typeof createTestClients>> = [] as never;
       const rng = createPRNG(seed);
       const { clientCount, opCount } = seedShape(seed);
-      const docName = `fuzz-${seed}.md`;
+      const documentPath = `fuzz-${seed}.md`;
 
       try {
         writer = {
           session: await agentWriteMdSession(server, `${SEED_PARAGRAPH}\n`, {
-            docName,
+            documentPath,
             position: 'replace',
             agentId: FUZZ_AGENT_ID,
           }),
@@ -580,7 +580,7 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
 
         clients = await createTestClients(server.port, {
           count: clientCount,
-          docName,
+          documentPath,
           perClientOptions: { syncControl: true, skipInvariantWatcher: true },
         });
         setupOk = true;
@@ -622,7 +622,7 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
 
         const notAppliedOpIndices = new Set<number>();
         for (const [opIdx, op] of ops.entries()) {
-          const applied = await applyOp(op, clients, server, docName, writer);
+          const applied = await applyOp(op, clients, server, documentPath, writer);
           if (op.kind === 'agent-undo' && applied) fuzzUndosApplied++;
           if (!applied) {
             notAppliedOpIndices.add(opIdx);

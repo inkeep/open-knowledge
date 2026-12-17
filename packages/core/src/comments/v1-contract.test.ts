@@ -11,7 +11,7 @@ import {
   CommentThreadRefSchema,
   CommentThreadSchema,
   CreateCommentThreadRequestSchema,
-  commentDocName,
+  commentPath,
   commentThreadFilledIn,
   commentThreadStatusOf,
   EditCommentMessageRequestSchema,
@@ -489,15 +489,15 @@ describe('comment operation payloads', () => {
   });
 });
 
-describe('commentDocName', () => {
+describe('commentPath', () => {
   test.each(['guides/setup.md', 'notes/draft.mdx', 'config.yaml'])(
     'names the document of a thread on %s by its full path',
     (path) => {
-      expect(commentDocName({ path })).toBe(path);
+      expect(commentPath({ path })).toBe(path);
     },
   );
 
   test('a thread whose document is gone has no document name', () => {
-    expect(commentDocName({ path: null })).toBeNull();
+    expect(commentPath({ path: null })).toBeNull();
   });
 });

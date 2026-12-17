@@ -77,12 +77,12 @@ const LOGGED_MOVES_LIMIT = 10;
 const TEXT_BUDGET = `${RENAME_CANDIDATE_BYTE_BUDGET / (1024 * 1024)} MiB`;
 
 interface RewrittenStoreDocument {
-  docName: DocumentPath;
+  documentPath: DocumentPath;
   rewrites: number;
 }
 
 interface SkippedRewritePage {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly reason: SkippedLinkPageReason;
 }
 
@@ -246,10 +246,10 @@ function folderMoves(renamedFolders: readonly RenamedFolderMapping[]): Map<strin
 }
 
 function movedPaths(
-  docNames: Iterable<string>,
+  documentPaths: Iterable<string>,
   renamedAssets: readonly RenamedAssetMapping[],
 ): string[] {
-  return [...docNames, ...renamedAssets.map(({ fromPath }) => fromPath)];
+  return [...documentPaths, ...renamedAssets.map(({ fromPath }) => fromPath)];
 }
 
 export type ReferenceRewriter = (
@@ -321,10 +321,10 @@ function skipPage(
   detail: Readonly<Record<string, unknown>> = {},
 ): SkippedRewritePage {
   log.warn(
-    { docName: name, reason, ...detail },
+    { documentPath: name, reason, ...detail },
     'a rename skipped a linking page whose links could not be rewritten',
   );
-  return { docName: name, reason };
+  return { documentPath: name, reason };
 }
 
 function skippedPage(
@@ -751,8 +751,8 @@ function chunkCommitter(
       await releaseAdmission(owner);
       throw error;
     }
-    for (const { documentName: docName, rewrites } of writes)
-      progress.rewritten.push({ docName, rewrites });
+    for (const { documentName: documentPath, rewrites } of writes)
+      progress.rewritten.push({ documentPath, rewrites });
     if (result.kind === 'committed') progress.unsettled.push(...result.unsettled);
     await releaseAdmission(owner);
   };
@@ -920,8 +920,8 @@ export async function rewriteStoreRenameReferences(
     commits: 0,
   };
   const report = (): LinkRewriteReport => ({
-    rewritten: [...progress.rewritten].sort((a, b) => a.docName.localeCompare(b.docName)),
-    skipped: [...progress.skipped].sort((a, b) => a.docName.localeCompare(b.docName)),
+    rewritten: [...progress.rewritten].sort((a, b) => a.documentPath.localeCompare(b.documentPath)),
+    skipped: [...progress.skipped].sort((a, b) => a.documentPath.localeCompare(b.documentPath)),
     ...(progress.notRewritten === undefined ? {} : { notRewritten: progress.notRewritten }),
   });
   try {

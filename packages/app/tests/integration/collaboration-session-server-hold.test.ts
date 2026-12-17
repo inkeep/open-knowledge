@@ -27,7 +27,7 @@ interface CountedSession {
 
 function dropLikeABrowserSocket(): void {}
 
-function openDocument(server: RestartableServer, docName: string): CountedSession {
+function openDocument(server: RestartableServer, documentPath: string): CountedSession {
   const url = `ws://127.0.0.1:${server.port}/collab`;
   let opened = 0;
   class CountedSocket extends WebSocket {
@@ -46,8 +46,8 @@ function openDocument(server: RestartableServer, docName: string): CountedSessio
     pool.dispose();
     session.dispose();
   });
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   return { lifecycle, session, pool, socketsOpened: () => opened };
 }
 

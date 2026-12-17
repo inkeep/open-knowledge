@@ -55,8 +55,8 @@ function serverPage(text: string, lineage = 'lineage-one'): Uint8Array {
   return state;
 }
 
-async function openSyncedPage(pool: ProviderPool, docName: string, page: Uint8Array) {
-  const entry = activeEntry(pool.open(docName));
+async function openSyncedPage(pool: ProviderPool, documentPath: string, page: Uint8Array) {
+  const entry = activeEntry(pool.open(documentPath));
   entry.observerCleanup = () => {};
   Y.applyUpdate(entry.provider.document, page, entry.provider);
   entry.provider.unsyncedChanges = 0;
@@ -66,27 +66,27 @@ async function openSyncedPage(pool: ProviderPool, docName: string, page: Uint8Ar
   return entry;
 }
 
-function localDatabaseName(docName: string): string {
+function localDatabaseName(documentPath: string): string {
   const name = clientPersistenceDbName({
     accountId: ACCOUNT,
     storageScope: cloudBrainScope(ACCOUNT),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
   });
   if (name === undefined) throw new Error('expected a local copy name');
   return name;
 }
 
-async function localDatabaseExists(docName: string): Promise<boolean> {
-  return (await indexedDB.databases()).some(({ name }) => name === localDatabaseName(docName));
+async function localDatabaseExists(documentPath: string): Promise<boolean> {
+  return (await indexedDB.databases()).some(({ name }) => name === localDatabaseName(documentPath));
 }
 
-function recreateCopyAsAnotherTab(docName: string, page: Uint8Array): Promise<void> {
-  return writeRowsAsAnotherTab(localDatabaseName(docName), [page]);
+function recreateCopyAsAnotherTab(documentPath: string, page: Uint8Array): Promise<void> {
+  return writeRowsAsAnotherTab(localDatabaseName(documentPath), [page]);
 }
 
-function recoveryEvents(event: string, docName: string): () => Record<string, unknown>[] {
+function recoveryEvents(event: string, documentPath: string): () => Record<string, unknown>[] {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   onTestFinished(() => warn.mockRestore());
   return () =>
@@ -96,7 +96,7 @@ function recoveryEvents(event: string, docName: string): () => Record<string, un
         (line): line is string => typeof line === 'string' && line.includes(`"event":"${event}"`),
       )
       .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .filter((record) => record.docName === docName);
+      .filter((record) => record.documentPath === documentPath);
 }
 
 function recoveredMarkdown(): string[] {
@@ -107,8 +107,8 @@ function recoveredReasons(): (string | undefined)[] {
   return vi.mocked(showRecoveredEdit).mock.calls.map(([, edit]) => edit.reason);
 }
 
-async function storedText(docName: string): Promise<string> {
-  const rows = await readCopyRows(localDatabaseName(docName));
+async function storedText(documentPath: string): Promise<string> {
+  const rows = await readCopyRows(localDatabaseName(documentPath));
   const stored = new Y.Doc();
   try {
     for (const row of rows) Y.applyUpdate(stored, row);
@@ -137,64 +137,64 @@ afterEach(() => {
 });
 
 test('a page whose local copy another tab cleared closes with unsent edits without a failure notice', async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const thisTab = openTab();
   const otherTab = openTab();
-  const mine = await openSyncedPage(thisTab, docName, page);
-  await openSyncedPage(otherTab, docName, page);
+  const mine = await openSyncedPage(thisTab, documentPath, page);
+  await openSyncedPage(otherTab, documentPath, page);
 
-  await otherTab.closeAndClearPersistence(docName, true);
-  expect(await localDatabaseExists(docName)).toBe(false);
+  await otherTab.closeAndClearPersistence(documentPath, true);
+  expect(await localDatabaseExists(documentPath)).toBe(false);
 
   expect(() => mine.provider.document.getText('source').insert(0, 'Unsent line.\n')).not.toThrow();
   mine.provider.unsyncedChanges = 1;
   const outcome = teardownOutcome(mine);
-  thisTab.close(docName);
+  thisTab.close(documentPath);
 
   await expect.poll(outcome).not.toBe('pending');
   expect(outcome()).toBe('destroyed');
-  expect(await storedText(docName)).toBe('Unsent line.\nSaved line.\n');
+  expect(await storedText(documentPath)).toBe('Unsent line.\nSaved line.\n');
 });
 
 test('the navigation save finishes for a page with nothing unsent whose local copy another tab cleared', async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const thisTab = openTab();
   const otherTab = openTab();
-  await openSyncedPage(thisTab, docName, page);
-  await openSyncedPage(otherTab, docName, page);
+  await openSyncedPage(thisTab, documentPath, page);
+  await openSyncedPage(otherTab, documentPath, page);
 
-  await otherTab.closeAndClearPersistence(docName, true);
+  await otherTab.closeAndClearPersistence(documentPath, true);
 
   await expect(thisTab.prepareForNavigation()).resolves.toBeUndefined();
-  expect(await storedText(docName)).toBe('Saved line.\n');
+  expect(await storedText(documentPath)).toBe('Saved line.\n');
 });
 
 test('closing a page with unsent edits after another tab recreated its copy for a new page version keeps them as a recovered edit', async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const thisTab = openTab();
   const otherTab = openTab();
-  const mine = await openSyncedPage(thisTab, docName, page);
-  await openSyncedPage(otherTab, docName, page);
-  await otherTab.closeAndClearPersistence(docName, true);
-  await recreateCopyAsAnotherTab(docName, serverPage('New version.\n', 'lineage-two'));
-  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', docName);
+  const mine = await openSyncedPage(thisTab, documentPath, page);
+  await openSyncedPage(otherTab, documentPath, page);
+  await otherTab.closeAndClearPersistence(documentPath, true);
+  await recreateCopyAsAnotherTab(documentPath, serverPage('New version.\n', 'lineage-two'));
+  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', documentPath);
 
   mine.provider.document.getText('source').insert(0, 'Unsent line.\n');
   mine.provider.unsyncedChanges = 1;
   const outcome = teardownOutcome(mine);
-  thisTab.close(docName);
+  thisTab.close(documentPath);
 
   await expect.poll(outcome).not.toBe('pending');
   expect(outcome()).toBe('destroyed');
   expect(recoveredMarkdown()).toEqual(['Unsent line.\nSaved line.\n']);
   expect(recoveredReasons()).toEqual(['document-changed']);
   expect(lineageMismatches()).toMatchObject([
-    { docName, via: 'teardown', staleEpoch: 'lineage-two', liveEpoch: 'lineage-one' },
+    { documentPath, via: 'teardown', staleEpoch: 'lineage-two', liveEpoch: 'lineage-one' },
   ]);
-  expect(await storedText(docName)).toBe('New version.\n');
+  expect(await storedText(documentPath)).toBe('New version.\n');
 });
 
 test.each([
@@ -203,15 +203,15 @@ test.each([
 ])(
   'the navigation save finishes after another tab recreated the copy for a new page version (unsent edits: $unsent)',
   async ({ unsent, recovered, reasons }) => {
-    const docName = `page-${randomUUID()}`;
+    const documentPath = `page-${randomUUID()}`;
     const page = serverPage('Saved line.\n');
     const thisTab = openTab();
     const otherTab = openTab();
-    const mine = await openSyncedPage(thisTab, docName, page);
-    await openSyncedPage(otherTab, docName, page);
-    await otherTab.closeAndClearPersistence(docName, true);
-    await recreateCopyAsAnotherTab(docName, serverPage('New version.\n', 'lineage-two'));
-    const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', docName);
+    const mine = await openSyncedPage(thisTab, documentPath, page);
+    await openSyncedPage(otherTab, documentPath, page);
+    await otherTab.closeAndClearPersistence(documentPath, true);
+    await recreateCopyAsAnotherTab(documentPath, serverPage('New version.\n', 'lineage-two'));
+    const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', documentPath);
     if (unsent) {
       mine.provider.document.getText('source').insert(0, 'Unsent line.\n');
       mine.provider.unsyncedChanges = 1;
@@ -221,23 +221,23 @@ test.each([
 
     expect(recoveredMarkdown()).toEqual(recovered);
     expect(recoveredReasons()).toEqual(reasons);
-    expect(lineageMismatches()).toMatchObject([{ docName, via: 'navigation' }]);
-    expect(await storedText(docName)).toBe('New version.\n');
+    expect(lineageMismatches()).toMatchObject([{ documentPath, via: 'navigation' }]);
+    expect(await storedText(documentPath)).toBe('New version.\n');
   },
 );
 
 test('navigation recovery observes only its page when another page finishes tearing down', async () => {
-  const docName = `page-${randomUUID()}`;
-  const previousDocName = `previous-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
+  const previousPath = `previous-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const previousTab = openTab();
   const thisTab = openTab();
   const otherTab = openTab();
-  const previous = await openSyncedPage(previousTab, previousDocName, page);
-  const mine = await openSyncedPage(thisTab, docName, page);
+  const previous = await openSyncedPage(previousTab, previousPath, page);
+  const mine = await openSyncedPage(thisTab, documentPath, page);
   await expect.poll(() => previous.serverCopyStored).toBe(true);
   await expect.poll(() => mine.serverCopyStored).toBe(true);
-  for (const name of [previousDocName, docName]) {
+  for (const name of [previousPath, documentPath]) {
     const other = await openSyncedPage(otherTab, name, page);
     await expect.poll(() => other.serverCopyStored).toBe(true);
     await otherTab.closeAndClearPersistence(name, true);
@@ -245,7 +245,7 @@ test('navigation recovery observes only its page when another page finishes tear
   }
 
   previousTab.dispose();
-  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', docName);
+  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', documentPath);
   await expect
     .poll(() =>
       vi
@@ -253,7 +253,7 @@ test('navigation recovery observes only its page when another page finishes tear
         .mock.calls.some(
           ([line]: unknown[]) =>
             typeof line === 'string' &&
-            line.includes(`"docName":"${previousDocName}"`) &&
+            line.includes(`"documentPath":"${previousPath}"`) &&
             line.includes('"via":"teardown"'),
         ),
     )
@@ -261,17 +261,17 @@ test('navigation recovery observes only its page when another page finishes tear
 
   await expect(thisTab.prepareForNavigation()).resolves.toBeUndefined();
 
-  expect(lineageMismatches()).toMatchObject([{ docName, via: 'navigation' }]);
-  expect(await storedText(docName)).toBe('New version.\n');
+  expect(lineageMismatches()).toMatchObject([{ documentPath, via: 'navigation' }]);
+  expect(await storedText(documentPath)).toBe('New version.\n');
 });
 
 test('a page whose edits the server refused keeps them as one recovery copy, and its stored copy stays the saved page after another tab clears and reopens it', async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const thisTab = openTab();
   const otherTab = openTab();
-  const mine = await openSyncedPage(thisTab, docName, page);
-  await openSyncedPage(otherTab, docName, page);
+  const mine = await openSyncedPage(thisTab, documentPath, page);
+  await openSyncedPage(otherTab, documentPath, page);
   mine.provider.emit('synced', { state: true });
   mine.provider.document.getText('source').insert(0, 'Refused line.\n');
   mine.provider.unsyncedChanges = 1;
@@ -279,22 +279,22 @@ test('a page whose edits the server refused keeps them as one recovery copy, and
     reason: COLLABORATION_REJECTION.editAccessRequired,
   });
 
-  await reopenedAfter(thisTab, docName, mine);
+  await reopenedAfter(thisTab, documentPath, mine);
   const shown = vi
     .mocked(showRecoveredEdit)
     .mock.calls.map(([, edit]) => edit)
-    .filter((edit) => edit.docName === docName);
+    .filter((edit) => edit.documentPath === documentPath);
   expect([
     ...new Map(shown.map((edit) => [edit.id, [edit.reason, edit.markdown]])).values(),
   ]).toEqual([['edit-refused', 'Refused line.\nSaved line.\n']]);
-  await otherTab.closeAndClearPersistence(docName, true);
-  await openSyncedPage(otherTab, docName, page);
+  await otherTab.closeAndClearPersistence(documentPath, true);
+  await openSyncedPage(otherTab, documentPath, page);
   await expect(thisTab.prepareForNavigation()).resolves.toBeUndefined();
-  expect(await storedText(docName)).toBe('Saved line.\n');
+  expect(await storedText(documentPath)).toBe('Saved line.\n');
 });
 
 test('a page refused while its copy is still being checked never writes the refused text into the copy', async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Saved line.\n');
   const { promise: peekGate, resolve: releasePeek } = Promise.withResolvers<void>();
   const refusedTab = new ProviderPool(10, 'ws://127.0.0.1:1/collab', {
@@ -308,14 +308,14 @@ test('a page refused while its copy is still being checked never writes the refu
   pools.push(refusedTab);
   refusedTab.setTabIdentity({ principalId: ACCOUNT, tabSessionId: randomUUID() });
   refusedTab.setExpectedServerInstanceId('server-one');
-  const attachFailures = recoveryEvents('ok-client-persistence-attach-failed', docName);
-  const mine = activeEntry(refusedTab.open(docName));
+  const attachFailures = recoveryEvents('ok-client-persistence-attach-failed', documentPath);
+  const mine = activeEntry(refusedTab.open(documentPath));
   mine.observerCleanup = () => {};
   expect(mine.persistence).toBeNull();
   Y.applyUpdate(mine.provider.document, page, mine.provider);
   mine.provider.unsyncedChanges = 0;
   mine.provider.emit('synced', { state: true });
-  await openSyncedPage(openTab(), docName, page);
+  await openSyncedPage(openTab(), documentPath, page);
   mine.provider.emit('synced', { state: true });
   mine.provider.document.getText('source').insert(0, 'Refused line.\n');
   mine.provider.unsyncedChanges = 1;
@@ -327,10 +327,10 @@ test('a page refused while its copy is still being checked never writes the refu
   releasePeek();
   await mine.persistenceAttachTask;
   expect(attachFailures().filter((event) => event.phase === 'peek')).toEqual([]);
-  await reopenedAfter(refusedTab, docName, mine);
+  await reopenedAfter(refusedTab, documentPath, mine);
   expect(recoveredMarkdown()).toContain('Refused line.\nSaved line.\n');
   await expect(refusedTab.prepareForNavigation()).resolves.toBeUndefined();
-  expect(await storedText(docName)).not.toContain('Refused line.');
+  expect(await storedText(documentPath)).not.toContain('Refused line.');
 });
 
 async function recoveredUnsentLine(): Promise<boolean> {
@@ -353,46 +353,46 @@ function receiveNewVersion(entry: ActiveEntry) {
   entry.provider.emit('synced', { state: true });
 }
 
-async function reopenedAfter(pool: ProviderPool, docName: string, previous: ActiveEntry) {
-  await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(previous.provider);
-  return activeEntry(pool.entries.get(docName) ?? null);
+async function reopenedAfter(pool: ProviderPool, documentPath: string, previous: ActiveEntry) {
+  await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(previous.provider);
+  return activeEntry(pool.entries.get(documentPath) ?? null);
 }
 
-async function closeWithUnsentLine(pool: ProviderPool, docName: string, entry: ActiveEntry) {
+async function closeWithUnsentLine(pool: ProviderPool, documentPath: string, entry: ActiveEntry) {
   entry.provider.document.getText('source').insert(0, 'Unsent.\n');
   entry.provider.unsyncedChanges = 1;
   const outcome = teardownOutcome(entry);
-  pool.close(docName);
+  pool.close(documentPath);
   await expect.poll(outcome).not.toBe('pending');
-  expect(await storedText(docName)).toBe('Unsent.\nOld.\n');
+  expect(await storedText(documentPath)).toBe('Unsent.\nOld.\n');
 }
 
 test("a tab that reopens a page on its new version keeps a stale tab's write out of the page and recovers it", async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Old.\n');
   const peeks: Promise<string | null>[] = [];
   const thisTab = openTab();
   const otherTab = openTab(peeks);
-  const mine = await openSyncedPage(thisTab, docName, page);
-  const theirs = await openSyncedPage(otherTab, docName, page);
-  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', docName);
+  const mine = await openSyncedPage(thisTab, documentPath, page);
+  const theirs = await openSyncedPage(otherTab, documentPath, page);
+  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', documentPath);
 
   theirs.provider.emit('authenticationFailed', { reason: 'doc-lineage-mismatch' });
-  const reopened = await reopenedAfter(otherTab, docName, theirs);
+  const reopened = await reopenedAfter(otherTab, documentPath, theirs);
   await expect.poll(() => peeks.length).toBe(1);
   await expect(peeks[0]).resolves.toBeNull();
   await expect.poll(() => reopened.persistence).not.toBeNull();
   await expect(reopened.persistence?.whenSynced).resolves.toBe('loaded');
   expect(reopened.hasSynced).toBe(false);
-  await closeWithUnsentLine(thisTab, docName, mine);
+  await closeWithUnsentLine(thisTab, documentPath, mine);
   receiveNewVersion(reopened);
 
   await expect.poll(recoveredUnsentLine).toBe(true);
-  const clean = await reopenedAfter(otherTab, docName, reopened);
+  const clean = await reopenedAfter(otherTab, documentPath, reopened);
   receiveNewVersion(clean);
   await expect.poll(() => clean.serverCopyStored).toBe(true);
   expect(pageLines(clean)).toEqual(['New.']);
-  expect(await storedText(docName)).toBe('New.\n');
+  expect(await storedText(documentPath)).toBe('New.\n');
   expect(lineageMismatches()).toContainEqual(
     expect.objectContaining({
       via: 'backfill',
@@ -403,32 +403,32 @@ test("a tab that reopens a page on its new version keeps a stale tab's write out
 });
 
 test("a tab that opens a page from its recorded version keeps a stale tab's later write out of the page and recovers it", async () => {
-  const docName = `page-${randomUUID()}`;
+  const documentPath = `page-${randomUUID()}`;
   const page = serverPage('Old.\n');
   const staleTab = openTab();
   const movedTab = openTab();
-  const stale = await openSyncedPage(staleTab, docName, page);
-  const moved = await openSyncedPage(movedTab, docName, page);
+  const stale = await openSyncedPage(staleTab, documentPath, page);
+  const moved = await openSyncedPage(movedTab, documentPath, page);
   moved.provider.emit('authenticationFailed', { reason: 'doc-lineage-mismatch' });
-  const onNewVersion = await reopenedAfter(movedTab, docName, moved);
+  const onNewVersion = await reopenedAfter(movedTab, documentPath, moved);
   receiveNewVersion(onNewVersion);
   await expect.poll(() => onNewVersion.serverCopyStored).toBe(true);
-  await movedTab.closeAndClearPersistence(docName, true);
-  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', docName);
+  await movedTab.closeAndClearPersistence(documentPath, true);
+  const lineageMismatches = recoveryEvents('ok-doc-lineage-mismatch', documentPath);
 
   const laterTab = openTab();
-  const later = activeEntry(laterTab.open(docName));
+  const later = activeEntry(laterTab.open(documentPath));
   expect(later.persistence).not.toBeNull();
   await expect(later.persistence?.whenSynced).resolves.toBe('loaded');
-  await closeWithUnsentLine(staleTab, docName, stale);
+  await closeWithUnsentLine(staleTab, documentPath, stale);
   receiveNewVersion(later);
 
   await expect.poll(recoveredUnsentLine).toBe(true);
-  const clean = await reopenedAfter(laterTab, docName, later);
+  const clean = await reopenedAfter(laterTab, documentPath, later);
   receiveNewVersion(clean);
   await expect.poll(() => clean.serverCopyStored).toBe(true);
   expect(pageLines(clean)).toEqual(['New.']);
-  expect(await storedText(docName)).toBe('New.\n');
+  expect(await storedText(documentPath)).toBe('New.\n');
   expect(lineageMismatches()).toContainEqual(
     expect.objectContaining({
       via: 'backfill',

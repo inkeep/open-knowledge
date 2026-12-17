@@ -65,27 +65,27 @@ export function listMirrorSources(tree: MdastNodeLike): readonly MirrorSourceEnt
   return entries;
 }
 
-function mirrorSourcesIn(docName: string, markdown: string): MirrorSourceNames {
+function mirrorSourcesIn(documentPath: string, markdown: string): MirrorSourceNames {
   let tree: MdastNodeLike;
   try {
     tree = getSharedMarkdownManager().parseToMdast(markdown) as MdastNodeLike;
   } catch (err) {
-    console.warn('[Mirror] parseToMdast failed while listing source names', { docName, err });
+    console.warn('[Mirror] parseToMdast failed while listing source names', { documentPath, err });
     return UNAVAILABLE_SOURCE_NAMES;
   }
   return { kind: 'ready', entries: listMirrorSources(tree) };
 }
 
-export function useMirrorSourceNames(docName: string): MirrorSourceNames {
+export function useMirrorSourceNames(documentPath: string): MirrorSourceNames {
   const pageList = useOptionalPageList();
-  const sourcePath = mirrorSourcePath(docName, pageList?.pages);
-  const { status, statusDocName } = useLiveDoc(sourcePath ?? null);
+  const sourcePath = mirrorSourcePath(documentPath, pageList?.pages);
+  const { status, statusPath } = useLiveDoc(sourcePath ?? null);
   if (sourcePath === undefined) {
-    return docName !== '' && pageList?.loading === true
+    return documentPath !== '' && pageList?.loading === true
       ? LOADING_SOURCE_NAMES
       : UNAVAILABLE_SOURCE_NAMES;
   }
-  if (statusDocName !== sourcePath) return LOADING_SOURCE_NAMES;
+  if (statusPath !== sourcePath) return LOADING_SOURCE_NAMES;
   switch (status.kind) {
     case 'empty':
       return EMPTY_SOURCE_NAMES;

@@ -352,7 +352,7 @@ async function importPage(
         kind: 'page',
         id: result.id,
         path,
-        docName: path,
+        documentPath: path,
         deduped: false,
       };
     }
@@ -370,7 +370,7 @@ async function importPage(
             kind: 'page',
             id,
             path: candidate,
-            docName: candidate,
+            documentPath: candidate,
             deduped: true,
           };
         break;
@@ -627,9 +627,9 @@ export async function importBrainDocument(
   }
 }
 
-async function readUnlessQuarantined(application: BrainApplication, docName: DocumentPath) {
+async function readUnlessQuarantined(application: BrainApplication, documentPath: DocumentPath) {
   try {
-    return await application.documentReadService.readDoc(docName);
+    return await application.documentReadService.readDoc(documentPath);
   } catch (error) {
     if (error instanceof QuarantinedDocumentError) return undefined;
     throw error;
@@ -649,7 +649,7 @@ export async function existingPage(
     ? {
         id: resolved.id,
         path,
-        docName: resolved.path,
+        documentPath: resolved.path,
         bytes: new TextEncoder().encode(read.content),
       }
     : undefined;

@@ -31,7 +31,7 @@ const answered = (
   ok: true,
   value: thread(threadId, passage === undefined ? {} : { passage }),
 });
-const scope = { liveDocId: null, fallbackDocName: undefined };
+const scope = { liveDocId: null, fallbackPath: undefined };
 
 function harness() {
   const pending = new Map<string, (result: CommentsResult<CommentThread>) => void>();

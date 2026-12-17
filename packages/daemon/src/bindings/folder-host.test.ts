@@ -991,8 +991,8 @@ describe('setupFolderHost commands', () => {
       message: 'no',
     });
 
-    port.deliver({ type: 'command', id: 'c1', command: { kind: 'retry-doc', docName: 'a' } });
-    port.deliver({ type: 'command', id: 'c2', command: { kind: 'repair-doc', docName: 'b' } });
+    port.deliver({ type: 'command', id: 'c1', command: { kind: 'retry-doc', documentPath: 'a' } });
+    port.deliver({ type: 'command', id: 'c2', command: { kind: 'repair-doc', documentPath: 'b' } });
     port.deliver({ type: 'command', id: 'c3', command: { kind: 'repair-folder' } });
     await vi.waitFor(() => expect(resultFor(port, 'c3')).toBeDefined());
 
@@ -1017,7 +1017,7 @@ describe('setupFolderHost commands', () => {
       id: 'c4',
       command: {
         kind: 'resolve-doc',
-        docName: 'plan',
+        documentPath: 'plan',
         resolution: { strategy: 'content', content: '# merged' },
       },
     });
@@ -1038,7 +1038,7 @@ describe('setupFolderHost commands', () => {
       id: 'c4r',
       command: {
         kind: 'resolve-doc',
-        docName: 'plan',
+        documentPath: 'plan',
         resolution: { strategy: 'mine' },
         revision: 'r7',
       },
@@ -1051,7 +1051,7 @@ describe('setupFolderHost commands', () => {
   test('conflict-content, history and rescan answer their own payloads', async () => {
     const { port, daemon } = await started();
     const sides = {
-      docName: 'plan',
+      documentPath: 'plan',
       relPath: 'plan.md',
       base: 'b',
       ours: 'o',
@@ -1065,7 +1065,7 @@ describe('setupFolderHost commands', () => {
     port.deliver({
       type: 'command',
       id: 'c5',
-      command: { kind: 'conflict-content', docName: 'plan' },
+      command: { kind: 'conflict-content', documentPath: 'plan' },
     });
     port.deliver({ type: 'command', id: 'c6', command: { kind: 'history' } });
     port.deliver({ type: 'command', id: 'c7', command: { kind: 'rescan' } });
@@ -1089,7 +1089,7 @@ describe('setupFolderHost commands', () => {
       size: 2048,
       mtimeMs: 1_700_000_000_123.5,
       inode: '991',
-      pageDocName: 'notes/trip',
+      pagePath: 'notes/trip',
     };
 
     port.deliver({ type: 'command', id: 'u1', command: { kind: 'upload-now', ...handoff } });
@@ -1139,22 +1139,22 @@ describe('setupFolderHost commands', () => {
     port.deliver({
       type: 'command',
       id: 'l1',
-      command: { kind: 'lease-links', relPath: 'notes/photo.jpg', docName: 'notes.md' },
+      command: { kind: 'lease-links', relPath: 'notes/photo.jpg', documentPath: 'notes.md' },
     });
     port.deliver({
       type: 'command',
       id: 'l2',
-      command: { kind: 'release-links', relPath: 'notes/photo.jpg', docName: 'notes.md' },
+      command: { kind: 'release-links', relPath: 'notes/photo.jpg', documentPath: 'notes.md' },
     });
     await vi.waitFor(() => expect(resultFor(port, 'l2')).toBeDefined());
 
     expect(daemon.coordinator.leaseLinks).toHaveBeenCalledWith({
       relPath: 'notes/photo.jpg',
-      docName: 'notes.md',
+      documentPath: 'notes.md',
     });
     expect(daemon.coordinator.releaseLinks).toHaveBeenCalledWith({
       relPath: 'notes/photo.jpg',
-      docName: 'notes.md',
+      documentPath: 'notes.md',
     });
     expect(resultFor(port, 'l1')).toMatchObject({ ok: true, result: { kind: 'accepted' } });
     expect(resultFor(port, 'l2')).toMatchObject({
@@ -1240,13 +1240,13 @@ describe('setupFolderHost commands', () => {
     port.deliver({
       type: 'command',
       id: 'w1',
-      command: { kind: 'synced-location', item: { kind: 'document', docName: 'notes' } },
+      command: { kind: 'synced-location', item: { kind: 'document', documentPath: 'notes' } },
     });
     await vi.waitFor(() => expect(resultFor(port, 'w1')).toBeDefined());
 
     expect(daemon.coordinator.syncedLocation).toHaveBeenCalledWith({
       kind: 'document',
-      docName: 'notes',
+      documentPath: 'notes',
     });
     expect(resultFor(port, 'w1')).toEqual({
       type: 'command-result',
@@ -1292,7 +1292,7 @@ describe('setupFolderHost commands', () => {
     const { port, daemon } = await started();
     daemon.coordinator.repairDoc.mockRejectedValueOnce(new Error('custody is locked'));
 
-    port.deliver({ type: 'command', id: 'c8', command: { kind: 'repair-doc', docName: 'a' } });
+    port.deliver({ type: 'command', id: 'c8', command: { kind: 'repair-doc', documentPath: 'a' } });
     await vi.waitFor(() => expect(resultFor(port, 'c8')).toBeDefined());
 
     expect(resultFor(port, 'c8')).toEqual({

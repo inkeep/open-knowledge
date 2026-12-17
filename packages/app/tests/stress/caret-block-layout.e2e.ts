@@ -31,8 +31,8 @@ interface BlockBox {
   height: number;
 }
 
-async function openDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText('Closing paragraph');
   await expect(page.locator('.ok-agent-insert-flash')).toHaveCount(0);
@@ -70,9 +70,9 @@ async function settledBlockBoxes(page: Page): Promise<BlockBox[]> {
 }
 
 test('placing the caret in a block does not move or resize any block', async ({ page, api }) => {
-  const docName = `caret-block-layout-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
-  await openDoc(page, docName);
+  const documentPath = `caret-block-layout-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
+  await openDoc(page, documentPath);
   const baseline = await settledBlockBoxes(page);
   expect(baseline.map((box) => box.text)).toEqual([
     'Index',
@@ -126,10 +126,10 @@ async function expectRemoteCaretOverText(page: Page, text: string): Promise<void
 }
 
 test('a remote caret in a list does not move or resize any block', async ({ page, api }) => {
-  const docName = `remote-caret-block-layout-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
+  const documentPath = `remote-caret-block-layout-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
   const remoteTab = await page.context().newPage();
-  await Promise.all([openDoc(page, docName), openDoc(remoteTab, docName)]);
+  await Promise.all([openDoc(page, documentPath), openDoc(remoteTab, documentPath)]);
   await placeCaretAtEndOfText(page, 'Closing paragraph');
   const baseline = await settledBlockBoxes(page);
 
@@ -147,7 +147,7 @@ test('a remote caret entering a line does not shift following text at subpixel s
   page,
   api,
 }) => {
-  const docName = `remote-caret-subpixel-${randomUUID()}`;
+  const documentPath = `remote-caret-subpixel-${randomUUID()}`;
   const textBeforeCaret = 'The quick br';
   const textAfterCaret = 'own fox jumps over the lazy dog in a plain sentence.';
   const markdown = [
@@ -158,10 +158,10 @@ test('a remote caret entering a line does not shift following text at subpixel s
     'Closing paragraph',
     '',
   ].join('\n');
-  await api.seedDocs([{ name: docName, markdown }]);
+  await api.seedDocs([{ name: documentPath, markdown }]);
   const remoteTab = await page.context().newPage();
   try {
-    await Promise.all([openDoc(page, docName), openDoc(remoteTab, docName)]);
+    await Promise.all([openDoc(page, documentPath), openDoc(remoteTab, documentPath)]);
     await placeCaretAtEndOfText(page, 'Closing paragraph');
     await page.evaluate(() => document.fonts.ready);
     await placeCaretAtEndOfText(remoteTab, 'Closing paragraph');

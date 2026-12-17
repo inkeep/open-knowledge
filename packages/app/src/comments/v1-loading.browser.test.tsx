@@ -44,7 +44,7 @@ test('revisiting a document during a refresh shows the composed readers busy unt
   editor = new Editor({ extensions: [StarterKit], content: '<p>Shared text</p>' });
   setCommentsAvailable(true);
   const resolveFirst = pendingRead();
-  renderWithI18n(<CommentMarginRail editor={editor} docId={docId} docName={docId} />);
+  renderWithI18n(<CommentMarginRail editor={editor} docId={docId} documentPath={docId} />);
   await act(async () => resolveFirst({ ok: true, value: [] }));
   const resolveRefresh = pendingRead();
   let refresh!: Promise<unknown>;
@@ -61,7 +61,7 @@ test('revisiting a document during a refresh shows the composed readers busy unt
   const mounted = renderWithI18n(
     <TooltipProvider>
       <V1CommentAnchorLayer editor={editor} docId={docId} />
-      <CommentMarginRail editor={editor} docId={docId} docName={docId} />
+      <CommentMarginRail editor={editor} docId={docId} documentPath={docId} />
       <V1CommentsPanel docId={docId} editor={editor} principalId="principal-1" />
     </TooltipProvider>,
   );

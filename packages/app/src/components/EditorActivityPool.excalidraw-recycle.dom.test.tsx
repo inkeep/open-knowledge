@@ -8,7 +8,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -84,7 +84,7 @@ function makeEntry(text: string, poolEventId: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, text);
   return {
-    docName: BOARD,
+    documentPath: BOARD,
     provider: {
       document,
       awareness: new Awareness(document),
@@ -97,12 +97,12 @@ function makeEntry(text: string, poolEventId: string): FakePoolEntry {
   };
 }
 
-function pool(focusedDocName = BOARD) {
+function pool(focusedPath = BOARD) {
   return (
     <ConflictsProvider>
       <EditorActivityPool
-        activeDocName={BOARD}
-        focusedDocName={focusedDocName}
+        activePath={BOARD}
+        focusedPath={focusedPath}
         isSourceMode={false}
         onRecycle={() => {}}
       />

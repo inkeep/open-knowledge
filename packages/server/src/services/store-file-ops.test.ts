@@ -224,7 +224,7 @@ describe('shared store file operations', () => {
     expect(rig.captureAndCloseDocuments).toHaveBeenCalledWith(['a.md'], 'renamed');
     expect(rig.recentlyRemovedDocs.peek(storedDocumentPath('a.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'b.md',
+      newDocumentPath: 'b.md',
     });
     expect(rig.signalFiles).toHaveBeenCalledOnce();
   });
@@ -410,7 +410,7 @@ it('a rename within the cap opens one rename window and closes it after the rewr
       rewriteReferences: async () => {
         windows.events.push('rewrite');
         return {
-          rewritten: [{ docName: storedDocumentPath('linked.md'), rewrites: 1 }],
+          rewritten: [{ documentPath: storedDocumentPath('linked.md'), rewrites: 1 }],
           skipped: [],
         };
       },
@@ -426,7 +426,7 @@ it('a rename within the cap opens one rename window and closes it after the rewr
 
   expect(result).toMatchObject({
     ok: true,
-    links: { rewritten: [{ docName: 'linked.md', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ documentPath: 'linked.md', rewrites: 1 }], skipped: [] },
   });
   expect(windows.events).toEqual(['open', 'rewrite', 'close:window-1']);
 });
@@ -545,7 +545,7 @@ it('a rename whose link rewrite stopped on full storage lands, reports it, and l
   expect(second).toMatchObject({
     ok: true,
     renamed: [{ from: 'docs/second.md', to: 'docs/final.md' }],
-    links: { rewritten: [{ docName: 'notes/other.md', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ documentPath: 'notes/other.md', rewrites: 1 }], skipped: [] },
   });
   expect(rig.rename).toHaveBeenCalledTimes(2);
   expect([rig.text('notes/linked.md'), rig.text('notes/other.md')]).toEqual([
@@ -581,8 +581,8 @@ it('a rename after one that skipped an unreadable linking page proceeds and rewr
   expect(first).toMatchObject({
     ok: true,
     links: {
-      rewritten: [{ docName: 'notes/other.md', rewrites: 1 }],
-      skipped: [{ docName: 'notes/linked.md', reason: 'unreadable' }],
+      rewritten: [{ documentPath: 'notes/other.md', rewrites: 1 }],
+      skipped: [{ documentPath: 'notes/linked.md', reason: 'unreadable' }],
     },
   });
   expect(second).toMatchObject({
@@ -679,7 +679,7 @@ it('a bound rename rewrites links under the authority the request presents', asy
       rewriteReferences: async (_mappings, _assets, _folders, _attribution, authority) => {
         presented.push(authority);
         return {
-          rewritten: [{ docName: storedDocumentPath('linked.md'), rewrites: 1 }],
+          rewritten: [{ documentPath: storedDocumentPath('linked.md'), rewrites: 1 }],
           skipped: [],
         };
       },
@@ -704,7 +704,7 @@ it('a bound rename rewrites links under the authority the request presents', asy
     withBrainActionScope(access, async () => operations.rename?.(request)),
   ).resolves.toMatchObject({
     ok: true,
-    links: { rewritten: [{ docName: 'linked.md', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ documentPath: 'linked.md', rewrites: 1 }], skipped: [] },
   });
   expect(rename).toHaveBeenCalledOnce();
   expect(presented).toEqual([authority]);
@@ -791,7 +791,7 @@ it('rewrites links after a bound exec move under the authority its caller presen
     notRewritten: { reason: 'access_refused', refusal: revoked },
   });
   await expect(relink(authority)).resolves.toEqual({
-    rewritten: [{ docName: 'linked.md', rewrites: 1 }],
+    rewritten: [{ documentPath: 'linked.md', rewrites: 1 }],
     skipped: [],
   });
 });
@@ -872,7 +872,7 @@ it('a subtree rename rewrites a page whose only link names the moved folder', as
     operations.rename?.({ scope: 'subtree', from: 'docs', to: 'archive', attribution }),
   ).resolves.toMatchObject({
     ok: true,
-    links: { rewritten: [{ docName: linkedName, rewrites: 2 }], skipped: [] },
+    links: { rewritten: [{ documentPath: linkedName, rewrites: 2 }], skipped: [] },
   });
 
   expect(sources.get(linkedName)?.getText('source').toString()).toBe(

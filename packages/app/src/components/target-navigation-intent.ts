@@ -10,7 +10,7 @@ type TargetDisplayState = 'doc' | 'folder' | 'missing';
 
 interface TargetNavigationIntent {
   resolvedTarget: ResolvedNavigationTarget;
-  hashDocName: string;
+  hashPath: string;
   hash: string | null;
   displayState: TargetDisplayState;
 }
@@ -44,7 +44,7 @@ export function resolveTargetNavigationIntent(
 
   return {
     resolvedTarget,
-    hashDocName: addressNameForNavigationTarget(resolvedTarget),
+    hashPath: addressNameForNavigationTarget(resolvedTarget),
     hash:
       resolvedTarget.kind === 'skill-file'
         ? hashFromSkillFile({

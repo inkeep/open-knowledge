@@ -42,7 +42,7 @@ const REQUEST_KEYS: ReadonlySet<string> = new Set([
   'projectUrl',
   'action',
   'relPath',
-  'parentDocName',
+  'parentPath',
 ]);
 
 const MAX_FIELD_LENGTH = 4096;
@@ -58,16 +58,16 @@ function isLeaseField(value: unknown): value is string {
 
 function parseLeaseRequest(raw: unknown): LeaseRequest | null {
   if (!isRecordWithKeys(raw, REQUEST_KEYS)) return null;
-  const { kind, projectUrl: brainUrl, action, relPath, parentDocName } = raw;
+  const { kind, projectUrl: brainUrl, action, relPath, parentPath } = raw;
   if (kind !== 'asset-link-lease' || (action !== 'take' && action !== 'release')) return null;
-  if (!isLeaseField(brainUrl) || !isLeaseField(relPath) || !isLeaseField(parentDocName)) {
+  if (!isLeaseField(brainUrl) || !isLeaseField(relPath) || !isLeaseField(parentPath)) {
     return null;
   }
-  return { projectUrl: brainUrl, action, lease: { relPath, docName: parentDocName } };
+  return { projectUrl: brainUrl, action, lease: { relPath, documentPath: parentPath } };
 }
 
 function heldKey(brainUrl: string, lease: LinkLease): string {
-  return `${brainUrl}\u0000${lease.relPath}\u0000${lease.docName}`;
+  return `${brainUrl}\u0000${lease.relPath}\u0000${lease.documentPath}`;
 }
 
 export function createAssetLinkLeases(forward: AssetLinkLeaseForward): AssetLinkLeases {

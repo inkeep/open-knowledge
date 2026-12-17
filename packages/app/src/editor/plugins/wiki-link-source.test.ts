@@ -13,7 +13,7 @@ beforeEach(() => resetLinkValidationPolicyForTest());
 
 describe('wikiLinkSourceClass', () => {
   test('validation.links off suppresses the broken wikilink decoration', () => {
-    const targets = buildSourceWikiLinkLookup([{ docName: 'known', title: 'Known' }]);
+    const targets = buildSourceWikiLinkLookup([{ documentPath: 'known', title: 'Known' }]);
     expect(wikiLinkSourceClass('missing', targets)).toBe('cm-wiki-link cm-wiki-link-broken');
     setLinkValidationVisible(false);
     expect(wikiLinkSourceClass('missing', targets)).toBe('cm-wiki-link');
@@ -58,7 +58,7 @@ describe('wikiLinkSourceClass', () => {
 
     const pages = Array.from({ length: 10_000 }, (_, index) => ({
       kind: 'asset',
-      docName: `/images/image-${index}.png`,
+      documentPath: `/images/image-${index}.png`,
       title: '',
     }));
     const built = buildSourceWikiLinkLookup(pages);
@@ -77,10 +77,10 @@ describe('wikiLinkSourceClass', () => {
 
 describe('source decoration target extraction', () => {
   const pages = [
-    { docName: 'SomePage', title: 'Some Page' },
-    { docName: 'reports/index', title: 'Reports' },
-    { docName: 'reports/q1/summary', title: 'Quarter One Summary' },
-    { kind: 'folder', docName: 'specs/foo', title: 'foo' },
+    { documentPath: 'SomePage', title: 'Some Page' },
+    { documentPath: 'reports/index', title: 'Reports' },
+    { documentPath: 'reports/q1/summary', title: 'Quarter One Summary' },
+    { kind: 'folder', documentPath: 'specs/foo', title: 'foo' },
   ];
   const lookup = buildSourceWikiLinkLookup(pages);
   const known = buildKnownWikilinkTargetSet(pages);
@@ -121,11 +121,11 @@ describe('source decoration target extraction', () => {
 
 describe('source decoration uses document resolution', () => {
   const lookup = buildSourceWikiLinkLookup([
-    { docName: 'notes/beta.md', title: 'Beta' },
-    { docName: 'notes/beta-md.md', title: 'Other' },
-    { docName: 'reports/index.md', title: 'Reports' },
-    { docName: 'fallback-md.md', title: 'Fallback' },
-    { docName: 'dotted.md.md', title: 'Dotted' },
+    { documentPath: 'notes/beta.md', title: 'Beta' },
+    { documentPath: 'notes/beta-md.md', title: 'Other' },
+    { documentPath: 'reports/index.md', title: 'Reports' },
+    { documentPath: 'fallback-md.md', title: 'Fallback' },
+    { documentPath: 'dotted.md.md', title: 'Dotted' },
   ]);
 
   test.each([
@@ -140,7 +140,7 @@ describe('source decoration uses document resolution', () => {
   });
 
   test('one suffix removal leaves a genuinely missing link broken', () => {
-    const singlePage = buildSourceWikiLinkLookup([{ docName: 'notes/beta', title: 'Beta' }]);
+    const singlePage = buildSourceWikiLinkLookup([{ documentPath: 'notes/beta', title: 'Beta' }]);
     expect(wikiLinkSourceClass('notes/beta.md.md', singlePage)).toBe(
       'cm-wiki-link cm-wiki-link-broken',
     );

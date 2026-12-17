@@ -80,7 +80,7 @@ function localListingOf(path: string, bytes: Uint8Array): DocumentListEntry[] {
   return [
     {
       kind: 'asset',
-      docName: path,
+      documentPath: path,
       docExt: assetExt,
       path,
       assetExt,

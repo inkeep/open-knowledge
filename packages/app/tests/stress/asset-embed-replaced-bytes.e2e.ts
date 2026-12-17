@@ -69,14 +69,14 @@ async function openPageShowingImage(
   const file = join(contentDir, name);
   ownedContentPaths.push(file);
   writeFileSync(file, createSizedPngBuffer(320, 200));
-  const docName = `replaced-${runId}`;
+  const documentPath = `replaced-${runId}`;
   const link = `![photo](/${name})`;
-  await api.createPage(`${docName}.md`);
+  await api.createPage(`${documentPath}.md`);
   await api.replaceDoc(
-    docName,
+    documentPath,
     `# Replaced\n\n${link}\n\n<img src="/${name}" alt="bare-html">\n\n![[${name}]]\n`,
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   const shownAt = (size: string) => [`photo: ${size}`, `bare-html: ${size}`, `${name}: ${size}`];
   await expect.poll(() => shownImageSizes(page)).toEqual(shownAt('320x200'));
@@ -132,11 +132,11 @@ test.describe('asset-embed — bytes replaced under the same path while the page
     const file = join(workerServer.contentDir, name);
     ownedContentPaths.push(file);
     writeFileSync(file, createWavBuffer(3, runId));
-    const docName = `replaced-audio-${runId}`;
+    const documentPath = `replaced-audio-${runId}`;
     const link = `<audio src="/${name}" />`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, `# Replaced audio\n\n${link}\n`);
-    await page.goto(`/#/${docName}.md`);
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, `# Replaced audio\n\n${link}\n`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await expect.poll(() => shownAudioSeconds(page)).toBe(3);
     const sourceBefore = await sourceText(page);
@@ -162,11 +162,11 @@ test.describe('asset-embed — bytes replaced under the same path while the page
     const file = join(workerServer.contentDir, name);
     ownedContentPaths.push(file);
     writeFileSync(file, createPdfBuffer(1));
-    const docName = `replaced-pdf-${runId}`;
+    const documentPath = `replaced-pdf-${runId}`;
     const link = `<Pdf src="/${name}" />`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, `# Replaced PDF\n\n${link}\n`);
-    await page.goto(`/#/${docName}.md`);
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, `# Replaced PDF\n\n${link}\n`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await expect.poll(() => shownPdfPages(page)).toBe(1);
     const sourceBefore = await sourceText(page);

@@ -33,10 +33,10 @@ async function deliver(provider: HocuspocusProvider, step: ForcedCloseStep): Pro
 }
 
 async function arrangeForcedCloseAndReconnect(): Promise<void> {
-  const docName = `forced-close-${crypto.randomUUID()}`;
+  const documentPath = `forced-close-${crypto.randomUUID()}`;
   const provider = new HocuspocusProvider({
     url: 'ws://127.0.0.1:1/collab',
-    name: docName,
+    name: documentPath,
     autoConnect: false,
   });
   providers.push(provider);

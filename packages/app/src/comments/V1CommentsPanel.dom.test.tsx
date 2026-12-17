@@ -146,7 +146,7 @@ function renderPanel(overrides: Partial<Parameters<typeof V1CommentsPanel>[0]> =
     <TooltipProvider>
       <V1CommentsPanel
         docId="doc-1"
-        docName="config.json"
+        documentPath="config.json"
         editor={{ on: () => {}, off: () => {}, isEditable: true } as unknown as Editor}
         principalId="principal-me"
         {...overrides}
@@ -546,7 +546,7 @@ describe('SQLite comments panel', () => {
 
     fireEvent.click(screen.getByTestId('comment-thread-other'));
     expect(revealComment).toHaveBeenCalledWith({
-      docName: 'guides/other.md',
+      documentPath: 'guides/other.md',
       path: 'guides/other.md',
       quote: 'other restored passage',
       threadId: 'other',
@@ -574,7 +574,7 @@ describe('SQLite comments panel', () => {
 
     fireEvent.click(screen.getByTestId('comment-thread-other'));
     expect(revealComment).toHaveBeenCalledWith({
-      docName: 'guides/other.md',
+      documentPath: 'guides/other.md',
       path: 'guides/other.md',
       quote: 'other restored passage',
       threadId: 'other',

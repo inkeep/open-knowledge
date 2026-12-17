@@ -27,7 +27,7 @@ type ListedState = 'ready' | 'uploading';
 function assetRow(path: string, state: ListedState) {
   return {
     kind: 'asset',
-    docName: path,
+    documentPath: path,
     path,
     docExt: '.png',
     assetExt: '.png',
@@ -52,7 +52,7 @@ async function uploadedHere(name: string): Promise<string> {
   });
   __resetCloudUploadQueueForTests(queue);
   const result = await queue.enqueue(new File([assetBytes('png')], name, { type: 'image/png' }), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
   }).settled;
   if (result.kind !== 'done') throw new Error(`expected ${name} to finish, got ${result.kind}`);
   return result.path;

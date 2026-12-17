@@ -5,28 +5,28 @@ import { type EditorSurface, fixedEditingSurfaceFor } from './selection-stats';
 import type { EditorModeValue } from './use-editor-mode';
 
 export function useFixedEditingSurface(
-  docName: string | null,
+  documentPath: string | null,
   provider: HocuspocusProvider | null,
 ): EditorSurface | null {
-  return usePageEditingSurface(docName, provider).fixedSurface;
+  return usePageEditingSurface(documentPath, provider).fixedSurface;
 }
 
 export function usePageEditingSurface(
-  docName: string | null,
+  documentPath: string | null,
   provider: HocuspocusProvider | null,
 ): { deckSource: DeckSource; fixedSurface: EditorSurface | null } {
-  const docExt = useListedDocExt(docName);
-  const deckSource = useDeckSource(provider, docName);
+  const docExt = useListedDocExt(documentPath);
+  const deckSource = useDeckSource(provider, documentPath);
   return {
     deckSource,
-    fixedSurface: deckSource.forcesSource ? 'source' : fixedEditingSurfaceFor(docName, docExt),
+    fixedSurface: deckSource.forcesSource ? 'source' : fixedEditingSurfaceFor(documentPath, docExt),
   };
 }
 
 export function useEditingSurface(
-  docName: string | null,
+  documentPath: string | null,
   provider: HocuspocusProvider | null,
   editorMode: EditorModeValue,
 ): EditorSurface {
-  return useFixedEditingSurface(docName, provider) ?? editorMode;
+  return useFixedEditingSurface(documentPath, provider) ?? editorMode;
 }

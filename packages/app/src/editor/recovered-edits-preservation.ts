@@ -321,7 +321,7 @@ export function markdownForms(doc: Y.Doc): ReadonlySet<string> {
 
 export async function preserveDocument(
   scope: RecoveryScope,
-  docName: string,
+  documentPath: string,
   branch: string,
   editorKind: DocumentEditorKind | undefined,
   doc: Y.Doc,
@@ -338,7 +338,7 @@ export async function preserveDocument(
   for (const markdown of candidates) {
     if (markdown === liveText || serverHeld?.has(markdown) === true) continue;
     const edit = await saveRecoveredEdit(scope, {
-      docName,
+      documentPath,
       branch,
       markdown,
       reason,
@@ -379,7 +379,7 @@ export function captureReplacedLineage(
 
 export async function preserveReplacedLineage(
   scope: RecoveryScope,
-  docName: string,
+  documentPath: string,
   branch: string,
   editorKind: DocumentEditorKind | undefined,
   liveDoc: Y.Doc,
@@ -395,7 +395,7 @@ export async function preserveReplacedLineage(
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(liveDoc, Y.encodeStateVector(authoredSince)));
     return await preserveDocument(
       scope,
-      docName,
+      documentPath,
       branch,
       editorKind,
       doc,
@@ -412,8 +412,8 @@ export async function preserveReplacedLineage(
 export interface RenameRecoveryInput {
   scope: RecoveryScope;
   branch: string;
-  fromDocName: string;
-  toDocName: string;
+  fromDocumentPath: string;
+  toDocumentPath: string;
   serverInstanceId: string | null;
   liveDoc: Y.Doc | null;
   hasSynced: boolean;
@@ -424,7 +424,7 @@ export interface RenameRecoveryInput {
 
 export async function captureRestartEdits(
   scope: RecoveryScope,
-  docName: string,
+  documentPath: string,
   branch: string,
   editorKind: DocumentEditorKind | undefined,
   doc: Y.Doc,
@@ -437,15 +437,28 @@ export async function captureRestartEdits(
     let durable = false;
     if (baseline !== null && fullState.length <= maxBytes && delta.length <= maxBytes) {
       try {
-        durable = await writeReplayOutboxEntry({ ...scope, branch, docName }, { fullState, delta });
+        durable = await writeReplayOutboxEntry(
+          { ...scope, branch, documentPath },
+          { fullState, delta },
+        );
       } catch {}
     }
     if (!durable) {
-      await preserveDocument(scope, docName, branch, editorKind, doc, undefined, true, undefined, {
-        baseline,
-        unsentDeletions: 'unknown',
-      });
-      await consumeReplayOutboxEntry({ ...scope, branch, docName });
+      await preserveDocument(
+        scope,
+        documentPath,
+        branch,
+        editorKind,
+        doc,
+        undefined,
+        true,
+        undefined,
+        {
+          baseline,
+          unsentDeletions: 'unknown',
+        },
+      );
+      await consumeReplayOutboxEntry({ ...scope, branch, documentPath });
     }
     const current = Y.encodeStateAsUpdate(doc);
     if (
@@ -457,13 +470,18 @@ export async function captureRestartEdits(
 }
 
 export async function captureRenamedEdits(input: RenameRecoveryInput) {
-  const { scope, branch, fromDocName, toDocName, serverInstanceId, liveDoc } = input;
+  const { scope, branch, fromDocumentPath, toDocumentPath, serverInstanceId, liveDoc } = input;
   const stored =
     serverInstanceId === null
       ? null
-      : await readStoredDocument({ ...scope, branch, serverInstanceId, docName: fromDocName });
+      : await readStoredDocument({
+          ...scope,
+          branch,
+          serverInstanceId,
+          documentPath: fromDocumentPath,
+        });
   const storedDoc = stored?.document ?? null;
-  const durable = await readReplayOutboxEntry({ ...scope, branch, docName: fromDocName });
+  const durable = await readReplayOutboxEntry({ ...scope, branch, documentPath: fromDocumentPath });
   const scratch = new Y.Doc();
   let pending =
     input.unsyncedChanges > 0 ||
@@ -491,7 +509,7 @@ export async function captureRenamedEdits(input: RenameRecoveryInput) {
       } else
         await preserveDocument(
           scope,
-          fromDocName,
+          fromDocumentPath,
           branch,
           undefined,
           storedDoc,
@@ -515,7 +533,7 @@ export async function captureRenamedEdits(input: RenameRecoveryInput) {
         } else
           await preserveDocument(
             scope,
-            fromDocName,
+            fromDocumentPath,
             branch,
             undefined,
             buffer,
@@ -539,7 +557,12 @@ export async function captureRenamedEdits(input: RenameRecoveryInput) {
         durable: true,
         requireSameLineage: true,
       };
-      if (!(await writeReplayOutboxEntry({ ...scope, branch, docName: toDocName }, buffered)))
+      if (
+        !(await writeReplayOutboxEntry(
+          { ...scope, branch, documentPath: toDocumentPath },
+          buffered,
+        ))
+      )
         throw new Error('Cannot durably preserve renamed edits');
       const current = liveDoc === null ? null : Y.encodeStateAsUpdate(liveDoc);
       if (

@@ -100,10 +100,10 @@ describe('single-file mode — content scope (D3)', () => {
       expect(contentFilter.isExcluded('secret.md')).toBe(true);
       expect(contentFilter.isExcluded('journal.md')).toBe(true);
 
-      const docNames = await readListedDocumentNames(server.port);
-      expect(docNames).toContain('notes.md');
-      expect(docNames).not.toContain('secret.md');
-      expect(docNames).not.toContain('journal.md');
+      const documentPaths = await readListedDocumentNames(server.port);
+      expect(documentPaths).toContain('notes.md');
+      expect(documentPaths).not.toContain('secret.md');
+      expect(documentPaths).not.toContain('journal.md');
     } finally {
       await server.cleanup();
     }

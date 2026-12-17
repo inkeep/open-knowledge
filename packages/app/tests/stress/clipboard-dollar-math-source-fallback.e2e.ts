@@ -14,12 +14,12 @@ async function getYText(page: import('@playwright/test').Page): Promise<string> 
 }
 
 test.describe('block-math source-fallback — dollar / fence authored forms on text/html', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-dollarmath-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-dollarmath-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
@@ -29,7 +29,7 @@ test.describe('block-math source-fallback — dollar / fence authored forms on t
     api,
   }) => {
     const formula = 'E = mc^2';
-    await api.replaceDoc(docName, `$$\n${formula}\n$$\n\nSurrounding prose.\n`);
+    await api.replaceDoc(documentPath, `$$\n${formula}\n$$\n\nSurrounding prose.\n`);
     await expect(async () => {
       expect(await getYText(page)).toContain(formula);
     }).toPass({ timeout: 5_000 });
@@ -48,7 +48,7 @@ test.describe('block-math source-fallback — dollar / fence authored forms on t
     api,
   }) => {
     const formula = 'a^2 + b^2 = c^2';
-    await api.replaceDoc(docName, `\`\`\`math\n${formula}\n\`\`\`\n\nSurrounding prose.\n`);
+    await api.replaceDoc(documentPath, `\`\`\`math\n${formula}\n\`\`\`\n\nSurrounding prose.\n`);
     await expect(async () => {
       expect(await getYText(page)).toContain(formula);
     }).toPass({ timeout: 5_000 });

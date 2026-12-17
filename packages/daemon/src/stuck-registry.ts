@@ -88,7 +88,7 @@ const HOWS: ReadonlySet<string> = new Set(['retry', 'repair', 'resolve', 'server
 export interface StuckEntry {
   readonly incidentId: string;
   readonly docId: string;
-  docName: string;
+  documentPath: string;
   relPath: string;
   reason: StuckReason;
   owner: StuckOwner;
@@ -120,7 +120,7 @@ interface Reattempt {
 export interface AdmittedCloudMove {
   readonly operationId: string;
   readonly cloudIdentity: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 export interface StuckMark extends HeldStuckFacts {
@@ -284,12 +284,12 @@ export class StuckRegistry {
     return entry === undefined ? null : this.#refresh(entry);
   }
 
-  byDocName(docName: string): StuckEntry | null {
+  byPath(documentPath: string): StuckEntry | null {
     const entries = [...this.#entries.values()];
-    const exact = entries.find((entry) => entry.docName === docName);
+    const exact = entries.find((entry) => entry.documentPath === documentPath);
     if (exact !== undefined) return this.#refresh(exact);
-    const fold = pathFold(docName);
-    const [only, ...others] = entries.filter((entry) => pathFold(entry.docName) === fold);
+    const fold = pathFold(documentPath);
+    const [only, ...others] = entries.filter((entry) => pathFold(entry.documentPath) === fold);
     return only !== undefined && others.length === 0 ? this.#refresh(only) : null;
   }
 
@@ -309,7 +309,7 @@ export class StuckRegistry {
     const automaticRecheck = this.#automaticRecheckOf(entry);
     return {
       incidentId: entry.incidentId,
-      docName: entry.docName,
+      documentPath: entry.documentPath,
       relPath: entry.relPath,
       reason: entry.reason,
       owner: entry.owner,
@@ -330,7 +330,7 @@ export class StuckRegistry {
       if (!REASONS.has(row.reason) || !OWNERS.has(row.owner) || !HOWS.has(row.outcome)) continue;
       rows.push({
         incidentId: row.incidentId,
-        docName: row.relPath,
+        documentPath: row.relPath,
         relPath: row.relPath,
         reason: row.reason as StuckReason,
         owner: row.owner as StuckOwner,
@@ -501,7 +501,7 @@ export class StuckRegistry {
       ) {
         admitted = {
           ...admitted,
-          evidence: { ...admitted.evidence, failedCloudMoveName: move.docName },
+          evidence: { ...admitted.evidence, failedCloudMoveName: move.documentPath },
         };
         if (existing !== undefined) existing.recovery = admitted;
       }
@@ -539,7 +539,7 @@ export class StuckRegistry {
       const entry: StuckEntry = {
         incidentId: recovery.incidentId,
         docId: input.docId,
-        docName: input.relPath,
+        documentPath: input.relPath,
         relPath: input.relPath,
         reason: input.reason,
         owner: input.owner,
@@ -619,7 +619,7 @@ export class StuckRegistry {
       existing.automaticRecheck !== input.automaticRecheck ||
       (input.attempts !== undefined && existing.attempts !== input.attempts);
     existing.relPath = input.relPath;
-    existing.docName = input.relPath;
+    existing.documentPath = input.relPath;
     existing.detail = detail;
     existing.limitBytes = limitBytes;
     existing.clashesWith = clashesWith;
@@ -686,7 +686,7 @@ export class StuckRegistry {
     if (previous === undefined || previous.relPath === relPath) return false;
     const entry = this.#refresh(previous);
     entry.relPath = relPath;
-    entry.docName = relPath;
+    entry.documentPath = relPath;
     if (cloudRevision !== undefined)
       entry.recovery = {
         ...entry.recovery,
@@ -741,7 +741,7 @@ export class StuckRegistry {
       this.#emit({
         kind: 'doc-unstuck',
         incidentId: entry.incidentId,
-        docName: entry.docName,
+        documentPath: entry.documentPath,
         relPath: entry.relPath,
         how,
       });
@@ -1196,7 +1196,7 @@ export class StuckRegistry {
       const entry: StuckEntry = {
         incidentId: randomUUID(),
         docId,
-        docName: relPath,
+        documentPath: relPath,
         relPath,
         reason,
         owner: 'user',
@@ -1286,7 +1286,7 @@ function toEntry(row: DocStatusRow, recovery: RecoveryEpisode): StuckEntry | nul
   return {
     incidentId: row.incidentId,
     docId: row.docId,
-    docName: row.relPath,
+    documentPath: row.relPath,
     relPath: row.relPath,
     reason: row.reason as StuckReason,
     owner: row.owner as StuckOwner,

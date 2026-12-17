@@ -89,23 +89,23 @@ async function collapseFolder(page: Page) {
 }
 
 async function prepareLateRow(page: Page, api: ApiHelpers, { initiallyVisible = false } = {}) {
-  const docName = `zz-late-${randomUUID()}`;
+  const documentPath = `zz-late-${randomUUID()}`;
   let includeRow = initiallyVisible;
   await page.route(isBrainFolderListing, async (route) => {
     const response = await route.fetch();
     if (response.status() !== 200) return route.fulfill({ response });
     const body = (await response.json()) as FilePage;
     const items = body.items.filter(
-      (entry) => includeRow || entry.kind !== 'document' || entry.path !== `${docName}.md`,
+      (entry) => includeRow || entry.kind !== 'document' || entry.path !== `${documentPath}.md`,
     );
     await route.fulfill({ response, json: { ...body, items } });
   });
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, '# Late row content\n');
-  await gotoAndAwaitTree(page, `/#/${docName}.md`);
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, '# Late row content\n');
+  await gotoAndAwaitTree(page, `/#/${documentPath}.md`);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toContainText('Late row content');
-  await expect(fileRow(page, `${docName}.md`)).toHaveCount(initiallyVisible ? 1 : 0);
+  await expect(fileRow(page, `${documentPath}.md`)).toHaveCount(initiallyVisible ? 1 : 0);
   const tree = sidebar(page)
     .getByRole('tree')
     .filter({ has: page.getByRole('treeitem', { name: 'sidebar-folder', exact: true }) });
@@ -117,7 +117,8 @@ async function prepareLateRow(page: Page, api: ApiHelpers, { initiallyVisible = 
   const fillerCount = Math.ceil(viewportHeight / rowHeight);
   const fillerNames = Array.from(
     { length: fillerCount },
-    (_, index) => `filler-${docName}-${String(index).padStart(String(fillerCount).length, '0')}.md`,
+    (_, index) =>
+      `filler-${documentPath}-${String(index).padStart(String(fillerCount).length, '0')}.md`,
   );
   for (const name of fillerNames) await api.createPage(name);
   await expect(folderRow(page)).toHaveAttribute(
@@ -130,7 +131,7 @@ async function prepareLateRow(page: Page, api: ApiHelpers, { initiallyVisible = 
   return {
     editor,
     scroller,
-    row: fileRow(page, `${docName}.md`),
+    row: fileRow(page, `${documentPath}.md`),
     async arrive() {
       const previousCount = Number(await folderRow(page).getAttribute('aria-setsize'));
       const addedCount = includeRow ? 1 : 2;
@@ -140,7 +141,7 @@ async function prepareLateRow(page: Page, api: ApiHelpers, { initiallyVisible = 
         'aria-setsize',
         String(previousCount + addedCount),
       );
-      await expect(fileRow(page, `${docName}.md`)).toHaveAttribute('aria-selected', 'true');
+      await expect(fileRow(page, `${documentPath}.md`)).toHaveAttribute('aria-selected', 'true');
     },
   };
 }
@@ -209,8 +210,8 @@ test('a direct link opens a dot-prefixed MDX page while its row stays hidden', a
   api,
   workerServer,
 }) => {
-  const docName = `.late-${randomUUID()}`;
-  const fileName = `${docName}.mdx`;
+  const documentPath = `.late-${randomUUID()}`;
+  const fileName = `${documentPath}.mdx`;
   const path = join(workerServer.contentDir, fileName);
   await api.createPage(fileName);
   try {
@@ -320,7 +321,7 @@ test('user-expanded non-ancestor folder persists across navigation (D4)', async 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('exactly one selected row, matching activeDocName (D9)', async ({ page }) => {
+test('exactly one selected row, matching activePath (D9)', async ({ page }) => {
   await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 

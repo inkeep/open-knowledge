@@ -19,7 +19,7 @@ const bufferPollMs = 250;
 
 interface PendingSync {
   readonly rawAddress: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly isFirstSync: boolean;
   frame: Uint8Array;
 }
@@ -79,13 +79,13 @@ export function installSyncStep1Guard(
       let earliest = Infinity;
       let repeat: PendingSync | undefined;
       for (const entry of pending.values()) {
-        const waits = pageWaits.get(entry.docName);
+        const waits = pageWaits.get(entry.documentPath);
         if (waits === false) continue;
         if (entry.isFirstSync) return entry;
         if (waits) continue;
-        const fullAt = buckets.get(entry.docName) ?? time;
+        const fullAt = buckets.get(entry.documentPath) ?? time;
         const wait = fullAt - time - (perDocBurst - 1) * docIntervalMs;
-        pageWaits.set(entry.docName, wait > 0);
+        pageWaits.set(entry.documentPath, wait > 0);
         if (wait > 0) {
           earliest = Math.min(earliest, wait);
           continue;
@@ -103,7 +103,7 @@ export function installSyncStep1Guard(
     function dispatch(entry: PendingSync, time: number) {
       remove(entry);
       seenAddresses.add(entry.rawAddress);
-      charge(entry.docName, time);
+      charge(entry.documentPath, time);
       originalHandleMessage(entry.frame);
     }
 
@@ -125,13 +125,13 @@ export function installSyncStep1Guard(
       return sent;
     }
 
-    function charge(docName: string, time: number) {
+    function charge(documentPath: string, time: number) {
       socketFullAt = Math.max(time, socketFullAt) + socketIntervalMs;
-      const fullAt = buckets.get(docName) ?? time;
-      buckets.set(docName, Math.max(time, fullAt) + docIntervalMs);
+      const fullAt = buckets.get(documentPath) ?? time;
+      buckets.set(documentPath, Math.max(time, fullAt) + docIntervalMs);
       if (buckets.size <= maxTrackedDocs) return;
       let earliest = Infinity;
-      let victim = docName;
+      let victim = documentPath;
       for (const [name, refill] of buckets) {
         if (refill < earliest) {
           victim = name;
@@ -224,10 +224,10 @@ export function installSyncStep1Guard(
       if (pending.size) drain();
       if (closed) return;
       const separator = rawAddress.indexOf('\0');
-      const docName = separator < 0 ? rawAddress : rawAddress.slice(0, separator);
+      const documentPath = separator < 0 ? rawAddress : rawAddress.slice(0, separator);
       pending.set(rawAddress, {
         rawAddress,
-        docName,
+        documentPath,
         frame,
         isFirstSync: !seenAddresses.has(rawAddress),
       });

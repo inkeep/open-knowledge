@@ -73,18 +73,18 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function renderPropertiesOf(docName: string, name = 'release-notes') {
+function renderPropertiesOf(documentPath: string, name = 'release-notes') {
   const document = new Y.Doc();
   document.getText('source').insert(0, `---\nname: ${name}\ndescription: Notes.\n---\n\n# Notes\n`);
   const provider = {
     document,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     on: () => {},
     off: () => {},
   } as unknown as HocuspocusProvider;
   renderWithI18n(
     <PropertyProvider>
-      <ManagedArtifactProperties docName={docName} provider={provider} />
+      <ManagedArtifactProperties documentPath={documentPath} provider={provider} />
     </PropertyProvider>,
   );
 }
@@ -102,8 +102,8 @@ test.each([
   ],
 ])(
   'the properties of %s say where that skill is saved when another skill shares its name',
-  async (docName, own, other) => {
-    renderPropertiesOf(docName);
+  async (documentPath, own, other) => {
+    renderPropertiesOf(documentPath);
 
     const savedTo = (await screen.findByText(own, { selector: 'code' })).closest('p')?.textContent;
     expect(savedTo).toContain(`Saved to ${own}`);
@@ -111,9 +111,9 @@ test.each([
   },
 );
 
-async function renameFromNameField(docName: string, name: string) {
-  renderPropertiesOf(docName, name);
-  await screen.findByText(docName.replace(/\/SKILL\.md$/, ''), { selector: 'code' });
+async function renameFromNameField(documentPath: string, name: string) {
+  renderPropertiesOf(documentPath, name);
+  await screen.findByText(documentPath.replace(/\/SKILL\.md$/, ''), { selector: 'code' });
   const input = screen.getByTestId('skill-name-input');
   await userEvent.clear(input);
   await userEvent.type(input, 'renamed{Enter}');

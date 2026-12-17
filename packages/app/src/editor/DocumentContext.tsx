@@ -26,8 +26,8 @@ import type {
 } from '@/components/navigation-targets';
 import {
   assetNavigationTarget,
-  docNameForNavigationTarget,
   docNavigationTarget,
+  documentPathForNavigationTarget,
   documentViewOfTarget,
   hashFromDocNavigationTarget,
   machineSkillOpen,
@@ -53,12 +53,12 @@ import { getCollaborationLifecycle } from '@/lib/collaboration-lifecycle';
 import { CollaborationSession } from '@/lib/collaboration-session';
 import { CollaborationSessionContext } from '@/lib/collaboration-session-context';
 import { clients } from '@/lib/data/clients/installed-clients';
-import { carrySourceLatches, publishOpenDocNames } from '@/lib/deck-source-latches';
+import { carrySourceLatches, publishOpenPaths } from '@/lib/deck-source-latches';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
 import {
   assetPathFromHash,
-  docNameFromHash,
   docPathFromHash,
+  documentPathFromHash,
   hashFromAssetPath,
   hashFromFolderPath,
   hashFromSkillFile,
@@ -80,7 +80,7 @@ import {
   followedRenameNotice,
 } from '@/lib/followed-rename-address';
 import { subscribeLocalMenuAction } from '@/lib/local-menu-action-bus';
-import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath } from '@/lib/managed-artifact-doc-name';
 import { markNoteWindowDocDeleted } from '@/lib/note-window-deleted-store';
 import { isNoteWindow } from '@/lib/note-window-mode';
 import { followPagesMadeDuringSetup } from '@/lib/pending-brain-pages';
@@ -89,7 +89,7 @@ import type { PrincipalIdentity } from '@/lib/principal-identity';
 import { revealEditor, revealEditorBeforeActing } from '@/lib/reveal-editor';
 import { refreshServerInfo, startServerInfoRefresh } from '@/lib/server-info-refresh';
 import { brainStorageScope } from '@/lib/storage-scope';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { showTabSessionRestoreRecoveryNotice } from '@/lib/tab-session-restore-recovery-notice';
 import {
   resetTabSessionRestoreSuppression,
@@ -139,8 +139,8 @@ import {
   addressedWorkspace,
   assetTabId,
   createEditorTabSessionState,
-  docNameForTabId,
   docTabId,
+  documentPathForTabId,
   editorTabSessionItem,
   filterClosableTabIds,
   folderTabId,
@@ -196,7 +196,7 @@ import { remapTabOpeners, type TabOpener, trackTabOpeners } from './tab-openers'
 
 export interface PoolEntrySnapshot {
   collaborationError?: CollaborationError;
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   lastAccessedAt: number;
   poolEventId: string;
@@ -212,7 +212,7 @@ interface DocumentContextValue {
   activeTarget: ResolvedNavigationTarget | null;
   activeTabId: string | null;
   isAutomaticSidebarActivation: boolean;
-  activeDocName: string | null;
+  activePath: string | null;
   activeProvider: HocuspocusProvider | null;
   workspace: EditorWorkspaceState;
   panes: ReadonlyArray<EditorPaneState>;
@@ -257,8 +257,8 @@ interface DocumentContextValue {
   syncState: SyncState;
   serverRestartRecovery: ServerRestartRecoveryState;
   poolEntries: ReadonlyArray<PoolEntrySnapshot>;
-  openDocument: (docName: string, options?: Pick<OpenTargetOptions, 'disposition'>) => void;
-  openDocumentTransition: (docName: string) => void;
+  openDocument: (documentPath: string, options?: Pick<OpenTargetOptions, 'disposition'>) => void;
+  openDocumentTransition: (documentPath: string) => void;
   openTarget: (target: ResolvedNavigationTarget, options?: OpenTargetOptions) => void;
   openTargetInPane: (
     paneId: EditorPaneId,
@@ -272,7 +272,7 @@ interface DocumentContextValue {
   promoteTabInPane: (paneId: EditorPaneId, tabId: string) => void;
   promoteAllPreviewTabs: () => void;
   clearTarget: (sidebarActivation?: SidebarActivationKind) => void;
-  closeDocument: (docName: string) => void;
+  closeDocument: (documentPath: string) => void;
   closeActiveTabOrWindow: () => boolean;
   closeTab: (tabId: string) => void;
   pinTab: (tabId: string) => void;
@@ -291,7 +291,7 @@ interface DocumentContextValue {
   remapTabIds: (remap: (tabId: string) => string | null, options?: RemapTabOptions) => void;
   getCommittedWorkspace: () => EditorWorkspaceState;
   getFocusedRoute: () => string;
-  documentViewOf: (docName: string) => DocumentView;
+  documentViewOf: (documentPath: string) => DocumentView;
   hasCommittedTab: (tabId: string) => boolean;
   syncOpenTabsWithKnownTargets: (targets: {
     index?: DocumentIndex;
@@ -305,12 +305,12 @@ interface DocumentContextValue {
   reconcileLocalRemoval: (input: LocalRemovalReconciliation) => Promise<void>;
   reconcileLocalDraftRename: (mapping: RenamedDocMapping) => Promise<void>;
   reconcileLocalDraftDiscard: (input: LocalRemovalReconciliation) => Promise<void>;
-  recycleDocument: (docName: string) => void | Promise<void>;
-  prewarm: (docName: string) => string | null;
+  recycleDocument: (documentPath: string) => void | Promise<void>;
+  prewarm: (documentPath: string) => string | null;
   systemProvider: HocuspocusProvider | null;
   setSystemProvider: (provider: HocuspocusProvider | null) => void;
   updateServerInstanceId: (id: string | null) => void;
-  observeDiskAck: (docName: string, sv: Uint8Array) => void;
+  observeDiskAck: (documentPath: string, sv: Uint8Array) => void;
   refreshServerInfo: () => Promise<void>;
   collabUrl: string | null;
   collabTerminal: boolean;
@@ -328,7 +328,7 @@ export interface OpenTargetOptions {
 }
 
 interface FileTreeOpenFocus {
-  docName: string;
+  documentPath: string;
   paneId: EditorPaneId;
   cancel: () => void;
   finish: () => boolean;
@@ -336,7 +336,7 @@ interface FileTreeOpenFocus {
 
 function captureFileTreeOpenFocus(
   row: HTMLElement,
-  docName: string,
+  documentPath: string,
   paneId: EditorPaneId,
 ): FileTreeOpenFocus | null {
   if (row !== deepActiveElement()) return null;
@@ -348,7 +348,7 @@ function captureFileTreeOpenFocus(
   };
   row.addEventListener('blur', cancel, { once: true });
   return {
-    docName,
+    documentPath,
     paneId,
     cancel,
     finish() {
@@ -384,7 +384,7 @@ interface RemapTabOptions {
 const DocumentContext = createContext<DocumentContextValue | null>(null);
 
 interface Snapshot {
-  activeDocName: string | null;
+  activePath: string | null;
   activeProvider: HocuspocusProvider | null;
   syncState: SyncState;
   serverRestartRecovery: ServerRestartRecoveryState;
@@ -392,7 +392,7 @@ interface Snapshot {
 }
 
 const EMPTY_SNAPSHOT: Snapshot = {
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
   syncState: 'connecting',
   serverRestartRecovery: { kind: 'idle' },
@@ -427,21 +427,21 @@ export function isBlobRunnerNewTabId(id: string | null | undefined): boolean {
 const NO_STUDIO_DOCS: ReadonlySet<string> = new Set();
 
 function recordedDocTarget(
-  docName: string,
-  studioDocNames: ReadonlySet<string>,
+  documentPath: string,
+  studioPaths: ReadonlySet<string>,
 ): DocNavigationTarget {
-  return docNavigationTarget(docName, studioDocNames.has(docName) ? 'studio' : 'plain');
+  return docNavigationTarget(documentPath, studioPaths.has(documentPath) ? 'studio' : 'plain');
 }
 
-function hashFromDocTab(docName: string, studioDocNames: ReadonlySet<string>): string {
-  return hashFromDocNavigationTarget(recordedDocTarget(docName, studioDocNames));
+function hashFromDocTab(documentPath: string, studioPaths: ReadonlySet<string>): string {
+  return hashFromDocNavigationTarget(recordedDocTarget(documentPath, studioPaths));
 }
 
-function hashFromTabId(tabId: string, studioDocNames: ReadonlySet<string>): string {
+function hashFromTabId(tabId: string, studioPaths: ReadonlySet<string>): string {
   const tab = parseEditorTabId(tabId);
   switch (tab.kind) {
     case 'doc':
-      return hashFromDocTab(tab.docName, studioDocNames);
+      return hashFromDocTab(tab.documentPath, studioPaths);
     case 'folder':
       return hashFromFolderPath(tab.folderPath);
     case 'asset':
@@ -470,11 +470,11 @@ function replaceWorkspaceHash(nextHash: string): void {
   );
 }
 
-function recycleAndResync(pool: ProviderPool, docName: string): Promise<void> | undefined {
-  pool.recycle(docName);
-  const entry = pool.entries.get(docName);
+function recycleAndResync(pool: ProviderPool, documentPath: string): Promise<void> | undefined {
+  pool.recycle(documentPath);
+  const entry = pool.entries.get(documentPath);
   if (entry?.kind !== 'active') return undefined;
-  const syncing = syncPromise(docName, entry.provider);
+  const syncing = syncPromise(documentPath, entry.provider);
   void syncing.catch(() => {});
   return syncing;
 }
@@ -488,12 +488,12 @@ function requireRemovalReconciler(
 
 function resolvedTargetForTabId(
   tabId: string,
-  studioDocNames: ReadonlySet<string>,
+  studioPaths: ReadonlySet<string>,
 ): ResolvedNavigationTarget {
   const tab = parseEditorTabId(tabId);
   switch (tab.kind) {
     case 'doc':
-      return recordedDocTarget(tab.docName, studioDocNames);
+      return recordedDocTarget(tab.documentPath, studioPaths);
     case 'folder':
       return { kind: 'folder', target: tab.folderPath, folderPath: tab.folderPath };
     case 'asset':
@@ -533,17 +533,17 @@ function remappedTabHashWrite(
 
 function paneWithResolvedTarget(
   pane: EditorPaneState,
-  studioDocNames: ReadonlySet<string>,
+  studioPaths: ReadonlySet<string>,
 ): EditorPaneState {
   if (pane.activeNewTabId !== null || pane.activeTabId === null) {
     return pane.activeTarget === null ? pane : { ...pane, activeTarget: null };
   }
   const target = pane.activeTarget;
   if (target === null || tabIdForNavigationTarget(target) !== pane.activeTabId) {
-    return { ...pane, activeTarget: resolvedTargetForTabId(pane.activeTabId, studioDocNames) };
+    return { ...pane, activeTarget: resolvedTargetForTabId(pane.activeTabId, studioPaths) };
   }
   if (target.kind !== 'doc') return pane;
-  const recorded = recordedDocTarget(target.docName, studioDocNames);
+  const recorded = recordedDocTarget(target.documentPath, studioPaths);
   if (recorded.view === target.view) return pane;
   const { view: _view, ...plain } = target;
   return {
@@ -554,11 +554,11 @@ function paneWithResolvedTarget(
 
 function workspaceWithResolvedTargets(
   workspace: EditorWorkspaceState,
-  studioDocNames: ReadonlySet<string>,
+  studioPaths: ReadonlySet<string>,
 ): EditorWorkspaceState {
   return {
     ...workspace,
-    panes: workspace.panes.map((pane) => paneWithResolvedTarget(pane, studioDocNames)),
+    panes: workspace.panes.map((pane) => paneWithResolvedTarget(pane, studioPaths)),
   };
 }
 
@@ -594,16 +594,16 @@ function readInitialEditorWorkspace(): KeyedWorkspace {
   return keyWorkspace(hydrateRestoredWorkspace(addressedSession(session)), keys);
 }
 
-function providerDocNameForPane(pane: EditorPaneState): string | null {
+function providerPathForPane(pane: EditorPaneState): string | null {
   if (!pane.activeTarget || pane.activeTarget.kind === 'large-file') return null;
-  return docNameForNavigationTarget(pane.activeTarget);
+  return documentPathForNavigationTarget(pane.activeTarget);
 }
 
-function visibleProviderDocNames(workspace: EditorWorkspaceState): Set<string> {
+function visibleProviderPaths(workspace: EditorWorkspaceState): Set<string> {
   const names = new Set<string>();
   for (const pane of workspace.panes) {
-    const docName = providerDocNameForPane(pane);
-    if (docName) names.add(docName);
+    const documentPath = providerPathForPane(pane);
+    if (documentPath) names.add(documentPath);
   }
   return names;
 }
@@ -617,25 +617,21 @@ function tabIdFromHash(hash: string, index: DocumentIndex): string | null {
   if (skillPreview) return skillPreviewTabId(skillPreview);
   const route = parseDocRoute(hash);
   if (route?.kind === 'folder') return route.folderPath ? folderTabId(route.folderPath) : null;
-  const docName = pageNameFromHash(hash, index);
-  return docName === null ? null : docTabId(docName);
+  const documentPath = pageNameFromHash(hash, index);
+  return documentPath === null ? null : docTabId(documentPath);
 }
 
-function addressFollowsTab(
-  tabId: string,
-  hash: string,
-  studioDocNames: ReadonlySet<string>,
-): boolean {
+function addressFollowsTab(tabId: string, hash: string, studioPaths: ReadonlySet<string>): boolean {
   if (hash.length === 0 && !settingsAddressShown()) return true;
-  return isSameHash(hashFromTabId(tabId, studioDocNames), hash);
+  return isSameHash(hashFromTabId(tabId, studioPaths), hash);
 }
 
 function navigationTargetKey(target: ResolvedNavigationTarget): string {
   switch (target.kind) {
     case 'doc':
-      return `doc:${target.view ?? 'plain'}:${target.docName}`;
+      return `doc:${target.view ?? 'plain'}:${target.documentPath}`;
     case 'folder-index':
-      return `folder-index:${target.docName}:${target.folderPath}:${target.noteKind}`;
+      return `folder-index:${target.documentPath}:${target.folderPath}:${target.noteKind}`;
     case 'folder':
       return `folder:${target.folderPath}`;
     case 'asset':
@@ -647,7 +643,7 @@ function navigationTargetKey(target: ResolvedNavigationTarget): string {
     case 'skill-preview':
       return `skill-preview:${target.flavor}:${target.source}:${target.name}:${target.subtitle}:${target.path ?? ''}`;
     case 'large-file':
-      return `large-file:${target.docName}:${target.size}:${target.limit}`;
+      return `large-file:${target.documentPath}:${target.size}:${target.limit}`;
     case 'missing':
       return `missing:${target.target}`;
   }
@@ -678,9 +674,9 @@ function selectedPathForNavigationTarget(target: ResolvedNavigationTarget): stri
   }
 }
 
-function paneRoute(pane: EditorPaneState, studioDocNames: ReadonlySet<string>): string {
+function paneRoute(pane: EditorPaneState, studioPaths: ReadonlySet<string>): string {
   return pane.activeNewTabId === null && pane.activeTabId !== null
-    ? hashFromTabId(pane.activeTabId, studioDocNames)
+    ? hashFromTabId(pane.activeTabId, studioPaths)
     : '';
 }
 
@@ -697,7 +693,7 @@ function isFocusedVisibleTarget(pane: EditorPaneState, target: ResolvedNavigatio
 function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
   if (a === b) return true;
   if (
-    a.activeDocName !== b.activeDocName ||
+    a.activePath !== b.activePath ||
     a.activeProvider !== b.activeProvider ||
     a.syncState !== b.syncState ||
     a.serverRestartRecovery !== b.serverRestartRecovery ||
@@ -708,7 +704,7 @@ function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
   return a.poolEntries.every((entry, index) => {
     const other = b.poolEntries[index];
     return (
-      entry.docName === other.docName &&
+      entry.documentPath === other.documentPath &&
       entry.provider === other.provider &&
       entry.poolEventId === other.poolEventId &&
       entry.collaborationError === other.collaborationError
@@ -721,7 +717,7 @@ function takeSnapshot(p: ProviderPool): Snapshot {
   const poolEntries: PoolEntrySnapshot[] = [];
   for (const entry of p.editorEntries.values()) {
     poolEntries.push({
-      docName: entry.docName,
+      documentPath: entry.documentPath,
       provider: entry.provider,
       lastAccessedAt: entry.lastAccessedAt,
       poolEventId: entry.poolEventId,
@@ -730,7 +726,7 @@ function takeSnapshot(p: ProviderPool): Snapshot {
   }
   poolEntries.sort((a, b) => b.lastAccessedAt - a.lastAccessedAt);
   return {
-    activeDocName: p.getActiveDocName(),
+    activePath: p.getActivePath(),
     activeProvider: active?.provider ?? null,
     syncState: active?.syncState ?? 'connecting',
     serverRestartRecovery: p.getServerRestartRecoveryState(),
@@ -738,9 +734,9 @@ function takeSnapshot(p: ProviderPool): Snapshot {
   };
 }
 
-function readOnlyWorkspace(docName: string): EditorWorkspaceState {
+function readOnlyWorkspace(documentPath: string): EditorWorkspaceState {
   const workspace = hydrateRestoredWorkspace(parseEditorTabSessionState(null));
-  const tabId = docTabId(docName);
+  const tabId = docTabId(documentPath);
   return {
     ...workspace,
     panes: workspace.panes.map((pane) => ({
@@ -748,7 +744,7 @@ function readOnlyWorkspace(docName: string): EditorWorkspaceState {
       openTabs: [tabId],
       activeTabId: tabId,
       activeNewTabId: null,
-      activeTarget: { kind: 'doc', target: docName, docName },
+      activeTarget: { kind: 'doc', target: documentPath, documentPath },
     })),
   };
 }
@@ -756,7 +752,7 @@ function readOnlyWorkspace(docName: string): EditorWorkspaceState {
 interface ListedEditCarry {
   address: string;
   key: string;
-  docName: string;
+  documentPath: string;
   to: string;
 }
 
@@ -776,7 +772,7 @@ export function DocumentProvider({
     keyed:
       readOnlyDocument === undefined
         ? readInitialEditorWorkspace()
-        : keyWorkspace(readOnlyWorkspace(readOnlyDocument.docName), new Map()),
+        : keyWorkspace(readOnlyWorkspace(readOnlyDocument.documentPath), new Map()),
     sidebarActivation: 'automatic',
     fileTreeOpenFocus: null,
   }));
@@ -809,7 +805,7 @@ export function DocumentProvider({
   const [persistedTextTabIds, setPersistedTextTabIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const studioDocNamesRef = useRef(new Set<string>());
+  const studioPathsRef = useRef(new Set<string>());
   const [persistedStudioTabIds, setPersistedStudioTabIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -832,7 +828,9 @@ export function DocumentProvider({
   const removalReconcilerRef = useRef<ClientRemovalReconciler | null>(null);
   const tabSessionUserClosedRef = useRef(false);
   const restoreOutcomeRef = useRef<TabSessionRestoreOutcome>('unread');
-  const restoredActiveDocumentRef = useRef<{ docName: string; path: DocumentPath } | null>(null);
+  const restoredActiveDocumentRef = useRef<{ documentPath: string; path: DocumentPath } | null>(
+    null,
+  );
   const documentsListedRef = useRef(false);
   const [systemProvider, setSystemProvider] = useState<HocuspocusProvider | null>(null);
   const {
@@ -854,7 +852,7 @@ export function DocumentProvider({
   const localBrainId = useCollaborationBrainId(readOnlyDocument !== undefined);
   const collaborationSession = brainSession?.session ?? null;
   const providerPool = brainSession?.pool ?? null;
-  const readOnlyName = readOnlyDocument?.docName;
+  const readOnlyName = readOnlyDocument?.documentPath;
   const readOnlyExt = readOnlyDocument?.docExt;
   const readOnlyPrincipal = readOnlyDocument?.principal;
   const readOnlyDisconnected = readOnlyDocument?.onDisconnected;
@@ -871,7 +869,7 @@ export function DocumentProvider({
       collabUrl === null
         ? undefined
         : {
-            docName: readOnlyName,
+            documentPath: readOnlyName,
             docExt: readOnlyExt,
             collaborationUrl: collabUrl,
             principal: readOnlyPrincipal,
@@ -964,7 +962,7 @@ export function DocumentProvider({
     return focusedPane(
       workspaceWithResolvedTargets(
         projectVisibleEditorWorkspace(workspaceRef.current, visibleTabIdsByPaneRef.current),
-        studioDocNamesRef.current,
+        studioPathsRef.current,
       ),
     );
   }
@@ -977,21 +975,21 @@ export function DocumentProvider({
     const focused = focusedPane(nextWorkspace);
     if (collabUrl !== null) {
       const p = currentPool();
-      const visibleDocNames = visibleProviderDocNames(nextWorkspace);
-      p.setVisibleDocNames(visibleDocNames);
-      for (const docName of visibleDocNames) p.open(docName);
+      const visiblePaths = visibleProviderPaths(nextWorkspace);
+      p.setVisiblePaths(visiblePaths);
+      for (const documentPath of visiblePaths) p.open(documentPath);
 
-      const docName = providerDocNameForPane(focused);
-      if (docName) {
-        p.open(docName);
-        p.setActive(docName);
+      const documentPath = providerPathForPane(focused);
+      if (documentPath) {
+        p.open(documentPath);
+        p.setActive(documentPath);
       } else {
         p.clearActive();
       }
     }
     if (!updateHash) return;
     const write = hashWrite === 'replace' ? replaceWorkspaceHash : navigateToWorkspaceHash;
-    write(paneRoute(focused, studioDocNamesRef.current));
+    write(paneRoute(focused, studioPathsRef.current));
   }
 
   function isSameWorkspace(left: EditorWorkspaceState, right: EditorWorkspaceState): boolean {
@@ -1015,11 +1013,11 @@ export function DocumentProvider({
     });
   }
 
-  function recordedDocumentKind(docName: string): OpenedDocumentKind | undefined {
-    const extension = syncedPageExtensionsRef.current.get(docName);
+  function recordedDocumentKind(documentPath: string): OpenedDocumentKind | undefined {
+    const extension = syncedPageExtensionsRef.current.get(documentPath);
     return (
-      openedDocumentKindsRef.current.get(docName) ??
-      (extension === undefined ? undefined : openedDocumentKind(docName, extension))
+      openedDocumentKindsRef.current.get(documentPath) ??
+      (extension === undefined ? undefined : openedDocumentKind(documentPath, extension))
     );
   }
 
@@ -1027,7 +1025,7 @@ export function DocumentProvider({
     const textTabIds = new Set(
       flattenWorkspaceTabs(nextWorkspace).filter((tabId) => {
         const tab = parseEditorTabId(tabId);
-        return tab.kind === 'doc' && recordedDocumentKind(tab.docName) === 'text';
+        return tab.kind === 'doc' && recordedDocumentKind(tab.documentPath) === 'text';
       }),
     );
     setPersistedTextTabIds((current) =>
@@ -1039,24 +1037,24 @@ export function DocumentProvider({
 
   function recordDocumentView(target: ResolvedNavigationTarget) {
     if (target.kind !== 'doc') return;
-    if (target.view === 'studio') studioDocNamesRef.current.add(target.docName);
-    else studioDocNamesRef.current.delete(target.docName);
+    if (target.view === 'studio') studioPathsRef.current.add(target.documentPath);
+    else studioPathsRef.current.delete(target.documentPath);
   }
 
   function pruneStudioViews(nextWorkspace: EditorWorkspaceState) {
-    const openDocNames = new Set(
+    const openPaths = new Set(
       flattenWorkspaceTabs(nextWorkspace).flatMap((tabId) => {
         const tab = parseEditorTabId(tabId);
-        return tab.kind === 'doc' ? [tab.docName] : [];
+        return tab.kind === 'doc' ? [tab.documentPath] : [];
       }),
     );
-    for (const docName of studioDocNamesRef.current) {
-      if (!openDocNames.has(docName) || parseBrainSkillContentDocName(docName) === null) {
-        studioDocNamesRef.current.delete(docName);
+    for (const documentPath of studioPathsRef.current) {
+      if (!openPaths.has(documentPath) || parseBrainSkillContentPath(documentPath) === null) {
+        studioPathsRef.current.delete(documentPath);
       }
     }
-    publishStudioDocNames(studioDocNamesRef.current);
-    const studioTabIds = new Set([...studioDocNamesRef.current].map(docTabId));
+    publishStudioPaths(studioPathsRef.current);
+    const studioTabIds = new Set([...studioPathsRef.current].map(docTabId));
     setPersistedStudioTabIds((current) =>
       current.size === studioTabIds.size && [...studioTabIds].every((tabId) => current.has(tabId))
         ? current
@@ -1066,13 +1064,13 @@ export function DocumentProvider({
 
   function carryStudioViews(remap: (tabId: string) => string | null) {
     const carried = new Set<string>();
-    for (const docName of studioDocNamesRef.current) {
-      const mapped = remap(docTabId(docName));
+    for (const documentPath of studioPathsRef.current) {
+      const mapped = remap(docTabId(documentPath));
       if (mapped === null) continue;
       const next = parseEditorTabId(mapped);
-      if (next.kind === 'doc') carried.add(next.docName);
+      if (next.kind === 'doc') carried.add(next.documentPath);
     }
-    studioDocNamesRef.current = carried;
+    studioPathsRef.current = carried;
   }
 
   function listedTabKey(address: string) {
@@ -1090,12 +1088,12 @@ export function DocumentProvider({
     updateHash = false,
     hashWrite: RenamedTabRouteWrite = 'push',
     activation: SidebarActivationKind = 'deliberate',
-    fileTreeOpen?: { row: HTMLElement; docName: string; tabId: string },
+    fileTreeOpen?: { row: HTMLElement; documentPath: string; tabId: string },
   ) {
     if (updateHash) navigationSeqRef.current += 1;
     const normalizedTabs = normalizeEditorWorkspace(nextWorkspace);
     pruneStudioViews(normalizedTabs);
-    const normalized = workspaceWithResolvedTargets(normalizedTabs, studioDocNamesRef.current);
+    const normalized = workspaceWithResolvedTargets(normalizedTabs, studioPathsRef.current);
     refreshPersistedTextTabIds(normalized);
     if (
       keysRef.current === keyedRef.current.items.byAddress &&
@@ -1114,7 +1112,7 @@ export function DocumentProvider({
       fileTreeOpenFocusRef.current?.cancel();
       fileTreeOpenFocusRef.current =
         fileTreeOpen && nextPane.activeTabId === fileTreeOpen.tabId
-          ? captureFileTreeOpenFocus(fileTreeOpen.row, fileTreeOpen.docName, nextPane.id)
+          ? captureFileTreeOpenFocus(fileTreeOpen.row, fileTreeOpen.documentPath, nextPane.id)
           : null;
     }
     const nextFileTreeOpenFocus = fileTreeOpenFocusRef.current;
@@ -1198,14 +1196,14 @@ export function DocumentProvider({
         const state = addressedSession(raw);
         const restoredActiveTabId =
           state.panes.find((pane) => pane.id === state.focusedPaneId)?.activeTabId ?? null;
-        const restoredActiveDocName =
-          restoredActiveTabId === null ? null : docNameForTabId(restoredActiveTabId);
+        const restoredActivePath =
+          restoredActiveTabId === null ? null : documentPathForTabId(restoredActiveTabId);
         restoredActiveDocumentRef.current =
           documentsListedRef.current ||
-          restoredActiveDocName === null ||
+          restoredActivePath === null ||
           state.activeDocumentPath === undefined
             ? null
-            : { docName: restoredActiveDocName, path: state.activeDocumentPath };
+            : { documentPath: restoredActivePath, path: state.activeDocumentPath };
         if (tabSessionUserClosedRef.current) return;
         const currentWorkspace = workspaceRef.current;
         let nextWorkspace = hydrateRestoredWorkspace({
@@ -1215,7 +1213,7 @@ export function DocumentProvider({
         for (const pane of state.panes) {
           for (const tabId of restoredTabIds(pane.studioTabIds ?? [])) {
             const tab = parseEditorTabId(tabId);
-            if (tab.kind === 'doc') studioDocNamesRef.current.add(tab.docName);
+            if (tab.kind === 'doc') studioPathsRef.current.add(tab.documentPath);
           }
         }
         const restoredFocusedPaneId = nextWorkspace.focusedPaneId;
@@ -1279,7 +1277,7 @@ export function DocumentProvider({
                   activeNewTabId: null,
                   activeTarget: currentTarget,
                 },
-                studioDocNamesRef.current,
+                studioPathsRef.current,
               ),
             ),
             focusedPaneId: hashOwner.id,
@@ -1288,10 +1286,10 @@ export function DocumentProvider({
         const restoredActive = focusedPane(nextWorkspace).activeTabId;
         const shouldRestoreActive =
           restoredActive !== null &&
-          addressFollowsTab(restoredActive, hash, studioDocNamesRef.current);
+          addressFollowsTab(restoredActive, hash, studioPathsRef.current);
         nextWorkspace = workspaceWithResolvedTargets(
           normalizeEditorWorkspace(nextWorkspace),
-          studioDocNamesRef.current,
+          studioPathsRef.current,
         );
         for (const pane of nextWorkspace.panes) {
           visibleTabIdsByPaneRef.current.set(pane.id, [...pane.openTabs, ...pane.newTabIds]);
@@ -1301,7 +1299,7 @@ export function DocumentProvider({
           for (const tabId of restoredTabIds(pane.textTabIds ?? [])) {
             const tab = parseEditorTabId(tabId);
             if (tab.kind !== 'doc' || !restoredOpenTabIds.has(tabId)) continue;
-            openedDocumentKindsRef.current.set(tab.docName, 'text');
+            openedDocumentKindsRef.current.set(tab.documentPath, 'text');
           }
         }
         recordAutomaticDocumentSelection(() =>
@@ -1321,11 +1319,11 @@ export function DocumentProvider({
   }, [collabUrl, tabSessionLoaded]);
 
   useEffect(() => {
-    publishOpenDocNames(
+    publishOpenPaths(
       new Set(
         flattenWorkspaceTabs(workspace).flatMap((tabId) => {
-          const docName = docNameForTabId(tabId);
-          return docName === null ? [] : [docName];
+          const documentPath = documentPathForTabId(tabId);
+          return documentPath === null ? [] : [documentPath];
         }),
       ),
     );
@@ -1336,13 +1334,12 @@ export function DocumentProvider({
     currentDocumentIndex,
     currentDocumentIndex,
   );
-  const openDocNamesByListedPathRef = useRef(new Map<DocumentPath, string>());
+  const previouslyListedOpenPaths = useRef(new Set<DocumentPath>());
   useEffect(() => {
     for (const tabId of flattenWorkspaceTabs(workspace)) {
-      const docName = docNameForTabId(tabId);
-      const path = docName === null ? undefined : documentIndex.pathOf(docName);
-      if (docName !== null && path !== undefined)
-        openDocNamesByListedPathRef.current.set(path, docName);
+      const documentPath = documentPathForTabId(tabId);
+      const path = documentPath === null ? undefined : documentIndex.listedPath(documentPath);
+      if (path !== undefined) previouslyListedOpenPaths.current.add(path);
     }
   }, [documentIndex, workspace]);
   useEffect(() => {
@@ -1363,9 +1360,9 @@ export function DocumentProvider({
           studio: persistedStudioTabIds,
         },
         undefined,
-        (docName) =>
-          documentIndex.pathOf(docName) ??
-          (!documentIndex.authoritative && restoredActiveDocument?.docName === docName
+        (documentPath) =>
+          documentIndex.listedPath(documentPath) ??
+          (!documentIndex.authoritative && restoredActiveDocument?.documentPath === documentPath
             ? restoredActiveDocument.path
             : undefined),
         keyed.items,
@@ -1431,11 +1428,11 @@ export function DocumentProvider({
     for (const tabId of flattenWorkspaceTabs(workspaceRef.current)) {
       const tab = parseEditorTabId(tabId);
       if (tab.kind !== 'doc') continue;
-      const kind = recordedDocumentKind(tab.docName);
+      const kind = recordedDocumentKind(tab.documentPath);
       const mapped = remap(tabId);
       if (kind === undefined || mapped === null) continue;
       const next = parseEditorTabId(mapped);
-      if (next.kind === 'doc') carried.set(next.docName, kind);
+      if (next.kind === 'doc') carried.set(next.documentPath, kind);
     }
     openedDocumentKindsRef.current = carried;
   }
@@ -1451,28 +1448,30 @@ export function DocumentProvider({
     const kinds = openedDocumentKindsRef.current;
     const openedUnder = syncedPageExtensionsRef.current;
     const pagesCreatedHere = takePagesCreatedHere();
-    const openDocNames = new Set(
+    const openPaths = new Set(
       openTabIds.flatMap((tabId) => {
         const tab = parseEditorTabId(tabId);
-        return tab.kind === 'doc' ? [tab.docName] : [];
+        return tab.kind === 'doc' ? [tab.documentPath] : [];
       }),
     );
-    for (const docName of kinds.keys()) if (!openDocNames.has(docName)) kinds.delete(docName);
-    const recordFrom = (extensions: ReadonlyMap<string, string>, docName: string) => {
-      const extension = extensions.get(docName);
-      if (extension !== undefined) kinds.set(docName, openedDocumentKind(docName, extension));
+    for (const documentPath of kinds.keys())
+      if (!openPaths.has(documentPath)) kinds.delete(documentPath);
+    const recordFrom = (extensions: ReadonlyMap<string, string>, documentPath: string) => {
+      const extension = extensions.get(documentPath);
+      if (extension !== undefined)
+        kinds.set(documentPath, openedDocumentKind(documentPath, extension));
     };
-    for (const docName of openDocNames) {
-      if (pagesCreatedHere.has(docName)) kinds.set(docName, 'page');
-      else if (!kinds.has(docName)) recordFrom(openedUnder, docName);
+    for (const documentPath of openPaths) {
+      if (pagesCreatedHere.has(documentPath)) kinds.set(documentPath, 'page');
+      else if (!kinds.has(documentPath)) recordFrom(openedUnder, documentPath);
     }
     const taken = textDocumentsTakenByPages(
-      [...kinds].flatMap(([docName, kind]) => (kind === 'text' ? [docName] : [])),
+      [...kinds].flatMap(([documentPath, kind]) => (kind === 'text' ? [documentPath] : [])),
       listing,
     );
-    for (const docName of openDocNames) {
-      if (taken.has(docName)) kinds.delete(docName);
-      else if (!kinds.has(docName)) recordFrom(listing.pageExtensions, docName);
+    for (const documentPath of openPaths) {
+      if (taken.has(documentPath)) kinds.delete(documentPath);
+      else if (!kinds.has(documentPath)) recordFrom(listing.pageExtensions, documentPath);
     }
     syncedPageExtensionsRef.current = listing.pageExtensions;
     return taken;
@@ -1490,7 +1489,7 @@ export function DocumentProvider({
     const routeAddressedFocusedTab =
       previousFocusedTabId !== null &&
       route !== '' &&
-      (addressFollowsTab(previousFocusedTabId, route, studioDocNamesRef.current) ||
+      (addressFollowsTab(previousFocusedTabId, route, studioPathsRef.current) ||
         tabIdFromHash(route, currentDocumentIndex()) === previousFocusedTabId);
     const movedKeys = new Map<string, string>();
     for (const [address, key] of keysRef.current) {
@@ -1519,7 +1518,7 @@ export function DocumentProvider({
       nextWorkspace = transitionEditorWorkspace(remappedWorkspace, {
         type: 'open-target',
         tabId: openRoute,
-        target: resolvedTargetForTabId(openRoute, studioDocNamesRef.current),
+        target: resolvedTargetForTabId(openRoute, studioPathsRef.current),
         paneId: remappedWorkspace.focusedPaneId,
         disposition: 'permanent',
         consumeActiveNewTab: true,
@@ -1571,15 +1570,15 @@ export function DocumentProvider({
     nextWorkspace: EditorWorkspaceState,
   ) {
     if (collabUrl === null) return;
-    const remainingDocNames = new Set<string>();
+    const remainingPaths = new Set<string>();
     for (const tabId of flattenWorkspaceTabs(nextWorkspace)) {
-      const docName = docNameForTabId(tabId);
-      if (docName) remainingDocNames.add(docName);
+      const documentPath = documentPathForTabId(tabId);
+      if (documentPath) remainingPaths.add(documentPath);
     }
     const p = currentPool();
     for (const tabId of removedTabIds) {
-      const docName = docNameForTabId(tabId);
-      if (docName && !remainingDocNames.has(docName)) p.close(docName);
+      const documentPath = documentPathForTabId(tabId);
+      if (documentPath && !remainingPaths.has(documentPath)) p.close(documentPath);
     }
   }
 
@@ -1590,15 +1589,15 @@ export function DocumentProvider({
         for (const { key } of carries) carryingTabKeysRef.current.add(key);
         const settled = await Promise.all(
           carries.map((carry) =>
-            pool.renameAndClearPersistence(carry.docName, carry.to).then(
+            pool.renameAndClearPersistence(carry.documentPath, carry.to).then(
               () => carry,
               (error: unknown) => {
                 console.warn(
                   JSON.stringify({
                     event: 'removal-cleanup-error',
                     kind: 'renamed',
-                    fromDocName: carry.docName,
-                    toDocName: carry.to,
+                    fromDocumentPath: carry.documentPath,
+                    toDocumentPath: carry.to,
                     message: String(error instanceof Error ? error.message : error),
                   }),
                 );
@@ -1623,14 +1622,14 @@ export function DocumentProvider({
         const followUps: ListedEditCarry[] = [];
         for (const { key, to } of carried) {
           const latest = listingRef.current?.byKey.get(key);
-          const docName = docNameForTabId(to);
+          const documentPath = documentPathForTabId(to);
           if (
             latest !== undefined &&
             latest !== to &&
-            docName !== null &&
+            documentPath !== null &&
             keysRef.current.get(to) === key
           )
-            followUps.push({ address: to, key, docName, to: latest });
+            followUps.push({ address: to, key, documentPath, to: latest });
         }
         carries = followUps;
       }
@@ -1675,7 +1674,7 @@ export function DocumentProvider({
           {
             paneId,
             tabId,
-            view: documentViewOfTarget(resolvedTargetForTabId(tabId, studioDocNamesRef.current)),
+            view: documentViewOfTarget(resolvedTargetForTabId(tabId, studioPathsRef.current)),
           },
           50,
         );
@@ -1710,72 +1709,72 @@ export function DocumentProvider({
       captureRenameSnapshots,
       beginAuthRenameFocus: beginDomOwnedRenameFocus,
       cancelRenameFocus: cancelRenameFocusIntent,
-      getActivePoolDocName: () => (collabUrl === null ? null : currentPool().getActiveDocName()),
-      hasPooledDocument: (docName) => collabUrl !== null && currentPool().has(docName),
-      closeAndClear: async (docName, reason) => {
+      getActivePoolPath: () => (collabUrl === null ? null : currentPool().getActivePath()),
+      hasPooledDocument: (documentPath) => collabUrl !== null && currentPool().has(documentPath),
+      closeAndClear: async (documentPath, reason) => {
         if (collabUrl !== null)
-          await currentPool().closeAndClearPersistence(docName, false, reason);
+          await currentPool().closeAndClearPersistence(documentPath, false, reason);
       },
-      renameAndClear: async (fromDocName, toDocName) => {
+      renameAndClear: async (fromDocumentPath, toDocumentPath) => {
         if (collabUrl !== null)
-          await currentPool().renameAndClearPersistence(fromDocName, toDocName);
+          await currentPool().renameAndClearPersistence(fromDocumentPath, toDocumentPath);
       },
-      renamePendingDraft: async (fromDocName, toDocName, retarget) => {
+      renamePendingDraft: async (fromDocumentPath, toDocumentPath, retarget) => {
         if (collabUrl === null) retarget();
-        else await currentPool().renamePendingDraft(fromDocName, toDocName, retarget);
+        else await currentPool().renamePendingDraft(fromDocumentPath, toDocumentPath, retarget);
       },
-      discardPendingDraft: async (docName) => {
-        if (collabUrl !== null) await currentPool().discardPendingDraft(docName);
+      discardPendingDraft: async (documentPath) => {
+        if (collabUrl !== null) await currentPool().discardPendingDraft(documentPath);
       },
-      openAndActivate: (docName) => {
+      openAndActivate: (documentPath) => {
         if (collabUrl === null) return;
         const p = currentPool();
-        p.open(docName);
-        p.setActive(docName);
+        p.open(documentPath);
+        p.setActive(documentPath);
       },
       remapTabs: ({ renamed, renamedFolders, renamedAssets, routeWrite }) =>
         remapTabsForRename(renamed, renamedFolders, renamedAssets, routeWrite),
       closeTabs: (tabIds) => closeTabsAcrossPanes(tabIds, { force: true }),
       currentTabMountKey: (tabId) => keyedRef.current.mountKeys.get(tabId),
-      removeDocumentTab: (docName) => {
-        const address = docTabId(docName);
+      removeDocumentTab: (documentPath) => {
+        const address = docTabId(documentPath);
         const key = keysRef.current.get(address);
         if (key !== undefined) retireListedKey(address, key);
         const nextWorkspace = transitionEditorWorkspace(workspaceRef.current, {
           type: 'prune-tabs',
-          keep: (tabId) => docNameForTabId(tabId) !== docName,
+          keep: (tabId) => documentPathForTabId(tabId) !== documentPath,
         }).workspace;
         commitWorkspace(nextWorkspace);
       },
       isSkillRelocating,
-      remapActiveTargetForRename: (_fromDocName, toDocName) =>
-        providerDocNameForPane(focusedPane(workspaceRef.current)) === toDocName,
-      clearActiveTargetForRemoval: (docName) => {
+      remapActiveTargetForRename: (_fromPath, toDocumentPath) =>
+        providerPathForPane(focusedPane(workspaceRef.current)) === toDocumentPath,
+      clearActiveTargetForRemoval: (documentPath) => {
         const nextWorkspace = {
           ...workspaceRef.current,
           panes: workspaceRef.current.panes.map((pane) =>
-            pane.activeTarget && docNameForNavigationTarget(pane.activeTarget) === docName
+            pane.activeTarget && documentPathForNavigationTarget(pane.activeTarget) === documentPath
               ? { ...pane, activeTarget: null }
               : pane,
           ),
         };
         commitWorkspace(nextWorkspace);
       },
-      navigateToDocument: (docName) =>
-        navigateToWorkspaceHash(hashFromDocTab(docName, studioDocNamesRef.current)),
-      announceFollowedRename: (fromDocName, toDocName) => {
+      navigateToDocument: (documentPath) =>
+        navigateToWorkspaceHash(hashFromDocTab(documentPath, studioPathsRef.current)),
+      announceFollowedRename: (fromDocumentPath, toDocumentPath) => {
         toast.show({
-          title: followedRenameNotice(fromDocName, toDocName),
+          title: followedRenameNotice(fromDocumentPath, toDocumentPath),
           tone: 'info',
           id: toastId(FOLLOWED_RENAME_TOAST_ID),
         });
       },
       navigateHome: () => {
         const focused = focusedPane(workspaceRef.current);
-        navigateToWorkspaceHash(paneRoute(focused, studioDocNamesRef.current));
+        navigateToWorkspaceHash(paneRoute(focused, studioPathsRef.current));
       },
-      showDocumentDeletedState: (docName) =>
-        isNoteWindow() ? markNoteWindowDocDeleted(docName) : false,
+      showDocumentDeletedState: (documentPath) =>
+        isNoteWindow() ? markNoteWindowDocDeleted(documentPath) : false,
     });
   }
 
@@ -1805,16 +1804,16 @@ export function DocumentProvider({
       requireRemovalReconciler(removalReconcilerRef.current).reconcileDraftChangedElsewhere(change);
     });
 
-    p.setOnRenameRedirect(({ fromDocName, toDocName, hadOpenProvider, hadSynced }) => {
-      const announce = hadSynced && !isExplicitRenameOf(fromDocName);
-      beginFollowingRename(fromDocName);
+    p.setOnRenameRedirect(({ fromDocumentPath, toDocumentPath, hadOpenProvider, hadSynced }) => {
+      const announce = hadSynced && !isExplicitRenameOf(fromDocumentPath);
+      beginFollowingRename(fromDocumentPath);
       emitDocumentsChanged(['files']);
       void (async () => {
         let cleanupError: unknown;
         try {
           await requireRemovalReconciler(removalReconcilerRef.current).reconcileAuthRename({
-            fromDocName,
-            toDocName,
+            fromDocumentPath,
+            toDocumentPath,
             announce,
           });
         } catch (err) {
@@ -1823,8 +1822,8 @@ export function DocumentProvider({
             JSON.stringify({
               event: 'removal-cleanup-error',
               kind: 'renamed',
-              fromDocName,
-              toDocName,
+              fromDocumentPath,
+              toDocumentPath,
               message: String(err instanceof Error ? err.message : err),
             }),
           );
@@ -1834,8 +1833,8 @@ export function DocumentProvider({
           JSON.stringify({
             event: 'removal.cleanup',
             kind: 'renamed',
-            fromDocName,
-            toDocName,
+            fromDocumentPath,
+            toDocumentPath,
             hadOpenProvider,
             hadStaleIdb: !hadOpenProvider,
             source: 'auth-rejection',
@@ -1847,16 +1846,16 @@ export function DocumentProvider({
     const conflictHeldRemoval = createConflictHeldRemoval({
       read: readCloudConflict,
       subscribe: subscribeCloudConflicts,
-      reconnect: (docName) =>
-        reconnectHeldDocument(p, docName, (name) => {
+      reconnect: (documentPath) =>
+        reconnectHeldDocument(p, documentPath, (name) => {
           recycleAndResync(p, name);
         }),
-      remove: (docName, hadOpenProvider) => {
+      remove: (documentPath, hadOpenProvider) => {
         void (async () => {
           let cleanupError: unknown;
           try {
             await requireRemovalReconciler(removalReconcilerRef.current).reconcileAuthRemoval({
-              docName,
+              documentPath,
             });
           } catch (err) {
             cleanupError = err;
@@ -1864,7 +1863,7 @@ export function DocumentProvider({
               JSON.stringify({
                 event: 'removal-cleanup-error',
                 kind: 'deleted',
-                docName,
+                documentPath,
                 message: String(err instanceof Error ? err.message : err),
               }),
             );
@@ -1873,7 +1872,7 @@ export function DocumentProvider({
             JSON.stringify({
               event: 'removal.cleanup',
               kind: 'deleted',
-              fromDocName: docName,
+              fromDocumentPath: documentPath,
               hadOpenProvider,
               hadStaleIdb: !hadOpenProvider,
               source: 'auth-rejection',
@@ -1915,13 +1914,14 @@ export function DocumentProvider({
         get: () => {
           const active = p.getActive();
           if (!active) return null;
-          return getEditorForDoc(active.docName);
+          return getEditorForDoc(active.documentPath);
         },
         configurable: true,
       });
-      window.__test_rejectSyncPromise = (docName, kind) => __rejectSyncPromise(docName, kind);
-      window.__test_armPendingRejection = (docName, kind) =>
-        __test_armPendingRejection(docName, kind);
+      window.__test_rejectSyncPromise = (documentPath, kind) =>
+        __rejectSyncPromise(documentPath, kind);
+      window.__test_armPendingRejection = (documentPath, kind) =>
+        __test_armPendingRejection(documentPath, kind);
       window.__test_closeActiveWebSocket = () => {
         const provider = p.getActive()?.provider;
         if (!provider) return false;
@@ -1984,7 +1984,7 @@ export function DocumentProvider({
           ...nextWorkspace,
           panes: nextWorkspace.panes.map((candidate) =>
             candidate.id === paneId
-              ? paneWithResolvedTarget(candidate, studioDocNamesRef.current)
+              ? paneWithResolvedTarget(candidate, studioPathsRef.current)
               : candidate,
           ),
         },
@@ -2009,19 +2009,19 @@ export function DocumentProvider({
   }
 
   const openDocument = (
-    docName: string,
+    documentPath: string,
     { disposition = 'permanent' }: Pick<OpenTargetOptions, 'disposition'> = {},
   ) => {
-    mark('ok/nav/open-document', { docName, transition: false });
+    mark('ok/nav/open-document', { documentPath, transition: false });
     openTargetWithOptions(
-      { kind: 'doc', target: docName, docName },
+      { kind: 'doc', target: documentPath, documentPath },
       { disposition, consumeActiveNewTab: true },
     );
-    navigateToWorkspaceHash(hashFromDocTab(docName, studioDocNamesRef.current));
+    navigateToWorkspaceHash(hashFromDocTab(documentPath, studioPathsRef.current));
   };
-  const openDocumentTransition = (docName: string) => {
-    mark('ok/nav/open-document', { docName, transition: false });
-    openDocument(docName);
+  const openDocumentTransition = (documentPath: string) => {
+    mark('ok/nav/open-document', { documentPath, transition: false });
+    openDocument(documentPath);
   };
 
   function activateOrOpenSurfaceNewTab(
@@ -2095,7 +2095,7 @@ export function DocumentProvider({
       activateOrOpenSurfaceNewTab(paneId, 'files', sidebarActivation);
       return;
     }
-    const docName = docNameForNavigationTarget(target);
+    const documentPath = documentPathForNavigationTarget(target);
     const nextTabId = tabIdForNavigationTarget(target);
     if (!nextTabId) return;
     const selectedKey =
@@ -2118,10 +2118,10 @@ export function DocumentProvider({
       requestPageListRefresh();
       return;
     }
-    if (docName && target.kind !== 'large-file') {
-      const entry = p.open(docName);
+    if (documentPath && target.kind !== 'large-file') {
+      const entry = p.open(documentPath);
       if (!entry) return;
-      consumePrewarmClick(docName, entry.poolEventId);
+      consumePrewarmClick(documentPath, entry.poolEventId);
     }
     recordDocumentView(target);
     if (selectedKey !== undefined && currentKey !== selectedKey) {
@@ -2178,7 +2178,7 @@ export function DocumentProvider({
       'push',
       sidebarActivation,
       target.kind === 'doc' && options.fileTreeRow
-        ? { row: options.fileTreeRow, docName: target.docName, tabId: nextTabId }
+        ? { row: options.fileTreeRow, documentPath: target.documentPath, tabId: nextTabId }
         : undefined,
     );
   };
@@ -2196,8 +2196,8 @@ export function DocumentProvider({
     target: ResolvedNavigationTarget,
     options?: OpenTargetTransitionOptions,
   ) => {
-    const docName = docNameForNavigationTarget(target);
-    mark('ok/nav/open-target', { docName, kind: target.kind, transition: false });
+    const documentPath = documentPathForNavigationTarget(target);
+    mark('ok/nav/open-target', { documentPath, kind: target.kind, transition: false });
     openTargetWithOptions(target, options);
   };
 
@@ -2501,11 +2501,11 @@ export function DocumentProvider({
 
   useEffect(() => installCommentDraftUnloadHandler(), []);
 
-  const activeDocName = providerDocNameForPane(surfacePane);
+  const activePath = providerPathForPane(surfacePane);
   const activeProvider =
-    snapshot.activeDocName === activeDocName
+    snapshot.activePath === activePath
       ? snapshot.activeProvider
-      : (snapshot.poolEntries.find((entry) => entry.docName === activeDocName)?.provider ?? null);
+      : (snapshot.poolEntries.find((entry) => entry.documentPath === activePath)?.provider ?? null);
   const value: DocumentContextValue = {
     readOnlyDocument,
     collaborationSession,
@@ -2516,7 +2516,7 @@ export function DocumentProvider({
     activeTarget: surfacePane.activeTarget,
     activeTabId: surfacePane.activeTabId,
     isAutomaticSidebarActivation,
-    activeDocName,
+    activePath,
     activeProvider,
     workspace,
     panes: surfaceWorkspace.panes,
@@ -2559,15 +2559,15 @@ export function DocumentProvider({
       if (pane.openTabs.length === 0 && pane.newTabIds.length === 0) return;
       activateOrOpenSurfaceNewTab(pane.id, 'files', sidebarActivation);
     },
-    closeDocument: (docName: string) => {
+    closeDocument: (documentPath: string) => {
       markTabSessionClosedDuringRestore();
       const focusedWasClosed =
-        providerDocNameForPane(focusedPane(workspaceRef.current)) === docName;
+        providerPathForPane(focusedPane(workspaceRef.current)) === documentPath;
       const nextWorkspace = transitionEditorWorkspace(workspaceRef.current, {
         type: 'prune-tabs',
-        keep: (tabId) => docNameForTabId(tabId) !== docName,
+        keep: (tabId) => documentPathForTabId(tabId) !== documentPath,
       }).workspace;
-      if (collabUrl !== null) currentPool().close(docName);
+      if (collabUrl !== null) currentPool().close(documentPath);
       commitWorkspace(nextWorkspace, focusedWasClosed);
     },
     closeActiveTabOrWindow,
@@ -2601,8 +2601,8 @@ export function DocumentProvider({
         const closedTab = parseEditorTabId(closed.tabId);
         const target =
           closedTab.kind === 'doc'
-            ? docNavigationTarget(closedTab.docName, closed.view)
-            : resolvedTargetForTabId(closed.tabId, studioDocNamesRef.current);
+            ? docNavigationTarget(closedTab.documentPath, closed.view)
+            : resolvedTargetForTabId(closed.tabId, studioPathsRef.current);
         recordDocumentView(target);
         commitWorkspace(
           transitionEditorWorkspace(workspaceRef.current, {
@@ -2622,9 +2622,9 @@ export function DocumentProvider({
     closeTabs: closeTabsAcrossPanes,
     remapTabIds,
     getCommittedWorkspace: () => workspaceRef.current,
-    getFocusedRoute: () => paneRoute(focusedVisiblePane(), studioDocNamesRef.current),
-    documentViewOf: (docName: string) =>
-      documentViewOfTarget(recordedDocTarget(docName, studioDocNamesRef.current)),
+    getFocusedRoute: () => paneRoute(focusedVisiblePane(), studioPathsRef.current),
+    documentViewOf: (documentPath: string) =>
+      documentViewOfTarget(recordedDocTarget(documentPath, studioPathsRef.current)),
     hasCommittedTab: (tabId) => flattenWorkspaceTabs(workspaceRef.current).includes(tabId),
     syncOpenTabsWithKnownTargets: ({
       index = currentDocumentIndex(),
@@ -2651,8 +2651,8 @@ export function DocumentProvider({
           const next = tabItems.byKey.get(key);
           if (next === address) continue;
           if (carryingTabKeysRef.current.has(key)) {
-            const carryingDocName = docNameForTabId(address);
-            if (carryingDocName !== null) awaitingRedirect.add(carryingDocName);
+            const carryingPath = documentPathForTabId(address);
+            if (carryingPath !== null) awaitingRedirect.add(carryingPath);
             continue;
           }
           const saved = restoring && savedKeysRef.current.get(address) === key;
@@ -2667,8 +2667,13 @@ export function DocumentProvider({
             keysRef.current = remaining;
             continue;
           }
-          const docName = docNameForTabId(address);
-          if (!saved && pool !== null && docName !== null && pool.canFollowListedChange(docName)) {
+          const documentPath = documentPathForTabId(address);
+          if (
+            !saved &&
+            pool !== null &&
+            documentPath !== null &&
+            pool.canFollowListedChange(documentPath)
+          ) {
             const applyListing = () => {
               if (pool.isDisposed || keysRef.current.get(address) !== key) return;
               const current = listingRef.current?.byKey.get(key) ?? null;
@@ -2679,16 +2684,16 @@ export function DocumentProvider({
               });
               closeProvidersWithoutOpenTabs([address], workspaceRef.current);
             };
-            const localId = pool.localDocumentId(docName);
+            const localId = pool.localDocumentId(documentPath);
             const editCarry = (): ListedEditCarry | null => {
-              const id = pool.localDocumentId(docName);
+              const id = pool.localDocumentId(documentPath);
               if (next === undefined || id === null || tabItemKey(address, id) !== key) return null;
-              return { address, key, docName, to: next };
+              return { address, key, documentPath, to: next };
             };
             if (
               !tabItems.byAddress.has(address) &&
               (localId === null || tabItemKey(address, localId) === key) &&
-              pool.waitForRedirect(docName, () => {
+              pool.waitForRedirect(documentPath, () => {
                 if (
                   keysRef.current.get(address) !== key ||
                   listingRef.current?.byKey.get(key) !== next ||
@@ -2700,13 +2705,13 @@ export function DocumentProvider({
                 else carryListedEdits(pool, [carry]);
               })
             ) {
-              awaitingRedirect.add(docName);
+              awaitingRedirect.add(documentPath);
               continue;
             }
             const carry = editCarry();
             if (carry !== null) {
               carries.push(carry);
-              awaitingRedirect.add(docName);
+              awaitingRedirect.add(documentPath);
               continue;
             }
           }
@@ -2740,42 +2745,44 @@ export function DocumentProvider({
         openConfirmedSidebarSelection();
       }
       const allOpenTabs = flattenWorkspaceTabs(workspaceRef.current);
-      const storedFileDocNames =
+      const storedFilePaths =
         pageExtensions === undefined
           ? undefined
           : syncOpenedDocumentKinds(allOpenTabs, { pageExtensions, assetPaths, filePaths });
       refreshPersistedTextTabIds(workspaceRef.current);
-      const missingDocNames = new Set(
+      const missingPaths = new Set(
         workspaceRef.current.panes.flatMap((pane) =>
           pane.activeTarget?.kind === 'missing' ? [pane.activeTarget.target] : [],
         ),
       );
       const routedPath = docPathFromHash(currentRoute());
-      const keepHashDocName =
-        docNameFromHash(currentRoute(), currentDocumentIndex()) ??
+      const keepHashPath =
+        documentPathFromHash(currentRoute(), currentDocumentIndex()) ??
         (routedPath === null
           ? null
-          : (openDocNamesByListedPathRef.current.get(routedPath) ?? newPagePathAt(routedPath)));
+          : previouslyListedOpenPaths.current.has(routedPath)
+            ? routedPath
+            : newPagePathAt(routedPath));
       const keepFolderPaths = new Set(
         workspaceRef.current.panes.flatMap((pane) =>
           pane.activeTarget?.kind === 'folder' ? [pane.activeTarget.folderPath] : [],
         ),
       );
-      const awaitingCreate = collabUrl === null ? [] : currentPool().docNamesAwaitingCreate();
+      const awaitingCreate = collabUrl === null ? [] : currentPool().documentPathsAwaitingCreate();
       const knownTargets = {
-        pages: new Set([...pages, ...missingDocNames, ...awaitingCreate, ...awaitingRedirect]),
+        pages: new Set([...pages, ...missingPaths, ...awaitingCreate, ...awaitingRedirect]),
         folderPaths,
         assetPaths,
         filePaths,
-        keepMissingDocName: null,
-        keepHashDocName,
+        keepMissingPath: null,
+        keepHashPath,
         keepFolderPaths,
         keepAssetPaths: new Set([
           ...currentCloudUploadOwnedPaths(),
           ...currentAssetUploadPaths(),
           ...currentSettledAssetRows(),
         ]),
-        storedFileDocNames,
+        storedFilePaths,
       };
       const reconciledTabIds = new Map(
         allOpenTabs.map((tabId) => [tabId, reconcileTabWithKnownTargets(tabId, knownTargets)]),
@@ -2806,7 +2813,7 @@ export function DocumentProvider({
       const addressFollowsReplacedTab =
         focusedActiveTabId !== null &&
         reconcile(focusedActiveTabId) !== focusedActiveTabId &&
-        addressFollowsTab(focusedActiveTabId, currentRoute(), studioDocNamesRef.current);
+        addressFollowsTab(focusedActiveTabId, currentRoute(), studioPathsRef.current);
       tabOpenerByPaneRef.current = remapTabOpeners(tabOpenerByPaneRef.current, (tabId) =>
         reconciledTabIds.has(tabId) ? reconcile(tabId) : tabId,
       );
@@ -2825,14 +2832,14 @@ export function DocumentProvider({
       createRemovalReconciler().reconcileLocalDraftRename(mapping),
     reconcileLocalDraftDiscard: (input) =>
       createRemovalReconciler().reconcileLocalDraftDiscard(input),
-    recycleDocument: (docName: string) => {
+    recycleDocument: (documentPath: string) => {
       if (collabUrl === null) return;
-      return recycleAndResync(currentPool(), docName);
+      return recycleAndResync(currentPool(), documentPath);
     },
-    prewarm: (docName: string): string | null => {
+    prewarm: (documentPath: string): string | null => {
       if (collabUrl === null) return null;
       const p = currentPool();
-      const entry = p.prewarm(docName);
+      const entry = p.prewarm(documentPath);
       return entry?.poolEventId ?? null;
     },
     systemProvider,
@@ -2842,10 +2849,10 @@ export function DocumentProvider({
       const p = currentPool();
       p.setExpectedServerInstanceId(id);
     },
-    observeDiskAck: (docName: string, sv: Uint8Array) => {
+    observeDiskAck: (documentPath: string, sv: Uint8Array) => {
       if (collabUrl === null) return;
       const p = currentPool();
-      p.observeDiskAck(docName, sv);
+      p.observeDiskAck(documentPath, sv);
     },
     refreshServerInfo: async () => {
       if (collabUrl === null) return;
@@ -2943,7 +2950,7 @@ export function useDocumentContext(): DocumentContextValue {
 }
 
 export function useDocumentTransition(): {
-  openDocumentTransition: (docName: string) => void;
+  openDocumentTransition: (documentPath: string) => void;
   openTargetTransition: (
     target: ResolvedNavigationTarget,
     options?: OpenTargetTransitionOptions,

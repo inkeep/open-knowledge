@@ -303,7 +303,7 @@ describe('serverLogEventLine', () => {
           name: 'collab',
           event: 'collab.connection-refused',
           status: 'refused',
-          docName: 'notes/plan',
+          documentPath: 'notes/plan',
           projectDir: '/Users/someone/notes',
           msg: 'refused the connection from /Users/someone/notes for ZXhhbXBsZS1zZWNyZXQtdmFsdWUtMTIzNDU2Nzg5',
         }),

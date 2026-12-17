@@ -133,7 +133,7 @@ import {
   type BrainFileAttachment,
   isOpenPage,
   openFileAttachment,
-  openFileDocName,
+  openFilePath,
   withOpenFile,
 } from '@/lib/acp/open-file-attachment';
 import { isPassageAttachment } from '@/lib/acp/passage-attachment';
@@ -209,7 +209,7 @@ import { currentRoute, routeHref } from '@/lib/app-route';
 import { useShownBrain } from '@/lib/brain-scope';
 import { useBugReport } from '@/lib/bug-report-capture';
 import {
-  docNameFromHash,
+  documentPathFromHash,
   hashFromDocOrArtifactName,
   hashFromDocPath,
   pushPreviewHash,
@@ -755,10 +755,10 @@ export function ThreadView({
 
   const documentContext = useOptionalDocumentContext();
   const systemProvider = documentContext?.systemProvider ?? null;
-  const activeDocName = documentContext?.activeDocName ?? null;
+  const activePath = documentContext?.activePath ?? null;
   const activeTarget = documentContext?.activeTarget ?? null;
   const [removedOpenFilePath, setRemovedOpenFilePath] = useState<string | null>(null);
-  const openDocExt = useListedDocExt(openFileDocName(activeTarget));
+  const openDocExt = useListedDocExt(openFilePath(activeTarget));
   const currentOpenFile = openFileAttachment(activeTarget, openDocExt);
   if (removedOpenFilePath !== null && currentOpenFile?.path !== removedOpenFilePath) {
     setRemovedOpenFilePath(null);
@@ -925,7 +925,7 @@ export function ThreadView({
       return;
     }
     if (isOverlayLayerOpen()) return;
-    const currentDoc = docNameFromHash(currentRoute(), followDocumentIndex);
+    const currentDoc = documentPathFromHash(currentRoute(), followDocumentIndex);
     const decision = decideFollowNavigation(followTarget, currentDoc, followNavRef.current);
     followNavRef.current = decision.state;
     if (decision.navigateTo !== null)
@@ -1467,7 +1467,7 @@ export function ThreadView({
 
   const items = visibleItems;
   const mentionRecency: MentionRecency = {
-    currentDocName: activeDocName,
+    currentPath: activePath,
     recentPaths: threadAttachmentPaths(items),
   };
   const signInNoticeIndex = awaitingSignIn && !archived ? latestSignInNoticeIndex(items) : -1;
@@ -3286,14 +3286,14 @@ function UserMessageAttachments({
           attachment.path !== ''
             ? DocumentPathSchema.parse(attachment.path)
             : null;
-        const docName = path === null ? undefined : documentIndex?.docNameAt(path);
-        if (path !== null && docName !== undefined) {
+        const documentPath = path === null ? undefined : documentIndex?.listedPath(path);
+        if (path !== null && documentPath !== undefined) {
           return (
             <a
               key={key}
               href={routeHref(hashFromDocPath(path))}
               className="composer-mention-chip text-primary! underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={t`Open ${docName}`}
+              title={t`Open ${documentPath}`}
               data-attachment-kind={attachment.kind}
             >
               <span className="composer-mention-label">{label}</span>

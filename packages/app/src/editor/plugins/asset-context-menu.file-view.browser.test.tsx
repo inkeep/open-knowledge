@@ -10,7 +10,7 @@ import { queryClient } from '@/lib/data/query-client';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import { linkedAssetItem } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { scopeExtensionsToDocument, sharedExtensions } from '../extensions/shared';
 
 const DOC_NAME = 'shared';
@@ -37,7 +37,7 @@ function fileOnlyAccess(principalId: string): FileAccess {
     workspaceId: 'review-crew',
     brainId: '11111111-2222-4333-8444-555555555555',
     documentId: '22222222-2222-4333-8444-555555555555',
-    docName: DOC_NAME,
+    documentPath: DOC_NAME,
     docExt: '.md',
     principalId,
     capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -51,7 +51,7 @@ function ImageEditor({ access }: { access: FileAccess | null }) {
     editable: false,
     immediatelyRender: true,
     onCreate: ({ editor: created }) => {
-      setEditorDocName(created, DOC_NAME);
+      setEditorPath(created, DOC_NAME);
       created.commands.setContent(
         new MarkdownManager({ extensions: editorExtensions() }).parse(`![photo](${IMAGE})`, {
           sourcePath: DOC_NAME,

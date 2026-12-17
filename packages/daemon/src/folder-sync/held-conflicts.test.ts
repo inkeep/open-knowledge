@@ -98,7 +98,7 @@ function fixture(
     logger,
     conflictSides: async () => ({
       docId: 'notes',
-      docName: 'notes',
+      documentPath: 'notes',
       relPath: 'notes.md',
       revision: 'rev-1',
       ours,
@@ -761,7 +761,7 @@ describe('held conflict recovery after a restart', () => {
     });
     vi.spyOn(host, 'conflictSides').mockResolvedValue({
       docId: 'notes',
-      docName: 'notes',
+      documentPath: 'notes',
       relPath: 'notes.md',
       revision: 'rev-2',
       ours: '# Cloud\n',

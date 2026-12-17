@@ -36,19 +36,19 @@ interface WriteResponse {
 
 async function writeMd(
   markdown: string,
-  docName: string,
+  documentPath: string,
   position: 'append' | 'prepend' | 'replace' = 'replace',
 ): Promise<{ status: number; body: WriteResponse }> {
-  const res = await agentWriteMdRequest(server.port, { markdown, position, docName });
+  const res = await agentWriteMdRequest(server.port, { markdown, position, documentPath });
   return { status: res.status, body: (await res.json()) as WriteResponse };
 }
 
 async function patchDoc(
-  docName: string,
+  documentPath: string,
   find: string,
   replace: string,
 ): Promise<{ status: number; body: WriteResponse }> {
-  const res = await agentPatchRequest(server, { docName, find, replace });
+  const res = await agentPatchRequest(server, { documentPath, find, replace });
   return { status: res.status, body: (await res.json()) as WriteResponse };
 }
 
@@ -60,8 +60,8 @@ const VALID_FENCE = '# Doc\n\n```mermaid\ngraph LR\n  A-->B\n```\n';
 
 describe('advisory warnings on POST /api/agent-write-md', () => {
   test('an invalid mermaid fence yields a locator + line-numbered warning', async () => {
-    const docName = uniqueDoc('rw-invalid');
-    const { status, body } = await writeMd(INVALID_SEQUENCE_FENCE, docName);
+    const documentPath = uniqueDoc('rw-invalid');
+    const { status, body } = await writeMd(INVALID_SEQUENCE_FENCE, documentPath);
     expect(status).toBe(200);
     expect(body.warnings).toHaveLength(1);
     const w = body.warnings?.[0];
@@ -83,11 +83,11 @@ describe('advisory warnings on POST /api/agent-write-md', () => {
   });
 
   test('append composition is validated on the post-write state', async () => {
-    const docName = uniqueDoc('rw-append');
-    const first = await writeMd('```mermaid\ngraph LR\n  A-->B', docName);
+    const documentPath = uniqueDoc('rw-append');
+    const first = await writeMd('```mermaid\ngraph LR\n  A-->B', documentPath);
     expect((first.body.warnings ?? []).filter((w) => w.code === 'mermaid_parse_error')).toEqual([]);
 
-    const second = await writeMd('\nplain prose now inside the fence', docName, 'append');
+    const second = await writeMd('\nplain prose now inside the fence', documentPath, 'append');
     expect(second.status).toBe(200);
     const render = (second.body.warnings ?? []).filter((w) => w.code === 'mermaid_parse_error');
     expect(render).toHaveLength(1);
@@ -96,11 +96,11 @@ describe('advisory warnings on POST /api/agent-write-md', () => {
   });
 
   test('the write lands byte-faithfully regardless of warnings (advisory only)', async () => {
-    const docName = uniqueDoc('rw-faithful');
-    const { status, body } = await writeMd(INVALID_SEQUENCE_FENCE, docName);
+    const documentPath = uniqueDoc('rw-faithful');
+    const { status, body } = await writeMd(INVALID_SEQUENCE_FENCE, documentPath);
     expect(status).toBe(200);
     expect(typeof body.appliedAt).toBe('string');
-    const state = getServerState(server, docName);
+    const state = getServerState(server, documentPath);
     expect(state?.ytext.toString()).toContain('A->>B: payload + nonce; cookie cleared');
     expect(state?.ytext.toString()).toBe(INVALID_SEQUENCE_FENCE);
   });
@@ -110,20 +110,20 @@ describe('advisory warnings on POST /api/frontmatter-patch', () => {
   test('a reconciled out-of-band edit reaches warnings[]', async () => {
     const { writeFileSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const docName = uniqueDoc('rw-fm');
-    await writeMd('---\ntitle: v1\n---\n\n# Doc\n\nbody-v1\n', docName);
+    const documentPath = uniqueDoc('rw-fm');
+    await writeMd('---\ntitle: v1\n---\n\n# Doc\n\nbody-v1\n', documentPath);
     const pollDelay = (ms: number) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 100; i++) {
-      if (getServerState(server, docName)?.ytext.toString().includes('body-v1')) break;
+      if (getServerState(server, documentPath)?.ytext.toString().includes('body-v1')) break;
       await pollDelay(20);
     }
-    publication.holdIntake(docName);
+    publication.holdIntake(documentPath);
     writeFileSync(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       '---\ntitle: v1\n---\n\n# Doc\n\nbody-v2-native\n',
       'utf-8',
     );
-    const res = await frontmatterPatchRequest(server, docName, { set: { status: 'draft' } });
+    const res = await frontmatterPatchRequest(server, documentPath, { set: { status: 'draft' } });
     expect(res.status).toBe(200);
     const body = (await res.json()) as WriteResponse;
     expect(body.warnings?.map((w) => w.code)).toEqual(['disk_edit_reconciled']);
@@ -135,22 +135,22 @@ describe('advisory co-occurrence (the unification win: no masking)', () => {
   test('a reconciled out-of-band edit and a broken fence surface together', async () => {
     const { writeFileSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const docName = uniqueDoc('rw-cooccur');
-    await writeMd('# V1\n\nbody-v1\n', docName);
+    const documentPath = uniqueDoc('rw-cooccur');
+    await writeMd('# V1\n\nbody-v1\n', documentPath);
     const pollDelay = (ms: number) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 100; i++) {
-      if (getServerState(server, docName)?.ytext.toString().includes('body-v1')) break;
+      if (getServerState(server, documentPath)?.ytext.toString().includes('body-v1')) break;
       await pollDelay(20);
     }
-    publication.holdIntake(docName);
+    publication.holdIntake(documentPath);
     writeFileSync(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n',
       'utf-8',
     );
     const { status, body } = await writeMd(
       '\n```mermaid\nsequenceDiagram\n  A->>B: hi; there\n```\n',
-      docName,
+      documentPath,
       'append',
     );
     expect(status).toBe(200);
@@ -162,9 +162,9 @@ describe('advisory co-occurrence (the unification win: no masking)', () => {
 
 describe('advisory warnings on POST /api/agent-patch', () => {
   test('a body edit that breaks a fence yields a warning', async () => {
-    const docName = uniqueDoc('rw-patch');
-    await writeMd(VALID_FENCE, docName);
-    const { status, body } = await patchDoc(docName, 'A-->B', 'A[unclosed --> B');
+    const documentPath = uniqueDoc('rw-patch');
+    await writeMd(VALID_FENCE, documentPath);
+    const { status, body } = await patchDoc(documentPath, 'A-->B', 'A[unclosed --> B');
     expect(status).toBe(200);
     expect(body.warnings).toHaveLength(1);
     const w = body.warnings?.[0];
@@ -172,9 +172,9 @@ describe('advisory warnings on POST /api/agent-patch', () => {
   });
 
   test('an unrelated edit surfaces a pre-existing broken fence with its locator', async () => {
-    const docName = uniqueDoc('rw-preexisting');
-    await writeMd(`${INVALID_SEQUENCE_FENCE}\nTrailing prose paragraph.\n`, docName);
-    const { status, body } = await patchDoc(docName, 'Trailing prose', 'Edited prose');
+    const documentPath = uniqueDoc('rw-preexisting');
+    await writeMd(`${INVALID_SEQUENCE_FENCE}\nTrailing prose paragraph.\n`, documentPath);
+    const { status, body } = await patchDoc(documentPath, 'Trailing prose', 'Edited prose');
     expect(status).toBe(200);
     expect(body.warnings).toHaveLength(1);
     const w = body.warnings?.[0];
@@ -183,9 +183,9 @@ describe('advisory warnings on POST /api/agent-patch', () => {
   });
 
   test('an edit fixing the only broken fence clears the warning', async () => {
-    const docName = uniqueDoc('rw-fix');
-    await writeMd(INVALID_SEQUENCE_FENCE, docName);
-    const { body } = await patchDoc(docName, 'nonce; cookie cleared', 'nonce, cookie cleared');
+    const documentPath = uniqueDoc('rw-fix');
+    await writeMd(INVALID_SEQUENCE_FENCE, documentPath);
+    const { body } = await patchDoc(documentPath, 'nonce; cookie cleared', 'nonce, cookie cleared');
     expect(body).not.toHaveProperty('warnings');
   });
 });

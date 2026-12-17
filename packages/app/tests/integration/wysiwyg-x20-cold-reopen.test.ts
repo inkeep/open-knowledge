@@ -17,8 +17,8 @@ import {
 
 type AnyServer = { hocuspocus: TestServer['hocuspocus'] };
 
-function serverFragment(server: AnyServer, docName: string): Y.XmlFragment | undefined {
-  return server.hocuspocus.documents.get(docName)?.getXmlFragment('default');
+function serverFragment(server: AnyServer, documentPath: string): Y.XmlFragment | undefined {
+  return server.hocuspocus.documents.get(documentPath)?.getXmlFragment('default');
 }
 
 function fragmentVisibleText(fragment: Y.XmlFragment): string {
@@ -28,11 +28,11 @@ function fragmentVisibleText(fragment: Y.XmlFragment): string {
 describe('WYSIWYG &#x20; literal after close + cold reopen (the reported bug)', () => {
   test('agent write of a boundary space, cold restart, reopen: shows a space, bytes stable', async () => {
     let server = await createRestartableServer({ debounce: 100, maxDebounce: 400 });
-    const docName = `x20-restart-${crypto.randomUUID()}.md`;
-    const docFile = join(server.contentDir, docName);
+    const documentPath = `x20-restart-${crypto.randomUUID()}.md`;
+    const docFile = join(server.contentDir, documentPath);
     try {
       await agentWriteMd(server.port, 'before&#x20;', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       const preDisk = await pollDiskContentStable(docFile, (c) => c.includes('before&#x20;'), {
@@ -43,7 +43,7 @@ describe('WYSIWYG &#x20; literal after close + cold reopen (the reported bug)', 
 
       server = await server.killAndRestartOnSamePort({ downtimeMs: 300 });
 
-      const client = await createTestClient(server.port, docName);
+      const client = await createTestClient(server.port, documentPath);
       try {
         const fragment = client.fragment;
 
@@ -80,18 +80,18 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
 
   test('cold load shows a real space, not literal &#x20;, and bytes are byte-stable', async () => {
     dir = mkdtempSync(join(tmpdir(), 'ok-x20-coldload-'));
-    const docName = `x20-${crypto.randomUUID()}.md`;
-    writeFileSync(join(dir, docName), 'alpha&#x20;\n', 'utf-8');
+    const documentPath = `x20-${crypto.randomUUID()}.md`;
+    writeFileSync(join(dir, documentPath), 'alpha&#x20;\n', 'utf-8');
 
     server = await createTestServer({ contentDir: dir, keepContentDir: true });
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(
-        () => serverFragment(server as TestServer, docName) !== undefined,
+        () => serverFragment(server as TestServer, documentPath) !== undefined,
         10_000,
         50,
       );
-      const fragment = serverFragment(server, docName);
+      const fragment = serverFragment(server, documentPath);
       if (!fragment) throw new Error('doc not loaded on server');
 
       const shown = fragmentVisibleText(fragment);
@@ -99,7 +99,7 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
       expect(shown).toContain('alpha ');
 
       const disk = await pollDiskContentStable(
-        join(dir, docName),
+        join(dir, documentPath),
         (c) => c.includes('alpha&#x20;'),
         { timeoutMs: 5000, settleMs: 300 },
       );
@@ -111,18 +111,18 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
 
   test('cold load of ADJACENT refs shows multiple spaces and keeps bytes byte-stable', async () => {
     dir = mkdtempSync(join(tmpdir(), 'ok-x20-adjacent-'));
-    const docName = `x20adj-${crypto.randomUUID()}.md`;
-    writeFileSync(join(dir, docName), 'gamma&#x20;&#x20;delta\n', 'utf-8');
+    const documentPath = `x20adj-${crypto.randomUUID()}.md`;
+    writeFileSync(join(dir, documentPath), 'gamma&#x20;&#x20;delta\n', 'utf-8');
 
     server = await createTestServer({ contentDir: dir, keepContentDir: true });
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(
-        () => serverFragment(server as TestServer, docName) !== undefined,
+        () => serverFragment(server as TestServer, documentPath) !== undefined,
         10_000,
         50,
       );
-      const fragment = serverFragment(server, docName);
+      const fragment = serverFragment(server, documentPath);
       if (!fragment) throw new Error('doc not loaded on server');
 
       const shown = fragmentVisibleText(fragment);
@@ -130,7 +130,7 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
       expect(shown).toContain('gamma  delta');
 
       const disk = await pollDiskContentStable(
-        join(dir, docName),
+        join(dir, documentPath),
         (c) => c.includes('gamma&#x20;&#x20;delta'),
         { timeoutMs: 5000, settleMs: 300 },
       );

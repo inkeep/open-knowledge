@@ -24,12 +24,12 @@ async function getSourceText(page: Page): Promise<string> {
 
 async function dropFileIntoEditor(
   page: Page,
-  docName: string,
+  documentPath: string,
   bytes: number[],
   filename: string,
   mime: string,
 ): Promise<void> {
-  await waitForActiveEditor(page, docName);
+  await waitForActiveEditor(page, documentPath);
   await page.evaluate(
     ({ bytes: byteArr, filename: fn, mime: mt }) => {
       const active = (window as unknown as { __activeEditor?: { view?: { dom?: HTMLElement } } })
@@ -85,11 +85,11 @@ function writeEmptyBoard(contentDir: string, runId: string): string {
 
 async function clickLinkAndExpectBoard(
   page: Page,
-  docName: string,
+  documentPath: string,
   linkSelector: string,
   board: string,
 ): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await expect(page.locator(`[data-resolution-state="${BOARD_LINK_STATE}"]`).first()).toBeVisible({
@@ -121,7 +121,7 @@ startxref
 %%EOF`;
 
 test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', () => {
-  let docName: string;
+  let documentPath: string;
   let runId: string;
   let tinyPng: number[];
   let tinyPdf: number[];
@@ -130,10 +130,10 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     runId = randomUUID().slice(0, 8);
     tinyPng = Array.from(createPngBuffer(`asset-click-dispatch-${runId}`));
     tinyPdf = Array.from(Buffer.from(`${TINY_PDF_SOURCE}\n%${runId}\n`, 'utf-8'));
-    docName = `asset-dispatch-${runId}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '# Dispatch test\n');
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `asset-dispatch-${runId}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '# Dispatch test\n');
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.click('.ProseMirror:not(.composer-prosemirror) h1');
@@ -148,8 +148,8 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     ownedContentPaths.push(pdfPath);
     writeFileSync(pdfPath, Buffer.from(tinyPdf));
 
-    await api.replaceDoc(docName, `# Source\n\n![[meeting.pdf]]\n`);
-    await page.goto(`/#/${docName}.md`);
+    await api.replaceDoc(documentPath, `# Source\n\n![[meeting.pdf]]\n`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -171,9 +171,9 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     const targetDoc = `foo-target-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${targetDoc}.md`);
     await api.replaceDoc(targetDoc, '# Target\n');
-    await api.replaceDoc(docName, `# Source\n\n[[${targetDoc}]]\n`);
+    await api.replaceDoc(documentPath, `# Source\n\n[[${targetDoc}]]\n`);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -222,9 +222,9 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     workerServer,
   }) => {
     const board = writeEmptyBoard(workerServer.contentDir, runId);
-    await api.replaceDoc(docName, `# Board link test\n\nSee [the board](./${board}).\n`);
+    await api.replaceDoc(documentPath, `# Board link test\n\nSee [the board](./${board}).\n`);
 
-    await clickLinkAndExpectBoard(page, docName, 'span[data-link]', board);
+    await clickLinkAndExpectBoard(page, documentPath, 'span[data-link]', board);
   });
 
   test('P9.10d: bare click on a wiki link to an Excalidraw board opens the board canvas', async ({
@@ -233,9 +233,9 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     workerServer,
   }) => {
     const board = writeEmptyBoard(workerServer.contentDir, runId);
-    await api.replaceDoc(docName, `# Board link test\n\nSee [[${board}]].\n`);
+    await api.replaceDoc(documentPath, `# Board link test\n\nSee [[${board}]].\n`);
 
-    await clickLinkAndExpectBoard(page, docName, '[data-wiki-link]', board);
+    await clickLinkAndExpectBoard(page, documentPath, '[data-wiki-link]', board);
   });
 
   test('P9.10e: one Back after a link opens an Excalidraw board returns to the note', async ({
@@ -244,14 +244,14 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     workerServer,
   }) => {
     const board = writeEmptyBoard(workerServer.contentDir, runId);
-    await api.replaceDoc(docName, `# Board link test\n\nSee [[${board}]].\n`);
-    await clickLinkAndExpectBoard(page, docName, '[data-wiki-link]', board);
+    await api.replaceDoc(documentPath, `# Board link test\n\nSee [[${board}]].\n`);
+    await clickLinkAndExpectBoard(page, documentPath, '[data-wiki-link]', board);
 
     await page.goBack();
 
     await expect
       .poll(async () => page.evaluate(() => window.location.hash))
-      .toBe(`#/${docName}.md`);
+      .toBe(`#/${documentPath}.md`);
     await expect(page.getByRole('heading', { level: 1, name: 'Board link test' })).toBeVisible();
   });
 
@@ -259,7 +259,7 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     page,
   }) => {
     const pngName = uniqueAssetName('photo.png', runId);
-    await dropFileIntoEditor(page, docName, tinyPng, pngName, 'image/png');
+    await dropFileIntoEditor(page, documentPath, tinyPng, pngName, 'image/png');
 
     await expect.poll(async () => await getSourceText(page), { timeout: 5_000 }).toContain(pngName);
 
@@ -280,10 +280,10 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
     context,
   }) => {
     await api.replaceDoc(
-      docName,
+      documentPath,
       `# Escape attempt\n\n[evil](../../etc/config.pdf) should refuse.\n`,
     );
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -370,7 +370,7 @@ test.describe('asset-click dispatcher — P9 E2E scenarios (SPEC 2026-04-23)', (
 
       await dropFileIntoEditor(
         page,
-        docName,
+        documentPath,
         Array.from(Buffer.from(`# ${existingBasename}\n`, 'utf-8')),
         `${existingBasename}.md`,
         'text/markdown',

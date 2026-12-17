@@ -134,9 +134,9 @@ async function livePages(host: LocalFolderHost): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-async function pageTextIfAny(host: LocalFolderHost, docName: string): Promise<string | null> {
+async function pageTextIfAny(host: LocalFolderHost, documentPath: string): Promise<string | null> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   if (response.status === 404) return null;
@@ -144,14 +144,14 @@ async function pageTextIfAny(host: LocalFolderHost, docName: string): Promise<st
   return ((await response.json()) as { content: string }).content;
 }
 
-async function documentText(host: LocalFolderHost, docName: string): Promise<string> {
-  const text = await pageTextIfAny(host, docName);
-  if (text === null) throw new Error(`${docName} is not a page`);
+async function documentText(host: LocalFolderHost, documentPath: string): Promise<string> {
+  const text = await pageTextIfAny(host, documentPath);
+  if (text === null) throw new Error(`${documentPath} is not a page`);
   return text;
 }
 
-async function appendAsAgent(host: LocalFolderHost, docName: string, content: string) {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+async function appendAsAgent(host: LocalFolderHost, documentPath: string, content: string) {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'append',
   });
@@ -186,7 +186,7 @@ interface StoppedRename {
   readonly folder: string;
   readonly root: string;
   readonly newFile: string;
-  readonly docName: string;
+  readonly documentPath: string;
   releaseIntake(): void;
 }
 
@@ -220,7 +220,7 @@ async function renameStoppedOnArrival(
     folder: sandbox.folder,
     root: sandbox.root,
     newFile,
-    docName: toPath.replace(/\.md$/, ''),
+    documentPath: toPath.replace(/\.md$/, ''),
     releaseIntake: () => {
       intakeHeld = false;
     },
@@ -228,9 +228,9 @@ async function renameStoppedOnArrival(
 }
 
 async function landed(stopped: StoppedRename) {
-  const { host, newFile, docName } = stopped;
-  const next = await appendAsAgent(host, docName, 'Next line.\n');
-  const page = await documentText(host, docName);
+  const { host, newFile, documentPath } = stopped;
+  const next = await appendAsAgent(host, documentPath, 'Next line.\n');
+  const page = await documentText(host, documentPath);
   return {
     next: { outcome: next.outcome, saved: next.saved },
     conflicts: await openConflicts(host),
@@ -412,7 +412,7 @@ for (const { parent, replace, detail } of PARENTS_OF_THE_NEW_PATH) {
       renameSync(sub, moved);
       replace(sub, moved);
     }, 'sub/renamed.md');
-    const answer = await appendAsAgent(stopped.host, stopped.docName, 'Agent line.\n');
+    const answer = await appendAsAgent(stopped.host, stopped.documentPath, 'Agent line.\n');
     expect(answer).toEqual({
       outcome: 'refused',
       saved: false,
@@ -439,7 +439,7 @@ test('a renamed page whose stopped publication finds a link where its folder of 
     'old.md',
     { 'sub/inner.md': INNER },
   );
-  expect(await appendAsAgent(stopped.host, stopped.docName, 'Agent line.\n')).toEqual({
+  expect(await appendAsAgent(stopped.host, stopped.documentPath, 'Agent line.\n')).toEqual({
     outcome: 'refused',
     saved: false,
     nextStep: 'none',
@@ -484,7 +484,7 @@ const RELEASES = [
   {
     release: 'renaming that file, which comes in as a page of its own',
     act: ({ newFile, folder }: StoppedRename) => renameSync(newFile, join(folder, 'other.md')),
-    elsewhere: { docName: 'other', text: OTHER },
+    elsewhere: { documentPath: 'other', text: OTHER },
   },
   {
     release: "giving that file the page's text",
@@ -522,7 +522,9 @@ for (const { arrival, stop, afterStop } of OTHER_TEXT_ARRIVALS) {
       expect({
         ...(await landed(stopped)),
         elsewhere:
-          elsewhere === undefined ? undefined : await documentText(stopped.host, elsewhere.docName),
+          elsewhere === undefined
+            ? undefined
+            : await documentText(stopped.host, elsewhere.documentPath),
       }).toEqual({ ...LANDED, elsewhere: elsewhere?.text });
     });
   }
@@ -540,22 +542,22 @@ async function changedOutsideWhileStopped(): Promise<StoppedRename> {
 }
 
 const RENAMED_AGAIN = [
-  { toPath: 'old.md', docName: 'old' },
-  { toPath: 'free.md', docName: 'free' },
+  { toPath: 'old.md', documentPath: 'old' },
+  { toPath: 'free.md', documentPath: 'free' },
 ] as const;
 
-for (const { toPath, docName } of RENAMED_AGAIN) {
+for (const { toPath, documentPath } of RENAMED_AGAIN) {
   test(`a renamed page whose stopped publication finds its file rewritten with other text, renamed again in the app to ${toPath}, lands there on the next pass, and the file comes in as a page of its own`, async () => {
     const { host, folder, newFile } = await changedOutsideWhileStopped();
 
     expect(await movePage(host, 'renamed.md', toPath)).toBe(200);
     await host.localBrain.files.reconcile();
 
-    const next = await appendAsAgent(host, docName, 'Next line.\n');
+    const next = await appendAsAgent(host, documentPath, 'Next line.\n');
     const page = `${SAVED}\nAgent line.\n\nNext line.\n`;
     expect({
       next: { outcome: next.outcome, saved: next.saved },
-      page: await pageTextIfAny(host, docName),
+      page: await pageTextIfAny(host, documentPath),
       conflicts: await openConflicts(host),
       publicationsInFlight: await publicationsInFlight(host),
       pages: await livePages(host),
@@ -571,7 +573,7 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
       page,
       conflicts: [],
       publicationsInFlight: 0,
-      pages: [docName, 'renamed'].sort(),
+      pages: [documentPath, 'renamed'].sort(),
       files: [toPath, 'renamed.md'].sort(),
       landed: page,
       outsidePage: OTHER,
@@ -666,8 +668,8 @@ test('deleting a renamed page whose stopped publication finds its file rewritten
   });
 });
 
-async function historyTexts(host: LocalFolderHost, docName: string): Promise<string[]> {
-  return historyTextsById(host, await documentIdOf(host, `${docName}.md`));
+async function historyTexts(host: LocalFolderHost, documentPath: string): Promise<string[]> {
+  return historyTextsById(host, await documentIdOf(host, `${documentPath}.md`));
 }
 
 async function historyTextsById(host: LocalFolderHost, documentId: string): Promise<string[]> {
@@ -701,7 +703,7 @@ async function oldFileRewrittenWhileStopped(): Promise<StoppedRename> {
 
 const MERGED = `${OTHER}\nAgent line.\n\nNext line.\n`;
 
-for (const { toPath, docName } of RENAMED_AGAIN) {
+for (const { toPath, documentPath } of RENAMED_AGAIN) {
   test(`a renamed page whose stopped rename met another app's rewrite of its old file, renamed again in the app to ${toPath} before file sync reads that file, lands there with that text merged in and leaves no copy at the name the rename stopped at`, async () => {
     const stopped = await oldFileRewrittenWhileStopped();
     const { host, folder } = stopped;
@@ -710,10 +712,10 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
     stopped.releaseIntake();
     await host.localBrain.files.reconcile();
 
-    const next = await appendAsAgent(host, docName, 'Next line.\n');
+    const next = await appendAsAgent(host, documentPath, 'Next line.\n');
     expect({
       next: { outcome: next.outcome, saved: next.saved },
-      page: await pageTextIfAny(host, docName),
+      page: await pageTextIfAny(host, documentPath),
       conflicts: await openConflicts(host),
       publicationsInFlight: await publicationsInFlight(host),
       unsettled: await unsettledObligations(host),
@@ -723,14 +725,14 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
         entryAt(join(folder, toPath)) === 'file'
           ? readFileSync(join(folder, toPath), 'utf8')
           : null,
-      renameTextInHistory: (await historyTexts(host, docName)).includes(SAVED),
+      renameTextInHistory: (await historyTexts(host, documentPath)).includes(SAVED),
     }).toEqual({
       next: { outcome: 'applied', saved: true },
       page: MERGED,
       conflicts: [],
       publicationsInFlight: 0,
       unsettled: [],
-      pages: [docName],
+      pages: [documentPath],
       files: [toPath],
       landed: MERGED,
       renameTextInHistory: true,
@@ -1069,7 +1071,7 @@ test(`a page created at the name a stopped rename stopped at, holding exactly th
 });
 
 for (const { what, replace, kept, expected, otherPages } of KEPT_AT_THE_STOPPED_NAME) {
-  for (const { toPath, docName } of RENAMED_AGAIN) {
+  for (const { toPath, documentPath } of RENAMED_AGAIN) {
     test(`a renamed page whose stopped publication finds ${what} at its new name, renamed again in the app to ${toPath}, lands there on the next pass and leaves what is at the new name as it is`, async () => {
       const stopped = await renameStoppedOnArrival(replace);
       const { host, folder, newFile } = stopped;
@@ -1078,11 +1080,11 @@ for (const { what, replace, kept, expected, otherPages } of KEPT_AT_THE_STOPPED_
       expect(await movePage(host, 'renamed.md', toPath)).toBe(200);
       await host.localBrain.files.reconcile();
 
-      const next = await appendAsAgent(host, docName, 'Next line.\n');
+      const next = await appendAsAgent(host, documentPath, 'Next line.\n');
       const page = `${SAVED}\nAgent line.\n\nNext line.\n`;
       expect({
         next: { outcome: next.outcome, saved: next.saved },
-        page: await pageTextIfAny(host, docName),
+        page: await pageTextIfAny(host, documentPath),
         landed: textAt(join(folder, toPath)),
         conflicts: await openConflicts(host),
         publicationsInFlight: await publicationsInFlight(host),
@@ -1096,7 +1098,7 @@ for (const { what, replace, kept, expected, otherPages } of KEPT_AT_THE_STOPPED_
         conflicts: [],
         publicationsInFlight: 0,
         unsettled: [],
-        pages: [docName, ...otherPages].sort(),
+        pages: [documentPath, ...otherPages].sort(),
         kept: expected,
       });
     });
@@ -1171,7 +1173,9 @@ for (const { parent, replace } of PARENTS_OF_THE_NEW_PATH) {
       replace(sub, moved);
     }, 'sub/renamed.md');
     const { host, folder } = stopped;
-    expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+    expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+      'refused',
+    );
     const sub = join(folder, 'sub');
     const before = textAt(sub);
 
@@ -1207,7 +1211,9 @@ for (const { parent, replace, detailAfterAMove } of PARENTS_OF_THE_NEW_PATH.filt
       replace(sub, moved);
     }, 'sub/renamed.md');
     const { host, folder } = stopped;
-    expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+    expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+      'refused',
+    );
     expect(
       await host.localBrain.storage.docRegistry.rename({
         scope: 'doc',
@@ -1250,7 +1256,9 @@ test('a renamed page whose stopped publication finds a link where a folder of it
     symlinkSync(join(root, 'moved-sub'), sub);
   }, 'sub/renamed.md');
   const { host, folder, root } = stopped;
-  expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+  expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+    'refused',
+  );
   expect(
     await host.localBrain.storage.docRegistry.rename({
       scope: 'doc',
@@ -1294,7 +1302,9 @@ test('a renamed page whose stopped publication finds a file where a folder of it
     writeFileSync(sub, OTHER);
   }, 'sub/renamed.md');
   const { host, folder } = stopped;
-  expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+  expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+    'refused',
+  );
   expect(
     await host.localBrain.storage.docRegistry.rename({
       scope: 'doc',
@@ -1359,7 +1369,9 @@ describe('a stopped rename held by a link at its new name or a file in place of 
     test(`a renamed page whose stopped publication finds ${what}, renamed again in the app, lands at its new name and leaves what holds it as it is`, async () => {
       const stopped = await renameStoppedOnArrival(stop, toPath);
       const { host, folder } = stopped;
-      expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+      expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+        'refused',
+      );
       const before = kept(stopped);
 
       expect(await movePage(host, toPath, 'free.md')).toBe(200);
@@ -1394,7 +1406,9 @@ describe('a stopped rename held by a link at its new name or a file in place of 
     test(`deleting a renamed page whose stopped publication finds ${what} leaves the page deleted, removes its old file and leaves what holds it as it is`, async () => {
       const stopped = await renameStoppedOnArrival(stop, toPath);
       const { host, folder } = stopped;
-      expect((await appendAsAgent(host, stopped.docName, 'Agent line.\n')).outcome).toBe('refused');
+      expect((await appendAsAgent(host, stopped.documentPath, 'Agent line.\n')).outcome).toBe(
+        'refused',
+      );
       const before = kept(stopped);
 
       expect(await deletePage(host, toPath)).toBe(200);

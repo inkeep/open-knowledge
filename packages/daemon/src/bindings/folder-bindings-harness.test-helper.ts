@@ -24,8 +24,10 @@ import {
   RELAYED_FOLDER_QUERIES,
   type ReenabledCustodyTarget,
   type RetiredCloudFolderBinding,
+  readFolderRequest,
   type StagingRoot,
   stagingRootFor,
+  writeFolderMessage,
 } from './index.ts';
 
 export const URL_A = 'https://cloud.example/brains/11111111-1111-4111-8111-111111111111';
@@ -346,8 +348,8 @@ export function requestThroughHost(
     relayed.push(params.method);
     const serve = served.get(kind);
     if (serve === undefined) throw new ControlError('unsupported', `Unknown request ${kind}.`);
-    const answer = await serve(JSON.parse(JSON.stringify(params)), connection);
-    return JSON.parse(JSON.stringify(answer));
+    const answer = await serve(readFolderRequest(JSON.parse(JSON.stringify(params))), connection);
+    return writeFolderMessage(JSON.parse(JSON.stringify(answer)));
   };
 }
 

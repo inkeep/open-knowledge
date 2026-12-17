@@ -74,8 +74,8 @@ async function updateCount(): Promise<number> {
   return row?.count ?? 0;
 }
 
-async function createdDocument(docName: string): Promise<string> {
-  const response = await writeRequest(docName, {});
+async function createdDocument(documentPath: string): Promise<string> {
+  const response = await writeRequest(documentPath, {});
   expect(response.status, await response.clone().text()).toBe(200);
   return ((await response.json()) as { document: { id: string } }).document.id;
 }
@@ -85,19 +85,19 @@ async function written(response: Response): Promise<string> {
   return ((await response.json()) as { sessionId: string }).sessionId;
 }
 
-function writeRequest(docName: string, headers: Record<string, string>) {
+function writeRequest(documentPath: string, headers: Record<string, string>) {
   return writeDocumentAt(
     `${host.url}/v1/brains/${brainId}`,
-    `${docName}.md`,
-    { content: `# ${docName}\n`, mode: 'replace' },
+    `${documentPath}.md`,
+    { content: `# ${documentPath}\n`, mode: 'replace' },
     { headers: { origin: host.url, ...headers } },
   );
 }
 
 test('a /v1 write stores the person, the type it sent, and its session as sent', async () => {
-  const docName = `writer-${randomUUID()}`;
+  const documentPath = `writer-${randomUUID()}`;
   const session = await written(
-    await writeRequest(docName, {
+    await writeRequest(documentPath, {
       'openknowledge-connection-type': 'desktop_acp_cli',
       'openknowledge-session-id': 'thread-7f3a',
       'openknowledge-session-name': 'Claude Code',
@@ -119,9 +119,9 @@ test('a /v1 write stores the person, the type it sent, and its session as sent',
 });
 
 test('a local browser page with no client that sends browser is stored as browser', async () => {
-  const docName = `writer-${randomUUID()}`;
+  const documentPath = `writer-${randomUUID()}`;
   const session = await written(
-    await writeRequest(docName, { 'openknowledge-connection-type': 'browser' }),
+    await writeRequest(documentPath, { 'openknowledge-connection-type': 'browser' }),
   );
   expect((await storedWriters(session)).at(-1)).toEqual({
     principal_id: person.id,
@@ -133,9 +133,9 @@ test('a local browser page with no client that sends browser is stored as browse
 });
 
 test('a person typing the CLI is stored as cli with no session', async () => {
-  const docName = `writer-${randomUUID()}`;
+  const documentPath = `writer-${randomUUID()}`;
   const session = await written(
-    await writeRequest(docName, { 'openknowledge-connection-type': 'cli' }),
+    await writeRequest(documentPath, { 'openknowledge-connection-type': 'cli' }),
   );
   expect((await storedWriters(session)).at(-1)).toEqual({
     principal_id: person.id,
@@ -147,14 +147,14 @@ test('a person typing the CLI is stored as cli with no session', async () => {
 });
 
 test('a write with no type is accepted and stores no type', async () => {
-  const docName = `writer-${randomUUID()}`;
-  const documentId = await createdDocument(docName);
+  const documentPath = `writer-${randomUUID()}`;
+  const documentId = await createdDocument(documentPath);
   const response = await fetch(
     `${host.url}/v1/brains/${brainId}/documents/${encodeURIComponent(documentId)}/content/write`,
     {
       method: 'POST',
       headers: { origin: host.url, 'content-type': 'application/json' },
-      body: JSON.stringify({ content: `# ${docName}\n\nUntyped.\n`, mode: 'replace' }),
+      body: JSON.stringify({ content: `# ${documentPath}\n\nUntyped.\n`, mode: 'replace' }),
     },
   );
   const session = await written(response);
@@ -170,10 +170,10 @@ test('a write with no type is accepted and stores no type', async () => {
 test.each([['spaceship'], ['cloud_mcp'], ['system']])(
   'a write that sends the type %s is refused with 400 and stores nothing',
   async (type) => {
-    const docName = `writer-${randomUUID()}`;
-    await createdDocument(docName);
+    const documentPath = `writer-${randomUUID()}`;
+    await createdDocument(documentPath);
     const before = await updateCount();
-    const response = await writeRequest(docName, { 'openknowledge-connection-type': type });
+    const response = await writeRequest(documentPath, { 'openknowledge-connection-type': type });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: 'AGENT_HEADER_INVALID',
@@ -223,18 +223,18 @@ async function brainMcpCall(
   expect(body.result?.isError ?? false, JSON.stringify(body)).toBe(false);
 }
 
-function writersOfDoc(docName: string): Promise<StoredWriter[]> {
+function writersOfDoc(documentPath: string): Promise<StoredWriter[]> {
   return query<StoredWriter>(
     `SELECT u.principal_id, u.actor_client_id, u.actor_connection_type, u.actor_session_id, u.actor_session_name
      FROM doc_updates u JOIN docs d ON d.doc_id = u.doc_id WHERE d.name = ? ORDER BY u.rowid`,
-    [`${docName}.md`],
+    [`${documentPath}.md`],
   );
 }
 
 test('a tool the brain MCP serves through /v1 stores what the MCP request sent, or the client name and no type when it sent neither', async () => {
-  const docName = `forwarded-${randomUUID()}`;
-  const documentId = await createdDocument(docName);
-  const before = (await writersOfDoc(docName)).length;
+  const documentPath = `forwarded-${randomUUID()}`;
+  const documentId = await createdDocument(documentPath);
+  const before = (await writersOfDoc(documentPath)).length;
   await brainMcpCall(
     'properties',
     { documentId, set: { status: 'final' } },
@@ -245,7 +245,7 @@ test('a tool the brain MCP serves through /v1 stores what the MCP request sent, 
     },
   );
   await brainMcpCall('properties', { documentId, set: { status: 'draft' } }, {});
-  const rows = (await writersOfDoc(docName)).slice(before);
+  const rows = (await writersOfDoc(documentPath)).slice(before);
   expect(rows.length).toBeGreaterThanOrEqual(2);
   expect(rows[0]).toEqual({
     principal_id: person.id,
@@ -271,21 +271,21 @@ test.each([
 ])(
   'an MCP client name %j is stored as %j, the same as a name read from its run',
   async (sent, stored) => {
-    const docName = `client-name-${randomUUID()}`;
-    const documentId = await createdDocument(docName);
+    const documentPath = `client-name-${randomUUID()}`;
+    const documentId = await createdDocument(documentPath);
     await brainMcpCall('properties', { documentId, set: { status: 'final' } }, {}, sent);
-    expect((await writersOfDoc(docName)).at(-1)?.actor_session_name).toBe(stored);
+    expect((await writersOfDoc(documentPath)).at(-1)?.actor_session_name).toBe(stored);
   },
 );
 
 test('a shell write through the local MCP door that sends local_mcp stores local_mcp and the client name', async () => {
-  const docName = `local-mcp-exec-${randomUUID()}`;
+  const documentPath = `local-mcp-exec-${randomUUID()}`;
   await brainMcpCall(
     'exec',
-    { command: `printf 'from an outside MCP client\\n' > ${docName}.md` },
+    { command: `printf 'from an outside MCP client\\n' > ${documentPath}.md` },
     { 'openknowledge-connection-type': 'local_mcp' },
   );
-  expect(await writersOfDoc(docName)).toContainEqual({
+  expect(await writersOfDoc(documentPath)).toContainEqual({
     principal_id: person.id,
     actor_client_id: null,
     actor_connection_type: 'local_mcp',
@@ -295,12 +295,12 @@ test('a shell write through the local MCP door that sends local_mcp stores local
 });
 
 test('restoring a page version stores the restoring person and the type and session they sent, under a restore session', async () => {
-  const docName = `restore-${randomUUID()}`;
-  const documentId = await createdDocument(docName);
+  const documentPath = `restore-${randomUUID()}`;
+  const documentId = await createdDocument(documentPath);
   await written(
     await writeDocumentAt(
       `${host.url}/v1/brains/${brainId}`,
-      `${docName}.md`,
+      `${documentPath}.md`,
       { content: '# changed\n', mode: 'replace' },
       { headers: { origin: host.url, 'openknowledge-connection-type': 'browser' } },
     ),

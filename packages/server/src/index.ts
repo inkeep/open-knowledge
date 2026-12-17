@@ -724,7 +724,7 @@ export {
 } from './resident-retirement.ts';
 export { resolvePackageVersion } from './resolve-package-version.ts';
 export { documentPathOfRoom } from './room-name.ts';
-export { isSafeDocName } from './safe-doc-name.ts';
+export { isSafePath } from './safe-doc-name.ts';
 export {
   type SavedThemeAnswer,
   type SavedThemeChange,

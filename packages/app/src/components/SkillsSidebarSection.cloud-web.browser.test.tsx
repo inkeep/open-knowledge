@@ -29,19 +29,17 @@ vi.mock('@/lib/brain-api-fetch', () => ({
   brainApiFetch: (url: string, init?: RequestInit) => fetch(url, init),
   callBrainSkills: (operation: string) => fetch(`brain:${operation}`),
 }));
-let activeDocName: string | null = null;
+let activePath: string | null = null;
 vi.mock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   return {
     ...actual,
     useDocumentContext: () => ({
       openTarget: () => {},
-      activeDocName,
+      activePath,
       activeTarget:
-        activeDocName === null
-          ? null
-          : { kind: 'doc', target: activeDocName, docName: activeDocName },
-      openTabs: activeDocName === null ? [] : [activeDocName],
+        activePath === null ? null : { kind: 'doc', target: activePath, documentPath: activePath },
+      openTabs: activePath === null ? [] : [activePath],
       activateTab: () => {},
     }),
   };
@@ -78,7 +76,7 @@ const requested: string[] = [];
 let answer: () => Response = () => Response.json({ skills: [], truncated: false });
 
 beforeEach(() => {
-  activeDocName = null;
+  activePath = null;
   requested.length = 0;
   answer = () => Response.json({ skills: [agentsSkill, claudeSkill], truncated: false });
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -260,7 +258,7 @@ describe('Skills Studio on the Cloud web app', () => {
       name: 'new-skill',
       path: '.agents/skills/new-skill/SKILL.md',
     };
-    activeDocName = '.agents/skills/new-skill/SKILL.md';
+    activePath = '.agents/skills/new-skill/SKILL.md';
     const openRow = 'Brain/new-skill/SKILL.md';
     const bulkRows = ['Brain/consolidate-notes/', 'Brain/release-notes/'];
     const menuRow = 'Brain/release-notes/';

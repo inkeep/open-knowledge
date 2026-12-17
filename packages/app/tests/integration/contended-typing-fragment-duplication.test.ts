@@ -51,7 +51,7 @@ test('concurrent client structural replace vs Observer-B rewrite must not duplic
   });
   await awaitDocQuiescence(client.doc, { timeoutMs: 10_000, idleTicks: 5 });
 
-  const pre = getServerState(server, client.docName);
+  const pre = getServerState(server, client.documentPath);
   expect(pre).not.toBeNull();
   expect(pre?.ytext.toString().match(/Step one body\./g)?.length).toBe(1);
 
@@ -77,7 +77,7 @@ test('concurrent client structural replace vs Observer-B rewrite must not duplic
   client.resumeSync();
   await awaitDocQuiescence(client.doc, { timeoutMs: 15_000, idleTicks: 10 });
 
-  const post = getServerState(server, client.docName);
+  const post = getServerState(server, client.documentPath);
   expect(post).not.toBeNull();
   const bytes = post?.ytext.toString() ?? '';
 

@@ -155,9 +155,9 @@ test('Node MCP authenticates and shares document lifecycle and checkpoints with 
         },
       });
       expect(restored.isError, JSON.stringify(restored)).not.toBe(true);
-      const documentContent = (docName: string) =>
+      const documentContent = (documentPath: string) =>
         fetch(
-          `${host.url}/v1/brains/12345678-1234-4234-8234-123456789012/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+          `${host.url}/v1/brains/12345678-1234-4234-8234-123456789012/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
           {
             headers: { 'openknowledge-connection-type': 'cli', authorization: 'Bearer mcp-secret' },
           },

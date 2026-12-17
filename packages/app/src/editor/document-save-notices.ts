@@ -8,20 +8,20 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-export function showDocumentSaveNotice(docName: string, payload: string): void {
+export function showDocumentSaveNotice(documentPath: string, payload: string): void {
   const notice = parseDocumentSaveNotice(payload);
   if (notice === undefined) return;
   if (notice.type === 'document-saves-refusal-cleared') {
-    dismissDocumentSaveNotice(docName);
+    dismissDocumentSaveNotice(documentPath);
     return;
   }
-  if (refusedDocs.has(docName)) return;
-  refusedDocs.add(docName);
+  if (refusedDocs.has(documentPath)) return;
+  refusedDocs.add(documentPath);
   notify();
 }
 
-export function dismissDocumentSaveNotice(docName: string): void {
-  if (!refusedDocs.delete(docName)) return;
+export function dismissDocumentSaveNotice(documentPath: string): void {
+  if (!refusedDocs.delete(documentPath)) return;
   notify();
 }
 
@@ -32,7 +32,7 @@ export function dismissAllDocumentSaveNotices(): void {
 }
 
 export function docSavesRefused(): string | null {
-  for (const docName of refusedDocs) return docName;
+  for (const documentPath of refusedDocs) return documentPath;
   return null;
 }
 

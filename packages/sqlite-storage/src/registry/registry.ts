@@ -160,7 +160,7 @@ import {
 import {
   commentLinkRenames,
   docFileSuffix,
-  isReservedDocName,
+  isReservedPath,
   splitDocFileName,
   splitPath,
   storedDocFileName,
@@ -1176,7 +1176,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   ): Promise<MintResult> {
     const path = this.storedPath(requested);
     if (!validateDestinationPath(path).ok) return { ok: false, reason: 'invalid-name' };
-    if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name' };
+    if (isReservedPath(path)) return { ok: false, reason: 'reserved-name' };
     if (isSecretPath(path)) return { ok: false, reason: 'secret-path' };
     const { parentPath, leaf } = splitPath(path);
     const ancestors = this.resolveOrPlanAncestors(parentPath);
@@ -1754,7 +1754,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   ): Promise<DocFolderCreateResult> {
     if (!validateDestinationPath(request.path, 'folder').ok)
       return { ok: false, reason: 'invalid-name' };
-    if (isReservedDocName(request.path)) return { ok: false, reason: 'reserved-name' };
+    if (isReservedPath(request.path)) return { ok: false, reason: 'reserved-name' };
     if (pathHasSecretBearingDirSegment(request.path)) return { ok: false, reason: 'secret-path' };
     if (this.replica.resolveFolder(request.path)) return { ok: false, reason: 'duplicate' };
 
@@ -1805,7 +1805,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!validateDestinationPath(request.to, request.scope === 'doc' ? 'file' : 'folder').ok)
       return { ok: false, reason: 'invalid-name' };
     if (request.scope === 'doc') return this.renameDocExclusive(request);
-    if (isReservedDocName(request.from) || isReservedDocName(request.to))
+    if (isReservedPath(request.from) || isReservedPath(request.to))
       return { ok: false, reason: 'reserved-name' };
     const result = await this.renameSubtreeExclusive(request);
     if (result.ok && request.captureMovedFolder) await request.captureMovedFolder(request.from);
@@ -1840,7 +1840,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         ancestors: PlannedAncestors;
         unchanged: boolean;
       } {
-    if (isReservedDocName(from) || isReservedDocName(requested))
+    if (isReservedPath(from) || isReservedPath(requested))
       return { ok: false, reason: 'reserved-name' };
     const source = this.replica.resolveDoc(from);
     if (!source || !occupiedBy(source.id, expectedId)) return { ok: false, reason: 'not-found' };
@@ -2376,7 +2376,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
     const path = joinFolderPath(ancestors.path, resolved.name);
     if (!validateDestinationPath(path).ok) return { ok: false, reason: 'invalid-name' };
-    if (isReservedDocName(path)) return { ok: false, reason: 'reserved-path' };
+    if (isReservedPath(path)) return { ok: false, reason: 'reserved-path' };
 
     const assetId = generateResourceId('asset');
     const timestamp = this.db.now();
@@ -2525,7 +2525,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       return { ok: true, from: request.fromPath, to: request.toPath };
     }
     if (!validateDestinationPath(request.toPath).ok) return { ok: false, reason: 'invalid-name' };
-    if (isReservedDocName(request.toPath)) return { ok: false, reason: 'reserved-path' };
+    if (isReservedPath(request.toPath)) return { ok: false, reason: 'reserved-path' };
     if (movesIntoSecretPath(request.fromPath, request.toPath))
       return { ok: false, reason: 'secret-path' };
 
@@ -3207,7 +3207,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     );
     if (resolution.kind === 'loop' || resolution.kind === 'outside-project')
       return { ok: false, reason: resolution.kind };
-    if (isReservedDocName(resolution.path)) return { ok: false, reason: 'reserved-path' };
+    if (isReservedPath(resolution.path)) return { ok: false, reason: 'reserved-path' };
     const targetKind: SymlinkTargetKind =
       resolution.kind === 'dangling' ? 'unknown' : (this.realKindAt(resolution.path) ?? 'unknown');
     if (targetKind !== 'unknown' && (docFileSuffix(leaf) !== '') !== (targetKind === 'page'))
@@ -3901,7 +3901,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       return { kind: 'name-refused', reason: 'name-taken' };
     const path = joinFolderPath(ancestors.path, resolved.name);
     if (!validateDestinationPath(path).ok) return { kind: 'name-refused', reason: 'invalid-name' };
-    if (isReservedDocName(path)) return { kind: 'name-refused', reason: 'reserved-path' };
+    if (isReservedPath(path)) return { kind: 'name-refused', reason: 'reserved-path' };
     const upload: UploadRecord = {
       ...base,
       assetId: target.assetId,
@@ -4573,7 +4573,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const { parentPath, leaf: requested } = splitPath(target.path);
     if (
       !validateDestinationPath(target.path).ok ||
-      isReservedDocName(target.path) ||
+      isReservedPath(target.path) ||
       !isStoredAssetPath(target.path)
     )
       return { kind: 'name-refused' };

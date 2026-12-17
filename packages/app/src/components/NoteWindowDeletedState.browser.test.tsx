@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe('NoteWindowDeletedState', () => {
   test('names the deleted document and offers a way out', () => {
-    render(<NoteWindowDeletedState docName="notes/alpha" />);
+    render(<NoteWindowDeletedState documentPath="notes/alpha" />);
 
     expect(screen.getByTestId('note-window-deleted-state')).not.toBeNull();
     expect(screen.getByText('notes/alpha')).not.toBeNull();
@@ -29,7 +29,7 @@ describe('NoteWindowDeletedState', () => {
     render(
       <>
         <button type="button">Previous control</button>
-        <NoteWindowDeletedState docName="notes/alpha" />
+        <NoteWindowDeletedState documentPath="notes/alpha" />
       </>,
     );
     await page.getByRole('button', { name: 'Previous control' }).click();
@@ -41,7 +41,7 @@ describe('NoteWindowDeletedState', () => {
   });
 
   test('moves focus to the close button on mount, so a keyboard user is not stranded', async () => {
-    render(<NoteWindowDeletedState docName="notes/alpha" />);
+    render(<NoteWindowDeletedState documentPath="notes/alpha" />);
 
     await expect.element(page.getByRole('button', { name: 'Close window' })).toHaveFocus();
   });
@@ -51,7 +51,7 @@ describe('NoteWindowDeletedState', () => {
     onTestFinished(() => {
       close.mockRestore();
     });
-    render(<NoteWindowDeletedState docName="notes/alpha" />);
+    render(<NoteWindowDeletedState documentPath="notes/alpha" />);
 
     const button = page.getByRole('button', { name: 'Close window' });
     await expect.element(button).toHaveFocus();
@@ -93,12 +93,9 @@ describe('note-window deleted store', () => {
 
 describe('note-window deleted store — subscriber re-render', () => {
   function DeletedProbe() {
-    const deletedDocName = useSyncExternalStore(
-      subscribeNoteWindowDeleted,
-      getNoteWindowDeletedDoc,
-    );
-    return deletedDocName ? (
-      <NoteWindowDeletedState docName={deletedDocName} />
+    const deletedPath = useSyncExternalStore(subscribeNoteWindowDeleted, getNoteWindowDeletedDoc);
+    return deletedPath ? (
+      <NoteWindowDeletedState documentPath={deletedPath} />
     ) : (
       <div data-testid="healthy-editor" />
     );

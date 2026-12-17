@@ -14,10 +14,7 @@ import {
 } from './terminal-links';
 
 function listed(entries: Record<string, string>) {
-  return documentIndexOf(
-    new Map(Object.entries(entries).map(([docName, path]) => [docName, storedDocumentPath(path)])),
-    true,
-  );
+  return documentIndexOf(new Set(Object.values(entries).map(storedDocumentPath)), true);
 }
 
 function snapshot(partial: Partial<PageListCacheSnapshot> = {}): PageListCacheSnapshot {

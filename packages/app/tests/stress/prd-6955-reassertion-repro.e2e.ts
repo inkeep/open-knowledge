@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced as waitForProvider } from './_helpers';
 
-async function sourceFor(page: Page, docName: string): Promise<string> {
+async function sourceFor(page: Page, documentPath: string): Promise<string> {
   return page.evaluate(
     (name) =>
       window.__providerPool?.entries.get(name)?.provider.document.getText('source').toString() ??
       '',
-    docName,
+    documentPath,
   );
 }
 

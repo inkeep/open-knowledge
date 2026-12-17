@@ -346,7 +346,7 @@ describe('an upload the cloud refuses because the workspace is out of storage', 
         }),
     });
     const result = await queueOver(cloud).enqueue(fileOf('photo.jpg', 8), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toMatchObject({
       copy: { title: 'The file was saved. Check the brain before uploading again.' },
@@ -364,7 +364,7 @@ describe('an upload the cloud refuses because the workspace is out of storage', 
     });
 
     const result = await queueOver(cloud).enqueue(fileOf('photo.jpg', 8), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
 
     expect(result).toMatchObject({
@@ -399,7 +399,7 @@ describe('an upload the cloud refuses because the workspace is out of storage', 
     });
 
     const result = await queue.enqueue(new File(['# Notes\n'], 'notes.md'), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
 
     expect(result).toMatchObject({
@@ -428,8 +428,7 @@ describe('createCloudUploadQueue', () => {
         ),
     });
     const queue = queueOver(cloud);
-    const result = await queue.enqueue(fileOf('photo.jpg', 8), { parentDocName: 'docs/a.md' })
-      .settled;
+    const result = await queue.enqueue(fileOf('photo.jpg', 8), { parentPath: 'docs/a.md' }).settled;
     expect(result).toMatchObject({ kind: 'failed', copy: { title: clientOutdatedGuidance() } });
     expect(cloud.log).toEqual([`POST ${TEST_UPLOADS}`]);
   });
@@ -437,10 +436,8 @@ describe('createCloudUploadQueue', () => {
   test('sends the whole-file sha256 at create only for a file within the single-part ceiling', async () => {
     const cloud = fakeCloud();
     const queue = queueOver(cloud);
-    const small = await queue.enqueue(fileOf('small.jpg', 8), { parentDocName: 'docs/a.md' })
-      .settled;
-    const large = await queue.enqueue(fileOf('large.jpg', 20), { parentDocName: 'docs/a.md' })
-      .settled;
+    const small = await queue.enqueue(fileOf('small.jpg', 8), { parentPath: 'docs/a.md' }).settled;
+    const large = await queue.enqueue(fileOf('large.jpg', 20), { parentPath: 'docs/a.md' }).settled;
     expect(small).toEqual({
       kind: 'done',
       path: 'docs/small.jpg',
@@ -483,7 +480,7 @@ describe('createCloudUploadQueue', () => {
     const links: string[] = [];
     const result = await queueOver(cloud).enqueue(
       fileOf('photo.png', 8),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link.path) },
     ).settled;
     expect(result.kind).toBe('done');
@@ -512,7 +509,7 @@ describe('createCloudUploadQueue', () => {
       const imported: string[] = [];
       const result = await queueOver(cloud, { markdown: recordingImporter(imported) }).enqueue(
         new File([body], name),
-        { parentDocName: 'docs/a.md' },
+        { parentPath: 'docs/a.md' },
       ).settled;
       expect(result).toMatchObject({ kind: 'done', path: `docs/${name}` });
       expect(imported).toEqual([`docs/${name}`]);
@@ -533,7 +530,7 @@ describe('createCloudUploadQueue', () => {
     };
     const result = await queueOver(cloud, { markdown }).enqueue(
       new File(['export {}\n'], 'app.ts'),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link) },
     ).settled;
 
@@ -568,7 +565,7 @@ describe('createCloudUploadQueue', () => {
     };
     const result = await queueOver(cloud, { markdown }).enqueue(
       new File(['export {}\n'], 'app.ts'),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link) },
     ).settled;
 
@@ -594,7 +591,7 @@ describe('createCloudUploadQueue', () => {
       const cloud = fakeCloud();
       const bytes = new TextEncoder().encode(body);
       const result = await queueOver(cloud).enqueue(new File([bytes], name), {
-        parentDocName: 'docs/a.md',
+        parentPath: 'docs/a.md',
       }).settled;
       expect(result.kind).toBe('done');
       expect(cloud.createBodies).toEqual([
@@ -613,10 +610,10 @@ describe('createCloudUploadQueue', () => {
     const cloud = fakeCloud();
     const queue = queueOver(cloud);
     await queue.enqueue(fileOf('image.png', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
       intake: 'clipboard_paste',
     }).settled;
-    await queue.enqueue(fileOf('image.png', 4), { parentDocName: 'docs/a.md' }).settled;
+    await queue.enqueue(fileOf('image.png', 4), { parentPath: 'docs/a.md' }).settled;
     expect(cloud.createBodies).toMatchObject([
       { target: { kind: 'new', name: 'image.png', naming: 'paste' } },
       { target: { kind: 'new', name: 'image.png' } },
@@ -629,19 +626,19 @@ describe('createCloudUploadQueue', () => {
     const imported: string[] = [];
     const queue = queueOver(cloud, { markdown: recordingImporter(imported) });
     const page = await queue.enqueue(new File(['# Notes\n'], 'notes.md'), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(page).toEqual({
       kind: 'done',
       path: 'docs/notes.md',
       src: 'docs/notes.md',
-      docName: 'docs/notes.md',
+      documentPath: 'docs/notes.md',
       deduped: false,
     });
     expect(imported).toEqual(['docs/notes.md']);
     expect(cloud.log).toEqual([]);
 
-    const accepted = await queue.enqueue(fileOf('photo.jpg', 4), { parentDocName: 'docs/a.md' })
+    const accepted = await queue.enqueue(fileOf('photo.jpg', 4), { parentPath: 'docs/a.md' })
       .settled;
     expect(accepted.kind).toBe('done');
     expect(cloud.log).toEqual([
@@ -661,7 +658,7 @@ describe('createCloudUploadQueue', () => {
       limits: { ...LIMITS, maxSize: 8 * 1024 * 1024 },
     });
     await queue.enqueue(new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'big.md'), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(imported).toEqual([]);
     expect(cloud.createBodies).toMatchObject([{ target: { name: 'big.md' } }]);
@@ -670,7 +667,7 @@ describe('createCloudUploadQueue', () => {
   test('refuses a file over the advertised maximum before any create, with copy naming the limit', async () => {
     const cloud = fakeCloud();
     const result = await queueOver(cloud).enqueue(fileOf('huge.jpg', 65), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -721,8 +718,7 @@ describe('createCloudUploadQueue', () => {
       client: testUploadClient(cloud.fetch),
       sleep: async () => undefined,
     });
-    const result = await queue.enqueue(fileOf('huge.jpg', 65), { parentDocName: 'docs/a.md' })
-      .settled;
+    const result = await queue.enqueue(fileOf('huge.jpg', 65), { parentPath: 'docs/a.md' }).settled;
     expect(result).toMatchObject({
       kind: 'failed',
       copy: {
@@ -738,7 +734,7 @@ describe('createCloudUploadQueue', () => {
       create: () => uploadRefusal('urn:openknowledge:error:file-too-large'),
     });
     const result = await queueOver(cloud).enqueue(fileOf('small.jpg', 10), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toMatchObject({
       kind: 'failed',
@@ -760,7 +756,7 @@ describe('createCloudUploadQueue', () => {
     });
     const queue = queueOver(cloud, { maxActive: 2 });
     const handles = ['a', 'b', 'c', 'd', 'e'].map((name) =>
-      queue.enqueue(fileOf(`${name}.jpg`, 4), { parentDocName: 'docs/a.md' }),
+      queue.enqueue(fileOf(`${name}.jpg`, 4), { parentPath: 'docs/a.md' }),
     );
     await createsStarted.promise;
     expect([...queue.jobs().values()].map((job) => job.phase.kind)).toEqual([
@@ -795,7 +791,7 @@ describe('createCloudUploadQueue', () => {
     });
     const queue = queueOver(cloud);
     const handles = names.map((name) =>
-      queue.enqueue(fileOf(name, 4), { parentDocName: 'docs/a.md' }),
+      queue.enqueue(fileOf(name, 4), { parentPath: 'docs/a.md' }),
     );
     const creating = () =>
       [...queue.jobs().values()].filter((job) => job.phase.kind === 'creating').length;
@@ -839,8 +835,7 @@ describe('createCloudUploadQueue', () => {
     });
     const queue = queueOver(cloud);
     const trail = phaseTrail(queue);
-    const result = await queue.enqueue(fileOf('wait.jpg', 4), { parentDocName: 'docs/a.md' })
-      .settled;
+    const result = await queue.enqueue(fileOf('wait.jpg', 4), { parentPath: 'docs/a.md' }).settled;
     expect(result.kind).toBe('done');
     expect(cloud.log.filter((route) => route === `POST ${TEST_UPLOADS}`)).toHaveLength(7);
     expect(trail).toEqual([
@@ -861,7 +856,7 @@ describe('createCloudUploadQueue', () => {
           : undefined,
     });
     const result = await queueOver(cloud).enqueue(fileOf('busy.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toMatchObject({ kind: 'done', deduped: false });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -887,7 +882,7 @@ describe('createCloudUploadQueue', () => {
         return wait.promise;
       },
     });
-    const handle = queue.enqueue(fileOf('busy.jpg', 20), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('busy.jpg', 20), { parentPath: 'docs/a.md' });
     await until('both parts wait', () => waits.length === 2);
     expect([...cloudUploadRetryingPaths(queue.jobs())]).toEqual(['docs/busy.jpg']);
 
@@ -906,7 +901,7 @@ describe('createCloudUploadQueue', () => {
       part: () => uploadRefusal('urn:openknowledge:error:rate-limited', { retryAfterSeconds: 1 }),
     });
     const result = await queueOver(cloud).enqueue(fileOf('busy.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -936,7 +931,7 @@ describe('createCloudUploadQueue', () => {
     });
     const result = await queueOver(cloud).enqueue(
       fileOf('a.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => order.push(`link ${link.path} deduped=${String(link.deduped)}`) },
     ).settled;
     expect(result.kind).toBe('done');
@@ -954,7 +949,7 @@ describe('createCloudUploadQueue', () => {
     });
     const result = await queueOver(cloud).enqueue(
       fileOf('same.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(`${link.path} deduped=${String(link.deduped)}`) },
     ).settled;
     expect(result).toEqual({ kind: 'done', path: 'docs/same.jpg', src: 'same.jpg', deduped: true });
@@ -975,7 +970,7 @@ describe('createCloudUploadQueue', () => {
     const queue = queueOver(cloud);
     const handle = queue.enqueue(
       fileOf('a.jpg', 20),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       {
         onLinkReady: () => order.push('link inserted'),
         onCancel: (link) =>
@@ -1010,7 +1005,7 @@ describe('createCloudUploadQueue', () => {
     const queue = queueOver(cloud);
     const handle = queue.enqueue(
       fileOf('a.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link.path) },
     );
     await createStarted.promise;
@@ -1033,10 +1028,10 @@ describe('createCloudUploadQueue', () => {
       },
     });
     const queue = queueOver(cloud, { maxActive: 1 });
-    const first = queue.enqueue(fileOf('first.jpg', 4), { parentDocName: 'docs/a.md' });
+    const first = queue.enqueue(fileOf('first.jpg', 4), { parentPath: 'docs/a.md' });
     await createStarted.promise;
     first.cancel();
-    const second = queue.enqueue(fileOf('second.jpg', 4), { parentDocName: 'docs/a.md' });
+    const second = queue.enqueue(fileOf('second.jpg', 4), { parentPath: 'docs/a.md' });
 
     expect(phaseOf(queue, second.id)).toBe('queued');
     expect(queue.hasPending()).toBe(true);
@@ -1092,7 +1087,7 @@ describe('createCloudUploadQueue', () => {
       const links: string[] = [];
       const handle = queue.enqueue(
         new File(['# Notes\n'], 'notes.md'),
-        { parentDocName: 'docs/a.md' },
+        { parentPath: 'docs/a.md' },
         { onLinkReady: (link) => links.push(link.path) },
       );
       await settingsRead.promise;
@@ -1166,7 +1161,7 @@ describe('createCloudUploadQueue', () => {
     function dropNotes(queue: CloudUploadQueue, links: string[] = []) {
       return queue.enqueue(
         new File(['# Notes\n'], 'notes.md'),
-        { parentDocName: 'docs/a.md' },
+        { parentPath: 'docs/a.md' },
         { onLinkReady: (link) => links.push(link.path) },
       );
     }
@@ -1326,7 +1321,7 @@ describe('createCloudUploadQueue', () => {
       server.connect();
       server.answer();
 
-      expect(await handle.settled).toMatchObject({ kind: 'done', docName: 'docs/notes.md' });
+      expect(await handle.settled).toMatchObject({ kind: 'done', documentPath: 'docs/notes.md' });
       expect(kept).toEqual(['sent docs/notes.md']);
     });
 
@@ -1496,7 +1491,7 @@ describe('createCloudUploadQueue', () => {
       },
     });
     const queue = queueOver(cloud);
-    const handle = queue.enqueue(fileOf('a.jpg', 20), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('a.jpg', 20), { parentPath: 'docs/a.md' });
     await partStarted.promise;
     expect(queue.hasPending()).toBe(true);
     queue.pageHidden();
@@ -1513,7 +1508,7 @@ describe('createCloudUploadQueue', () => {
       part: () => uploadRefusal('urn:openknowledge:error:unsupported-asset-type'),
     });
     const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toMatchObject({
       kind: 'failed',
@@ -1533,11 +1528,11 @@ describe('createCloudUploadQueue', () => {
     const NAMES_VERSION_MISMATCH = /\bversion\b|\bolder\b|\bnewer\b|out of date|outdated/i;
     const routeAbsent = () => new Response('Not found', { status: 404 });
     const targets = [
-      { door: 'a sidebar drop', target: { parentDocName: 'docs/a.md' } },
+      { door: 'a sidebar drop', target: { parentPath: 'docs/a.md' } },
       {
         door: 'the upload request dialog',
         target: {
-          parentDocName: 'inbox/receipt.png',
+          parentPath: 'inbox/receipt.png',
           placement: 'parent_dir',
           folder: 'inbox',
           name: 'receipt.png',
@@ -1581,7 +1576,7 @@ describe('createCloudUploadQueue', () => {
           ),
       });
       const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), {
-        parentDocName: 'docs/a.md',
+        parentPath: 'docs/a.md',
       }).settled;
       expect(result.kind).toBe('failed');
       expect(failureText(result)).not.toMatch(NAMES_VERSION_MISMATCH);
@@ -1591,7 +1586,7 @@ describe('createCloudUploadQueue', () => {
   describe('an upload made for an upload request', () => {
     const REQUEST_ID = '3f1d2c4b-5a6e-4f70-8a9b-0c1d2e3f4a5b';
     const requestTarget = {
-      parentDocName: 'inbox/receipt.png',
+      parentPath: 'inbox/receipt.png',
       placement: 'parent_dir',
       folder: 'inbox',
       name: 'receipt.png',
@@ -1668,7 +1663,7 @@ describe('createCloudUploadQueue', () => {
   test('a digest mismatch is retried once as a replace of the file it produced', async () => {
     const cloud = fakeCloud({ digestOverride: 'f'.repeat(64) });
     const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -1700,7 +1695,7 @@ describe('createCloudUploadQueue', () => {
       },
     });
     const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -1725,7 +1720,7 @@ describe('createCloudUploadQueue', () => {
     });
     const result = await queueOver(cloud).enqueue(
       new File([bytes], 'a.jpg', { type: 'image/jpeg' }),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
     ).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -1748,14 +1743,14 @@ describe('createCloudUploadQueue', () => {
       },
     });
     const result = await queueOver(cloud).enqueue(fileOf('brief.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'done',
       path: 'docs/brief.md',
       src: 'docs/brief.md',
       deduped: false,
-      docName: 'docs/brief.md',
+      documentPath: 'docs/brief.md',
     });
   });
 
@@ -1775,7 +1770,7 @@ describe('createCloudUploadQueue', () => {
       },
     });
     const result = await queueOver(cloud).enqueue(fileOf('brief.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'failed',
@@ -1792,14 +1787,14 @@ describe('createCloudUploadQueue', () => {
         }),
     });
     const result = await queueOver(cloud).enqueue(fileOf('notes.jpg', 4), {
-      parentDocName: 'docs/a.md',
+      parentPath: 'docs/a.md',
     }).settled;
     expect(result).toEqual({
       kind: 'done',
       path: 'docs/notes.yaml',
       src: 'docs/notes.yaml',
       deduped: true,
-      docName: 'docs/notes.yaml',
+      documentPath: 'docs/notes.yaml',
     });
     expect(cloud.log).toEqual([`POST ${TEST_UPLOADS}`]);
   });
@@ -1813,7 +1808,7 @@ describe('createCloudUploadQueue', () => {
           new DOMException('The requested file could not be read', 'NotReadableError'),
         ),
     });
-    const result = await queueOver(cloud).enqueue(file, { parentDocName: 'docs/a.md' }).settled;
+    const result = await queueOver(cloud).enqueue(file, { parentPath: 'docs/a.md' }).settled;
     expect(result).toMatchObject({ kind: 'failed', failure: { kind: 'unreadable' } });
     expect(result).toMatchObject({
       copy: { title: expect.stringContaining("Couldn't read gone.jpg") },
@@ -1826,7 +1821,7 @@ describe('createCloudUploadQueue', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const result = await queueOver(cloud).enqueue(
       fileOf('a.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       {
         onLinkReady: () => {
           throw new RangeError('Position 99 out of range');
@@ -1864,7 +1859,7 @@ describe('a tab that loses its connection', () => {
       },
     });
     cloud.unreachable = true;
-    const handle = queue.enqueue(fileOf('offline.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('offline.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
     waits.length = 0;
 
@@ -1883,7 +1878,7 @@ describe('a tab that loses its connection', () => {
     cloud.unreachable = true;
     const handle = queue.enqueue(
       fileOf('offline.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link.path) },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -1917,7 +1912,7 @@ describe('a tab that loses its connection', () => {
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity });
     cloud.unreachable = true;
-    const handle = queue.enqueue(fileOf('flaky.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('flaky.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the first wait', () => phaseOf(queue, handle.id) === 'waiting');
     const attempts = cloud.createKeys.length;
 
@@ -1936,7 +1931,7 @@ describe('a tab that loses its connection', () => {
     const cloud = fakeCloud();
     const connectivity = fakeConnectivity(false);
     const queue = queueOver(cloud, { connectivity });
-    const handle = queue.enqueue(fileOf('plane.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('plane.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
     expect(cloud.log).toEqual([]);
 
@@ -1957,13 +1952,13 @@ describe('a tab that loses its connection', () => {
     const firstWaits: boolean[] = [];
     const first = queue.enqueue(
       fileOf('first.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onWaiting: (waiting) => firstWaits.push(waiting) },
     );
     await until('the first file waits', () => phaseOf(queue, first.id) === 'waiting');
 
     clock += 10 * 60_000;
-    const second = queue.enqueue(fileOf('second.jpg', 4), { parentDocName: 'docs/a.md' });
+    const second = queue.enqueue(fileOf('second.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the second file waits', () => phaseOf(queue, second.id) === 'waiting');
 
     expect(firstWaits).toEqual([true]);
@@ -1983,7 +1978,7 @@ describe('a tab that loses its connection', () => {
     const links: string[] = [];
     const handle = queue.enqueue(
       fileOf('mid.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkReady: (link) => links.push(link.path) },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -2018,7 +2013,7 @@ describe('a tab that loses its connection', () => {
     const moves: string[] = [];
     const handle = queue.enqueue(
       fileOf('ended.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onLinkMoved: (from, to) => moves.push(`${from.path} -> ${to.path}`) },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -2038,7 +2033,7 @@ describe('a tab that loses its connection', () => {
     const links: string[] = [];
     const handle = queueOver(cloud).enqueue(
       fileOf('photo.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       {
         onLinkReady: (link) => links.push(link.path),
         onLinkMoved: (from, to) => links.push(`${from.path} -> ${to.path}`),
@@ -2062,7 +2057,7 @@ describe('a tab that loses its connection', () => {
     cloud.ended.add('u2');
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity });
-    const handle = queue.enqueue(fileOf('gone.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('gone.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
 
     cloud.unreachable = false;
@@ -2111,7 +2106,7 @@ describe('a tab that loses its connection', () => {
     const cloud = cloudThatEndsEachUploadAfterItsFirstPart();
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity });
-    const handle = queue.enqueue(fileOf('twice.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('twice.jpg', 4), { parentPath: 'docs/a.md' });
     await reCreatedAndWaiting(cloud, connectivity, queue, handle.id);
 
     connectivity.goOnline();
@@ -2135,7 +2130,7 @@ describe('a tab that loses its connection', () => {
     const cloud = cloudThatEndsEachUploadAfterItsFirstPart();
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity });
-    const handle = queue.enqueue(fileOf('hidden.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('hidden.jpg', 4), { parentPath: 'docs/a.md' });
     await reCreatedAndWaiting(cloud, connectivity, queue, handle.id);
     expect(queue.jobForPath('docs/u2-hidden.jpg')?.id).toBe(handle.id);
 
@@ -2175,7 +2170,7 @@ describe('a tab that loses its connection', () => {
     };
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity, fetch });
-    const handle = queue.enqueue(fileOf('held.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('held.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
 
     cloud.unreachable = false;
@@ -2193,7 +2188,7 @@ describe('a tab that loses its connection', () => {
     const connectivity = fakeConnectivity();
     const queue = queueOver(cloud, { connectivity, probeIntervalMs: 5 });
     cloud.unreachable = true;
-    const handle = queue.enqueue(fileOf('probe.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('probe.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
     const attempts = cloud.createKeys.length;
     await until('a probe attempt', () => cloud.createKeys.length > attempts);
@@ -2208,7 +2203,7 @@ describe('a tab that loses its connection', () => {
     const cancelled: string[] = [];
     const handle = queue.enqueue(
       fileOf('left.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onCancel: (link) => cancelled.push(link?.path ?? 'no link') },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -2230,7 +2225,7 @@ describe('a tab that loses its connection', () => {
     const cancelled: string[] = [];
     const handle = queue.enqueue(
       fileOf('drop.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onCancel: (link) => cancelled.push(link?.path ?? 'no link') },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -2250,7 +2245,7 @@ describe('a tab that loses its connection', () => {
       },
     });
     const queue = queueOver(cloud);
-    const handle = queue.enqueue(fileOf('hide.jpg', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('hide.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
     cloud.unreachable = false;
     queue.pageHidden();
@@ -2267,7 +2262,7 @@ describe('a tab that loses its connection', () => {
     const waits: boolean[] = [];
     const handle = queue.enqueue(
       fileOf('signal.jpg', 4),
-      { parentDocName: 'docs/a.md' },
+      { parentPath: 'docs/a.md' },
       { onWaiting: (waiting) => waits.push(waiting) },
     );
     await until('the job waits', () => phaseOf(queue, handle.id) === 'waiting');
@@ -2285,19 +2280,19 @@ describe('a tab that loses its connection', () => {
       },
     });
     const queue = queueOver(cloud, { maxActive: 1 });
-    const created = queue.enqueue(fileOf('made.jpg', 4), { parentDocName: 'docs/a.md' });
+    const created = queue.enqueue(fileOf('made.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the created upload waits', () => phaseOf(queue, created.id) === 'waiting');
     const sidebar = queue.enqueue(fileOf('row.jpg', 4), {
-      parentDocName: 'notes/row.jpg',
+      parentPath: 'notes/row.jpg',
       placement: 'parent_dir',
       folder: 'notes',
     });
     const root = queue.enqueue(fileOf('top.jpg', 4), {
-      parentDocName: 'top.jpg',
+      parentPath: 'top.jpg',
       placement: 'parent_dir',
       folder: '',
     });
-    const editor = queue.enqueue(fileOf('page.jpg', 4), { parentDocName: 'docs/a.md' });
+    const editor = queue.enqueue(fileOf('page.jpg', 4), { parentPath: 'docs/a.md' });
     await until('the drops wait', () =>
       [sidebar, root, editor].every((handle) => phaseOf(queue, handle.id) === 'waiting'),
     );
@@ -2316,7 +2311,7 @@ describe('a settled job leaves the queue once nothing reads it', () => {
     });
     const queue = queueOver(cloud);
 
-    const result = await queue.enqueue(fileOf('a.jpg', 4), { parentDocName: 'docs/a.md' }).settled;
+    const result = await queue.enqueue(fileOf('a.jpg', 4), { parentPath: 'docs/a.md' }).settled;
 
     expect(result.kind).toBe('failed');
     expect([...queue.jobs().values()]).toEqual([]);
@@ -2324,7 +2319,7 @@ describe('a settled job leaves the queue once nothing reads it', () => {
 
   test('a finished upload answers for its path until a listing requested after it finished is applied', async () => {
     const queue = queueOver(fakeCloud(), { latestListingRequest: () => 2 });
-    const handle = queue.enqueue(fileOf('clip.png', 4), { parentDocName: 'docs/a.md' });
+    const handle = queue.enqueue(fileOf('clip.png', 4), { parentPath: 'docs/a.md' });
     expect(await handle.settled).toEqual({
       kind: 'done',
       path: 'docs/clip.png',
@@ -2353,12 +2348,10 @@ describe('a settled job leaves the queue once nothing reads it', () => {
       path: () => 'docs/clip.png',
     });
     const queue = queueOver(cloud);
-    const first = await queue.enqueue(fileOf('clip.png', 4), { parentDocName: 'docs/a.md' })
-      .settled;
+    const first = await queue.enqueue(fileOf('clip.png', 4), { parentPath: 'docs/a.md' }).settled;
     expect(first).toMatchObject({ kind: 'done', path: 'docs/clip.png' });
 
-    const again = await queue.enqueue(fileOf('clip.png', 4), { parentDocName: 'docs/a.md' })
-      .settled;
+    const again = await queue.enqueue(fileOf('clip.png', 4), { parentPath: 'docs/a.md' }).settled;
 
     expect(again.kind).toBe('failed');
     expect(queue.jobForPath('docs/clip.png')).toBeUndefined();

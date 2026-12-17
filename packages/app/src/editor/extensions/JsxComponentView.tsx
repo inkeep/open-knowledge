@@ -114,7 +114,7 @@ import {
   jsxWrapperDataAttributes,
   reportJsxRenderFailure,
   resolveJsxRenderProps,
-  resolveJsxSourceDocName,
+  resolveJsxSourcePath,
 } from './jsx-render-contract.ts';
 import { posOfYElement, yElementAtPos } from './y-element-identity.ts';
 
@@ -297,7 +297,7 @@ const PANEL_LEFT_REASONS: ReadonlySet<string> = new Set([
 
 export function JsxComponentView({ node, editor, extension, getPos, selected }: NodeViewProps) {
   const { t } = useLingui();
-  const sourceDocName = resolveJsxSourceDocName(extension.options, editor);
+  const sourceDocumentPath = resolveJsxSourcePath(extension.options, editor);
   const isActiveDocument = useEditorDocumentIsActive();
   const editable = useEditorTakesEdits(editor);
   const isActiveDocumentRef = useRef(isActiveDocument);
@@ -420,7 +420,12 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
     wasSelected.current = selected;
   }, [selected, hasEditableProps, isSourceBearing, pos, editable, isActiveDocument]);
 
-  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, sourceDocName, pageList);
+  const renderProps = resolveJsxRenderProps(
+    descriptor,
+    primitiveProps,
+    sourceDocumentPath,
+    pageList,
+  );
   const lightboxRenderChart =
     descriptor.name === 'MermaidFence' && typeof renderProps.chart === 'string'
       ? renderProps.chart
@@ -513,7 +518,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
 
   const pickUploadTarget = usePropUploadTargets({
     editor,
-    docName: () => resolveJsxSourceDocName(extension.options, editor),
+    documentPath: () => resolveJsxSourcePath(extension.options, editor),
     locate: resolveElementTarget,
     write: (propName, url) => {
       const target = resolveElementTarget();
@@ -997,7 +1002,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
               const sourcePath =
                 listedSource === undefined
                   ? undefined
-                  : pageList?.documentIndex.pathOf(listedSource);
+                  : pageList?.documentIndex.listedPath(listedSource);
               if (sourcePath === undefined) return null;
               return (
                 <a

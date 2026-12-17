@@ -31,7 +31,7 @@ const SINCE = 1_700_000_000_000;
 function stuckConflict(): CloudFolderStuckDoc {
   return {
     incidentId: 'incident-1',
-    docName: DOC,
+    documentPath: DOC,
     relPath: `${DOC}.md`,
     reason: 'conflict',
     owner: 'user',
@@ -120,8 +120,9 @@ function rig() {
   const removal = createConflictHeldRemoval({
     read: readCloudConflict,
     subscribe: subscribeCloudConflicts,
-    reconnect: (docName) => calls.push(`reconnect ${docName}`),
-    remove: (docName, hadOpenProvider) => calls.push(`remove ${docName} ${hadOpenProvider}`),
+    reconnect: (documentPath) => calls.push(`reconnect ${documentPath}`),
+    remove: (documentPath, hadOpenProvider) =>
+      calls.push(`remove ${documentPath} ${hadOpenProvider}`),
   });
   return { removal, calls };
 }
@@ -167,7 +168,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
     const stop = await seededElsewhere(folderState([]));
     const { removal, calls } = rig();
 
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
 
     expect(calls).toEqual([`remove ${DOC} true`]);
     stop();
@@ -177,14 +178,14 @@ describe('a deleted-page refusal on a cloud brain', () => {
     const stop = await seededElsewhere(folderState([stuckConflict()]));
     const { removal, calls } = rig();
 
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
     expect(calls).toEqual([]);
 
     publish(folderState([], { activity: [unstuckRow(SINCE + 5)] }));
     expect(calls).toEqual([`reconnect ${DOC}`]);
 
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
     expect(calls).toEqual([`reconnect ${DOC}`, `remove ${DOC} true`]);
     stop();
   });
@@ -192,7 +193,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
   test('waits for the folder state when the refusal lands before it is read', async () => {
     const { removal, calls } = rig();
 
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
     expect(calls).toEqual([]);
 
     await seedWith(folderState([]));
@@ -201,7 +202,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
 
   test('keeps waiting while the folder state could not be read or the sync host is still starting', async () => {
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
 
     await failSeed();
     publish(folderState([], { phase: 'starting' }));
@@ -216,7 +217,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
   test('closes a held page when the folder state goes away, since no resolution can follow', async () => {
     const stop = await seededElsewhere(folderState([stuckConflict()]));
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: false });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: false });
 
     publish(null);
 
@@ -225,7 +226,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
       JSON.stringify({
         event: 'removal.conflict-hold-ended',
         kind: 'deleted',
-        fromDocName: DOC,
+        fromDocumentPath: DOC,
         cause: 'no-folder-state',
       }),
     );
@@ -235,7 +236,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
   test('reconnects a held page whose conflict is gone from a settled folder state without a resolution record', async () => {
     const stop = await seededElsewhere(folderState([stuckConflict()]));
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
 
     publish(folderState([]));
 
@@ -244,7 +245,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
       JSON.stringify({
         event: 'removal.conflict-hold-cleared-unresolved',
         kind: 'deleted',
-        fromDocName: DOC,
+        fromDocumentPath: DOC,
       }),
     );
     stop();
@@ -253,7 +254,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
   test('closes the page once the folder state stays undetermined past the limit, counted from the refusal however many snapshots arrive', async () => {
     vi.useFakeTimers();
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
     await failSeed();
 
     vi.advanceTimersByTime(UNDETERMINED_CONFLICT_LIMIT_MS / 2);
@@ -269,7 +270,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
       JSON.stringify({
         event: 'removal.conflict-hold-ended',
         kind: 'deleted',
-        fromDocName: DOC,
+        fromDocumentPath: DOC,
         cause: 'state-unavailable',
         why: 'downloading',
       }),
@@ -279,7 +280,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
   test('closes a held page whose sync host stays down past the held limit, counting from its last conflict reading', async () => {
     vi.useFakeTimers();
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
     await seedWith(folderState([stuckConflict()]));
 
     publish(folderState([], { phase: 'starting' }));
@@ -297,7 +298,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
       JSON.stringify({
         event: 'removal.conflict-hold-ended',
         kind: 'deleted',
-        fromDocName: DOC,
+        fromDocumentPath: DOC,
         cause: 'state-unavailable',
         why: 'error',
       }),
@@ -309,7 +310,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
     delete cloud.getFolderState;
     const { removal, calls } = rig();
 
-    removal.docDeleted({ docName: DOC, hadOpenProvider: true });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: true });
 
     expect(calls).toEqual([`remove ${DOC} true`]);
     expect(bridgeListeners.size).toBe(0);
@@ -317,7 +318,7 @@ describe('a deleted-page refusal on a cloud brain', () => {
 
   test('stops listening to the folder state when disposed', async () => {
     const { removal, calls } = rig();
-    removal.docDeleted({ docName: DOC, hadOpenProvider: false });
+    removal.docDeleted({ documentPath: DOC, hadOpenProvider: false });
     await seedWith(folderState([stuckConflict()]));
     expect(bridgeListeners.size).toBe(1);
 

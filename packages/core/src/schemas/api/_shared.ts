@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { controlCodePointHex, isDisallowedContentControl } from '../../util/content-controls.ts';
-import { validateDocName } from '../../util/doc-name.ts';
+import { validatePath } from '../../util/doc-name.ts';
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
@@ -40,14 +40,14 @@ export function checkAgentContent(
 
 export const agentContentField = z.string().superRefine(checkAgentContent);
 
-function checkDocName(value: string, ctx: z.RefinementCtx): void {
-  const result = validateDocName(value);
+function checkPath(value: string, ctx: z.RefinementCtx): void {
+  const result = validatePath(value);
   if (!result.ok) {
     ctx.addIssue({ code: 'custom', message: result.reason });
   }
 }
 
-export const safeDocNameField = z.string().superRefine(checkDocName).optional();
+export const safePathField = z.string().superRefine(checkPath).optional();
 
 export const agentIdentityFields = {
   agentId: z.string().optional(),

@@ -3,7 +3,7 @@ import {
   getWikiLinkResolutionCandidates,
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
 } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 
 export {
@@ -11,7 +11,7 @@ export {
   getWikiLinkResolutionCandidates,
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   toWikiLinkSlug,
 };
 

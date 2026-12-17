@@ -20,7 +20,7 @@ function mountRig() {
   const view = new EditorView({
     state: EditorState.create({
       extensions: [
-        createSourceUndoFlipExtension({ docName: 'source-undo-flip', ytext, undoManager }),
+        createSourceUndoFlipExtension({ documentPath: 'source-undo-flip', ytext, undoManager }),
       ],
     }),
     parent,

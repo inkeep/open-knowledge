@@ -11,7 +11,7 @@ import {
 } from '@/test-utils/visual-contract';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-let activeDocName: string | null = 'docs/team/spec.mdx';
+let activePath: string | null = 'docs/team/spec.mdx';
 let activeTabId: string | null = 'docs/team/spec.mdx';
 let activeNewTabId: string | null = null;
 let activeTarget: unknown = null;
@@ -290,9 +290,9 @@ vi.doMock('@/lib/file-menu-target-resolvers', async (importOriginal) => {
     buildSendToAiInputForActiveTarget: () => null,
     resolveActiveTargetRelativePath: (target: {
       kind: string;
-      docName?: string;
+      documentPath?: string;
       folderPath?: string;
-    }) => (target.kind === 'folder' ? (target.folderPath ?? '') : (target.docName ?? '')),
+    }) => (target.kind === 'folder' ? (target.folderPath ?? '') : (target.documentPath ?? '')),
   };
 });
 
@@ -352,7 +352,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     ...actual,
     isBlobRunnerNewTabId: () => false,
     useDocumentContext: () => ({
-      activeDocName,
+      activePath,
       activeNewTabId,
       activeTabId,
       activeTarget,
@@ -384,7 +384,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
           activeNewTabId,
           activeTarget:
             activeTarget ??
-            (activeDocName ? { kind: 'doc', target: activeDocName, docName: activeDocName } : null),
+            (activePath ? { kind: 'doc', target: activePath, documentPath: activePath } : null),
           size: 100,
         },
       ],
@@ -411,7 +411,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
         pageMeta,
         pages: new Set(pageMeta.keys()),
         pageExtensions: new Map(
-          Array.from(pageMeta, ([docName, meta]) => [docName, meta.docExt ?? '.md']),
+          Array.from(pageMeta, ([documentPath, meta]) => [documentPath, meta.docExt ?? '.md']),
         ),
       }),
   };
@@ -421,13 +421,13 @@ vi.doMock('@/hooks/use-conflicts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-conflicts')>();
   return {
     ...actual,
-    useDocConflict: (docName: string | null) => {
-      return docName !== null && conflictedDocs.has(docName)
+    useDocConflict: (documentPath: string | null) => {
+      return documentPath !== null && conflictedDocs.has(documentPath)
         ? {
-            file: `${docName}.md`,
+            file: `${documentPath}.md`,
             detectedAt: 't0',
             conflict: 'merge-native',
-            docName,
+            documentPath,
           }
         : null;
     },
@@ -464,7 +464,7 @@ function defaultTabs() {
 
 function resetState() {
   const { newId, tabs, visible } = defaultTabs();
-  activeDocName = 'docs/team/spec.mdx';
+  activePath = 'docs/team/spec.mdx';
   activeTabId = 'docs/team/spec.mdx';
   activeNewTabId = null;
   activeTarget = null;
@@ -553,38 +553,38 @@ describe('EditorTabs runtime behavior', () => {
 
   test.each(['glossary.csv', 'settings.json', 'flow.mmd', 'sequence.mermaid', 'board.excalidraw'])(
     '%s without page metadata keeps its filename across tab and file-menu actions',
-    async (docName) => {
-      activeDocName = docName;
-      activeTabId = docName;
-      openTabs = [docName];
-      visibleTabIds = [docName];
+    async (documentPath) => {
+      activePath = documentPath;
+      activeTabId = documentPath;
+      openTabs = [documentPath];
+      visibleTabIds = [documentPath];
       newTabIds = [];
       pageMeta = new Map();
       renderRealTabTargetMenuItems = true;
 
       await renderEditorTabs();
 
-      expect(tabButton(docName).textContent).toBe(docName);
+      expect(tabButton(documentPath).textContent).toBe(documentPath);
 
-      await userEvent.click(screen.getByRole('button', { name: `Close ${docName}` }));
-      expect.soft(closeTab).toHaveBeenCalledWith(docName);
+      await userEvent.click(screen.getByRole('button', { name: `Close ${documentPath}` }));
+      expect.soft(closeTab).toHaveBeenCalledWith(documentPath);
 
       await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-      expect(screen.getByTestId('file-target-rename-dialog').textContent).toBe(docName);
+      expect(screen.getByTestId('file-target-rename-dialog').textContent).toBe(documentPath);
 
       await userEvent.click(screen.getByRole('menuitem', { name: 'Relative path' }));
-      expect.soft(scheduleClipboardWrite).toHaveBeenCalledWith(docName);
+      expect.soft(scheduleClipboardWrite).toHaveBeenCalledWith(documentPath);
     },
   );
 
   test('a page whose stem looks like a code file shows its stem and renames by its file name', async () => {
-    const docName = 'notes.ts.md';
-    activeDocName = docName;
-    activeTabId = docName;
-    openTabs = [docName];
-    visibleTabIds = [docName];
+    const documentPath = 'notes.ts.md';
+    activePath = documentPath;
+    activeTabId = documentPath;
+    openTabs = [documentPath];
+    visibleTabIds = [documentPath];
     newTabIds = [];
-    pageMeta = new Map([[docName, { docExt: '.md' }]]);
+    pageMeta = new Map([[documentPath, { docExt: '.md' }]]);
     renderRealTabTargetMenuItems = true;
 
     await renderEditorTabs();
@@ -599,11 +599,11 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('renaming a tab whose name has a bidi override starts from the stored name', async () => {
-    const docName = `inv${RLO}fdp.csv`;
-    activeDocName = docName;
-    activeTabId = docName;
-    openTabs = [docName];
-    visibleTabIds = [docName];
+    const documentPath = `inv${RLO}fdp.csv`;
+    activePath = documentPath;
+    activeTabId = documentPath;
+    openTabs = [documentPath];
+    visibleTabIds = [documentPath];
     newTabIds = [];
     pageMeta = new Map();
     renderRealTabTargetMenuItems = true;
@@ -612,7 +612,7 @@ describe('EditorTabs runtime behavior', () => {
 
     expect(tabButton(`inv${SHOWN_RLO}fdp.csv`).textContent).toBe(`inv${SHOWN_RLO}fdp.csv`);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-    expect(screen.getByTestId('file-target-rename-dialog').textContent).toBe(docName);
+    expect(screen.getByTestId('file-target-rename-dialog').textContent).toBe(documentPath);
   });
 
   test('reuses the sidebar file actions for an editable skill-file tab', async () => {
@@ -626,7 +626,7 @@ describe('EditorTabs runtime behavior', () => {
     };
     const filePath = 'agents/openai.yml';
     const skillTabId = skillFileTabId({ scope: 'global', name: skill.name, path: filePath });
-    activeDocName = null;
+    activePath = null;
     activeTabId = skillTabId;
     openTabs = [skillTabId];
     visibleTabIds = [skillTabId];
@@ -666,7 +666,7 @@ describe('EditorTabs runtime behavior', () => {
       path: filePath,
       host: 'agents',
     });
-    activeDocName = null;
+    activePath = null;
     activeTabId = skillTabId;
     openTabs = [skillTabId];
     visibleTabIds = [skillTabId];
@@ -686,7 +686,7 @@ describe('EditorTabs runtime behavior', () => {
   test('does not expose file actions when a host-less skill-file owner is ambiguous', async () => {
     const filePath = 'agents/openai.yml';
     const skillTabId = skillFileTabId({ scope: 'global', name: 'ask-matt', path: filePath });
-    activeDocName = null;
+    activePath = null;
     activeTabId = skillTabId;
     openTabs = [skillTabId];
     visibleTabIds = [skillTabId];
@@ -740,7 +740,7 @@ describe('EditorTabs runtime behavior', () => {
     expect(activateTab).toHaveBeenCalledWith('docs/team/notes.md');
     expect(promoteTab).toHaveBeenCalledWith('docs/team/notes.md');
     activeTabId = 'docs/team/notes.md';
-    activeDocName = 'docs/team/notes.md';
+    activePath = 'docs/team/notes.md';
     previewTabId = null;
     rerenderTabs();
     expect(notesTab()?.dataset.activeTab).toBe('true');
@@ -748,7 +748,7 @@ describe('EditorTabs runtime behavior', () => {
     expect(notesWidth()).toBe(previewWidth);
 
     activeTabId = 'docs/team/spec.mdx';
-    activeDocName = 'docs/team/spec.mdx';
+    activePath = 'docs/team/spec.mdx';
     previewTabId = 'docs/team/notes.md';
     rerenderTabs();
     expect(notesWidth()).toBe(previewWidth);
@@ -857,7 +857,7 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('disables move-to-pane actions when the pane has only one tab', async () => {
-    activeDocName = 'docs/team/notes.md';
+    activePath = 'docs/team/notes.md';
     activeTabId = 'docs/team/notes.md';
     openTabs = ['docs/team/notes.md'];
     visibleTabIds = ['docs/team/notes.md'];

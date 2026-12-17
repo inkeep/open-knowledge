@@ -100,9 +100,9 @@ function listingOf(pages: readonly string[], { loading = false } = {}): PageList
 let listing = listingOf([OPEN_PAGE]);
 const listingSubscribers = new Set<() => void>();
 
-function listPage(docName: string): void {
-  if (listing.pages.has(docName)) return;
-  showListing(listingOf([...listing.pages, docName]));
+function listPage(documentPath: string): void {
+  if (listing.pages.has(documentPath)) return;
+  showListing(listingOf([...listing.pages, documentPath]));
 }
 
 function publishListing(next: PageList): void {

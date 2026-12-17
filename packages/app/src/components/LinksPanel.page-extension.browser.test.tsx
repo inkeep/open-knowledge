@@ -48,7 +48,7 @@ afterEach(() => {
 test('an .mdx page is read by its .mdx path', async () => {
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="draft.mdx" />
+      <LinksPanel documentPath="draft.mdx" />
     </TooltipProvider>,
   );
 

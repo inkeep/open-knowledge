@@ -60,7 +60,7 @@ function pasteAtSelection(
   let yields = 0;
   const done = pasteChunkedIntoSource({
     view: source.view,
-    deps: { ydoc: source.doc, ytext: source.ytext, docName: 'chunked-rollback.md' },
+    deps: { ydoc: source.doc, ytext: source.ytext, documentPath: 'chunked-rollback.md' },
     from,
     to,
     markdown,

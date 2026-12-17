@@ -164,9 +164,9 @@ async function sendChat(
   ]);
 }
 
-async function openDoc(page: Page, docName: string): Promise<void> {
+async function openDoc(page: Page, documentPath: string): Promise<void> {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 }
 
@@ -175,13 +175,13 @@ test('a chat sent while the panel still starts a chat with the same agent waits 
   api,
   workerServer,
 }) => {
-  const docName = `launch-queue-wait-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Launch queue wait\n' }]);
+  const documentPath = `launch-queue-wait-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Launch queue wait\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = await routeThreadSocket(page);
   try {
     await registerBeforeLoad(page, agent);
-    await openDoc(page, docName);
+    await openDoc(page, documentPath);
     const notices = await recordAlreadyStartingNotices(page);
     frames.holdCreates();
     await setHeaderPane(page, 'agents', true);
@@ -208,13 +208,13 @@ test('a sent chat that failed to start and is tried again from the empty panel t
   api,
   workerServer,
 }) => {
-  const docName = `launch-queue-retry-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Launch queue retry\n' }]);
+  const documentPath = `launch-queue-retry-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Launch queue retry\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = await routeThreadSocket(page);
   try {
     await registerBeforeLoad(page, agent);
-    await openDoc(page, docName);
+    await openDoc(page, documentPath);
     await expect.poll(() => frames.rosters(), AGENT_WAIT).toBeGreaterThan(0);
     frames.refuseNextCreate();
 
@@ -244,12 +244,12 @@ test('a chat sent with no agent set up waits, lets a chat that names its agent s
   api,
   workerServer,
 }) => {
-  const docName = `launch-queue-no-agent-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Launch queue no agent\n' }]);
+  const documentPath = `launch-queue-no-agent-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Launch queue no agent\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = await routeThreadSocket(page);
   try {
-    await openDoc(page, docName);
+    await openDoc(page, documentPath);
 
     await sendChat(page, 'pickerless', null, 'Count the folders');
     await expect(page.getByTestId('sessions-dock-no-agents')).toBeVisible();

@@ -36,8 +36,8 @@ function serve(answer: (cursor: string | null, query: URLSearchParams) => Respon
   );
 }
 
-function load(docName = 'notes.md') {
-  return pageHeadings.source.load({ signal: new AbortController().signal }, docName);
+function load(documentPath = 'notes.md') {
+  return pageHeadings.source.load({ signal: new AbortController().signal }, documentPath);
 }
 
 const heading = (text: string) => ({ level: 2, text, slug: text.toLowerCase() });

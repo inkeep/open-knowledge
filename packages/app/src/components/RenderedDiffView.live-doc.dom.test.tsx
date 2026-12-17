@@ -38,7 +38,7 @@ afterEach(() => {
 async function mountDiff(before: string, after: string): Promise<HTMLElement> {
   const diff = computeRenderedDiff(before, after);
   if (!diff.ok) throw new Error(`engine returned not-ok: ${diff.reason}`);
-  render(<RenderedDiffView diff={diff} docName="notes" />);
+  render(<RenderedDiffView diff={diff} documentPath="notes" />);
   return waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-testid="rendered-diff-view"]');
     if (!el?.querySelector('.ProseMirror')) throw new Error('editor not mounted yet');

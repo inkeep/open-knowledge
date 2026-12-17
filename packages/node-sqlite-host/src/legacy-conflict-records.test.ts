@@ -30,7 +30,7 @@ const ledgerEntry = {
   stages: { base: 'base', ours: 'mine', theirs: 'outside' },
 };
 const displacedOnly = {
-  docName: 'notes/a',
+  documentPath: 'notes/a',
   acknowledgedContent: 'base',
   displacedVersions: [{ content: 'older' }],
 };

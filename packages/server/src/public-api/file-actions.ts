@@ -395,8 +395,9 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                   });
                 });
                 return answered('brains_documents_duplicate', errors, async () => {
-                  const [docName] = copied.duplicatedDocNames;
-                  const document = docName === undefined ? undefined : await documentItem(docName);
+                  const [documentPath] = copied.duplicatedPaths;
+                  const document =
+                    documentPath === undefined ? undefined : await documentItem(documentPath);
                   if (document === undefined)
                     throw new Error(`The copy of ${found.path} has no document item`);
                   return document;

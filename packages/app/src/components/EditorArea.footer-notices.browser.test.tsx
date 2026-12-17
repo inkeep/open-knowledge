@@ -2,7 +2,7 @@ import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { hashFromDocPath, hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromDocPath, hashFromStudioPath } from '@/lib/doc-hash';
 import { openPaneWindow } from './pane-window.test-helper';
 
 function pageHash(path: string, anchor?: string | null): string {
@@ -68,7 +68,7 @@ test('a modified skill keeps its source by Ask AI and folds its pane actions at 
   });
 
   await page.getByRole('treeitem', { name: 'first.md', exact: true }).dblClick();
-  window.location.hash = hashFromStudioDocName(skillDoc);
+  window.location.hash = hashFromStudioPath(skillDoc);
   const skillTab = page.getByRole('button', { name: 'review', exact: true });
   await expect.element(skillTab).toBeVisible();
   const source = page.getByRole('link', { name: sourceName, exact: true });

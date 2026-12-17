@@ -43,7 +43,7 @@ async function bodies(scope: CommentDraftScope): Promise<string[]> {
 
 async function queueBeforeItsPage(scope: CommentDraftScope, body: string): Promise<void> {
   await queueCommentAwaitingDocument(await openCommentDraftSession(scope), {
-    docName: 'notes',
+    documentPath: 'notes',
     draftId: crypto.randomUUID(),
     operationId: crypto.randomUUID(),
     clientCreatedAt: Date.now(),

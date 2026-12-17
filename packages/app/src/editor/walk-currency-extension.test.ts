@@ -39,7 +39,7 @@ afterEach(() => {
   __resetCacheForTests();
 });
 
-function makeProvider(docName: string): {
+function makeProvider(documentPath: string): {
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
   awareness: Awareness;
@@ -52,7 +52,7 @@ function makeProvider(docName: string): {
   const awareness = new Awareness(ydoc);
   const provider = {
     document: ydoc,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     awareness,
   } as unknown as HocuspocusProvider;
   return {
@@ -100,7 +100,7 @@ function captureWarnings<T>(fn: () => T): { result: T; warnings: string[] } {
 }
 
 describe('disarm branch', () => {
-  function mountStaleWithStandIn(docName: string, binding?: Record<string, unknown>): Editor {
+  function mountStaleWithStandIn(documentPath: string, binding?: Record<string, unknown>): Editor {
     const ydoc = new Y.Doc();
     seedFragmentParagraph(ydoc, 'hello world');
     const fragment = ydoc.getXmlFragment('default');
@@ -114,7 +114,7 @@ describe('disarm branch', () => {
             return [createYSyncStandIn(binding)];
           },
         }),
-        walkCurrencyExtension({ fragment, docName }),
+        walkCurrencyExtension({ fragment, documentPath }),
       ],
     });
     ydoc.transact(() => appendToFirstParagraph(fragment, ' GAPEDIT'));
@@ -123,8 +123,8 @@ describe('disarm branch', () => {
   }
 
   test('a missing ySync binding disarms loudly, not silently, and leaves the editor usable', () => {
-    const docName = `disarm-no-binding-${randomUUID()}.md`;
-    const { result: editor, warnings } = captureWarnings(() => mountStaleWithStandIn(docName));
+    const documentPath = `disarm-no-binding-${randomUUID()}.md`;
+    const { result: editor, warnings } = captureWarnings(() => mountStaleWithStandIn(documentPath));
     try {
       expect(
         warnings.some((w) => w.includes('no ySync binding') && w.includes('stale pre-warm')),
@@ -138,8 +138,10 @@ describe('disarm branch', () => {
   });
 
   test('a binding without _forceRerender disarms loudly, not silently, and leaves the editor usable', () => {
-    const docName = `disarm-no-rerender-${randomUUID()}.md`;
-    const { result: editor, warnings } = captureWarnings(() => mountStaleWithStandIn(docName, {}));
+    const documentPath = `disarm-no-rerender-${randomUUID()}.md`;
+    const { result: editor, warnings } = captureWarnings(() =>
+      mountStaleWithStandIn(documentPath, {}),
+    );
     try {
       expect(
         warnings.some((w) => w.includes('no _forceRerender') && w.includes('stale pre-warm')),
@@ -155,8 +157,8 @@ describe('disarm branch', () => {
 
 describe('never-mounted cleanup', () => {
   test('invalidating the mount during the yield window destroys the pre-mount editor and unhooks the observer', async () => {
-    const docName = `never-mounted-${randomUUID()}.md`;
-    const { fragment, provider, cleanup } = makeProvider(docName);
+    const documentPath = `never-mounted-${randomUUID()}.md`;
+    const { fragment, provider, cleanup } = makeProvider(documentPath);
     try {
       const baseline = deepObserverCount(fragment);
       let constructedEditor: Editor | null = null;
@@ -168,7 +170,7 @@ describe('never-mounted cleanup', () => {
         );
         constructedEditor = editor;
         queueMicrotask(() => {
-          invalidateMountPromise(docName);
+          invalidateMountPromise(documentPath);
         });
         return {
           editor,
@@ -179,7 +181,7 @@ describe('never-mounted cleanup', () => {
       };
 
       void mountTiptapEditorPromise({
-        docName,
+        documentPath,
         mountId: randomUUID(),
         construct,
         sizeStats: { viewCount: 0, bytes: provider.document.getText('source').length },
@@ -202,8 +204,8 @@ describe('never-mounted cleanup', () => {
 
 describe('non-stale fast path', () => {
   test('a quiet construct→mount gap triggers no rerender and the prebuilt mapping survives into the binding', async () => {
-    const docName = `quiet-gap-${randomUUID()}.md`;
-    const { fragment, provider, cleanup } = makeProvider(docName);
+    const documentPath = `quiet-gap-${randomUUID()}.md`;
+    const { fragment, provider, cleanup } = makeProvider(documentPath);
     try {
       let prebuiltMapping: Map<unknown, unknown> | null = null;
       let prebuiltParagraphNode: unknown = null;
@@ -238,7 +240,7 @@ describe('non-stale fast path', () => {
       };
 
       const entry = await mountTiptapEditorPromise({
-        docName,
+        documentPath,
         mountId: randomUUID(),
         construct,
         sizeStats: { viewCount: 0, bytes: provider.document.getText('source').length },
@@ -257,7 +259,7 @@ describe('non-stale fast path', () => {
       );
       expect(entry.editor.state.doc.textContent).toContain('hello world');
     } finally {
-      evictTiptapEditor(docName, 'closed');
+      evictTiptapEditor(documentPath, 'closed');
       cleanup();
     }
   });
@@ -265,8 +267,8 @@ describe('non-stale fast path', () => {
 
 describe('wiring arms', () => {
   test('docName-aware render extensions receive the provider document name synchronously', () => {
-    const docName = `nested/image-matrix-${randomUUID()}.md`;
-    const { provider, cleanup } = makeProvider(docName);
+    const documentPath = `nested/image-matrix-${randomUUID()}.md`;
+    const { provider, cleanup } = makeProvider(documentPath);
     try {
       const extensions = buildExtensionList({
         provider,
@@ -287,18 +289,18 @@ describe('wiring arms', () => {
           )
           .map((extension) => [
             extension.name,
-            (extension.options as { docName?: unknown }).docName,
+            (extension.options as { documentPath?: unknown }).documentPath,
           ]),
       );
 
       expect(configured).toEqual(
         new Map([
-          ['link', docName],
-          ['wikiLink', docName],
-          ['jsxComponent', docName],
-          ['jsxInline', docName],
-          ['imageReference', docName],
-          ['sidebarDropInsert', docName],
+          ['link', documentPath],
+          ['wikiLink', documentPath],
+          ['jsxComponent', documentPath],
+          ['jsxInline', documentPath],
+          ['imageReference', documentPath],
+          ['sidebarDropInsert', documentPath],
         ]),
       );
       expect(extensions.some((extension) => extension.name === 'collaborationCursor')).toBe(true);

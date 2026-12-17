@@ -81,7 +81,7 @@ function TabsDocument({
 }) {
   return (
     <ParkingActivity visible={shown}>
-      <EditorDocumentActivityProvider active docName="tabs-example">
+      <EditorDocumentActivityProvider active documentPath="tabs-example.md">
         <TabsEditor withBlockControls={withBlockControls} />
       </EditorDocumentActivityProvider>
     </ParkingActivity>
@@ -89,15 +89,12 @@ function TabsDocument({
 }
 
 function showTabsDocument() {
-  const docNames = ['tabs-example', 'other-document'];
+  const paths = new Set(['tabs-example.md', 'other-document.md'].map(storedDocumentPath));
   setPageListCache({
-    pages: new Set(docNames),
+    pages: paths,
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map(docNames.map((docName) => [docName, storedDocumentPath(`${docName}.md`)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(paths, true),
   });
   onTestFinished(__resetPageListCacheForTests);
   return renderWithI18n(<TabsDocument />);

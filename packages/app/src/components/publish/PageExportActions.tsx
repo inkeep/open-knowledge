@@ -31,7 +31,7 @@ import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import type { printPageContent } from '@/lib/print-page';
 import { summaryOnDemand } from '@/lib/publish/page-summary-loader';
 import { showStaleChunkToast } from '@/lib/stale-chunk-toast';
-import { useStudioDocNames } from '@/lib/studio-doc-views';
+import { useStudioPaths } from '@/lib/studio-doc-views';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -40,7 +40,7 @@ async function printOnDemand(...args: Parameters<typeof printPageContent>): Prom
   await printing.printPageContent(...args);
 }
 
-function usePageExport(docName: string, provider: HocuspocusProvider) {
+function usePageExport(documentPath: string, provider: HocuspocusProvider) {
   const { t } = useLingui();
 
   const reportFailure = (action: string, error: unknown, message: string) => {
@@ -74,7 +74,7 @@ function usePageExport(docName: string, provider: HocuspocusProvider) {
     nameOf: (userId: string) => string,
     fallbackFocus: () => HTMLElement | null,
   ) => {
-    const editor = getEditorForDoc(docName);
+    const editor = getEditorForDoc(documentPath);
     const view = editor === null || editor.isDestroyed ? undefined : getEditorView(editor);
     if (editor === null || view === undefined) {
       toast.show({
@@ -84,7 +84,7 @@ function usePageExport(docName: string, provider: HocuspocusProvider) {
       return;
     }
     const content = view.dom;
-    summaryOnDemand(provider, editor, docName, t`Untitled`, nameOf)
+    summaryOnDemand(provider, editor, documentPath, t`Untitled`, nameOf)
       .then(({ title }) => printOnDemand(content, title, fallbackFocus))
       .catch((error: unknown) =>
         reportFailure('the print', error, t`Could not open the print dialog.`),
@@ -95,22 +95,22 @@ function usePageExport(docName: string, provider: HocuspocusProvider) {
 }
 
 interface DocumentExportProps {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   printable: boolean;
   menu?: boolean;
 }
 
 export function DocumentExport(props: DocumentExportProps) {
-  const editorKind = useDocumentEditorKind(props.docName);
-  const studio = useStudioDocNames().has(props.docName);
-  if (editorKind !== 'markdown' || showsSkillChrome(props.docName, studio)) return null;
+  const editorKind = useDocumentEditorKind(props.documentPath);
+  const studio = useStudioPaths().has(props.documentPath);
+  if (editorKind !== 'markdown' || showsSkillChrome(props.documentPath, studio)) return null;
   return <PageExportMenu {...props} />;
 }
 
-function PageExportMenu({ docName, provider, printable, menu = false }: DocumentExportProps) {
+function PageExportMenu({ documentPath, provider, printable, menu = false }: DocumentExportProps) {
   const { t } = useLingui();
-  const exporter = usePageExport(docName, provider);
+  const exporter = usePageExport(documentPath, provider);
   const popup = useAnchoredPageActionPopup();
   const { open } = popup;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -119,7 +119,7 @@ function PageExportMenu({ docName, provider, printable, menu = false }: Document
   const sourceHeld = usePresentedPendingBrain() !== null;
   const heldReasonId = useId();
   const cloud = useControlPlane().kind === 'cloud';
-  const linkHash = hashFromDocOrArtifactName(docName);
+  const linkHash = hashFromDocOrArtifactName(documentPath);
   const items = (
     <>
       {cloud ? (
@@ -132,7 +132,7 @@ function PageExportMenu({ docName, provider, printable, menu = false }: Document
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
-        onClick={() => copyRelativePathWithToast(docName)}
+        onClick={() => copyRelativePathWithToast(documentPath)}
         data-testid="page-export-copy-relative-path"
       >
         <Copy aria-hidden="true" />

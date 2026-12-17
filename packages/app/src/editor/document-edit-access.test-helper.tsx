@@ -37,7 +37,7 @@ const FILE_ACCESS: FileAccess = {
   brainId: BRAIN_ID,
   documentId: '22222222-2222-4333-8444-555555555555',
   path: storedDocumentPath('handbook/notes.md'),
-  docName: 'handbook/notes',
+  documentPath: 'handbook/notes',
   docExt: '.md',
   principalId: 'principal-reader',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

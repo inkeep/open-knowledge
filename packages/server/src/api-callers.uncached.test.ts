@@ -97,7 +97,7 @@ describe('the /api literal reducer', () => {
 
   test('a caller of a deleted route is a finding (the PRD-9469 class)', () => {
     const { unnamed } = compare(
-      `export const url = (param: string) => \`/api/comment-counts?docNames=\${param}\`;`,
+      `export const url = (param: string) => \`/api/comment-counts?documentPaths=\${param}\`;`,
     );
     expect(unnamed.map(({ path }) => path)).toEqual(['/api/comment-counts']);
   });

@@ -7,7 +7,7 @@ import { sidebarDragPayloadForTreePath } from './sidebar-drag-payload';
 const entries: FileEntry[] = [
   {
     kind: 'document',
-    docName: 'notes/Intro.md',
+    documentPath: 'notes/Intro.md',
     docExt: '.md',
     size: 123,
     modified: '2026-06-10T00:00:00.000Z',
@@ -29,10 +29,7 @@ const entries: FileEntry[] = [
 ];
 
 const index = documentIndexOf(
-  new Map([
-    ['notes/Intro.md', storedDocumentPath('notes/Intro.md')],
-    ['beta.md.md', storedDocumentPath('beta.md.md')],
-  ]),
+  new Set([storedDocumentPath('notes/Intro.md'), storedDocumentPath('beta.md.md')]),
   true,
 );
 
@@ -40,7 +37,7 @@ describe('sidebarDragPayloadForTreePath', () => {
   test('carries the exact path of a document whose name ends in .md', () => {
     const page: FileEntry = {
       kind: 'document',
-      docName: 'beta.md.md',
+      documentPath: 'beta.md.md',
       docExt: '.md',
       size: 5,
       modified: '2026-06-10T00:00:00.000Z',
@@ -56,7 +53,7 @@ describe('sidebarDragPayloadForTreePath', () => {
   test('a document the listing does not name yet has no payload', () => {
     const page: FileEntry = {
       kind: 'document',
-      docName: 'notes/New.md',
+      documentPath: 'notes/New.md',
       docExt: '.md',
       size: 5,
       modified: '2026-06-10T00:00:00.000Z',
@@ -77,7 +74,7 @@ describe('sidebarDragPayloadForTreePath', () => {
     const entriesWithMissingSize: FileEntry[] = [
       {
         kind: 'document',
-        docName: 'notes/Intro.md',
+        documentPath: 'notes/Intro.md',
         docExt: '.md',
         size: undefined as unknown as number,
         modified: '2026-06-10T00:00:00.000Z',

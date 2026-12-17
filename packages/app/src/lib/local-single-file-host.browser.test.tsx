@@ -13,7 +13,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-team',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: 'trip-notes',
+  documentPath: 'trip-notes',
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

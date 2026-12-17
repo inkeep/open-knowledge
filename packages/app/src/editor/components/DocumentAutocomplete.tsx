@@ -17,13 +17,13 @@ export function DocumentAutocomplete({
   const pageList = useOptionalPageList();
   const mirrorSourceFiles = useMirrorSourceFiles();
 
-  const holdsMarkdown = (docName: string) => {
-    const docExt = pageList?.pageMeta.get(docName)?.docExt;
-    return docExt === undefined ? isMarkdownDocFile(docName) : docExt !== '';
+  const holdsMarkdown = (documentPath: string) => {
+    const docExt = pageList?.pageMeta.get(documentPath)?.docExt;
+    return docExt === undefined ? isMarkdownDocFile(documentPath) : docExt !== '';
   };
-  const offered = (docName: string) =>
-    holdsMarkdown(docName) &&
-    (mirrorSourceFiles === null || mirrorSourceFiles.has(docName) || docName === value);
+  const offered = (documentPath: string) =>
+    holdsMarkdown(documentPath) &&
+    (mirrorSourceFiles === null || mirrorSourceFiles.has(documentPath) || documentPath === value);
   const listedName = (text: string): string | undefined =>
     pageList === null ? undefined : resolveName(pageList.pages, pathTyped(text));
 
@@ -36,10 +36,14 @@ export function DocumentAutocomplete({
         const typedPage = listedName(query);
         return pathSuggestions(
           [...(pageList?.pages ?? [])].filter(
-            (docName) => offered(docName) || (docName === typedPage && holdsMarkdown(docName)),
+            (documentPath) =>
+              offered(documentPath) || (documentPath === typedPage && holdsMarkdown(documentPath)),
           ),
           query,
-          { toTitle: (docName) => pageList?.pageTitles.get(docName) ?? assetFileName(docName) },
+          {
+            toTitle: (documentPath) =>
+              pageList?.pageTitles.get(documentPath) ?? assetFileName(documentPath),
+          },
         );
       }}
       valueOfText={listedName}

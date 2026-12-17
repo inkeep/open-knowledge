@@ -45,12 +45,12 @@ describe('rename focus handoff', () => {
       name === 'old' ? (editor as never) : null,
     );
     vi.mocked(getEditorView).mockReturnValue({ dom: source } as never);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     source.focus();
     beginDomOwnedRenameFocus('old', 'new');
     source.remove();
     expect(document.activeElement).toBe(document.body);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     const mount = {};
     expect(
       claimRenameFocus('new', 'wysiwyg', true, mount, destination, true, () => destination.focus()),
@@ -69,11 +69,11 @@ describe('rename focus handoff', () => {
     const editor = { isDestroyed: false };
     vi.mocked(getEditorForDoc).mockReturnValue(editor as never);
     vi.mocked(getEditorView).mockReturnValue({ dom: source } as never);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     source.focus();
     beginDomOwnedRenameFocus('old', 'new');
     source.remove();
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     const firstMount = {};
     expect(
       claimRenameFocus('new', 'wysiwyg', true, firstMount, transient, false, () =>
@@ -99,10 +99,10 @@ describe('rename focus handoff', () => {
   test('keeps the destination identity until a stable first mount settles', async () => {
     const destination = editorDom();
     const mount = {};
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     expect(getRenameFocusTarget()).toBe('new');
     expect(
       claimRenameFocus('new', 'wysiwyg', true, mount, destination, false, () =>
@@ -123,10 +123,10 @@ describe('rename focus handoff', () => {
   test('refocuses a settled view when its layout effects replay before passive settlement', async () => {
     const destination = editorDom();
     const mount = {};
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     expect(
       claimRenameFocus('new', 'wysiwyg', true, mount, destination, true, () => destination.focus()),
     ).toBe(true);
@@ -148,10 +148,10 @@ describe('rename focus handoff', () => {
     host.append(destination);
     document.body.append(host);
     const mount = {};
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     claimRenameFocus('new', 'wysiwyg', true, mount, destination, true, () => destination.focus());
     host.style.display = 'none';
     finishRenameFocus(mount, destination);
@@ -170,10 +170,10 @@ describe('rename focus handoff', () => {
     const editor = { isDestroyed: false };
     vi.mocked(getEditorForDoc).mockReturnValue(editor as never);
     vi.mocked(getEditorView).mockReturnValue({ dom: source } as never);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     control.focus();
     beginDomOwnedRenameFocus('old', 'new');
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     expect(claimRenameFocus('new', 'wysiwyg', true, {}, source, true, () => source.focus())).toBe(
       false,
     );
@@ -183,20 +183,20 @@ describe('rename focus handoff', () => {
   test('an explicit request survives body focus, then cancels on a later control focus or pointer action', () => {
     const control = document.createElement('input');
     document.body.appendChild(control);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     control.focus();
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     control.blur();
-    publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'source' });
     expect(document.activeElement).toBe(document.body);
     control.focus();
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
   });
 
@@ -206,12 +206,12 @@ describe('rename focus handoff', () => {
     tree.tabIndex = 0;
     const destination = editorDom();
     document.body.append(control, tree);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     control.focus();
     beginExplicitRenameFocus('old');
     tree.focus();
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     expect(
       claimRenameFocus('new', 'wysiwyg', true, {}, destination, true, () => destination.focus()),
     ).toBe(true);
@@ -220,14 +220,14 @@ describe('rename focus handoff', () => {
 
   test('cursor keys on the handoff body keep the destination focus request', () => {
     const destination = editorDom();
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']) {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
       expect(getRenameFocusTarget()).toBe('new');
     }
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     expect(
       claimRenameFocus('new', 'wysiwyg', true, {}, destination, true, () => destination.focus()),
     ).toBe(true);
@@ -239,7 +239,7 @@ describe('rename focus handoff', () => {
     const editor = { isDestroyed: false };
     vi.mocked(getEditorForDoc).mockReturnValue(editor as never);
     vi.mocked(getEditorView).mockReturnValue({ dom: source } as never);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     source.focus();
     const firstGeneration = beginDomOwnedRenameFocus('old', 'first');
     const nextGeneration = beginDomOwnedRenameFocus('old', 'second');
@@ -261,7 +261,7 @@ describe('rename focus handoff', () => {
     const control = document.createElement('button');
     host.append(scroll, control);
     document.body.append(host);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     scroll.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -273,35 +273,35 @@ describe('rename focus handoff', () => {
   test('real keyboard navigation or route change cancels an in-flight request', () => {
     const control = document.createElement('input');
     document.body.appendChild(control);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, control, true, () => {})).toBe(false);
 
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     window.history.replaceState({}, '', '#/other');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-    publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, control, true, () => {})).toBe(false);
     window.history.replaceState({}, '', '#/');
   });
 
   test('navigation, mode switch, supersession, and unmatched response dispose stale requests', () => {
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
-    publishRenameFocusIdentity({ docName: 'other', mode: 'source' });
-    publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'other', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
-    publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     resolveExplicitRenameFocus([{ fromPath: 'unrelated', toPath: 'new' }]);
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);

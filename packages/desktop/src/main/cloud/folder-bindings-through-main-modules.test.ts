@@ -132,11 +132,14 @@ describe('folder commands', () => {
     const host = await bindAndSettle(h);
     const saved = [...h.bindings];
     const { remote, resolver } = resolverOverRelay(h, saved, CURRENT_HOST_RELAYS);
-    const item: SyncedItem = { kind: 'document', docName: 'notes' };
+    const item: SyncedItem = { kind: 'document', documentPath: 'notes' };
 
     const located = resolver.resolve(CLOUD_WINDOW_ID, item);
     await vi.waitFor(() =>
-      expect(lastCommand(host).command).toEqual({ kind: 'synced-location', item }),
+      expect(lastCommand(host).command).toEqual({
+        kind: 'synced-location',
+        item,
+      }),
     );
     host.send({
       type: 'command-result',
@@ -219,7 +222,7 @@ describe('a written file reaching the daemon', () => {
         target: {
           projectUrl: URL_A,
           uploadLimits: CLOUD_UPLOAD_LIMITS,
-          parentDocName: 'notes/page',
+          parentPath: 'notes/page',
           linksPage: true,
         },
       });
@@ -234,7 +237,7 @@ describe('a written file reaching the daemon', () => {
         size: JPEG.byteLength,
         mtimeMs: info.mtimeMs,
         inode: `${statSync(join(folder, 'notes', 'photo.png'), { bigint: true }).ino}`,
-        pageDocName: 'notes/page',
+        pagePath: 'notes/page',
       });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -314,15 +317,21 @@ describe('a window lease reaching the daemon', () => {
         projectUrl: URL_A,
         action: 'take',
         relPath: 'notes/photo.jpg',
-        parentDocName: 'notes.md',
+        parentPath: 'notes.md',
       }),
     ).toEqual({ ok: true });
     await vi.waitFor(() => expect(leaseLinks).toHaveBeenCalledTimes(1));
     sender.emit('destroyed');
 
     await vi.waitFor(() => expect(releaseLinks).toHaveBeenCalledTimes(1));
-    expect(leaseLinks).toHaveBeenCalledWith({ relPath: 'notes/photo.jpg', docName: 'notes.md' });
-    expect(releaseLinks).toHaveBeenCalledWith({ relPath: 'notes/photo.jpg', docName: 'notes.md' });
+    expect(leaseLinks).toHaveBeenCalledWith({
+      relPath: 'notes/photo.jpg',
+      documentPath: 'notes.md',
+    });
+    expect(releaseLinks).toHaveBeenCalledWith({
+      relPath: 'notes/photo.jpg',
+      documentPath: 'notes.md',
+    });
   });
 });
 
@@ -431,7 +440,7 @@ describe('staged files for a brain with no synced folder', () => {
       size: 2048,
       mtimeMs: 1_700_000_000_000,
       inode: '77',
-      pageDocName: 'notes/page',
+      pagePath: 'notes/page',
     };
     const h = makeHarness();
     h.credential.value = null;

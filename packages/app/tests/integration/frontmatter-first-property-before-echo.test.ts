@@ -26,8 +26,8 @@ afterAll(async () => {
 
 describe('adding the first property before the server echoes the typed body', () => {
   test('keeps the frontmatter at the top of the page', async () => {
-    const docName = `fm-first-property-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, {
+    const documentPath = `fm-first-property-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
       syncControl: true,
       skipInvariantWatcher: true,
     });

@@ -327,7 +327,7 @@ async function postNewThreadWithListReadsSlow(): Promise<string> {
   renderWithI18n(
     <TooltipProvider>
       <CommentOutboxCoordinator />
-      <CommentsTab docName="notes" />
+      <CommentsTab documentPath="notes" />
     </TooltipProvider>,
   );
   expect(screen.getByRole('region', { name: 'Comments' }).getAttribute('data-comments-state')).toBe(
@@ -417,7 +417,7 @@ test('the panel does not say there are no comments beside a comment waiting for 
   renderWithI18n(
     <TooltipProvider>
       <CommentOutboxCoordinator />
-      <CommentsTab docName="notes" />
+      <CommentsTab documentPath="notes" />
     </TooltipProvider>,
   );
   settlePrincipal(known);
@@ -427,7 +427,7 @@ test('the panel does not say there are no comments beside a comment waiting for 
 
   const operationId = crypto.randomUUID();
   await queueCommentAwaitingDocument(await draftSession(), {
-    docName: 'notes',
+    documentPath: 'notes',
     draftId: crypto.randomUUID(),
     operationId,
     clientCreatedAt: Date.now(),

@@ -10,8 +10,8 @@ import type { NotificationType } from './registry.ts';
 
 export const NOTIFICATION_SUBJECT_TITLE_MAX_LENGTH = 512;
 
-export function documentNotificationTitle(docName: string | null): string | null {
-  const title = fileNameTitle(docName?.split('/').at(-1) || docName || '');
+export function documentNotificationTitle(documentPath: string | null): string | null {
+  const title = fileNameTitle(documentPath?.split('/').at(-1) || documentPath || '');
   return title ? title.slice(0, NOTIFICATION_SUBJECT_TITLE_MAX_LENGTH) : null;
 }
 export const NOTIFICATION_EVENT_RECIPIENTS_MAX = 500;

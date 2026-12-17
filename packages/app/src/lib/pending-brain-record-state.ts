@@ -77,9 +77,9 @@ export type WritingCarryTarget = Omit<
 
 export function pendingWritingCopyKey(copy: {
   readonly branch: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }): string {
-  return JSON.stringify([copy.branch, copy.docName]);
+  return JSON.stringify([copy.branch, copy.documentPath]);
 }
 
 export type PendingBrainEvent =
@@ -107,12 +107,12 @@ export type PendingBrainEvent =
       readonly idempotencyKey: string;
     }
   | { readonly kind: 'failed'; readonly brainId: string; readonly failure: PendingBrainFailure }
-  | { readonly kind: 'page-made'; readonly brainId: string; readonly docName: string }
+  | { readonly kind: 'page-made'; readonly brainId: string; readonly documentPath: string }
   | {
       readonly kind: 'page-changed';
       readonly brainId: string;
-      readonly fromDocName: string;
-      readonly toDocName: string | null;
+      readonly fromDocumentPath: string;
+      readonly toDocumentPath: string | null;
     }
   | { readonly kind: 'synced'; readonly brainId: string; readonly settledPages: readonly string[] }
   | {
@@ -152,11 +152,13 @@ function settingUp(record: PendingBrainRecord): record is SettingUpPendingBrain 
 
 function changedPages(
   pages: readonly string[],
-  fromDocName: string,
-  toDocName: string | null,
+  fromDocumentPath: string,
+  toDocumentPath: string | null,
 ): string[] {
-  const kept = pages.filter((name) => name !== fromDocName);
-  return toDocName === null || kept.includes(toDocName) ? kept : [...kept, toDocName];
+  const kept = pages.filter((name) => name !== fromDocumentPath);
+  return toDocumentPath === null || kept.includes(toDocumentPath)
+    ? kept
+    : [...kept, toDocumentPath];
 }
 
 function replaceRecord(
@@ -240,16 +242,16 @@ export function transitionPendingBrains(
       });
     case 'page-made':
       return replaceRecord(records, event.brainId, (record) =>
-        settingUp(record) && !(record.pages ?? []).includes(event.docName)
-          ? { ...record, pages: [...(record.pages ?? []), event.docName] }
+        settingUp(record) && !(record.pages ?? []).includes(event.documentPath)
+          ? { ...record, pages: [...(record.pages ?? []), event.documentPath] }
           : record,
       );
     case 'page-changed':
       return replaceRecord(records, event.brainId, (record) =>
-        settingUp(record) && (record.pages ?? []).includes(event.fromDocName)
+        settingUp(record) && (record.pages ?? []).includes(event.fromDocumentPath)
           ? {
               ...record,
-              pages: changedPages(record.pages ?? [], event.fromDocName, event.toDocName),
+              pages: changedPages(record.pages ?? [], event.fromDocumentPath, event.toDocumentPath),
             }
           : record,
       );

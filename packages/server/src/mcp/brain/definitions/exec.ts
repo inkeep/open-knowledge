@@ -16,6 +16,7 @@ import {
   type ToolError,
   toolErrorSchema,
 } from '../shared/schemas.ts';
+import { LEGACY_EXEC_NAME } from './exec-enrichment.ts';
 
 const DESCRIPTION = [
   'OpenKnowledge filesystem: bash for text files.',
@@ -116,7 +117,7 @@ const outputShape = {
     .array(
       z.object({
         path: FilePath,
-        docName: z.string().nullable(),
+        [LEGACY_EXEC_NAME]: z.string().nullable(),
         version: z
           .string()
           .optional()

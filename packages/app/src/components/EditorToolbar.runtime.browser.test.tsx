@@ -35,7 +35,7 @@ describe('EditorToolbar runtime layout', () => {
     Reflect.deleteProperty(window, 'okDesktop');
   });
 
-  async function renderToolbar(activeDocName = 'docs/Page.md') {
+  async function renderToolbar(activePath = 'docs/Page.md') {
     const { DocumentPageActions } = await import('./DocumentPageActions');
     const { Wrapper } = filesSettingsFixture();
 
@@ -43,7 +43,7 @@ describe('EditorToolbar runtime layout', () => {
       <Wrapper>
         <TooltipProvider>
           <DocumentPageActions
-            activeDocName={activeDocName}
+            activePath={activePath}
             isSourceMode={false}
             sourceDisabled={false}
             onModeChange={() => {}}
@@ -70,9 +70,9 @@ describe('EditorToolbar runtime layout', () => {
 
   test.each(['glossary.csv', 'settings.json'])(
     '%s omits the Markdown-only Add properties affordance',
-    async (docName) => {
-      expect(isEditableTextDocFile(docName)).toBe(true);
-      await renderToolbar(docName);
+    async (documentPath) => {
+      expect(isEditableTextDocFile(documentPath)).toBe(true);
+      await renderToolbar(documentPath);
 
       expect(screen.queryByRole('button', { name: /add properties/i })).toBeNull();
     },
@@ -188,7 +188,7 @@ describe('EditorToolbar Slidev switch on a Cloud deck', () => {
           <div style={{ position: 'relative', width }}>
             <DocumentPageActions
               deckSourceOnly
-              activeDocName="talks/Deck.md"
+              activePath="talks/Deck.md"
               activeProvider={provider}
               isSourceMode={false}
               sourceDisabled={false}

@@ -14,7 +14,7 @@ import {
   workspaceActiveMembersReadOptions,
 } from '@/lib/data/settings-reads';
 import { pickablePeoplePage } from '@/lib/data/workspace-people';
-import { hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromStudioPath } from '@/lib/doc-hash';
 import {
   documentLink,
   linkForHash,
@@ -33,7 +33,7 @@ import {
   shareBrain,
   shareWorkspaces,
 } from '@/lib/share/share-reads';
-import { useStudioDocNames } from '@/lib/studio-doc-views';
+import { useStudioPaths } from '@/lib/studio-doc-views';
 import {
   CLOSED_SHARE_DIALOG,
   SHARE_VIEW,
@@ -43,17 +43,17 @@ import {
   transitionShareDialog,
 } from './share-dialog-state';
 
-export function useShareDocument(docName: string | null, provider: HocuspocusProvider | null) {
+export function useShareDocument(documentPath: string | null, provider: HocuspocusProvider | null) {
   const { principal } = useDocumentContext();
   const documentId = useCommentDocumentId(provider);
   const [dialog, sendDialog] = useReducer(transitionShareDialog, CLOSED_SHARE_DIALOG);
   const settingUp = usePresentedPendingBrain() !== null;
-  const brain = useResourceQuery(shareBrain, { enabled: docName !== null && !settingUp });
+  const brain = useResourceQuery(shareBrain, { enabled: documentPath !== null && !settingUp });
   const linkAddress = useDocumentLinkAddress();
   const linkAddressPending = useDocumentLinkAddressPending();
   const file = useFileAccess();
   const mode = shareMode({
-    docName,
+    documentPath,
     file,
     settingUp,
     brain: brain.data,
@@ -61,9 +61,9 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
   });
   if (dialog.kind === 'open') {
     if (mode !== 'share') sendDialog({ kind: 'share-access-lost' });
-    else if (dialog.docName !== docName) sendDialog({ kind: 'page-left' });
+    else if (dialog.documentPath !== documentPath) sendDialog({ kind: 'page-left' });
   }
-  const open = dialog.kind === 'open' && dialog.docName === docName && mode === 'share';
+  const open = dialog.kind === 'open' && dialog.documentPath === documentPath && mode === 'share';
   const view = dialog.kind === 'open' ? dialog.view : (dialog.lastView ?? SHARE_VIEW);
   const sendView: (event: ShareDialogViewEvent) => void = sendDialog;
   const tab = shareTabOf(view);
@@ -71,7 +71,7 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
   const canPublish =
     brainCapabilities === undefined ? undefined : brainCan(brainCapabilities, 'delete');
   const publish = usePublishDocument(
-    mode === 'share' ? docName : null,
+    mode === 'share' ? documentPath : null,
     documentId,
     provider,
     canPublish,
@@ -79,7 +79,7 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
 
   const openOnPublish = useEffectEvent(() => {
     publish.takeDetails();
-    if (docName !== null) sendDialog({ kind: 'opened', docName, tab: 'publish' });
+    if (documentPath !== null) sendDialog({ kind: 'opened', documentPath, tab: 'publish' });
     publish.showTab();
   });
 
@@ -92,10 +92,10 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
   const markHidden = useEffectEvent((name: string) => publish.markHidden(name));
 
   useEffect(() => {
-    if (!publishShown || docName === null) return;
-    markShown(docName);
-    return () => markHidden(docName);
-  }, [publishShown, docName]);
+    if (!publishShown || documentPath === null) return;
+    markShown(documentPath);
+    return () => markHidden(documentPath);
+  }, [publishShown, documentPath]);
   const sharing = mode === 'share' && documentId !== null;
   const access = useResourceQuery(documentAccess, { enabled: sharing }, documentId ?? '');
   const invitations = useResourceQuery(documentInvitations, { enabled: sharing }, documentId ?? '');
@@ -164,27 +164,27 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
       ? { brainId: brain.data.id, workspaceId: brain.data.workspaceId, documentId }
       : null;
 
-  const studioDocNames = useStudioDocNames();
+  const studioPaths = useStudioPaths();
   const link =
-    docName === null
+    documentPath === null
       ? null
-      : studioDocNames.has(docName)
-        ? linkForHash(hashFromStudioDocName(docName), linkAddress)
-        : documentLink(docName, null, linkAddress);
+      : studioPaths.has(documentPath)
+        ? linkForHash(hashFromStudioPath(documentPath), linkAddress)
+        : documentLink(documentPath, null, linkAddress);
   const linkToCopy = () => {
     if (link === null) throw new Error('This document has no link to copy');
     return link;
   };
 
   return {
-    docName,
+    documentPath,
     mode,
     open,
     view,
     sendView,
     setOpen: (next: boolean) => {
       if (next) {
-        if (docName !== null) sendDialog({ kind: 'opened', docName, tab: 'share' });
+        if (documentPath !== null) sendDialog({ kind: 'opened', documentPath, tab: 'share' });
         return;
       }
       if (open && tab === 'publish') publish.hideTab();

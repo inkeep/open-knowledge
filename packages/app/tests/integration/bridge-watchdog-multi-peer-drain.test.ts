@@ -39,17 +39,17 @@ function appendYtext(client: TestClient, text: string): void {
 
 describe('FR-31 bridge watchdog — multi-peer drain', () => {
   test('concurrent ytext + WYSIWYG + agent writes from 3 peers — watchdog stays quiet', async () => {
-    const docName = `wd-multi-${crypto.randomUUID()}.md`;
+    const documentPath = `wd-multi-${crypto.randomUUID()}.md`;
 
     const clients = await createTestClients(server.port, {
       count: 3,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: false },
     });
 
     try {
       await agentWriteMd(server.port, '# Seed\n\nBaseline.\n', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       for (const c of clients) {
@@ -60,7 +60,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
       appendParagraph(clients[0], 'WD-MULTI-WYSIWYG');
       appendYtext(clients[1], '\n\nWD-MULTI-YTEXT\n');
       await agentWriteMd(server.port, '\n\nWD-MULTI-AGENT\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -73,7 +73,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
       expect(text).toContain('WD-MULTI-YTEXT');
       expect(text).toContain('WD-MULTI-AGENT');
 
-      const serverState = getServerState(server, docName);
+      const serverState = getServerState(server, documentPath);
       expect(serverState).toBeTruthy();
     } finally {
       for (const c of clients) await c.cleanup();
@@ -81,15 +81,15 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
   });
 
   test('drain settles cleanly after a deliberate divergence (recovery test)', async () => {
-    const docName = `wd-recover-${crypto.randomUUID()}.md`;
+    const documentPath = `wd-recover-${crypto.randomUUID()}.md`;
 
-    const driver = await createTestClient(server.port, docName, {
+    const driver = await createTestClient(server.port, documentPath, {
       skipInvariantWatcher: true,
     });
 
     try {
       await agentWriteMd(server.port, '# Recovery\n\nSeed.\n', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       await pollUntil(() => driver.ytext.toString().includes('Seed'), 5000);
@@ -98,7 +98,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
       appendParagraph(driver, 'WD-RECOVER-WYSIWYG');
       appendYtext(driver, '\n\nWD-RECOVER-YTEXT\n');
       await agentWriteMd(server.port, '\n\nWD-RECOVER-AGENT\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -111,7 +111,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
       );
       await wait(500);
 
-      const watcher = await createTestClient(server.port, docName, {
+      const watcher = await createTestClient(server.port, documentPath, {
         skipInvariantWatcher: false,
       });
       try {

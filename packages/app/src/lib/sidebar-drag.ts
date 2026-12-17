@@ -94,7 +94,7 @@ export function navigationForSidebarDragPayload(payload: SidebarDragPayload): {
     target: largeFileNavigationTarget(payload.path, payload.size) ?? {
       kind: 'doc',
       target: payload.path,
-      docName: payload.path,
+      documentPath: payload.path,
     },
     hash: hashFromDocPath(payload.path),
   };

@@ -132,7 +132,7 @@ describe('coordinator asset admission composition', () => {
           size: Number(hints.size),
           mtimeMs: statMtimeMs(hints),
           inode: fileIdOf(hints),
-          pageDocName: 'notes',
+          pagePath: 'notes',
         }),
       ).toEqual({ kind: 'refused', reason: 'outside-asset-lane' });
       expect(checked.mock.calls.map(([name]) => String(name)).includes(path)).toBe(
@@ -166,14 +166,14 @@ describe('coordinator asset admission composition', () => {
           size: Number(hints.size),
           mtimeMs: statMtimeMs(hints),
           inode: fileIdOf(hints),
-          pageDocName: 'notes',
+          pagePath: 'notes',
         }),
       ).toEqual(ignored ? { kind: 'refused', reason: 'outside-asset-lane' } : { kind: 'accepted' });
       const store = CustodyStore.open(join(stateDir, 'custody.db'), { logger });
       try {
-        expect(store.assets.links('admission-composition').map((link) => link.docName)).toEqual(
-          ignored ? [] : ['notes'],
-        );
+        expect(
+          store.assets.links('admission-composition').map((link) => link.documentPath),
+        ).toEqual(ignored ? [] : ['notes']);
         expect(
           store.assets
             .holds('admission-composition')
@@ -226,7 +226,7 @@ describe('coordinator asset admission composition', () => {
             size: Number(hints.size),
             mtimeMs: statMtimeMs(hints),
             inode: fileIdOf(hints),
-            pageDocName: 'notes',
+            pagePath: 'notes',
           }),
         ).toEqual({ kind: 'accepted' });
         const store = CustodyStore.open(join(stateDir, 'custody.db'), { logger });
@@ -234,7 +234,7 @@ describe('coordinator asset admission composition', () => {
           expect(
             store.assets
               .linksOf('admission-composition', pathFold('private.png'))
-              .map((link) => link.docName),
+              .map((link) => link.documentPath),
           ).toEqual(['notes']);
         } finally {
           store.close();
@@ -266,7 +266,7 @@ describe('coordinator asset admission composition', () => {
         size: Number(hints.size),
         mtimeMs: statMtimeMs(hints),
         inode: fileIdOf(hints),
-        pageDocName: 'notes',
+        pagePath: 'notes',
       },
     };
   }
@@ -276,7 +276,7 @@ describe('coordinator asset admission composition', () => {
     try {
       return store.assets
         .linksOf('admission-composition', pathFold(companionRelPath))
-        .map((link) => link.docName);
+        .map((link) => link.documentPath);
     } finally {
       store.close();
     }
@@ -1667,7 +1667,7 @@ describe('a link removal and a later drop under the same name, both handed off w
     }
   }
 
-  function dropped(pageDocName: string): UploadNowHandoff {
+  function dropped(pagePath: string): UploadNowHandoff {
     const path = join(folder, 'shot.png');
     writeFileSync(path, bytes);
     const st = lstatSync(path, { bigint: true });
@@ -1677,17 +1677,17 @@ describe('a link removal and a later drop under the same name, both handed off w
       size: Number(st.size),
       mtimeMs: statMtimeMs(st),
       inode: fileIdOf(st),
-      pageDocName,
+      pagePath,
     };
   }
 
   async function droppedOnceWatched(
     running: SyncCoordinator,
-    pageDocName: string,
+    pagePath: string,
   ): Promise<UploadNowHandoff> {
     const deadline = Date.now() + 20_000;
     for (;;) {
-      const handoff = dropped(pageDocName);
+      const handoff = dropped(pagePath);
       const rewriteAt = Date.now() + 250;
       while (running.safetyStatus().phase !== 'settling' && Date.now() < rewriteAt)
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1701,7 +1701,7 @@ describe('a link removal and a later drop under the same name, both handed off w
     try {
       return store.assets
         .linksOf(workspaceId, pathFold('shot.png'))
-        .map((link): [string, boolean] => [link.docName, link.removing])
+        .map((link): [string, boolean] => [link.documentPath, link.removing])
         .sort(([a], [b]) => a.localeCompare(b));
     } finally {
       store.close();

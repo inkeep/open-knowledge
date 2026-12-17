@@ -3,7 +3,7 @@ import type { RenderedToolCall } from '@/lib/acp/thread-event-model';
 import type { Brain } from '@/lib/brain-paths';
 import {
   decideFollowNavigation,
-  docNameFromAbsolutePath,
+  documentPathFromAbsolutePath,
   type FollowNavState,
   followTargetFromToolCall,
   INITIAL_FOLLOW_NAV_STATE,
@@ -36,23 +36,23 @@ function call(overrides: Partial<RenderedToolCall>): RenderedToolCall {
   };
 }
 
-describe('docNameFromAbsolutePath', () => {
+describe('documentPathFromAbsolutePath', () => {
   test('maps markdown files inside the workspace to their document paths', () => {
-    expect(docNameFromAbsolutePath('/home/me/notes/plans/launch.md', posix)).toBe(
+    expect(documentPathFromAbsolutePath('/home/me/notes/plans/launch.md', posix)).toBe(
       'plans/launch.md',
     );
-    expect(docNameFromAbsolutePath('/home/me/notes/intro.mdx', posix)).toBe('intro.mdx');
-    expect(docNameFromAbsolutePath('/home/me/notes/README.MD', posix)).toBe('README.MD');
+    expect(documentPathFromAbsolutePath('/home/me/notes/intro.mdx', posix)).toBe('intro.mdx');
+    expect(documentPathFromAbsolutePath('/home/me/notes/README.MD', posix)).toBe('README.MD');
   });
 
   test('rejects paths outside the workspace and non-markdown files', () => {
-    expect(docNameFromAbsolutePath('/etc/passwd', posix)).toBeNull();
-    expect(docNameFromAbsolutePath('/home/me/notes-other/x.md', posix)).toBeNull();
-    expect(docNameFromAbsolutePath('/home/me/notes/image.png', posix)).toBeNull();
+    expect(documentPathFromAbsolutePath('/etc/passwd', posix)).toBeNull();
+    expect(documentPathFromAbsolutePath('/home/me/notes-other/x.md', posix)).toBeNull();
+    expect(documentPathFromAbsolutePath('/home/me/notes/image.png', posix)).toBeNull();
   });
 
   test('handles Windows separators', () => {
-    expect(docNameFromAbsolutePath('C:\\Users\\me\\notes\\a\\b.md', windows)).toBe('a/b.md');
+    expect(documentPathFromAbsolutePath('C:\\Users\\me\\notes\\a\\b.md', windows)).toBe('a/b.md');
   });
 });
 
@@ -259,7 +259,7 @@ describe('followTargetFromToolCall', () => {
     expect(target).toBe('deep/second.md');
   });
 
-  test('sanitizes hostile docNames', () => {
+  test('sanitizes hostile documentPaths', () => {
     expect(
       followTargetFromToolCall(
         call({ identity: ok('write'), rawInput: { docName: '../escape.md' } }),

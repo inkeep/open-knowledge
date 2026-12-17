@@ -89,7 +89,7 @@ function isPageFixturePath(path: string): boolean {
 }
 
 function pathOf(entry: DocumentListEntry): string | undefined {
-  return entry.kind === 'document' ? entry.docName : (entry.path ?? entry.docName);
+  return entry.kind === 'document' ? entry.documentPath : (entry.path ?? entry.documentPath);
 }
 
 function linkItem(

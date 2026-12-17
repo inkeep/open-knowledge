@@ -1,4 +1,4 @@
-import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isManagedArtifactRoom } from '@inkeep/openknowledge-core/constants/cc1';
 import {
   DEFAULT_DOC_EXTENSION,
   wikiLinkStem,
@@ -6,7 +6,7 @@ import {
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocumentIndex } from '@/editor/document-index';
 import { docPathFromHash, pageNameFromHash } from '@/lib/doc-hash';
-import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath } from '@/lib/managed-artifact-doc-name';
 import {
   downgradeFolderIndexForHashNav,
   type ResolvedContentTarget,
@@ -43,23 +43,23 @@ const NOT_FOUND: PageAddress = { kind: 'not-found' };
 const AWAITING_LISTING: PageAddress = { kind: 'awaiting-listing' };
 
 function isInternalRouteName(name: string): boolean {
-  return isManagedArtifactDocName(name) || parseBrainSkillContentDocName(name) !== null;
+  return isManagedArtifactRoom(name) || parseBrainSkillContentPath(name) !== null;
 }
 
 export type LinkAddress =
-  | { readonly kind: 'doc'; readonly docName: string }
+  | { readonly kind: 'doc'; readonly documentPath: string }
   | { readonly kind: 'folder'; readonly folderPath: string };
 
 export function linkAddress(spelling: string, lookup: PageAddressLookup): LinkAddress {
-  if (isInternalRouteName(spelling)) return { kind: 'doc', docName: spelling };
+  if (isInternalRouteName(spelling)) return { kind: 'doc', documentPath: spelling };
   const target = downgradeFolderIndexForHashNav(resolveNavigationTarget(spelling, lookup));
   switch (target.kind) {
     case 'doc':
-      return { kind: 'doc', docName: target.docName };
+      return { kind: 'doc', documentPath: target.documentPath };
     case 'folder':
       return { kind: 'folder', folderPath: target.folderPath };
     default:
-      return { kind: 'doc', docName: spelling };
+      return { kind: 'doc', documentPath: spelling };
   }
 }
 
@@ -99,9 +99,9 @@ function resolveAgainstListing(
 ): PageAddress {
   if (route.kind === 'folder')
     return listing.folderPaths.has(route.folderPath) ? openFolder(route.folderPath) : NOT_FOUND;
-  const docName = listing.index.docNameAt(route.path);
-  if (docName !== undefined)
-    return { kind: 'open', target: { kind: 'doc', target: docName, docName } };
+  const documentPath = listing.index.listedPath(route.path);
+  if (documentPath !== undefined)
+    return { kind: 'open', target: { kind: 'doc', target: documentPath, documentPath } };
   if (listing.folderPaths.has(route.path)) return openFolder(route.path);
   return canCreate ? pageToCreateAt(route.path, listing) : NOT_FOUND;
 }
@@ -114,7 +114,7 @@ function stemListed(path: DocumentPath, listing: PageAddressListing): boolean {
 
 function unlistedPageAt(path: DocumentPath, listing: PageAddressListing): PageAddress {
   if (!namesPage(path) || stemListed(path, listing)) return AWAITING_LISTING;
-  return { kind: 'open', target: { kind: 'doc', target: path, docName: path } };
+  return { kind: 'open', target: { kind: 'doc', target: path, documentPath: path } };
 }
 
 export function resolvePageAddress(

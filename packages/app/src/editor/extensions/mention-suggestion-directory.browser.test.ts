@@ -35,7 +35,7 @@ vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 function filePage(path: string, title: string) {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     path,
     title,
     docExt: '.md',
@@ -497,7 +497,7 @@ test('enrichment retains a selected file even when the normal result cap would r
     return new Response(JSON.stringify({}));
   });
   listBrainEntries.mockResolvedValue(
-    listedFiles(...names.map((docName) => filePage(docName, docName))),
+    listedFiles(...names.map((documentPath) => filePage(documentPath, documentPath))),
   );
   setPageListCache({
     scope: currentMentionScope(),

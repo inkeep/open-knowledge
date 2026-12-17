@@ -18,9 +18,9 @@ import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper
 
 const SEARCH_NAME = /^Search(\s|$)/;
 
-type DocTarget = { kind: 'doc'; target: string; docName: string };
+type DocTarget = { kind: 'doc'; target: string; documentPath: string };
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+const activeTarget: DocTarget = { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' };
 const openTargetTransitionMock = vi.fn(
   (_target: DocTarget, _options: { deliberate?: boolean }) => {},
 );
@@ -42,9 +42,9 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     useDocumentContext: () => ({
       activeProvider: null,
       collabUrl: undefined,
-      activeDocName: activeTarget.docName,
+      activePath: activeTarget.documentPath,
       activeNewTabId: null,
-      activeTabId: activeTarget.docName,
+      activeTabId: activeTarget.documentPath,
       activeTarget,
       clearTarget: () => {},
       promoteAllPreviewTabs: () => {},
@@ -77,10 +77,10 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<object>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string): DocTarget => ({
+    resolveNavigationTarget: (documentPath: string): DocTarget => ({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     }),
     downgradeFolderIndexForHashNav: (target: DocTarget) => target,
     withLargeFileOpenGuard: (target: DocTarget) => target,

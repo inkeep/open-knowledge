@@ -4,7 +4,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -21,7 +21,7 @@ const PRESENT_SHA = 'b'.repeat(40);
 
 function viewFor(sha: string): TimelineDiffView {
   return {
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     version: sha,
     parentVersion: null,
     laterEdits: 0,

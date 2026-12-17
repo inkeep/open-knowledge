@@ -118,7 +118,7 @@ export type PastedUploadIntake = Extract<UploadIntake, 'clipboard_paste'>;
 type NewFileTarget = Extract<UploadTarget, { readonly kind: 'new' }>;
 
 export interface CloudUploadTarget {
-  readonly parentDocName: string;
+  readonly parentPath: string;
   readonly placement?: UploadPlacement;
   readonly folder?: string;
   readonly intake?: PastedUploadIntake;
@@ -251,7 +251,8 @@ function noteStoredAsFile(
   size: number,
   shortfall: DocumentBytesShortfall | undefined,
 ): void {
-  if (link.docName !== undefined || shortfall === undefined || !isDocumentName(link.path)) return;
+  if (link.documentPath !== undefined || shortfall === undefined || !isDocumentName(link.path))
+    return;
   toast.show({
     title: storedAsFileMessage(link.path, size, shortfall),
     tone: 'info',
@@ -319,7 +320,7 @@ function newFileTarget(target: CloudUploadTarget, name: string): NewFileTarget {
   return {
     kind: 'new',
     name,
-    ...(target.folder === undefined ? { parentDocumentPath: target.parentDocName } : {}),
+    ...(target.folder === undefined ? { parentDocumentPath: target.parentPath } : {}),
     ...destinationOf(target),
     ...(target.intake === undefined ? {} : { naming: NAMING_OF_INTAKE[target.intake] }),
   };
@@ -423,7 +424,7 @@ function fileLink(path: string, deduped: boolean): CloudUploadLink {
 }
 
 function documentLink(path: string, deduped: boolean): CloudUploadLink {
-  return { path, src: path, deduped, docName: path };
+  return { path, src: path, deduped, documentPath: path };
 }
 
 function outcomeFromRun(outcome: RunUploadOutcome, probeIntervalMs: number): CloudUploadOutcome {
@@ -751,7 +752,7 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
         path: imported.path,
         src: imported.path,
         deduped: attempt.status === 200,
-        ...(imported.kind === 'document' ? { docName: imported.path } : {}),
+        ...(imported.kind === 'document' ? { documentPath: imported.path } : {}),
         ...(storedFileReason === undefined ? {} : { storedFileReason }),
       };
       if (state.get(id)?.phase.kind === 'creating') handOver(runtime, link);
@@ -776,10 +777,10 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
     const forget = () => runtime.cancelledImport?.forget();
     if (
       firstAttemptOutcome?.kind === 'done' &&
-      firstAttemptOutcome.docName !== undefined &&
+      firstAttemptOutcome.documentPath !== undefined &&
       runtime.createdDocumentId !== undefined
     ) {
-      const { docName, path } = firstAttemptOutcome;
+      const { documentPath, path } = firstAttemptOutcome;
       void sent
         .trashPage(path, runtime.createdDocumentId)
         .catch((error: unknown) => {
@@ -789,7 +790,7 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
           }
           console.error(
             '[cloud-upload] a cancelled import made a page that was not moved to the Trash',
-            { docName, error },
+            { documentPath, error },
           );
           toast.show({ title: cancelledPageKeptMessage(path), tone: 'error' });
         })

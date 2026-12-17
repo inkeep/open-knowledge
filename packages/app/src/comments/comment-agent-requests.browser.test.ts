@@ -17,7 +17,7 @@ interface CreatedChat {
   readonly agent: { readonly source: string; readonly id: string };
   readonly prompt?: string;
   readonly attachments?: readonly AttachmentPart[];
-  readonly docName?: string;
+  readonly documentPath?: string;
   readonly commentThreadId?: string;
 }
 

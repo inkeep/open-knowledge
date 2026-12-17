@@ -95,7 +95,7 @@ describe('a find query is recorded by its size, never its text', () => {
     });
     registerEditor(DOC_NAME, editor);
     const view = renderWithI18n(
-      <FindReplaceController activeDocName={DOC_NAME} isSourceMode={false} />,
+      <FindReplaceController activePath={DOC_NAME} isSourceMode={false} />,
     );
     try {
       await userEvent.keyboard(isMacOS() ? '{Meta>}f{/Meta}' : '{Control>}f{/Control}');

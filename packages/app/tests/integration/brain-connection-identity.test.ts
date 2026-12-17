@@ -111,7 +111,7 @@ test.each(scenarios)(
     const pagePool = pool;
     if (tabIdentity !== undefined) pool.setTabIdentity(tabIdentity);
     await seedPoolServerInstanceId(a, pool);
-    pool.setVisibleDocNames(new Set([sharedName, onlyAName]));
+    pool.setVisiblePaths(new Set([sharedName, onlyAName]));
     const shared = pool.open(sharedName);
     const onlyA = pool.open(onlyAName);
     if (shared?.kind !== 'active' || onlyA?.kind !== 'active')
@@ -174,7 +174,7 @@ test.each(scenarios)(
     const after = `held-after-refusal-${suffix}`;
     type(shared, before);
     type(onlyA, before);
-    pool.setVisibleDocNames(new Set([sharedName, onlyAName, openingName]));
+    pool.setVisiblePaths(new Set([sharedName, onlyAName, openingName]));
     const opening = pool.open(openingName);
     if (opening?.kind !== 'active') throw new Error('Missing opening page');
     let openingOutcome: 'pending' | 'resolved' | Error = 'pending';
@@ -225,7 +225,7 @@ test.each(scenarios)(
     type(shared, after);
     type(onlyA, after);
     const barrier = `brain-b-write-${suffix}`;
-    await agentWriteMd(b.port, barrier, { docName: sharedName });
+    await agentWriteMd(b.port, barrier, { documentPath: sharedName });
     await pollUntil(
       () => read(b, sharedName).includes(barrier),
       10000,
@@ -295,8 +295,8 @@ test.each(scenarios)(
       expect(shared.provider.isAttached).toBe(false);
       const refusedBeforeDrain = sharedRefusals.length;
       pagePool.setActive(openingName);
-      pagePool.setVisibleDocNames(new Set([openingName]));
-      pagePool.setActivityDocNames(new Set());
+      pagePool.setVisiblePaths(new Set([openingName]));
+      pagePool.setActivityPaths(new Set());
       await pollUntil(
         () => sharedRefusals.length > refusedBeforeDrain,
         15000,
@@ -305,7 +305,7 @@ test.each(scenarios)(
       );
       expect(sharedRefusals.every((reason) => reason === 'brain-mismatch')).toBe(true);
       const secondBarrier = `brain-b-still-serves-${suffix}`;
-      await agentWriteMd(b.port, secondBarrier, { docName: sharedName });
+      await agentWriteMd(b.port, secondBarrier, { documentPath: sharedName });
       await pollUntil(
         () => read(b, sharedName).includes(secondBarrier),
         10000,

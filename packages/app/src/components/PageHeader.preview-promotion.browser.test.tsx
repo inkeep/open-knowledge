@@ -19,10 +19,10 @@ beforeEach(async ({ onTestFinished }) => {
 
 afterEach(cleanup);
 
-function makeProvider(docName: string): HocuspocusProvider {
+function makeProvider(documentPath: string): HocuspocusProvider {
   const provider = new HocuspocusProvider({
     url: 'ws://127.0.0.1:1/collab',
-    name: docName,
+    name: documentPath,
     autoConnect: false,
   });
   onTestFinished(() => provider.destroy());

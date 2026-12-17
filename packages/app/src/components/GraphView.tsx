@@ -16,7 +16,7 @@ import ForceGraph2D, {
 } from 'react-force-graph-2d';
 import { linkedFilePath } from '@/components/linked-document-path';
 import { usePageList } from '@/components/PageListContext';
-import { isKnownPageOrTextDocName } from '@/components/page-membership';
+import { isKnownPageOrTextPath } from '@/components/page-membership';
 import { Spinner } from '@/components/ui/spinner';
 import type { DocumentIndex } from '@/editor/document-index';
 import { prefersReducedMotion, useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -117,7 +117,7 @@ type GraphPointerTarget =
 
 type GraphNavigationIntent = Pick<
   ReturnType<typeof resolveTargetNavigationIntent>,
-  'displayState' | 'hashDocName' | 'hash'
+  'displayState' | 'hashPath' | 'hash'
 >;
 
 function getGraphNodeDisplayState({
@@ -147,14 +147,14 @@ function getGraphNodeInteractiveRadius({
 
 function getActiveGraphNodeCoords({
   nodes,
-  activeDocName,
+  activePath,
 }: {
   nodes: GraphNode[];
-  activeDocName: string;
+  activePath: string;
 }): { x: number; y: number } | null {
-  const activeNode = nodes.find((node) => node.kind === 'doc' && node.docName === activeDocName) as
-    | NodeObject<GraphNode>
-    | undefined;
+  const activeNode = nodes.find(
+    (node) => node.kind === 'doc' && node.documentPath === activePath,
+  ) as NodeObject<GraphNode> | undefined;
   if (typeof activeNode?.x !== 'number' || typeof activeNode?.y !== 'number') return null;
   return { x: activeNode.x, y: activeNode.y };
 }
@@ -179,7 +179,7 @@ function shouldRunFinalSettle({
 function maybeFocusActiveGraphNode({
   fg,
   nodes,
-  activeDocName,
+  activePath,
   zoom,
   focusKey,
   focusState,
@@ -188,7 +188,7 @@ function maybeFocusActiveGraphNode({
 }: {
   fg: ForceGraphMethods<NodeObject<GraphNode>> | undefined;
   nodes: GraphNode[];
-  activeDocName: string;
+  activePath: string;
   zoom: number;
   focusKey: string;
   focusState: FocusState;
@@ -211,7 +211,7 @@ function maybeFocusActiveGraphNode({
 
   const coords = getActiveGraphNodeCoords({
     nodes,
-    activeDocName,
+    activePath,
   });
   if (!coords) return nextState;
 
@@ -277,14 +277,14 @@ function drawGraphLabelPlacements({
 function getGraphNodeHitbox({
   node,
   fg,
-  activeDocName,
+  activePath,
   selectedNodeId,
   globalScale,
   displayState,
 }: {
   node: NodeObject<GraphNode>;
   fg: ForceGraphMethods<NodeObject<GraphNode>>;
-  activeDocName: string;
+  activePath: string;
   selectedNodeId: string | null;
   globalScale: number;
   displayState: GraphDocDisplayState;
@@ -292,7 +292,7 @@ function getGraphNodeHitbox({
   if (typeof node.x !== 'number' || typeof node.y !== 'number') return null;
 
   const state = getGraphNodeVisualState(node, {
-    activeDocName,
+    activePath,
     selectedNodeId,
   });
   const screen = fg.graph2ScreenCoords(node.x, node.y);
@@ -325,14 +325,14 @@ function getGraphNodeAtPoint({
   point,
   fg,
   nodes,
-  activeDocName,
+  activePath,
   selectedNodeId,
   navigationIntentByNodeId,
 }: {
   point: { x: number; y: number };
   fg: ForceGraphMethods<NodeObject<GraphNode>>;
   nodes: GraphNode[];
-  activeDocName: string;
+  activePath: string;
   selectedNodeId: string | null;
   navigationIntentByNodeId: Map<string, { displayState: GraphDocDisplayState }>;
 }): GraphNode | null {
@@ -347,7 +347,7 @@ function getGraphNodeAtPoint({
     const hitbox = getGraphNodeHitbox({
       node,
       fg,
-      activeDocName,
+      activePath,
       selectedNodeId,
       globalScale,
       displayState,
@@ -424,7 +424,7 @@ function isGraphLinkAtPoint({
   });
 }
 
-function getGraphLinkEndpointDocName({
+function getGraphLinkEndpointPath({
   endpoint,
   nodes,
 }: {
@@ -440,11 +440,11 @@ function getGraphLinkEndpointDocName({
       (candidate): candidate is GraphNode & { kind: 'doc' } =>
         candidate.kind === 'doc' && candidate.id === endpoint,
     );
-    return node?.docName ?? null;
+    return node?.documentPath ?? null;
   }
 
   if (endpoint.kind === 'doc') {
-    return endpoint.docName;
+    return endpoint.documentPath;
   }
 
   return null;
@@ -464,7 +464,7 @@ function applyGraphNodeClick({
   documentIndex: DocumentIndex;
   navigationIntent?: GraphNavigationIntent;
   onSelectNode?: (selection: GraphNodeSelection) => void;
-  onDestinationRequested?: (docName: string) => void;
+  onDestinationRequested?: (documentPath: string) => void;
   newWindow?: boolean;
 }): void {
   const action = resolveGraphNodeClickAction(
@@ -482,7 +482,7 @@ function applyGraphNodeClick({
   }
 
   if (action.kind === 'navigate') {
-    onDestinationRequested?.(action.docName);
+    onDestinationRequested?.(action.documentPath);
     pushRoute(action.hash);
     return;
   }
@@ -510,7 +510,7 @@ function handleGraphPointerTapTarget({
   navigationIntentByNodeId: Map<string, GraphNavigationIntent>;
   selectedNodeId: string | null;
   onSelectNode?: (selection: GraphNodeSelection) => void;
-  onDestinationRequested?: (docName: string) => void;
+  onDestinationRequested?: (documentPath: string) => void;
   onBackgroundClick?: () => void;
   button: number;
   newWindow: boolean;
@@ -559,7 +559,7 @@ type GraphDocumentMetadata = Pick<
 >;
 
 export function GraphView({
-  activeDocName,
+  activePath,
   selectedNodeId = null,
   isExpanded = false,
   showUrlNodes = true,
@@ -574,7 +574,7 @@ export function GraphView({
   onClustersChange,
   palette,
 }: {
-  activeDocName: string;
+  activePath: string;
   selectedNodeId?: string | null;
   isExpanded?: boolean;
   showUrlNodes?: boolean;
@@ -582,7 +582,7 @@ export function GraphView({
   className?: string;
   docClickBehavior?: GraphDocClickBehavior;
   onSelectNode?: (selection: GraphNodeSelection) => void;
-  onDestinationRequested?: (docName: string) => void;
+  onDestinationRequested?: (documentPath: string) => void;
   onBackgroundClick?: () => void;
   onActivateSelection?: () => void;
   onStatsChange?: (nodes: number, links: number, loading: boolean) => void;
@@ -634,11 +634,10 @@ export function GraphView({
     pagesByBasename,
   } = usePageList();
   const focusPath =
-    isExpanded || !activeDocName
+    isExpanded || !activePath
       ? null
-      : !pageListLoading ||
-          isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, activeDocName)
-        ? linkedFilePath(activeDocName, { documentIndex, assetPaths })
+      : !pageListLoading || isKnownPageOrTextPath({ pages, filePaths, assetPaths }, activePath)
+        ? linkedFilePath(activePath, { documentIndex, assetPaths })
         : undefined;
 
   useEffect(() => {
@@ -868,7 +867,7 @@ export function GraphView({
   const layoutNodes = displayData.nodes as GraphLabelLayoutNode[];
   const layoutLinks = displayData.links as GraphLabelLayoutLink[];
   const labelDescriptors = buildGraphLabelDescriptors(displayData.nodes);
-  const focusKey = `${activeDocName}|${focusZoom}`;
+  const focusKey = `${activePath}|${focusZoom}`;
   const navigationIntentByNodeId = new Map(
     graphData.nodes.flatMap((node) => {
       if (node.kind !== 'doc') return [];
@@ -879,10 +878,10 @@ export function GraphView({
           pageListLoading || !pageListed
             ? {
                 displayState: 'doc' as const,
-                hashDocName: node.docName,
+                hashPath: node.documentPath,
                 hash: null,
               }
-            : resolveTargetNavigationIntent(node.docName, {
+            : resolveTargetNavigationIntent(node.documentPath, {
                 pages,
                 folderPaths,
                 pagesBySlug,
@@ -945,7 +944,7 @@ export function GraphView({
       focusStateRef.current = maybeFocusActiveGraphNode({
         fg: fgRef.current,
         nodes: graphNodesRef.current,
-        activeDocName,
+        activePath,
         zoom: focusZoom,
         focusKey,
         focusState: focusStateRef.current,
@@ -954,16 +953,16 @@ export function GraphView({
       });
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [focusKey, activeDocName, focusZoom]);
+  }, [focusKey, activePath, focusZoom]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
 
     const harness = {
-      clickDoc(docName: string) {
+      clickDoc(documentPath: string) {
         const node = displayData.nodes.find(
           (candidate): candidate is GraphNode & { kind: 'doc' } =>
-            candidate.kind === 'doc' && candidate.docName === docName,
+            candidate.kind === 'doc' && candidate.documentPath === documentPath,
         );
         if (!node) return false;
         applyGraphNodeClick({
@@ -996,14 +995,14 @@ export function GraphView({
         });
         return true;
       },
-      getNodeVisualState(docName: string) {
+      getNodeVisualState(documentPath: string) {
         const node = displayData.nodes.find(
           (candidate): candidate is GraphNode & { kind: 'doc' } =>
-            candidate.kind === 'doc' && candidate.docName === docName,
+            candidate.kind === 'doc' && candidate.documentPath === documentPath,
         );
         if (!node) return null;
         return getGraphNodeVisualState(node, {
-          activeDocName,
+          activePath,
           selectedNodeId,
         });
       },
@@ -1013,7 +1012,7 @@ export function GraphView({
 
         const node = displayData.nodes.find(
           (candidate): candidate is NodeObject<GraphNode> =>
-            ('docName' in candidate && candidate.docName === nodeKey) ||
+            ('documentPath' in candidate && candidate.documentPath === nodeKey) ||
             ('url' in candidate && candidate.url === nodeKey) ||
             candidate.id === nodeKey,
         );
@@ -1022,7 +1021,7 @@ export function GraphView({
         const hitbox = getGraphNodeHitbox({
           node,
           fg,
-          activeDocName,
+          activePath,
           selectedNodeId,
           globalScale: fg.zoom(),
           displayState: getGraphNodeDisplayState({
@@ -1050,20 +1049,20 @@ export function GraphView({
       isSimulationSettled() {
         return simulationSettledRef.current;
       },
-      getLinkClickPoint(sourceDocName: string, targetDocName: string) {
+      getLinkClickPoint(sourceDocumentPath: string, targetPath: string) {
         const fg = fgRef.current;
         if (!fg) return null;
 
         const link = (displayData.links as LinkObject<GraphNode, GraphLink>[]).find((candidate) => {
-          const source = getGraphLinkEndpointDocName({
+          const source = getGraphLinkEndpointPath({
             endpoint: candidate.source,
             nodes: displayData.nodes,
           });
-          const target = getGraphLinkEndpointDocName({
+          const target = getGraphLinkEndpointPath({
             endpoint: candidate.target,
             nodes: displayData.nodes,
           });
-          return source === sourceDocName && target === targetDocName;
+          return source === sourceDocumentPath && target === targetPath;
         });
         if (!link) return null;
 
@@ -1076,7 +1075,7 @@ export function GraphView({
         const sourceHitbox = getGraphNodeHitbox({
           node: sourceNode,
           fg,
-          activeDocName,
+          activePath,
           selectedNodeId,
           globalScale: fg.zoom(),
           displayState: getGraphNodeDisplayState({
@@ -1087,7 +1086,7 @@ export function GraphView({
         const targetHitbox = getGraphNodeHitbox({
           node: targetNode,
           fg,
-          activeDocName,
+          activePath,
           selectedNodeId,
           globalScale: fg.zoom(),
           displayState: getGraphNodeDisplayState({
@@ -1123,7 +1122,7 @@ export function GraphView({
       }
     };
   }, [
-    activeDocName,
+    activePath,
     docClickBehavior,
     displayData.links,
     displayData.nodes,
@@ -1169,7 +1168,7 @@ export function GraphView({
               point,
               fg,
               nodes: displayData.nodes,
-              activeDocName,
+              activePath,
               selectedNodeId,
               navigationIntentByNodeId,
             });
@@ -1306,7 +1305,7 @@ export function GraphView({
                 focusStateRef.current = maybeFocusActiveGraphNode({
                   fg: fgRef.current,
                   nodes: graphData.nodes,
-                  activeDocName,
+                  activePath,
                   zoom: focusZoom,
                   focusKey,
                   focusState: focusStateRef.current,
@@ -1318,7 +1317,7 @@ export function GraphView({
                 if (keepKeyboardNodeInView(true)) return;
                 const coords = getActiveGraphNodeCoords({
                   nodes: graphData.nodes,
-                  activeDocName,
+                  activePath,
                 });
                 const needsInitialFocus =
                   focusStateRef.current.key !== focusKey || focusStateRef.current.lastX === null;
@@ -1333,7 +1332,7 @@ export function GraphView({
                   focusStateRef.current = maybeFocusActiveGraphNode({
                     fg: fgRef.current,
                     nodes: graphData.nodes,
-                    activeDocName,
+                    activePath,
                     zoom: focusZoom,
                     focusKey,
                     focusState: focusStateRef.current,
@@ -1359,7 +1358,7 @@ export function GraphView({
               nodeRelSize={4}
               nodeVal={(node: NodeObject<GraphNode>) => {
                 const state = getGraphNodeVisualState(node, {
-                  activeDocName,
+                  activePath,
                   selectedNodeId: markedNodeId,
                 });
 
@@ -1377,7 +1376,7 @@ export function GraphView({
                 if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
 
                 const state = getGraphNodeVisualState(node, {
-                  activeDocName,
+                  activePath,
                   selectedNodeId: markedNodeId,
                 });
                 const displayState = getGraphNodeDisplayState({
@@ -1466,7 +1465,7 @@ export function GraphView({
               ) => {
                 if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
                 const state = getGraphNodeVisualState(node, {
-                  activeDocName,
+                  activePath,
                   selectedNodeId: markedNodeId,
                 });
                 const displayState = getGraphNodeDisplayState({
@@ -1509,7 +1508,7 @@ export function GraphView({
                 const placements = planGraphLabels({
                   nodes: bornLayoutNodes,
                   links: layoutLinks,
-                  activeDocName,
+                  activePath,
                   viewport: dimensions,
                   maxLabels: maxVisibleLabels,
                   maxLabelWidthPx,
@@ -1518,7 +1517,7 @@ export function GraphView({
                   projectToScreen: (x, y) => fg.graph2ScreenCoords(x, y),
                   getNodeRadiusPx: (node) => {
                     const state = getGraphNodeVisualState(node, {
-                      activeDocName,
+                      activePath,
                       selectedNodeId: markedNodeId,
                     });
                     const displayState = getGraphNodeDisplayState({

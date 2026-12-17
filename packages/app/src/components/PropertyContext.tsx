@@ -2,8 +2,8 @@ import { createContext, type ReactNode, use, useState } from 'react';
 
 interface PropertyContextValue {
   addPropertySignal: ReadonlyMap<string, number>;
-  requestAddProperty: (docName: string) => void;
-  clearAddProperty: (docName: string) => void;
+  requestAddProperty: (documentPath: string) => void;
+  clearAddProperty: (documentPath: string) => void;
 }
 
 const PropertyContext = createContext<PropertyContextValue | null>(null);
@@ -11,19 +11,19 @@ const PropertyContext = createContext<PropertyContextValue | null>(null);
 export function PropertyProvider({ children }: { children: ReactNode }) {
   const [addPropertySignal, setAddPropertySignal] = useState<Map<string, number>>(() => new Map());
 
-  const requestAddProperty = (docName: string) => {
+  const requestAddProperty = (documentPath: string) => {
     setAddPropertySignal((prev) => {
       const next = new Map(prev);
-      next.set(docName, (prev.get(docName) ?? 0) + 1);
+      next.set(documentPath, (prev.get(documentPath) ?? 0) + 1);
       return next;
     });
   };
 
-  const clearAddProperty = (docName: string) => {
+  const clearAddProperty = (documentPath: string) => {
     setAddPropertySignal((prev) => {
-      if (!prev.has(docName)) return prev;
+      if (!prev.has(documentPath)) return prev;
       const next = new Map(prev);
-      next.delete(docName);
+      next.delete(documentPath);
       return next;
     });
   };

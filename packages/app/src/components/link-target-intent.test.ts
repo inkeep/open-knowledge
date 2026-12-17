@@ -14,9 +14,9 @@ describe('resolveLinkTargetIntent', () => {
       resolvedTarget: {
         kind: 'doc',
         target: 'reports.md',
-        docName: 'reports.md',
+        documentPath: 'reports.md',
       },
-      hashDocName: 'reports.md',
+      hashPath: 'reports.md',
       hash: null,
     });
   });
@@ -33,10 +33,10 @@ describe('resolveLinkTargetIntent', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/index.md',
+        documentPath: 'reports/index.md',
         noteKind: 'canonical-index',
       },
-      hashDocName: 'reports',
+      hashPath: 'reports',
       hash: null,
     });
   });
@@ -53,10 +53,10 @@ describe('resolveLinkTargetIntent', () => {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/reports.mdx',
+        documentPath: 'reports/reports.mdx',
         noteKind: 'legacy-folder-note',
       },
-      hashDocName: 'reports',
+      hashPath: 'reports',
       hash: null,
     });
   });
@@ -75,7 +75,7 @@ describe('resolveLinkTargetIntent', () => {
         target: 'reports',
         folderPath: 'reports',
       },
-      hashDocName: 'reports',
+      hashPath: 'reports',
       hash: null,
     });
   });
@@ -89,7 +89,7 @@ describe('resolveLinkTargetIntent', () => {
       kind: 'navigate',
       displayState: 'folder',
       resolvedTarget: { kind: 'folder', folderPath: 'Café' },
-      hashDocName: 'Café',
+      hashPath: 'Café',
     });
   });
 
@@ -122,9 +122,9 @@ describe('resolveLinkTargetIntent', () => {
       resolvedTarget: {
         kind: 'doc',
         target: 'my-notes.md',
-        docName: 'my-notes.md',
+        documentPath: 'my-notes.md',
       },
-      hashDocName: 'my-notes.md',
+      hashPath: 'my-notes.md',
       hash: null,
     });
   });
@@ -139,10 +139,10 @@ describe('resolveLinkTargetIntent', () => {
       displayState: 'resolved',
       resolvedTarget: {
         kind: 'doc',
-        docName: '__skill__/global/test/references/notes',
+        documentPath: '__skill__/global/test/references/notes',
         target: '__skill__/global/test/references/notes',
       },
-      hashDocName: '__skill__/global/test/references/notes',
+      hashPath: '__skill__/global/test/references/notes',
       hash: null,
     });
   });

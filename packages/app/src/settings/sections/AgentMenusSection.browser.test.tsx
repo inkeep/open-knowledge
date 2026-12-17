@@ -37,8 +37,8 @@ import { memorySettingsStore } from '../../../../server/src/public-api/settings-
 import { AgentMenusSection } from './AgentMenusSection';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 vi.mock('@/lib/use-brain', () => ({
   useBrain: () => ({ contentDir: '/tmp/project', pathSeparator: '/' }),
@@ -171,7 +171,7 @@ function renderMenusBesideTheirReaders(device = createDeviceSettingsFixture()) {
                 location="Agent connections"
                 open={() => {}}
               />
-              <BottomComposer docName="field-guide" surface="wysiwyg" />
+              <BottomComposer documentPath="field-guide" surface="wysiwyg" />
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger>File actions</DropdownMenuTrigger>
                 <DropdownMenuContent>

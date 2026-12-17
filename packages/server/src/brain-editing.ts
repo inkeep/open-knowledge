@@ -173,7 +173,7 @@ interface BrainEditFields<Kind extends BrainEditKind> {
   readonly resourceAccess?: DocumentRequestAccess;
   kind: Kind;
   body: Record<string, unknown>;
-  docName?: string;
+  documentPath?: string;
   documentId?: string;
   sessionId?: string;
   agent: ReturnType<typeof parseAgentBodyFields>;
@@ -198,7 +198,7 @@ interface BrainEditFields<Kind extends BrainEditKind> {
 
 export interface BrainEdit<Kind extends BrainEditKind = BrainEditKind> {
   readonly answer: BrainEditAnswers[Kind];
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly documentId?: string;
   readonly source: string;
   readonly heldSave?: HeldSave;
@@ -335,7 +335,7 @@ async function editBudgetedBrainDocument<Kind extends BrainEditKind>(
   request: BrainEditRequest<Kind>,
 ): Promise<BrainEdit<Kind>> {
   const budget = application.workBudget;
-  const name = admissibleTarget(application, request.docName ?? request.body.docName);
+  const name = admissibleTarget(application, request.documentPath ?? request.body.documentPath);
   if (!budget || name === undefined) return editAdmittedBrainDocument(application, request);
   const { documents, loadingDocuments } = application.hocuspocus;
   const cold = !documents.has(name) && !loadingDocuments.has(name);
@@ -542,7 +542,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
   const input =
     patch || frontmatter
       ? {
-          docName: (patch ?? frontmatter)?.docName,
+          documentPath: (patch ?? frontmatter)?.documentPath,
           markdown: '',
           position: 'patch' as const,
           extension: undefined,
@@ -550,7 +550,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
       : (request.wholeFileWrite ? WholeFileWriteRequestSchema : AgentWriteMdRequestSchema).parse(
           body,
         );
-  const requested = request.docName ?? input.docName ?? '';
+  const requested = request.documentPath ?? input.documentPath ?? '';
   let name = writeTargetPath(application, requested, input.extension);
   refuseBuiltinSkillFile(readOnlySkillsOf(application), name);
   const resourceAccess = request.resourceAccess;
@@ -623,7 +623,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
             brokenLinkSuppression: null,
           }),
         ),
-        docName: storedDocumentPath(created.path),
+        documentPath: storedDocumentPath(created.path),
         source: input.markdown,
       }));
     };
@@ -979,7 +979,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
     const settled = await settledOnDisk(disk, name, before, intake, edited.diverged);
     return {
       answer: EDIT_ANSWERS[kind].parse({ ...edited.result, ...settled?.fields }),
-      docName: name,
+      documentPath: name,
       ...(writtenId === undefined ? {} : { documentId: writtenId }),
       source: edited.source,
       ...heldSaveOf(settled),
@@ -1034,7 +1034,7 @@ function answerCreated<Kind extends BrainEditKind>(
     const settled = await settledOnDisk(disk, name, undefined, false, divergence !== undefined);
     return {
       answer: EDIT_ANSWERS[request.kind].parse({ ...answer, ...settled?.fields }),
-      docName: name,
+      documentPath: name,
       source,
       ...heldSaveOf(settled),
     };
@@ -1184,7 +1184,7 @@ export async function editResponse(
   const [render, advice] = await Promise.all([
     validateMermaidFences(source, name).catch(() => undefined),
     writeAdvisor({
-      docName: name,
+      documentPath: name,
       source,
       ...(links === undefined ? {} : { links }),
     }),

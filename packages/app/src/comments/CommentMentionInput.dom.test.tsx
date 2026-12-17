@@ -60,8 +60,8 @@ function answerPeopleRequests(): void {
 }
 
 const fetchPages = vi.fn(async () => [
-  { docName: 'notes/plan.md', title: 'Plan', kind: 'page' },
-  { docName: 'notes', title: 'Notes', kind: 'folder' },
+  { documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' },
+  { documentPath: 'notes', title: 'Notes', kind: 'folder' },
 ]);
 vi.doMock('../editor/extensions/wiki-link-suggestion', () => ({
   fetchPages,

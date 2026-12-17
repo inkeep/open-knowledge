@@ -112,7 +112,7 @@ function savePageInClosedFolder() {
     ...defaultListing,
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName: 'archive/saved.md',
+      documentPath: 'archive/saved.md',
       docExt: '.md',
       path: 'archive/saved.md',
     }),
@@ -338,7 +338,7 @@ test('Chromium exposes the actual file name and the reason its sync failed', asy
 
 test('the resting Files labels distinguish a README page from its namesake stored file', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
+    { kind: 'document', documentPath: 'README.md', docExt: '.md', path: 'README.md' },
     {
       kind: 'asset',
       path: 'README',
@@ -370,7 +370,7 @@ test('the resting Files labels distinguish a README page from its namesake store
 test('the resting Files labels keep an unrelated extensionless file unqualified', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
     ...defaultListing,
-    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
+    { kind: 'document', documentPath: 'README.md', docExt: '.md', path: 'README.md' },
     { kind: 'asset', path: 'README', assetExt: '', mediaKind: 'text', referencedBy: [] },
     { kind: 'asset', path: 'LICENSE', assetExt: '', mediaKind: 'text', referencedBy: [] },
   ]);
@@ -503,7 +503,7 @@ test.each([
     ...defaultListing,
     { kind: 'asset', path: 'recording.mov', assetExt: 'mov', referencedBy: [] },
     { kind: 'asset', path: 'image.png', assetExt: 'png', referencedBy: [] },
-    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
+    { kind: 'document', documentPath: 'README.md', docExt: '.md', path: 'README.md' },
     {
       kind: 'asset',
       path: 'README',
@@ -581,8 +581,8 @@ test.each([
   served.savedDocs.add('Link.md');
   served.listing = DocumentListEntrySchema.array().parse([
     ...defaultListing,
-    { kind: 'document', docName: 'AGENTS.md', docExt: '.md', path: 'AGENTS.md' },
-    { kind: 'document', docName: 'CLAUDE.md', docExt: '.md', path: 'CLAUDE.md' },
+    { kind: 'document', documentPath: 'AGENTS.md', docExt: '.md', path: 'AGENTS.md' },
+    { kind: 'document', documentPath: 'CLAUDE.md', docExt: '.md', path: 'CLAUDE.md' },
     {
       kind: 'asset',
       path: 'unfinished.pdf',
@@ -643,7 +643,7 @@ test.each([
     const pending = queue.enqueue(
       new File([assetBytes('png')], 'wait.png', { type: 'image/png' }),
       {
-        parentDocName: 'welcome.md',
+        parentPath: 'welcome.md',
         placement: 'parent_dir',
         folder: '',
       },
@@ -793,7 +793,7 @@ test('only the Files row showing the menu button gives up space for it', async (
   const longName = 'Welcome and planning notes for the next release of this project';
   const longPath = `${longName}.md`;
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: longPath, docExt: '.md', path: longPath },
+    { kind: 'document', documentPath: longPath, docExt: '.md', path: longPath },
     { kind: 'asset', path: 'Draft.pdf', assetExt: 'pdf', state: 'uploading', referencedBy: [] },
   ]);
   const queries = createQueryClient();
@@ -857,7 +857,7 @@ test('scrolling gives the Files menu cell back to the name while the button is h
   const longName = 'Welcome and planning notes for the next release of this project';
   const longPath = `${longName}.md`;
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: longPath, docExt: '.md', path: longPath },
+    { kind: 'document', documentPath: longPath, docExt: '.md', path: longPath },
   ]);
   const queries = createQueryClient();
   onTestFinished(() => queries.clear());
@@ -951,7 +951,12 @@ test('in Arabic the Files menu button sits at the inline end, beside the row sta
 
 test('the visible top folder keeps its loading spinner beside its menu button', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'Projects/Brief.md', docExt: '.md', path: 'Projects/Brief.md' },
+    {
+      kind: 'document',
+      documentPath: 'Projects/Brief.md',
+      docExt: '.md',
+      path: 'Projects/Brief.md',
+    },
   ]);
   const children = Promise.withResolvers<void>();
   const queries = createQueryClient();
@@ -1109,8 +1114,8 @@ test.for(
   } finally {
     if (outcome === 'success') {
       served.listing = served.listing.map((entry) => {
-        if (entry.kind === 'document' && entry.docName === sourceRow)
-          return { ...entry, docName: toPath, path: toPath };
+        if (entry.kind === 'document' && entry.documentPath === sourceRow)
+          return { ...entry, documentPath: toPath, path: toPath };
         if (entry.kind === 'asset' && entry.path === sourceRow) return { ...entry, path: toPath };
         return entry;
       });
@@ -1185,9 +1190,9 @@ test.each([
 
 test('a document keeps its offline cue while a same-stem sibling is being trashed', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'first.md', docExt: '.md', path: 'first.md' },
-    { kind: 'document', docName: 'note.md', path: 'note.md' },
-    { kind: 'document', docName: 'note.mdx', path: 'note.mdx' },
+    { kind: 'document', documentPath: 'first.md', docExt: '.md', path: 'first.md' },
+    { kind: 'document', documentPath: 'note.md', path: 'note.md' },
+    { kind: 'document', documentPath: 'note.mdx', path: 'note.mdx' },
   ]);
   const client = createQueryClient();
   onTestFinished(() => client.clear());
@@ -1210,8 +1215,8 @@ test('a document keeps its offline cue while a same-stem sibling is being trashe
 
 test('only partially available cloud content gets offline cues, and setup or reconnection clears them', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'first.md', docExt: '.md', path: 'first.md' },
-    { kind: 'document', docName: 'second.md', docExt: '.md', path: 'second.md' },
+    { kind: 'document', documentPath: 'first.md', docExt: '.md', path: 'first.md' },
+    { kind: 'document', documentPath: 'second.md', docExt: '.md', path: 'second.md' },
     {
       kind: 'asset',
       path: 'unfinished.pdf',

@@ -199,7 +199,7 @@ export function createChatLaunches({
           failureMessage = message;
         },
         prompt: intent.prompt,
-        docName: intent.docName,
+        documentPath: intent.documentPath,
         titleHint: intent.titleHint,
         attachments: intent.attachments ?? undefined,
         attachmentDraftId: intent.attachmentDraftId,

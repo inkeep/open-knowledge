@@ -22,7 +22,7 @@ const FRESH_HEADINGS: HeadingEntry[] = [
 type FakeProvider = { document: Y.Doc; isSynced: true; on: () => void; off: () => void };
 
 let providers: Record<TestDocumentPath, FakeProvider>;
-let selection: { activeDocName: TestDocumentPath; activeProvider: FakeProvider };
+let selection: { activePath: TestDocumentPath; activeProvider: FakeProvider };
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => selection,
@@ -36,7 +36,7 @@ function syncedProvider(): FakeProvider {
 function outlineTree(path: TestDocumentPath) {
   return (
     <PageListProvider>
-      <OutlinePanel docName={path} isSourceMode={false} />
+      <OutlinePanel documentPath={path} isSourceMode={false} />
     </PageListProvider>
   );
 }
@@ -56,7 +56,7 @@ function outlineResult(view: RenderResult) {
 }
 
 function selectDocument(view: RenderResult, path: TestDocumentPath): void {
-  selection = { activeDocName: path, activeProvider: providers[path] };
+  selection = { activePath: path, activeProvider: providers[path] };
   view.rerender(outlineTree(path));
 }
 
@@ -103,7 +103,7 @@ describe('OutlinePanel document freshness', () => {
       .getText('source')
       .insert(0, '# Alpha launch\n\n## Beta section\n\n### Gamma detail');
     providers['beta.md'].document.getText('source').insert(0, '# Other document');
-    selection = { activeDocName: 'alpha.md', activeProvider: providers['alpha.md'] };
+    selection = { activePath: 'alpha.md', activeProvider: providers['alpha.md'] };
     stubApiRoutes({
       '/v1/brains/local/files': () =>
         Response.json(

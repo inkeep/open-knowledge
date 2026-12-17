@@ -23,7 +23,7 @@ function Documents({ shown }: { shown: 'notes' | 'other' }) {
   return (
     <>
       <ParkingActivity visible={shown === 'notes'}>
-        <EditorDocumentActivityProvider active={shown === 'notes'} docName="notes">
+        <EditorDocumentActivityProvider active={shown === 'notes'} documentPath="notes">
           <EditorContent editor={editor} />
         </EditorDocumentActivityProvider>
       </ParkingActivity>

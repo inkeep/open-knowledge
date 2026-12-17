@@ -103,7 +103,7 @@ describe('C3: mixed-mode concurrent edits', () => {
         (after.mapDrivenSpliceMemoSkips['entry-already-current'] ?? 0) -
           (before.mapDrivenSpliceMemoSkips['entry-already-current'] ?? 0),
       ).toBeGreaterThan(0);
-      const serverBody = getServerState(server, clients[0].docName)?.fullMd ?? '';
+      const serverBody = getServerState(server, clients[0].documentPath)?.fullMd ?? '';
       expect(serverBody).toContain('C3-REMOTE-SOURCE');
     } finally {
       for (const c of clients) await c.cleanup();
@@ -111,14 +111,14 @@ describe('C3: mixed-mode concurrent edits', () => {
   });
 
   test('WYSIWYG + source with seed content — no content loss', async () => {
-    const docName = `c3-seed-${crypto.randomUUID()}.md`;
+    const documentPath = `c3-seed-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
-      await agentWriteMd(server.port, '# Shared Base\n\nSeed content.', { docName });
+      await agentWriteMd(server.port, '# Shared Base\n\nSeed content.', { documentPath });
       await pollUntil(() => clients[0].ytext.toString().includes('Seed content'), 5000);
       await pollUntil(() => clients[1].ytext.toString().includes('Seed content'), 5000);
       await wait(500);
@@ -220,10 +220,10 @@ describe('C3: mixed-mode concurrent edits', () => {
   });
 
   test('mixed-mode with agent write — all three write surfaces converge', async () => {
-    const docName = `c3-agent-${crypto.randomUUID()}.md`;
+    const documentPath = `c3-agent-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
@@ -242,7 +242,7 @@ describe('C3: mixed-mode concurrent edits', () => {
       await wait(400);
 
       await agentWriteMd(server.port, '\n\nC3-AGENT-SERVER-WRITE\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 

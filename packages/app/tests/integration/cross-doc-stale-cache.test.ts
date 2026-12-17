@@ -41,11 +41,13 @@ afterEach(async () => {
   }
 }, 45_000);
 
-async function syncOpenDoc(pool: ProviderPool, docName: string): Promise<void> {
-  pool.open(docName);
-  pool.setActive(docName);
+async function syncOpenDoc(pool: ProviderPool, documentPath: string): Promise<void> {
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(
-    () => pool.getActive()?.docName === docName && pool.getActive()?.provider.isSynced === true,
+    () =>
+      pool.getActive()?.documentPath === documentPath &&
+      pool.getActive()?.provider.isSynced === true,
     10_000,
     50,
   );
@@ -115,12 +117,16 @@ describe('Cross-document stale cache (epoch-scoped IDB)', () => {
     expect((settledB.match(/BB-TAIL-VVt4/g) ?? []).length).toBe(1);
     expect((settledB.match(/# Doc B/g) ?? []).length).toBe(1);
 
-    const docBPersistenceCalls = persistenceCreateCalls.filter((a) => a.docName === DOC_B_NAME);
+    const docBPersistenceCalls = persistenceCreateCalls.filter(
+      (a) => a.documentPath === DOC_B_NAME,
+    );
     expect(docBPersistenceCalls.length).toBeGreaterThan(0);
     for (const args of docBPersistenceCalls) {
       expect(args.serverInstanceId).toBe(secondServerId);
       expect(
-        args.serverInstanceId.length > 0 && args.branch.length > 0 && args.docName === DOC_B_NAME,
+        args.serverInstanceId.length > 0 &&
+          args.branch.length > 0 &&
+          args.documentPath === DOC_B_NAME,
       ).toBe(true);
     }
   }, 35_000);

@@ -48,7 +48,7 @@ async function openTabMenuAs(role: 'viewer' | 'editor') {
             target={{
               kind: 'doc',
               target: 'guides/onboarding.md',
-              docName: 'guides/onboarding.md',
+              documentPath: 'guides/onboarding.md',
             }}
             onRename={() => {}}
           />

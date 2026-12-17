@@ -40,7 +40,7 @@ describe('scope-move round-trip keeps the skill openable', () => {
     });
     expect(put.status).toBe(201);
     const createdPath = ((await put.json()) as { path: string }).path;
-    const brainDocName = createdPath;
+    const brainRoomName = createdPath;
 
     const move = async (fromScope: string, toScope: string) => {
       const res = await cliFetch(`${base()}/v1/local/skills/move-scope`, {
@@ -71,9 +71,9 @@ describe('scope-move round-trip keeps the skill openable', () => {
 
     expect(existsSync(join(server.contentDir, backEntry?.path ?? ''))).toBe(true);
 
-    const backDocName = backEntry?.path ?? '';
-    expect(backDocName).toBe(brainDocName);
-    const client = await createTestClient(server.port, backDocName);
+    const backPath = backEntry?.path ?? '';
+    expect(backPath).toBe(brainRoomName);
+    const client = await createTestClient(server.port, backPath);
     try {
       await expect
         .poll(() => client.ytext.toString(), { timeout: 15_000, interval: 250 })

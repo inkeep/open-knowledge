@@ -12,7 +12,7 @@ import type { FileEntry } from './file-tree-utils';
 const MODIFIED = '2026-11-23T00:00:00.000Z';
 
 function doc(path: string): FileEntry {
-  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified: MODIFIED };
+  return { kind: 'document', documentPath: path, docExt: '.md', size: 1, modified: MODIFIED };
 }
 
 const BRAIN: FileEntry[] = [
@@ -33,11 +33,11 @@ const scenario = vi.hoisted(() => ({
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: scenario.activeDoc,
+    activePath: scenario.activeDoc,
     activeTarget:
       scenario.activeDoc === null
         ? null
-        : { kind: 'doc', target: scenario.activeDoc, docName: scenario.activeDoc },
+        : { kind: 'doc', target: scenario.activeDoc, documentPath: scenario.activeDoc },
     closeTabs: () => {},
     closeDocument: () => {},
     isNewTabActive: false,

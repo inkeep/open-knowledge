@@ -34,9 +34,9 @@ function caretDistancePastCode(page: Page): Promise<number | null> {
 }
 
 async function typeInlineCode(page: Page, api: ApiHelpers) {
-  const docName = `inline-code-caret-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `inline-code-caret-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: `${FIRST_LINE}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
   await placeCaretAtEndOfText(page, FIRST_LINE);

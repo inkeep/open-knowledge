@@ -65,22 +65,22 @@ const accountId = 'creator';
 const brainId = '11111111-2222-4333-8444-555555555555';
 const copies: string[] = [];
 const documentId = fixtureId('document', 'untitled.md');
-const receipt = { docName: 'untitled.md', documentId };
+const receipt = { documentPath: 'untitled.md', documentId };
 
-function storedCopyName(docName: string, brain: string): string {
+function storedCopyName(documentPath: string, brain: string): string {
   return (
     clientPersistenceDbName({
       accountId,
       storageScope: cloudBrainScope(accountId, brain, location.origin),
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: '',
-      docName,
+      documentPath,
     }) ?? expect.unreachable('a Cloud brain names its copies')
   );
 }
 
-async function storeCopy(docName: string, brain = brainId): Promise<void> {
-  const name = storedCopyName(docName, brain);
+async function storeCopy(documentPath: string, brain = brainId): Promise<void> {
+  const name = storedCopyName(documentPath, brain);
   copies.push(name);
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open(name);
@@ -98,7 +98,7 @@ function settlementWithNothingUnsent() {
 
 async function listedNames() {
   const { entries } = await fetchDocumentListShared({ fresh: true });
-  return entries.map((entry) => (entry.kind === 'document' ? entry.docName : entry.kind));
+  return entries.map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.kind));
 }
 
 beforeEach(() => {
@@ -327,7 +327,7 @@ test('a create still running when setup finishes is made on the server instead',
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       asked.push(String(input instanceof Request ? input.url : input));
-      return Response.json({ docName: 'untitled.md' });
+      return Response.json({ documentPath: 'untitled.md' });
     }),
   );
   try {
@@ -374,7 +374,9 @@ test('the file tree shows the same pages at the top level without asking the ser
   const top = await tree.listPage(request(''));
   expect(
     top.kind === 'page'
-      ? top.page.entries.map((entry) => (entry.kind === 'document' ? entry.docName : entry.kind))
+      ? top.page.entries.map((entry) =>
+          entry.kind === 'document' ? entry.documentPath : entry.kind,
+        )
       : top,
   ).toEqual(['untitled.md', 'written before reload.md']);
   const nested = await tree.listPage(request('notes'));
@@ -417,7 +419,7 @@ test('the page list saved on this device keeps the pages written during setup th
     entries: [
       {
         kind: 'document',
-        docName: 'from the server.md',
+        documentPath: 'from the server.md',
         path: 'from the server.md',
         docExt: '.md',
       },
@@ -428,7 +430,7 @@ test('the page list saved on this device keeps the pages written during setup th
 
   const saved = await savedDocumentListing();
 
-  expect(saved?.map((entry) => [entry.docName, entry.path])).toEqual([
+  expect(saved?.map((entry) => [entry.documentPath, entry.path])).toEqual([
     ['from the server.md', 'from the server.md'],
     ['written before reload.md', 'written before reload.md'],
   ]);
@@ -486,7 +488,9 @@ test('when setup finishes, the file tree keeps the pages written during setup un
     });
     if (page.kind !== 'page') throw new Error(`expected a page, got ${page.kind}`);
     return {
-      names: page.page.entries.map((entry) => (entry.kind === 'document' ? entry.docName : '')),
+      names: page.page.entries.map((entry) =>
+        entry.kind === 'document' ? entry.documentPath : '',
+      ),
       revision: page.page.revision,
     };
   };
@@ -517,7 +521,7 @@ test('once the writing has reached the brain, a page made during setup and left 
     storageScope: cloudBrainScope(accountId, brainId, location.origin),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: '',
-    docName: 'written.md',
+    documentPath: 'written.md',
     doc,
   });
   await persistence.whenSynced;
@@ -531,7 +535,7 @@ test('once the writing has reached the brain, a page made during setup and left 
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input instanceof Request ? input.url : input).endsWith('brain:createPage'))
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
-      return Response.json({ docName: 'untitled.md' });
+      return Response.json({ documentPath: 'untitled.md' });
     }),
   );
   try {
@@ -591,7 +595,7 @@ test('a page another tab makes while setup is being finished here is created too
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
         if (created.length === 1) notePageMadeDuringSetup(accountId, brainId, 'second.md');
       }
-      return Response.json({ docName: 'untitled.md' });
+      return Response.json({ documentPath: 'untitled.md' });
     }),
   );
   try {
@@ -899,7 +903,7 @@ test.each(['refused', 'expired'])(
       const url = String(input instanceof Request ? input.url : input);
       if (url.endsWith('brain:createPage')) {
         keys.push(idempotencyKeyOf(init?.body));
-        if (keys.length > 1) return Response.json({ docName: 'untitled.md' });
+        if (keys.length > 1) return Response.json({ documentPath: 'untitled.md' });
         if (reason === 'refused')
           return Response.json(
             { type: 'urn:openknowledge:error:document-already-exists', title: 'Already exists' },
@@ -968,7 +972,7 @@ test.each([503, 429])(
         expect.objectContaining({ brainId, path: 'untitled.md' }),
       );
       expect(pageCreateRefusals()).toEqual([
-        { docName: 'untitled.md', detail: null, attempt: 'refused', keptIn: 'device' },
+        { documentPath: 'untitled.md', detail: null, attempt: 'refused', keptIn: 'device' },
       ]);
       resetPendingBrainsForTests();
       openInAnotherPage();
@@ -1005,7 +1009,7 @@ test('retrying a refused page made during setup sends one create while the same 
   presentPendingBrain(null);
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const answer = Promise.withResolvers<Response>();
-  onTestFinished(() => answer.resolve(Response.json({ docName: 'untitled.md' })));
+  onTestFinished(() => answer.resolve(Response.json({ documentPath: 'untitled.md' })));
   try {
     const keys: unknown[] = [];
     const refused = recordCreates(
@@ -1020,7 +1024,7 @@ test('retrying a refused page made during setup sends one create while the same 
     );
     expect(refused).toEqual([{ path: 'untitled.md' }]);
     expect(pageCreateRefusals()).toEqual([
-      { docName: 'untitled.md', detail: null, attempt: 'refused', keptIn: 'device' },
+      { documentPath: 'untitled.md', detail: null, attempt: 'refused', keptIn: 'device' },
     ]);
 
     const created = recordCreates(() => answer.promise, keys);
@@ -1054,13 +1058,13 @@ test('retrying a refused page made during setup sends one create while the same 
     await expect.element(stillRefused.getByRole('button', { name: 'Try again' })).toBeEnabled();
     expect(created).toEqual([{ path: 'untitled.md' }]);
     const finalAnswer = Promise.withResolvers<Response>();
-    onTestFinished(() => finalAnswer.resolve(Response.json({ docName: 'untitled.md' })));
+    onTestFinished(() => finalAnswer.resolve(Response.json({ documentPath: 'untitled.md' })));
     const finalCreates = recordCreates(() => finalAnswer.promise, keys);
     await stillRefused.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => finalCreates).toEqual([{ path: 'untitled.md' }]);
     expect(card).toHaveAccessibleName("Still couldn't create untitled");
     await expect.element(stillRefused.getByRole('button', { name: 'Trying again' })).toBeDisabled();
-    finalAnswer.resolve(Response.json({ docName: 'untitled.md' }));
+    finalAnswer.resolve(Response.json({ documentPath: 'untitled.md' }));
     await expect.element(stillRefused).not.toBeInTheDocument();
     expect(keys).toEqual([expect.any(String), keys[0], keys[0]]);
     expect(pageCreateRefusals()).toEqual([]);
@@ -1129,7 +1133,7 @@ test('after the first local read fails, Try again sends only the selected setup 
       settlementWithNothingUnsent(),
     );
     expect(created).toEqual([]);
-    expect(pageCreateRefusals().map(({ docName }) => docName)).toEqual([
+    expect(pageCreateRefusals().map(({ documentPath }) => documentPath)).toEqual([
       'untitled.md',
       'another.md',
     ]);
@@ -1206,7 +1210,7 @@ test('a failed local read ends this setup pass without discarding the pending pa
     expect(owedPages()).toEqual([{ phase: 'ready', pages: ['untitled.md'] }]);
 
     const refused = pageCreateRefusals();
-    expect(refused).toMatchObject([{ docName: 'untitled.md', attempt: 'refused' }]);
+    expect(refused).toMatchObject([{ documentPath: 'untitled.md', attempt: 'refused' }]);
     databases.mockRejectedValueOnce(new DOMException('Still unavailable', 'UnknownError'));
     expect(await retryPageCreate('untitled.md')).toBe(false);
     expect(created).toEqual([]);
@@ -1310,14 +1314,14 @@ test('a tab that starts following the pages made during setup before its account
 });
 
 test('pages carried from setup sit beside nested pages the server lists, and a page the server lists under another letter case is not carried twice', () => {
-  const page = (docName: string) => ({ kind: 'document', docName });
+  const page = (documentPath: string) => ({ kind: 'document', documentPath });
   const listed = [page('notes/Café résumé.md'), page('Untitled.md')];
 
   expect(
     withPagesCarriedFromSetup(
       listed,
       [page('untitled.md'), page('written.md')],
-      (entry) => entry.docName,
+      (entry) => entry.documentPath,
     ),
   ).toEqual([page('notes/Café résumé.md'), page('Untitled.md'), page('written.md')]);
 });

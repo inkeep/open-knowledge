@@ -7,6 +7,7 @@ export * from './folder-bindings.ts';
 export { FolderWorkspaceUnavailableError } from './folder-destination.ts';
 export * from './folder-git-coverage.ts';
 export * from './folder-host.ts';
+export * from './folder-messages.ts';
 export * from './folder-review.ts';
 export * from './folder-safety.ts';
 export * from './folder-settle.ts';

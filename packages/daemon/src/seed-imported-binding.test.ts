@@ -75,7 +75,7 @@ describe('seedImportedBinding', () => {
   function snapshotDoc(relPath: string, body: string): ImportedDocumentSeed {
     return {
       relPath,
-      docName: relPath,
+      documentPath: relPath,
       replicaUpdate: replicaOf(body),
       baseBytes: encoder.encode(body),
     };
@@ -190,9 +190,9 @@ describe('seedImportedBinding', () => {
       const result = await seed([
         snapshotDoc('a.md', 'a\n'),
         snapshotDoc('a.mdx', 'a mdx\n'),
-        { ...snapshotDoc('notes.bin', 'plain\n'), docName: 'notes' },
+        { ...snapshotDoc('notes.bin', 'plain\n'), documentPath: 'notes' },
         snapshotDoc('config.yaml', 'a: 1\n'),
-        { ...snapshotDoc('b.md', 'b\n'), docName: 'B' },
+        { ...snapshotDoc('b.md', 'b\n'), documentPath: 'B' },
         snapshotDoc('link.md', 'secret\n'),
       ]);
       expect(result.documents.seeded).toEqual(['a.md', 'a.mdx', 'config.yaml']);

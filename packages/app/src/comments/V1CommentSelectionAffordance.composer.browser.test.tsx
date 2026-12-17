@@ -196,7 +196,7 @@ test('in Cloud, arrow keys select visibility and move to and from the submit but
   renderWithI18n(
     <V1CommentSelectionAffordance
       editor={editor}
-      docName="example.md"
+      documentPath="example.md"
       docId="doc-1"
       shortcutEnabled={false}
     />,
@@ -245,7 +245,7 @@ test('posting on a local brain queues a private comment and collapses the select
   renderWithI18n(
     <V1CommentSelectionAffordance
       editor={editor}
-      docName="example.md"
+      documentPath="example.md"
       docId="doc-1"
       shortcutEnabled={false}
     />,
@@ -277,7 +277,7 @@ test.each([
     renderWithI18n(
       <V1CommentSelectionAffordance
         editor={editor}
-        docName="example.md"
+        documentPath="example.md"
         docId="doc-1"
         shortcutEnabled={false}
       />,
@@ -336,7 +336,7 @@ test('in the Cloud desktop app, a new private comment can ask one of your agents
     renderWithI18n(
       <V1CommentSelectionAffordance
         editor={editor}
-        docName="example.md"
+        documentPath="example.md"
         docId="doc-1"
         shortcutEnabled={false}
       />,
@@ -418,7 +418,7 @@ describe('the comment composer beside a modal dialog', () => {
           <>
             <V1CommentSelectionAffordance
               editor={editor}
-              docName="example.md"
+              documentPath="example.md"
               docId="doc-1"
               shortcutEnabled={false}
             />
@@ -454,7 +454,7 @@ describe('the comment composer beside a modal dialog', () => {
     renderWithI18n(
       <V1CommentSelectionAffordance
         editor={selectedTextEditor()}
-        docName="example.md"
+        documentPath="example.md"
         docId="doc-1"
         shortcutEnabled={false}
       />,
@@ -491,7 +491,7 @@ describe('the comment composer while the editor is hidden', () => {
     renderWithI18n(
       <V1CommentSelectionAffordance
         editor={selectedTextEditor()}
-        docName="example.md"
+        documentPath="example.md"
         docId="doc-1"
         shortcutEnabled={false}
       />,

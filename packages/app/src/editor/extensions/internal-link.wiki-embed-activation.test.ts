@@ -54,7 +54,7 @@ afterEach(() => {
   __resetPageListCacheForTests();
 });
 
-function mountInlineEmbed(target: string, docName: string, href = target) {
+function mountInlineEmbed(target: string, documentPath: string, href = target) {
   const host = globalThis.document.createElement('div');
   globalThis.document.body.appendChild(host);
   const editor = new Editor({
@@ -74,7 +74,7 @@ function mountInlineEmbed(target: string, docName: string, href = target) {
         },
       ],
     },
-    extensions: [StarterKit.configure({ link: false }), InternalLink.configure({ docName })],
+    extensions: [StarterKit.configure({ link: false }), InternalLink.configure({ documentPath })],
   });
   liveEditors.add(editor);
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1)));

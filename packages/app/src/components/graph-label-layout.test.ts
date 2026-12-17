@@ -9,14 +9,14 @@ import { buildGraphLabelDescriptors } from './graph-label-utils';
 function plan({
   nodes,
   links = [],
-  activeDocName = '',
+  activePath = '',
   viewport = { width: 200, height: 120 },
   maxLabels = 8,
   maxLabelWidthPx = 120,
 }: {
   nodes: GraphLabelLayoutNode[];
   links?: GraphLabelLayoutLink[];
-  activeDocName?: string;
+  activePath?: string;
   viewport?: { width: number; height: number };
   maxLabels?: number;
   maxLabelWidthPx?: number;
@@ -24,7 +24,7 @@ function plan({
   return planGraphLabels({
     nodes,
     links,
-    activeDocName,
+    activePath,
     viewport,
     maxLabels,
     maxLabelWidthPx,
@@ -58,7 +58,7 @@ describe('planGraphLabels', () => {
       { id: 'other', label: 'Bravo', x: 108, y: 40 },
     ];
 
-    const placements = plan({ nodes, activeDocName: 'active', maxLabels: 1 });
+    const placements = plan({ nodes, activePath: 'active', maxLabels: 1 });
 
     expect(placements).toHaveLength(1);
     expect(placements[0]?.nodeId).toBe('active');
@@ -128,7 +128,7 @@ describe('planGraphLabels', () => {
 
     const placements = plan({
       nodes,
-      activeDocName: 'bottom-edge',
+      activePath: 'bottom-edge',
       viewport: { width: 120, height: 120 },
       maxLabels: 1,
     });
@@ -148,7 +148,7 @@ describe('planGraphLabels', () => {
 
     const placements = plan({
       nodes,
-      activeDocName: 'active',
+      activePath: 'active',
       viewport: { width: 200, height: 200 },
       maxLabels: 1,
     });

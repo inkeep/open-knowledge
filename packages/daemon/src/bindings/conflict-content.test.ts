@@ -3,7 +3,7 @@ import { normalizeConflictContent } from './folder-bindings.ts';
 
 test('conflict content keeps a matching staged choice and rejects malformed or unrelated choices', () => {
   const sides = {
-    docName: 'plan',
+    documentPath: 'plan',
     relPath: 'plan.md',
     base: '',
     ours: 'o',
@@ -28,7 +28,7 @@ test('conflict content keeps a matching staged choice and rejects malformed or u
 
 test('older daemon content without staging still reads normally', () => {
   const sides = {
-    docName: 'plan',
+    documentPath: 'plan',
     relPath: 'plan.md',
     base: '',
     ours: 'o',

@@ -21,10 +21,10 @@ afterEach(() => {
 describe('emitDiagnosticBreadcrumb', () => {
   test('emits one console.info carrying a single JSON object argument', () => {
     const spy = captureInfo();
-    emitDiagnosticBreadcrumb('ok-test-event', { docName: 'notes/a', index: 3, claimed: true });
+    emitDiagnosticBreadcrumb('ok-test-event', { documentPath: 'notes/a', index: 3, claimed: true });
     expect(soleParsedCall(spy)).toEqual({
       event: 'ok-test-event',
-      docName: 'notes/a',
+      documentPath: 'notes/a',
       index: 3,
       claimed: true,
     });
@@ -63,8 +63,8 @@ describe('emitDiagnosticBreadcrumb', () => {
 
   test('a payload cannot rename its own event and hide from a grep', () => {
     const spy = captureInfo();
-    emitDiagnosticBreadcrumb('ok-real-event', { event: 'ok-impostor', docName: 'notes/a' });
-    expect(soleParsedCall(spy)).toEqual({ event: 'ok-real-event', docName: 'notes/a' });
+    emitDiagnosticBreadcrumb('ok-real-event', { event: 'ok-impostor', documentPath: 'notes/a' });
+    expect(soleParsedCall(spy)).toEqual({ event: 'ok-real-event', documentPath: 'notes/a' });
   });
 
   test('drops a nested field and counts it rather than shipping unredactable depth', () => {
@@ -148,7 +148,7 @@ describe('emitDiagnosticBreadcrumb', () => {
   test('an oversized payload degrades to a parseable line instead of an unparseable one', () => {
     const spy = captureInfo();
     emitDiagnosticBreadcrumb('ok-test-event', {
-      docName: 'x'.repeat(MAX_BREADCRUMB_CHARS),
+      documentPath: 'x'.repeat(MAX_BREADCRUMB_CHARS),
       index: 4,
     });
     const parsed = soleParsedCall(spy);
@@ -164,8 +164,8 @@ describe('emitDiagnosticBreadcrumb', () => {
     const spy = captureInfo();
     const room =
       MAX_BREADCRUMB_CHARS -
-      JSON.stringify({ event: 'ok-test-event', docName: '', index: 4 }).length;
-    emitDiagnosticBreadcrumb('ok-test-event', { docName: 'x'.repeat(room), index: 4 });
+      JSON.stringify({ event: 'ok-test-event', documentPath: '', index: 4 }).length;
+    emitDiagnosticBreadcrumb('ok-test-event', { documentPath: 'x'.repeat(room), index: 4 });
     const parsed = soleParsedCall(spy);
     expect(parsed.index).toBe(4);
     expect(parsed.oversized).toBeUndefined();

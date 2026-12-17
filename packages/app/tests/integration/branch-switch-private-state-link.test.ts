@@ -92,8 +92,8 @@ describe('checkout of a branch where a document is a link into private state', (
         'folder sync to pause for the other branch',
       );
 
-      const serverText = (docName: string): string =>
-        server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      const serverText = (documentPath: string): string =>
+        server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
       const pass = await server.localBrain.files.reconcile();
       expect(pass.heldNames).toBeUndefined();
       expect(server.localBrain.storage.docRegistry.listSymlinks()).toEqual([]);

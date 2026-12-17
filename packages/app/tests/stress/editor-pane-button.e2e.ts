@@ -36,7 +36,7 @@ function threadRootSelector(threadId: string): string {
   return `[data-session-id="${threadId}"] [data-agent-thread-root]`;
 }
 
-function otherDocName(slug: string): string {
+function otherPath(slug: string): string {
   return `editor-pane-${slug}-other-${test.info().workerIndex}`;
 }
 
@@ -46,7 +46,7 @@ async function seedDoc(api: ApiHelpers, slug: string, extraParagraphs = 0): Prom
     { length: extraParagraphs },
     (_, i) => `Paragraph ${i + 1}. ${DOC_TEXT}`,
   );
-  const other = otherDocName(slug);
+  const other = otherPath(slug);
   await api.seedDocs([
     { name, markdown: [`# ${name}`, DOC_TEXT, ...filler].join('\n\n') },
     { name: other, markdown: `# ${other}\n\nThe other document.\n` },
@@ -62,7 +62,7 @@ async function waitForDocument(page: Page): Promise<void> {
 
 async function addCommentInEditor(
   page: Page,
-  docName: string,
+  documentPath: string,
   passage: string,
   body: string,
 ): Promise<void> {
@@ -86,7 +86,7 @@ async function addCommentInEditor(
       };
       return listed.items.some(
         (thread) =>
-          thread.path === `${docName}.md` &&
+          thread.path === `${documentPath}.md` &&
           thread.messages.some((message) => message.body === body),
       );
     })
@@ -270,21 +270,21 @@ test.describe('agent threads', () => {
   });
 });
 
-async function expectEditorShownOn(page: Page, docName: string): Promise<void> {
+async function expectEditorShownOn(page: Page, documentPath: string): Promise<void> {
   await expect(page.locator(EDITOR_PANE_CARD)).toBeVisible();
   await expect(page.locator(EDITOR_PANE_CARD)).not.toHaveAttribute('inert', '');
   await expect
     .poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)))
-    .toContain(docName);
+    .toContain(documentPath);
 }
 
-async function quickOpen(page: Page, docName: string): Promise<void> {
+async function quickOpen(page: Page, documentPath: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+k');
   const input = page.locator('[data-slot="command-input"]');
   await expect(input).toBeFocused();
-  await input.fill(docName);
+  await input.fill(documentPath);
   const row = page.locator(`[data-slot="command-list"] [data-testid^="command-palette-nav-"]`, {
-    hasText: docName,
+    hasText: documentPath,
   });
   await expect(row.first()).toBeVisible();
   await row.first().click();
@@ -297,7 +297,7 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
     api,
   }) => {
     const active = await openWeb(page, api, 'quick-open');
-    const other = otherDocName('quick-open');
+    const other = otherPath('quick-open');
 
     await hideEditor(page);
     await quickOpen(page, other);
@@ -311,12 +311,12 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
 
   test('going back shows the editor on the earlier document', async ({ page, api }) => {
     const first = await openWeb(page, api, 'back');
-    const second = otherDocName('back');
-    for (const docName of [second, first]) {
+    const second = otherPath('back');
+    for (const documentPath of [second, first]) {
       await page.evaluate((hash) => {
         window.location.hash = hash;
-      }, `#/${docName}.md`);
-      await expectEditorShownOn(page, docName);
+      }, `#/${documentPath}.md`);
+      await expectEditorShownOn(page, documentPath);
     }
 
     await hideEditor(page);
@@ -347,7 +347,7 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
     liveThread,
   }) => {
     await openWeb(page, api, 'follow');
-    const second = otherDocName('follow');
+    const second = otherPath('follow');
     await setHeaderPane(page, 'agents', true);
     const threadId = await openThread(page, 'Follow', liveThread);
     const thread = page.locator(threadRootSelector(threadId));
@@ -360,7 +360,7 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
     await expect(page.locator('[data-follow-pill]')).toHaveText('Following Editor Pane');
 
     await page.evaluate(
-      ({ id, docName }) => {
+      ({ id, documentPath }) => {
         const harness = window.__acpThreadHarness;
         if (harness === undefined) throw new Error('ACP thread harness is not installed');
         harness.pushUpdates(id, [
@@ -370,12 +370,12 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
             title: 'Edit the other document',
             kind: 'edit',
             status: 'completed',
-            rawInput: { docName },
+            rawInput: { docName: documentPath },
             _meta: { claudeCode: { toolName: 'mcp__open-knowledge__edit' } },
           },
         ] as Parameters<typeof harness.pushUpdates>[1]);
       },
-      { id: threadId, docName: `${second}.md` },
+      { id: threadId, documentPath: `${second}.md` },
     );
     await expectEditorShownOn(page, `${second}.md`);
   });
@@ -413,7 +413,7 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
     api,
   }) => {
     const first = await openWeb(page, api, 'rename');
-    const second = otherDocName('rename');
+    const second = otherPath('rename');
     await quickOpen(page, second);
     await expectEditorShownOn(page, second);
     await expect(page.locator('[data-editor-tab-id]')).toHaveCount(2);
@@ -517,7 +517,7 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
 test.describe('editor shortcuts show an editor hidden behind Agents before acting', () => {
   test('the next-tab shortcut shows the editor and switches tabs', async ({ page, api }) => {
     const first = await openWeb(page, api, 'next-tab');
-    const second = otherDocName('next-tab');
+    const second = otherPath('next-tab');
     const editor = page.locator('.tiptap-editor .ProseMirror').first();
     await editor.click();
     await page.keyboard.press('End');

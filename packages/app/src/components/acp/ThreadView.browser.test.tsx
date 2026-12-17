@@ -149,10 +149,10 @@ vi.doMock('@/lib/acp/thread-client', async (importOriginal) => ({
   useAgentThreadDeliversOpenFile: () => false,
 }));
 
-let activeDocName: string | null = null;
+let activePath: string | null = null;
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName }),
+  useDocumentContext: () => ({ systemProvider: null, activePath }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath }),
 }));
 
 vi.doMock('@/lib/use-brain', () => ({
@@ -5741,7 +5741,7 @@ describe('ThreadView attachment budget and clear fence (PRD-8453)', () => {
 
 describe('ThreadView hands the composer what to list first', () => {
   test('the open doc and the paths this chat attached, newest first', () => {
-    activeDocName = 'notes/today';
+    activePath = 'notes/today';
     try {
       model = makeModel({
         turnActive: false,
@@ -5771,11 +5771,11 @@ describe('ThreadView hands the composer what to list first', () => {
         .getByTestId('agent-thread-composer')
         .getAttribute('data-mention-recency');
       expect(JSON.parse(handed ?? 'null')).toEqual({
-        currentDocName: 'notes/today',
+        currentPath: 'notes/today',
         recentPaths: ['plans', 'specs/a.md'],
       });
     } finally {
-      activeDocName = null;
+      activePath = null;
     }
   });
 });
@@ -5966,14 +5966,14 @@ describe('ThreadView reporting a problem with the chat', () => {
 describe('ThreadView passage cards', () => {
   const setupCard = passageAttachment({
     surface: 'wysiwyg',
-    docName: 'guides/setup.md',
+    documentPath: 'guides/setup.md',
     markdown: 'Install the **CLI** first.',
     charLen: 26,
     lineCount: 1,
   });
   const buildCard = passageAttachment({
     surface: 'source',
-    docName: 'guides/build.md',
+    documentPath: 'guides/build.md',
     markdown: 'Run the build.\nThen the tests.',
     charLen: 30,
     lineCount: 2,
@@ -6026,7 +6026,7 @@ describe('ThreadView passage cards', () => {
     const askedCard = passageAttachment(
       {
         surface: 'wysiwyg',
-        docName: 'guides/pricing',
+        documentPath: 'guides/pricing',
         markdown: 'Plans start at $10.',
         charLen: 19,
         lineCount: 1,
@@ -6066,7 +6066,7 @@ describe('ThreadView passage cards', () => {
     const askedCard = passageAttachment(
       {
         surface: 'wysiwyg',
-        docName: 'guides/pricing',
+        documentPath: 'guides/pricing',
         markdown: 'Plans start at $10.',
         charLen: 19,
         lineCount: 1,

@@ -51,14 +51,14 @@ function linkCorpus(
   const reader: LinkTablesReader = {
     docNeighbors: (docs): NeighborChunk => {
       reads.push({ docs });
-      const docNames = new Set(docs);
+      const documentPaths = new Set(docs);
       return {
         pages: docs.map((name) => pageFact(name, name.toUpperCase())),
         edges: docs.flatMap((source) =>
           (forward.get(source) ?? []).map((to) => ({ source, target: to, anchor: null })),
         ),
         externals: externals
-          .filter(({ source }) => docNames.has(source))
+          .filter(({ source }) => documentPaths.has(source))
           .map(({ source, url }) => ({ source, url })),
         inbound: docs.flatMap((to) =>
           (inbound.get(to) ?? []).map((source) => ({ source, target: to, anchor: null })),
@@ -252,7 +252,7 @@ function unserved(): never {
 
 test('a neighborhood walk stops discovering once it holds one node more than the graph cap and reads the rest in bounded chunks', async () => {
   const corpus = starCorpus();
-  const graph = await corpus.links.graph({ docName: 'hub.md', degrees: 2 });
+  const graph = await corpus.links.graph({ documentPath: 'hub.md', degrees: 2 });
   const keys = graph.nodes.map((node) => node.key);
   expect(keys.length).toBe(10_001);
   expect(new Set(keys).size).toBe(keys.length);
@@ -473,7 +473,7 @@ test('a neighborhood read is not joined to an in-flight whole-graph read', async
   const source = gatedGraphSource();
   source.hold();
   const whole = source.links.graph({});
-  const around = source.links.graph({ docName: 'a', degrees: 1 });
+  const around = source.links.graph({ documentPath: 'a', degrees: 1 });
   source.release();
   const [wholeAnswer, aroundAnswer] = await Promise.all([whole, around]);
   expect(wholeAnswer.nodes.map((node) => node.key)).toEqual(['a', 'b', 'c', `external:${SITE}`]);
@@ -559,10 +559,7 @@ function unindexedCorpus(unindexed: UnindexedDocuments) {
     orphans: unserved,
     tags: unserved,
     taggedDocuments: unserved,
-    backlinksPage: () => {
-      const { pages, answer } = backlinks();
-      return { pages, answer: answer.map((entry) => ({ path: `${entry.source}.md`, entry })) };
-    },
+    backlinksPage: backlinks,
     orphansPage: unserved,
     tagsPage: unserved,
     taggedDocumentsPage: unserved,
@@ -601,12 +598,12 @@ test.each([
 function corpusWithUnlistedRows(names: readonly string[], unlisted: ReadonlySet<string>) {
   const faced = <Row>(rows: readonly string[], row: (name: string) => Row) => ({
     pages: rows.filter((name) => !unlisted.has(name)).map((name) => pageFact(name, name)),
-    answer: rows.map((name) => ({ path: `${name}.md`, entry: row(name) })),
+    answer: rows.map(row),
   });
   const reader: LinkTablesReader = {
     backlinksPage: (_target, page) =>
       faced(
-        keysetRowsOf(names, (name) => `${name}.md`, page),
+        keysetRowsOf(names, (name) => name, page),
         (source) => ({
           source,
           anchor: null,
@@ -615,14 +612,14 @@ function corpusWithUnlistedRows(names: readonly string[], unlisted: ReadonlySet<
       ),
     orphansPage: (_mode, page) =>
       faced(
-        keysetRowsOf(names, (name) => `${name}.md`, page),
+        keysetRowsOf(names, (name) => name, page),
         (name) => name,
       ),
     taggedDocumentsPage: (tag, page) =>
       faced(
-        keysetRowsOf(names, (name) => `${name}.md`, page),
-        (docName) => ({
-          docName,
+        keysetRowsOf(names, (name) => name, page),
+        (documentPath) => ({
+          documentPath,
           matchingTags: [tag],
         }),
       ),

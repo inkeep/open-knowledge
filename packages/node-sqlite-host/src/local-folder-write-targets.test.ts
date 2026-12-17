@@ -39,8 +39,8 @@ async function openFolder(files: Record<string, string>) {
 async function brokenLinksOf(brain: LocalFolderBrain, markdown: string) {
   const result = await brain.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'journal/today.md',
-    body: { docName: 'journal/today.md', markdown, position: 'replace' },
+    documentPath: 'journal/today.md',
+    body: { documentPath: 'journal/today.md', markdown, position: 'replace' },
     agent: {
       rawAgentId: undefined,
       suppliedWriterId: undefined,

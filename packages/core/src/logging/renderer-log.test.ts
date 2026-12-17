@@ -28,21 +28,21 @@ describe('parseStructuredConsoleMessage', () => {
   test('lifts a JSON object message into event + fields', () => {
     const msg = JSON.stringify({
       event: 'ok-provider-server-driven-close-reauth',
-      docName: 'notes',
+      documentPath: 'notes',
       reason: 'Failed to connect',
     });
     const out = parseStructuredConsoleMessage(msg);
     expect(out).not.toBeNull();
     expect(out?.event).toBe('ok-provider-server-driven-close-reauth');
     expect(out?.fields.reason).toBe('Failed to connect');
-    expect(out?.fields.docName).toBe('notes');
+    expect(out?.fields.documentPath).toBe('notes');
   });
 
   test('event is undefined when the object has no string `event`', () => {
-    const out = parseStructuredConsoleMessage(JSON.stringify({ docName: 'x' }));
+    const out = parseStructuredConsoleMessage(JSON.stringify({ documentPath: 'x' }));
     expect(out).not.toBeNull();
     expect(out?.event).toBeUndefined();
-    expect(out?.fields.docName).toBe('x');
+    expect(out?.fields.documentPath).toBe('x');
   });
 
   test('returns null for non-JSON, arrays, primitives, and empty', () => {
@@ -68,12 +68,12 @@ describe('parseStructuredConsoleMessage', () => {
         trace_id: 'nope',
         span_id: 'nope',
         trace_flags: 'nope',
-        docName: 'notes/a',
+        documentPath: 'notes/a',
         index: 4,
       }),
     );
     expect(out?.event).toBe('ok-outline-nav');
-    expect(out?.fields).toEqual({ event: 'ok-outline-nav', docName: 'notes/a', index: 4 });
+    expect(out?.fields).toEqual({ event: 'ok-outline-nav', documentPath: 'notes/a', index: 4 });
   });
 
   test('masks the JSON wire form of an authorization header, key and value apart', () => {
@@ -124,11 +124,11 @@ describe('parseStructuredConsoleMessage', () => {
       JSON.stringify({
         event: 'ok-pool-recycle-all',
         detail: 'authorization: Bearer abc123',
-        docName: 'notes/a',
+        documentPath: 'notes/a',
       }),
     );
     expect(out?.event).toBe('ok-pool-recycle-all');
-    expect(out?.fields.docName).toBe('notes/a');
+    expect(out?.fields.documentPath).toBe('notes/a');
     expect(out?.fields.detail).not.toContain('abc123');
   });
 

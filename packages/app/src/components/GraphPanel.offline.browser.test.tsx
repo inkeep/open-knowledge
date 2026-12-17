@@ -125,7 +125,7 @@ describe.each(modes)('$mode offline loading', ({ mode, empty }) => {
   async function mount() {
     renderWithI18n(
       <TooltipProvider>
-        <GraphPanel activeDocName="notes" />
+        <GraphPanel activePath="notes" />
       </TooltipProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));

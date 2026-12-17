@@ -2,15 +2,17 @@ import { normalizeDocRelativeAssetUrl } from '@inkeep/openknowledge-core/markdow
 import type { NodeViewProps } from '@tiptap/core';
 import { NodeViewWrapper } from '@tiptap/react';
 import { BareImg } from '../components/Image';
-import { getEditorDocName } from './doc-context.ts';
+import { getEditorPath } from './doc-context.ts';
 
 export function ImageInlineZoomView({ node, editor }: NodeViewProps) {
   const rawSrc = node.attrs.src;
   const rawAlt = node.attrs.alt;
   const rawTitle = node.attrs.title;
-  const sourceDocName = editor ? (getEditorDocName(editor) ?? undefined) : undefined;
+  const sourceDocumentPath = editor ? (getEditorPath(editor) ?? undefined) : undefined;
   const src =
-    typeof rawSrc === 'string' ? normalizeDocRelativeAssetUrl(rawSrc, sourceDocName) : undefined;
+    typeof rawSrc === 'string'
+      ? normalizeDocRelativeAssetUrl(rawSrc, sourceDocumentPath)
+      : undefined;
   const alt = typeof rawAlt === 'string' ? rawAlt : '';
   const title = typeof rawTitle === 'string' ? rawTitle : undefined;
   return (

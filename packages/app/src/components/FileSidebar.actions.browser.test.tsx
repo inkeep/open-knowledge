@@ -39,7 +39,7 @@ const scenario = vi.hoisted((): { activeTarget: ResolvedNavigationTarget | null 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
   useDocumentContext: () => ({
-    activeDocName: null,
+    activePath: null,
     activeTarget: scenario.activeTarget,
     closeDocument: () => {},
     closeTabs: () => {},
@@ -65,10 +65,10 @@ function folder(path: string): DocumentListEntry {
   };
 }
 
-function documentEntry(docName: string): DocumentListEntry {
+function documentEntry(documentPath: string): DocumentListEntry {
   return {
     kind: 'document',
-    docName,
+    documentPath,
     docExt: '.md',
     modified: MODIFIED,
     isSymlink: false,
@@ -115,10 +115,10 @@ function installWindow(
   endpoint.answerCloud('brains.folders.revisions.get', answerListing);
   endpoint.answerCloud('brains.documents.create', async (request) => {
     const { path } = CreatePageRequestSchema.parse(await request.json());
-    const docName = path.replace(/\.md$/, '');
+    const documentPath = path.replace(/\.md$/, '');
     created.push(path);
-    listed.push(documentEntry(docName));
-    return { docName };
+    listed.push(documentEntry(documentPath));
+    return { documentPath };
   });
   endpoint.answerCloud('brains.folders.create', async (request) => {
     const { path } = FolderCreateBody.parse(await request.json());

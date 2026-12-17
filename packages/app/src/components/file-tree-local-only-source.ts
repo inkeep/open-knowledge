@@ -54,7 +54,7 @@ function directoryKey(request: DirectoryPageRequest) {
 }
 
 function nameOf(entry: FileEntry): string {
-  return basename(isDocumentEntry(entry) ? entry.docName : entry.path);
+  return basename(isDocumentEntry(entry) ? entry.documentPath : entry.path);
 }
 
 function toFileEntry(directory: string, entry: CloudLocalOnlyEntry): FileEntry {

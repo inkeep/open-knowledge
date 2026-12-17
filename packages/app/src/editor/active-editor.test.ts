@@ -35,11 +35,11 @@ describe('active-editor registry', () => {
     expect(getEditorForDoc('doc-concurrent')).toBe(b);
   });
 
-  test('getEditorForDoc returns null for unknown docNames', () => {
+  test('getEditorForDoc returns null for unknown documentPaths', () => {
     expect(getEditorForDoc('never-registered')).toBeNull();
   });
 
-  test('registering the same docName overwrites last-writer-wins', () => {
+  test('registering the same documentPath overwrites last-writer-wins', () => {
     const a = fakeEditor('A');
     const b = fakeEditor('B');
     registerEditor('doc-b', a);

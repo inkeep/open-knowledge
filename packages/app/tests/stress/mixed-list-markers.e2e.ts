@@ -5,10 +5,10 @@ test('mixed task lists keep ordinary bullet markers at every nesting level', asy
   page,
   api,
 }) => {
-  const docName = `mixed-list-markers-${randomUUID()}`;
+  const documentPath = `mixed-list-markers-${randomUUID()}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: [
         '# Mixed list markers',
         '',
@@ -30,7 +30,7 @@ test('mixed task lists keep ordinary bullet markers at every nesting level', asy
       ].join('\n'),
     },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toBeVisible();

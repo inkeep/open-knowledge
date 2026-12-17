@@ -20,12 +20,12 @@ import {
   type TestServer,
 } from './test-harness.ts';
 
-function lifecycleStatus(server: TestServer, docName: string): unknown {
-  return server.hocuspocus.documents.get(docName)?.getMap('lifecycle').get('status');
+function lifecycleStatus(server: TestServer, documentPath: string): unknown {
+  return server.hocuspocus.documents.get(documentPath)?.getMap('lifecycle').get('status');
 }
 
-async function attachClient(server: TestServer, docName: string) {
-  const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+async function attachClient(server: TestServer, documentPath: string) {
+  const client = await createTestClient(server.port, documentPath, { skipInvariantWatcher: true });
   const closeEvents: Array<{ event?: { code?: number; reason?: string } }> = [];
   const authFailures: string[] = [];
   client.provider.on('close', (event: { event?: { code?: number; reason?: string } }) => {
@@ -58,7 +58,7 @@ describe('an external (git-sync/watcher) move rebinds the open tab (PRD-8486)', 
     await server?.cleanup().catch(() => {});
   });
 
-  test('a raw on-disk move disconnects the open client and redirects it to the new docName', async () => {
+  test('a raw on-disk move disconnects the open client and redirects it to the new documentPath', async () => {
     const attached = await attachClient(server, OLD_DOC);
     oldClient = attached.client;
     const { closeEvents, authFailures } = attached;

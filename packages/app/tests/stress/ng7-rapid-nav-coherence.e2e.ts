@@ -63,7 +63,7 @@ test.describe('NG7 Pattern D — rapid-nav coherence', () => {
             const detail = (m as unknown as { detail?: { devtools?: { properties?: unknown } } })
               .detail;
             const props = (detail?.devtools?.properties ?? []) as Array<[string, string]>;
-            return props.find(([k]) => k === 'docName')?.[1] === targetDoc;
+            return props.find(([k]) => k === 'documentPath')?.[1] === targetDoc;
           });
       },
       { targetDoc: `${docA}.md`, since: navStartTime },
@@ -83,11 +83,11 @@ test.describe('NG7 Pattern D — rapid-nav coherence', () => {
             const detail = (m as unknown as { detail?: { devtools?: { properties?: unknown } } })
               .detail;
             const props = (detail?.devtools?.properties ?? []) as Array<[string, string]>;
-            const docName = props.find(([k]) => k === 'docName')?.[1];
+            const documentPath = props.find(([k]) => k === 'documentPath')?.[1];
             const reason = props.find(([k]) => k === 'reason')?.[1];
-            return { name: m.name, docName, reason };
+            return { name: m.name, documentPath, reason };
           })
-          .filter((m) => m.docName === targetDoc);
+          .filter((m) => m.documentPath === targetDoc);
       },
       { targetDoc: `${docA}.md`, since: navStartTime },
     );

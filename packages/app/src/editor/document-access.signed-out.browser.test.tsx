@@ -56,8 +56,8 @@ function pool(isSourceMode: boolean) {
       <PropertyProvider>
         <ConflictsProvider>
           <EditorActivityPool
-            activeDocName={PAGE}
-            focusedDocName={PAGE}
+            activePath={PAGE}
+            focusedPath={PAGE}
             isSourceMode={isSourceMode}
             onRecycle={() => {}}
           />
@@ -78,7 +78,12 @@ async function openAsEditor(document: Y.Doc) {
     on: () => {},
     off: () => {},
   };
-  poolEntries.push({ docName: PAGE, provider, poolEventId: `pool-${PAGE}`, lastAccessedAt: 1 });
+  poolEntries.push({
+    documentPath: PAGE,
+    provider,
+    poolEventId: `pool-${PAGE}`,
+    lastAccessedAt: 1,
+  });
   let view: ReturnType<typeof renderWithPersonalSettings> | undefined;
   await act(async () => {
     view = renderWithPersonalSettings(pool(false));

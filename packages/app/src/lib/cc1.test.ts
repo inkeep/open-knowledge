@@ -50,7 +50,7 @@ describe('parseCC1DiskAck', () => {
       }),
     );
     if (result === null) throw new Error('expected parsed disk-ack');
-    expect(result.docName).toBe('notes/intro');
+    expect(result.documentPath).toBe('notes/intro');
     expect(result.sv).toBeInstanceOf(Uint8Array);
     expect(Array.from(result.sv)).toEqual([0xde, 0xad, 0xbe, 0xef]);
   });
@@ -99,7 +99,7 @@ describe('parseCC1DiskAck', () => {
     ).toBeNull();
   });
 
-  test('returns null when docName is missing or empty', () => {
+  test('returns null when documentPath is missing or empty', () => {
     expect(
       parseCC1DiskAck(
         JSON.stringify({
@@ -201,7 +201,7 @@ describe('dispatchCC1Stateless', () => {
       }),
       {
         onDiskAck: (p) => {
-          receivedDoc = p.docName;
+          receivedDoc = p.documentPath;
           receivedSv = p.sv;
         },
       },

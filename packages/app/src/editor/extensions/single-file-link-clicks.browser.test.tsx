@@ -22,7 +22,7 @@ import { documentIndexOf } from '@/editor/document-index';
 import { dynamicActivate } from '@/lib/activate-locale';
 import { routeHref } from '@/lib/app-route';
 import { installDesktopBridgeStandIn } from '@/lib/desktop-bridge-stand-in.test-helper';
-import { assetPathFromHash, hashFromStudioDocName } from '@/lib/doc-hash';
+import { assetPathFromHash, hashFromStudioPath } from '@/lib/doc-hash';
 import { setBrowserSingleFileSession } from '@/lib/local-single-file-host';
 import { installOwnLinkHandOffInThisPage } from '@/lib/own-link-hand-off';
 import { toast } from '@/lib/toast';
@@ -41,18 +41,15 @@ import { markIdentityKey } from './mark-identity';
 import { scopeExtensionsToDocument, sharedExtensions } from './shared';
 import { toWikiLinkSlug } from './wiki-link-helpers';
 
-const NOTE = 'trip-notes';
-const NOTE_HASH = `#/${NOTE}.md`;
+const NOTE = 'trip-notes.md';
+const NOTE_HASH = `#/${NOTE}`;
 const liveEditors = new Set<Editor>();
 
 function listPages(names: readonly string[]): void {
   const pages = createTargetNamespace('document', names);
   setPageListCache({
     pages,
-    documentIndex: documentIndexOf(
-      new Map(names.map((name) => [name, storedDocumentPath(`${name}.md`)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(names.map(storedDocumentPath)), true),
     folderPaths: createTargetNamespace('folder', []),
     assetPaths: createTargetNamespace('file', []),
     filePaths: createTargetNamespace('file', []),
@@ -114,7 +111,7 @@ function mountNote(content: { markdown: string } | { pastedHtml: string }): Moun
 
 function renderPropertyLink(href: string): HTMLElement {
   const { getByRole } = renderWithI18n(
-    <FrontmatterBindingProvider binding={null} docName={NOTE}>
+    <FrontmatterBindingProvider binding={null} documentPath={NOTE}>
       <PropertyInlineLinks text={`see [the link](${href}) today`} />
     </FrontmatterBindingProvider>,
   );
@@ -304,7 +301,7 @@ describe('a click on a link to another file in a desktop single-file window', ()
   test.each([
     { name: 'a web link', content: markdownLink('https://example.com/a') },
     { name: 'a same-page anchor', content: markdownLink('#packing') },
-    { name: 'a Markdown link to the note itself', content: markdownLink(`${NOTE}.md`) },
+    { name: 'a Markdown link to the note itself', content: markdownLink(`${NOTE}`) },
     { name: 'a wiki link to the note itself', content: wikiLink('Trip Notes') },
   ])('$name is not handed to desktop', async ({ content }) => {
     const desktop = desktopSingleFileWindow(() => 'opened');
@@ -746,7 +743,7 @@ describe('a click on a property link to another file in a desktop single-file wi
 describe('a property link in a brain window', () => {
   test('a middle-click on a page link in a desktop window is left to the browser', () => {
     installDesktopBridgeStandIn({ windowKind: 'main' });
-    listPages([NOTE, 'packing-list']);
+    listPages([NOTE, 'packing-list.md']);
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const link = renderPropertyLink('packing-list.md');
 
@@ -759,7 +756,7 @@ describe('a property link in a brain window', () => {
     window.location.hash = '#/plan';
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const link = renderPropertyLink('#details');
-    const ownSection = routeHref(`#/${NOTE}.md#details`);
+    const ownSection = routeHref(`#/${NOTE}#details`);
 
     expect(link.getAttribute('href')).toBe(ownSection);
     await userEvent.click(link, { modifiers: ['ControlOrMeta'] });
@@ -768,22 +765,22 @@ describe('a property link in a brain window', () => {
   });
 
   test('a focused page link keeps focus when the page list turns it into a missing page', () => {
-    listPages([NOTE, 'sibling']);
+    listPages([NOTE, 'sibling.md']);
     const link = renderPropertyLink('/sibling.md');
     link.focus();
 
-    act(() => listPages([NOTE, 'archive/sibling']));
+    act(() => listPages([NOTE, 'archive/sibling.md']));
 
     expect(link.isConnected).toBe(true);
     expect(document.activeElement).toBe(link);
   });
 
   test('a section link in Skills Studio addresses and opens the Studio view', async () => {
-    const studio = hashFromStudioDocName(NOTE);
+    const studio = hashFromStudioPath(NOTE);
     window.location.hash = studio;
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const link = renderPropertyLink('#install');
-    const studioSection = routeHref(hashFromStudioDocName(NOTE, 'install'));
+    const studioSection = routeHref(hashFromStudioPath(NOTE, 'install'));
 
     expect(link.getAttribute('href')).toBe(studioSection);
     await userEvent.click(link, { modifiers: ['ControlOrMeta'] });
@@ -799,7 +796,7 @@ describe('a click on a link in a brain window', () => {
     { name: 'a wiki link', content: wikiLink('packing-list') },
   ])('$name still navigates to the page in the app', async ({ content }) => {
     const desktop = installDesktopBridgeStandIn({ windowKind: 'main' });
-    listPages([NOTE, 'packing-list']);
+    listPages([NOTE, 'packing-list.md']);
     const link = mountNote(content);
 
     await userEvent.click(link.element);
@@ -810,7 +807,7 @@ describe('a click on a link in a brain window', () => {
 
   test('a double-click on a Markdown link still navigates to the page and leaves the link panel closed', async () => {
     const desktop = installDesktopBridgeStandIn({ windowKind: 'main' });
-    listPages([NOTE, 'packing-list']);
+    listPages([NOTE, 'packing-list.md']);
     const link = mountNote(markdownLink('packing-list.md'));
     const clicks = recordPressCounts('click');
 

@@ -35,7 +35,7 @@ const POPULATED_DOCUMENTS = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -414,7 +414,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),

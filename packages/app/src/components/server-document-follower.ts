@@ -2,9 +2,12 @@ import { subscribeToDocumentsChanged } from '@/lib/documents-events';
 import { subscribeServerContentChanges } from '@/lib/server-content-changes';
 import { followLiveDocument, type LiveDocumentFollower } from './live-viewer-reads';
 
-export function followServerDocument(docName: string, onChange: () => void): LiveDocumentFollower {
+export function followServerDocument(
+  documentPath: string,
+  onChange: () => void,
+): LiveDocumentFollower {
   return followLiveDocument({
-    docName,
+    documentPath,
     requestRead: onChange,
     subscribeContent: subscribeServerContentChanges,
     subscribeReconnect: (listener) =>

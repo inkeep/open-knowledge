@@ -37,7 +37,7 @@ interface WatchedContent {
 }
 
 function dispatchLabel(event: DiskEvent): string {
-  return event.kind === 'create' ? `create ${event.docName}` : event.kind;
+  return event.kind === 'create' ? `create ${event.documentPath}` : event.kind;
 }
 
 async function watchContent(platform: NodeJS.Platform): Promise<WatchedContent> {

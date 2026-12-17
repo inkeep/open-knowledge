@@ -36,10 +36,10 @@ interface OpenState extends CaretCoords {
 export function EmojiInsertPopover() {
   const { t } = useLingui();
   const [state, setState] = useState<OpenState | null>(null);
-  const activeDocName = useOptionalDocumentContext()?.activeDocName ?? null;
-  const [shownDocName, setShownDocName] = useState(activeDocName);
-  if (shownDocName !== activeDocName) {
-    setShownDocName(activeDocName);
+  const activePath = useOptionalDocumentContext()?.activePath ?? null;
+  const [shownPath, setShownPath] = useState(activePath);
+  if (shownPath !== activePath) {
+    setShownPath(activePath);
     setState(null);
   }
   const anchorRef = useRef<HTMLSpanElement>(null);

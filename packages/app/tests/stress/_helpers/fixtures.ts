@@ -163,15 +163,15 @@ export interface ApiHelpers {
     path: string,
     options?: { observe: (observation: CreatePageObservation) => void },
   ): Promise<void>;
-  replaceDoc(docName: string, markdown: string): Promise<void>;
+  replaceDoc(documentPath: string, markdown: string): Promise<void>;
   upload(bytes: Uint8Array, target: V1UploadTarget): Promise<string>;
-  appendDoc(docName: string, markdown: string): Promise<void>;
-  writeAsAgent(docName: string, markdown: string, identity: AgentIdentity): Promise<Response>;
-  patchDoc(docName: string, find: string, replace: string): Promise<void>;
+  appendDoc(documentPath: string, markdown: string): Promise<void>;
+  writeAsAgent(documentPath: string, markdown: string, identity: AgentIdentity): Promise<Response>;
+  patchDoc(documentPath: string, find: string, replace: string): Promise<void>;
   documentId(path: string): Promise<string>;
   newestVersion(path: string): Promise<string>;
   restoreVersion(path: string, version: string): Promise<void>;
-  testReset(docName?: string): Promise<void>;
+  testReset(documentPath?: string): Promise<void>;
   seedDocs(docs: Array<{ name: string; markdown: string }>): Promise<void>;
 }
 
@@ -525,12 +525,12 @@ async function waitForSeededPagesSettled(baseURL: string, seededNames: string[])
       return null;
     });
     if (listing) {
-      const docNames = listedDocumentNames(listing).filter((n) => !n.startsWith('.'));
-      const missing = docNames.reduce((set, n) => {
+      const documentPaths = listedDocumentNames(listing).filter((n) => !n.startsWith('.'));
+      const missing = documentPaths.reduce((set, n) => {
         set.delete(n);
         return set;
       }, new Set(missingSet));
-      const extras = docNames.filter((n) => !allowedTopSegments.has(n.split('/')[0] ?? n));
+      const extras = documentPaths.filter((n) => !allowedTopSegments.has(n.split('/')[0] ?? n));
       if (missing.size === 0 && extras.length === 0) return;
       lastState = `missing=[${[...missing].join(', ')}] extras=[${extras.join(', ')}]`;
     }
@@ -889,12 +889,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       });
     }
     function writeDocument(
-      docName: string,
+      documentPath: string,
       markdown: string,
       position: 'replace' | 'append',
       identity?: AgentIdentity,
     ): Promise<Response> {
-      return writeDocumentAtPath(testDocumentPath(docName), markdown, position, identity);
+      return writeDocumentAtPath(testDocumentPath(documentPath), markdown, position, identity);
     }
     function writeDocumentAtPath(
       path: string,
@@ -919,7 +919,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       );
     }
     async function postTestReset(
-      query: { scope: 'document'; docName?: string } | { scope: 'presence' },
+      query: { scope: 'document'; documentPath?: string } | { scope: 'presence' },
     ): Promise<void> {
       const search = new URLSearchParams(query).toString();
       const res = await post(`/api/test-reset?${search}`);
@@ -952,36 +952,36 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           throw new Error(`create-page failed for ${path}: ${res.status}`);
         }
       },
-      async replaceDoc(docName: string, markdown: string): Promise<void> {
-        const res = await writeDocument(docName, markdown, 'replace');
+      async replaceDoc(documentPath: string, markdown: string): Promise<void> {
+        const res = await writeDocument(documentPath, markdown, 'replace');
         if (!res.ok) {
-          throw await problemError(res, `replace failed for ${docName}: ${res.status}`);
+          throw await problemError(res, `replace failed for ${documentPath}: ${res.status}`);
         }
       },
-      async appendDoc(docName: string, markdown: string): Promise<void> {
-        const res = await writeDocument(docName, markdown, 'append');
+      async appendDoc(documentPath: string, markdown: string): Promise<void> {
+        const res = await writeDocument(documentPath, markdown, 'append');
         if (!res.ok) {
-          throw await problemError(res, `append failed for ${docName}: ${res.status}`);
+          throw await problemError(res, `append failed for ${documentPath}: ${res.status}`);
         }
       },
-      async writeAsAgent(docName: string, markdown: string, identity): Promise<Response> {
-        const res = await writeDocument(docName, markdown, 'replace', identity);
+      async writeAsAgent(documentPath: string, markdown: string, identity): Promise<Response> {
+        const res = await writeDocument(documentPath, markdown, 'replace', identity);
         if (!res.ok) {
           throw await problemError(
             res,
-            `writeAsAgent failed for ${docName} / ${identity.agentId}: ${res.status}`,
+            `writeAsAgent failed for ${documentPath} / ${identity.agentId}: ${res.status}`,
           );
         }
         return res;
       },
-      async patchDoc(docName: string, find: string, replace: string): Promise<void> {
-        const documentId = await helpers.documentId(testDocumentPath(docName));
+      async patchDoc(documentPath: string, find: string, replace: string): Promise<void> {
+        const documentId = await helpers.documentId(testDocumentPath(documentPath));
         const res = await post(
           `/v1/brains/local/documents/${encodeURIComponent(documentId)}/content/find-replace`,
           { find, replace },
         );
         if (!res.ok) {
-          throw await problemError(res, `patch failed for ${docName}: ${res.status}`);
+          throw await problemError(res, `patch failed for ${documentPath}: ${res.status}`);
         }
       },
       async documentId(path: string): Promise<string> {
@@ -1021,10 +1021,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           throw await problemError(res, `restore failed for ${path}: ${res.status}`);
         }
       },
-      async testReset(docName?: string): Promise<void> {
+      async testReset(documentPath?: string): Promise<void> {
         await postTestReset({
           scope: 'document',
-          ...(docName !== undefined ? { docName: testDocumentPath(docName) } : {}),
+          ...(documentPath !== undefined ? { documentPath: testDocumentPath(documentPath) } : {}),
         });
       },
       async seedDocs(docs: Array<{ name: string; markdown: string }>): Promise<void> {

@@ -9,7 +9,7 @@ import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabi
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import { deviceSkill } from '@/lib/device-skills.test-helper';
 
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { toast } from '@/lib/toast';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { DocumentPageActions } from './DocumentPageActions';
@@ -193,7 +193,7 @@ function skillPage(name: string) {
     <div key={name} data-testid={`skill-page-${name}`}>
       <div style={{ position: 'relative', width: 900 }}>
         <DocumentPageActions
-          activeDocName={skillPath(name)}
+          activePath={skillPath(name)}
           isSourceMode={false}
           sourceDisabled={false}
           onModeChange={() => {}}
@@ -224,7 +224,7 @@ function expectFocusKeptIn(container: HTMLElement) {
 }
 
 function renderSkills(...names: string[]) {
-  publishStudioDocNames(new Set(names.map(skillPath)));
+  publishStudioPaths(new Set(names.map(skillPath)));
   const client = createQueryClient();
   rig.client = client;
   const view = (mount: string) => (
@@ -264,7 +264,7 @@ describe('imported skill updates in a Cloud brain', () => {
     rig.client = null;
     cleanup();
     setBrowserBrainId(null);
-    publishStudioDocNames(new Set());
+    publishStudioPaths(new Set());
     toast.clearAll();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
@@ -433,16 +433,16 @@ describe('imported skill updates in a Cloud brain', () => {
     ];
     const writtenDoc = '.agents/skills/trip-log/SKILL.md';
     const otherDoc = '.claude/skills/trip-log/SKILL.md';
-    publishStudioDocNames(new Set([writtenDoc, otherDoc]));
+    publishStudioPaths(new Set([writtenDoc, otherDoc]));
     const client = createQueryClient();
     rig.client = client;
     renderWithI18n(
       <QueryClientProvider client={client}>
-        {[writtenDoc, otherDoc].map((docName) => (
-          <div key={docName} data-testid={`copy-${docName}`}>
+        {[writtenDoc, otherDoc].map((documentPath) => (
+          <div key={documentPath} data-testid={`copy-${documentPath}`}>
             <div style={{ position: 'relative', width: 900 }}>
               <DocumentPageActions
-                activeDocName={docName}
+                activePath={documentPath}
                 isSourceMode={false}
                 sourceDisabled={false}
                 onModeChange={() => {}}
@@ -450,16 +450,16 @@ describe('imported skill updates in a Cloud brain', () => {
                 showAddPropertyButton={false}
               />
             </div>
-            <div data-testid={`copy-origin-${docName}`}>
-              <SkillOriginInline scope="project" name="trip-log" path={docName} />
+            <div data-testid={`copy-origin-${documentPath}`}>
+              <SkillOriginInline scope="project" name="trip-log" path={documentPath} />
             </div>
           </div>
         ))}
         <BaseToaster />
       </QueryClientProvider>,
     );
-    const copy = (docName: string) =>
-      within(within(screen.getByTestId(`copy-${docName}`)).getByTestId('editor-toolbar'));
+    const copy = (documentPath: string) =>
+      within(within(screen.getByTestId(`copy-${documentPath}`)).getByTestId('editor-toolbar'));
 
     expect(await copy(writtenDoc).findByRole('button', { name: 'Revert' })).toBeVisible();
     expect(await copy(writtenDoc).findByRole('button', { name: 'Update' })).toBeVisible();

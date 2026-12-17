@@ -610,11 +610,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "Агент {displayName} установлен, но инструменты OpenKnowledge к нему ещё не подключены."
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "Размер файла «{docName}» — {0}. Сейчас OpenKnowledge открывает файлы размером до {1}."
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "Размер файла «{documentPath}» — {0}. Сейчас OpenKnowledge открывает файлы размером до {1}."
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "Документ {docName} стал файлом только для чтения, потому что его имя заняла страница {pageName}. В файле остались отправленные правки, а неотправленные сохранены на этом устройстве."
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "Документ {documentPath} стал файлом только для чтения, потому что его имя заняла страница {pageName}. В файле остались отправленные правки, а неотправленные сохранены на этом устройстве."
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# документ} few {# документа} many {# документов} other {# документа}}"
@@ -1991,8 +1991,8 @@ msgstr "Выделенная цитата отличается от окружа
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "Копия блока «Источник зеркала» с другой страницы, доступная только для чтения. Измените источник, и копия сразу обновится."
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "Правка документа {docName} была отклонена, поэтому на этом устройстве сохранена копия для восстановления."
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "Правка документа {documentPath} была отклонена, поэтому на этом устройстве сохранена копия для восстановления."
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "В области «{scopeLabel}» оставлена лишняя копия для: {names}. Все оригиналы проверены и не изменились, поэтому удалите эти копии и повторите перемещение."
@@ -4887,8 +4887,8 @@ msgstr "Не удалось подключиться к этому мозгу; �
 msgid "Couldn't read {0}."
 msgstr "Не удалось прочитать папку {0}."
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "Не удалось прочитать {docName}. Повторите попытку."
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "Не удалось прочитать {documentPath}. Повторите попытку."
 
 msgid "Couldn't read {fileName}."
 msgstr "Не удалось прочитать файл {fileName}."
@@ -9137,8 +9137,8 @@ msgstr "Перемещено вниз."
 msgid "moved in the cloud to {cloudPath}"
 msgstr "перемещено в облаке в {cloudPath}"
 
-msgid "Moved to {toDocName}"
-msgstr "Перемещено в {toDocName}"
+msgid "Moved to {toDocumentPath}"
+msgstr "Перемещено в {toDocumentPath}"
 
 msgid "Moved to the top level"
 msgstr "Перемещено на верхний уровень"
@@ -9666,11 +9666,11 @@ msgstr "Подходящих страниц нет."
 msgid "No matching paths"
 msgstr "Подходящих путей нет"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "В документе «{docName}» нет блока источника зеркала, соответствующего тексту в этом поле. Очистите поле, чтобы увидеть все блоки."
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "В документе «{documentPath}» нет блока источника зеркала, соответствующего тексту в этом поле. Очистите поле, чтобы увидеть все блоки."
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "В документе «{docName}» нет блоков источника зеркала"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "В документе «{documentPath}» нет блоков источника зеркала"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "Имя источника зеркала для <0>{src}</0> не выбрано"
@@ -10285,8 +10285,8 @@ msgstr "Открыть мозг {brainName} для всех в рабочем п
 msgid "Open {displayName} Desktop"
 msgstr "Открыть {displayName} Desktop"
 
-msgid "Open {docName}"
-msgstr "Открыть «{docName}»"
+msgid "Open {documentPath}"
+msgstr "Открыть «{documentPath}»"
 
 msgid "Open {file}"
 msgstr "Открыть {file}"
@@ -17002,23 +17002,23 @@ msgstr "Не удаётся определить изображение {identit
 msgid "Unsafe file path in upload."
 msgstr "Небезопасный путь к файлу в загрузке."
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "Неотправленные правки {docName} сохранены на этом устройстве, так как документ был преобразован в файл."
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "Неотправленные правки {documentPath} сохранены на этом устройстве, так как документ был преобразован в файл."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "Неотправленные правки документа {docName} сохранены на этом устройстве, так как документ был изменён в другом месте."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "Неотправленные правки документа {documentPath} сохранены на этом устройстве, так как документ был изменён в другом месте."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "Неотправленные правки документа {docName} сохранены на этом устройстве, так как документ был удалён в другом месте."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "Неотправленные правки документа {documentPath} сохранены на этом устройстве, так как документ был удалён в другом месте."
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "Неотправленные правки страницы {docName} сохранены на этом устройстве, так как она не была создана."
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "Неотправленные правки страницы {documentPath} сохранены на этом устройстве, так как она не была создана."
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "Неотправленные правки документа {docName} сохранены на этом устройстве, так как их не удалось объединить."
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "Неотправленные правки документа {documentPath} сохранены на этом устройстве, так как их не удалось объединить."
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "Неотправленные правки страницы {docName} сохранены на этом устройстве, так как они не дошли до страницы после её создания."
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "Неотправленные правки страницы {documentPath} сохранены на этом устройстве, так как они не дошли до страницы после её создания."
 
 msgid "Unstage"
 msgstr "Отменить выбор"
@@ -18050,8 +18050,8 @@ msgstr "Вы отклонили это приглашение"
 msgid "You declined this invitation to {workspace}."
 msgstr "Вы отклонили это приглашение в {workspace}."
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "Вы удалили документ {docName}, в котором были неотправленные правки. Они сохранены на этом устройстве."
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "Вы удалили документ {documentPath}, в котором были неотправленные правки. Они сохранены на этом устройстве."
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "Вы удалили {path} локально, но в вышестоящем репозитории этот файл был изменён."

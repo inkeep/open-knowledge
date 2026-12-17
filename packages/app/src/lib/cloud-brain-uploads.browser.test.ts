@@ -84,7 +84,7 @@ function uploadPhoto() {
   const photo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], 'photo.png', {
     type: 'image/png',
   });
-  return cloudUploadQueue().enqueue(photo, { parentDocName: 'docs/note.md' }).settled;
+  return cloudUploadQueue().enqueue(photo, { parentPath: 'docs/note.md' }).settled;
 }
 
 function sentTo(endpoint: LocalEndpointStandIn): string[] {

@@ -257,7 +257,7 @@ function observe(server: Y.Doc): () => void {
     ytext: server.getText('source'),
     mdManager,
     schema,
-    docName: DOC_NAME,
+    documentPath: DOC_NAME,
   });
 }
 

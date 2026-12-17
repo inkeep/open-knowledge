@@ -52,7 +52,7 @@ describe('LossCaptureRing.record', () => {
     });
     await ring.record({
       event: LOSS_EVENT_GUARD_DEFER,
-      docName: 'notes/plan',
+      documentPath: 'notes/plan',
       writerId: null,
       site: 'site-2',
       lostLen: 12,
@@ -64,14 +64,16 @@ describe('LossCaptureRing.record', () => {
     expect(lossCaptureCurrentPath(brainDir)).toBe(currentPath);
     expect(existsSync(currentPath)).toBe(true);
 
-    const events = parseLossCaptureLines(readFileSync(currentPath, 'utf-8'));
+    const raw = readFileSync(currentPath, 'utf-8');
+    expect(JSON.parse(raw)).toHaveProperty('docName', 'notes/plan');
+    const events = parseLossCaptureLines(raw);
     expect(events).toEqual([
       {
         ts: 4242,
         schemaVersion: LOSS_CAPTURE_SCHEMA_VERSION,
         seq: 1,
         event: LOSS_EVENT_GUARD_DEFER,
-        docName: 'notes/plan',
+        documentPath: 'notes/plan',
         writerId: null,
         site: 'site-2',
         lostLen: 12,
@@ -85,7 +87,7 @@ describe('LossCaptureRing.record', () => {
 
     const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 1_000_000, now: () => 1 });
     for (const kind of LOSS_EVENT_KINDS) {
-      await ring.record({ event: kind, docName: 'd', writerId: null });
+      await ring.record({ event: kind, documentPath: 'd', writerId: null });
     }
     await ring.drain();
 
@@ -105,7 +107,7 @@ describe('LossCaptureRing.record', () => {
     const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 400, now: () => 7 });
     const total = 24;
     for (let i = 0; i < total; i++) {
-      await ring.record({ event: LOSS_EVENT_GUARD_DEFER, docName: 'doc', writerId: null });
+      await ring.record({ event: LOSS_EVENT_GUARD_DEFER, documentPath: 'doc', writerId: null });
     }
     await ring.drain();
 
@@ -122,15 +124,15 @@ describe('LossCaptureRing.record', () => {
     const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 400, now: () => 9 });
     const perDoc = 20;
     for (let i = 0; i < perDoc; i++) {
-      await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, docName: 'alpha', writerId: null });
-      await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, docName: 'beta', writerId: null });
+      await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, documentPath: 'alpha', writerId: null });
+      await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, documentPath: 'beta', writerId: null });
     }
     await ring.drain();
     expect(existsSync(lossCapturePreviousPath(brainDir))).toBe(true);
 
     const retained = readAllRetained();
-    for (const docName of ['alpha', 'beta']) {
-      const seqs = retained.filter((e) => e.docName === docName).map((e) => e.seq);
+    for (const documentPath of ['alpha', 'beta']) {
+      const seqs = retained.filter((e) => e.documentPath === documentPath).map((e) => e.seq);
       expect(seqs.length).toBeGreaterThan(0);
       for (let i = 1; i < seqs.length; i++) {
         expect(seqs[i]).toBeGreaterThan(seqs[i - 1] as number);
@@ -148,7 +150,7 @@ describe('LossCaptureEventSchema (content-free BY SCHEMA)', () => {
       'connections',
       'digest',
       'direction',
-      'docName',
+      'documentPath',
       'event',
       'lostLen',
       'schemaVersion',
@@ -180,7 +182,7 @@ describe('LossCaptureEventSchema (content-free BY SCHEMA)', () => {
       schemaVersion: LOSS_CAPTURE_SCHEMA_VERSION,
       seq: 3,
       event: LOSS_EVENT_CHECKPOINT_WRITE,
-      docName: 'projects/roadmap',
+      documentPath: 'projects/roadmap',
       writerId: 'agent-7',
       direction: 'B',
       lostLen: 88,

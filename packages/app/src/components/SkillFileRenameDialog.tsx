@@ -80,8 +80,8 @@ export function SkillFileRenameDialog({
       toast.show({ title: t`Rename failed: ${result.error}`, tone: 'error' });
       return;
     }
-    if (result.fromDocName !== undefined && result.toDocName !== undefined) {
-      retarget(result.fromDocName, result.toDocName);
+    if (result.fromDocumentPath !== undefined && result.toDocumentPath !== undefined) {
+      retarget(result.fromDocumentPath, result.toDocumentPath);
     }
     retargetSkillFiles(
       {

@@ -192,7 +192,7 @@ describe('store rename reference discovery', () => {
       undefined,
     );
 
-    const rewrittenNames = new Set(rewritten.rewritten.map(({ docName }) => docName));
+    const rewrittenNames = new Set(rewritten.rewritten.map(({ documentPath }) => documentPath));
     expect(
       LINK_FORMS.filter(
         (_, index) => !rewrittenNames.has(storedDocumentPath(`notes/page-${index}.md`)),
@@ -264,8 +264,8 @@ describe('store rename reference discovery', () => {
     expect(fullReads).toEqual([3]);
     expect(rewritten).toEqual({
       rewritten: [
-        { docName: 'notes/a.md', rewrites: 1 },
-        { docName: 'notes/b.md', rewrites: 1 },
+        { documentPath: 'notes/a.md', rewrites: 1 },
+        { documentPath: 'notes/b.md', rewrites: 1 },
       ],
       skipped: [],
     });
@@ -313,7 +313,9 @@ describe('store rename reference discovery', () => {
     expect(tally).toBeUndefined();
     expect([preflight.fullReads, rewrite.fullReads]).toEqual([[], [151]]);
     expect(preflight.replayed).toEqual([]);
-    expect(rewritten.rewritten.map(({ docName }) => docName)).toEqual(Object.keys(linking));
+    expect(rewritten.rewritten.map(({ documentPath }) => documentPath)).toEqual(
+      Object.keys(linking),
+    );
     expect(rewrite.commits.map(({ writes }) => writes.length)).toEqual([64, 64, 22]);
   });
 
@@ -337,7 +339,10 @@ describe('store rename reference discovery', () => {
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes/a.md', rewrites: 1 }], skipped: [] });
+    expect(links).toEqual({
+      rewritten: [{ documentPath: 'notes/a.md', rewrites: 1 }],
+      skipped: [],
+    });
     expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
       'notes/a.md',
     ]);
@@ -423,8 +428,8 @@ describe('rewriting links after a rename in the store', () => {
 
       expect(links).toEqual({
         rewritten: [
-          { docName: 'notes.md', rewrites: 1 },
-          { docName: 'other.md', rewrites: 1 },
+          { documentPath: 'notes.md', rewrites: 1 },
+          { documentPath: 'other.md', rewrites: 1 },
         ],
         skipped: [],
       });
@@ -450,8 +455,8 @@ describe('rewriting links after a rename in the store', () => {
       );
 
       expect(links).toEqual({
-        rewritten: [{ docName: 'other.md', rewrites: 1 }],
-        skipped: [{ docName: 'notes.md', reason: 'changing' }],
+        rewritten: [{ documentPath: 'other.md', rewrites: 1 }],
+        skipped: [{ documentPath: 'notes.md', reason: 'changing' }],
       });
       expect(live.getText('source').toString()).toBe(
         `See [[old-name]].\n${'Concurrent note.\n'.repeat(5)}`,
@@ -474,7 +479,10 @@ describe('rewriting links after a rename in the store', () => {
         undefined,
       );
 
-      expect(links.rewritten.map(({ docName }) => docName)).toEqual(['notes.md', 'other.md']);
+      expect(links.rewritten.map(({ documentPath }) => documentPath)).toEqual([
+        'notes.md',
+        'other.md',
+      ]);
       expect(live.getText('source').toString()).toBe('See [[new-name|old-name]].\n');
       expect(sizes).toEqual([2]);
     } finally {
@@ -516,7 +524,7 @@ describe('rewriting links after a rename in the store', () => {
       undefined,
     );
 
-    expect(rewritten).toEqual({ rewritten: [{ docName: name, rewrites: 1 }], skipped: [] });
+    expect(rewritten).toEqual({ rewritten: [{ documentPath: name, rewrites: 1 }], skipped: [] });
     const [write] = commits[0]?.writes ?? [];
     const update = write?.update ?? new Uint8Array();
     expect(redeletedUnits(live, update)).toBe(0);
@@ -559,8 +567,8 @@ describe('rewriting links after a rename in the store', () => {
       );
 
       expect(links).toEqual({
-        rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
-        skipped: [{ docName: 'notes/a.md', reason: 'unreadable' }],
+        rewritten: [{ documentPath: 'notes/b.md', rewrites: 1 }],
+        skipped: [{ documentPath: 'notes/a.md', reason: 'unreadable' }],
       });
       expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
         'notes/b.md',
@@ -598,7 +606,10 @@ describe('rewriting links after a rename in the store', () => {
       undefined,
     );
 
-    expect(rewritten).toEqual({ rewritten: [{ docName: 'notes/b.md', rewrites: 1 }], skipped: [] });
+    expect(rewritten).toEqual({
+      rewritten: [{ documentPath: 'notes/b.md', rewrites: 1 }],
+      skipped: [],
+    });
     expect(commits.flatMap(({ writes }) => writes.map(({ documentName }) => documentName))).toEqual(
       ['notes/b.md'],
     );
@@ -647,7 +658,7 @@ describe('rewriting links after a rename in the store', () => {
       );
 
       expect(rewritten).toEqual({
-        rewritten: [{ docName: 'b/note.md', rewrites: 1 }],
+        rewritten: [{ documentPath: 'b/note.md', rewrites: 1 }],
         skipped: [],
       });
       expect(
@@ -688,8 +699,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/short.md', rewrites: 1 }],
-      skipped: [{ docName: 'notes/long.md', reason: 'too_large' }],
+      rewritten: [{ documentPath: 'notes/short.md', rewrites: 1 }],
+      skipped: [{ documentPath: 'notes/long.md', reason: 'too_large' }],
     });
     expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
       'notes/short.md',
@@ -727,7 +738,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes.md', rewrites: 1 }], skipped: [] });
+    expect(links).toEqual({ rewritten: [{ documentPath: 'notes.md', rewrites: 1 }], skipped: [] });
     expect(unloaded).toEqual([['notes.md']]);
     live.destroy();
   });
@@ -801,8 +812,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
     expect(links).toEqual({
       rewritten: [
-        { docName: 'notes/a.md', rewrites: 1 },
-        { docName: 'notes/b.md', rewrites: 1 },
+        { documentPath: 'notes/a.md', rewrites: 1 },
+        { documentPath: 'notes/b.md', rewrites: 1 },
       ],
       skipped: [],
     });
@@ -830,8 +841,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     const links = await rewriteStoreRenameReferences(deps, MOVE, [], [], attribution, undefined);
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
+      rewritten: [{ documentPath: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ documentPath: 'notes/a.md', reason: 'rewrite_failed' }],
     });
   });
 
@@ -857,7 +868,10 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes/a.md', rewrites: 1 }], skipped: [] });
+    expect(links).toEqual({
+      rewritten: [{ documentPath: 'notes/a.md', rewrites: 1 }],
+      skipped: [],
+    });
     expect(admissions).toBe(3);
   });
 
@@ -884,7 +898,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
     expect(links).toEqual({
       rewritten: [],
-      skipped: [{ docName: 'notes/a.md', reason: 'changing' }],
+      skipped: [{ documentPath: 'notes/a.md', reason: 'changing' }],
     });
     expect(admissions).toBe(5);
   });
@@ -912,7 +926,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
     expect(links).toEqual({
       rewritten: [],
-      skipped: [{ docName: 'notes/a.md', reason: 'changing' }],
+      skipped: [{ documentPath: 'notes/a.md', reason: 'changing' }],
     });
     expect([admissions, commits.length]).toEqual([1, 0]);
   });
@@ -959,7 +973,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     expect(links.rewritten).toEqual(
       Object.keys(pages)
         .slice(0, LINK_REWRITE_CHUNK_PAGES)
-        .map((docName) => ({ docName, rewrites: 1 })),
+        .map((documentPath) => ({ documentPath, rewrites: 1 })),
     );
     expect(links.skipped).toEqual([]);
     expect(links.notRewritten).toEqual({
@@ -995,8 +1009,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
+      rewritten: [{ documentPath: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ documentPath: 'notes/a.md', reason: 'rewrite_failed' }],
     });
     expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([
       ['notes/b.md'],
@@ -1031,8 +1045,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
+      rewritten: [{ documentPath: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ documentPath: 'notes/a.md', reason: 'rewrite_failed' }],
     });
     expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([
       ['notes/b.md'],

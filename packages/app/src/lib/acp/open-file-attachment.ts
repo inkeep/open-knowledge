@@ -2,7 +2,7 @@ import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-proto
 import { fileRouteOfName } from '@inkeep/openknowledge-core/route-admit';
 import type { ListedDocExt } from '@/components/document-editor-kind';
 import {
-  docNameForNavigationTarget,
+  documentPathForNavigationTarget,
   type ResolvedNavigationTarget,
 } from '@/components/navigation-targets';
 import { pageTitleOf } from '@/lib/listed-entry';
@@ -13,9 +13,9 @@ function lastSegment(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
-export function openFileDocName(target: ResolvedNavigationTarget | null): string | null {
+export function openFilePath(target: ResolvedNavigationTarget | null): string | null {
   if (target?.kind === undefined || target.kind === 'missing') return null;
-  return docNameForNavigationTarget(target);
+  return documentPathForNavigationTarget(target);
 }
 
 export function openFileAttachment(
@@ -26,9 +26,9 @@ export function openFileAttachment(
     const path = target.assetPath.replace(/^\/+/, '');
     return { kind: 'project-file', path, name: lastSegment(path), open: true };
   }
-  const docName = openFileDocName(target);
-  if (docName === null || docExt === undefined) return null;
-  return { kind: 'project-file', path: docName, name: pageTitleOf(docName), open: true };
+  const documentPath = openFilePath(target);
+  if (documentPath === null || docExt === undefined) return null;
+  return { kind: 'project-file', path: documentPath, name: pageTitleOf(documentPath), open: true };
 }
 
 export function isOpenPage(file: BrainFileAttachment): boolean {

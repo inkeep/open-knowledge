@@ -44,31 +44,31 @@ describe('computeSizeDistributionPct', () => {
 describe('computeMedianRotationDistance', () => {
   test('returns null when no repeat visits are observed', () => {
     const events = [
-      { docName: 'a', contentBytes: 1000, openedAt: 1 },
-      { docName: 'b', contentBytes: 1000, openedAt: 2 },
-      { docName: 'c', contentBytes: 1000, openedAt: 3 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 1 },
+      { documentPath: 'b', contentBytes: 1000, openedAt: 2 },
+      { documentPath: 'c', contentBytes: 1000, openedAt: 3 },
     ];
     expect(computeMedianRotationDistance(events)).toBeNull();
   });
 
   test('measures distinct docs between repeat visits', () => {
     const events = [
-      { docName: 'a', contentBytes: 1000, openedAt: 1 },
-      { docName: 'b', contentBytes: 1000, openedAt: 2 },
-      { docName: 'c', contentBytes: 1000, openedAt: 3 },
-      { docName: 'a', contentBytes: 1000, openedAt: 4 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 1 },
+      { documentPath: 'b', contentBytes: 1000, openedAt: 2 },
+      { documentPath: 'c', contentBytes: 1000, openedAt: 3 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 4 },
     ];
     expect(computeMedianRotationDistance(events)).toBe(2);
   });
 
   test('median of multiple repeat distances', () => {
     const events = [
-      { docName: 'a', contentBytes: 1000, openedAt: 1 },
-      { docName: 'b', contentBytes: 1000, openedAt: 2 },
-      { docName: 'c', contentBytes: 1000, openedAt: 3 },
-      { docName: 'a', contentBytes: 1000, openedAt: 4 },
-      { docName: 'b', contentBytes: 1000, openedAt: 5 },
-      { docName: 'c', contentBytes: 1000, openedAt: 6 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 1 },
+      { documentPath: 'b', contentBytes: 1000, openedAt: 2 },
+      { documentPath: 'c', contentBytes: 1000, openedAt: 3 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 4 },
+      { documentPath: 'b', contentBytes: 1000, openedAt: 5 },
+      { documentPath: 'c', contentBytes: 1000, openedAt: 6 },
     ];
     expect(computeMedianRotationDistance(events)).toBe(2);
   });
@@ -86,14 +86,14 @@ describe('loadTraces', () => {
       writeFileSync(
         join(dir, 'sample.jsonl'),
         [
-          JSON.stringify({ docName: 'late', contentBytes: 1000, openedAt: 100 }),
-          JSON.stringify({ docName: 'early', contentBytes: 1000, openedAt: 1 }),
+          JSON.stringify({ documentPath: 'late', contentBytes: 1000, openedAt: 100 }),
+          JSON.stringify({ documentPath: 'early', contentBytes: 1000, openedAt: 1 }),
           '',
-          JSON.stringify({ docName: 'middle', contentBytes: 1000, openedAt: 50 }),
+          JSON.stringify({ documentPath: 'middle', contentBytes: 1000, openedAt: 50 }),
         ].join('\n'),
       );
       const events = loadTraces(dir);
-      expect(events.map((e) => e.docName)).toEqual(['early', 'middle', 'late']);
+      expect(events.map((e) => e.documentPath)).toEqual(['early', 'middle', 'late']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -105,14 +105,14 @@ describe('loadTraces', () => {
       writeFileSync(
         join(dir, 'bad.jsonl'),
         [
-          JSON.stringify({ docName: 'ok', contentBytes: 500, openedAt: 1 }),
-          JSON.stringify({ docName: 'missing-bytes', openedAt: 2 }),
+          JSON.stringify({ documentPath: 'ok', contentBytes: 500, openedAt: 1 }),
+          JSON.stringify({ documentPath: 'missing-bytes', openedAt: 2 }),
           JSON.stringify({ contentBytes: 999, openedAt: 3 }),
         ].join('\n'),
       );
       const events = loadTraces(dir);
       expect(events.length).toBe(1);
-      expect(events[0]?.docName).toBe('ok');
+      expect(events[0]?.documentPath).toBe('ok');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -124,16 +124,16 @@ describe('loadTraces', () => {
       writeFileSync(
         join(dir, 'truncated.jsonl'),
         [
-          JSON.stringify({ docName: 'first', contentBytes: 500, openedAt: 1 }),
-          '{"docName":"second","contentBytes":600,"opene',
-          JSON.stringify({ docName: 'third', contentBytes: 700, openedAt: 3 }),
+          JSON.stringify({ documentPath: 'first', contentBytes: 500, openedAt: 1 }),
+          '{"documentPath":"second","contentBytes":600,"opene',
+          JSON.stringify({ documentPath: 'third', contentBytes: 700, openedAt: 3 }),
           '{broken json[',
           'totally not json',
         ].join('\n'),
       );
       const events = loadTraces(dir);
       expect(events.length).toBe(2);
-      expect(events.map((e) => e.docName).sort()).toEqual(['first', 'third']);
+      expect(events.map((e) => e.documentPath).sort()).toEqual(['first', 'third']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -143,10 +143,10 @@ describe('loadTraces', () => {
 describe('buildCalibrationReport', () => {
   test('aggregates events into per-fixture drift lines without mutating inputs', () => {
     const events = [
-      { docName: 'a', contentBytes: 1000, openedAt: 1 },
-      { docName: 'b', contentBytes: 20_000, openedAt: 2 },
-      { docName: 'c', contentBytes: 200_000, openedAt: 3 },
-      { docName: 'a', contentBytes: 1000, openedAt: 4 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 1 },
+      { documentPath: 'b', contentBytes: 20_000, openedAt: 2 },
+      { documentPath: 'c', contentBytes: 200_000, openedAt: 3 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 4 },
     ];
     const report = buildCalibrationReport(events, [tightFixture], '/dev/null');
     expect(report.traceDir).toBe('/dev/null');
@@ -162,8 +162,8 @@ describe('buildCalibrationReport', () => {
 
   test('handles a trace with no repeats — distance line stays OK (drift unknown)', () => {
     const events = [
-      { docName: 'a', contentBytes: 1000, openedAt: 1 },
-      { docName: 'b', contentBytes: 20_000, openedAt: 2 },
+      { documentPath: 'a', contentBytes: 1000, openedAt: 1 },
+      { documentPath: 'b', contentBytes: 20_000, openedAt: 2 },
     ];
     const report = buildCalibrationReport(events, [tightFixture], '/dev/null');
     const distanceLine = report.fixtures[0]?.lines.find((l) => l.label === 'rotation distance');

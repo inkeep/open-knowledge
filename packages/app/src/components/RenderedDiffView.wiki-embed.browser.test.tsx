@@ -21,7 +21,7 @@ beforeEach(() => {
     listingOf([
       {
         kind: 'document',
-        docName: 'notes',
+        documentPath: 'notes',
         title: 'notes',
         size: 1,
         modified: '2026-01-01T00:00:00.000Z',
@@ -46,7 +46,7 @@ async function embedSrc(before: string, after: string, selector: string): Promis
   if (!diff.ok) throw new Error(`engine returned not-ok: ${diff.reason}`);
   const { container } = render(
     <PageListProvider>
-      <RenderedDiffView diff={diff} docName="notes" />
+      <RenderedDiffView diff={diff} documentPath="notes" />
     </PageListProvider>,
   );
   let src: string | null = null;

@@ -39,7 +39,7 @@ describe('T8: Managed-rename with populated target', () => {
 
     const ctx = await createMultiClientContext({
       server,
-      docName: 'target-doc.md',
+      documentPath: 'target-doc.md',
       clientCount: 1,
     });
     cleanups.push(() => ctx.cleanup());

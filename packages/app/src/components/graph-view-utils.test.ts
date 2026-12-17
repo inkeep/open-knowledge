@@ -16,10 +16,7 @@ import {
 } from './graph-view-utils';
 
 const INDEX = documentIndexOf(
-  new Map([
-    ['notes/alpha', storedDocumentPath('notes/alpha.mdx')],
-    ['foo.mdx', storedDocumentPath('foo.mdx')],
-  ]),
+  new Set([storedDocumentPath('notes/alpha.mdx'), storedDocumentPath('foo.mdx')]),
   true,
 );
 
@@ -50,9 +47,9 @@ describe('getGraphNodeTooltipLabel', () => {
     expect(
       getGraphNodeTooltipLabel({
         kind: 'doc',
-        id: 'notes/alpha',
+        id: 'notes/alpha.mdx',
         label: 'Alpha',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha.mdx',
         anchor: null,
       }),
     ).toBe('Alpha');
@@ -62,12 +59,12 @@ describe('getGraphNodeTooltipLabel', () => {
     expect(
       getGraphNodeTooltipLabel({
         kind: 'doc',
-        id: 'notes/alpha',
+        id: 'notes/alpha.mdx',
         label: undefined as unknown as string,
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha.mdx',
         anchor: null,
       }),
-    ).toBe('notes/alpha');
+    ).toBe('notes/alpha.mdx');
   });
 
   test('returns full URL for external nodes', () => {
@@ -86,7 +83,7 @@ describe('getGraphNodeTooltipLabel', () => {
       kind: 'doc',
       id: 'notes/rag',
       label: 'RAG Patterns',
-      docName: 'notes/rag',
+      documentPath: 'notes/rag',
       anchor: null,
       cluster: 'retrieval',
       category: 'method',
@@ -104,7 +101,7 @@ describe('getGraphNodeTooltipLabel', () => {
       kind: 'doc',
       id: 'notes/x',
       label: 'X Doc',
-      docName: 'notes/x',
+      documentPath: 'notes/x',
       anchor: null,
       cluster: 'planning',
     });
@@ -119,7 +116,7 @@ describe('getGraphNodeTooltipLabel', () => {
       kind: 'doc',
       id: 'notes/y',
       label: 'Y Doc',
-      docName: 'notes/y',
+      documentPath: 'notes/y',
       anchor: null,
       tags: ['alpha', 'beta'],
     });
@@ -134,7 +131,7 @@ describe('getGraphNodeTooltipLabel', () => {
         kind: 'doc',
         id: 'notes/z',
         label: 'Z Doc',
-        docName: 'notes/z',
+        documentPath: 'notes/z',
         anchor: null,
         cluster: null,
         category: null,
@@ -149,7 +146,7 @@ describe('getGraphNodeTooltipLabel', () => {
         kind: 'doc',
         id: 'notes/w',
         label: 'W Doc',
-        docName: 'notes/w',
+        documentPath: 'notes/w',
         anchor: null,
         tags: [],
       }),
@@ -161,7 +158,7 @@ describe('getGraphNodeTooltipLabel', () => {
       kind: 'doc',
       id: 'notes/xss',
       label: '<script>alert("xss")</script>',
-      docName: 'notes/xss',
+      documentPath: 'notes/xss',
       anchor: null,
       cluster: 'a<b',
       tags: ['x&y'],
@@ -189,9 +186,9 @@ describe('getGraphNodeTooltipLabel', () => {
       const html = getGraphNodeTooltipLabel(
         {
           kind: 'doc',
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
         },
         { displayState },
@@ -211,9 +208,9 @@ describe('resolveGraphNodeClickAction', () => {
       resolveGraphNodeClickAction(
         {
           kind: 'doc',
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: 'deep-link',
         },
         'select',
@@ -223,8 +220,8 @@ describe('resolveGraphNodeClickAction', () => {
       kind: 'select',
       selection: {
         kind: 'doc',
-        id: 'notes/alpha',
-        docName: 'notes/alpha',
+        id: 'notes/alpha.mdx',
+        documentPath: 'notes/alpha.mdx',
         label: 'Alpha',
         anchor: 'deep-link',
       },
@@ -236,9 +233,9 @@ describe('resolveGraphNodeClickAction', () => {
       resolveGraphNodeClickAction(
         {
           kind: 'doc',
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
         },
         'select',
@@ -248,8 +245,8 @@ describe('resolveGraphNodeClickAction', () => {
       kind: 'select',
       selection: {
         kind: 'doc',
-        id: 'notes/alpha',
-        docName: 'notes/alpha',
+        id: 'notes/alpha.mdx',
+        documentPath: 'notes/alpha.mdx',
         label: 'Alpha',
         anchor: null,
       },
@@ -261,9 +258,9 @@ describe('resolveGraphNodeClickAction', () => {
       resolveGraphNodeClickAction(
         {
           kind: 'doc',
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: 'deep-link',
         },
         'navigate',
@@ -271,7 +268,7 @@ describe('resolveGraphNodeClickAction', () => {
       ),
     ).toEqual({
       kind: 'navigate',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha.mdx',
       hash: '#/notes/alpha.mdx#deep-link',
     });
   });
@@ -285,14 +282,21 @@ describe('resolveGraphNodeClickAction', () => {
       'notes/new',
       '#/notes/new.md',
     ],
-  ] as const)('navigates %s', (_case, linkKind, docName, hash) => {
+  ] as const)('navigates %s', (_case, linkKind, documentPath, hash) => {
     expect(
       resolveGraphNodeClickAction(
-        { kind: 'doc', linkKind, id: docName, label: docName, docName, anchor: null },
+        {
+          kind: 'doc',
+          linkKind,
+          id: documentPath,
+          label: documentPath,
+          documentPath,
+          anchor: null,
+        },
         'navigate',
         INDEX,
       ),
-    ).toEqual({ kind: 'navigate', docName, hash });
+    ).toEqual({ kind: 'navigate', documentPath, hash });
   });
 
   test('navigates a document node to the path the server sent, before the listing names it', () => {
@@ -303,14 +307,14 @@ describe('resolveGraphNodeClickAction', () => {
           linkKind: 'document',
           id: 'config.yaml',
           label: 'config.yaml',
-          docName: 'config.yaml',
+          documentPath: 'config.yaml',
           path: storedDocumentPath('config.yaml'),
           anchor: null,
         },
         'navigate',
         INDEX,
       ),
-    ).toEqual({ kind: 'navigate', docName: 'config.yaml', hash: '#/config.yaml' });
+    ).toEqual({ kind: 'navigate', documentPath: 'config.yaml', hash: '#/config.yaml' });
   });
 
   test('does not navigate to a document whose path neither the server nor the listing gave', () => {
@@ -321,7 +325,7 @@ describe('resolveGraphNodeClickAction', () => {
           linkKind: 'document',
           id: 'notes/renamed',
           label: 'Renamed',
-          docName: 'notes/renamed',
+          documentPath: 'notes/renamed',
           anchor: null,
         },
         'navigate',
@@ -331,31 +335,31 @@ describe('resolveGraphNodeClickAction', () => {
   });
 
   test.each([
-    { hashDocName: 'notes/alpha', hash: null, expectedHash: '#/notes/alpha.mdx#deep-link' },
+    { hashPath: 'notes/alpha.mdx', hash: null, expectedHash: '#/notes/alpha.mdx#deep-link' },
     {
-      hashDocName: 'project/skill/references/guide.md',
+      hashPath: 'project/skill/references/guide.md',
       hash: '#/__skill-file__/project/skill/references/guide.md',
       expectedHash: '#/__skill-file__/project/skill/references/guide.md',
     },
   ])(
-    'uses the resolved destination $hashDocName for docked navigation',
-    ({ hashDocName, hash, expectedHash }) => {
+    'uses the resolved destination $hashPath for docked navigation',
+    ({ hashPath, hash, expectedHash }) => {
       expect(
         resolveGraphNodeClickAction(
           {
             kind: 'doc',
             id: 'alpha',
             label: 'Alpha',
-            docName: 'alpha',
+            documentPath: 'alpha',
             anchor: 'deep-link',
           },
           'navigate',
           INDEX,
-          { hashDocName, hash },
+          { hashPath, hash },
         ),
       ).toEqual({
         kind: 'navigate',
-        docName: hashDocName,
+        documentPath: hashPath,
         hash: expectedHash,
       });
     },
@@ -389,37 +393,37 @@ describe('getGraphNodeVisualState', () => {
   test('distinguishes active, selected, and active-and-selected document states', () => {
     const node = {
       kind: 'doc' as const,
-      id: 'notes/alpha',
+      id: 'notes/alpha.mdx',
       label: 'Alpha',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha.mdx',
       anchor: null,
     };
 
     expect(
       getGraphNodeVisualState(node, {
-        activeDocName: 'notes/current',
+        activePath: 'notes/current',
         selectedNodeId: null,
       }),
     ).toBe('default');
 
     expect(
       getGraphNodeVisualState(node, {
-        activeDocName: 'notes/alpha',
+        activePath: 'notes/alpha.mdx',
         selectedNodeId: null,
       }),
     ).toBe('active');
 
     expect(
       getGraphNodeVisualState(node, {
-        activeDocName: 'notes/current',
-        selectedNodeId: 'notes/alpha',
+        activePath: 'notes/current',
+        selectedNodeId: 'notes/alpha.mdx',
       }),
     ).toBe('selected');
 
     expect(
       getGraphNodeVisualState(node, {
-        activeDocName: 'notes/alpha',
-        selectedNodeId: 'notes/alpha',
+        activePath: 'notes/alpha.mdx',
+        selectedNodeId: 'notes/alpha.mdx',
       }),
     ).toBe('active-selected');
   });
@@ -434,7 +438,7 @@ describe('getGraphNodeVisualState', () => {
           url: 'https://example.com',
         },
         {
-          activeDocName: 'notes/alpha',
+          activePath: 'notes/alpha.mdx',
           selectedNodeId: null,
         },
       ),
@@ -449,7 +453,7 @@ describe('getGraphNodeVisualState', () => {
           url: 'https://example.com',
         },
         {
-          activeDocName: 'notes/alpha',
+          activePath: 'notes/alpha.mdx',
           selectedNodeId: 'external:https://example.com',
         },
       ),
@@ -498,7 +502,7 @@ describe('graphDataOf', () => {
       truncated: false,
     } as Parameters<typeof graphDataOf>[0]);
 
-    expect(nodes[0]).toMatchObject({ docName: 'guides/guide.mdx', path: 'guides/guide.mdx' });
+    expect(nodes[0]).toMatchObject({ documentPath: 'guides/guide.mdx', path: 'guides/guide.mdx' });
   });
 
   const document = (key: string) => ({
@@ -539,7 +543,7 @@ describe('getHashForGraphDocSelection', () => {
     expect(
       getHashForGraphDocSelection(INDEX, {
         linkKind: 'document',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha.mdx',
         label: 'Alpha',
         anchor: 'deep-link',
       }),
@@ -550,7 +554,7 @@ describe('getHashForGraphDocSelection', () => {
     expect(
       getHashForGraphDocSelection(INDEX, {
         linkKind: 'document',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha.mdx',
         label: 'Alpha',
         anchor: null,
       }),
@@ -564,7 +568,7 @@ describe('reconcileGraphData', () => {
       nodes: Array<
         {
           kind: 'doc';
-          docName: string;
+          documentPath: string;
           anchor: null;
         } & GraphNodeFixture
       >;
@@ -573,9 +577,9 @@ describe('reconcileGraphData', () => {
       nodes: [
         {
           kind: 'doc',
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha (old)',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
           x: 120,
           y: -40,
@@ -588,7 +592,7 @@ describe('reconcileGraphData', () => {
       ],
       links: [
         {
-          source: { id: 'notes/alpha' },
+          source: { id: 'notes/alpha.mdx' },
           target: { id: 'notes/beta' },
           __indexColor: '#abcdef',
         },
@@ -599,9 +603,9 @@ describe('reconcileGraphData', () => {
       nodes: [
         {
           kind: 'doc' as const,
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha (new)',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
           cluster: 'planning',
         },
@@ -609,11 +613,11 @@ describe('reconcileGraphData', () => {
           kind: 'doc' as const,
           id: 'notes/beta',
           label: 'Beta',
-          docName: 'notes/beta',
+          documentPath: 'notes/beta',
           anchor: null,
         },
       ],
-      links: [{ source: 'notes/alpha', target: 'notes/beta' }],
+      links: [{ source: 'notes/alpha.mdx', target: 'notes/beta' }],
     };
 
     const reconciled = reconcileGraphData(
@@ -641,9 +645,9 @@ describe('reconcileGraphData', () => {
       nodes: [
         {
           kind: 'doc' as const,
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
           x: 10,
           y: 20,
@@ -652,7 +656,7 @@ describe('reconcileGraphData', () => {
           kind: 'doc' as const,
           id: 'notes/removed',
           label: 'Removed',
-          docName: 'notes/removed',
+          documentPath: 'notes/removed',
           anchor: null,
           x: 99,
           y: 99,
@@ -665,16 +669,16 @@ describe('reconcileGraphData', () => {
       nodes: [
         {
           kind: 'doc' as const,
-          id: 'notes/alpha',
+          id: 'notes/alpha.mdx',
           label: 'Alpha',
-          docName: 'notes/alpha',
+          documentPath: 'notes/alpha.mdx',
           anchor: null,
         },
         {
           kind: 'doc' as const,
           id: 'notes/new',
           label: 'New',
-          docName: 'notes/new',
+          documentPath: 'notes/new',
           anchor: null,
         },
       ],
@@ -689,7 +693,7 @@ describe('reconcileGraphData', () => {
     expect(reconciled.nodes).toHaveLength(2);
     const ids = reconciled.nodes.map((n) => n.id);
     expect(ids).not.toContain('notes/removed');
-    const alpha = reconciled.nodes.find((n) => n.id === 'notes/alpha') as GraphNodeFixture;
+    const alpha = reconciled.nodes.find((n) => n.id === 'notes/alpha.mdx') as GraphNodeFixture;
     expect(alpha.x).toBe(10);
     expect(alpha.y).toBe(20);
     const newNode = reconciled.nodes.find((n) => n.id === 'notes/new') as GraphNodeFixture;
@@ -702,13 +706,13 @@ describe('buildGraphLinkSignature', () => {
   test('normalizes force-graph object endpoints back to stable id signatures', () => {
     expect(
       buildGraphLinkSignature([
-        { source: 'notes/alpha', target: 'notes/beta' },
+        { source: 'notes/alpha.mdx', target: 'notes/beta' },
         {
           source: { id: 'notes/beta' },
           target: { id: 'notes/gamma' },
         },
       ] as unknown as Parameters<typeof buildGraphLinkSignature>[0]),
-    ).toBe('notes/alpha>notes/beta,notes/beta>notes/gamma');
+    ).toBe('notes/alpha.mdx>notes/beta,notes/beta>notes/gamma');
   });
 });
 
@@ -717,7 +721,7 @@ describe('reconcileGraphData birth times', () => {
     kind: 'doc' as const,
     id,
     label: id,
-    docName: id,
+    documentPath: id,
     anchor: null,
   });
   const NOW = 1_000_000;
@@ -749,7 +753,7 @@ describe('reconcileGraphData birth times', () => {
 
 describe('haveSameGraphObjects', () => {
   test('recognizes unchanged graph objects across new view arrays', () => {
-    const node = { kind: 'doc' as const, id: 'a', docName: 'a', label: 'A', anchor: null };
+    const node = { kind: 'doc' as const, id: 'a', documentPath: 'a', label: 'A', anchor: null };
     const link = { source: 'a', target: 'a' };
     const data = { nodes: [node], links: [link] };
     expect(haveSameGraphObjects(data, { nodes: [...data.nodes], links: [...data.links] })).toBe(

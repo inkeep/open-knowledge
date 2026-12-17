@@ -4,7 +4,7 @@ import type * as Y from 'yjs';
 import { mark } from '@/lib/perf';
 
 export interface SourceUndoFlipDeps {
-  docName: string;
+  documentPath: string;
   ytext: Y.Text;
   undoManager: Y.UndoManager;
 }
@@ -22,7 +22,7 @@ function isTrackedOrigin(undoManager: Y.UndoManager, origin: unknown): boolean {
 }
 
 export function createSourceUndoFlipTracker(deps: SourceUndoFlipDeps): SourceUndoFlipTracker {
-  const { docName, ytext, undoManager } = deps;
+  const { documentPath, ytext, undoManager } = deps;
   let active = false;
   let sawUntrackedRewrite = false;
   let destroyed = false;
@@ -45,7 +45,7 @@ export function createSourceUndoFlipTracker(deps: SourceUndoFlipDeps): SourceUnd
       }
       if (sawUntrackedRewrite) {
         undoManager.clear();
-        mark('ok/source-undo/flip-clear', { docName });
+        mark('ok/source-undo/flip-clear', { documentPath });
       }
       sawUntrackedRewrite = false;
       active = true;

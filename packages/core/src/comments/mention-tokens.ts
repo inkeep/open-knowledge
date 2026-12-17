@@ -347,7 +347,7 @@ function commentMarkup(body: string) {
       sourceTarget: node.url,
       start,
       end,
-      target: resolved.docName,
+      target: resolved.documentPath,
       alias: mdastText(node),
       anchor: decodeCommentAnchor(resolved.anchor),
       format: 'markdown',
@@ -359,7 +359,7 @@ function commentMarkup(body: string) {
 }
 
 export function isCommentFileTarget(target: string): boolean {
-  return resolveInternalHrefPath(buildAbsoluteMarkdownHref(target), '')?.docName === target;
+  return resolveInternalHrefPath(buildAbsoluteMarkdownHref(target), '')?.documentPath === target;
 }
 
 export function commentFileToken(

@@ -52,7 +52,7 @@ async function renderContributors(contributors: TimelineEntry['contributors']) {
     }
     return new Response(null, { status: 404 });
   });
-  renderWithI18n(<TimelineContent docName="timeline.md" onScreen />);
+  renderWithI18n(<TimelineContent documentPath="timeline.md" onScreen />);
   return screen.findByTestId('timeline-entry');
 }
 

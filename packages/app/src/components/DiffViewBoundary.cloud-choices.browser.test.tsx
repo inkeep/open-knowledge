@@ -56,7 +56,7 @@ const DOC = 'notes/plan.md';
 const FILE = DOC;
 
 const resolveCalls: {
-  docName: string;
+  documentPath: string;
   resolution: CloudFolderResolution;
   revision?: string;
 }[] = [];
@@ -82,7 +82,7 @@ function conflictContent(shape: CloudFolderConflictShape): CloudFolderConflictCo
   const revision = revisions[Math.min(conflictFetches, revisions.length - 1)] ?? 'rev-1';
   conflictFetches += 1;
   return {
-    docName: DOC,
+    documentPath: DOC,
     relPath: FILE,
     ...sides,
     reason: 'block-conflict',
@@ -104,12 +104,12 @@ function installCloudWindow(shape: CloudFolderConflictShape): void {
         folderConflictContent: async () => conflictContent(shape),
         resolveFolderDoc: async (input: {
           projectUrl: string;
-          docName: string;
+          documentPath: string;
           resolution: CloudFolderResolution;
           revision?: string;
         }): Promise<CloudFolderCommandResult> => {
           resolveCalls.push({
-            docName: input.docName,
+            documentPath: input.documentPath,
             resolution: input.resolution,
             revision: input.revision,
           });
@@ -133,7 +133,7 @@ const ENTRY = {
   file: FILE,
   detectedAt: '2026-09-17T00:00:00.000Z',
   conflict: 'reconcile' as const,
-  docName: DOC,
+  documentPath: DOC,
 };
 
 function offeredButtons(): string[] {
@@ -170,7 +170,7 @@ afterEach(() => {
 describe('DiffViewBoundary — the cloud conflict source', () => {
   test('a both-modified conflict offers the three whole-version shortcuts and nothing else', async () => {
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     const keepMine = await screen.findByTestId('conflict-keep-mine');
     expect(screen.getByRole('group', { name: 'Use a whole-file version instead' })).toBeTruthy();
@@ -201,21 +201,21 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
     await userEvent.click(keepMine);
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'mine' },
       revision: 'rev-1',
     });
 
     await userEvent.click(await screen.findByTestId('conflict-use-theirs'));
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'cloud' },
       revision: 'rev-1',
     });
 
     await userEvent.click(await screen.findByTestId('conflict-keep-both'));
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'both' },
       revision: 'rev-1',
     });
@@ -228,7 +228,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
       theirs: '# Notes\n\nThe page kept this paragraph while it waited for its file.\n',
     };
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await waitFor(() => {
       const root = document.querySelector('diffs-container')?.shadowRoot;
@@ -265,7 +265,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
     async (_side, emptied) => {
       sides = emptied;
       installCloudWindow('both-modified');
-      render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+      render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
       expect((await screen.findByTestId('conflict-keep-mine')).textContent).toContain(
         "Keep this computer's version",
@@ -282,7 +282,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
     const text = '# Notes\n\nThe file and the page say the same thing.\n';
     sides = { base: '', ours: text, theirs: text };
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     expect(await screen.findByRole('button', { name: 'Apply changes' })).toBeTruthy();
     expect(offeredButtons()).toEqual([]);
@@ -294,7 +294,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
     ['both', 'Combine both changes'],
   ])('accepting %s leaves only Apply, and Undo restores the choices', async (choice, label) => {
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await userEvent.click(await screen.findByRole('button', { name: `${label} for conflict 1` }));
     expect(await screen.findByRole('button', { name: 'Apply changes' })).toBeTruthy();
@@ -334,7 +334,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
   test('a both-modified conflict sends the merged text when the hunks are applied', async () => {
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await waitFor(() => {
       expect(
@@ -351,7 +351,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
       expect(resolveCalls.length).toBe(1);
     });
     const sent = resolveCalls[0];
-    expect(sent?.docName).toBe(DOC);
+    expect(sent?.documentPath).toBe(DOC);
     expect(sent?.resolution.strategy).toBe('content');
     const content = sent?.resolution.strategy === 'content' ? sent.resolution.content : '';
     expect(content).toContain('ship in November');
@@ -360,7 +360,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
   test('the cloud wording replaces "their version"', async () => {
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     const button = await screen.findByTestId('conflict-use-theirs');
     expect(button.textContent).toContain('Use the cloud version');
@@ -369,7 +369,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
   test('a modify-delete conflict keeps my file or accepts the cloud deletion, and offers nothing else', async () => {
     installCloudWindow('modify-delete');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     const keepMine = await screen.findByTestId('conflict-keep-mine');
     expect(offeredButtons()).toEqual(['conflict-accept-deletion', 'conflict-keep-mine']);
@@ -380,14 +380,14 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
     await userEvent.click(keepMine);
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'mine' },
       revision: 'rev-1',
     });
 
     await userEvent.click(await screen.findByTestId('conflict-accept-deletion'));
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'cloud' },
       revision: 'rev-1',
     });
@@ -395,7 +395,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
   test('a delete-modify conflict restores the cloud text or confirms my deletion, and offers nothing else', async () => {
     installCloudWindow('delete-modify');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     const keepDeleted = await screen.findByTestId('conflict-keep-deleted');
     expect(offeredButtons()).toEqual(['conflict-keep-deleted', 'conflict-use-theirs']);
@@ -406,14 +406,14 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
 
     await userEvent.click(keepDeleted);
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'mine' },
       revision: 'rev-1',
     });
 
     await userEvent.click(await screen.findByTestId('conflict-use-theirs'));
     expect(resolveCalls.at(-1)).toEqual({
-      docName: DOC,
+      documentPath: DOC,
       resolution: { strategy: 'cloud' },
       revision: 'rev-1',
     });
@@ -422,7 +422,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
   test('the cloud resolve carries the revision the sides were loaded with', async () => {
     revisions = ['rev-7'];
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
     expect(resolveCalls.at(-1)?.revision).toBe('rev-7');
@@ -434,7 +434,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
       { ok: false, reason: 'stale', message: 'revision rev-1 is no longer current' },
     ];
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
     expect(resolveCalls.at(-1)?.revision).toBe('rev-1');
@@ -455,7 +455,7 @@ describe('DiffViewBoundary — the cloud conflict source', () => {
   test('a refused resolve explains itself in our own words, never the host message', async () => {
     resolveResults = [{ ok: false, reason: 'offline', message: 'ENOTCONN on the daemon socket' }];
     installCloudWindow('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={ENTRY} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={ENTRY} />);
 
     await userEvent.click(await screen.findByTestId('conflict-keep-mine'));
 

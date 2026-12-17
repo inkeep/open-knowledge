@@ -14,7 +14,7 @@ export {
 } from '@inkeep/openknowledge-core/page-title';
 
 export interface PageIdentity {
-  docName: string;
+  documentPath: string;
   title: string;
   aliases: string[];
   matchLabels: string[];
@@ -206,8 +206,8 @@ function extractFrontmatterArray(frontmatter: string, key: string): string[] | u
   return undefined;
 }
 
-export function extractPageIdentity(content: string, docName: string): PageIdentity {
-  const title = extractPageTitle(content, docName);
+export function extractPageIdentity(content: string, documentPath: string): PageIdentity {
+  const title = extractPageTitle(content, documentPath);
   const aliases = extractPageAliases(content);
   const matchLabels = dedupeExact([title, ...aliases]);
 
@@ -221,7 +221,7 @@ export function extractPageIdentity(content: string, docName: string): PageIdent
   }
 
   return {
-    docName,
+    documentPath,
     title,
     aliases,
     matchLabels,

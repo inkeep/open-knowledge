@@ -222,15 +222,15 @@ describe('user-expanded restore', () => {
 });
 
 describe('isSkillDocActive', () => {
-  const docName = '.claude/skills/demo/SKILL';
+  const documentPath = '.claude/skills/demo/SKILL';
 
   it('is active when a real open tab backs it', () => {
     expect(
       isSkillDocActive({
         activeTargetKind: 'doc',
-        activeDocName: docName,
-        openTabs: [docName],
-        docName,
+        activePath: documentPath,
+        openTabs: [documentPath],
+        documentPath,
       }),
     ).toBe(true);
   });
@@ -239,9 +239,9 @@ describe('isSkillDocActive', () => {
     expect(
       isSkillDocActive({
         activeTargetKind: 'doc',
-        activeDocName: docName,
+        activePath: documentPath,
         openTabs: [],
-        docName,
+        documentPath,
       }),
     ).toBe(false);
   });
@@ -250,9 +250,9 @@ describe('isSkillDocActive', () => {
     expect(
       isSkillDocActive({
         activeTargetKind: 'skill-preview',
-        activeDocName: docName,
-        openTabs: [docName],
-        docName,
+        activePath: documentPath,
+        openTabs: [documentPath],
+        documentPath,
       }),
     ).toBe(false);
   });
@@ -261,9 +261,9 @@ describe('isSkillDocActive', () => {
     expect(
       isSkillDocActive({
         activeTargetKind: 'doc',
-        activeDocName: '.claude/skills/other/SKILL',
+        activePath: '.claude/skills/other/SKILL',
         openTabs: ['.claude/skills/other/SKILL'],
-        docName,
+        documentPath,
       }),
     ).toBe(false);
   });

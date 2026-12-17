@@ -73,8 +73,8 @@ async function requestTestReset(server: WorkerServer, query: string): Promise<un
 export async function resetLeasedSlot(server: WorkerServer): Promise<void> {
   await resetContentToFixtureBaseline(server.baseURL, server.contentDir);
   await resetFixtureFolders(server.baseURL, server.contentDir);
-  for (const docName of REQUIRED_FIXTURE_DOC_NAMES) {
-    await requestTestReset(server, `docName=${encodeURIComponent(docName)}`);
+  for (const documentPath of REQUIRED_FIXTURE_DOC_NAMES) {
+    await requestTestReset(server, `documentPath=${encodeURIComponent(documentPath)}`);
   }
   const kept = serverResetResidueProblems(
     parseServerResetResidue(await requestTestReset(server, 'scope=server')),

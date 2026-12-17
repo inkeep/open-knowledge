@@ -12,7 +12,7 @@ import { currentRoute, replaceRoute } from '@/lib/app-route';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
-import { hashFromDocPath, hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromDocPath, hashFromStudioPath } from '@/lib/doc-hash';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { __resetServerCapabilitiesStoreForTests } from '@/lib/server-capabilities-store';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -32,7 +32,7 @@ import { FOLLOW_CONNECTION_GRACE_MS } from './use-collaborator-follow';
 
 const context = vi.hoisted(() => ({
   systemProvider: null as unknown,
-  activeDocName: 'notes' as string | null,
+  activePath: 'notes' as string | null,
   opened: [] as string[],
   onOpen: vi.fn(),
   previewTabsEnabled: true,
@@ -45,7 +45,7 @@ vi.mock('@/settings/root/use-setting', () => ({
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: context.activeDocName,
+    activePath: context.activePath,
     systemProvider: context.systemProvider,
     openDocument: (doc: string, options?: { disposition?: string }) => {
       context.onOpen(doc, options);
@@ -115,7 +115,7 @@ beforeEach(() => {
     on: () => {},
     off: () => {},
   } as unknown as HocuspocusProvider;
-  context.activeDocName = 'notes';
+  context.activePath = 'notes';
   context.opened = [];
   context.onOpen.mockClear();
   context.previewTabsEnabled = true;
@@ -221,10 +221,10 @@ test('keeps following when a pending Studio address opens the same file in plain
   });
 
   const reference = '.claude/skills/triage/references/checklist.md';
-  const studioRoute = hashFromStudioDocName(reference);
+  const studioRoute = hashFromStudioPath(reference);
   replaceRoute(studioRoute);
   await expect.poll(currentRoute).toBe(studioRoute);
-  context.activeDocName = null;
+  context.activePath = null;
   const idlePresence = { ...presence('notes'), mode: 'idle' } satisfies AgentPresenceEntry;
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: idlePresence });
   const rerender = showPresence([{ kind: 'agent', agentId: AGENT_ID, presence: idlePresence }]);
@@ -234,7 +234,7 @@ test('keeps following when a pending Studio address opens the same file in plain
   const plainRoute = hashFromDocPath(storedDocumentPath(reference));
   replaceRoute(plainRoute);
   await expect.poll(currentRoute).toBe(plainRoute);
-  context.activeDocName = reference;
+  context.activePath = reference;
   rerender();
   expect(pill()?.textContent).toBe('Following Claude');
 
@@ -252,14 +252,14 @@ test('keeps following when a cold .mdx address opens its page after the follow s
   const requestedRoute = '#/notes/draft.mdx';
   replaceRoute(requestedRoute);
   await expect.poll(currentRoute).toBe(requestedRoute);
-  context.activeDocName = null;
+  context.activePath = null;
   const idlePresence = { ...presence('notes'), mode: 'idle' } satisfies AgentPresenceEntry;
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: idlePresence });
   const rerender = showPresence([{ kind: 'agent', agentId: AGENT_ID, presence: idlePresence }]);
   await userEvent.click(screen.getByRole('button', { name: 'Follow Claude', pressed: false }));
   await expect.poll(() => pill()?.textContent).toBe('Following Claude');
 
-  context.activeDocName = 'notes/draft.mdx';
+  context.activePath = 'notes/draft.mdx';
   rerender();
 
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: presence('plans') });
@@ -404,11 +404,11 @@ test("leaving the page you follow an agent on ends the follow, and the follow's 
 
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: presence('plans') });
   await expect.poll(() => context.opened).toEqual(['plans']);
-  context.activeDocName = 'plans';
+  context.activePath = 'plans';
   rerender();
   expect(pill()?.textContent).toBe('Following Claude');
 
-  context.activeDocName = 'elsewhere';
+  context.activePath = 'elsewhere';
   rerender();
 
   await expect.poll(() => pill()).toBeNull();
@@ -544,10 +544,10 @@ test('an agent that writes to a second page before the first one opens is still 
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: presence('ideas') });
   await expect.poll(() => context.opened).toEqual(['plans', 'ideas']);
 
-  context.activeDocName = 'plans';
+  context.activePath = 'plans';
   rerender();
   expect(pill()?.textContent).toBe('Following Claude');
-  context.activeDocName = 'ideas';
+  context.activePath = 'ideas';
   rerender();
 
   expect(pill()?.textContent).toBe('Following Claude');

@@ -31,7 +31,7 @@ function mountSource(markdown: string, slideDeck: boolean) {
       doc: ytext.toString(),
       extensions: [
         yCollab(ytext, null, { undoManager }),
-        createSidebarDropSourceExtension({ docName: 'talks/launch', undoManager, slideDeck }),
+        createSidebarDropSourceExtension({ documentPath: 'talks/launch', undoManager, slideDeck }),
       ],
     }),
   });

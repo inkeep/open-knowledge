@@ -59,7 +59,7 @@ function settled(): Promise<void> {
 function mount(): void {
   renderWithI18n(
     <GraphView
-      activeDocName="notes"
+      activePath="notes"
       palette={fallbackGraphPalette('light')}
       onStatsChange={(nodes, links, loading) => stats.push([nodes, links, loading])}
     />,

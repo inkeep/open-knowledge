@@ -33,14 +33,14 @@ const { TextDocEditor } = await import('./TextDocEditor');
 const { acquireDocUndoManager } = await import('./doc-undo-manager');
 const { MermaidDocEditor } = await import('./MermaidDocEditor');
 
-const mountedDocNames: string[] = [];
+const mountedPaths: string[] = [];
 const disposers: (() => void)[] = [];
 
 afterEach(() => {
   cleanup();
-  for (const docName of mountedDocNames.splice(0)) {
-    const entry = getFullPageCmEntryForDoc(docName);
-    if (entry) unregisterFullPageCmView(docName, entry.view);
+  for (const documentPath of mountedPaths.splice(0)) {
+    const entry = getFullPageCmEntryForDoc(documentPath);
+    if (entry) unregisterFullPageCmView(documentPath, entry.view);
   }
   for (const dispose of disposers.splice(0)) dispose();
 });
@@ -63,35 +63,39 @@ function documentHolding(text: string): Y.Doc {
   return document;
 }
 
-function registeredView(docName: string): EditorView {
-  mountedDocNames.push(docName);
-  const view = getFullPageCmEntryForDoc(docName)?.view;
-  if (!view) throw new Error(`no CodeMirror view is registered for ${docName}`);
+function registeredView(documentPath: string): EditorView {
+  mountedPaths.push(documentPath);
+  const view = getFullPageCmEntryForDoc(documentPath)?.view;
+  if (!view) throw new Error(`no CodeMirror view is registered for ${documentPath}`);
   return view;
 }
 
 function mountEditor(
-  docName: string,
+  documentPath: string,
   document: Y.Doc,
-  provider = providerFor(document, docName),
+  provider = providerFor(document, documentPath),
 ): EditorView {
-  render(<TextDocEditor docName={docName} provider={provider} />);
-  return registeredView(docName);
+  render(<TextDocEditor documentPath={documentPath} provider={provider} />);
+  return registeredView(documentPath);
 }
 
 function mountMermaidEditor(
-  docName: string,
+  documentPath: string,
   document: Y.Doc,
-  provider = providerFor(document, docName),
+  provider = providerFor(document, documentPath),
 ): EditorView {
-  render(<MermaidDocEditor docName={docName} provider={provider} isSourceMode />);
-  return registeredView(docName);
+  render(<MermaidDocEditor documentPath={documentPath} provider={provider} isSourceMode />);
+  return registeredView(documentPath);
 }
 
-function mountSourceEditor(kind: 'mermaid' | 'text', docName: string, document: Y.Doc): EditorView {
+function mountSourceEditor(
+  kind: 'mermaid' | 'text',
+  documentPath: string,
+  document: Y.Doc,
+): EditorView {
   return kind === 'mermaid'
-    ? mountMermaidEditor(`${docName}.mmd`, document)
-    : mountEditor(`${docName}.txt`, document);
+    ? mountMermaidEditor(`${documentPath}.mmd`, document)
+    : mountEditor(`${documentPath}.txt`, document);
 }
 
 function peerOf(document: Y.Doc): Y.Doc {
@@ -508,7 +512,7 @@ describe('Mermaid source mode', () => {
     const document = documentHolding(text);
     render(
       <MermaidDocEditor
-        docName="diagrams/flow.mmd"
+        documentPath="diagrams/flow.mmd"
         provider={providerFor(document, 'flow')}
         isSourceMode
       />,

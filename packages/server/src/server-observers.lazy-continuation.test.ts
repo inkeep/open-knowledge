@@ -36,14 +36,21 @@ function populateFragment(doc: Y.Doc, xmlFragment: Y.XmlFragment, md: string): v
   updateYFragment(doc, xmlFragment, pmNode, meta);
 }
 
-function seedThenAttach(raw: string, docName: string) {
+function seedThenAttach(raw: string, documentPath: string) {
   const doc = new Y.Doc();
   const xmlFragment = doc.getXmlFragment('default');
   const ytext = doc.getText('source');
   doc.transact(() => {
     composeAndWriteRawBody(doc, raw, 'file-watcher');
   }, FILE_WATCHER_ORIGIN);
-  const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema, docName });
+  const cleanup = setupServerObservers({
+    doc,
+    xmlFragment,
+    ytext,
+    mdManager,
+    schema,
+    documentPath,
+  });
   return { doc, xmlFragment, ytext, cleanup };
 }
 

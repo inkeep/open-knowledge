@@ -303,8 +303,10 @@ export type AttachmentPart =
       readonly noteMentions?: readonly PassageNoteMention[];
     };
 
+export const THREAD_DOCUMENT_PATH = 'docName';
+
 export interface AttachmentSource {
-  readonly docName: string;
+  readonly [THREAD_DOCUMENT_PATH]: string;
   readonly selection: ComposeSelection;
 }
 
@@ -523,7 +525,7 @@ export type ThreadClientFrame =
       agent: { source: 'registry' | 'custom'; id: string };
       prompt?: string;
       attachments?: readonly AttachmentPart[];
-      docName?: string;
+      [THREAD_DOCUMENT_PATH]?: string;
       commentThreadId?: string;
       titleHint?: string;
       newChatSettings?: ResolvedNewChatSettings;
@@ -815,7 +817,8 @@ function isValidAttachmentPartArray(value: unknown): value is readonly Attachmen
 function isValidAttachmentSource(value: unknown): value is AttachmentSource {
   if (typeof value !== 'object' || value === null) return false;
   const source = value as Record<string, unknown>;
-  if (typeof source.docName !== 'string' || source.docName === '') return false;
+  if (typeof source[THREAD_DOCUMENT_PATH] !== 'string' || source[THREAD_DOCUMENT_PATH] === '')
+    return false;
   if (typeof source.selection !== 'object' || source.selection === null) return false;
   const selection = source.selection as Record<string, unknown>;
   switch (selection.kind) {
@@ -893,7 +896,11 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
         !isChatAttachmentDraftId(frame.attachmentDraftId)
       )
         return null;
-      if (frame.docName !== undefined && typeof frame.docName !== 'string') return null;
+      if (
+        frame[THREAD_DOCUMENT_PATH] !== undefined &&
+        typeof frame[THREAD_DOCUMENT_PATH] !== 'string'
+      )
+        return null;
       if (frame.titleHint !== undefined && typeof frame.titleHint !== 'string') return null;
       if (frame.commentThreadId !== undefined && !str('commentThreadId')) return null;
       if (!isValidAttachmentPartArray(frame.attachments)) return null;

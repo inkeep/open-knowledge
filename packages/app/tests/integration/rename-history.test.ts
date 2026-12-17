@@ -74,10 +74,10 @@ async function bootServer(): Promise<RestartableServer> {
 
 async function getHistory(
   port: number,
-  docName: string,
+  documentPath: string,
   opts?: { limit?: number },
 ): Promise<TimelineResponse> {
-  const res = await fetchDocumentVersions(port, docName, opts);
+  const res = await fetchDocumentVersions(port, documentPath, opts);
   return (await res.json()) as TimelineResponse;
 }
 
@@ -148,8 +148,8 @@ async function emptyTrash(port: number): Promise<void> {
   expect(res.status).toBe(200);
 }
 
-async function getVersions(server: RestartableServer, docName: string): Promise<Set<string>> {
-  return getVersionsById(server, await documentIdOf(server.port, docName));
+async function getVersions(server: RestartableServer, documentPath: string): Promise<Set<string>> {
+  return getVersionsById(server, await documentIdOf(server.port, documentPath));
 }
 
 async function getVersionsById(
@@ -164,13 +164,13 @@ async function getVersionsById(
 
 async function documentIdIfLive(
   server: RestartableServer,
-  docName: string,
+  documentPath: string,
 ): Promise<string | undefined> {
-  return documentIdOf(server.port, docName).catch(() => undefined);
+  return documentIdOf(server.port, documentPath).catch(() => undefined);
 }
 
-async function getWipShas(server: RestartableServer, docName: string): Promise<Set<string>> {
-  const documentId = await documentIdIfLive(server, docName);
+async function getWipShas(server: RestartableServer, documentPath: string): Promise<Set<string>> {
+  const documentId = await documentIdIfLive(server, documentPath);
   if (documentId === undefined) return new Set();
   const res = await fetchDocumentVersionsById(server.port, documentId);
   const history = (await res.json()) as TimelineResponse;
@@ -179,7 +179,7 @@ async function getWipShas(server: RestartableServer, docName: string): Promise<S
 
 async function awaitWipCommit(
   server: RestartableServer,
-  docName: string,
+  documentPath: string,
   beforeShas: Set<string>,
   timeoutMs = 20_000,
 ): Promise<string> {
@@ -187,26 +187,26 @@ async function awaitWipCommit(
   const intervals = [100, 250, 500, 1000];
   let attempt = 0;
   while (Date.now() < deadline) {
-    if ((await documentIdIfLive(server, docName)) === undefined) {
+    if ((await documentIdIfLive(server, documentPath)) === undefined) {
       await wait(intervals[Math.min(attempt++, intervals.length - 1)]);
       continue;
     }
-    const h = await getHistory(server.port, docName);
+    const h = await getHistory(server.port, documentPath);
     const newWip = h.items.find((e) => e.rename === null && !beforeShas.has(e.version));
     if (newWip !== undefined) return newWip.version;
     await wait(intervals[Math.min(attempt++, intervals.length - 1)]);
   }
-  throw new Error(`awaitWipCommit: no NEW WIP commit for ${docName} within ${timeoutMs}ms`);
+  throw new Error(`awaitWipCommit: no NEW WIP commit for ${documentPath} within ${timeoutMs}ms`);
 }
 
 async function agentWriteMdAndAwaitWip(
   server: RestartableServer,
   markdown: string,
-  opts: NonNullable<Parameters<typeof agentWriteMd>[2]> & { docName: string },
+  opts: NonNullable<Parameters<typeof agentWriteMd>[2]> & { documentPath: string },
 ): Promise<string> {
-  const beforeShas = await getWipShas(server, opts.docName);
+  const beforeShas = await getWipShas(server, opts.documentPath);
   await agentWriteMd(server.port, markdown, opts);
-  return await awaitWipCommit(server, opts.docName, beforeShas);
+  return await awaitWipCommit(server, opts.documentPath, beforeShas);
 }
 
 function renameEntries(history: TimelineResponse): TimelineResponse['items'] {
@@ -215,16 +215,16 @@ function renameEntries(history: TimelineResponse): TimelineResponse['items'] {
 
 async function awaitRenameEntries(
   server: RestartableServer,
-  docName: string,
+  documentPath: string,
   count: number,
 ): Promise<TimelineResponse['items']> {
   await pollUntil(
-    async () => renameEntries(await getHistory(server.port, docName)).length >= count,
+    async () => renameEntries(await getHistory(server.port, documentPath)).length >= count,
     20_000,
     50,
-    `${docName} to list ${count} rename entries`,
+    `${documentPath} to list ${count} rename entries`,
   );
-  return renameEntries(await getHistory(server.port, docName));
+  return renameEntries(await getHistory(server.port, documentPath));
 }
 
 function renameSubjects(entries: TimelineResponse['items']): Array<{ from: string; to: string }> {
@@ -246,7 +246,7 @@ async function bootServerWithFolderOfDocs(
   await pollUntil(
     async () =>
       (await readBrainListing(server.port, {})).items.filter(
-        (d) => d.kind === 'document' && d.docName?.startsWith(`${folder}/doc-`) === true,
+        (d) => d.kind === 'document' && d.documentPath?.startsWith(`${folder}/doc-`) === true,
       ).length === count && (await linkReadsAnswer(server.port, `${folder}/doc-0.md`)),
     FOLDER_INDEX_WAIT_MS,
     250,
@@ -285,13 +285,13 @@ describe('Timeline rename-history mitigation — integration', () => {
     const bDoc = 'rename-roundtrip-b.md';
 
     await agentWriteMdAndAwaitWip(server, '# A v1\n\nfirst body\n', {
-      docName: aDoc,
+      documentPath: aDoc,
       position: 'replace',
       ...AGENT,
     });
 
     const preRenameSha = await agentWriteMdAndAwaitWip(server, '\nmore body line\n', {
-      docName: aDoc,
+      documentPath: aDoc,
       position: 'append',
       ...AGENT,
     });
@@ -307,7 +307,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     expect(renameRes.status).toBe(200);
 
     await agentWriteMdAndAwaitWip(server, '\npost-rename body\n', {
-      docName: bDoc,
+      documentPath: bDoc,
       position: 'append',
       ...AGENT,
     });
@@ -322,7 +322,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     expect(preRenameRead.body.content).toContain('more body line');
 
     const rb = await restoreVersionRequest(server.port, {
-      docName: bDoc,
+      documentPath: bDoc,
       version: preRenameSha,
       ...AGENT,
     });
@@ -340,7 +340,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const leaves = ['intro', 'outro'];
     for (const leaf of leaves)
       await agentWriteMdAndAwaitWip(server, `# ${leaf}\n`, {
-        docName: `chapters/${leaf}.md`,
+        documentPath: `chapters/${leaf}.md`,
         position: 'replace',
         ...AGENT,
       });
@@ -380,7 +380,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
 
     await agentWriteMdAndAwaitWip(server, '# A\n', {
-      docName: 'a.md',
+      documentPath: 'a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -396,7 +396,7 @@ describe('Timeline rename-history mitigation — integration', () => {
         .status,
     ).toBe(200);
     await agentWriteMdAndAwaitWip(server, '\nmore at b\n', {
-      docName: 'b.md',
+      documentPath: 'b.md',
       position: 'append',
       ...AGENT,
     });
@@ -407,7 +407,7 @@ describe('Timeline rename-history mitigation — integration', () => {
         .status,
     ).toBe(200);
     await agentWriteMdAndAwaitWip(server, '\nmore at c\n', {
-      docName: 'c.md',
+      documentPath: 'c.md',
       position: 'append',
       ...AGENT,
     });
@@ -425,7 +425,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
 
     const oldVersion = await agentWriteMdAndAwaitWip(server, '# A old\n', {
-      docName: 'a.md',
+      documentPath: 'a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -437,7 +437,7 @@ describe('Timeline rename-history mitigation — integration', () => {
         .status,
     ).toBe(200);
     await agentWriteMdAndAwaitWip(server, '\nB body\n', {
-      docName: 'b.md',
+      documentPath: 'b.md',
       position: 'append',
       ...AGENT,
     });
@@ -448,7 +448,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     await crossSecondBoundary();
 
     await agentWriteMdAndAwaitWip(server, '# A NEW (unrelated)\n', {
-      docName: 'a.md',
+      documentPath: 'a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -465,7 +465,7 @@ describe('Timeline rename-history mitigation — integration', () => {
   test('a deleted document still answers its history by its ID after a rename, until its trash entry ends', async () => {
     const server = await bootServer();
     const written = await agentWriteMdAndAwaitWip(server, '# Gone v1\n', {
-      docName: 'gone-a.md',
+      documentPath: 'gone-a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -503,7 +503,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
     mkdirSync(join(server.contentDir, 'retired'), { recursive: true });
     const written = await agentWriteMdAndAwaitWip(server, '# Retired one\n', {
-      docName: 'retired/one.md',
+      documentPath: 'retired/one.md',
       position: 'replace',
       ...AGENT,
     });
@@ -523,7 +523,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
 
     await agentWriteMdAndAwaitWip(server, '# A v1\n', {
-      docName: 'a.md',
+      documentPath: 'a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -545,12 +545,12 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
     mkdirSync(join(server.contentDir, 'parent'), { recursive: true });
     await agentWriteMdAndAwaitWip(server, '# overview\n\nbody\n', {
-      docName: 'parent/overview.md',
+      documentPath: 'parent/overview.md',
       position: 'replace',
       ...AGENT,
     });
     await agentWriteMdAndAwaitWip(server, '# faq\n\nbody\n', {
-      docName: 'parent/faq.md',
+      documentPath: 'parent/faq.md',
       position: 'replace',
       ...AGENT,
     });
@@ -558,7 +558,7 @@ describe('Timeline rename-history mitigation — integration', () => {
       server,
       '# getting-started\n\nSee [[parent/overview]] and [[parent/faq]].\n',
       {
-        docName: 'parent/getting-started.md',
+        documentPath: 'parent/getting-started.md',
         position: 'replace',
         ...AGENT,
       },
@@ -596,7 +596,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const server = await bootServer();
     mkdirSync(join(server.contentDir, 'multi'), { recursive: true });
     await agentWriteMdAndAwaitWip(server, '# alpha\n', {
-      docName: 'multi/alpha.md',
+      documentPath: 'multi/alpha.md',
       position: 'replace',
       ...AGENT,
     });
@@ -610,7 +610,7 @@ describe('Timeline rename-history mitigation — integration', () => {
 
     const OTHER_AGENT = { agentId: 'claude-other', agentName: 'Other' };
     await agentWriteMdAndAwaitWip(server, '# beta\n', {
-      docName: 'multi/beta.md',
+      documentPath: 'multi/beta.md',
       position: 'replace',
       ...OTHER_AGENT,
     });
@@ -636,7 +636,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     mkdirSync(join(server.contentDir, 'from-folder'), { recursive: true });
     for (const name of ['a', 'b', 'c'])
       await agentWriteMdAndAwaitWip(server, `# ${name}\n`, {
-        docName: `from-folder/${name}.md`,
+        documentPath: `from-folder/${name}.md`,
         position: 'replace',
         ...AGENT,
       });
@@ -665,7 +665,7 @@ describe('Timeline rename-history mitigation — integration', () => {
   test('a rename summary stays on its rename entry and does not leak into later edits', async () => {
     const server = await bootServer();
     await agentWriteMdAndAwaitWip(server, '# A\n', {
-      docName: 'leak-a.md',
+      documentPath: 'leak-a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -682,12 +682,12 @@ describe('Timeline rename-history mitigation — integration', () => {
     expect(renameEntry?.summaries).toEqual(['Renamed leak-a → leak-b']);
 
     await agentWriteMdAndAwaitWip(server, '\nlater edit\n', {
-      docName: 'leak-b.md',
+      documentPath: 'leak-b.md',
       position: 'append',
       ...AGENT,
     });
     await agentWriteMdAndAwaitWip(server, '# Unrelated\n', {
-      docName: 'leak-unrelated.md',
+      documentPath: 'leak-unrelated.md',
       position: 'replace',
       ...AGENT,
     });
@@ -705,7 +705,7 @@ describe('Timeline rename-history mitigation — integration', () => {
   test('getDocumentVersion for a pre-rename commit returns historical content under the document ID the new name resolves to', async () => {
     const server = await bootServer();
     await agentWriteMdAndAwaitWip(server, '# Haiku v1\n\noriginal body\n', {
-      docName: 'haiku.md',
+      documentPath: 'haiku.md',
       position: 'replace',
       ...AGENT,
     });
@@ -738,7 +738,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const first = await createRestartableServer({});
     cleanups.push(() => first.shutdown());
     const written = await agentWriteMdAndAwaitWip(first, '# Moved outside v1\n', {
-      docName: 'moved-outside-a.md',
+      documentPath: 'moved-outside-a.md',
       position: 'replace',
       ...AGENT,
     });
@@ -774,7 +774,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     cleanups.push(() => first.shutdown());
     const preRename = new Set([
       await agentWriteMdAndAwaitWip(first, '# Restart v1\n', {
-        docName: 'restart-a.md',
+        documentPath: 'restart-a.md',
         position: 'replace',
         ...AGENT,
       }),
@@ -806,7 +806,7 @@ describe('Timeline rename-history mitigation — integration', () => {
   test('a version restore right after a rename restores a pre-rename commit under the new name', async () => {
     const server = await bootServer();
     await agentWriteMdAndAwaitWip(server, '# Poem v1\n\nfirst stanza\n', {
-      docName: 'poem.md',
+      documentPath: 'poem.md',
       position: 'replace',
       ...AGENT,
     });
@@ -814,7 +814,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     expect(preRenameSha).toBeDefined();
     if (!preRenameSha) throw new Error('preRenameSha unset');
     await agentWriteMdAndAwaitWip(server, '\nsecond stanza\n', {
-      docName: 'poem.md',
+      documentPath: 'poem.md',
       position: 'append',
       ...AGENT,
     });
@@ -834,7 +834,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     const verseClient = await createTestClient(server.port, 'verse.md');
     cleanups.push(() => verseClient.cleanup());
     const rb = await restoreVersionRequest(server.port, {
-      docName: 'verse.md',
+      documentPath: 'verse.md',
       version: preRenameSha,
       ...AGENT,
     });

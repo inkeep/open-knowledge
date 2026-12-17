@@ -453,12 +453,12 @@ export function formatWipSubject(docs: string[]): string {
   return `wip: ${docs.length} docs`;
 }
 
-export function formatReconcileSubject(docName: string): string {
-  return `reconcile: ${docName}`;
+export function formatReconcileSubject(documentPath: string): string {
+  return `reconcile: ${documentPath}`;
 }
 
-export function formatRollbackSubject(docName: string, sha: string): string {
-  return `rollback: ${docName} to ${sha.slice(0, 7)}`;
+export function formatRollbackSubject(documentPath: string, sha: string): string {
+  return `rollback: ${documentPath} to ${sha.slice(0, 7)}`;
 }
 
 export function formatParkSubject(oldBranch: string, newBranch: string): string {

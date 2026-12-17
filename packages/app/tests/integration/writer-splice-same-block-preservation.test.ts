@@ -48,14 +48,14 @@ interface SpliceCase {
 }
 
 async function runSpliceCase(c: SpliceCase): Promise<{ texts: string[]; clients: TestClient[] }> {
-  const docName = `splice-${crypto.randomUUID()}.md`;
+  const documentPath = `splice-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true },
   });
   try {
-    await agentWriteMd(server.port, c.seed, { docName, position: 'replace' });
+    await agentWriteMd(server.port, c.seed, { documentPath, position: 'replace' });
     for (const client of clients) {
       await pollUntil(() => client.ytext.toString().includes(c.editMarker), 5000);
     }

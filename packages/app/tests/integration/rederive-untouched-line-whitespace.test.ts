@@ -38,14 +38,14 @@ function bobsItem(fragment: Y.XmlFragment): string {
   return xmlTextContaining(fragment, BOB).toString();
 }
 
-function serverDoc(docName: string) {
-  const state = getServerState(server, docName);
-  if (!state) throw new Error(`server holds no document named ${docName}`);
+function serverDoc(documentPath: string) {
+  const state = getServerState(server, documentPath);
+  if (!state) throw new Error(`server holds no document named ${documentPath}`);
   return state;
 }
 
-function serverSourceLine(docName: string, needle: string): string | undefined {
-  return serverDoc(docName)
+function serverSourceLine(documentPath: string, needle: string): string | undefined {
+  return serverDoc(documentPath)
     .ytext.toString()
     .split('\n')
     .find((line) => line.includes(needle));
@@ -53,14 +53,14 @@ function serverSourceLine(docName: string, needle: string): string | undefined {
 
 async function openSeededDoc(
   clientCount: number,
-): Promise<{ docName: string; clients: TestClient[] }> {
-  const docName = `rederive-untouched-line-${crypto.randomUUID()}.md`;
+): Promise<{ documentPath: string; clients: TestClient[] }> {
+  const documentPath = `rederive-untouched-line-${crypto.randomUUID()}.md`;
   const clients: TestClient[] = [];
   for (let i = 0; i < clientCount; i++) {
-    clients.push(await createTestClient(server.port, docName, { skipInvariantWatcher: true }));
+    clients.push(await createTestClient(server.port, documentPath, { skipInvariantWatcher: true }));
   }
   await agentWriteMd(server.port, SEED, {
-    docName,
+    documentPath,
     position: 'replace',
     agentId: `seed-${crypto.randomUUID().slice(0, 8)}`,
   });
@@ -72,7 +72,7 @@ async function openSeededDoc(
       'the seed reaching every client',
     );
   }
-  return { docName, clients };
+  return { documentPath, clients };
 }
 
 async function bobTypesShippedWithTrailingSpace(bob: TestClient): Promise<void> {
@@ -81,19 +81,19 @@ async function bobTypesShippedWithTrailingSpace(bob: TestClient): Promise<void> 
     node.insert(node.length, ' shipped ');
   });
   await pollUntil(
-    () => serverSourceLine(bob.docName, BOB)?.trimEnd() === '- Bob: started shipped',
+    () => serverSourceLine(bob.documentPath, BOB)?.trimEnd() === '- Bob: started shipped',
     SYNC_TIMEOUT_MS,
     POLL_MS,
     "Bob's words reaching the server source",
   );
   await awaitConvergedServerText(server, bob, { timeoutMs: SYNC_TIMEOUT_MS });
-  expect(bobsItem(serverDoc(bob.docName).fragment)).toBe('Bob: started shipped ');
+  expect(bobsItem(serverDoc(bob.documentPath).fragment)).toBe('Bob: started shipped ');
   expect(bobsItem(bob.fragment)).toBe('Bob: started shipped ');
 }
 
 async function expectTrailingSpaceSurvivesAndNextWordStaysApart(bob: TestClient): Promise<void> {
   await awaitConvergedServerText(server, bob, { timeoutMs: SYNC_TIMEOUT_MS });
-  expect(bobsItem(serverDoc(bob.docName).fragment)).toBe('Bob: started shipped ');
+  expect(bobsItem(serverDoc(bob.documentPath).fragment)).toBe('Bob: started shipped ');
   expect(bobsItem(bob.fragment)).toBe('Bob: started shipped ');
 
   bob.doc.transact(() => {
@@ -101,14 +101,14 @@ async function expectTrailingSpaceSurvivesAndNextWordStaysApart(bob: TestClient)
     node.insert(node.length, 'item');
   });
   await pollUntil(
-    () => serverSourceLine(bob.docName, BOB)?.endsWith('item') === true,
+    () => serverSourceLine(bob.documentPath, BOB)?.endsWith('item') === true,
     SYNC_TIMEOUT_MS,
     POLL_MS,
     "Bob's next word reaching the server source",
   );
   await awaitConvergedServerText(server, bob, { timeoutMs: SYNC_TIMEOUT_MS });
 
-  expect(serverSourceLine(bob.docName, BOB)).toBe('- Bob: started shipped item');
+  expect(serverSourceLine(bob.documentPath, BOB)).toBe('- Bob: started shipped item');
   expect(bobsItem(bob.fragment)).toBe('Bob: started shipped item');
   assertBridgeInvariant(bob.ytext, bob.fragment);
 }
@@ -144,13 +144,13 @@ describe('a server re-derive caused by a write on another line', () => {
   });
 
   test("an agent append keeps the WYSIWYG typist's trailing space", async () => {
-    const { docName, clients } = await openSeededDoc(1);
+    const { documentPath, clients } = await openSeededDoc(1);
     const [bob] = clients;
     try {
       await bobTypesShippedWithTrailingSpace(bob);
 
       await agentWriteMd(server.port, `${AGENT_NOTE}\n`, {
-        docName,
+        documentPath,
         position: 'append',
         agentId: `note-${crypto.randomUUID().slice(0, 8)}`,
       });
@@ -168,12 +168,12 @@ describe('a server re-derive caused by a write on another line', () => {
   });
 
   test("an agent undo keeps the WYSIWYG typist's trailing space", async () => {
-    const { docName, clients } = await openSeededDoc(1);
+    const { documentPath, clients } = await openSeededDoc(1);
     const [bob] = clients;
     const agentSuffix = `undo-${crypto.randomUUID().slice(0, 8)}`;
     try {
       const session = await agentWriteMdSession(server.port, `${AGENT_NOTE}\n`, {
-        docName,
+        documentPath,
         position: 'append',
         agentId: agentSuffix,
       });
@@ -186,10 +186,10 @@ describe('a server re-derive caused by a write on another line', () => {
 
       await bobTypesShippedWithTrailingSpace(bob);
 
-      await agentUndo(server.port, { docName, sessionId: session });
+      await agentUndo(server.port, { documentPath, sessionId: session });
       await pollUntil(
         () =>
-          !serverDoc(docName).ytext.toString().includes(AGENT_NOTE) &&
+          !serverDoc(documentPath).ytext.toString().includes(AGENT_NOTE) &&
           !serializeFragment(bob.fragment).includes(AGENT_NOTE),
         SYNC_TIMEOUT_MS,
         POLL_MS,

@@ -115,16 +115,16 @@ export function resolveWikiEmbedActivation(attrs: {
   };
 }
 
-export const WikiLinkEmbed = BaseWikiLinkEmbed.extend<{ docName: string }>({
+export const WikiLinkEmbed = BaseWikiLinkEmbed.extend<{ documentPath: string }>({
   addOptions() {
     return {
       ...this.parent?.(),
-      docName: '',
+      documentPath: '',
     };
   },
 
   addNodeView() {
-    const noteDocName = this.options.docName;
+    const notePath = this.options.documentPath;
     return ({ editor, node, getPos }) => {
       const nodeId = nextWikiLinkEmbedNodeId();
       let currentNode = node;
@@ -193,7 +193,7 @@ export const WikiLinkEmbed = BaseWikiLinkEmbed.extend<{ docName: string }>({
           const liveTarget = typeof live.target === 'string' ? live.target : '';
           const singleFileClick = claimSingleFileLinkClick(
             { text: liveTarget, kind: 'wiki' },
-            noteDocName,
+            notePath,
             { repeat },
           );
           if (singleFileClick !== null) return singleFileClick;

@@ -161,7 +161,7 @@ describe('InternalLinkPropPanel', () => {
       <InternalLinkPropPanel
         editor={makeEditor()}
         nodeId="m1"
-        sourceDocName="notes/source"
+        sourceDocumentPath="notes/source"
         onClose={() => {}}
         onNavigate={() => false}
       />,
@@ -178,7 +178,7 @@ describe('InternalLinkPropPanel', () => {
       <InternalLinkPropPanel
         editor={makeEditor()}
         nodeId="m1"
-        sourceDocName="notes/source"
+        sourceDocumentPath="notes/source"
         onClose={() => {}}
         onNavigate={() => false}
       />,
@@ -199,7 +199,7 @@ describe('InternalLinkPropPanel', () => {
       <InternalLinkPropPanel
         editor={makeEditor({ onDeleteRange: deleteRange })}
         nodeId="m1"
-        sourceDocName="notes/source"
+        sourceDocumentPath="notes/source"
         onClose={onClose}
         onNavigate={() => false}
       />,
@@ -234,7 +234,7 @@ describe('InternalLinkPropPanel', () => {
         <InternalLinkPropPanel
           editor={makeEditor({ onDeleteRange: deleteRange, onUpdateAttributes: updateAttributes })}
           nodeId="m1"
-          sourceDocName="notes/source"
+          sourceDocumentPath="notes/source"
           onClose={onClose}
           onNavigate={() => false}
         />
@@ -266,7 +266,7 @@ describe('InternalLinkPropPanel', () => {
       <InternalLinkPropPanel
         editor={makeEditor({ onDeleteRange: deleteRange })}
         nodeId="m1"
-        sourceDocName="notes/source"
+        sourceDocumentPath="notes/source"
         onClose={onClose}
         onNavigate={() => false}
       />,
@@ -303,7 +303,7 @@ describe('InternalLinkPropPanel', () => {
         <InternalLinkPropPanel
           editor={makeEditor()}
           nodeId="m1"
-          sourceDocName="all-link-types"
+          sourceDocumentPath="all-link-types"
           onClose={() => {}}
           onNavigate={() => true}
         />
@@ -336,7 +336,7 @@ describe('InternalLinkPropPanel', () => {
         <InternalLinkPropPanel
           editor={makeEditor()}
           nodeId="m1"
-          sourceDocName="all-link-types"
+          sourceDocumentPath="all-link-types"
           onClose={() => {}}
           onNavigate={() => true}
         />
@@ -368,7 +368,7 @@ describe('InternalLinkPropPanel', () => {
         <InternalLinkPropPanel
           editor={makeEditor()}
           nodeId="m1"
-          sourceDocName="all-link-types"
+          sourceDocumentPath="all-link-types"
           onClose={() => {}}
           onNavigate={() => true}
         />
@@ -404,7 +404,7 @@ describe('InternalLinkPropPanel', () => {
         <InternalLinkPropPanel
           editor={makeEditor()}
           nodeId="m1"
-          sourceDocName="notes/source"
+          sourceDocumentPath="notes/source"
           onClose={onClose}
           onNavigate={onNavigate}
         />

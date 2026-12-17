@@ -30,7 +30,7 @@ export const ROLLBACK_ORIGIN = {
 
 export interface BrainRollbackRequest {
   actionAccess?: BrainActionAccess;
-  docName: string;
+  documentPath: string;
   docId?: DocId;
   version: string;
   assertSource?: (source: string) => void;
@@ -53,7 +53,7 @@ export async function rollbackBrainDocument(
 ) {
   const recorded = recordBrainActionAuthority(await input.actionAccess?.require());
   const { authority } = recorded;
-  const path = admittedPath(input.docName);
+  const path = admittedPath(input.documentPath);
   if (!isUrlPathSafeVersionId(input.version))
     throw operationProblem(400, 'invalid-request', 'Invalid version identifier.');
   let content: Awaited<ReturnType<HistoryStore['readVersionContent']>>;

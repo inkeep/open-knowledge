@@ -7,10 +7,10 @@ test('header, shortcuts and palette switch constrained sidebars without changing
   api,
   baseURL,
 }) => {
-  const docName = `sidebar-routes-${crypto.randomUUID()}`;
+  const documentPath = `sidebar-routes-${crypto.randomUUID()}`;
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
   await page.context().addCookies([{ name: 'sidebar_width', value: '288px', url: baseURL }]);
   await page.addInitScript(() => {
     localStorage.setItem('ok-doc-panel-width-v1', '600');
@@ -23,7 +23,7 @@ test('header, shortcuts and palette switch constrained sidebars without changing
     );
   });
   await page.setViewportSize({ width: 1600, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const files = page.locator('[data-sidebar="trigger"]');
   const information = page.locator('[data-doc-panel-toggle]');

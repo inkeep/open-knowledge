@@ -73,7 +73,7 @@ describe('documentPathOf', () => {
           'pair/foo.mdx',
           'beta.md.md',
           'Makefile',
-        ].map((docName) => documentPathOf(docName)),
+        ].map((documentPath) => documentPathOf(documentPath)),
       ),
     ).toEqual([
       'notes/plan.md',
@@ -223,7 +223,7 @@ describe('documentPathOf', () => {
   });
 
   test('a shared file view answers its one document and nothing else, and once closed leaves no listing to vouch for it', async () => {
-    const hide = showSoleDocument('guides/setup.mdx', storedDocumentPath('guides/setup.mdx'));
+    const hide = showSoleDocument(storedDocumentPath('guides/setup.mdx'));
     expect(await documentPathOf('guides/setup.mdx')).toBe('guides/setup.mdx');
     expect(await missingResource(documentPathOf('guides/other.md'))).toBe('document');
     hide();

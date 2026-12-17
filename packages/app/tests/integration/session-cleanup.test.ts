@@ -39,10 +39,10 @@ async function presenceKeys(): Promise<Set<string>> {
   return new Set(Object.keys(await readAgentPresence(server)));
 }
 
-async function writeSession(docName: string, rawAgentId: string, markdown: string) {
+async function writeSession(documentPath: string, rawAgentId: string, markdown: string) {
   const written = await agentWriteMdRequest(server, {
     markdown,
-    docName,
+    documentPath,
     position: 'append',
     agentId: rawAgentId,
     agentName: 'cleanup-agent',
@@ -53,14 +53,14 @@ async function writeSession(docName: string, rawAgentId: string, markdown: strin
   await pollUntil(
     async () => {
       const presence = await readAgentPresence(server);
-      avatar = Object.entries(presence).find(([, entry]) => entry.currentDoc === docName)?.[0];
+      avatar = Object.entries(presence).find(([, entry]) => entry.currentDoc === documentPath)?.[0];
       return avatar !== undefined;
     },
     CLEANUP_BOUND_MS,
     20,
     'the writing agent in presence',
   );
-  if (avatar === undefined) throw new Error(`no agent on ${docName}`);
+  if (avatar === undefined) throw new Error(`no agent on ${documentPath}`);
   return { session, avatar };
 }
 
@@ -68,8 +68,8 @@ async function awaitPresenceCleared(avatar: string, what: string): Promise<void>
   await pollUntil(async () => !(await presenceKeys()).has(avatar), CLEANUP_BOUND_MS, 20, what);
 }
 
-async function undoStatus(docName: string, session: string): Promise<number> {
-  return (await agentUndoRequest(server, { docName, sessionId: session })).status;
+async function undoStatus(documentPath: string, session: string): Promise<number> {
+  return (await agentUndoRequest(server, { documentPath, sessionId: session })).status;
 }
 
 async function awaitGraceElapsed(barrierId: string): Promise<void> {
@@ -84,20 +84,20 @@ async function awaitGraceElapsed(barrierId: string): Promise<void> {
 
 describe('Keepalive-WS close cleanup (US-011)', () => {
   test('session removed after grace period on keepalive close', async () => {
-    const docName = `test-cleanup-${crypto.randomUUID()}.md`;
+    const documentPath = `test-cleanup-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s1';
-    const { session, avatar } = await writeSession(docName, rawAgentId, '# Cleanup Test\n');
+    const { session, avatar } = await writeSession(documentPath, rawAgentId, '# Cleanup Test\n');
 
     await openThenClose(openKeepalive(server.port, rawAgentId));
 
     await awaitPresenceCleared(avatar, 'the closed keepalive grace cleanup');
-    expect(await undoStatus(docName, session)).toBe(404);
+    expect(await undoStatus(documentPath, session)).toBe(404);
   });
 
   test('reconnect during grace period cancels cleanup', async () => {
-    const docName = `test-reconnect-${crypto.randomUUID()}.md`;
+    const documentPath = `test-reconnect-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s2';
-    const { session, avatar } = await writeSession(docName, rawAgentId, '# Reconnect Test\n');
+    const { session, avatar } = await writeSession(documentPath, rawAgentId, '# Reconnect Test\n');
 
     await openThenClose(openKeepalive(server.port, rawAgentId));
     const ws2 = openKeepalive(server.port, rawAgentId);
@@ -106,11 +106,11 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
     await awaitGraceElapsed('mcp-s2-barrier');
 
     expect((await presenceKeys()).has(avatar)).toBe(true);
-    expect(await undoStatus(docName, session)).toBe(200);
+    expect(await undoStatus(documentPath, session)).toBe(200);
 
     ws2.close();
     await awaitPresenceCleared(avatar, 'the reconnected keepalive grace cleanup');
-    expect(await undoStatus(docName, session)).toBe(404);
+    expect(await undoStatus(documentPath, session)).toBe(404);
   });
 
   test('an AgentSessionManager closing 100 spawned sessions on one document holds no live session', async () => {
@@ -163,9 +163,9 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
   }, 30_000);
 
   test('keepalive close without connectionId is a no-op for session cleanup', async () => {
-    const docName = `test-noop-${crypto.randomUUID()}.md`;
+    const documentPath = `test-noop-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s3';
-    const { session, avatar } = await writeSession(docName, rawAgentId, '# Noop Test\n');
+    const { session, avatar } = await writeSession(documentPath, rawAgentId, '# Noop Test\n');
 
     await openThenClose(
       new WebSocket(`ws://127.0.0.1:${server.port}/collab/keepalive?pid=${process.pid}`),
@@ -174,6 +174,6 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
     await awaitGraceElapsed('mcp-s3-barrier');
 
     expect((await presenceKeys()).has(avatar)).toBe(true);
-    expect(await undoStatus(docName, session)).toBe(200);
+    expect(await undoStatus(documentPath, session)).toBe(200);
   });
 });

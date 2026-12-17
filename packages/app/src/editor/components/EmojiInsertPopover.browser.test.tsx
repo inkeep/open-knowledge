@@ -7,10 +7,10 @@ import { sharedExtensions } from '../extensions/shared';
 import { openEmojiPickerForEditor } from '../slash-command/emoji-picker-event';
 import { EmojiInsertPopover, insertEmojiAtCaret } from './EmojiInsertPopover';
 
-const documentContext = vi.hoisted(() => ({ activeDocName: 'notes/today' }));
+const documentContext = vi.hoisted(() => ({ activePath: 'notes/today' }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useOptionalDocumentContext: () => ({ activeDocName: documentContext.activeDocName }),
+  useOptionalDocumentContext: () => ({ activePath: documentContext.activePath }),
 }));
 
 const anchor = () => page.getByTestId('emoji-picker-anchor');
@@ -44,7 +44,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.removeItem('frimousse/data/en');
   sessionStorage.removeItem('frimousse/metadata');
-  documentContext.activeDocName = 'notes/today';
+  documentContext.activePath = 'notes/today';
 });
 
 function mountEditor() {
@@ -149,7 +149,7 @@ test('moving to another document closes the picker without focusing the editor i
   const view = renderWithI18n(<EmojiInsertPopover />);
   await openPicker(editor);
 
-  documentContext.activeDocName = 'notes/tomorrow';
+  documentContext.activePath = 'notes/tomorrow';
   view.rerender(<EmojiInsertPopover />);
 
   expect(screen.queryByTestId('emoji-picker-anchor')).toBeNull();

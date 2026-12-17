@@ -12,7 +12,7 @@ import type { FileEntry } from './file-tree-utils';
 const listed: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '' },
   { kind: 'folder', path: 'notes/old', size: 0, modified: '' },
-  { kind: 'document', docName: 'notes/old/draft.md', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', documentPath: 'notes/old/draft.md', docExt: '.md', size: 1, modified: '' },
   {
     kind: 'asset',
     path: 'notes/old/photo.png',
@@ -21,8 +21,8 @@ const listed: FileEntry[] = [
     size: 1,
     modified: '',
   },
-  { kind: 'document', docName: 'notes/plan.md', docExt: '.md', size: 1, modified: '' },
-  { kind: 'document', docName: 'notes/test.py', docExt: '', size: 1, modified: '' },
+  { kind: 'document', documentPath: 'notes/plan.md', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', documentPath: 'notes/test.py', docExt: '', size: 1, modified: '' },
   {
     kind: 'asset',
     path: 'notes/diagram.png',
@@ -31,8 +31,8 @@ const listed: FileEntry[] = [
     size: 1,
     modified: '',
   },
-  { kind: 'document', docName: 'notes/older.md', docExt: '.md', size: 1, modified: '' },
-  { kind: 'document', docName: 'notes/old.md', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', documentPath: 'notes/older.md', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', documentPath: 'notes/old.md', docExt: '.md', size: 1, modified: '' },
 ];
 
 test('a row being moved to the Trash leaves the tree with everything inside it', () => {

@@ -9,9 +9,9 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
   api,
   baseURL,
 }) => {
-  const docName = `test-observer-a-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
+  const documentPath = `test-observer-a-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
 
   const ctxA = await browser.newContext({ baseURL });
   const ctxB = await browser.newContext({ baseURL });
@@ -26,7 +26,7 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
     pageB.on('console', (m) => logsB.push({ type: m.type(), text: m.text() }));
     pageB.on('pageerror', (e) => logsB.push({ type: 'uncaught', text: e.message }));
 
-    await Promise.all([pageA.goto(`/#/${docName}.md`), pageB.goto(`/#/${docName}.md`)]);
+    await Promise.all([pageA.goto(`/#/${documentPath}.md`), pageB.goto(`/#/${documentPath}.md`)]);
     await Promise.all([
       pageA.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
       pageB.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
@@ -36,7 +36,7 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
       pageB.waitForSelector('.ProseMirror:not(.composer-prosemirror)'),
     ]);
 
-    await api.appendDoc(docName, `baseline-line\n`);
+    await api.appendDoc(documentPath, `baseline-line\n`);
 
     await Promise.all([
       pageA.waitForFunction(
@@ -62,7 +62,7 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
     await pageA.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await pageA.keyboard.press('End');
 
-    await api.replaceDoc(docName, `baseline-line ${AGENT_MARKER}\n`);
+    await api.replaceDoc(documentPath, `baseline-line ${AGENT_MARKER}\n`);
 
     await Promise.all([
       pageA.waitForFunction(

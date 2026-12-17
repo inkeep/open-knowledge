@@ -9,7 +9,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import type { EditorWorkspaceActivityBindings } from './EditorWorkspace';
 
 const MISSING_DOC_CTX = {
-  activeDocName: 'notes/plan.md',
+  activePath: 'notes/plan.md',
   activeProvider: {} as never,
   activeTarget: { kind: 'missing', target: 'notes/plan.md' },
   recycleDocument: () => {},
@@ -96,7 +96,7 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
         activityMount: ReactNode;
       }) => ReactNode;
     }) => (
@@ -104,13 +104,13 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
         {renderPane({
           pane: { id: 'pane-test' },
           isFocused: true,
-          activityDocName: docCtx.activeDocName,
+          activityPath: docCtx.activePath,
           activityMount: <div data-testid="activity-mount" />,
         })}
         {renderActivityPool?.({
           activityHosts: new Map(),
           parkingHost: document.body,
-          visibleDocNames: new Set([docCtx.activeDocName]),
+          visiblePaths: new Set([docCtx.activePath]),
           actionHosts: new Map(),
         })}
       </>

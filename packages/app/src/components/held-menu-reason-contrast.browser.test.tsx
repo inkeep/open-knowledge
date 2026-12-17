@@ -54,7 +54,7 @@ const HELD_ITEMS = [
     hold: () => presentPendingBrain('brain-being-set-up'),
     menu: (
       <DocumentExport
-        docName="launch-plan"
+        documentPath="launch-plan"
         provider={{ document: new Y.Doc() } as unknown as HocuspocusProvider}
         printable={false}
       />

@@ -33,8 +33,8 @@ const WHY = [
 ].join('\n');
 
 async function openAskAiComposer(page: Page, api: ApiHelpers): Promise<void> {
-  const docName = `composer-alignment-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: `${docName}.md`, markdown: 'Alignment fixture.\n' }]);
+  const documentPath = `composer-alignment-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: `${documentPath}.md`, markdown: 'Alignment fixture.\n' }]);
   await page.route('**/v1/local/agents/installed', (route) =>
     route.fulfill({
       status: 200,
@@ -50,7 +50,7 @@ async function openAskAiComposer(page: Page, api: ApiHelpers): Promise<void> {
     }),
   );
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
     timeout: FIRST_PAINT_TIMEOUT_MS,
   });

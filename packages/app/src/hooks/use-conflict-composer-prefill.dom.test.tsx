@@ -5,7 +5,7 @@ let conflictsState: {
   conflicts: {
     file: string;
     detectedAt: string;
-    docName: string;
+    documentPath: string;
   }[];
 } = {
   conflicts: [],
@@ -28,12 +28,12 @@ const { useConflictComposerPrefill } = await import('./use-conflict-composer-pre
 const ENTRY = {
   file: 'notes/roadmap.md',
   detectedAt: '2026-08-25T00:00:00.000Z',
-  docName: 'notes/roadmap',
+  documentPath: 'notes/roadmap',
 };
 const DOC2 = {
   file: 'notes/doc2.md',
   detectedAt: '2026-08-25T00:00:00.000Z',
-  docName: 'notes/doc2',
+  documentPath: 'notes/doc2',
 };
 
 function makeInput(initial = '') {

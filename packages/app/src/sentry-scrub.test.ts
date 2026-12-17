@@ -35,7 +35,7 @@ test("an app sync error's message is dropped, and the page name it carries is re
 });
 
 test.each([
-  ["Cannot read properties of undefined (reading 'docName')", 'TypeError'],
+  ["Cannot read properties of undefined (reading 'documentPath')", 'TypeError'],
   ["Cannot set properties of null (setting 'scrollTop')", 'TypeError'],
   ['editor.view.focus is not a function', 'TypeError'],
   ['structuredClone is not defined', 'ReferenceError'],

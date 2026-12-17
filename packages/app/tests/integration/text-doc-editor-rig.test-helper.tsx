@@ -17,7 +17,7 @@ interface MountedTextDocEditor {
 const reactActEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 export async function mountTextDocEditor(
-  docName: string,
+  documentPath: string,
   provider: HocuspocusProvider,
 ): Promise<MountedTextDocEditor> {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,11 +32,11 @@ export async function mountTextDocEditor(
   globalThis.document.body.appendChild(parent);
   const root = createRoot(parent);
   await act(async () => {
-    root.render(<TextDocEditor docName={docName} provider={provider} />);
+    root.render(<TextDocEditor documentPath={documentPath} provider={provider} />);
   });
-  const view = getFullPageCmEntryForDoc(docName)?.view;
-  if (!view) throw new Error(`TextDocEditor registered no CodeMirror view for ${docName}`);
-  const extension = extensionOf(docName);
+  const view = getFullPageCmEntryForDoc(documentPath)?.view;
+  if (!view) throw new Error(`TextDocEditor registered no CodeMirror view for ${documentPath}`);
+  const extension = extensionOf(documentPath);
   const grammar = extension
     ? await languages.loadCodeMirrorLanguageForExtension(
         extension,

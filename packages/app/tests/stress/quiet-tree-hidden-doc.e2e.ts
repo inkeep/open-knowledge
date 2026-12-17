@@ -39,14 +39,14 @@ async function settleFrames(page: Page, frames = 5): Promise<void> {
   );
 }
 
-async function waitForPagesToInclude(baseURL: string, docNames: string[]): Promise<void> {
+async function waitForPagesToInclude(baseURL: string, documentPaths: string[]): Promise<void> {
   await expect
     .poll(
       async () => {
         const listed = await readListedDocumentNames(baseURL).catch(() => null);
         if (listed === null) return ['__listing-fetch-failed__'];
         const known = new Set(listed);
-        return docNames.filter((name) => !known.has(name));
+        return documentPaths.filter((name) => !known.has(name));
       },
       { timeout: 15_000 },
     )
@@ -71,7 +71,7 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
 }) => {
   const stamp = uniqueStamp();
   const hiddenDir = `.quiet-scratch-${stamp}`;
-  const hiddenDocName = `${hiddenDir}/hidden-note.md`;
+  const hiddenPath = `${hiddenDir}/hidden-note.md`;
   ownedContentPaths.push(join(workerServer.contentDir, hiddenDir));
   const targetDoc = `zz-quiet-target-${stamp}.md`;
 
@@ -90,7 +90,7 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
     '# Quiet hidden note\n',
     'utf-8',
   );
-  await waitForPagesToInclude(workerServer.baseURL, [hiddenDocName, targetDoc]);
+  await waitForPagesToInclude(workerServer.baseURL, [hiddenPath, targetDoc]);
 
   await page.goto(`/#/${targetDoc}`);
   await fileRow(page, targetDoc).waitFor({ state: 'visible', timeout: 15_000 });
@@ -103,9 +103,9 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
   });
   expect(await treeScroller(page).evaluate((el) => el.scrollTop)).toBe(0);
 
-  await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}`;
-  }, hiddenDocName);
+  await page.evaluate((documentPath) => {
+    window.location.hash = `#/${documentPath}`;
+  }, hiddenPath);
 
   await expect(editorHeading(page, 'Quiet hidden note')).toBeVisible({ timeout: 15_000 });
 
@@ -128,7 +128,7 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   const stamp = uniqueStamp();
   const startDoc = `quiet-start-${stamp}.md`;
   const parentFolder = `quiet-parent-${stamp}`;
-  const hiddenChildDocName = `${parentFolder}/.hidden-child.md`;
+  const hiddenChildPath = `${parentFolder}/.hidden-child.md`;
   ownedContentPaths.push(join(workerServer.contentDir, parentFolder));
 
   await createFolder(workerServer.baseURL, parentFolder);
@@ -139,7 +139,7 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
     '# Quiet hidden child\n',
     'utf-8',
   );
-  await waitForPagesToInclude(workerServer.baseURL, [hiddenChildDocName, startDoc]);
+  await waitForPagesToInclude(workerServer.baseURL, [hiddenChildPath, startDoc]);
 
   await page.goto(`/#/${startDoc}`);
   await fileRow(page, startDoc).waitFor({ state: 'visible', timeout: 15_000 });
@@ -152,9 +152,9 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   await folderRow(page, parentFolder).waitFor({ state: 'visible', timeout: 15_000 });
   await expect(folderRow(page, parentFolder)).toHaveAttribute('aria-expanded', 'false');
 
-  await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}`;
-  }, hiddenChildDocName);
+  await page.evaluate((documentPath) => {
+    window.location.hash = `#/${documentPath}`;
+  }, hiddenChildPath);
 
   await expect(editorHeading(page, 'Quiet hidden child')).toBeVisible({ timeout: 15_000 });
 
@@ -174,7 +174,7 @@ test('a direct link opens a page inside a dot folder without selecting a Files r
   const visibleDoc = `visible-${stamp}.md`;
   await api.seedDocs([{ name: visibleDoc, markdown: '# Visible note\n' }]);
   const hiddenDir = `.indicator-scratch-${stamp}`;
-  const hiddenDocName = `${hiddenDir}/indicator-note.md`;
+  const hiddenPath = `${hiddenDir}/indicator-note.md`;
   ownedContentPaths.push(join(workerServer.contentDir, hiddenDir));
 
   mkdirSync(join(workerServer.contentDir, hiddenDir), { recursive: true });
@@ -183,9 +183,9 @@ test('a direct link opens a page inside a dot folder without selecting a Files r
     '# Indicator note\n',
     'utf-8',
   );
-  await waitForPagesToInclude(workerServer.baseURL, [hiddenDocName, visibleDoc]);
+  await waitForPagesToInclude(workerServer.baseURL, [hiddenPath, visibleDoc]);
 
-  await page.goto(`/#/${hiddenDocName}`);
+  await page.goto(`/#/${hiddenPath}`);
   await expect(editorHeading(page, 'Indicator note')).toBeVisible({ timeout: 15_000 });
 
   await expect(fileRow(page, visibleDoc)).toBeVisible();

@@ -43,7 +43,7 @@ export class ProviderPool extends ProductionProviderPool {
     if (this.ownsFixtureSession) this.session.dispose();
   }
 
-  isTakingOver(docName: string): boolean {
-    return this.isTakingOverInBackground(docName);
+  isTakingOver(documentPath: string): boolean {
+    return this.isTakingOverInBackground(documentPath);
   }
 }

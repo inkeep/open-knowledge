@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
+import { documentPathOf, fetchBrainListing } from './files-listing.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 type Booted = LocalFolderHost;
@@ -72,7 +72,9 @@ describe('a local brain folder holding a Markdown file that is not UTF-8', () =>
         expect.objectContaining({ kind: 'document', path: 'notes.md' }),
       ]),
     );
-    expect((await treeItems(running)).some((item) => docNameOf(item) === 'latin1')).toBe(false);
+    expect((await treeItems(running)).some((item) => documentPathOf(item) === 'latin1')).toBe(
+      false,
+    );
     expect(await sidebarChildren(running)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'asset', path: 'latin1.md' }),

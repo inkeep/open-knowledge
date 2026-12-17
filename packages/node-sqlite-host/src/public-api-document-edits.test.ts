@@ -62,7 +62,7 @@ test('a write by ID answers the whole document, its session and the etag of the 
     expect(byId.document.size).not.toBe(before.document.size);
     expect(byId).toMatchObject({ outcome: 'applied', saved: true, hints: [] });
     expect(byId.sessionId).toEqual(expect.any(String));
-    expect(byId).not.toHaveProperty('docName');
+    expect(byId).not.toHaveProperty('documentPath');
     expect(byId).not.toHaveProperty('subscriberCount');
     expect(byId).not.toHaveProperty('systemSubscriberCount');
 

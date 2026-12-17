@@ -20,7 +20,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { loadCodeMirrorLanguageForExtension } from './text-viewer-languages';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -58,19 +58,19 @@ const MOD = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
 const realFetch = globalThis.fetch;
 const created: FakePoolEntry[] = [];
 
-function makeEntry(docName: string, text: string): FakePoolEntry {
+function makeEntry(documentPath: string, text: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, text);
   const entry = {
-    docName,
+    documentPath,
     provider: {
       document,
       awareness: new Awareness(document),
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
   created.push(entry);
@@ -94,14 +94,14 @@ async function onlyTextEditor(): Promise<EditorView> {
   return view;
 }
 
-async function openThroughPool(docName: string, text: string) {
-  const entry = makeEntry(docName, text);
+async function openThroughPool(documentPath: string, text: string) {
+  const entry = makeEntry(documentPath, text);
   poolEntries.push(entry);
   renderWithI18n(
     <ConflictsProvider>
       <EditorActivityPool
-        activeDocName={docName}
-        focusedDocName={docName}
+        activePath={documentPath}
+        focusedPath={documentPath}
         isSourceMode={false}
         onRecycle={() => {}}
       />
@@ -110,8 +110,8 @@ async function openThroughPool(docName: string, text: string) {
   return { entry, view: await onlyTextEditor() };
 }
 
-async function grammarLoaded(view: EditorView, docName: string): Promise<void> {
-  const extension = extensionOf(docName);
+async function grammarLoaded(view: EditorView, documentPath: string): Promise<void> {
+  const extension = extensionOf(documentPath);
   const grammar = await loadCodeMirrorLanguageForExtension(
     extension,
     EDITABLE_TEXT_EXTRA_LANGUAGE[extension] ?? codeLanguageForExtension(extension),
@@ -184,7 +184,7 @@ describe('editing commands in a text document keep its tab indentation', () => {
 
   test('Enter at the end of a tab-indented Go statement starts the new line with a tab once the grammar has loaded', async () => {
     const { entry, view } = await openThroughPool('main.go', 'func main() {\n\tfmt.Println()\n}\n');
-    await grammarLoaded(view, entry.docName);
+    await grammarLoaded(view, entry.documentPath);
     caretAtEndOfLine(view, 2);
 
     await enterThenType(entry, 'return');
@@ -248,7 +248,7 @@ describe('editing commands in a text document keep its tab indentation', () => {
       'util.ts',
       'function f() {\n\tconst a = 1;\nreturn a;\n}\n',
     );
-    await grammarLoaded(view, entry.docName);
+    await grammarLoaded(view, entry.documentPath);
     caretAtEndOfLine(view, 1);
     await userEvent.keyboard(`{${MOD}>}[KeyA]{/${MOD}}`);
     expect(view.state.selection.main.from).toBe(0);
@@ -266,7 +266,7 @@ describe('editing commands in a text document keep its tab indentation', () => {
       'util.ts',
       'function f() {\n\tif (a) {\n\t\tb();\n\t\t\n}\n',
     );
-    await grammarLoaded(view, entry.docName);
+    await grammarLoaded(view, entry.documentPath);
     caretAtEndOfLine(view, 4);
 
     await userEvent.keyboard('}');
@@ -295,7 +295,7 @@ describe('editing commands in a text document keep its tab indentation', () => {
       'ci.yml',
       'job:\n  script: |\n    \tbuild\n    \ttest\n    \tdeploy\n    \tclean\n  vars:\n    owner: me\n',
     );
-    await grammarLoaded(view, entry.docName);
+    await grammarLoaded(view, entry.documentPath);
     caretAtEndOfLine(view, 8);
 
     await enterThenType(entry, 'team: docs');

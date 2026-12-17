@@ -61,7 +61,7 @@ async function isolatedServer(): Promise<TestServer> {
 
 async function openClientThatStaysAway(
   server: TestServer,
-  docName: string,
+  documentPath: string,
 ): Promise<{ readonly provider: HocuspocusProvider; readonly document: Y.Doc }> {
   const websocket = new HocuspocusProviderWebsocket({
     url: `${server.wsUrl}/collab`,
@@ -72,7 +72,7 @@ async function openClientThatStaysAway(
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     websocketProvider: websocket,
-    name: docName,
+    name: documentPath,
     document,
   });
   provider.attach();
@@ -81,7 +81,7 @@ async function openClientThatStaysAway(
     websocket.destroy();
     document.destroy();
   });
-  await pollUntil(() => provider.isSynced, 10_000, 100, `${docName} to sync`);
+  await pollUntil(() => provider.isSynced, 10_000, 100, `${documentPath} to sync`);
   return { provider, document };
 }
 
@@ -93,9 +93,13 @@ async function resetServer(server: TestServer): Promise<Response> {
   return cliFetch(`${server.baseUrl}/api/test-reset?scope=server`, { method: 'POST' });
 }
 
-async function agentWrite(server: TestServer, docName: string, markdown: string): Promise<void> {
+async function agentWrite(
+  server: TestServer,
+  documentPath: string,
+  markdown: string,
+): Promise<void> {
   const response = await agentWriteMdRequest(server.baseUrl, {
-    docName,
+    documentPath,
     markdown,
     position: 'replace',
     agentId: 'reset-probe',
@@ -224,8 +228,8 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     await server.cleanup();
     const journal = JSON.parse(
       readFileSync(join(brainLockDir(contentDir), 'removed-docs.json'), 'utf-8'),
-    ) as { entries: Array<{ docName: string }> };
-    expect(journal.entries.map((entry) => entry.docName)).toEqual([]);
+    ) as { entries: unknown[] };
+    expect(journal.entries).toEqual([]);
   }, 120_000);
 
   test('a brain settings file the next run writes again with the same bytes reaches its readers after the reset', async () => {

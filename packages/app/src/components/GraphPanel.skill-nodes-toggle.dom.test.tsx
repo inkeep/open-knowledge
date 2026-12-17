@@ -38,7 +38,7 @@ vi.doMock('@/components/PageListContext', () => ({
 type DocSelection = {
   kind: 'doc';
   id: string;
-  docName: string;
+  documentPath: string;
   label: string;
   anchor?: string;
 };
@@ -93,7 +93,7 @@ async function renderPanel() {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <TooltipProvider>
-        <GraphPanel activeDocName="docs/Active" />
+        <GraphPanel activePath="docs/Active" />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -149,7 +149,7 @@ describe('GraphPanel skill-node visibility control', () => {
       graphHarness.select?.({
         kind: 'doc',
         id: 'skill-1',
-        docName: '.claude/skills/team-conventions/SKILL.md',
+        documentPath: '.claude/skills/team-conventions/SKILL.md',
         label: 'Team conventions',
       });
     });
@@ -167,7 +167,7 @@ describe('GraphPanel skill-node visibility control', () => {
       graphHarness.select?.({
         kind: 'doc',
         id: 'doc-1',
-        docName: 'docs/Notes.md',
+        documentPath: 'docs/Notes.md',
         label: 'Notes',
       });
     });

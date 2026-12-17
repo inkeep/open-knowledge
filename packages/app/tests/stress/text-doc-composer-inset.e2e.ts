@@ -27,7 +27,7 @@ test.describe('editable text doc reserves the Ask AI composer height', () => {
     page,
     workerServer,
   }) => {
-    const docName = `composer-inset-${randomUUID().slice(0, 8)}.ts`;
+    const documentPath = `composer-inset-${randomUUID().slice(0, 8)}.ts`;
     const lastLine = `export const lastLineSentinel = ${LINE_COUNT - 1};`;
     const body = Array.from(
       { length: LINE_COUNT - 1 },
@@ -35,10 +35,10 @@ test.describe('editable text doc reserves the Ask AI composer height', () => {
     )
       .concat(lastLine)
       .join('\n');
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), `${body}\n`, 'utf-8');
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), `${body}\n`, 'utf-8');
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(CM_CONTENT).first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(COMPOSER_CARD).first()).toBeVisible({ timeout: 20_000 });
 

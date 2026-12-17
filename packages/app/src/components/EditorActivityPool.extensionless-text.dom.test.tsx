@@ -14,7 +14,7 @@ import { brainDirectoryScope } from '@/lib/brain-directory-scope';
 import type { ListingRefreshOutcome } from './PageListContext';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -82,19 +82,19 @@ const MAKEFILE = 'Makefile';
 const README = 'README';
 const RECIPE = 'build:\n\techo building\n';
 
-function makeEntry(docName: string): FakePoolEntry {
+function makeEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, RECIPE);
   return {
-    docName,
+    documentPath,
     provider: {
       document,
       awareness: new Awareness(document),
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
 }
@@ -134,12 +134,12 @@ function watchMarkdownEditors(): () => boolean {
   return () => mounted || document.querySelector('[data-markdown-editor]') !== null;
 }
 
-function pool(docName = MAKEFILE, focusedDocName = docName, isSourceMode = false) {
+function pool(documentPath = MAKEFILE, focusedPath = documentPath, isSourceMode = false) {
   return (
     <ConflictsProvider>
       <EditorActivityPool
-        activeDocName={docName}
-        focusedDocName={focusedDocName}
+        activePath={documentPath}
+        focusedPath={focusedPath}
         isSourceMode={isSourceMode}
         onRecycle={() => {}}
       />

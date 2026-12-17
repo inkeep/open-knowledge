@@ -55,7 +55,7 @@ function mountWikiLink(target: string): {
   const editor = new Editor({
     element: host,
     content: `<p><span data-wiki-link data-target="${target}"></span></p>`,
-    extensions: [StarterKit, WikiLink.configure({ docName: 'index' })],
+    extensions: [StarterKit, WikiLink.configure({ documentPath: 'index' })],
   });
   liveEditors.add(editor);
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1)));

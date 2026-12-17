@@ -51,9 +51,9 @@ type SyncedItemParsers = {
 const PARSE_SYNCED_ITEM: SyncedItemParsers = {
   root: (value) => (hasOnlyKeys(value, ['kind']) ? { kind: 'root' } : null),
   document: (value) => {
-    const docName = folderRelPathOf(value, 'docName');
-    return docName !== null && hasOnlyKeys(value, ['kind', 'docName'])
-      ? { kind: 'document', docName }
+    const documentPath = folderRelPathOf(value, 'documentPath');
+    return documentPath !== null && hasOnlyKeys(value, ['kind', 'documentPath'])
+      ? { kind: 'document', documentPath }
       : null;
   },
   asset: (value) => {

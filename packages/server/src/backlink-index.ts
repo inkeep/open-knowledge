@@ -22,8 +22,8 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
   parseGlobalSkillBundleDoc,
-  skillFileLiveDocName,
-  skillLiveDocName,
+  skillFileLivePath,
+  skillLivePath,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
 import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
@@ -150,12 +150,12 @@ export class BacklinkIndex extends LinkGraphIndex {
   private async rebuildFromDiskUnspanned(branch: string): Promise<void> {
     const state = createEmptyState();
     const mtimes = new Map<string, number>();
-    const rawDocs: Array<{ docName: string; filePath: string }> = [];
+    const rawDocs: Array<{ documentPath: string; filePath: string }> = [];
     await this.walkForPaths(this.contentDir, rawDocs);
 
     const seen = new Set<string>();
-    const allDocs = rawDocs.filter(({ docName }) => {
-      const stem = wikiLinkStem(docName);
+    const allDocs = rawDocs.filter(({ documentPath }) => {
+      const stem = wikiLinkStem(documentPath);
       if (seen.has(stem)) return false;
       seen.add(stem);
       return true;
@@ -165,12 +165,12 @@ export class BacklinkIndex extends LinkGraphIndex {
     for (let i = 0; i < allDocs.length; i += BATCH_SIZE) {
       const batch = allDocs.slice(i, i + BATCH_SIZE);
       const settled = await Promise.allSettled(
-        batch.map(async ({ docName, filePath }) => {
+        batch.map(async ({ documentPath, filePath }) => {
           const [fileStat, markdown] = await Promise.all([
             stat(filePath),
             readFile(filePath, 'utf-8'),
           ]);
-          return { docName, mtimeMs: fileStat.mtimeMs, markdown };
+          return { documentPath, mtimeMs: fileStat.mtimeMs, markdown };
         }),
       );
 
@@ -179,16 +179,16 @@ export class BacklinkIndex extends LinkGraphIndex {
           log.warn({ err: result.reason }, 'Failed to rebuild entry');
           continue;
         }
-        const { docName, mtimeMs, markdown } = result.value;
-        mtimes.set(docName, mtimeMs);
-        const classified = classifyPageLinks(markdown, docName, this.getFileOracle());
+        const { documentPath, mtimeMs, markdown } = result.value;
+        mtimes.set(documentPath, mtimeMs);
+        const classified = classifyPageLinks(markdown, documentPath, this.getFileOracle());
         const { body, linksByTarget: links, externals: externalLinks } = classified;
         const targets = new Set<string>();
         const externalTargets = new Map<string, { label: string | null; snippet: string | null }>();
-        this.recordSkillRefsInto(state, docName, body);
-        state.forward.set(docName, targets);
-        state.sourceLinks.set(docName, classified.links);
-        state.externalForward.set(docName, externalTargets);
+        this.recordSkillRefsInto(state, documentPath, body);
+        state.forward.set(documentPath, targets);
+        state.sourceLinks.set(documentPath, classified.links);
+        state.externalForward.set(documentPath, externalTargets);
         for (const link of links) {
           if (!link.target) continue;
           targets.add(link.target);
@@ -198,8 +198,8 @@ export class BacklinkIndex extends LinkGraphIndex {
             state.backward.set(link.target, sources);
           }
           sources.set(
-            docName,
-            mergeLinkMeta(sources.get(docName), {
+            documentPath,
+            mergeLinkMeta(sources.get(documentPath), {
               anchor: link.anchor,
               snippet: link.snippet,
               sourceForm: link.sourceForm,
@@ -218,7 +218,7 @@ export class BacklinkIndex extends LinkGraphIndex {
             sources = new Map();
             state.externalBackward.set(link.url, sources);
           }
-          sources.set(docName, { label: link.label, snippet: link.snippet });
+          sources.set(documentPath, { label: link.label, snippet: link.snippet });
         }
       }
     }
@@ -229,7 +229,7 @@ export class BacklinkIndex extends LinkGraphIndex {
 
   private async walkForPaths(
     dir: string,
-    results: Array<{ docName: string; filePath: string }>,
+    results: Array<{ documentPath: string; filePath: string }>,
   ): Promise<void> {
     let entries: Dirent[];
     try {
@@ -247,7 +247,7 @@ export class BacklinkIndex extends LinkGraphIndex {
       } else if (entry.isFile() && isSupportedDocFile(entry.name)) {
         const relPath = toPosix(relative(this.contentDir, fullPath));
         if (this.contentFilter?.isExcluded(relPath)) continue;
-        results.push({ docName: relPath, filePath: fullPath });
+        results.push({ documentPath: relPath, filePath: fullPath });
       }
     }
   }
@@ -256,8 +256,8 @@ export class BacklinkIndex extends LinkGraphIndex {
     added: number;
     updated: number;
     deleted: number;
-    changedDocs: Array<{ docName: string; filePath: string }>;
-    deletedDocNames: string[];
+    changedDocs: Array<{ documentPath: string; filePath: string }>;
+    deletedPaths: string[];
   }> {
     return instrumentIndexRebuild(
       'backlink',
@@ -275,59 +275,59 @@ export class BacklinkIndex extends LinkGraphIndex {
     added: number;
     updated: number;
     deleted: number;
-    deletedDocNames: string[];
-    changedDocs: Array<{ docName: string; filePath: string }>;
+    deletedPaths: string[];
+    changedDocs: Array<{ documentPath: string; filePath: string }>;
   }> {
     if (!existsSync(this.contentDir))
       return {
         added: 0,
         updated: 0,
         deleted: 0,
-        deletedDocNames: [],
+        deletedPaths: [],
         changedDocs: [],
       };
 
     const storedMtimes = this.mtimesByBranch.get(branch) ?? new Map<string, number>();
-    const rawDocs: Array<{ docName: string; filePath: string }> = [];
+    const rawDocs: Array<{ documentPath: string; filePath: string }> = [];
     await this.walkForPaths(this.contentDir, rawDocs);
 
     const seen = new Set<string>();
-    const docs = rawDocs.filter(({ docName }) => {
-      const stem = wikiLinkStem(docName);
+    const docs = rawDocs.filter(({ documentPath }) => {
+      const stem = wikiLinkStem(documentPath);
       if (seen.has(stem)) return false;
       seen.add(stem);
       return true;
     });
 
-    const currentDocSet = new Set(docs.map((d) => d.docName));
+    const currentDocSet = new Set(docs.map((d) => d.documentPath));
     const newMtimes = new Map<string, number>();
     let added = 0;
     let updated = 0;
 
     const toProcess: Array<{
-      docName: string;
+      documentPath: string;
       filePath: string;
       mtimeMs: number;
       isNew: boolean;
     }> = [];
     const statResults = await Promise.allSettled(
-      docs.map(async ({ docName, filePath }) => ({
-        docName,
+      docs.map(async ({ documentPath, filePath }) => ({
+        documentPath,
         filePath,
         mtimeMs: (await stat(filePath)).mtimeMs,
       })),
     );
     for (const result of statResults) {
       if (result.status === 'rejected') continue;
-      const { docName, filePath, mtimeMs } = result.value;
-      const storedMtime = storedMtimes.get(docName);
+      const { documentPath, filePath, mtimeMs } = result.value;
+      const storedMtime = storedMtimes.get(documentPath);
       const unchanged = storedMtime !== undefined && storedMtime === mtimeMs;
       if (unchanged) {
-        newMtimes.set(docName, mtimeMs);
+        newMtimes.set(documentPath, mtimeMs);
         continue;
       }
       toProcess.push({
-        docName,
+        documentPath,
         filePath,
         mtimeMs,
         isNew: storedMtime === undefined,
@@ -338,8 +338,8 @@ export class BacklinkIndex extends LinkGraphIndex {
     for (let i = 0; i < toProcess.length; i += BATCH_SIZE) {
       const batch = toProcess.slice(i, i + BATCH_SIZE);
       const settled = await Promise.allSettled(
-        batch.map(async ({ docName, filePath, mtimeMs, isNew }) => ({
-          docName,
+        batch.map(async ({ documentPath, filePath, mtimeMs, isNew }) => ({
+          documentPath,
           mtimeMs,
           isNew,
           markdown: await readFile(filePath, 'utf-8'),
@@ -350,23 +350,23 @@ export class BacklinkIndex extends LinkGraphIndex {
           log.warn({ err: result.reason }, 'Failed to reconcile file');
           continue;
         }
-        const { docName, mtimeMs, isNew, markdown } = result.value;
-        this.updateDocumentFromMarkdown(docName, markdown, branch);
-        newMtimes.set(docName, mtimeMs);
+        const { documentPath, mtimeMs, isNew, markdown } = result.value;
+        this.updateDocumentFromMarkdown(documentPath, markdown, branch);
+        newMtimes.set(documentPath, mtimeMs);
         if (isNew) added++;
         else updated++;
       }
     }
 
     let deleted = 0;
-    const deletedDocNames: string[] = [];
+    const deletedPaths: string[] = [];
     const allKnownDocs = new Set([...storedMtimes.keys(), ...this.getState(branch).forward.keys()]);
-    for (const docName of allKnownDocs) {
-      if (parseGlobalSkillBundleDoc(docName)) continue;
-      if (!currentDocSet.has(docName)) {
-        this.deleteDocument(docName, branch);
+    for (const documentPath of allKnownDocs) {
+      if (parseGlobalSkillBundleDoc(documentPath)) continue;
+      if (!currentDocSet.has(documentPath)) {
+        this.deleteDocument(documentPath, branch);
         deleted++;
-        deletedDocNames.push(docName);
+        deletedPaths.push(documentPath);
       }
     }
 
@@ -375,8 +375,8 @@ export class BacklinkIndex extends LinkGraphIndex {
       added,
       updated,
       deleted,
-      deletedDocNames,
-      changedDocs: toProcess.map(({ docName, filePath }) => ({ docName, filePath })),
+      deletedPaths,
+      changedDocs: toProcess.map(({ documentPath, filePath }) => ({ documentPath, filePath })),
     };
   }
 
@@ -398,39 +398,40 @@ export class BacklinkIndex extends LinkGraphIndex {
         if (!skillDir.isDirectory()) continue;
         const name = skillDir.name;
         const dir = join(root, name);
-        const skillDocName = skillLiveDocName('global', name);
+        const skillPath = skillLivePath('global', name);
         if (existsSync(join(dir, 'SKILL.md'))) {
-          if (parseGlobalSkillBundleDoc(skillDocName)) {
-            this.registerNodeOnly(skillDocName, branch);
-            live.add(skillDocName);
+          if (parseGlobalSkillBundleDoc(skillPath)) {
+            this.registerNodeOnly(skillPath, branch);
+            live.add(skillPath);
             try {
               const raw = await readFile(join(dir, 'SKILL.md'), 'utf-8');
-              this.recordSkillRefs(skillDocName, stripFrontmatter(raw).body, branch);
+              this.recordSkillRefs(skillPath, stripFrontmatter(raw).body, branch);
             } catch (err) {
               log.warn({ dir, err }, 'global skill ref-scan failed; edges skipped');
             }
           }
         }
-        const refs: Array<{ docName: string }> = [];
+        const refs: Array<{ documentPath: string }> = [];
         await this.walkGlobalSkillReferences(join(dir, 'references'), name, '', refs);
-        for (const { docName } of refs) {
-          this.registerNodeOnly(docName, branch);
-          live.add(docName);
+        for (const { documentPath } of refs) {
+          this.registerNodeOnly(documentPath, branch);
+          live.add(documentPath);
         }
       }
     }
     const stale: string[] = [];
-    for (const docName of this.getState(branch).forward.keys()) {
-      if (parseGlobalSkillBundleDoc(docName) && !live.has(docName)) stale.push(docName);
+    for (const documentPath of this.getState(branch).forward.keys()) {
+      if (parseGlobalSkillBundleDoc(documentPath) && !live.has(documentPath))
+        stale.push(documentPath);
     }
-    for (const docName of stale) this.deleteDocument(docName, branch);
+    for (const documentPath of stale) this.deleteDocument(documentPath, branch);
   }
 
   private async walkGlobalSkillReferences(
     dir: string,
     skillName: string,
     prefix: string,
-    results: Array<{ docName: string }>,
+    results: Array<{ documentPath: string }>,
   ): Promise<void> {
     let entries: Dirent[];
     try {
@@ -447,7 +448,7 @@ export class BacklinkIndex extends LinkGraphIndex {
         await this.walkGlobalSkillReferences(join(dir, entry.name), skillName, rel, results);
       } else if (entry.isFile() && isSupportedDocFile(entry.name)) {
         results.push({
-          docName: skillFileLiveDocName('global', skillName, `references/${rel}`),
+          documentPath: skillFileLivePath('global', skillName, `references/${rel}`),
         });
       }
     }

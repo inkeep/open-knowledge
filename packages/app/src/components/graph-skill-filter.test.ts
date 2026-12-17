@@ -2,19 +2,19 @@ import { describe, expect, test } from 'vitest';
 import { filterGraphSkillNodes } from './graph-skill-filter';
 import type { GraphData } from './graph-view-utils';
 
-function doc(id: string, docName: string, managed = false) {
+function doc(id: string, documentPath: string, managed = false) {
   return {
     kind: 'doc' as const,
     id,
-    docName,
+    documentPath,
     anchor: null,
-    label: docName,
+    label: documentPath,
     ...(managed ? { managed: true as const } : {}),
   };
 }
 
-function builtinDoc(id: string, docName: string) {
-  return doc(id, docName, true);
+function builtinDoc(id: string, documentPath: string) {
+  return doc(id, documentPath, true);
 }
 
 function graph(

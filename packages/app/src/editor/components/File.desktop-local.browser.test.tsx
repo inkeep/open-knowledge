@@ -26,7 +26,7 @@ import { stubApiRoutes } from '../../../tests/foundation/api-routes.test-helper'
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { BubbleMenuBar } from '../bubble-menu/BubbleMenuBar';
 import { isFileNodeSelected } from '../bubble-menu/FileBubbleButtons';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { scopeExtensionsToDocument, sharedExtensions } from '../extensions/shared';
 import { recordPressCounts } from '../gesture-recorder.test-helper';
 import { recordLinkActivations } from '../link-activation-recorder.test-helper';
@@ -424,7 +424,7 @@ describe('a file embed in a single-file window', () => {
     const [mounted, setMounted] = useState<Editor | null>(null);
     useEffect(() => {
       if (!editor) return;
-      setEditorDocName(editor, NOTE_DOC);
+      setEditorPath(editor, NOTE_DOC);
       editor.commands.setContent(
         new MarkdownManager({ extensions: NOTE_EXTENSIONS }).parse(`Before.\n\n![[${target}]]\n`, {
           sourcePath: NOTE_DOC,
@@ -455,7 +455,7 @@ describe('a file embed in a single-file window', () => {
       listingOf([
         {
           kind: 'document',
-          docName: NOTE_DOC,
+          documentPath: NOTE_DOC,
           docExt: '.md',
           title: NOTE_DOC,
           isSymlink: false,

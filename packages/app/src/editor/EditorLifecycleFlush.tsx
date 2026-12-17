@@ -31,7 +31,7 @@ export function EditorLifecycleFlush(): null {
       onHide: () => pool.flushOnHide(),
       onVisible: () => pool.resyncOnVisible(),
       onResume: () => {
-        void refreshDocumentsFromDisk(pool.openDocNames());
+        void refreshDocumentsFromDisk(pool.openPaths());
       },
     });
   }, [pool]);

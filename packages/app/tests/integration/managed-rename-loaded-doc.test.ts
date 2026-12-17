@@ -30,7 +30,7 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
 
     const ctx = await createMultiClientContext({
       server,
-      docName: 'host.md',
+      documentPath: 'host.md',
       clientCount: 1,
     });
     cleanups.push(() => ctx.cleanup());

@@ -33,6 +33,8 @@ export interface LossCaptureRingOpts {
   recordingEnabled?: () => boolean;
 }
 
+const STORED_PATH = 'docName';
+
 export function parseLossCaptureLines(raw: string): LossCaptureEvent[] {
   const out: LossCaptureEvent[] = [];
   for (const line of raw.split('\n')) {
@@ -43,7 +45,8 @@ export function parseLossCaptureLines(raw: string): LossCaptureEvent[] {
     } catch {
       continue;
     }
-    const parsed = LossCaptureEventSchema.safeParse(json);
+    if (typeof json !== 'object' || json === null || !(STORED_PATH in json)) continue;
+    const parsed = LossCaptureEventSchema.safeParse({ ...json, documentPath: json[STORED_PATH] });
     if (parsed.success) out.push(parsed.data);
   }
   return out;
@@ -69,14 +72,14 @@ export class LossCaptureRing {
       previousPath: lossCapturePreviousPath(this.#options.projectDir, this.#options.home),
       maxBytes: this.#options.maxBytes ?? LOSS_CAPTURE_MAX_BYTES,
     });
-    const seq = (this.#seqByDoc.get(input.docName) ?? 0) + 1;
-    this.#seqByDoc.set(input.docName, seq);
+    const seq = (this.#seqByDoc.get(input.documentPath) ?? 0) + 1;
+    this.#seqByDoc.set(input.documentPath, seq);
     const event: LossCaptureEvent = {
       ts: this.#now(),
       schemaVersion: LOSS_CAPTURE_SCHEMA_VERSION,
       seq,
       event: input.event,
-      docName: input.docName,
+      documentPath: input.documentPath,
       writerId: input.writerId,
       ...(input.site !== undefined ? { site: input.site } : {}),
       ...(input.direction !== undefined ? { direction: input.direction } : {}),
@@ -87,9 +90,12 @@ export class LossCaptureRing {
       ...(input.witnessAvailable !== undefined ? { witnessAvailable: input.witnessAvailable } : {}),
       ...(input.connections !== undefined ? { connections: input.connections } : {}),
     };
-    return this.#appender.append(`${JSON.stringify(event)}\n`).catch((err: unknown) => {
-      log.warn({ event: input.event, err }, '[loss-capture] failed to write loss-class event');
-    });
+    const { documentPath, ...rest } = event;
+    return this.#appender
+      .append(`${JSON.stringify({ ...rest, [STORED_PATH]: documentPath })}\n`)
+      .catch((err: unknown) => {
+        log.warn({ event: input.event, err }, '[loss-capture] failed to write loss-class event');
+      });
   }
 
   drain(): Promise<void> {

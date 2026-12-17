@@ -211,7 +211,7 @@ export type OkNoteWindowMainAction =
       readonly agentSource: 'registry' | 'custom';
       readonly agentId: string;
       readonly prompt: string | null;
-      readonly docName: string | null;
+      readonly documentPath: string | null;
       readonly titleHint: string | null;
       readonly newChatSettings: ResolvedNewChatSettings | null;
     }
@@ -224,7 +224,7 @@ export type OkNoteWindowMainAction =
     }
   | {
       readonly kind: 'reveal-comments';
-      readonly docName: string;
+      readonly documentPath: string;
       readonly scope: 'doc' | 'queue';
     };
 
@@ -725,7 +725,7 @@ export type CloudFolderNoticeReason = (typeof CLOUD_FOLDER_NOTICE_REASONS)[numbe
 
 export interface CloudFolderStuckDoc {
   readonly incidentId: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly relPath: string;
   readonly reason: CloudFolderStuckReason;
   readonly owner: CloudFolderStuckOwner;
@@ -745,7 +745,7 @@ export interface CloudFolderStuckDoc {
 
 export interface CloudFolderHistoryRow {
   readonly incidentId: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly relPath: string;
   readonly reason: CloudFolderStuckReason;
   readonly owner: CloudFolderStuckOwner;
@@ -1399,7 +1399,7 @@ export interface CloudFolderBranchAnswer {
 
 export interface CloudFolderConflictContent {
   readonly stagedChoice?: CloudFolderStagedChoice | null;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly relPath: string;
   readonly base: string;
   readonly ours: string;
@@ -2437,7 +2437,7 @@ export type CloudAssetWriteNameReason =
 
 export interface CloudAssetWriteTarget {
   readonly projectUrl: string;
-  readonly parentDocName: string;
+  readonly parentPath: string;
   readonly linksPage: boolean;
   readonly intake?: CloudAssetWriteIntake;
   readonly pageId?: string;
@@ -2537,7 +2537,7 @@ export type CloudAssetRemoveResult =
   | { readonly ok: false; readonly reason: CloudAssetRemoveRefusal };
 
 export type CloudSyncedItem =
-  | { readonly kind: 'document'; readonly docName: string }
+  | { readonly kind: 'document'; readonly documentPath: string }
   | { readonly kind: 'asset'; readonly relPath: string }
   | { readonly kind: 'folder'; readonly relPath: string }
   | { readonly kind: 'root' };
@@ -2620,7 +2620,7 @@ export interface CloudAssetLinkLease {
   readonly projectUrl: string;
   readonly action: CloudAssetLinkLeaseAction;
   readonly relPath: string;
-  readonly parentDocName: string;
+  readonly parentPath: string;
 }
 
 export type CloudAssetLinkLeaseResult =
@@ -3654,21 +3654,21 @@ export interface OkDesktopBridge {
     onFolderState(listener: (event: CloudFolderStateEvent) => void): () => void;
     retryFolderDoc(input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
     }): Promise<CloudFolderCommandResult>;
     repairFolderDoc(input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
     }): Promise<CloudFolderCommandResult>;
     resolveFolderDoc(input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
       resolution: CloudFolderResolution;
       revision?: string;
     }): Promise<CloudFolderCommandResult>;
     folderConflictContent(input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
     }): Promise<CloudFolderConflictContent | null>;
     folderHistory(input: { projectUrl: string }): Promise<readonly CloudFolderHistoryRow[]>;
     repairFolder(input: { projectUrl: string }): Promise<CloudFolderCommandResult>;

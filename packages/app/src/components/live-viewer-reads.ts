@@ -1,7 +1,7 @@
-type ContentListener = (docNames: readonly string[] | undefined) => void;
+type ContentListener = (documentPaths: readonly string[] | undefined) => void;
 
 export interface FollowLiveDocumentOptions {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly requestRead: () => void;
   readonly subscribeContent: (listener: ContentListener) => () => void;
   readonly subscribeReconnect: (listener: () => void) => () => void;
@@ -14,7 +14,7 @@ export interface LiveDocumentFollower {
 }
 
 export function followLiveDocument({
-  docName,
+  documentPath,
   requestRead,
   subscribeContent,
   subscribeReconnect,
@@ -25,8 +25,8 @@ export function followLiveDocument({
     if (reading) missed = true;
     else requestRead();
   };
-  const unsubscribeContent = subscribeContent((docNames) => {
-    if (docNames === undefined || docNames.includes(docName)) changed();
+  const unsubscribeContent = subscribeContent((documentPaths) => {
+    if (documentPaths === undefined || documentPaths.includes(documentPath)) changed();
   });
   const unsubscribeReconnect = subscribeReconnect(changed);
   return {

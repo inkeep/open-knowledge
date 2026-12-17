@@ -42,7 +42,7 @@ describe('POST /v1/local/client-logs/submit', () => {
           message:
             '{"event":"ok-provider-server-driven-close-reauth","reason":"Failed to connect"}',
           event: 'ok-provider-server-driven-close-reauth',
-          fields: { reason: 'Failed to connect', docName: 'notes.md' },
+          fields: { reason: 'Failed to connect', documentPath: 'notes.md' },
           sourceId: 'app.js',
           lineNumber: 1515,
         },

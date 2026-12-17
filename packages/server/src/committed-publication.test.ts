@@ -38,7 +38,7 @@ type ObserverOptions = Parameters<typeof setupServerObservers>[0];
 
 function residentOf(
   source: Y.Doc,
-  docName: string,
+  documentPath: string,
   observerOptions: Partial<ObserverOptions> = {},
 ): Y.Doc {
   const doc = new Y.Doc();
@@ -49,7 +49,7 @@ function residentOf(
     ytext: doc.getText('source'),
     mdManager,
     schema,
-    docName,
+    documentPath,
     ...observerOptions,
   });
   cleanups.push(() => doc.destroy(), stop);
@@ -212,16 +212,16 @@ describe('Visual editing after an agent replacement', () => {
       `# Synthetic report\n\n${firstLink}\n\n` +
       `| Metric | Value |\n| --- | --- |\n| Ratio | ${tilde}4:1 |\n` +
       `| Load | ${tilde}4% CPU, ${tilde}5% RSP |\n\nPlain paragraph.\n\n${lastLink}\n`;
-    const docName = 'report';
+    const documentPath = 'report';
     const agentParagraph = 'Agent revised paragraph.';
     const written = seed.replace('Plain paragraph.', agentParagraph);
-    const resident = residentOf(stagedDoc(seed), docName);
+    const resident = residentOf(stagedDoc(seed), documentPath);
     const editor = new Y.Doc();
     cleanups.push(() => editor.destroy());
     Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident));
 
     const commit = withDerivedFragment(resident, stagedOver(resident, written), undefined);
-    const publish = pairedStagedWritePublisher(undefined)(resident, docName);
+    const publish = pairedStagedWritePublisher(undefined)(resident, documentPath);
     if (publish === undefined) throw new Error('expected an open bridged page to publish paired');
     publish(commit);
     Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident, Y.encodeStateVector(editor)));
@@ -251,14 +251,14 @@ function agentPublishedPage(
   prepare?: (seeded: Y.Doc) => void,
   observerOptions: Partial<ObserverOptions> = {},
 ) {
-  const docName = 'report';
+  const documentPath = 'report';
   const seeded = stagedDoc(seed);
   prepare?.(seeded);
-  const resident = residentOf(seeded, docName, observerOptions);
+  const resident = residentOf(seeded, documentPath, observerOptions);
   const editor = new Y.Doc();
   cleanups.push(() => editor.destroy());
   Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident));
-  const publish = pairedStagedWritePublisher(undefined)(resident, docName);
+  const publish = pairedStagedWritePublisher(undefined)(resident, documentPath);
   if (publish === undefined) throw new Error('expected an open bridged page to publish paired');
   publish(withDerivedFragment(resident, stagedOver(resident, written), undefined));
   const settle = (): string => {
@@ -473,7 +473,7 @@ describe('a staged write over a pending keystroke', () => {
   });
 
   test('is left to the merge, which keeps the keystroke and the staged bytes', () => {
-    const rig = createBridgeRaceRig({ docName: 'pending' });
+    const rig = createBridgeRaceRig({ documentPath: 'pending' });
     try {
       rig.editFragment(
         '## Guide\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n\nTail paragraph.\n',
@@ -508,7 +508,7 @@ describe('a staged write over a pending keystroke', () => {
   test('a shell replacement stays between two pending editor marks through undo', ({
     onTestFinished,
   }) => {
-    const rig = createBridgeRaceRig({ docName: 'pending' });
+    const rig = createBridgeRaceRig({ documentPath: 'pending' });
     onTestFinished(rig.cleanup);
     const line = 'First draft. Old target. Last draft.';
     const base = `## Guide\n\n<Tabs>\n\n<Tab>\n\n${line}\n\n</Tab>\n\n</Tabs>\n`;
@@ -555,7 +555,7 @@ describe('a staged write over a pending keystroke', () => {
   test('a saved trailing space on a paragraph leaves the page ready for a shell write', ({
     onTestFinished,
   }) => {
-    const rig = createBridgeRaceRig({ docName: 'pending' });
+    const rig = createBridgeRaceRig({ documentPath: 'pending' });
     onTestFinished(rig.cleanup);
     rig.seedSource('First paragraph.\n\nSecond paragraph.\n');
     rig.externalYtextEdit('trailing space', (source) =>
@@ -574,7 +574,10 @@ describe('a staged write over a pending keystroke', () => {
       extensions: sharedExtensions,
       deriveStructuralFreshness: true,
     });
-    const rig = createBridgeRaceRig({ docName: 'pending', setupOverrides: { mdManager: manager } });
+    const rig = createBridgeRaceRig({
+      documentPath: 'pending',
+      setupOverrides: { mdManager: manager },
+    });
     onTestFinished(rig.cleanup);
     const base = '# Notes\n\n<Tabs>\n\n<Tab>\n\nDraft\n\n</Tab>\n\n</Tabs>\n';
     rig.seedSource(base);
@@ -623,7 +626,7 @@ describe('a staged write over a pending keystroke', () => {
   test('a pending reorder with the same lines prevents paired replay until it reaches source', ({
     onTestFinished,
   }) => {
-    const rig = createBridgeRaceRig({ docName: 'pending' });
+    const rig = createBridgeRaceRig({ documentPath: 'pending' });
     onTestFinished(rig.cleanup);
     const base = '# Notes\n\n<Tabs>\n\n<Tab>\n\nFirst.\n\nSecond.\n\n</Tab>\n\n</Tabs>\n';
     rig.seedSource(base);

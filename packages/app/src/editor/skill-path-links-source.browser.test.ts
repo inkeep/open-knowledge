@@ -8,7 +8,7 @@ import { serveDeviceSkills } from '@/lib/device-skills.test-helper';
 import { hashFromSkillFile } from '@/lib/doc-hash';
 import { emitSkillsChanged } from '@/lib/documents-events';
 import { getSkillNameSnapshot } from '@/lib/skill-name-set';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { __resetPageListCacheForTests } from './page-list-cache';
 import { createSkillPathLinksSourceExtension } from './skill-path-links-source';
@@ -87,8 +87,8 @@ describe('A skill name link in a skill document in source mode', () => {
       await seedTriageSkill();
       publishListedDocuments(['.claude/skills/triage/SKILL.md']);
       onTestFinished(() => __resetPageListCacheForTests());
-      publishStudioDocNames(new Set(studio ? [SKILL_DOC] : []));
-      onTestFinished(() => publishStudioDocNames(new Set()));
+      publishStudioPaths(new Set(studio ? [SKILL_DOC] : []));
+      onTestFinished(() => publishStudioPaths(new Set()));
       const mounted = mountSource('Hand off to /triage when stuck');
 
       const ref = mounted.contentDOM.querySelector<HTMLElement>('[data-skill-ref="triage"]');

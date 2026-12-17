@@ -99,7 +99,7 @@ const known: PrincipalState = {
 };
 
 let page: FakeProvider;
-let recycleDocument: ReturnType<typeof vi.fn<(docName: string) => void>>;
+let recycleDocument: ReturnType<typeof vi.fn<(documentPath: string) => void>>;
 let retryPrincipal: ReturnType<typeof vi.fn<() => void>>;
 
 function setContext(principalState: PrincipalState) {
@@ -133,7 +133,7 @@ const brainPermissions = {
 
 beforeEach(() => {
   page = fakeProvider('notes');
-  recycleDocument = vi.fn<(docName: string) => void>();
+  recycleDocument = vi.fn<(documentPath: string) => void>();
   retryPrincipal = vi.fn<() => void>();
   fixture.controlPlane = { kind: 'none' };
   setContext(known);
@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 test('a document still connecting is a named wait, not an alert, and only a document that synced without an id offers recovery', async () => {
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const waiting = screen.getByRole('region', { name: 'Comments' });
   expect(waiting.getAttribute('aria-busy')).toBe('true');
@@ -180,7 +180,7 @@ test('a document still connecting is a named wait, not an alert, and only a docu
 });
 
 test('after Try again on a document that synced without an id, focus stays in the comments tab as the panel opens', async () => {
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   act(() => page.sync());
   const retry = screen.getByRole('button', { name: 'Try again' });
   await userEvent.click(retry);
@@ -197,15 +197,15 @@ test('after Try again on a failed read of who you are, focus stays in the commen
   fixture.controlPlane = { kind: 'cloud', links: null };
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'unreachable' });
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" />);
   const retry = screen.getByRole('button', { name: 'Try again' });
   await userEvent.click(retry);
 
   setContext({ kind: 'retrying', failures: 1, reason: 'unreachable' });
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
   expect(document.activeElement).toBe(retry);
   setContext(known);
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   const waiting = screen.getByRole('region', { name: 'Comments' });
   expect(waiting.getAttribute('data-comments-state')).toBe('waiting:permission');
@@ -217,7 +217,7 @@ test('after Try again, focus the user moved elsewhere stays there as the panel o
   renderWithI18n(
     <>
       <Button type="button">Elsewhere</Button>
-      <CommentsTab docName="notes" />
+      <CommentsTab documentPath="notes" />
     </>,
   );
   act(() => page.sync());
@@ -235,18 +235,18 @@ test('after a Try again that failed again and focus left the page, a later recov
   fixture.controlPlane = { kind: 'cloud', links: null };
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'unreachable' });
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" />);
   const retry = screen.getByRole('button', { name: 'Try again' });
   await userEvent.click(retry);
   setContext({ kind: 'retrying', failures: 1, reason: 'unreachable' });
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
   setContext({ kind: 'failed', failures: 2, reason: 'unreachable' });
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
   expect(document.activeElement).toBe(retry);
 
   act(() => retry.blur());
   setContext(known);
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('region', { name: 'Comments' }).getAttribute('data-comments-state')).toBe(
     'waiting:permission',
@@ -255,7 +255,7 @@ test('after a Try again that failed again and focus left the page, a later recov
 });
 
 test('a document whose id arrives before it syncs goes straight from the wait to the panel', async () => {
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   expect(screen.queryByRole('alert')).toBeNull();
 
   act(() => page.identify('doc-1'));
@@ -268,7 +268,7 @@ test('in Cloud, a failed read of who you are is a retryable error, not an endles
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'unreachable' });
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('alert').textContent).toBe('Comments are temporarily unavailable.');
   expect(screen.getByRole('region', { name: 'Comments' }).getAttribute('data-comments-state')).toBe(
@@ -284,7 +284,7 @@ test('in Cloud, a read of who you are still in flight names the identity wait', 
   page.identify('doc-1');
   setContext({ kind: 'resolving' });
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const waiting = screen.getByRole('region', { name: 'Comments' });
   expect(waiting.getAttribute('aria-busy')).toBe('true');
@@ -296,14 +296,14 @@ test('Try again shows the identity retry is in flight without replacing the aler
   fixture.controlPlane = { kind: 'cloud', links: null };
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'unreachable' });
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" />);
   const alert = screen.getByRole('alert');
   expect(screen.getByRole('button', { name: 'Try again' }).getAttribute('aria-busy')).not.toBe(
     'true',
   );
 
   setContext({ kind: 'retrying', failures: 1, reason: 'unreachable' });
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('alert')).toBe(alert);
   const button = screen.getByRole('button', { name: 'Try again' });
@@ -315,12 +315,12 @@ test('an identity retry in flight is announced as text from a status region moun
   fixture.controlPlane = { kind: 'cloud', links: null };
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'unreachable' });
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" />);
   const status = screen.getByRole('status');
   expect(status.textContent).toBe('');
 
   setContext({ kind: 'retrying', failures: 1, reason: 'unreachable' });
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('status')).toBe(status);
   expect(status.textContent).toBe('Retrying');
@@ -328,30 +328,30 @@ test('an identity retry in flight is announced as text from a status region moun
 
 test('the comment scope someone chose survives a page that is still connecting', async () => {
   page.identify('doc-1');
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" />);
   expect(await screen.findByText('Scope doc')).toBeTruthy();
 
   act(() => revealComments('project'));
   expect(await screen.findByText('Scope project')).toBeTruthy();
 
-  rerender(<CommentsTab docName="elsewhere" />);
+  rerender(<CommentsTab documentPath="elsewhere" />);
   expect(screen.getByRole('region', { name: 'Comments' }).getAttribute('data-comments-state')).toBe(
     'waiting:document',
   );
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   expect(await screen.findByText('Scope project')).toBeTruthy();
 });
 
 async function coverBrainListDuringJump(destination: FakeProvider, synced: boolean) {
   page.identify('doc-1');
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" inCover />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" inCover />);
   expect(await screen.findByText('Scope doc')).toBeTruthy();
   act(() => revealComments('project'));
   expect(await screen.findByText('Scope project')).toBeTruthy();
   fixture.context = { ...fixture.context, activeProvider: destination.provider };
   if (synced) act(() => destination.sync());
-  rerender(<CommentsTab docName="destination" inCover />);
+  rerender(<CommentsTab documentPath="destination" inCover />);
   expect(await screen.findByText('Comments for null')).toBeTruthy();
   const card = screen.getByRole('button', { name: 'Comment card' });
   await userEvent.click(card);
@@ -369,7 +369,7 @@ test.each([
     onTestFinished(() => destination.destroy());
     const { rerender, card } = await coverBrainListDuringJump(destination, synced);
 
-    rerender(<CommentsTab docName="destination" />);
+    rerender(<CommentsTab documentPath="destination" />);
 
     const panel = screen.getByRole('region', { name: 'Comments' });
     expect(panel.getAttribute('data-comments-state')).toBe(state);
@@ -381,7 +381,7 @@ test.each([
 
 test('when the cover docks with the panel open in project scope, the tab leaves a still-mounted comment to the dock focus restore', async () => {
   page.identify('doc-1');
-  const { rerender } = renderWithI18n(<CommentsTab docName="notes" inCover />);
+  const { rerender } = renderWithI18n(<CommentsTab documentPath="notes" inCover />);
   expect(await screen.findByText('Scope doc')).toBeTruthy();
   act(() => revealComments('project'));
   expect(await screen.findByText('Scope project')).toBeTruthy();
@@ -389,7 +389,7 @@ test('when the cover docks with the panel open in project scope, the tab leaves 
   await userEvent.click(card);
   act(() => card.blur());
 
-  rerender(<CommentsTab docName="notes" />);
+  rerender(<CommentsTab documentPath="notes" />);
 
   expect(await screen.findByText('Comments for doc-1')).toBeTruthy();
   expect(card.isConnected).toBe(true);
@@ -440,7 +440,7 @@ test.each([
     const docScope = screen.getByRole('button', { name: 'This doc', pressed: true });
     expect(document.activeElement).toBe(docScope);
 
-    rerender(<CommentsTab docName="destination" />);
+    rerender(<CommentsTab documentPath="destination" />);
 
     const panel = screen.getByRole('region', { name: 'Comments' });
     expect(panel.getAttribute('data-comments-state')).toBe(state);
@@ -459,7 +459,7 @@ test('when the cover docks during a failed:document jump in doc scope, the tab l
   act(() => panel.focus());
   act(() => panel.blur());
 
-  rerender(<CommentsTab docName="destination" />);
+  rerender(<CommentsTab documentPath="destination" />);
 
   expect(panel.getAttribute('data-comments-state')).toBe('failed:document');
   expect(panel.isConnected).toBe(true);
@@ -471,7 +471,7 @@ test('in Cloud, a throttled read of who you are is described as temporary and of
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason: 'throttled' });
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('alert').textContent).toBe('Comments are temporarily unavailable.');
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
@@ -489,7 +489,7 @@ test.each([
   page.identify('doc-1');
   setContext({ kind: 'failed', failures: 1, reason });
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   expect(screen.getByRole('alert').textContent).toBe('Comments couldn’t confirm your account.');
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();

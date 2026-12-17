@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export interface SyntheticDocSpec {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly fileName: string;
   readonly title: string;
   readonly targetBytes: number;
@@ -13,7 +13,7 @@ export interface SyntheticDocSpec {
 }
 
 export const BIG_DOC: SyntheticDocSpec = {
-  docName: 'perf-fixtures/big-doc',
+  documentPath: 'perf-fixtures/big-doc',
   fileName: 'big-doc.md',
   title: 'Synthetic big document',
   targetBytes: 3_250_000,
@@ -23,7 +23,7 @@ export const BIG_DOC: SyntheticDocSpec = {
 };
 
 export const MEDIUM_DOC: SyntheticDocSpec = {
-  docName: 'perf-fixtures/medium-doc',
+  documentPath: 'perf-fixtures/medium-doc',
   fileName: 'medium-doc.md',
   title: 'Synthetic medium document',
   targetBytes: 530_000,
@@ -104,7 +104,7 @@ const CODE_LINES = [
   'export function markerFor(name: string): string | null {',
   '  return DOC_MARKERS[name] ?? null;',
   '}',
-  'await page.goto(target + "/#/" + encodeURIComponent(docName));',
+  'await page.goto(target + "/#/" + encodeURIComponent(documentPath));',
   'const longest = tasks.reduce((m, t) => Math.max(m, t.duration), 0);',
   'if (bytes > threshold) deferMount(editor);',
 ];

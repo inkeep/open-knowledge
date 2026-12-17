@@ -14,7 +14,7 @@ import {
 } from '@/lib/arriving-asset-links';
 import { useAssetUploadViewForPath } from '../components/asset-upload-view';
 import { useImageTargetExistence } from '../components/image-target-existence';
-import { setEditorDocName } from './doc-context';
+import { setEditorPath } from './doc-context';
 import { sharedExtensions } from './shared';
 
 const markdown = new MarkdownManager({ extensions: sharedExtensions });
@@ -27,7 +27,7 @@ function seed(doc: Y.Doc, schema: Editor['schema'], source: string | JSONContent
   );
 }
 
-async function openPage(docName: string, source: string, watched: readonly string[] = []) {
+async function openPage(documentPath: string, source: string, watched: readonly string[] = []) {
   const doc = new Y.Doc();
   const host = document.createElement('div');
   document.body.append(host);
@@ -47,7 +47,7 @@ async function openPage(docName: string, source: string, watched: readonly strin
     extensions: [...sharedExtensions, Collaboration.configure({ document: doc })],
   });
   onTestFinished(() => editor.destroy());
-  setEditorDocName(editor, docName);
+  setEditorPath(editor, documentPath);
   await expect.poll(() => editor.isInitialized).toBe(true);
 
   const views = watched.map(

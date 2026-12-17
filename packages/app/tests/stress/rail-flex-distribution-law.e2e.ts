@@ -60,10 +60,10 @@ test.describe('document panel row flex distribution law', () => {
     page,
     api,
   }) => {
-    const docName = `rail-flex-law-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `rail-flex-law-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.setViewportSize({ width: SWEEP_VIEWPORT_WIDTHS[0], height: VIEWPORT_HEIGHT });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const filesToggle = page.locator('[data-sidebar="trigger"]').first();
     if ((await filesToggle.getAttribute('aria-expanded')) === 'true') await filesToggle.click();

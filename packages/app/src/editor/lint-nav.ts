@@ -1,5 +1,5 @@
 export interface LintNavDetail {
-  docName: string;
+  documentPath: string;
   line: number;
   column: number;
   onNavigated?: (target: HTMLElement) => void;

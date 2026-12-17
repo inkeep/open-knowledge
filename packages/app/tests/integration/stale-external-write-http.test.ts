@@ -29,8 +29,8 @@ async function prepareRace(extension: '.md' | '.mdx') {
   brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-http-')));
   const contentDir = join(brainDir, 'notes');
   mkdirSync(contentDir);
-  const docName = `race-${randomUUID()}${extension}`;
-  const file = docName;
+  const documentPath = `race-${randomUUID()}${extension}`;
+  const file = documentPath;
   const path = join(contentDir, file);
   writeFileSync(path, '# Original\n\noriginal-body\n');
   const target = await createTestServer({
@@ -41,8 +41,11 @@ async function prepareRace(extension: '.md' | '.mdx') {
   });
   server = target;
   const stale = readFileSync(path, 'utf-8');
-  await agentWriteMd(target.port, 'acknowledged-body\n', { docName: file, position: 'append' });
-  const source = getServerState(target, docName)?.ytext;
+  await agentWriteMd(target.port, 'acknowledged-body\n', {
+    documentPath: file,
+    position: 'append',
+  });
+  const source = getServerState(target, documentPath)?.ytext;
   if (!source) throw new Error('Expected a loaded document after the acknowledged write');
   const restoreAfterEdit = () => {
     if (!source.toString().includes(APPLIED_MARKER)) return;
@@ -50,7 +53,7 @@ async function prepareRace(extension: '.md' | '.mdx') {
     writeFileSync(path, stale);
   };
   source.observe(restoreAfterEdit);
-  return { target, docName, file, path, source };
+  return { target, documentPath, file, path, source };
 }
 
 describe('stale external write discovered by the final HTTP disk flush', () => {
@@ -60,7 +63,7 @@ describe('stale external write discovered by the final HTTP disk flush', () => {
       const race = await prepareRace(extension);
       const olderCopiesBefore = getMetrics().staleExternalWriteRefused;
       const response = await agentWriteMdRequest(race.target.baseUrl, {
-        docName: race.file,
+        documentPath: race.file,
         markdown: `${APPLIED_MARKER}\n`,
         position: 'append',
       });
@@ -77,7 +80,7 @@ describe('stale external write discovered by the final HTTP disk flush', () => {
       });
       const { items: notices } = await api.docNotices.list({});
       expect(
-        notices.filter((notice) => notice.kind === 'unknown' || notice.path === race.docName),
+        notices.filter((notice) => notice.kind === 'unknown' || notice.path === race.documentPath),
       ).toEqual([]);
     },
   );

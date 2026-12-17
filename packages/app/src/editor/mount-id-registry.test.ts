@@ -12,7 +12,7 @@ describe('mount-id-registry', () => {
     __resetMountIdRegistry();
   });
 
-  test('getMountId returns undefined for unknown docName', () => {
+  test('getMountId returns undefined for unknown documentPath', () => {
     expect(getMountId('nonexistent')).toBeUndefined();
   });
 
@@ -28,7 +28,7 @@ describe('mount-id-registry', () => {
     expect(__getMountIdRegistry().size).toBe(1);
   });
 
-  test('setMountId overwrites a previous mountId for the same docName', () => {
+  test('setMountId overwrites a previous mountId for the same documentPath', () => {
     setMountId('doc-a', 'id-1');
     setMountId('doc-a', 'id-2');
     expect(getMountId('doc-a')).toBe('id-2');
@@ -40,12 +40,12 @@ describe('mount-id-registry', () => {
     expect(getMountId('doc-a')).toBeUndefined();
   });
 
-  test('clearMountId on unknown docName is a no-op', () => {
+  test('clearMountId on unknown documentPath is a no-op', () => {
     clearMountId('nonexistent');
     expect(__getMountIdRegistry().size).toBe(0);
   });
 
-  test('isolation between docNames', () => {
+  test('isolation between documentPaths', () => {
     setMountId('doc-a', 'id-a');
     setMountId('doc-b', 'id-b');
     expect(getMountId('doc-a')).toBe('id-a');

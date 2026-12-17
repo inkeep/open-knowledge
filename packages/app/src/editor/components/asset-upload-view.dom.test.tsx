@@ -108,7 +108,7 @@ function startUpload(client: UploadClient) {
   const queue = createCloudUploadQueue({ client, newId: () => 'job-1' });
   __resetCloudUploadQueueForTests(queue);
   const file = new File([assetBytes('mp4', 16)], 'clip.mp4', { type: 'video/mp4' });
-  return queue.enqueue(file, { parentDocName: 'notes.md' });
+  return queue.enqueue(file, { parentPath: 'notes.md' });
 }
 
 beforeEach(() => {

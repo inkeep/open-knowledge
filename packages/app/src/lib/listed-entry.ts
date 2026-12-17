@@ -34,7 +34,7 @@ export function documentNameParts({
   path,
   documentType,
 }: Pick<DocumentItem, 'path' | 'documentType'>) {
-  return { docName: path, docExt: documentType === 'markdown' ? pageExtensionOf(path) : '' };
+  return { documentPath: path, docExt: documentType === 'markdown' ? pageExtensionOf(path) : '' };
 }
 
 export function listedEntriesOf(items: readonly FileEntry[]): DocumentListEntry[] {

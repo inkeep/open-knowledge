@@ -47,7 +47,7 @@ export function noticeKeptVersions(
       return {
         mergeOutcome: 'both-kept',
         keptBlocks,
-        report: () => reportReconcileBothKept(document.docName, outcome.kept, site),
+        report: () => reportReconcileBothKept(document.documentPath, outcome.kept, site),
       };
     }
     case 'kept-live': {
@@ -55,15 +55,15 @@ export function noticeKeptVersions(
       return {
         mergeOutcome: 'kept-live',
         report: () => {
-          reportReconcileCheckFailed(document.docName, outcome.refusal, site);
-          reportReconcileKeptLive(document.docName, reason, site);
+          reportReconcileCheckFailed(document.documentPath, outcome.refusal, site);
+          reportReconcileKeptLive(document.documentPath, reason, site);
         },
       };
     }
     case 'older-copy':
       return {
         mergeOutcome: 'kept-live',
-        report: () => reportOlderCopyKeptOut(document.docName, site),
+        report: () => reportOlderCopyKeptOut(document.documentPath, site),
       };
     case 'no-engine':
       return { mergeOutcome: 'kept-live', report: NO_REPORT };

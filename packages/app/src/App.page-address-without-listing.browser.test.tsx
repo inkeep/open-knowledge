@@ -180,11 +180,11 @@ test.each([
   ['#/guides/intro.mdx', 'guides/intro.mdx'],
 ])(
   'while the file list fails to load, the page address %s opens page %s',
-  async (hash, docName) => {
+  async (hash, documentPath) => {
     renderAppAt(hash);
 
     await waitFor(() =>
-      expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(docName)),
+      expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(documentPath)),
     );
     expect(screen.getByTestId('unresolved-address').textContent).toBe('');
     expect(window.location.hash).toBe(hash);

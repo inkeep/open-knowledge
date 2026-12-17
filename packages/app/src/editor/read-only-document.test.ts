@@ -10,7 +10,7 @@ import {
 } from './read-only-document';
 
 const source = {
-  docName: 'private/shared',
+  documentPath: 'private/shared',
   docExt: '.md',
   collaborationUrl: 'ws://localhost:1/collab',
   principal: {
@@ -49,8 +49,8 @@ describe('read-only document binding', () => {
     resources.push(() => pool.dispose());
     expect(pool.open('private/unshared')).toBeNull();
     expect(pool.open('__system__')).toBeNull();
-    expect(pool.open(source.docName, true)).toBeNull();
-    const entry = pool.open(source.docName);
+    expect(pool.open(source.documentPath, true)).toBeNull();
+    const entry = pool.open(source.documentPath);
     if (entry === null) throw new Error('Expected authorized file binding');
     expect(isReadOnlyDocumentProvider(entry.provider)).toBe(true);
     expect(entry.provider.document.getText('source').toString()).toBe('');
@@ -72,7 +72,7 @@ describe('read-only document binding', () => {
     resources.push(() => session.dispose());
     const pool = new ProviderPool(1, { session, readOnlyDocument: source });
     resources.push(() => pool.dispose());
-    const entry = pool.open(source.docName);
+    const entry = pool.open(source.documentPath);
     if (entry === null) throw new Error('Expected authorized file binding');
     const received: boolean[] = [];
     entry.provider.document
@@ -101,7 +101,7 @@ test('read-only live subscriptions rejoin after hibernation but detach on perman
     readOnlyDocument: { ...source, onRejected },
   });
   try {
-    const entry = pool.open(source.docName);
+    const entry = pool.open(source.documentPath);
     if (entry === null) throw new Error('Expected authorized file binding');
     session.attach(entry.provider);
     await Promise.resolve();
@@ -135,7 +135,7 @@ test('a renamed read-only subscription redirects without granting a second subsc
     readOnlyDocument: { ...source, onRenameRedirect, onRejected },
   });
   resources.push(() => pool.dispose());
-  const entry = pool.open(source.docName);
+  const entry = pool.open(source.documentPath);
   if (entry === null) throw new Error('Expected authorized file binding');
   session.attach(entry.provider);
   await Promise.resolve();
@@ -182,7 +182,7 @@ test.each([
       readOnlyDocument: { ...source, onRejected },
     });
     resources.push(() => pool.dispose());
-    const entry = pool.open(source.docName);
+    const entry = pool.open(source.documentPath);
     if (entry === null) throw new Error('Expected authorized file binding');
     session.attach(entry.provider);
     await Promise.resolve();
@@ -205,7 +205,7 @@ test('a serialized permission denial detaches and asks the stable file admission
     readOnlyDocument: { ...source, onRejected },
   });
   resources.push(() => pool.dispose());
-  const entry = pool.open(source.docName);
+  const entry = pool.open(source.documentPath);
   if (entry === null) throw new Error('Expected authorized file binding');
   session.attach(entry.provider);
   await Promise.resolve();

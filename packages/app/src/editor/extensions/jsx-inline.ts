@@ -3,11 +3,11 @@ import { NodeSelection, Plugin } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { JsxInlineView } from './JsxInlineView';
 
-export const JsxInline = BaseJsxInline.extend<{ docName: string }>({
+export const JsxInline = BaseJsxInline.extend<{ documentPath: string }>({
   addOptions() {
     return {
       ...this.parent?.(),
-      docName: '',
+      documentPath: '',
     };
   },
 

@@ -367,12 +367,12 @@ describe('computeLinkResolutionAttrs', () => {
 });
 
 describe('makeLinkResolutionAttrsComputer', () => {
-  test('returns a function that captures sourceDocName', () => {
+  test('returns a function that captures sourceDocumentPath', () => {
     const computer = makeLinkResolutionAttrsComputer('my-doc');
     expect(typeof computer).toBe('function');
   });
 
-  test('bound computer delegates to computeLinkResolutionAttrs with captured docName', () => {
+  test('bound computer delegates to computeLinkResolutionAttrs with captured documentPath', () => {
     const cache = makeCache({ pages: ['my-doc/child'] });
     const computer = makeLinkResolutionAttrsComputer('my-doc/parent');
     const mark = makeMarkInfo({ href: './child.md' });
@@ -398,7 +398,7 @@ describe('makeLinkResolutionAttrsComputer', () => {
     });
   });
 
-  test('different docNames produce different closures', () => {
+  test('different documentPaths produce different closures', () => {
     const computer1 = makeLinkResolutionAttrsComputer('doc-a');
     const computer2 = makeLinkResolutionAttrsComputer('doc-b');
     expect(computer1).not.toBe(computer2);

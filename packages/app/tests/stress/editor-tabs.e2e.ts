@@ -228,7 +228,7 @@ async function expectDocumentListContainsAsset(baseURL: string, assetPath: strin
 async function seedReferencedAssetDoc(
   api: ApiHelpers,
   workerServer: WorkerServer,
-  docName: string,
+  documentPath: string,
   assetPath: string,
 ) {
   const markdown = `![Asset tab](${assetPath})\n`;
@@ -236,11 +236,11 @@ async function seedReferencedAssetDoc(
   await api.testReset();
   ownedContentPaths.push(join(workerServer.contentDir, assetPath));
   writeFileSync(join(workerServer.contentDir, assetPath), createPngBuffer(assetPath));
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, markdown);
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, markdown);
 
-  writeFileSync(join(workerServer.contentDir, `${docName}.md`), markdown);
-  await api.createPage(`${docName}-asset-index-bump.md`);
+  writeFileSync(join(workerServer.contentDir, `${documentPath}.md`), markdown);
+  await api.createPage(`${documentPath}-asset-index-bump.md`);
   await expectDocumentListContainsAsset(workerServer.baseURL, assetPath);
 }
 
@@ -253,12 +253,12 @@ test.afterEach(() => {
 test.describe('Editor tabs', () => {
   test('clicking New tab repeatedly creates multiple blank tabs', async ({ page, api }) => {
     const id = testId();
-    const docName = `new-tab-repeat-${id}`;
+    const documentPath = `new-tab-repeat-${id}`;
 
-    await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Repeat ${id}` }]);
+    await seedMarkdownDocs(api, [{ name: documentPath, markdown: `# New Tab Repeat ${id}` }]);
 
-    await page.goto(`/#/${docName}.md`);
-    await expect(editorTabButtons(page, `${docName}.md`)).toHaveCount(1, { timeout: 10_000 });
+    await page.goto(`/#/${documentPath}.md`);
+    await expect(editorTabButtons(page, `${documentPath}.md`)).toHaveCount(1, { timeout: 10_000 });
 
     const newTabButton = editorNewTabButton(page);
     await newTabButton.click();
@@ -289,11 +289,11 @@ test.describe('Editor tabs', () => {
     api,
   }) => {
     const id = testId();
-    const docName = `last-doc-close-${id}`;
-    const label = `${docName}.md`;
-    await seedMarkdownDocs(api, [{ name: docName, markdown: `# Last Doc Close ${id}` }]);
+    const documentPath = `last-doc-close-${id}`;
+    const label = `${documentPath}.md`;
+    await seedMarkdownDocs(api, [{ name: documentPath, markdown: `# Last Doc Close ${id}` }]);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const docTab = editorTabButtons(page, label);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
 
@@ -339,12 +339,12 @@ test.describe('Editor tabs', () => {
     api,
   }) => {
     const id = testId();
-    const docName = `new-tab-close-${id}`;
-    const label = `${docName}.md`;
+    const documentPath = `new-tab-close-${id}`;
+    const label = `${documentPath}.md`;
 
-    await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Close ${id}` }]);
+    await seedMarkdownDocs(api, [{ name: documentPath, markdown: `# New Tab Close ${id}` }]);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const docTab = editorTabButtons(page, label);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
     await expectActiveTab(docTab.first());
@@ -551,12 +551,12 @@ test.describe('Editor tabs', () => {
 
   test('clicking New tab clears the active sidebar file selection', async ({ page, api }) => {
     const id = testId();
-    const docName = `new-tab-sidebar-${id}`;
-    const label = `${docName}.md`;
+    const documentPath = `new-tab-sidebar-${id}`;
+    const label = `${documentPath}.md`;
 
-    await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Sidebar ${id}` }]);
+    await seedMarkdownDocs(api, [{ name: documentPath, markdown: `# New Tab Sidebar ${id}` }]);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const sidebarItem = sidebarTreeItem(page, label);
     await expect(editorTabButtons(page, label)).toHaveCount(1, { timeout: 10_000 });
     await expect(sidebarItem).toHaveAttribute('aria-selected', 'true');
@@ -650,14 +650,14 @@ test.describe('Editor tabs', () => {
     workerServer,
   }) => {
     const id = testId();
-    const docName = `asset-tab-doc-${id}`;
-    const docLabel = `${docName}.md`;
+    const documentPath = `asset-tab-doc-${id}`;
+    const docLabel = `${documentPath}.md`;
     const assetPath = `asset-tab-${id}.png`;
 
     await clearVisibleContentEntries(workerServer);
-    await seedReferencedAssetDoc(api, workerServer, docName, assetPath);
+    await seedReferencedAssetDoc(api, workerServer, documentPath, assetPath);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     const docTab = editorTabButtons(page, docLabel);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
     await expectActiveTab(docTab.first());

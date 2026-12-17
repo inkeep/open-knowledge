@@ -11,17 +11,17 @@ export function documentEtag(documentId: string, source: string): string {
 }
 
 export class MissingDocumentIdError extends Error {
-  constructor(docName: string) {
-    super(`The brain keeps no ID for the document ${docName}, so its content has no etag.`);
+  constructor(documentPath: string) {
+    super(`The brain keeps no ID for the document ${documentPath}, so its content has no etag.`);
     this.name = 'MissingDocumentIdError';
   }
 }
 
 export function documentIdOf(
   registry: { idForPath(name: string): string | undefined },
-  docName: string,
+  documentPath: string,
 ): string {
-  const id = registry.idForPath(docName);
-  if (id === undefined) throw new MissingDocumentIdError(docName);
+  const id = registry.idForPath(documentPath);
+  if (id === undefined) throw new MissingDocumentIdError(documentPath);
   return id;
 }

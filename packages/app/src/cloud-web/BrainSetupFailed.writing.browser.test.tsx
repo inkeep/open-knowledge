@@ -101,7 +101,7 @@ async function leaveWritingFromAFailedSetup(markdown: string, description = '') 
     ),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: '',
-    docName: 'untitled.md',
+    documentPath: 'untitled.md',
     doc,
   });
   await persistence.whenSynced;

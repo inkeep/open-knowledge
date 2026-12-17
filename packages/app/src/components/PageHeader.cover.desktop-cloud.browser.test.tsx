@@ -405,7 +405,7 @@ describe('the page cover of a Desktop drop', () => {
           const previous = coverImage()?.src;
           act(() => {
             const pick = pickPageCover(
-              { docName: provider.configuration.name, readValue },
+              { documentPath: provider.configuration.name, readValue },
               'cover',
               picked,
             );
@@ -525,7 +525,7 @@ describe('the page cover of a Desktop drop', () => {
     const picked = await fetch(PIXEL_PNG).then((response) => response.blob());
     const pick = pickPageCover(
       {
-        docName: provider.configuration.name ?? '',
+        documentPath: provider.configuration.name ?? '',
         readValue: (key) => readFmMap(source.toString())[key],
       },
       'cover',

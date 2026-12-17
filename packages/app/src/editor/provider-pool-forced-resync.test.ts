@@ -41,10 +41,10 @@ function hibernationCadence(): CollaborationLiveness {
 
 async function openActive(liveness?: CollaborationLiveness, lastMessageReceived?: number) {
   pool = new ProviderPool(3, DUMMY_WS, liveness === undefined ? undefined : { liveness });
-  const docName = `forced-resync-${randomUUID()}`;
-  const entry = pool.open(docName);
-  if (entry === null) throw new Error(`expected open("${docName}") to return an entry`);
-  pool.setActive(docName);
+  const documentPath = `forced-resync-${randomUUID()}`;
+  const entry = pool.open(documentPath);
+  if (entry === null) throw new Error(`expected open("${documentPath}") to return an entry`);
+  pool.setActive(documentPath);
   await Promise.resolve();
   if (!entry.provider.isAttached) throw new Error('expected the active document to be attached');
   if (lastMessageReceived !== undefined)
@@ -71,8 +71,8 @@ describe('ProviderPool forced resync cadence', () => {
     pool = new ProviderPool(3, DUMMY_WS, { backgroundSync: true });
     const entry = pool.open(`foreground-${randomUUID()}`);
     if (entry?.kind !== 'active') throw new Error('expected foreground entry');
-    pool.setActivityDocNames(new Set());
-    pool.setActive(entry.docName);
+    pool.setActivityPaths(new Set());
+    pool.setActive(entry.documentPath);
     await Promise.resolve();
     expect(entry.provider.isAttached).toBe(true);
     vi.spyOn(entry.provider, 'synced', 'get').mockReturnValue(false);
@@ -84,7 +84,7 @@ describe('ProviderPool forced resync cadence', () => {
     expect(measure.mock.calls.filter(([name]) => name === 'ok/collab/attach')).toHaveLength(1);
     const disconnected = measure.mock.calls.filter(([name]) => name === 'ok/collab/detach').length;
     pool.clearActive();
-    pool.setActivityDocNames(new Set());
+    pool.setActivityPaths(new Set());
     expect(measure.mock.calls.filter(([name]) => name === 'ok/collab/detach')).toHaveLength(
       disconnected + 1,
     );

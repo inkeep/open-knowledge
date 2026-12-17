@@ -38,14 +38,14 @@ function applyMarkdownToFragment(client: TestClient, md: string): void {
 
 describe('Bridge convergence regression', () => {
   test('P0: user XmlFragment edit + agent write — both preserved (Bug-A fix)', async () => {
-    const docName = `test-p0-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `test-p0-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
 
     try {
       applyMarkdownToFragment(client, 'user line one edited by user\n');
 
       await agentWriteMd(server.port, 'agent line X\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -61,15 +61,15 @@ describe('Bridge convergence regression', () => {
   });
 
   test('P0-stress: rapid interleaved user + agent writes — bridge invariant holds (Bug-A stress)', async () => {
-    const docName = `test-p0-stress-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `test-p0-stress-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
 
     try {
       const rounds = 10;
       for (let i = 0; i < rounds; i++) {
         applyMarkdownToFragment(client, `round ${i}: user text ${i}\n`);
         await agentWriteMd(server.port, `round ${i}: agent-${i}\n`, {
-          docName,
+          documentPath,
           position: 'append',
         });
       }
@@ -108,13 +108,13 @@ describe('Bridge convergence regression', () => {
   });
 
   test('CONTROL: peer+peer XmlFragment edits — XmlFragments converge, agent write reconciles Y.Text', async () => {
-    const docName = `test-ctrl-${crypto.randomUUID()}.md`;
-    const clientA = await createTestClient(server.port, docName);
-    const clientB = await createTestClient(server.port, docName);
+    const documentPath = `test-ctrl-${crypto.randomUUID()}.md`;
+    const clientA = await createTestClient(server.port, documentPath);
+    const clientB = await createTestClient(server.port, documentPath);
 
     try {
       await agentWriteMd(server.port, 'shared baseline\n', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       await pollUntil(
@@ -137,7 +137,7 @@ describe('Bridge convergence regression', () => {
       expect(bMd).toContain('AAA from A');
       expect(bMd).toContain('BBB from B');
 
-      await agentWriteMd(server.port, 'reconcile marker\n', { docName, position: 'append' });
+      await agentWriteMd(server.port, 'reconcile marker\n', { documentPath, position: 'append' });
       await wait(800);
 
       assertBridgeInvariant(clientA.ytext, clientA.fragment);

@@ -22,11 +22,13 @@ let server: TestServer;
 
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ok-disk-removal-status-'));
-  for (const docName of DOC_NAMES) writeFileSync(join(dir, docName), BODY, 'utf-8');
+  for (const documentPath of DOC_NAMES) writeFileSync(join(dir, documentPath), BODY, 'utf-8');
   server = await createTestServer({ contentDir: dir });
   cleanups.push(() => server.cleanup());
   await Promise.all(
-    DOC_NAMES.map((docName) => awaitFileWatcherIndexed(server, docName, INDEX_TIMEOUT_MS)),
+    DOC_NAMES.map((documentPath) =>
+      awaitFileWatcherIndexed(server, documentPath, INDEX_TIMEOUT_MS),
+    ),
   );
 }, HARNESS_BOOT_TIMEOUT_MS + INDEX_TIMEOUT_MS);
 
@@ -34,13 +36,13 @@ afterEach(async () => {
   while (cleanups.length > 0) await cleanups.pop()?.();
 }, 60_000);
 
-async function openFromDisk(docName: (typeof DOC_NAMES)[number]): Promise<TestClient> {
-  const client = await createTestClient(server.port, docName, {
+async function openFromDisk(documentPath: (typeof DOC_NAMES)[number]): Promise<TestClient> {
+  const client = await createTestClient(server.port, documentPath, {
     skipInvariantWatcher: true,
     resetOnCleanup: false,
   });
   cleanups.push(() => client.cleanup());
-  await pollUntil(() => client.ytext.toString() === BODY, 10_000, 50, `${docName} to open`);
+  await pollUntil(() => client.ytext.toString() === BODY, 10_000, 50, `${documentPath} to open`);
   return client;
 }
 

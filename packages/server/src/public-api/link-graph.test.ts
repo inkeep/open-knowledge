@@ -31,8 +31,8 @@ const NO_BACKLINKS_PAGE = { ...NO_BACKLINKS, nextCursor: null };
 function reads(overrides: Partial<LinkGraphReads> = {}): LinkGraphReads {
   return pagedFromWholeLists({
     backlinks: vi.fn(async () => NO_BACKLINKS),
-    backlinkCounts: vi.fn(async (docNames) => ({
-      counts: Object.fromEntries(docNames.map((name) => [name, 1])),
+    backlinkCounts: vi.fn(async (documentPaths) => ({
+      counts: Object.fromEntries(documentPaths.map((name) => [name, 1])),
     })),
     forwardLinks: vi.fn(async () => ({ items: [] })),
     graph: vi.fn(async () => ({ nodes: [], links: [], truncated: false })),
@@ -152,7 +152,7 @@ describe('brain link and tag public API', () => {
     expect(links.backlinkCounts).toHaveBeenCalledWith(['alpha.md', 'beta.md']);
     expect(links.forwardLinks).toHaveBeenCalledWith('alpha.md', { assets: true });
     expect(links.graph).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: 'alpha.md', degrees: 2 }),
+      expect.objectContaining({ documentPath: 'alpha.md', degrees: 2 }),
     );
     expect(links.deadLinks).toHaveBeenCalledWith(['alpha.md']);
     expect(links.orphans).toHaveBeenCalledWith('both');
@@ -467,7 +467,7 @@ describe('brain link and tag public API', () => {
     const { handler } = fixture(
       reads({
         backlinks: async () => {
-          throw new InvalidLinkQueryError('Invalid docName.');
+          throw new InvalidLinkQueryError('Invalid documentPath.');
         },
       }),
     );
@@ -479,7 +479,7 @@ describe('brain link and tag public API', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: 'BAD_REQUEST',
-      message: 'Invalid docName.',
+      message: 'Invalid documentPath.',
     });
   });
 

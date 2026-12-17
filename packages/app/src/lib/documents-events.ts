@@ -72,20 +72,20 @@ export function subscribeToDocumentsChanged(
 const DOC_PERSISTED_EVENT = 'openknowledge:doc-persisted';
 
 interface DocPersistedDetail {
-  docName: string;
+  documentPath: string;
 }
 
-export function emitDocPersisted(docName: string): void {
+export function emitDocPersisted(documentPath: string): void {
   window.dispatchEvent(
-    new CustomEvent<DocPersistedDetail>(DOC_PERSISTED_EVENT, { detail: { docName } }),
+    new CustomEvent<DocPersistedDetail>(DOC_PERSISTED_EVENT, { detail: { documentPath } }),
   );
 }
 
-export function subscribeToDocPersisted(onPersisted: (docName: string) => void): () => void {
+export function subscribeToDocPersisted(onPersisted: (documentPath: string) => void): () => void {
   const listener = (event: Event) => {
     if (!(event instanceof CustomEvent)) return;
-    const docName = (event as CustomEvent<DocPersistedDetail>).detail?.docName;
-    if (typeof docName === 'string' && docName.length > 0) onPersisted(docName);
+    const documentPath = (event as CustomEvent<DocPersistedDetail>).detail?.documentPath;
+    if (typeof documentPath === 'string' && documentPath.length > 0) onPersisted(documentPath);
   };
   window.addEventListener(DOC_PERSISTED_EVENT, listener);
   return () => window.removeEventListener(DOC_PERSISTED_EVENT, listener);

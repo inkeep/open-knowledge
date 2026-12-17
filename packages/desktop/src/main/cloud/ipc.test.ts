@@ -249,29 +249,31 @@ function makeRig(
       };
     },
     resumeForBrain: async () => {},
-    retryDoc: async (boundUrl: string, docName: string) => {
-      calls.push(`retry-doc:${boundUrl}:${docName}`);
+    retryDoc: async (boundUrl: string, documentPath: string) => {
+      calls.push(`retry-doc:${boundUrl}:${documentPath}`);
       return { ok: true } as const;
     },
     retryAsset: async (boundUrl: string, relPath: string) => {
       calls.push(`retry-asset:${boundUrl}:${relPath}`);
       return { ok: true } as const;
     },
-    repairDoc: async (boundUrl: string, docName: string) => {
-      calls.push(`repair-doc:${boundUrl}:${docName}`);
+    repairDoc: async (boundUrl: string, documentPath: string) => {
+      calls.push(`repair-doc:${boundUrl}:${documentPath}`);
       return { ok: true } as const;
     },
     resolveDoc: async (
       _brainUrl: string,
-      docName: string,
+      documentPath: string,
       resolution: unknown,
       revision?: string,
     ) => {
-      calls.push(`resolve-doc:${docName}:${JSON.stringify(resolution)}:${revision ?? '(none)'}`);
+      calls.push(
+        `resolve-doc:${documentPath}:${JSON.stringify(resolution)}:${revision ?? '(none)'}`,
+      );
       return { ok: true } as const;
     },
-    conflictContent: async (_brainUrl: string, docName: string) => {
-      calls.push(`conflict-content:${docName}`);
+    conflictContent: async (_brainUrl: string, documentPath: string) => {
+      calls.push(`conflict-content:${documentPath}`);
       return null;
     },
     history: async () => {
@@ -1280,7 +1282,7 @@ describe('ok:cloud:dispatch asset-write', () => {
 
   const PASTE_TARGET = {
     projectUrl: BRAIN,
-    parentDocName: 'notes/page',
+    parentPath: 'notes/page',
     linksPage: true,
     uploadLimits: CLOUD_UPLOAD_LIMITS,
   };
@@ -1347,7 +1349,7 @@ describe('ok:cloud:dispatch asset-write', () => {
     [
       'a target naming no brain',
       CLOUD_WINDOW,
-      () => ({ target: { parentDocName: 'notes/page', linksPage: true } }),
+      () => ({ target: { parentPath: 'notes/page', linksPage: true } }),
       'invalid-request',
     ],
     [
@@ -1365,31 +1367,31 @@ describe('ok:cloud:dispatch asset-write', () => {
     [
       'a page path that climbs out of the folder',
       CLOUD_WINDOW,
-      () => ({ target: { ...PASTE_TARGET, parentDocName: '../../outside/page' } }),
+      () => ({ target: { ...PASTE_TARGET, parentPath: '../../outside/page' } }),
       'path-escape',
     ],
     [
       'an absolute page path',
       CLOUD_WINDOW,
-      (outside) => ({ target: { ...PASTE_TARGET, parentDocName: `${outside}/page` } }),
+      (outside) => ({ target: { ...PASTE_TARGET, parentPath: `${outside}/page` } }),
       'path-escape',
     ],
     [
       'a Windows drive-absolute page path',
       CLOUD_WINDOW,
-      () => ({ target: { ...PASTE_TARGET, parentDocName: 'C:/outside/page', linksPage: true } }),
+      () => ({ target: { ...PASTE_TARGET, parentPath: 'C:/outside/page', linksPage: true } }),
       'path-escape',
     ],
     [
       'a Windows drive-relative page path',
       CLOUD_WINDOW,
-      () => ({ target: { ...PASTE_TARGET, parentDocName: 'C:outside/page', linksPage: true } }),
+      () => ({ target: { ...PASTE_TARGET, parentPath: 'C:outside/page', linksPage: true } }),
       'path-escape',
     ],
     [
       'a Windows backslash-absolute page path',
       CLOUD_WINDOW,
-      () => ({ target: { ...PASTE_TARGET, parentDocName: 'C:\\outside/page', linksPage: true } }),
+      () => ({ target: { ...PASTE_TARGET, parentPath: 'C:\\outside/page', linksPage: true } }),
       'path-escape',
     ],
     [
@@ -1398,7 +1400,7 @@ describe('ok:cloud:dispatch asset-write', () => {
       () => ({
         target: {
           ...PASTE_TARGET,
-          parentDocName: '\\\\server\\share\\outside/page',
+          parentPath: '\\\\server\\share\\outside/page',
           linksPage: true,
         },
       }),
@@ -1410,7 +1412,7 @@ describe('ok:cloud:dispatch asset-write', () => {
       () => ({
         target: {
           ...PASTE_TARGET,
-          parentDocName: 'notes/page',
+          parentPath: 'notes/page',
           linksPage: false,
           folder: 'C:outside',
         },
@@ -1903,7 +1905,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
     return (item) => {
       if (item.kind === 'root') return synced(folder, '', 'folder');
       const found =
-        record[`${item.kind}:${item.kind === 'document' ? item.docName : item.relPath}`];
+        record[`${item.kind}:${item.kind === 'document' ? item.documentPath : item.relPath}`];
       return found === undefined ? { kind: 'not-in-folder' } : synced(folder, ...found);
     };
   }
@@ -2020,8 +2022,8 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
     const rig = syncedRig({ [BRAIN]: boundAgent() });
 
     for (const item of [
-      { kind: 'document', docName: 'notes' },
-      { kind: 'document', docName: 'plans/roadmap' },
+      { kind: 'document', documentPath: 'notes' },
+      { kind: 'document', documentPath: 'plans/roadmap' },
       { kind: 'asset', relPath: 'assets/photo.png' },
       { kind: 'folder', relPath: 'plans/sub' },
       { kind: 'folder', relPath: 'emptied' },
@@ -2046,7 +2048,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
   test('open hands the synced file to the safe open whatever its bytes, and reveals nothing', async () => {
     const rig = syncedRig({ [BRAIN]: boundAgent() });
 
-    await expect(open(rig, { kind: 'document', docName: 'notes' })).resolves.toEqual({
+    await expect(open(rig, { kind: 'document', documentPath: 'notes' })).resolves.toEqual({
       kind: 'synced-open',
       result: { ok: true },
     });
@@ -2158,13 +2160,13 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
         },
       });
 
-      await expect(reveal(rig, { kind: 'document', docName: 'notes' })).resolves.toEqual({
+      await expect(reveal(rig, { kind: 'document', documentPath: 'notes' })).resolves.toEqual({
         kind: 'synced-reveal',
         result: { ok: false, reason: revealReason },
       });
       rmSync(join(bound, 'Notes.md'), { recursive: true, force: true });
       writeFileSync(join(bound, 'Notes.md'), '# notes\n');
-      await expect(open(rig, { kind: 'document', docName: 'notes' })).resolves.toEqual({
+      await expect(open(rig, { kind: 'document', documentPath: 'notes' })).resolves.toEqual({
         kind: 'synced-open',
         result: { ok: false, reason: openReason },
       });
@@ -2178,7 +2180,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
       [BRAIN]: boundAgent(),
       [OTHER_BRAIN]: recordAgent(otherBound, { 'document:notes': ['Notes.md', 'file'] }),
     });
-    const notes = { kind: 'document', docName: 'notes' };
+    const notes = { kind: 'document', documentPath: 'notes' };
 
     await expect(reveal(rig, notes, OTHER_BRAIN_WINDOW)).resolves.toMatchObject({
       result: { ok: true },
@@ -2215,8 +2217,8 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
       'a climbing path',
       { kind: 'synced-reveal', item: { kind: 'folder', relPath: 'plans/../..' } },
     ],
-    ['a NUL byte', { kind: 'synced-open', item: { kind: 'document', docName: 'no\0tes' } }],
-    ['an empty path', { kind: 'synced-reveal', item: { kind: 'document', docName: '' } }],
+    ['a NUL byte', { kind: 'synced-open', item: { kind: 'document', documentPath: 'no\0tes' } }],
+    ['an empty path', { kind: 'synced-reveal', item: { kind: 'document', documentPath: '' } }],
     ['no item', { kind: 'synced-open' }],
   ] as const)(
     'a payload with %s is refused as invalid before the agent is asked',
@@ -2264,9 +2266,9 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
       target: 'a reveal of a document',
       kind: 'synced-reveal',
       handler: 'syncedReveal',
-      item: (path: string) => ({ kind: 'document', docName: path }),
-      pathField: 'item.docName',
-      wellFormed: { kind: 'document', docName: 'notes' },
+      item: (path: string) => ({ kind: 'document', documentPath: path }),
+      pathField: 'item.documentPath',
+      wellFormed: { kind: 'document', documentPath: 'notes' },
       revealedAt: ['Notes.md'],
       openedAt: [],
     },
@@ -2274,9 +2276,9 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
       target: 'an open of a document',
       kind: 'synced-open',
       handler: 'syncedOpen',
-      item: (path: string) => ({ kind: 'document', docName: path }),
-      pathField: 'item.docName',
-      wellFormed: { kind: 'document', docName: 'notes' },
+      item: (path: string) => ({ kind: 'document', documentPath: path }),
+      pathField: 'item.documentPath',
+      wellFormed: { kind: 'document', documentPath: 'notes' },
       revealedAt: [],
       openedAt: ['Notes.md'],
     },
@@ -2337,22 +2339,22 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
 
   test("a synced document, asset and folder whose names reach the file system's 255-byte limit are still revealed and opened", async () => {
     const folder = `${'a'.repeat(255)}/${'b'.repeat(255)}`;
-    const docName = `${folder}/${'d'.repeat(252)}`;
-    const document = `${docName}.md`;
+    const documentPath = `${folder}/${'d'.repeat(252)}`;
+    const document = `${documentPath}.md`;
     const asset = `${folder}/${'c'.repeat(250)}.docx`;
     mkdirSync(join(bound, folder), { recursive: true });
     writeFileSync(join(bound, document), '# deep\n');
     writeFileSync(join(bound, asset), 'docx');
     const rig = syncedRig({
       [BRAIN]: recordAgent(bound, {
-        [`document:${docName}`]: [document, 'file'],
+        [`document:${documentPath}`]: [document, 'file'],
         [`asset:${asset}`]: [asset, 'file'],
         [`folder:${folder}`]: [folder, 'folder'],
       }),
     });
 
     for (const item of [
-      { kind: 'document', docName },
+      { kind: 'document', documentPath },
       { kind: 'asset', relPath: asset },
       { kind: 'folder', relPath: folder },
     ]) {
@@ -2362,7 +2364,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
       });
     }
     for (const item of [
-      { kind: 'document', docName },
+      { kind: 'document', documentPath },
       { kind: 'asset', relPath: asset },
     ]) {
       await expect(open(rig, item)).resolves.toEqual({ kind: 'synced-open', result: { ok: true } });
@@ -2375,15 +2377,15 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
     const deep = 'plans/'.repeat(665);
     const reveals = [
       { kind: 'asset', relPath: `${deep}photo.png` },
-      { kind: 'document', docName: `${deep}roadmap` },
+      { kind: 'document', documentPath: `${deep}roadmap` },
       { kind: 'folder', relPath: `${deep}sub` },
     ] as const;
     const opens = [
       { kind: 'asset', relPath: `${deep}report.docx` },
-      { kind: 'document', docName: `${deep}roadmap` },
+      { kind: 'document', documentPath: `${deep}roadmap` },
     ] as const;
     const lengths = [...reveals, ...opens].map((item) =>
-      item.kind === 'document' ? item.docName.length : item.relPath.length,
+      item.kind === 'document' ? item.documentPath.length : item.relPath.length,
     );
     expect(Math.min(...lengths)).toBeGreaterThan(1_024);
     expect(Math.max(...lengths)).toBeLessThan(4_096);
@@ -2407,7 +2409,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
   });
 
   test('with the agent not running, folder sync off, the item not synced, the synced folder gone, the agent unable to read it or unable to answer, nothing is revealed or opened', async () => {
-    const notes = { kind: 'document', docName: 'notes' };
+    const notes = { kind: 'document', documentPath: 'notes' };
     const cases: readonly [Rig, string][] = [
       [syncedRig({ [BRAIN]: boundAgent() }, 'could-not-start'), 'not-running'],
       [syncedRig({}), 'not-bound'],
@@ -2445,7 +2447,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
     });
     logged.length = 0;
 
-    await reveal(rig, { kind: 'document', docName: 'not-synced-yet' });
+    await reveal(rig, { kind: 'document', documentPath: 'not-synced-yet' });
     await open(rig, { kind: 'asset', relPath: 'logo.svg' });
     await reveal(rig, { kind: 'asset', relPath: 'assets/photo.png' });
     await open(rig, { kind: 'asset', relPath: 'locked/shot.png' });
@@ -2490,7 +2492,7 @@ describe('ok:cloud:dispatch synced-reveal and synced-open', () => {
     const looped = join(root, 'looped');
     symlinkSync(looped, looped);
     const rig = syncedRig({ [BRAIN]: () => synced(looped, 'Notes.md') });
-    const notes = { kind: 'document', docName: 'notes' };
+    const notes = { kind: 'document', documentPath: 'notes' };
     logged.length = 0;
 
     await expect(reveal(rig, notes)).resolves.toEqual({
@@ -2741,7 +2743,7 @@ describe('ok:cloud:dispatch asset-link-lease', () => {
     projectUrl: BRAIN,
     action: 'take',
     relPath: 'notes/shot.png',
-    parentDocName: 'notes.md',
+    parentPath: 'notes.md',
   } as const;
 
   test('a lease is held for the sending window brain until that window is destroyed', async () => {

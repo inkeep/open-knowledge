@@ -12,8 +12,8 @@ export function isSupportedDocFile(path: string): boolean {
   return (SUPPORTED_DOC_EXTENSIONS as readonly string[]).includes(ext);
 }
 
-export function linkNamesDocumentFile(href: string, sourceDocName: string): boolean {
-  const filePath = resolveAssetBrainPath(href, sourceDocName, { literal: false });
+export function linkNamesDocumentFile(href: string, sourceDocumentPath: string): boolean {
+  const filePath = resolveAssetBrainPath(href, sourceDocumentPath, { literal: false });
   return filePath !== null && isSupportedDocFile(filePath);
 }
 

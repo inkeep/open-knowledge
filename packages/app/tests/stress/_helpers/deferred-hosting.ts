@@ -161,7 +161,7 @@ export async function installDeferredHostingGate(
 export async function armDeferredHostingGate(
   page: Page,
   paneId: string,
-  docName: string,
+  documentPath: string,
 ): Promise<void> {
   await page.evaluate(
     ({ paneId, documentPath }) => {
@@ -170,7 +170,7 @@ export async function armDeferredHostingGate(
         throw new Error('Deferred hosting gate is unavailable');
       testWindow.__deferredHostingGate.arm(paneId, documentPath);
     },
-    { paneId, documentPath: testDocumentPath(docName) },
+    { paneId, documentPath: testDocumentPath(documentPath) },
   );
 }
 

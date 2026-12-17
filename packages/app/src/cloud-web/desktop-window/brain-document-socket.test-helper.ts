@@ -13,7 +13,7 @@ import * as Y from 'yjs';
 import { FakeCollabSocket } from '@/lib/fake-collab-socket.test-helper';
 
 export function brainDocumentSocket(
-  text: string | ((docName: string) => string),
+  text: string | ((documentPath: string) => string),
   onOpen: (socket: FakeCollabSocket) => void = () => {},
 ): typeof WebSocket {
   const sockets: FakeCollabSocket[] = [];
@@ -46,18 +46,18 @@ export function brainDocumentSocket(
         writeVarUint(encoder, 2);
         writeVarString(encoder, 'read-write');
       } else if (kind === MessageType.Sync) {
-        const [docName = ''] = routingKey.split('\u0000', 1);
-        let document = documents.get(docName);
+        const [documentPath = ''] = routingKey.split('\u0000', 1);
+        let document = documents.get(documentPath);
         if (document === undefined) {
           document = new Y.Doc();
-          const body = typeof text === 'string' ? text : text(docName);
+          const body = typeof text === 'string' ? text : text(documentPath);
           const paragraph = new Y.XmlElement('paragraph');
           const content = new Y.XmlText();
           content.insert(0, body);
           paragraph.insert(0, [content]);
           document.getXmlFragment('default').insert(0, [paragraph]);
           document.getText('source').insert(0, body);
-          documents.set(docName, document);
+          documents.set(documentPath, document);
         }
         const syncKind = readSyncMessage(decoder, encoder, document, this);
         if (syncKind !== messageYjsSyncStep1) {

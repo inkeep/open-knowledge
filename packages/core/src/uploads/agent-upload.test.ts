@@ -93,7 +93,7 @@ describe('the agent upload idempotency key', () => {
     ['name', { name: 'other.png' }],
     ['bytes', { sha256: 'b'.repeat(64) }],
     ['folder', { folder: 'elsewhere' }],
-    ['parent page', { parentDocName: 'notes/plan' }],
+    ['parent page', { parentPath: 'notes/plan' }],
     ['placement', { placement: 'parent_dir' as const }],
   ])('changes with the %s', async (_label, change) => {
     expect(await agentUploadIdempotencyKey({ ...target, ...change })).not.toBe(
@@ -114,7 +114,7 @@ describe('the agent upload idempotency key', () => {
       {
         name: 'clip.mp4',
         sha256: SHA,
-        parentDocName: 'notes/plan',
+        parentPath: 'notes/plan',
         placement: 'parent_dir' as const,
       },
       'agent-78da7ed9ff7e5a12d1916433364c78b7a0902945e87800a8ed94b224713f9b39',
@@ -127,7 +127,7 @@ describe('the agent upload idempotency key', () => {
     expect(
       await agentUploadIdempotencyKey({
         ...target,
-        parentDocName: 'notes/plan',
+        parentPath: 'notes/plan',
         placement: 'parent_dir',
       }),
     ).toBe('agent-ed2f580cb0d6ff480014a28398fb6e9bc0fb474ea353c55b841447662ebf50b8');

@@ -10,8 +10,8 @@ type PagedReads = 'backlinksPage' | 'orphansPage' | 'tagsPage' | 'taggedDocument
 export function pagedFromWholeLists(reads: Omit<LinkGraphReads, PagedReads>): LinkGraphReads {
   return {
     ...reads,
-    backlinksPage: async (docName, page) => {
-      const whole = await reads.backlinks(docName);
+    backlinksPage: async (documentPath, page) => {
+      const whole = await reads.backlinks(documentPath);
       return { ...whole, items: keysetRowsOf(named(whole.items), (row) => row.name, page) };
     },
     orphansPage: async (mode, page) => {

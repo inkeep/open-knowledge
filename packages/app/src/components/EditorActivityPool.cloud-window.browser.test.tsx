@@ -23,7 +23,7 @@ import { publishAskComposerHeight } from '@/editor/ask-composer-inset';
 import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     configuration: { name: string };
@@ -71,8 +71,14 @@ vi.doMock('./DocumentBoundary', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./DocumentBoundary')>();
   return {
     ...actual,
-    DocumentBoundary: ({ docName, children }: { docName: string; children: ReactNode }) => {
-      if (refusedDocs.has(docName)) throw new Error(`Access refused for "${docName}"`);
+    DocumentBoundary: ({
+      documentPath,
+      children,
+    }: {
+      documentPath: string;
+      children: ReactNode;
+    }) => {
+      if (refusedDocs.has(documentPath)) throw new Error(`Access refused for "${documentPath}"`);
       return <>{children}</>;
     },
   };
@@ -127,7 +133,7 @@ const DOC = 'docs/notes.md';
 
 const { enterBrain, switchBrainScope } = await import('@/lib/brain-scope');
 const { EditorActivityPool } = await import('./EditorActivityPool');
-const { publishStudioDocNames } = await import('@/lib/studio-doc-views');
+const { publishStudioPaths } = await import('@/lib/studio-doc-views');
 const { ConflictsProvider } = await import('@/hooks/use-conflicts');
 const { _resetCloudFolderState } = await import('@/lib/cloud-folder-state');
 const { __resetRenameSnapshotStore, __resetCacheForTests, mountTiptapEditor, peekTiptap } =
@@ -139,7 +145,7 @@ const { clearPendingSourceNavigationsForTest, peekPendingSourceNavigation } = aw
 function stuckConflict(): CloudFolderStuckDoc {
   return {
     incidentId: 'incident-cloud-1',
-    docName: DOC,
+    documentPath: DOC,
     relPath: DOC,
     reason: 'conflict',
     owner: 'user',
@@ -202,15 +208,15 @@ function installCloudWindow(seed: CloudFolderState | null): void {
   });
 }
 
-function makeEntry(docName: string): FakePoolEntry {
+function makeEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   const synced = new Set<() => void>();
   document.getText('source').insert(0, '# Notes\n\nbody\n');
   return {
-    docName,
+    documentPath,
     provider: {
       document,
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: (_event, listener) => {
         synced.add(listener);
       },
@@ -218,7 +224,7 @@ function makeEntry(docName: string): FakePoolEntry {
         synced.delete(listener);
       },
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
 }
@@ -266,7 +272,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
 
@@ -282,7 +288,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
 
@@ -295,7 +301,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
     await screen.findByTestId('diff-view');
@@ -315,7 +321,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
 
@@ -326,13 +332,13 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
   test('enabling a cloud deck preserves the mounted source editor and its keyboard focus', async () => {
     installCloudWindow(folderState([]));
-    const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+    const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
     if (!entry) throw new Error('Cloud deck fixture is missing');
     const destroyProvider = vi.fn();
     const provider = Object.assign(entry.provider, { destroy: destroyProvider });
     const destroyEditor = vi.fn();
     mountTiptapEditor({
-      docName: DOC,
+      documentPath: DOC,
       container: document.createElement('div'),
       factory: () => ({
         editor: { destroy: destroyEditor, state: {} } as unknown as Editor,
@@ -343,7 +349,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     });
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={true} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={true} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
     const editor = await screen.findByTestId('source-editor');
@@ -373,14 +379,14 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     'a visible document that becomes a cloud deck while %s holds focus hands focus to the source editor only from the visual surface',
     async (_name, focusedTestId) => {
       installCloudWindow(folderState([]));
-      const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+      const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
       if (!entry) throw new Error('Cloud deck fixture is missing');
       const outside = document.createElement('input');
       document.body.append(outside);
       try {
         render(
           <ConflictsProvider>
-            <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+            <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
           </ConflictsProvider>,
         );
         await screen.findByTestId('tiptap-editor');
@@ -403,7 +409,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     const { innerWidth, innerHeight } = window;
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
     await page.viewport(720, 520);
-    const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+    const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
     if (!entry) throw new Error('Cloud deck fixture is missing');
     const source = entry.provider.document.getText('source');
     source.delete(0, source.length);
@@ -412,7 +418,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     render(
       <div style={{ height: 344 }}>
         <ConflictsProvider>
-          <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+          <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
         </ConflictsProvider>
       </div>,
     );
@@ -433,7 +439,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
   test('a cloud deck keeps its preview clear of the floating ask composer', async () => {
     onTestFinished(() => publishAskComposerHeight(null));
     publishAskComposerHeight(90);
-    const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+    const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
     if (!entry) throw new Error('Cloud deck fixture is missing');
     const source = entry.provider.document.getText('source');
     source.delete(0, source.length);
@@ -442,7 +448,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     render(
       <div data-testid="editor-host" style={{ height: 500 }}>
         <ConflictsProvider>
-          <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+          <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
         </ConflictsProvider>
       </div>,
     );
@@ -455,7 +461,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
   test('a refused cloud slide deck opens its conflict view outside the refusing document boundary', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+    const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
     if (!entry) throw new Error('Cloud deck fixture is missing');
     const source = entry.provider.document.getText('source');
     source.delete(0, source.length);
@@ -463,7 +469,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     installCloudWindow(folderState([]));
     const control = render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
     expect(await screen.findByTestId('slide-deck-editor')).toBeTruthy();
@@ -474,7 +480,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
 
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
 
@@ -505,7 +511,7 @@ function installDeviceWindow(server: string, folder: string): void {
 }
 
 function writeDeck(): void {
-  const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+  const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
   if (!entry) throw new Error('Deck fixture is missing');
   const source = entry.provider.document.getText('source');
   source.delete(0, source.length);
@@ -515,7 +521,7 @@ function writeDeck(): void {
 function renderPool() {
   return render(
     <ConflictsProvider>
-      <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+      <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
     </ConflictsProvider>,
   );
 }
@@ -575,31 +581,31 @@ describe("ActivityEntry — a skill's SKILL.md follows its tab's view", () => {
   afterEach(() => {
     cleanup();
     __resetCacheForTests();
-    publishStudioDocNames(new Set());
+    publishStudioPaths(new Set());
     for (const entry of poolEntries) entry.provider.document.destroy();
     poolEntries.length = 0;
     vi.unstubAllGlobals();
   });
 
   test('switching view swaps the skill properties for the page header on the same editor', async () => {
-    publishStudioDocNames(new Set([SKILL_DOC]));
+    publishStudioPaths(new Set([SKILL_DOC]));
     render(
       <ConflictsProvider>
-        <EditorActivityPool activeDocName={SKILL_DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={SKILL_DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
     expect(await screen.findByTestId('skill-properties')).toBeTruthy();
     expect(screen.queryByTestId('page-header')).toBeNull();
     const editor = await screen.findByTestId('tiptap-editor');
 
-    act(() => publishStudioDocNames(new Set()));
+    act(() => publishStudioPaths(new Set()));
 
     expect(await screen.findByTestId('page-header')).toBeTruthy();
     expect(screen.getByTestId('property-panel')).toBeTruthy();
     expect(screen.queryByTestId('skill-properties')).toBeNull();
     expect(screen.getByTestId('tiptap-editor')).toBe(editor);
 
-    act(() => publishStudioDocNames(new Set([SKILL_DOC])));
+    act(() => publishStudioPaths(new Set([SKILL_DOC])));
 
     expect(await screen.findByTestId('skill-properties')).toBeTruthy();
     expect(screen.queryByTestId('page-header')).toBeNull();

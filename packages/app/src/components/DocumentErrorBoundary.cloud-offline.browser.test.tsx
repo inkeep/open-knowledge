@@ -63,7 +63,7 @@ test('desktop cloud shows offline copy without Restart server', () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   openDesktopCloudWindow();
   renderWithI18n(
-    <DocumentErrorBoundary activeDocName="offline" onRecycle={vi.fn()}>
+    <DocumentErrorBoundary activePath="offline" onRecycle={vi.fn()}>
       <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
     </DocumentErrorBoundary>,
   );
@@ -84,8 +84,8 @@ test.each([
   openDesktopCloudWindow();
   renderWithI18n(
     <DocumentErrorBoundary
-      activeDocName="offline"
-      previousDocName="notes"
+      activePath="offline"
+      previousPath="notes"
       onNavigateBack={vi.fn()}
       onRecycle={vi.fn()}
     >
@@ -113,7 +113,7 @@ test.each([
   ({ error, body }) => {
     openDesktopCloudWindow();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="notes" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="notes" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );

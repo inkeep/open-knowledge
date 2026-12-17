@@ -57,10 +57,10 @@ const {
 
 const providers: HocuspocusProvider[] = [];
 
-function makeProvider(docName: string): HocuspocusProvider {
+function makeProvider(documentPath: string): HocuspocusProvider {
   const provider = new HocuspocusProvider({
     url: 'ws://localhost:1/collab',
-    name: docName,
+    name: documentPath,
     autoConnect: false,
   });
   providers.push(provider);
@@ -211,7 +211,7 @@ describe('a page with no saved copy keeps its skeleton until the connection is o
         .slice(before)
         .filter((m) => m.name === 'ok/sync/close-held')
         .map((m) => m.properties),
-    ).toEqual([expect.objectContaining({ docName: 'closed-document', connection: 'synced' })]);
+    ).toEqual([expect.objectContaining({ documentPath: 'closed-document', connection: 'synced' })]);
   });
 
   test('a prewarmed page closed before the open keeps waiting until the connection is offline', async () => {
@@ -307,7 +307,7 @@ describe('what a rejection records', () => {
     expect(outcome.error).toBeInstanceOf(PreSyncDisconnectError);
     const [rejection] = rejectMarksSince(before);
     expect(rejection).toMatchObject({
-      docName: 'reported',
+      documentPath: 'reported',
       reason: 'server-unreachable',
       socketStatus: WebSocketStatus.Disconnected,
       connection: 'offline',
@@ -326,7 +326,7 @@ describe('what a rejection records', () => {
 
     expect(outcome.error).toBeInstanceOf(SyncTimeoutError);
     expect(rejectMarksSince(before)[0]).toMatchObject({
-      docName: 'timed-out',
+      documentPath: 'timed-out',
       reason: 'timeout',
       socketStatus: WebSocketStatus.Disconnected,
       connection: 'reconnecting',

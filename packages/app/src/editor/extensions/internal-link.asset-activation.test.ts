@@ -11,7 +11,7 @@ function activate(href: string, sourceForm: unknown) {
   return resolveLinkMarkAssetActivation({
     href,
     sourceForm,
-    docName: DOC,
+    documentPath: DOC,
     classified: classifyMarkdownHref(href, DOC),
   });
 }

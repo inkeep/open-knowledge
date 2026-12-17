@@ -146,9 +146,9 @@ async function openCommandsMenu(page: Page, addToPrompt: string): Promise<void> 
 }
 
 async function openDoc(page: Page, api: ApiHelpers, markdown = 'Composer parts fixture.\n') {
-  const docName = `composer-parts-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: `${docName}.md`, markdown }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `composer-parts-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: `${documentPath}.md`, markdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await expect(page.getByTestId('ask-ai-composer-card')).toBeVisible({
     timeout: FIRST_PAINT_TIMEOUT_MS,
   });
@@ -624,13 +624,13 @@ test.describe('Shared composer parts', () => {
   }) => {
     await offerOneAgent(page);
     const prompts = await capturePrompts(context);
-    const docName = `composer-parts-${randomUUID().slice(0, 8)}`;
+    const documentPath = `composer-parts-${randomUUID().slice(0, 8)}`;
     const mdxName = `mdx-notes-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([
-      { name: `${docName}.md`, markdown: 'Composer parts fixture.\n' },
+      { name: `${documentPath}.md`, markdown: 'Composer parts fixture.\n' },
       { name: `${mdxName}.mdx`, markdown: '# MDX notes\n' },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.getByRole('main').getByTestId('editor-new-tab-button').click();
     const input = page.getByTestId('create-prompt-card').getByRole('textbox');
     await expect(input).toBeVisible({ timeout: FIRST_PAINT_TIMEOUT_MS });

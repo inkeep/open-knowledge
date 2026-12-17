@@ -67,7 +67,7 @@ class OpenPage {
 const rig = vi.hoisted(() => ({
   documentContext: {
     activeProvider: null as unknown,
-    activeDocName: 'notes.md',
+    activePath: 'notes.md',
     principal: { id: 'creator' },
     principalState: { kind: 'known', principal: { id: 'creator' } },
     retryPrincipal: () => {},
@@ -174,7 +174,7 @@ function renderPanel(activeTab: 'outline' | 'links' | 'graph' | 'timeline' | 'co
     <TooltipProvider>
       <div className="h-[32rem]">
         <DocPanel
-          docName="notes.md"
+          documentPath="notes.md"
           isSourceMode={false}
           activeTab={activeTab}
           onActiveTabChange={() => {}}

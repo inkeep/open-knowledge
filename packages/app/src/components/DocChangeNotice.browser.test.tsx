@@ -15,11 +15,11 @@ import { DocChangeNotice } from './DocChangeNotice';
 const AT = '2026-10-20T12:00:00.000Z';
 const NO_BLOCKS = { duplicated: 0, restoredDeletedHere: 0, restoredDeletedOutside: 0 };
 
-function bothKept(id: string, docName: string, kept = { ...NO_BLOCKS, duplicated: 1 }) {
+function bothKept(id: string, documentPath: string, kept = { ...NO_BLOCKS, duplicated: 1 }) {
   return {
     id,
-    path: docName,
-    file: docName,
+    path: documentPath,
+    file: documentPath,
     kind: 'both_kept',
     kept,
     createdAt: AT,
@@ -28,11 +28,11 @@ function bothKept(id: string, docName: string, kept = { ...NO_BLOCKS, duplicated
   } satisfies DocNoticeWire;
 }
 
-function backedUp(id: string, docName: string, backup: string) {
+function backedUp(id: string, documentPath: string, backup: string) {
   return {
     id,
-    path: docName,
-    file: docName,
+    path: documentPath,
+    file: documentPath,
     kind: 'moved_to_backup',
     side: 'theirs',
     reason: 'check_failed',
@@ -82,12 +82,12 @@ afterEach(() => {
   switchBrainScope({ brainPath: null });
 });
 
-function renderNotice(docName: string) {
+function renderNotice(documentPath: string) {
   return renderWithI18n(
     <SingleFileModeProvider>
       <DocNoticesProvider>
         <div data-editor-region="" tabIndex={-1} data-testid="editor-region">
-          <DocChangeNotice docName={docName} />
+          <DocChangeNotice documentPath={documentPath} />
         </div>
       </DocNoticesProvider>
     </SingleFileModeProvider>,
@@ -107,11 +107,11 @@ describe('DocChangeNotice', () => {
     ];
     const view = renderWithI18n(
       <DocNoticesProvider>
-        <DocChangeNotice docName="notes.md" />
+        <DocChangeNotice documentPath="notes.md" />
       </DocNoticesProvider>,
     );
     await findNotice();
-    for (const docName of ['plan.md', 'draft.md', 'clear.md']) {
+    for (const documentPath of ['plan.md', 'draft.md', 'clear.md']) {
       let initialText: string | null | undefined;
       view.rerender(
         <DocNoticesProvider>
@@ -120,14 +120,14 @@ describe('DocChangeNotice', () => {
               if (node) initialText = within(node).getByRole('status').textContent;
             }}
           >
-            <DocChangeNotice docName={docName} />
+            <DocChangeNotice documentPath={documentPath} />
           </div>
         </DocNoticesProvider>,
       );
-      expect(initialText, docName).toBe('');
+      expect(initialText, documentPath).toBe('');
       await waitFor(() =>
         expect(screen.getByRole('status').textContent).toBe(
-          docName === 'clear.md' ? '' : 'Update OpenKnowledge to read a file change notice.',
+          documentPath === 'clear.md' ? '' : 'Update OpenKnowledge to read a file change notice.',
         ),
       );
     }
@@ -341,7 +341,7 @@ describe('DocChangeNotice', () => {
     serverNotices = [bothKept('n-first', 'notes.md'), bothKept('n-second', 'plan.md')];
     const view = renderWithI18n(
       <DocNoticesProvider>
-        <DocChangeNotice docName="notes.md" />
+        <DocChangeNotice documentPath="notes.md" />
       </DocNoticesProvider>,
     );
     const status = screen.getByRole('status');
@@ -349,10 +349,10 @@ describe('DocChangeNotice', () => {
       expect(status.textContent).toContain('Both versions were kept in notes.md.'),
     );
 
-    for (const docName of ['plan.md', 'notes.md']) {
+    for (const documentPath of ['plan.md', 'notes.md']) {
       view.rerender(
         <DocNoticesProvider>
-          <DocChangeNotice docName={docName} />
+          <DocChangeNotice documentPath={documentPath} />
         </DocNoticesProvider>,
       );
       await findNotice();
@@ -388,7 +388,7 @@ describe('DocChangeNotice', () => {
       <SingleFileModeProvider>
         <DocNoticesProvider>
           <div data-editor-region="" tabIndex={-1}>
-            <DocChangeNotice docName="notes.md" />
+            <DocChangeNotice documentPath="notes.md" />
           </div>
         </DocNoticesProvider>
       </SingleFileModeProvider>,
@@ -458,7 +458,7 @@ describe('DocChangeNotice', () => {
       renderWithI18n(
         <SingleFileModeProvider>
           <DocNoticesProvider>
-            <DocChangeNotice docName={skill} />
+            <DocChangeNotice documentPath={skill} />
           </DocNoticesProvider>
         </SingleFileModeProvider>,
       );

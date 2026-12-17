@@ -27,7 +27,7 @@ describe('fetchDocumentListShared', () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     listBrainEntries.mockImplementation(async () => {
       await gate;
-      return listingOf([{ kind: 'document', docName: 'a' }]);
+      return listingOf([{ kind: 'document', documentPath: 'a' }]);
     });
     const a = fetchDocumentListShared();
     const b = fetchDocumentListShared();
@@ -44,22 +44,22 @@ describe('fetchDocumentListShared', () => {
     listBrainEntries
       .mockImplementationOnce(async () => {
         await oldGate;
-        return listingOf([{ kind: 'document', docName: 'before' }]);
+        return listingOf([{ kind: 'document', documentPath: 'before' }]);
       })
       .mockResolvedValueOnce(
         listingOf([
-          { kind: 'document', docName: 'before' },
-          { kind: 'document', docName: 'after' },
+          { kind: 'document', documentPath: 'before' },
+          { kind: 'document', documentPath: 'after' },
         ]),
       );
     const held = fetchDocumentListShared();
     const fresh = fetchDocumentListShared({ fresh: true });
     const joined = fetchDocumentListShared();
     expect(await fresh).toEqual(await joined);
-    expect((await fresh).entries.map((entry) => entry.docName)).toEqual(['before', 'after']);
+    expect((await fresh).entries.map((entry) => entry.documentPath)).toEqual(['before', 'after']);
     releaseOld();
-    expect((await held).entries.map((entry) => entry.docName)).toEqual(['before']);
-    expect(lastDocumentListing().map((entry) => entry.docName)).toEqual(['before', 'after']);
+    expect((await held).entries.map((entry) => entry.documentPath)).toEqual(['before']);
+    expect(lastDocumentListing().map((entry) => entry.documentPath)).toEqual(['before', 'after']);
     expect(listBrainEntries).toHaveBeenCalledTimes(2);
   });
 
@@ -112,12 +112,12 @@ test('shares documents within a scope but supersedes a held request after brain 
   const current = fetchDocumentListShared();
   expect(current).not.toBe(old);
   expect(oldSignal?.aborted).toBe(true);
-  releaseOld(listingOf([{ kind: 'document', docName: 'old' }]));
+  releaseOld(listingOf([{ kind: 'document', documentPath: 'old' }]));
   await old;
   expect(fetchDocumentListShared()).toBe(current);
   await vi.waitFor(() => expect(listBrainEntries).toHaveBeenCalledTimes(2));
-  releaseNew(listingOf([{ kind: 'document', docName: 'new' }]));
-  expect((await current).entries).toEqual([{ kind: 'document', docName: 'new' }]);
+  releaseNew(listingOf([{ kind: 'document', documentPath: 'new' }]));
+  expect((await current).entries).toEqual([{ kind: 'document', documentPath: 'new' }]);
   expect(listBrainEntries).toHaveBeenCalledTimes(2);
 });
 

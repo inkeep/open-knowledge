@@ -109,7 +109,7 @@ import {
 import { entryParentPath, upsertDirectoryEntries } from '@/components/file-tree-merge';
 import {
   FILE_TREE_OFFLINE_CSS,
-  loadedDocNames,
+  loadedPaths,
   OFFLINE_UNAVAILABLE_ROW_ATTR,
   offlineUnavailableTreePaths,
 } from '@/components/file-tree-offline';
@@ -125,7 +125,7 @@ import {
   type RenamedAssetMapping,
   type RenamedDocMapping,
   type RenamedFolderMapping,
-  remapActiveDocName,
+  remapActivePath,
   targetIdentity,
 } from '@/components/file-tree-operations';
 import {
@@ -454,8 +454,8 @@ function fileTreeTargetFromNavigationTarget(
   if (target.kind === 'doc' || target.kind === 'folder-index') {
     return {
       kind: 'file',
-      path: target.docName,
-      name: target.docName.split('/').pop() ?? target.docName,
+      path: target.documentPath,
+      name: target.documentPath.split('/').pop() ?? target.documentPath,
     };
   }
   if (target.kind === 'folder') {
@@ -792,7 +792,7 @@ function syncedItemForTreeTarget(target: FileTreeTarget): CloudSyncedItem {
     case 'asset':
       return { kind: 'asset', relPath: target.path };
     case 'file':
-      return { kind: 'document', docName: target.path };
+      return { kind: 'document', documentPath: target.path };
   }
 }
 
@@ -863,7 +863,7 @@ function FileTreeMenu({
   if (isFolder) {
     handoffInput = buildFolderHandoffInput({ folderRelativePath: relativePath, workspace });
   } else if (!isAsset) {
-    handoffInput = buildHandoffInput({ docName: item.path, workspace });
+    handoffInput = buildHandoffInput({ documentPath: item.path, workspace });
   }
   const closeForInlineSurface = () => context.close({ restoreFocus: false });
   const close = () => context.close();
@@ -1131,7 +1131,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     canEditRef.current = canEdit;
   }, [fileOps, canEdit]);
   const {
-    activeDocName,
+    activePath,
     activeTarget,
     isAutomaticSidebarActivation,
     isNewTabActive,
@@ -1219,14 +1219,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     pendingTreeCreates,
   );
   function navigationTargetForDocument(
-    docName: string,
+    documentPath: string,
     size: number | null | undefined,
   ): ResolvedNavigationTarget {
     return (
-      largeFileNavigationTarget(docName, size ?? pageMeta.get(docName)?.size) ?? {
+      largeFileNavigationTarget(documentPath, size ?? pageMeta.get(documentPath)?.size) ?? {
         kind: 'doc',
-        target: docName,
-        docName,
+        target: documentPath,
+        documentPath,
       }
     );
   }
@@ -1277,17 +1277,17 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
   function navigateWithPulse(
     target:
-      | { kind: 'doc'; docName: string; size?: number; itemId?: string }
+      | { kind: 'doc'; documentPath: string; size?: number; itemId?: string }
       | { kind: 'folder'; folderPath: string }
       | { kind: 'asset'; assetPath: string; entries?: readonly FileEntry[] },
     openingRow?: HTMLElement,
   ) {
-    let editorDocName: string | null = null;
+    let editorPath: string | null = null;
     if (target.kind === 'doc') {
-      const resolved = navigationTargetForDocument(target.docName, target.size);
+      const resolved = navigationTargetForDocument(target.documentPath, target.size);
       const itemId =
         target.itemId ??
-        targetIdentity({ kind: 'file', path: target.docName }, documentsRef.current).id;
+        targetIdentity({ kind: 'file', path: target.documentPath }, documentsRef.current).id;
       openTarget(resolved, {
         ...previewOpenOptions,
         itemId,
@@ -1295,8 +1295,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           ? { fileTreeRow: openingRow }
           : {}),
       });
-      pushHashWithoutNavigation(hashFromDocOrArtifactName(target.docName), previewDisposition);
-      if (resolved.kind === 'doc') editorDocName = resolved.docName;
+      pushHashWithoutNavigation(hashFromDocOrArtifactName(target.documentPath), previewDisposition);
+      if (resolved.kind === 'doc') editorPath = resolved.documentPath;
     } else if (target.kind === 'folder') {
       const folderPath = folderPageThroughLinks(target.folderPath, documentsRef.current);
       const itemId = targetIdentity({ kind: 'folder', path: folderPath }, documentsRef.current).id;
@@ -1326,7 +1326,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       );
       pushHashWithoutNavigation(hashFromAssetPath(target.assetPath), previewDisposition);
     }
-    notifySidebarFileSelected(editorDocName);
+    notifySidebarFileSelected(editorPath);
   }
   function activateTreePath(
     treePath: string,
@@ -1374,7 +1374,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     navigateWithPulse(
       {
         kind: 'doc',
-        docName: action.path,
+        documentPath: action.path,
         itemId: entryIdentity(docEntry).id,
         size: docEntry?.size,
       },
@@ -1382,7 +1382,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     );
     return 'doc';
   }
-  const activeDocNameRef = useRef(activeDocName);
+  const activePathRef = useRef(activePath);
   const assetTreePaths = new Set(
     documents.filter(isAssetEntry).map((entry) => fileEntryToTreePath(entry)),
   );
@@ -1400,7 +1400,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       ? offlineUnavailableTreePaths(
           listedDocuments,
           offlineStatus.availability,
-          loadedDocNames(poolEntries),
+          loadedPaths(poolEntries),
           pageList,
         )
       : NO_TREE_PATHS;
@@ -1615,10 +1615,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     selectedFilePath,
     selectedFolderPath,
     navigationPath: activeNavigationPath,
-  } = resolveFileTreeSelection(activeTarget, isNewTabActive ? null : activeDocName, {
-    isKnownDocument: (docName) =>
-      pages.has(docName) ||
-      (brainCapabilities().textDocuments === 'by-name' && filePaths.has(docName)),
+  } = resolveFileTreeSelection(activeTarget, isNewTabActive ? null : activePath, {
+    isKnownDocument: (documentPath) =>
+      pages.has(documentPath) ||
+      (brainCapabilities().textDocuments === 'by-name' && filePaths.has(documentPath)),
   });
   const baseActiveTreeSelection: { treePath: string; selectionId: string } | null = selectedFilePath
     ? {
@@ -2091,7 +2091,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   const isAssetTreePath = (treePath: string) => assetTreePathsRef.current.has(treePath);
   const isTextDocumentTreePath = (treePath: string) =>
     documentsRef.current.some(
-      (entry) => isDocumentEntry(entry) && entry.docExt === '' && entry.docName === treePath,
+      (entry) => isDocumentEntry(entry) && entry.docExt === '' && entry.documentPath === treePath,
     );
 
   const listsDocumentAtTreePath = (treePath: string) =>
@@ -2209,7 +2209,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
             entries: nextDocumentsForDuplicate,
           });
         } else {
-          navigateWithPulse({ kind: 'doc', docName: success.path });
+          navigateWithPulse({ kind: 'doc', documentPath: success.path });
         }
       }
       toast.show({
@@ -2313,10 +2313,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     model.remove(pending.renamePath, pending.kind === 'folder' ? { recursive: true } : undefined);
   };
 
-  function discardDraftOnThisDevice(docName: string): Promise<void> {
+  function discardDraftOnThisDevice(documentPath: string): Promise<void> {
     return reconcileLocalDraftDiscard({
-      tabIdsToClose: [docTabId(docName)],
-      docNamesToClear: [docName],
+      tabIdsToClose: [docTabId(documentPath)],
+      documentPathsToClear: [documentPath],
     });
   }
 
@@ -2564,8 +2564,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     isFolder: boolean,
     claim: BusyClaim,
   ): number | null => {
-    const active = activeDocNameRef.current;
-    const fromDocName =
+    const active = activePathRef.current;
+    const fromDocumentPath =
       sourceTreePath === null
         ? null
         : isFolder
@@ -2573,7 +2573,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
             ? active
             : null
           : sourceTreePath;
-    if (active && fromDocName === active) return beginExplicitRenameFocus(active);
+    if (active && fromDocumentPath === active) return beginExplicitRenameFocus(active);
     if (!busyPlaces.othersThan(claim)) cancelRenameFocusIntent();
     return null;
   };
@@ -2592,13 +2592,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const candidates = new Set(local.keys());
     for (const tabId of openTabsRef.current) {
       const tab = parseEditorTabId(tabId);
-      if (tab.kind === 'doc') candidates.add(tab.docName);
+      if (tab.kind === 'doc') candidates.add(tab.documentPath);
     }
     const rows = new Map<string, string>();
     for (const entry of documentsBeforeRemovals) {
-      if (!isDocumentEntry(entry) || !candidates.has(entry.docName)) continue;
+      if (!isDocumentEntry(entry) || !candidates.has(entry.documentPath)) continue;
       const { id } = entryIdentity(entry);
-      if (id !== undefined) rows.set(entry.docName, id);
+      if (id !== undefined) rows.set(entry.documentPath, id);
     }
     const keys = new Map<string, string>();
     for (const name of candidates) {
@@ -2635,7 +2635,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     renamedFolders: RenamedFolderMapping[] = [],
     renamedAssets: RenamedAssetMapping[] = [],
     activeBeforeRename?: {
-      docName: string | null;
+      documentPath: string | null;
       folderPath: string | null;
       assetPath: string | null;
     },
@@ -2655,15 +2655,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           renamed.push({ fromPath, toPath });
       }
     }
-    const currentActiveDocName = activeBeforeRename?.docName ?? activeDocNameRef.current;
+    const currentActivePath = activeBeforeRename?.documentPath ?? activePathRef.current;
     const docToAssetRenames = new Map<string, string>();
     const assetToDocRenames = new Map<string, string>();
     for (const entry of documentsRef.current) {
       if (isDocumentEntry(entry)) {
         const assetPath = renamedAssets.find(
-          (renamedAsset) => renamedAsset.fromPath === entry.docName,
+          (renamedAsset) => renamedAsset.fromPath === entry.documentPath,
         )?.toPath;
-        if (assetPath) docToAssetRenames.set(entry.docName, assetPath);
+        if (assetPath) docToAssetRenames.set(entry.documentPath, assetPath);
         continue;
       }
       if (isAssetEntry(entry)) {
@@ -2673,8 +2673,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         if (docPath && isPagePath(docPath)) assetToDocRenames.set(entry.path, docPath);
       }
     }
-    const activeDocToAssetPath = currentActiveDocName
-      ? (docToAssetRenames.get(currentActiveDocName) ?? null)
+    const activeDocToAssetPath = currentActivePath
+      ? (docToAssetRenames.get(currentActivePath) ?? null)
       : null;
     const currentActiveFolderPath =
       activeBeforeRename?.folderPath ??
@@ -2688,9 +2688,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const activeAssetToDoc = currentActiveAssetPath
       ? (assetToDocRenames.get(currentActiveAssetPath) ?? null)
       : null;
-    const nextActiveDocName = activeDocToAssetPath
+    const nextActivePath = activeDocToAssetPath
       ? null
-      : (activeAssetToDoc ?? remapActiveDocName(currentActiveDocName, renamed));
+      : (activeAssetToDoc ?? remapActivePath(currentActivePath, renamed));
     const nextActiveAssetPath =
       activeDocToAssetPath ??
       (currentActiveAssetPath
@@ -2706,7 +2706,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         renamed,
         renamedFolders,
         renamedAssets,
-        additionalRemovedDocNames: [...docToAssetRenames.keys()],
+        additionalRemovedPaths: [...docToAssetRenames.keys()],
       });
     for (const path of [...renamed.map((entry) => entry.toPath), ...assetToDocRenames.values()])
       addPage(path, pageExtensionOf(path));
@@ -2738,8 +2738,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       nextActiveFolderPath !== currentActiveFolderPath
     ) {
       navigateWithPulse({ kind: 'folder', folderPath: nextActiveFolderPath });
-    } else if (nextActiveDocName && nextActiveDocName !== currentActiveDocName) {
-      navigateWithPulse({ kind: 'doc', docName: nextActiveDocName });
+    } else if (nextActivePath && nextActivePath !== currentActivePath) {
+      navigateWithPulse({ kind: 'doc', documentPath: nextActivePath });
     } else if (
       nextActiveAssetPath &&
       (activeDocToAssetPath || nextActiveAssetPath !== currentActiveAssetPath)
@@ -2792,7 +2792,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }: { readonly claim: BusyClaim; readonly resyncModel?: boolean; readonly shownAt?: string },
   ): Promise<RenameTreePathsOutcome> {
     const activeBeforeRename = {
-      docName: activeDocNameRef.current,
+      documentPath: activePathRef.current,
       folderPath:
         activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
       assetPath:
@@ -3107,7 +3107,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     switch (outcome.kind) {
       case 'created': {
         if (pending.kind === 'file') {
-          const fromPath = activeDocNameRef.current ?? outcome.path;
+          const fromPath = activePathRef.current ?? outcome.path;
           beginExplicitRenameFocus(fromPath, isPagePath(outcome.path) ? 'wysiwyg' : 'text');
           resolveExplicitRenameFocus([{ fromPath, toPath: outcome.path }]);
           showCreatedDocument(outcome.path);
@@ -3203,7 +3203,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   async function moveDroppedOperations(operations: readonly DropOperation[], claim: BusyClaim) {
     const focusedSource = operations.find((operation) => {
       const isFolder = operation.sourcePath.endsWith('/');
-      const active = activeDocNameRef.current;
+      const active = activePathRef.current;
       return (
         active &&
         (isFolder
@@ -3232,7 +3232,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     let renamedAssets: RenamedAssetMapping[] = [];
     const renamedFolders: RenamedFolderMapping[] = [];
     const activeBeforeRename = {
-      docName: activeDocNameRef.current,
+      documentPath: activePathRef.current,
       folderPath:
         activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
       assetPath:
@@ -3584,14 +3584,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const docExt = pageExtensionOf(path);
     const newFileEntry: FileEntry = {
       kind: 'document',
-      docName: path,
+      documentPath: path,
       docExt,
       modified: new Date().toISOString(),
       size: 0,
     };
     addPage(path, docExt);
     setDocuments((current) => {
-      if (current.some((entry) => isDocumentEntry(entry) && entry.docName === path)) {
+      if (current.some((entry) => isDocumentEntry(entry) && entry.documentPath === path)) {
         return current;
       }
       const next = [...current, newFileEntry];
@@ -3600,7 +3600,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       return next;
     });
     emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
-    navigateWithPulse({ kind: 'doc', docName: path });
+    navigateWithPulse({ kind: 'doc', documentPath: path });
   }
 
   function beginCreating(kind: 'file' | 'folder', parentDir: string) {
@@ -3725,7 +3725,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     openTabsRef.current = openTabs;
     pageMetaRef.current = pageMeta;
     documentIndexRef.current = documentIndex;
-    activeDocNameRef.current = activeDocName;
+    activePathRef.current = activePath;
     activeTargetRef.current = activeTarget;
     assetTreePathsRef.current = assetTreePaths;
     localOnlyPathsRef.current = localOnlyPaths;
@@ -4135,9 +4135,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     scope: BrainRequestScope,
     itemKeys: ReadonlyMap<string, string>,
     successfulTargets: readonly FileTreeTarget[],
-    deletedDocNames: readonly string[],
+    deletedPaths: readonly string[],
     deletedFolderPaths: readonly string[],
-    discardedDraftDocNames: readonly string[] = [],
+    discardedDraftPaths: readonly string[] = [],
   ) {
     const tabsToClose = collectTabsToCloseForDelete(
       successfulTargets,
@@ -4158,7 +4158,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
     const deleted = new Set([
       ...successfulTargets.filter((target) => target.kind === 'file').map((target) => target.path),
-      ...deletedDocNames,
+      ...deletedPaths,
     ]);
     const deletedFolders = new Set([...tabsToClose.folderPaths, ...deletedFolderPaths]);
     const deletedAssets = new Set([
@@ -4170,23 +4170,26 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         deletedFolderPaths.some((folder) => path.startsWith(`${folder}/`));
       const locations = await folderDocumentLocations(scope, deletedFolderPaths);
       if (scope.signal.aborted) return;
-      for (const [docName, location] of locations) if (location === null) deleted.add(docName);
+      for (const [documentPath, location] of locations)
+        if (location === null) deleted.add(documentPath);
       for (const tabId of openTabs) {
         const tab = parseEditorTabId(tabId);
         if (tab.kind === 'asset' && inside(tab.assetPath)) deletedAssets.add(tab.assetPath);
         if (tab.kind === 'folder' && inside(tab.folderPath)) deletedFolders.add(tab.folderPath);
       }
     }
-    const deletedHere = [...deleted].filter((docName) => !discardedDraftDocNames.includes(docName));
+    const deletedHere = [...deleted].filter(
+      (documentPath) => !discardedDraftPaths.includes(documentPath),
+    );
     await reconcileLocalRemoval({
       tabMountKeys,
       itemKeys,
       tabIdsToClose: [
-        ...deletedHere.map((docName) => docTabId(docName)),
+        ...deletedHere.map((documentPath) => docTabId(documentPath)),
         ...[...deletedFolders].map((folderPath) => folderTabId(folderPath)),
         ...[...deletedAssets].map((assetPath) => assetTabId(assetPath)),
       ],
-      docNamesToClear: deletedHere,
+      documentPathsToClear: deletedHere,
     });
 
     for (const target of successfulTargets) {
@@ -4211,13 +4214,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     { permanent }: DeleteOptions,
     { inBackground = false }: { readonly inBackground?: boolean } = {},
   ): Promise<ServerDeletion> {
-    const deletedDocNames: string[] = [];
-    const discardedDraftDocNames: string[] = [];
+    const deletedPaths: string[] = [];
+    const discardedDraftPaths: string[] = [];
     const deletedFolderPaths: string[] = [];
     const successfulTargets: FileTreeTarget[] = [];
     const trashed: TrashedItem[] = [];
     function recordDeleted(target: FileTreeTarget, deletion: DeletePathSuccess) {
-      deletedDocNames.push(...deletion.deletedDocNames);
+      deletedPaths.push(...deletion.deletedPaths);
       const entry = trashedItem(
         { kind: target.kind, path: target.path },
         trashTargetDisplayName(target),
@@ -4237,7 +4240,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const { id } = entryIdentity(entry);
       if (id === undefined) continue;
       const address = isDocumentEntry(entry)
-        ? docTabId(entry.docName)
+        ? docTabId(entry.documentPath)
         : isFolderEntry(entry)
           ? folderTabId(entry.path)
           : assetTabId(entry.path);
@@ -4251,9 +4254,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           return { kind: 'refused', target, message: draft.message, unconfirmed: false };
         if (draft.kind === 'deleted') {
           if (draft.warning !== undefined) toast.show({ title: draft.warning, tone: 'warning' });
-          discardedDraftDocNames.push(...draft.deletedDocNames);
+          discardedDraftPaths.push(...draft.deletedPaths);
           recordDeleted(target, {
-            deletedDocNames: [...draft.deletedDocNames],
+            deletedPaths: [...draft.deletedPaths],
             trashEntryId: null,
           });
           return null;
@@ -4282,7 +4285,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           unconfirmed: writeOutcomeUnknown(res),
         };
       }
-      const fallback: DeletePathSuccess = { deletedDocNames: [], trashEntryId: null };
+      const fallback: DeletePathSuccess = { deletedPaths: [], trashEntryId: null };
       recordDeleted(
         target,
         parseSuccessOrWarn(ReceivedDeleteSchema, parsed.body, 'delete-path', fallback),
@@ -4310,9 +4313,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           requestScope,
           itemKeys,
           successfulTargets,
-          deletedDocNames,
+          deletedPaths,
           deletedFolderPaths,
-          discardedDraftDocNames,
+          discardedDraftPaths,
         );
       } catch (aftermathError) {
         if (!deletionFailed && !inBackground) throw aftermathError;
@@ -4553,9 +4556,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
     const blockingConflicts = activeConflicts.filter((c) =>
       deleteTargets.some((t) => {
-        if (c.docName === null) return false;
-        if (t.kind === 'file') return c.docName === t.path;
-        if (t.kind === 'folder') return c.docName.startsWith(`${t.path}/`);
+        if (c.documentPath === null) return false;
+        if (t.kind === 'file') return c.documentPath === t.path;
+        if (t.kind === 'folder') return c.documentPath.startsWith(`${t.path}/`);
         return false;
       }),
     );
@@ -4836,7 +4839,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       if (filesCover) {
         const resolved = navigationTargetForDocument(path, undefined);
         queueMicrotask(() =>
-          notifySidebarFileSelected(resolved.kind === 'doc' ? resolved.docName : null),
+          notifySidebarFileSelected(resolved.kind === 'doc' ? resolved.documentPath : null),
         );
       }
       return;
@@ -5183,7 +5186,7 @@ function isTargetListed(target: FileTreeTarget, entries: readonly FileEntry[]): 
         fileEntryToTreePath(entry).startsWith(`${target.path}/`)
       );
     if (target.kind === 'asset') return isAssetEntry(entry) && entry.path === target.path;
-    return isDocumentEntry(entry) && entry.docName === target.path;
+    return isDocumentEntry(entry) && entry.documentPath === target.path;
   });
 }
 

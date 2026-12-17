@@ -23,7 +23,7 @@ const DISK_PROJECTION_BUDGET_MS = 5_000;
 interface ProbeOutcome {
   variant: 'with-ext' | 'no-ext';
   typedName: string;
-  expectedDocName: string;
+  expectedPath: string;
   diskExists: boolean;
   diskBytes: number;
   diskHasMarker: boolean;
@@ -44,8 +44,8 @@ async function runProbe(
   const contentDir = mkdtempSync(join(tmpdir(), `ok-rename-probe-${variant}-`));
   const userDataDir = mkdtempSync(join(tmpdir(), `ok-pw-userdata-${variant}-`));
   const tmpHome = mkdtempSync(join(tmpdir(), `ok-rename-probe-home-${variant}-`));
-  const sourceDocName = `probe-${variant}-${randomUUID().slice(0, 8)}`;
-  const sourcePath = storedDocumentPath(`${sourceDocName}.md`);
+  const sourceDocumentPath = `probe-${variant}-${randomUUID().slice(0, 8)}`;
+  const sourcePath = storedDocumentPath(`${sourceDocumentPath}.md`);
   const marker = `${MARKER_PREFIX}-${variant}-${randomUUID().slice(0, 8)}`;
   const sourceContent = `# Probe doc\n\nMarker: ${marker}.\n\nParagraph two — non-trivial content for rename.\n\nParagraph three.\n`;
 
@@ -70,21 +70,26 @@ async function runProbe(
     ).toContainText(marker, { timeout: 30_000 });
     console.log(`[PROBE ${variant}] server origin: ${origin}`);
 
-    const r = await fetch(`${origin}/v1/brains/local/documents/content?path=${sourceDocName}.md`, {
-      headers: { 'openknowledge-connection-type': 'cli' },
-    });
+    const r = await fetch(
+      `${origin}/v1/brains/local/documents/content?path=${sourceDocumentPath}.md`,
+      {
+        headers: { 'openknowledge-connection-type': 'cli' },
+      },
+    );
     const j = (await r.json()) as { content?: string };
     const len = j.content?.length ?? 0;
     console.log(`[PROBE ${variant}] BEFORE rename — server Y.Doc len=${len}`);
     expect(len).toBeGreaterThan(0);
 
     const typedName = variant === 'with-ext' ? 'renamed-target.md' : 'renamed-target';
-    const expectedDocName = 'renamed-target';
-    const sourceItem = page.getByRole('treeitem', { name: new RegExp(`${sourceDocName}\\.md`) });
+    const expectedPath = 'renamed-target';
+    const sourceItem = page.getByRole('treeitem', {
+      name: new RegExp(`${sourceDocumentPath}\\.md`),
+    });
     await sourceItem.click({ button: 'right' });
     await page.getByRole('menuitem', { name: /rename/i }).click({ timeout: 5_000 });
     const renameInput = page.getByRole('textbox', {
-      name: new RegExp(`rename ${sourceDocName}\\.md`, 'i'),
+      name: new RegExp(`rename ${sourceDocumentPath}\\.md`, 'i'),
     });
     await renameInput.fill(typedName);
     await renameInput.press('Enter');
@@ -93,10 +98,9 @@ async function runProbe(
     let yDocHasMarker = false;
     const deadline = Date.now() + YDOC_REHYDRATE_BUDGET_MS;
     while (Date.now() < deadline) {
-      const r = await fetch(
-        `${origin}/v1/brains/local/documents/content?path=${expectedDocName}.md`,
-        { headers: { 'openknowledge-connection-type': 'cli' } },
-      ).catch(() => null);
+      const r = await fetch(`${origin}/v1/brains/local/documents/content?path=${expectedPath}.md`, {
+        headers: { 'openknowledge-connection-type': 'cli' },
+      }).catch(() => null);
       if (r) {
         const j = (await r.json().catch(() => ({}))) as { content?: string };
         yDocLen = j.content?.length ?? 0;
@@ -106,8 +110,8 @@ async function runProbe(
       await wait(YDOC_POLL_INTERVAL_MS);
     }
 
-    const newDiskPath = join(contentDir, `${expectedDocName}.md`);
-    const oldDiskPath = join(contentDir, `${sourceDocName}.md`);
+    const newDiskPath = join(contentDir, `${expectedPath}.md`);
+    const oldDiskPath = join(contentDir, `${sourceDocumentPath}.md`);
     const readDisk = () => {
       const exists = existsSync(newDiskPath);
       const content = exists ? readFileSync(newDiskPath, 'utf-8') : '';
@@ -129,7 +133,7 @@ async function runProbe(
     const outcome: ProbeOutcome = {
       variant,
       typedName,
-      expectedDocName,
+      expectedPath,
       diskExists,
       diskBytes,
       diskHasMarker,

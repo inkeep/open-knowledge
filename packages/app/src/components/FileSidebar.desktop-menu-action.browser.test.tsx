@@ -64,7 +64,7 @@ function Button({
 const ACTIVE_TARGET = {
   kind: 'doc',
   target: 'notes/source',
-  docName: 'notes/source',
+  documentPath: 'notes/source',
 } satisfies ResolvedNavigationTarget;
 let activeTarget: ResolvedNavigationTarget | null = ACTIVE_TARGET;
 const ActiveTargetContext = createContext<ResolvedNavigationTarget | null>(ACTIVE_TARGET);
@@ -150,7 +150,7 @@ const openInstallUrlMock = vi.fn((_target: unknown) => Promise.resolve());
 vi.doMock('@/components/handoff/useHandoffDispatch', () => ({
   buildFolderHandoffInput: () => ({ docContext: null, docPath: '', folderRelativePath: 'notes' }),
   buildHandoffInput: () => ({
-    docContext: { docName: 'notes/source' },
+    docContext: { documentPath: 'notes/source' },
     docPath: 'notes/source.md',
     projectDir: '/tmp/open-knowledge',
   }),
@@ -177,7 +177,7 @@ vi.doMock('@/components/handoff/useInstalledAgents', () => ({
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'notes/source',
+    activePath: 'notes/source',
     activeTarget: use(ActiveTargetContext),
   }),
   isBlobRunnerNewTabId: () => false,
@@ -717,7 +717,7 @@ describe('FileSidebar menu-action runtime routing', () => {
     {
       label: 'a document',
       target: ACTIVE_TARGET,
-      item: { kind: 'document', docName: 'notes/source' },
+      item: { kind: 'document', documentPath: 'notes/source' },
     },
     {
       label: 'a folder index note',
@@ -725,10 +725,10 @@ describe('FileSidebar menu-action runtime routing', () => {
         kind: 'folder-index',
         target: 'notes',
         folderPath: 'notes',
-        docName: 'notes/index',
+        documentPath: 'notes/index',
         noteKind: 'canonical-index',
       },
-      item: { kind: 'document', docName: 'notes/index' },
+      item: { kind: 'document', documentPath: 'notes/index' },
     },
     {
       label: 'a folder',
@@ -751,7 +751,7 @@ describe('FileSidebar menu-action runtime routing', () => {
       target: {
         kind: 'large-file',
         target: 'notes/huge',
-        docName: 'notes/huge',
+        documentPath: 'notes/huge',
         size: 20_000_000,
         limit: 10_000_000,
       },
@@ -811,7 +811,7 @@ describe('FileSidebar menu-action runtime routing', () => {
       await waitFor(() => expect(syncedFolderActive()).toBe(true));
       act(() => menuActionCallback?.('reveal-in-finder' as MenuAction));
       await waitFor(() =>
-        expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/source' }]),
+        expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'notes/source' }]),
       );
     },
   );
@@ -837,7 +837,7 @@ describe('FileSidebar menu-action runtime routing', () => {
       await user.click(await screen.findByRole('menuitem', { name: label }));
 
       await waitFor(() =>
-        expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/source' }]),
+        expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'notes/source' }]),
       );
       expect(showItemInFolderMock).not.toHaveBeenCalled();
     },

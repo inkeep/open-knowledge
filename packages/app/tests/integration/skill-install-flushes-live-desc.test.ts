@@ -16,7 +16,7 @@ describe('moving a skill to .agents carries the live SKILL.md description (PRD-7
   let server: TestServer;
   let contentDir: string;
   const skillDirRel = '.claude/skills/flushtest';
-  const skillDocName = `${skillDirRel}/SKILL.md`;
+  const skillPath = `${skillDirRel}/SKILL.md`;
 
   beforeEach(async () => {
     contentDir = mkdtempSync(join(tmpdir(), 'ok-skill-flush-'));
@@ -34,7 +34,7 @@ describe('moving a skill to .agents carries the live SKILL.md description (PRD-7
   });
 
   test('the move succeeds when the description exists only in the unflushed live doc', async () => {
-    const client = await createTestClient(server.port, skillDocName);
+    const client = await createTestClient(server.port, skillPath);
     try {
       await pollUntil(async () => client.ytext.toString().includes('name: flushtest'), 2000, 25);
 

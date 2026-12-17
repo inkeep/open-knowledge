@@ -209,9 +209,9 @@ async function listed(host: LocalFolderHost): Promise<string[]> {
   return items.map((item) => `${item.kind}:${listedNameOf(item)}`);
 }
 
-async function contentStatus(host: LocalFolderHost, docName: string): Promise<number> {
+async function contentStatus(host: LocalFolderHost, documentPath: string): Promise<number> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   await response.body?.cancel();

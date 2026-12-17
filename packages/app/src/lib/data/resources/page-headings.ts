@@ -23,8 +23,8 @@ export const pageHeadings = defineResource({
   fresh: Number.POSITIVE_INFINITY,
   source: {
     ...documentHeadings,
-    load: async (context, docName: string) => {
-      const { id } = await lookupDocument.load(context, storedDocumentPath(docName));
+    load: async (context, documentPath: string) => {
+      const { id } = await lookupDocument.load(context, storedDocumentPath(documentPath));
       return documentHeadings.load(context, id);
     },
   },

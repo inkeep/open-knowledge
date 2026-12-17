@@ -2,7 +2,7 @@ import type { DocumentPath } from '@inkeep/openknowledge-core';
 import type { LocalNamespaceChange } from '@inkeep/openknowledge-local-brain';
 import {
   isReservedForUserTree,
-  isSafeDocName,
+  isSafePath,
   loadRemovedDocsJournal,
   type PinoLogger,
   RecentlyRemovedDocs,
@@ -103,7 +103,7 @@ export function openFolderRemovedDocs(brainDir: string, log: PinoLogger): Folder
       const movedTo = renamedOnDisk.get(path);
       if (movedTo === undefined) return undefined;
       const entry = cache.peek(path);
-      if (entry?.kind !== 'renamed' || entry.newDocName !== movedTo) {
+      if (entry?.kind !== 'renamed' || entry.newDocumentPath !== movedTo) {
         renamedOnDisk.delete(path);
         return undefined;
       }
@@ -112,7 +112,7 @@ export function openFolderRemovedDocs(brainDir: string, log: PinoLogger): Folder
     restore(isNamed) {
       const changed = changedBeforeRestore;
       for (const [path, entry] of loadRemovedDocsJournal(brainDir)) {
-        if (isReservedForUserTree(path) || !isSafeDocName(path)) continue;
+        if (isReservedForUserTree(path) || !isSafePath(path)) continue;
         if (cache.has(path) || isNamed(path)) continue;
         if (entry.kind === 'deleted' && forgotten.has(path)) continue;
         cache.restore(path, entry);

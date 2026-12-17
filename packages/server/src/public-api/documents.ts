@@ -200,7 +200,7 @@ export interface BrainDocumentsPublicApiOptions
   readonly history?: BrainVersionHistory;
   readonly slideSource?: SlideSourceReader;
   readonly folderSync?: FolderSyncAdmission;
-  readonly contentScopeOf?: (docName: string) => 'in-scope' | 'out-of-scope' | 'retired';
+  readonly contentScopeOf?: (documentPath: string) => 'in-scope' | 'out-of-scope' | 'retired';
   readonly application?: BrainApplication;
   readonly uploadFile?: ImportedFileUpload;
   readonly answerUploadRequest?: ImportedRequestAnswer;
@@ -222,8 +222,8 @@ type ScopeErrors = {
 type ReadScopeErrors = OperationErrors & ScopeErrors & { readonly BRAIN_BUSY: unknown };
 
 type SelectedDocument =
-  | { readonly found: true; readonly docName: DocumentPath; readonly requested: DocumentPath }
-  | { readonly found: false; readonly docName?: DocumentPath };
+  | { readonly found: true; readonly documentPath: DocumentPath; readonly requested: DocumentPath }
+  | { readonly found: false; readonly documentPath?: DocumentPath };
 
 const MISSING_BRAIN = { resource: 'brain' } as const;
 const DOCUMENT_NOT_FOUND: {
@@ -269,14 +269,14 @@ function requestPresenceKey(context: OperationContext, session: string): string 
     : writerPresenceKey(context.writer);
 }
 
-function recordExistence(docName: DocumentPath, found: boolean): void {
+function recordExistence(documentPath: DocumentPath, found: boolean): void {
   setActiveSpanAttributes({
-    'doc.name': docName,
+    'doc.name': documentPath,
     'api.document.existence_source': found ? 'seam' : 'none',
   });
 }
 
-function documentPath(errors: DocumentErrors & OperationErrors, raw: string): DocumentPath {
+function parseDocumentPath(errors: DocumentErrors & OperationErrors, raw: string): DocumentPath {
   try {
     return admittedPath(raw);
   } catch (error) {
@@ -381,17 +381,17 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     .use(authorized)
     .use(brainOwnership(options, MISSING_BRAIN))
     .use(callSemanticsOf(options));
-  const inScope = (errors: ScopeErrors, docName: DocumentPath) => {
-    const scope = options.contentScopeOf?.(docName) ?? 'in-scope';
+  const inScope = (errors: ScopeErrors, documentPath: DocumentPath) => {
+    const scope = options.contentScopeOf?.(documentPath) ?? 'in-scope';
     if (scope === 'retired')
       throw withoutRetryAfter(errors.SERVICE_UNAVAILABLE({ message: SERVER_RETIRED }));
     return scope === 'in-scope';
   };
   const documentAuthority = async (
     context: OperationContext,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     permission: 'can_view' | 'can_edit',
-    requested: DocumentPath = docName,
+    requested: DocumentPath = documentPath,
   ) => {
     if (!context.resourceAccess?.documentAccess) return undefined;
     const throughLink = options.registry.resolveLinkedPath?.(requested) !== undefined;
@@ -399,8 +399,8 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       { ...context.resourceAccess, documentAccess: context.resourceAccess.documentAccess },
       context.actor.actionAccess,
       () => ({
-        documentId: throughLink ? undefined : options.registry.idForPath(docName),
-        exists: options.documents.exists(docName),
+        documentId: throughLink ? undefined : options.registry.idForPath(documentPath),
+        exists: options.documents.exists(documentPath),
       }),
       permission,
     );
@@ -410,19 +410,19 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
   const readWithDocument = async (
     errors: ReadScopeErrors,
     context: OperationContext,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     requested: DocumentPath,
   ) => {
-    const authority = await documentAuthority(context, docName, 'can_view', requested);
-    const read = inScope(errors, docName)
-      ? await options.documents.readDoc(docName).catch((error: unknown): never => {
+    const authority = await documentAuthority(context, documentPath, 'can_view', requested);
+    const read = inScope(errors, documentPath)
+      ? await options.documents.readDoc(documentPath).catch((error: unknown): never => {
           if (error instanceof QuarantinedDocumentError)
-            throw operationError(errors, new QuarantinedPageOpenError(docName));
+            throw operationError(errors, new QuarantinedPageOpenError(documentPath));
           if (!(error instanceof BrainBusyError)) throw error;
           throw brainBusyRefusal(error);
         })
       : ({ ok: false } as const);
-    const document = read.ok ? await documentItem(context, docName) : undefined;
+    const document = read.ok ? await documentItem(context, documentPath) : undefined;
     authority?.assertCurrent();
     return { read, document };
   };
@@ -433,15 +433,15 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
   };
   const orphanHintsOf = async (documentId: string, context: OperationContext) => {
     const orphanHints = options.orphanHints;
-    const docName = options.registry.pathForId(parseDocId(documentId));
+    const documentPath = options.registry.pathForId(parseDocId(documentId));
     if (
       orphanHints === undefined ||
-      docName === undefined ||
+      documentPath === undefined ||
       context.resourceAccess?.scope === 'documents'
     )
       return [];
     const hints =
-      (await computeOrphanHints(docName, {
+      (await computeOrphanHints(documentPath, {
         backlinks: (name) => orphanHints.links.backlinks(name, { unindexed: false }),
         documents: () => options.registry.list(),
         gate: orphanHints.gate,
@@ -471,7 +471,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
   const markCreatedByAgent = (
     context: OperationContext,
     page: Pick<ReturnType<typeof write>, 'application' | 'attribution'>,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
   ): void => {
     if (options.agentPresence === undefined) return;
     let agentName: string | undefined;
@@ -500,12 +500,12 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       thread === undefined ? agent : { ...agent, threadId: thread },
       context.actor.actor.id,
     );
-    presence.writing(docName);
+    presence.writing(documentPath);
     presence.settled();
   };
   const edit = async <Kind extends BrainEditKind>(
     kind: Kind,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     input: DocumentEditRequest<Kind>,
     body: DocumentEditBody<Kind>,
     context: OperationContext & {
@@ -549,9 +549,9 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         ? await runOperation(errors, () =>
             documentAuthority(
               context,
-              storedPath(options.registry, admittedPath(docName)),
+              storedPath(options.registry, admittedPath(documentPath)),
               'can_edit',
-              admittedPath(docName),
+              admittedPath(documentPath),
             ),
           ).catch((error: unknown) => {
             throw refusedBeforeWriting(error);
@@ -590,7 +590,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
           forgotten: (error) => {
             log.warn(
               {
-                docName: docName,
+                documentPath: documentPath,
                 kind,
                 requestId: inboundRequestId(context.request),
                 answerLength: error.answerLength,
@@ -659,7 +659,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
               .editDocumentWithSource({
                 kind,
                 body: { ...body, summary: input.summary },
-                docName,
+                documentPath,
                 documentId: input.documentId,
                 sessionId: session,
                 refuseMissing: true,
@@ -700,9 +700,9 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
                 throw accessRefusal(errors, error);
               });
             try {
-              setActiveSpanAttributes({ 'doc.name': edited.docName });
+              setActiveSpanAttributes({ 'doc.name': edited.documentPath });
               const currentName =
-                options.registry.pathForId(parseDocId(input.documentId)) ?? edited.docName;
+                options.registry.pathForId(parseDocId(input.documentId)) ?? edited.documentPath;
               const document = await documentItem(context, currentName);
               if (document === undefined)
                 throw new Error(`The edited document ${currentName} has no document item.`);
@@ -754,7 +754,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       if (committed && !replayed) {
         log.error(
           {
-            docName: docName,
+            documentPath: documentPath,
             kind,
             requestId: inboundRequestId(context.request),
             ...(error instanceof ORPCError && error.cause !== undefined
@@ -780,8 +780,8 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     documentId: string,
   ): DocId => {
     const docId = parseDocId(documentId);
-    const docName = options.registry.pathForId(docId);
-    if (docName !== undefined && !inScope(errors, docName))
+    const documentPath = options.registry.pathForId(docId);
+    if (documentPath !== undefined && !inScope(errors, documentPath))
       throw errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
     return docId;
   };
@@ -796,8 +796,8 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         pathForId: (id) => options.registry.pathForId(id),
       },
     });
-  const documentItem = async (context: OperationContext, docName: DocumentPath) => {
-    const item = await readDocumentItem(docName);
+  const documentItem = async (context: OperationContext, documentPath: DocumentPath) => {
+    const item = await readDocumentItem(documentPath);
     if (item === undefined) return undefined;
     const capabilityInputs = await context.documentCapabilityInputs?.();
     return {
@@ -843,9 +843,9 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     path: string,
     admitFromDisk: boolean,
   ): Promise<SelectedDocument> => {
-    const requested = documentPath(errors, path);
+    const requested = parseDocumentPath(errors, path);
     if (options.registry.symlinkAt?.(path) !== undefined)
-      return { found: false, docName: requested };
+      return { found: false, documentPath: requested };
     const name = storedDocumentPath(linkedPath(options.registry, requested));
     const { documents } = options;
     if (
@@ -861,15 +861,15 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         throw brainBusyRefusal(error);
       });
     }
-    const docName = options.registry.resolveDocSpelling?.(name) ?? name;
-    return options.registry.idForPath(docName) !== undefined && inScope(errors, docName)
-      ? { found: true, docName, requested }
-      : { found: false, docName: requested };
+    const documentPath = options.registry.resolveDocSpelling?.(name) ?? name;
+    return options.registry.idForPath(documentPath) !== undefined && inScope(errors, documentPath)
+      ? { found: true, documentPath, requested }
+      : { found: false, documentPath: requested };
   };
   const documentOfId = (errors: ScopeErrors, documentId: string): SelectedDocument => {
-    const docName = options.registry.pathForId(parseDocId(documentId));
-    return docName !== undefined && inScope(errors, docName)
-      ? { found: true, docName, requested: docName }
+    const documentPath = options.registry.pathForId(parseDocId(documentId));
+    return documentPath !== undefined && inScope(errors, documentPath)
+      ? { found: true, documentPath, requested: documentPath }
       : { found: false };
   };
   const restoreTargetOfId = (
@@ -878,7 +878,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
   ): DocumentPath => {
     const selected = documentOfId(errors, documentId);
     if (!selected.found) throw errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
-    return selected.docName;
+    return selected.documentPath;
   };
   const assertMayLearnMissing = async (context: OperationContext) => {
     if (context.resourceAccess?.documentAccess)
@@ -895,14 +895,14 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     missing: Extract<SelectedDocument, { found: false }>,
   ): Promise<unknown> => {
     await assertMayLearnMissing(context);
-    if (missing.docName === undefined) return errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
-    recordExistence(missing.docName, false);
-    const movedTo = options.application?.renamedOnDiskTo?.(missing.docName);
+    if (missing.documentPath === undefined) return errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
+    recordExistence(missing.documentPath, false);
+    const movedTo = options.application?.renamedOnDiskTo?.(missing.documentPath);
     const movedId = movedTo === undefined ? undefined : options.registry.idForPath(movedTo);
     if (movedTo === undefined || movedId === undefined) return errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
     return errors.NOT_FOUND({
       ...DOCUMENT_NOT_FOUND,
-      message: `Document not found: ${missing.docName} was renamed to ${movedTo}. Read it at its new path.`,
+      message: `Document not found: ${missing.documentPath} was renamed to ${movedTo}. Read it at its new path.`,
     });
   };
   const foundDocument = async (
@@ -922,15 +922,15 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       readonly NOT_FOUND: (options: typeof DOCUMENT_NOT_FOUND) => unknown;
     },
     context: OperationContext,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     requested: DocumentPath,
   ) => {
-    const authority = await documentAuthority(context, docName, 'can_view', requested);
-    const item = options.documents.exists(docName)
-      ? await documentItem(context, docName)
+    const authority = await documentAuthority(context, documentPath, 'can_view', requested);
+    const item = options.documents.exists(documentPath)
+      ? await documentItem(context, documentPath)
       : undefined;
     authority?.assertCurrent();
-    recordExistence(docName, item !== undefined);
+    recordExistence(documentPath, item !== undefined);
     if (item === undefined) throw errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
     return item;
   };
@@ -939,11 +939,11 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       readonly NOT_FOUND: (options: typeof DOCUMENT_NOT_FOUND) => unknown;
     },
     context: OperationContext,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     requested: DocumentPath,
   ) => {
-    const { read, document } = await readWithDocument(errors, context, docName, requested);
-    recordExistence(docName, read.ok);
+    const { read, document } = await readWithDocument(errors, context, documentPath, requested);
+    recordExistence(documentPath, read.ok);
     if (!read.ok || document === undefined) throw errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
     return { document, content: read.content, etag: documentEtag(document.id, read.content) };
   };
@@ -1023,49 +1023,49 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       },
       documents: {
         get: api.brains.documents.get.handler(async ({ input, errors, context }) => {
-          const { docName, requested } = await foundDocument(
+          const { documentPath, requested } = await foundDocument(
             errors,
             context,
             documentOfId(errors, input.documentId),
           );
-          return describeDocument(errors, context, docName, requested);
+          return describeDocument(errors, context, documentPath, requested);
         }),
         lookup: api.brains.documents.lookup.handler(async ({ input, errors, context }) => {
-          const { docName, requested } = await foundDocument(
+          const { documentPath, requested } = await foundDocument(
             errors,
             context,
             await documentAtPath(errors, input.path, false),
           );
-          return describeDocument(errors, context, docName, requested);
+          return describeDocument(errors, context, documentPath, requested);
         }),
         content: {
           get: api.brains.documents.content.get.handler(async ({ input, errors, context }) => {
-            const { docName, requested } = await foundDocument(
+            const { documentPath, requested } = await foundDocument(
               errors,
               context,
               documentOfId(errors, input.documentId),
             );
-            return readContent(errors, context, docName, requested);
+            return readContent(errors, context, documentPath, requested);
           }),
           lookup: api.brains.documents.content.lookup.handler(
             async ({ input, errors, context }) => {
-              const { docName, requested } = await foundDocument(
+              const { documentPath, requested } = await foundDocument(
                 errors,
                 context,
                 await documentAtPath(errors, input.path, true),
               );
-              return readContent(errors, context, docName, requested);
+              return readContent(errors, context, documentPath, requested);
             },
           ),
           write: api.brains.documents.content.write.handler(async ({ input, errors, context }) => {
-            const { docName } = await foundDocument(
+            const { documentPath } = await foundDocument(
               errors,
               context,
               documentOfId(errors, input.documentId),
             );
             const answer = await edit(
               'agent-write-md',
-              docName,
+              documentPath,
               input,
               { markdown: input.content, position: input.mode },
               context,
@@ -1078,14 +1078,14 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
           }),
           findReplace: api.brains.documents.content.findReplace.handler(
             async ({ input, errors, context }) => {
-              const { docName } = await foundDocument(
+              const { documentPath } = await foundDocument(
                 errors,
                 context,
                 documentOfId(errors, input.documentId),
               );
               return edit(
                 'agent-patch',
-                docName,
+                documentPath,
                 input,
                 {
                   find: input.find,
@@ -1109,14 +1109,14 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
           frontmatter: {
             patch: api.brains.documents.content.frontmatter.patch.handler(
               async ({ input, errors, context }) => {
-                const { docName } = await foundDocument(
+                const { documentPath } = await foundDocument(
                   errors,
                   context,
                   documentOfId(errors, input.documentId),
                 );
                 return edit(
                   'frontmatter-patch',
-                  docName,
+                  documentPath,
                   input,
                   {
                     patch: {
@@ -1134,13 +1134,18 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         },
         headings: {
           list: api.brains.documents.headings.list.handler(async ({ input, errors, context }) => {
-            const { docName, requested } = await foundDocument(
+            const { documentPath, requested } = await foundDocument(
               errors,
               context,
               documentOfId(errors, input.documentId),
             );
-            const { read, document } = await readWithDocument(errors, context, docName, requested);
-            recordExistence(docName, read.ok);
+            const { read, document } = await readWithDocument(
+              errors,
+              context,
+              documentPath,
+              requested,
+            );
+            recordExistence(documentPath, read.ok);
             if (!read.ok || document === undefined) throw errors.NOT_FOUND(DOCUMENT_NOT_FOUND);
             const headings = (
               document.documentType === 'text' ? [] : extractHeadings(read.content)
@@ -1224,7 +1229,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
                 )
                   refuseRenamedAway(page.application, storedDocumentPath(path));
                 const suppliedWriterId = requestWriterId(context, page.attribution.session);
-                const { docName } = await createBrainDocument(page, {
+                const { documentPath } = await createBrainDocument(page, {
                   path,
                   content: source,
                   ...(suppliedWriterId === undefined ? {} : { suppliedWriterId }),
@@ -1238,12 +1243,12 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
                   throw error;
                 });
                 try {
-                  markCreatedByAgent(context, page, docName);
-                  const document = await documentItem(context, docName);
+                  markCreatedByAgent(context, page, documentPath);
+                  const document = await documentItem(context, documentPath);
                   if (document === undefined)
-                    throw new Error(`The created document ${docName} has no document item.`);
+                    throw new Error(`The created document ${documentPath} has no document item.`);
                   const advice = await page.application.writeAdvice(
-                    docName,
+                    documentPath,
                     normalizeSummary(input.summary),
                     source,
                     context.resourceAccess?.scope === 'documents',
@@ -1271,12 +1276,12 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
             errors,
             () =>
               runOperation(errors, async () => {
-                const docName = restoreTargetOfId(errors, input.documentId);
+                const documentPath = restoreTargetOfId(errors, input.documentId);
                 const documentId = parseDocId(input.documentId);
                 const { application, attribution, actionAccess } = write(context);
                 const undone = await runOperation(errors, () =>
                   application.undoDocument(
-                    { docName, documentId, sessionId: input.sessionId, steps: input.steps },
+                    { documentPath, documentId, sessionId: input.sessionId, steps: input.steps },
                     attribution,
                     actionAccess,
                     'public-api',
@@ -1359,7 +1364,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
               const documentId = parseDocId(input.documentId);
               const condition = context.request.headers.get('if-match');
               const restored = await restoreBrainVersion(write(context, input.summary), {
-                docName: restoreTargetOfId(errors, input.documentId),
+                documentPath: restoreTargetOfId(errors, input.documentId),
                 docId: documentId,
                 version: input.version,
                 ...(condition !== null &&

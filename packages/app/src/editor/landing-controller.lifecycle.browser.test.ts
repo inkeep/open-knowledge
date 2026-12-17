@@ -44,7 +44,7 @@ type StartOverrides = Partial<StartLandingParams> &
 function startLandingWith(overrides: StartOverrides): LandingHandle {
   const placement: LandingPlacement = overrides.placement ?? 'center';
   const params: StartLandingParams = {
-    docName: 'doc',
+    documentPath: 'doc',
     grade: 'exact',
     placement,
     intent: 'toggle',

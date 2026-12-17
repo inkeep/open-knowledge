@@ -19,13 +19,13 @@ export type ViewerTextSource =
   | {
       assetPath: string;
       assetVersion?: string;
-      liveDocName?: string;
+      livePath?: string;
       loadText?: never;
     }
   | {
       assetPath?: never;
       assetVersion?: never;
-      liveDocName?: never;
+      livePath?: never;
       loadText: (signal: AbortSignal) => Promise<TextViewerLoadResult>;
     };
 
@@ -42,7 +42,7 @@ export type FetchState =
 
 export function useViewerText(props: ViewerTextSource): FetchState {
   const { t } = useLingui();
-  const { assetPath, assetVersion, liveDocName, loadText } = props;
+  const { assetPath, assetVersion, livePath, loadText } = props;
   const messageForStatus = (
     status: number | undefined,
     refusal: AssetTextRefusal | undefined,
@@ -85,8 +85,8 @@ export function useViewerText(props: ViewerTextSource): FetchState {
   useCloudOfflineRetry(state.status === 'error' ? state.message : null, retry);
   const followerRef = useRef<LiveDocumentFollower | null>(null);
   useEffect(() => {
-    if (liveDocName === undefined) return;
-    const follower = followServerDocument(liveDocName, () =>
+    if (livePath === undefined) return;
+    const follower = followServerDocument(livePath, () =>
       setReadGeneration((generation) => generation + 1),
     );
     followerRef.current = follower;
@@ -94,7 +94,7 @@ export function useViewerText(props: ViewerTextSource): FetchState {
       followerRef.current = null;
       follower.dispose();
     };
-  }, [liveDocName]);
+  }, [livePath]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: assetVersion and readGeneration restart the load after the file changes or a connectivity retry.
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +102,7 @@ export function useViewerText(props: ViewerTextSource): FetchState {
     const follower = followerRef.current;
     follower?.readStarted();
     setState((previous) =>
-      liveDocName !== undefined && previous.status === 'loaded' ? previous : { status: 'loading' },
+      livePath !== undefined && previous.status === 'loaded' ? previous : { status: 'loading' },
     );
 
     const customLoad = loadFnRef.current;
@@ -143,7 +143,7 @@ export function useViewerText(props: ViewerTextSource): FetchState {
       cancelled = true;
       ctrl.abort();
     };
-  }, [assetPath, assetVersion, liveDocName, t, readGeneration]);
+  }, [assetPath, assetVersion, livePath, t, readGeneration]);
   if (state.status !== 'error' || !retriesHelp(state)) return state;
   return { ...state, retry };
 }

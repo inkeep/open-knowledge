@@ -13,7 +13,7 @@ import {
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
 import type { Notice } from '@/lib/toast';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import {
   completedUploadAnswer,
@@ -109,7 +109,7 @@ function mount(html: string): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: html,
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   return editor;
 }
 
@@ -158,7 +158,7 @@ function mountShared(html: string): SharedPage {
       uploadDecoration,
     ],
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   editor.commands.setContent(html);
   return {
     editor,

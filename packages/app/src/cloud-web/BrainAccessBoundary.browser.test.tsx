@@ -78,7 +78,7 @@ const file: BrainAccessClassification = {
   brainId,
   documentId: '22222222-2222-4333-8444-555555555555',
   path: storedDocumentPath('shared.md'),
-  docName: 'shared',
+  documentPath: 'shared',
   docExt: '.md',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
 };
@@ -222,7 +222,7 @@ test('saves exact document and comment bytes before leaving a revoked brain', as
     storageScope: cloudBrainScope('writer'),
     branch: 'main',
     serverInstanceId: 'server',
-    docName: crypto.randomUUID(),
+    documentPath: crypto.randomUUID(),
   };
   const doc = new Y.Doc();
   const persistence = createClientPersistence({ ...args, doc });
@@ -250,7 +250,7 @@ test('saves exact document and comment bytes before leaving a revoked brain', as
         {
           id: draftId,
           kind: 'reply',
-          docId: args.docName,
+          docId: args.documentPath,
           threadId: 'thread',
           value: { body: comment, mentions: [] },
         },

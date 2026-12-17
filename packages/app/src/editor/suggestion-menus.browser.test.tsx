@@ -70,8 +70,8 @@ const PICKERS: PickerKind[] = [
     open: shown(
       <WikiLinkSuggestionMenu
         items={[
-          { kind: 'page', docName: 'notes/plain-row.md', title: PLAIN },
-          { kind: 'page', docName: 'notes/target-row.md', title: TARGET },
+          { kind: 'page', documentPath: 'notes/plain-row.md', title: PLAIN },
+          { kind: 'page', documentPath: 'notes/target-row.md', title: TARGET },
         ]}
         query=""
         selectedIndex={1}
@@ -88,8 +88,8 @@ const PICKERS: PickerKind[] = [
     open: shown(
       <WikiLinkSuggestionMenu
         items={[
-          { kind: 'anchor', docName: 'notes', level: 3, text: PLAIN, slug: 'plain-row' },
-          { kind: 'anchor', docName: 'notes', level: 2, text: TARGET, slug: 'target-row' },
+          { kind: 'anchor', documentPath: 'notes', level: 3, text: PLAIN, slug: 'plain-row' },
+          { kind: 'anchor', documentPath: 'notes', level: 2, text: TARGET, slug: 'target-row' },
         ]}
         query=""
         selectedIndex={1}
@@ -144,8 +144,8 @@ const PICKERS: PickerKind[] = [
     open: shown(
       <MentionSuggestionMenu
         items={[
-          { kind: 'file', page: { docName: 'notes/plain-row.md', title: PLAIN } },
-          { kind: 'file', page: { docName: 'notes/target-row.md', title: TARGET } },
+          { kind: 'file', page: { documentPath: 'notes/plain-row.md', title: PLAIN } },
+          { kind: 'file', page: { documentPath: 'notes/target-row.md', title: TARGET } },
         ]}
         selectedIndex={1}
         onSelect={noop}
@@ -209,9 +209,14 @@ const PICKERS: PickerKind[] = [
     open: shown(
       <ComposerMentionMenu
         items={[
-          { docName: 'notes/plain-row.md', title: PLAIN, path: 'notes/plain-row.md', kind: 'file' },
           {
-            docName: 'notes/target-row.md',
+            documentPath: 'notes/plain-row.md',
+            title: PLAIN,
+            path: 'notes/plain-row.md',
+            kind: 'file',
+          },
+          {
+            documentPath: 'notes/target-row.md',
             title: TARGET,
             path: 'notes/target-row.md',
             kind: 'file',

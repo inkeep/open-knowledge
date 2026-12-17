@@ -156,7 +156,7 @@ export default defineScenario({
     await enablePerformanceMetrics(minimalCdp);
 
     const url = `${opts.target}/${pageHash(BIG_DOC_PATH)}`;
-    ctx.recordMetric('docName', BIG_DOC);
+    ctx.recordMetric('documentPath', BIG_DOC);
     ctx.note(`g4 cold-mount probe target=${url}`);
 
     const pmStatsPre = await getPmStatsInPage(page).catch(() => null);

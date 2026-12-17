@@ -23,11 +23,11 @@ function storedFileOfHistoryRequest(
   return sessionPath !== undefined || !hasPageAt(path) ? path : undefined;
 }
 
-function refuseStoredFile(application: VersionWrite['application'], docName: string): void {
+function refuseStoredFile(application: VersionWrite['application'], documentPath: string): void {
   const registry = application.docRegistry;
   const path = storedFileOfHistoryRequest(
     registry.folderGraph(),
-    docName,
+    documentPath,
     (candidate) => registry.idForPath(admittedPath(candidate)) !== undefined,
   );
   if (path !== undefined)
@@ -73,7 +73,7 @@ export type VersionWrite = Pick<
 export async function restoreBrainVersion(
   { application, attribution, actionAccess, requestId }: VersionWrite,
   requested: {
-    readonly docName: string;
+    readonly documentPath: string;
     readonly docId?: DocId;
     readonly version: string;
     readonly assertSource?: (source: string) => void;
@@ -83,11 +83,14 @@ export async function restoreBrainVersion(
   readonly restoredAt: string;
   readonly source: string;
 }> {
-  const input = { ...requested, docName: linkedPath(application.docRegistry, requested.docName) };
-  refuseStoredFile(application, input.docName);
+  const input = {
+    ...requested,
+    documentPath: linkedPath(application.docRegistry, requested.documentPath),
+  };
+  refuseStoredFile(application, input.documentPath);
   const result = await application.rollbackDocument({
     actionAccess,
-    docName: admittedPath(input.docName),
+    documentPath: admittedPath(input.documentPath),
     ...(input.docId === undefined ? {} : { docId: input.docId }),
     version: input.version,
     assertSource: input.assertSource,

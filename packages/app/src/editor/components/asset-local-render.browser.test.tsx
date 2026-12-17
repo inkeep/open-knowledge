@@ -56,7 +56,7 @@ const { File } = await import('./File');
 const { Pdf } = await import('./Pdf');
 await import('pdfjs-dist');
 const { sharedExtensions } = await import('../extensions/shared');
-const { setEditorDocName } = await import('../extensions/doc-context');
+const { setEditorPath } = await import('../extensions/doc-context');
 const { uploadDecorationPlugin } = await import('../image-upload/index');
 const { createEditorClipboard } = await import('../clipboard/index');
 
@@ -529,7 +529,7 @@ async function mountedPage(content: JSONContent, clipboard?: EditorClipboard): P
   await waitFor(() => expect(editor).not.toBeNull());
   const mounted = editor as Editor | null;
   if (mounted === null) throw new Error('the editor never mounted');
-  setEditorDocName(mounted, 'docs/note');
+  setEditorPath(mounted, 'docs/note');
   return mounted;
 }
 

@@ -19,7 +19,7 @@ function daysAgoIso(days: number): string {
 }
 
 const fullPreview: InternalDocPreview = {
-  docName: 'guides/install',
+  documentPath: 'guides/install',
   title: 'Install guide',
   folderPath: 'guides',
   lastEditedAt: daysAgoIso(3),
@@ -67,7 +67,7 @@ describe('InternalDocPreviewCard — progressive omission', () => {
 
   test('omits excerpt, tags, and backlink count while their reads are unresolved', () => {
     const preview: InternalDocPreview = {
-      docName: 'guides/install',
+      documentPath: 'guides/install',
       title: 'Install guide',
       folderPath: 'guides',
       lastEditedAt: daysAgoIso(1),

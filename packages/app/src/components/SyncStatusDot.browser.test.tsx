@@ -52,14 +52,14 @@ function fakeSyncPool() {
   return {
     isDisposed: false,
     resyncUnsavedWork: vi.fn(),
-    docNamesUncommitted: () => [...waiting],
+    documentPathsUncommitted: () => [...waiting],
     addCommitListener: listen,
     addUnsyncedWorkListener: listen,
-    wait(...docNames: string[]) {
-      waiting = docNames;
+    wait(...documentPaths: string[]) {
+      waiting = documentPaths;
     },
-    save(docName: string) {
-      waiting = waiting.filter((name) => name !== docName);
+    save(documentPath: string) {
+      waiting = waiting.filter((name) => name !== documentPath);
       for (const listener of listeners) listener();
     },
     dispose() {
@@ -285,7 +285,7 @@ test('offline with only a new page still being created says where its text is ke
 });
 
 test('a new page whose create is still out names the page and where its text is kept', async () => {
-  show({ kind: 'creating', docNames: ['untitled'] });
+  show({ kind: 'creating', documentPaths: ['untitled'] });
   const button = screen.getByRole('button', { name: 'Creating untitled' });
   expect(button.dataset.tone).toBe('gray');
   const popover = await openPopover();
@@ -296,7 +296,7 @@ test('a new page whose create is still out names the page and where its text is 
 test('a new page whose copy on this device could not be kept does not claim its text is kept there', async () => {
   reportRecoveryFailure('held-page', getBrainScopeSignal());
   onTestFinished(() => clearRecoveryFailure('held-page', getBrainScopeSignal()));
-  show({ kind: 'creating', docNames: ['untitled'] });
+  show({ kind: 'creating', documentPaths: ['untitled'] });
   const popover = await openPopover();
   expect(within(popover).getByText("These new pages aren't created yet:")).toBeTruthy();
   expect(within(popover).queryByText(PAGES_BEING_CREATED)).toBeNull();
@@ -305,7 +305,7 @@ test('a new page whose copy on this device could not be kept does not claim its 
 test('a refused new page says its text is kept in this window', async () => {
   show({
     kind: 'create-failed',
-    docName: 'untitled',
+    documentPath: 'untitled',
     detail: null,
     keptIn: 'window',
     attempt: 'refused',
@@ -329,7 +329,7 @@ test('a refused new page whose copy on this device could not be kept does not cl
   onTestFinished(() => clearRecoveryFailure('held-page', getBrainScopeSignal()));
   show({
     kind: 'create-failed',
-    docName: 'untitled',
+    documentPath: 'untitled',
     detail: 'No new pages here.',
     keptIn: 'window',
     attempt: 'refused',
@@ -343,12 +343,12 @@ test('a refused new page whose copy on this device could not be kept does not cl
 test('failed-create titles keep the display-safe page name in the toast, popover and dot label in Korean', async () => {
   onTestFinished(() => act(() => dynamicActivate('en')));
   await dynamicActivate('ko');
-  const docName = 'notes/<br> handling مراجعة\u202e';
+  const documentPath = 'notes/<br> handling مراجعة\u202e';
   const name = '<br> handling مراجعة\\u202e';
   const detail = 'No new pages here. <br/> handling';
   const refused = {
     kind: 'create-failed',
-    docName,
+    documentPath,
     detail,
     keptIn: 'device',
     attempt: 'refused',
@@ -388,7 +388,7 @@ test('failed-create titles keep the display-safe page name in the toast, popover
 test('a Try again that is refused once more says so in its notice', async () => {
   const refused = {
     kind: 'create-failed',
-    docName: 'untitled',
+    documentPath: 'untitled',
     detail: 'No new pages here.',
     keptIn: 'window',
   } as const;
@@ -407,7 +407,7 @@ test('a Try again that is refused once more says so in its notice', async () => 
 test('after its notice is closed, a retry is announced as trying again and a second refusal as still failing', async () => {
   const refused = {
     kind: 'create-failed',
-    docName: 'untitled',
+    documentPath: 'untitled',
     detail: 'No new pages here.',
     keptIn: 'window',
   } as const;
@@ -428,7 +428,7 @@ test('after its notice is closed, a retry is announced as trying again and a sec
 test('after its notice is closed at a second refusal, the next retry and the refusal after it are both announced', async () => {
   const refused = {
     kind: 'create-failed',
-    docName: 'untitled',
+    documentPath: 'untitled',
     detail: 'No new pages here.',
     keptIn: 'window',
   } as const;
@@ -761,17 +761,17 @@ test.each([
 );
 
 test('a full local disk says so without offering a storage page the brain does not have', async () => {
-  show({ kind: 'storage-full', docName: 'plan' }, 'local');
+  show({ kind: 'storage-full', documentPath: 'plan' }, 'local');
   const popover = await openPopover();
   expect(within(popover).getByText("This computer's disk is full")).toBeTruthy();
   expect(buttonsIn(popover)).toEqual(['Copy message']);
 });
 
-function offerRecovery(id: string, docName: string, withSave: boolean) {
+function offerRecovery(id: string, documentPath: string, withSave: boolean) {
   const handlers = { onSave: vi.fn(), onDownload: vi.fn(), onDiscard: vi.fn(async () => true) };
   offerRecoveryCopy({
     id,
-    docName,
+    documentPath,
     namespace: resolveStorageNamespace(),
     refused: true,
     onSave: withSave ? handlers.onSave : undefined,
@@ -786,7 +786,7 @@ function offerRecovery(id: string, docName: string, withSave: boolean) {
 test('pages the database refused are named in the popover, each with its recovered-copy actions', async () => {
   const roadmap = offerRecovery('r1', 'notes/roadmap.md', true);
   const pricing = offerRecovery('r2', 'pricing.md', true);
-  show({ kind: 'save-refused', docNames: ['notes/roadmap.md', 'pricing.md'] });
+  show({ kind: 'save-refused', documentPaths: ['notes/roadmap.md', 'pricing.md'] });
   expect(screen.getByRole('button', { name: "Couldn't save 2 pages" })).toBeTruthy();
   const popover = await openPopover();
   expect(
@@ -814,7 +814,7 @@ test('pages the database refused are named in the popover, each with its recover
 test.each([
   { lead: { kind: 'update-required' }, title: 'Reload to keep saving', action: 'Reload' },
   {
-    lead: { kind: 'storage-full', docName: 'plan' },
+    lead: { kind: 'storage-full', documentPath: 'plan' },
     title: 'This brain is full',
     action: 'Manage storage',
   },
@@ -825,7 +825,7 @@ test.each([
     renderWithI18n(
       <BrainSettingsOpenerContext value={vi.fn()}>
         <SyncStatusIndicator
-          issues={modelIssues([{ kind: 'save-refused', docNames: ['roadmap.md'] }, lead])}
+          issues={modelIssues([{ kind: 'save-refused', documentPaths: ['roadmap.md'] }, lead])}
           brain="cloud"
         />
       </BrainSettingsOpenerContext>,
@@ -868,7 +868,7 @@ test.each([
 test('a recovery copy from another brain is not offered in this one', async () => {
   offerRecoveryCopy({
     id: 'r6',
-    docName: 'elsewhere',
+    documentPath: 'elsewhere',
     namespace: 'another-brain',
     refused: true,
     onSave: undefined,
@@ -889,13 +889,13 @@ test('a recovery copy from another brain is not offered in this one', async () =
 
 test('one refused page is named in the title', () => {
   offerRecovery('r3', 'notes/roadmap.md', true);
-  show({ kind: 'save-refused', docNames: ['notes/roadmap.md'] });
+  show({ kind: 'save-refused', documentPaths: ['notes/roadmap.md'] });
   expect(screen.getByRole('button', { name: "Couldn't save roadmap" })).toBeTruthy();
 });
 
 test('edits refused for lack of edit access offer the edits as a download and no way to request access', async () => {
   const roadmap = offerRecovery('r4', 'roadmap.md', false);
-  show({ kind: 'no-edit-access', docNames: ['roadmap.md'] });
+  show({ kind: 'no-edit-access', documentPaths: ['roadmap.md'] });
   const notice = await findToast("Can't save to this brain");
   await userEvent.click(within(notice).getByRole('button', { name: 'Show' }));
   const popover = await screen.findByTestId('sync-status-popover');
@@ -921,7 +921,7 @@ test.each([
   {
     status: {
       kind: 'create-failed',
-      docName: 'Untitled 3',
+      documentPath: 'Untitled 3',
       detail: null,
       keptIn: 'device',
       attempt: 'refused',
@@ -1066,12 +1066,12 @@ test('a dot with several issues from the model lists each as a card with its own
     [
       {
         kind: 'create-failed',
-        docName: 'Untitled 3',
+        documentPath: 'Untitled 3',
         detail: null,
         keptIn: 'device',
         attempt: 'refused',
       },
-      { kind: 'storage-full', docName: null },
+      { kind: 'storage-full', documentPath: null },
       { kind: 'update-required' },
     ],
     'slow',
@@ -1141,7 +1141,7 @@ test("focus stays on a card's action when a more urgent issue arrives above it",
   );
   const createFailed = {
     kind: 'create-failed',
-    docName: 'Untitled 3',
+    documentPath: 'Untitled 3',
     detail: null,
     keptIn: 'device',
     attempt: 'refused',
@@ -1169,7 +1169,7 @@ const RECOVERED_PAGES = ['pricing', 'roadmap', 'plan', 'notes', 'launch', 'hirin
 test.each([
   {
     count: 'one issue',
-    issues: [{ kind: 'save-refused', docNames: RECOVERED_PAGES }],
+    issues: [{ kind: 'save-refused', documentPaths: RECOVERED_PAGES }],
   },
   {
     count: 'several issues',
@@ -1177,13 +1177,13 @@ test.each([
       { kind: 'update-required' },
       {
         kind: 'create-failed',
-        docName: 'Untitled 3',
+        documentPath: 'Untitled 3',
         detail: null,
         keptIn: 'device',
         attempt: 'refused',
       },
-      { kind: 'save-refused', docNames: RECOVERED_PAGES },
-      { kind: 'storage-full', docName: null },
+      { kind: 'save-refused', documentPaths: RECOVERED_PAGES },
+      { kind: 'storage-full', documentPath: null },
       { kind: 'recovery-failed' },
     ],
   },
@@ -1193,8 +1193,8 @@ test.each([
     const { innerWidth, innerHeight } = window;
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
     await page.viewport(1200, 360);
-    for (const [index, docName] of RECOVERED_PAGES.entries())
-      offerRecovery(`long-${index}`, docName, true);
+    for (const [index, documentPath] of RECOVERED_PAGES.entries())
+      offerRecovery(`long-${index}`, documentPath, true);
     renderWithI18n(
       <BrainSettingsOpenerContext value={vi.fn()}>
         <SyncStatusIndicator issues={issues} brain="cloud" />
@@ -1292,7 +1292,7 @@ test.each([
     problems: [
       {
         kind: 'create-failed',
-        docName: 'Untitled 3',
+        documentPath: 'Untitled 3',
         detail: null,
         keptIn: 'device',
         attempt: 'refused',
@@ -1304,12 +1304,12 @@ test.each([
     problems: [
       {
         kind: 'create-failed',
-        docName: 'Untitled 3',
+        documentPath: 'Untitled 3',
         detail: null,
         keptIn: 'device',
         attempt: 'refused',
       },
-      { kind: 'storage-full', docName: null },
+      { kind: 'storage-full', documentPath: null },
       { kind: 'update-required' },
     ],
   },
@@ -1346,7 +1346,10 @@ test('a full cloud brain offers Manage storage, which opens the trash', async ()
   const openSettings = vi.fn();
   renderWithI18n(
     <BrainSettingsOpenerContext value={openSettings}>
-      <SyncStatusIndicator issues={[{ kind: 'storage-full', docName: 'plan' }]} brain="cloud" />
+      <SyncStatusIndicator
+        issues={[{ kind: 'storage-full', documentPath: 'plan' }]}
+        brain="cloud"
+      />
     </BrainSettingsOpenerContext>,
   );
   const popover = await openPopover();
@@ -1360,7 +1363,7 @@ test('a page refused during setup is tried again from the popover', async () => 
   onTestFinished(() => notePageCreateSettled('Untitled 3'));
   show({
     kind: 'create-failed',
-    docName: 'Untitled 3',
+    documentPath: 'Untitled 3',
     detail: null,
     keptIn: 'device',
     attempt: 'refused',
@@ -1475,7 +1478,7 @@ test.each([
     dismissible: true,
   },
   {
-    status: { kind: 'edits-kept', docNames: ['plan'] } as const,
+    status: { kind: 'edits-kept', documentPaths: ['plan'] } as const,
     project: 'cloud',
     body: 'They are in a recovery copy on this device, which says why they were kept.',
     actions: ['Show'],
@@ -1484,7 +1487,7 @@ test.each([
   {
     status: {
       kind: 'create-failed',
-      docName: 'Untitled 3',
+      documentPath: 'Untitled 3',
       detail: null,
       keptIn: 'device',
       attempt: 'refused',
@@ -1495,14 +1498,14 @@ test.each([
     dismissible: true,
   },
   {
-    status: { kind: 'save-refused', docNames: ['pricing'] } as const,
+    status: { kind: 'save-refused', documentPaths: ['pricing'] } as const,
     project: 'cloud',
     body: 'Your text is kept in a recovery copy on this device.',
     actions: ['Show'],
     dismissible: true,
   },
   {
-    status: { kind: 'no-edit-access', docNames: ['roadmap'] } as const,
+    status: { kind: 'no-edit-access', documentPaths: ['roadmap'] } as const,
     project: 'cloud',
     body: 'You no longer have edit access. Your unsaved text is kept on this device.',
     actions: ['Show'],
@@ -1556,10 +1559,10 @@ test('a red toast stays until its state is resolved, then closes as the dot turn
 });
 
 test('a full brain keeps its red dot and only a separate failed create raises a toast', async () => {
-  const full = { kind: 'storage-full', docName: null } as const;
+  const full = { kind: 'storage-full', documentPath: null } as const;
   const failedCreate = {
     kind: 'create-failed',
-    docName: 'Roadmap',
+    documentPath: 'Roadmap',
     detail: null,
     keptIn: 'device',
     attempt: 'refused',
@@ -1627,29 +1630,29 @@ test('a red transition a toast announces is not announced again by the dot, but 
 });
 
 test('a dismissed toast stays closed while its state lasts and comes back when the state returns', async () => {
-  const change = show({ kind: 'save-refused', docNames: ['pricing'] });
+  const change = show({ kind: 'save-refused', documentPaths: ['pricing'] });
   const notice = await findToast("Couldn't save pricing");
   await userEvent.click(within(notice).getByRole('button', { name: 'Close toast' }));
   await waitFor(() => expect(shownNoticeCards()).toEqual([]));
 
-  change({ kind: 'save-refused', docNames: ['pricing', 'roadmap'] });
+  change({ kind: 'save-refused', documentPaths: ['pricing', 'roadmap'] });
   await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   expect(shownNoticeCards()).toEqual([]);
 
   change({ kind: 'hidden' });
-  change({ kind: 'save-refused', docNames: ['launch'] });
+  change({ kind: 'save-refused', documentPaths: ['launch'] });
   await findToast("Couldn't save launch");
 });
 
 test('after its toast is dismissed, a later change in a red state is announced by the dot', async () => {
-  const change = show({ kind: 'save-refused', docNames: ['pricing'] });
+  const change = show({ kind: 'save-refused', documentPaths: ['pricing'] });
   const notice = await findToast("Couldn't save pricing");
   expect(announcer().textContent).toBe('');
   await userEvent.click(within(notice).getByRole('button', { name: 'Close toast' }));
   await waitFor(() => expect(shownNoticeCards()).toEqual([]));
   expect(announcer().textContent).toBe('');
 
-  change({ kind: 'save-refused', docNames: ['pricing', 'roadmap'] });
+  change({ kind: 'save-refused', documentPaths: ['pricing', 'roadmap'] });
   expect(announcer().textContent).toBe("Couldn't save 2 pages");
   expect(shownNoticeCards()).toEqual([]);
 });
@@ -1798,9 +1801,9 @@ test.for([
 );
 
 test('a toast follows its state as it changes rather than stacking a second one', async () => {
-  const change = show({ kind: 'save-refused', docNames: ['pricing'] });
+  const change = show({ kind: 'save-refused', documentPaths: ['pricing'] });
   await findToast("Couldn't save pricing");
-  change({ kind: 'save-refused', docNames: ['pricing', 'roadmap'] });
+  change({ kind: 'save-refused', documentPaths: ['pricing', 'roadmap'] });
   await findToast("Couldn't save 2 pages");
   expect(shownNoticeCards()).toHaveLength(1);
 });
@@ -1820,7 +1823,7 @@ test('two dots in one window fire one toast', async () => {
 
 test('Show on a refused page toast opens the dot popover with its recovery copy', async () => {
   const pricing = offerRecovery('r7', 'pricing.md', true);
-  show({ kind: 'save-refused', docNames: ['pricing.md'] });
+  show({ kind: 'save-refused', documentPaths: ['pricing.md'] });
   const notice = await findToast("Couldn't save pricing");
   expect(screen.queryByTestId('sync-status-popover')).toBeNull();
   await userEvent.click(within(notice).getByRole('button', { name: 'Show' }));

@@ -17,24 +17,50 @@ const PENDING_DRAFT_MOVES_BASE = 'pending-draft-moves-v1';
 const PENDING_DRAFT_CHANGE_BASE = 'pending-draft-change-v1';
 const PENDING_DRAFTS_LOCK_BASE = 'pending-drafts-v1';
 
+const STORED_FROM = 'fromDocName';
+const STORED_TO = 'toDocName';
+
+function storedChange({
+  fromDocumentPath,
+  toDocumentPath,
+  ...rest
+}: RecordedPendingDraftMove | PendingDraftChange) {
+  return { ...rest, [STORED_FROM]: fromDocumentPath, [STORED_TO]: toDocumentPath };
+}
+
+function readChange(value: unknown): unknown {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !(STORED_FROM in value) ||
+    !(STORED_TO in value)
+  )
+    return value;
+  const { [STORED_FROM]: fromDocumentPath, [STORED_TO]: toDocumentPath, ...rest } = value;
+  return { ...rest, fromDocumentPath, toDocumentPath };
+}
+
 const PendingDraftMoveSchema = z.discriminatedUnion('phase', [
   z.object({
     phase: z.literal('started'),
     branch: z.string(),
-    fromDocName: z.string(),
-    toDocName: z.string(),
+    fromDocumentPath: z.string(),
+    toDocumentPath: z.string(),
   }),
   z.object({
     phase: z.literal('copied'),
     branch: z.string(),
-    fromDocName: z.string(),
-    toDocName: z.string().nullable(),
+    fromDocumentPath: z.string(),
+    toDocumentPath: z.string().nullable(),
   }),
 ]);
 
 type RecordedPendingDraftMove = z.infer<typeof PendingDraftMoveSchema>;
 
-type PendingDraftEntry = Pick<RecordedPendingDraftMove, 'branch' | 'fromDocName' | 'toDocName'>;
+type PendingDraftEntry = Pick<
+  RecordedPendingDraftMove,
+  'branch' | 'fromDocumentPath' | 'toDocumentPath'
+>;
 
 export type PendingDraftMove = Omit<
   Extract<RecordedPendingDraftMove, { phase: 'started' }>,
@@ -43,33 +69,33 @@ export type PendingDraftMove = Omit<
 
 export interface PendingDraftDiscard {
   readonly branch: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 const StoredListSchema = z.array(z.unknown());
 
 export class PendingDraftMoveUnrecordedError extends Error {
-  constructor(docName: string) {
+  constructor(documentPath: string) {
     super(
-      `The change to the draft ${docName} could not be recorded on this device, so it was not made`,
+      `The change to the draft ${documentPath} could not be recorded on this device, so it was not made`,
     );
     this.name = 'PendingDraftMoveUnrecordedError';
   }
 }
 
 export class PendingDraftCopyKeptError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly movedTo: string | null;
 
-  constructor(docName: string, movedTo: string | null, cause: unknown) {
+  constructor(documentPath: string, movedTo: string | null, cause: unknown) {
     super(
       movedTo === null
-        ? `The draft ${docName} will not sync, but its copy could not be cleared yet`
-        : `The draft ${docName} now lives at ${movedTo}, but its old copy could not be cleared yet`,
+        ? `The draft ${documentPath} will not sync, but its copy could not be cleared yet`
+        : `The draft ${documentPath} now lives at ${movedTo}, but its old copy could not be cleared yet`,
       { cause },
     );
     this.name = 'PendingDraftCopyKeptError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.movedTo = movedTo;
   }
 }
@@ -113,7 +139,7 @@ function writeJson(record: StoredItem | undefined, value: unknown, empty: boolea
 
 function readMoves(scope: PendingDraftScope): RecordedPendingDraftMove[] {
   return readJson(movesRecord(scope), StoredListSchema, []).flatMap((entry) => {
-    const move = PendingDraftMoveSchema.safeParse(entry);
+    const move = PendingDraftMoveSchema.safeParse(readChange(entry));
     if (move.success) return [move.data];
     console.warn('[pending-draft-moves] ignoring an unreadable move');
     return [];
@@ -121,17 +147,21 @@ function readMoves(scope: PendingDraftScope): RecordedPendingDraftMove[] {
 }
 
 function writeMoves(scope: PendingDraftScope, moves: readonly RecordedPendingDraftMove[]): boolean {
-  return writeJson(movesRecord(scope), moves, moves.length === 0);
+  return writeJson(movesRecord(scope), moves.map(storedChange), moves.length === 0);
 }
 
 function sameEntry(a: PendingDraftEntry, b: PendingDraftEntry): boolean {
-  return a.branch === b.branch && a.fromDocName === b.fromDocName && a.toDocName === b.toDocName;
+  return (
+    a.branch === b.branch &&
+    a.fromDocumentPath === b.fromDocumentPath &&
+    a.toDocumentPath === b.toDocumentPath
+  );
 }
 
 function recordEntry(scope: PendingDraftScope, entry: RecordedPendingDraftMove): void {
   const moves = readMoves(scope).filter((recorded) => !sameEntry(recorded, entry));
   if (!writeMoves(scope, [...moves, entry]))
-    throw new PendingDraftMoveUnrecordedError(entry.fromDocName);
+    throw new PendingDraftMoveUnrecordedError(entry.fromDocumentPath);
 }
 
 function forgetEntry(scope: PendingDraftScope, entry: PendingDraftEntry): void {
@@ -141,8 +171,8 @@ function forgetEntry(scope: PendingDraftScope, entry: PendingDraftEntry): void {
   );
 }
 
-function discardEntry({ branch, docName }: PendingDraftDiscard): PendingDraftEntry {
-  return { branch, fromDocName: docName, toDocName: null };
+function discardEntry({ branch, documentPath }: PendingDraftDiscard): PendingDraftEntry {
+  return { branch, fromDocumentPath: documentPath, toDocumentPath: null };
 }
 
 export function beginPendingDraftMove(scope: PendingDraftScope, move: PendingDraftMove): void {
@@ -177,14 +207,18 @@ export function recordsPendingDraftMoves(scope: PendingDraftScope): boolean {
 
 export function draftsLeftByPendingMoves(scope: PendingDraftScope): ReadonlySet<string> {
   return new Set(
-    readMoves(scope).map((move) => (move.phase === 'started' ? move.toDocName : move.fromDocName)),
+    readMoves(scope).map((move) =>
+      move.phase === 'started' ? move.toDocumentPath : move.fromDocumentPath,
+    ),
   );
 }
 
 export function draftsHeldByPendingMoves(scope: PendingDraftScope): ReadonlySet<string> {
   return new Set(
     readMoves(scope).flatMap((move) =>
-      move.phase === 'started' ? [move.fromDocName, move.toDocName] : [move.fromDocName],
+      move.phase === 'started'
+        ? [move.fromDocumentPath, move.toDocumentPath]
+        : [move.fromDocumentPath],
     ),
   );
 }
@@ -192,15 +226,17 @@ export function draftsHeldByPendingMoves(scope: PendingDraftScope): ReadonlySet<
 export function draftsInPendingMoves(scope: PendingDraftScope): ReadonlySet<string> {
   return new Set(
     readMoves(scope).flatMap((move) =>
-      move.toDocName === null ? [move.fromDocName] : [move.fromDocName, move.toDocName],
+      move.toDocumentPath === null
+        ? [move.fromDocumentPath]
+        : [move.fromDocumentPath, move.toDocumentPath],
     ),
   );
 }
 
 const DraftChangeSchema = z.object({
   id: z.string(),
-  fromDocName: z.string(),
-  toDocName: z.string().nullable(),
+  fromDocumentPath: z.string(),
+  toDocumentPath: z.string().nullable(),
 });
 
 export type PendingDraftChange = z.infer<typeof DraftChangeSchema>;
@@ -208,8 +244,8 @@ export type PendingDraftChange = z.infer<typeof DraftChangeSchema>;
 export function draftChangesDecidedByPendingMoves(
   scope: PendingDraftScope,
 ): readonly Omit<PendingDraftChange, 'id'>[] {
-  return readMoves(scope).flatMap(({ phase, fromDocName, toDocName }) =>
-    phase === 'copied' ? [{ fromDocName, toDocName }] : [],
+  return readMoves(scope).flatMap(({ phase, fromDocumentPath, toDocumentPath }) =>
+    phase === 'copied' ? [{ fromDocumentPath, toDocumentPath }] : [],
   );
 }
 
@@ -217,7 +253,7 @@ export function announceDraftChange(
   scope: PendingDraftScope,
   change: Omit<PendingDraftChange, 'id'>,
 ): void {
-  writeJson(changeRecord(scope), { ...change, id: randomUUID() }, false);
+  writeJson(changeRecord(scope), storedChange({ ...change, id: randomUUID() }), false);
 }
 
 export function watchAnnouncedDraftChanges(
@@ -226,7 +262,7 @@ export function watchAnnouncedDraftChanges(
 ): () => void {
   return (
     changeRecord(scope)?.watch((value) => {
-      const change = parseJson(value, DraftChangeSchema.nullable(), null);
+      const change = parseJson(value, z.preprocess(readChange, DraftChangeSchema.nullable()), null);
       if (change !== null) onChange(change);
     }) ?? (() => {})
   );
@@ -254,27 +290,27 @@ export function pendingDocumentsOfDrafts(
 async function settleMove(
   scope: PendingDraftScope,
   move: RecordedPendingDraftMove,
-  clearCopy: (branch: string, docName: string) => Promise<void>,
+  clearCopy: (branch: string, documentPath: string) => Promise<void>,
 ): Promise<void> {
   const record = pendingDocumentsOfDrafts(scope, move.branch);
   if (move.phase === 'started') {
-    await clearCopy(move.branch, move.toDocName);
-    if (!movePendingDocumentRecord(record, move.toDocName, move.fromDocName))
-      throw new PendingDraftMoveUnrecordedError(move.fromDocName);
+    await clearCopy(move.branch, move.toDocumentPath);
+    if (!movePendingDocumentRecord(record, move.toDocumentPath, move.fromDocumentPath))
+      throw new PendingDraftMoveUnrecordedError(move.fromDocumentPath);
   } else {
     const recorded =
-      move.toDocName === null
-        ? dropPendingDocumentRecord(record, move.fromDocName)
-        : movePendingDocumentRecord(record, move.fromDocName, move.toDocName);
-    if (!recorded) throw new PendingDraftMoveUnrecordedError(move.fromDocName);
-    await clearCopy(move.branch, move.fromDocName);
+      move.toDocumentPath === null
+        ? dropPendingDocumentRecord(record, move.fromDocumentPath)
+        : movePendingDocumentRecord(record, move.fromDocumentPath, move.toDocumentPath);
+    if (!recorded) throw new PendingDraftMoveUnrecordedError(move.fromDocumentPath);
+    await clearCopy(move.branch, move.fromDocumentPath);
   }
   forgetEntry(scope, move);
 }
 
 export async function settlePendingDraftMoves(
   scope: PendingDraftScope,
-  clearCopy: (branch: string, docName: string) => Promise<void>,
+  clearCopy: (branch: string, documentPath: string) => Promise<void>,
 ): Promise<void> {
   for (const move of readMoves(scope)) {
     try {
@@ -282,8 +318,8 @@ export async function settlePendingDraftMoves(
     } catch (error) {
       console.warn('[pending-draft-moves] settling an interrupted draft move failed', {
         storageScope: scope.storageScope,
-        fromDocName: move.fromDocName,
-        toDocName: move.toDocName,
+        fromDocumentPath: move.fromDocumentPath,
+        toDocumentPath: move.toDocumentPath,
         phase: move.phase,
         error,
       });

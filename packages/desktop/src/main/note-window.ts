@@ -83,7 +83,7 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
       (value.agentSource !== 'registry' && value.agentSource !== 'custom') ||
       typeof value.agentId !== 'string' ||
       !isNullableString(value.prompt) ||
-      !isNullableString(value.docName) ||
+      !isNullableString(value.documentPath) ||
       !isNullableString(value.titleHint) ||
       newChatSettings === undefined
     )
@@ -93,7 +93,7 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
       agentSource: value.agentSource,
       agentId: value.agentId,
       prompt: value.prompt,
-      docName: value.docName,
+      documentPath: value.documentPath,
       titleHint: value.titleHint,
       newChatSettings,
     };
@@ -120,12 +120,12 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
 
   if (value.kind === 'reveal-comments') {
     if (
-      typeof value.docName !== 'string' ||
-      value.docName.trim() === '' ||
+      typeof value.documentPath !== 'string' ||
+      value.documentPath.trim() === '' ||
       (value.scope !== 'doc' && value.scope !== 'queue')
     )
       return null;
-    return { kind: 'reveal-comments', docName: value.docName, scope: value.scope };
+    return { kind: 'reveal-comments', documentPath: value.documentPath, scope: value.scope };
   }
 
   const exhaustiveKind: never = value.kind;

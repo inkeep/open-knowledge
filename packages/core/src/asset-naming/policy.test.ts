@@ -214,32 +214,32 @@ describe('generic paste stems', () => {
 });
 
 describe('placement resolution', () => {
-  const parentDocName = 'notes/trips/report';
+  const parentPath = 'notes/trips/report';
 
   test('places beside the parent document for the default mode', () => {
-    expect(resolveAssetFolder({ attachmentFolderPath: './', parentDocName })).toBe('notes/trips');
-    expect(resolveAssetFolder({ attachmentFolderPath: '', parentDocName })).toBe('notes/trips');
+    expect(resolveAssetFolder({ attachmentFolderPath: './', parentPath })).toBe('notes/trips');
+    expect(resolveAssetFolder({ attachmentFolderPath: '', parentPath })).toBe('notes/trips');
   });
 
   test('places at the content root', () => {
-    expect(resolveAssetFolder({ attachmentFolderPath: '/', parentDocName })).toBe('');
+    expect(resolveAssetFolder({ attachmentFolderPath: '/', parentPath })).toBe('');
   });
 
   test('places in a subfolder beside the parent document', () => {
-    expect(resolveAssetFolder({ attachmentFolderPath: './files', parentDocName })).toBe(
+    expect(resolveAssetFolder({ attachmentFolderPath: './files', parentPath })).toBe(
       'notes/trips/files',
     );
   });
 
   test('places in a fixed folder', () => {
-    expect(resolveAssetFolder({ attachmentFolderPath: 'attachments', parentDocName })).toBe(
+    expect(resolveAssetFolder({ attachmentFolderPath: 'attachments', parentPath })).toBe(
       'attachments',
     );
   });
 
   test('places beside a root document without inventing a leading slash', () => {
-    expect(resolveAssetFolder({ attachmentFolderPath: './', parentDocName: 'report' })).toBe('');
-    expect(resolveAssetFolder({ attachmentFolderPath: './files', parentDocName: 'report' })).toBe(
+    expect(resolveAssetFolder({ attachmentFolderPath: './', parentPath: 'report' })).toBe('');
+    expect(resolveAssetFolder({ attachmentFolderPath: './files', parentPath: 'report' })).toBe(
       'files',
     );
   });
@@ -247,7 +247,7 @@ describe('placement resolution', () => {
   test('a drop target overrides every mode, as it does locally', () => {
     for (const attachmentFolderPath of ['./', '/', './files', 'attachments']) {
       expect(
-        resolveAssetFolder({ attachmentFolderPath, parentDocName, dropTargetFolder: 'inbox' }),
+        resolveAssetFolder({ attachmentFolderPath, parentPath, dropTargetFolder: 'inbox' }),
       ).toBe('inbox');
     }
   });
@@ -256,7 +256,7 @@ describe('placement resolution', () => {
     expect(
       resolveAssetFolder({
         attachmentFolderPath: 'attachments',
-        parentDocName,
+        parentPath,
         dropTargetFolder: '',
       }),
     ).toBe('');

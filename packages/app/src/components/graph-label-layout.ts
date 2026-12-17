@@ -41,7 +41,7 @@ export interface GraphLabelPlacement {
 interface PlanGraphLabelsInput {
   nodes: GraphLabelLayoutNode[];
   links: GraphLabelLayoutLink[];
-  activeDocName: string;
+  activePath: string;
   viewport: GraphViewport;
   maxLabels: number;
   maxLabelWidthPx: number;
@@ -86,7 +86,7 @@ export function planGraphLabels(input: PlanGraphLabelsInput): GraphLabelPlacemen
   const {
     nodes,
     links,
-    activeDocName,
+    activePath,
     viewport,
     maxLabels,
     maxLabelWidthPx,
@@ -132,7 +132,7 @@ export function planGraphLabels(input: PlanGraphLabelsInput): GraphLabelPlacemen
         ...positionedNode,
         text,
         textWidthPx,
-        isActive: positionedNode.node.id === activeDocName,
+        isActive: positionedNode.node.id === activePath,
         degree: degreeByNodeId.get(positionedNode.node.id) ?? 0,
         distanceToCenterPx: Math.hypot(
           positionedNode.screenX - viewportCenterX,

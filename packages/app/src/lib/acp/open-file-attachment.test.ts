@@ -2,12 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { listedDocExt } from '@/components/document-editor-kind';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import type { PageListCacheSnapshot } from '@/editor/page-list-cache';
-import {
-  isOpenPage,
-  openFileAttachment,
-  openFileDocName,
-  withOpenFile,
-} from './open-file-attachment';
+import { isOpenPage, openFileAttachment, openFilePath, withOpenFile } from './open-file-attachment';
 
 const listing: PageListCacheSnapshot = {
   pages: new Set(['notes/index.md', 'notes/guide.mdx', 'config/settings.json', 'Dockerfile']),
@@ -20,13 +15,16 @@ const listing: PageListCacheSnapshot = {
   filePaths: new Set(['config/settings.json', 'Dockerfile']),
 };
 
-function doc(docName: string): ResolvedNavigationTarget {
-  return { kind: 'doc', target: docName, docName };
+function doc(documentPath: string): ResolvedNavigationTarget {
+  return { kind: 'doc', target: documentPath, documentPath };
 }
 
 function attach(target: ResolvedNavigationTarget | null) {
-  const docName = openFileDocName(target);
-  return openFileAttachment(target, docName === null ? undefined : listedDocExt(listing, docName));
+  const documentPath = openFilePath(target);
+  return openFileAttachment(
+    target,
+    documentPath === null ? undefined : listedDocExt(listing, documentPath),
+  );
 }
 
 describe('openFileAttachment', () => {
@@ -50,11 +48,11 @@ describe('openFileAttachment', () => {
 
   test.each(['config/settings.json', 'Dockerfile'])(
     'an open text document %s is attached by its own file name',
-    (docName) => {
-      expect(attach(doc(docName))).toEqual({
+    (documentPath) => {
+      expect(attach(doc(documentPath))).toEqual({
         kind: 'project-file',
-        path: docName,
-        name: docName.slice(docName.lastIndexOf('/') + 1),
+        path: documentPath,
+        name: documentPath.slice(documentPath.lastIndexOf('/') + 1),
         open: true,
       });
     },

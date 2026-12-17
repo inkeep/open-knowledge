@@ -32,11 +32,11 @@ export function applySidebarDropSlideDeck(view: EditorView, slideDeck: boolean):
 }
 
 export function createSidebarDropSourceExtension({
-  docName,
+  documentPath,
   undoManager,
   slideDeck,
 }: {
-  docName: string;
+  documentPath: string;
   undoManager: Y.UndoManager;
   slideDeck: boolean;
 }): Extension {
@@ -58,7 +58,7 @@ export function createSidebarDropSourceExtension({
         const placement = placeSidebarDropText(
           view.state.doc.toString(),
           pos,
-          sidebarDropSourceText(reference, docName, {
+          sidebarDropSourceText(reference, documentPath, {
             slideDeck: view.state.field(dropTargetsSlideDeck),
           }),
         );
@@ -78,10 +78,10 @@ export function createSidebarDropSourceExtension({
 
 export function sidebarDropSourceText(
   reference: ExistingPathReference,
-  fromDocName: string,
+  fromDocumentPath: string,
   { slideDeck = false }: { slideDeck?: boolean } = {},
 ): string {
-  const content = existingPathInsertContent(reference, fromDocName, { slideDeck });
+  const content = existingPathInsertContent(reference, fromDocumentPath, { slideDeck });
   const block: JSONContent = isInlineContent(content)
     ? { type: 'paragraph', content: [content] }
     : content;

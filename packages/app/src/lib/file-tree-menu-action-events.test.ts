@@ -54,7 +54,7 @@ const FOLDER_TARGET: ResolvedNavigationTarget = {
 const DOC_TARGET: ResolvedNavigationTarget = {
   kind: 'doc',
   target: 'specs/foo',
-  docName: 'specs/foo',
+  documentPath: 'specs/foo',
 };
 
 describe('file-tree-menu-action-events bus', () => {

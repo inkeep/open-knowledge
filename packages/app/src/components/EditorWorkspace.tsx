@@ -27,7 +27,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useGroupRef } from 'react-resizable-panels';
-import { docNameForNavigationTarget } from '@/components/navigation-targets';
+import { documentPathForNavigationTarget } from '@/components/navigation-targets';
 import {
   Select,
   SelectContent,
@@ -73,15 +73,15 @@ import { bindPaneActionSlot } from './pane-action-slot';
 export interface EditorWorkspaceActivityBindings {
   activityHosts: ReadonlyMap<string, HTMLElement>;
   parkingHost: HTMLElement | null;
-  visibleDocNames: ReadonlySet<string>;
-  presentedDocNames?: ReadonlySet<string>;
+  visiblePaths: ReadonlySet<string>;
+  presentedPaths?: ReadonlySet<string>;
   actionHosts: ReadonlyMap<string, PageActionHost>;
 }
 
 export interface EditorWorkspacePaneRenderContext {
   pane: EditorPaneState;
   isFocused: boolean;
-  activityDocName: string | null;
+  activityPath: string | null;
   hostsPreviousDocument: boolean;
   activityMount: ReactNode;
 }
@@ -103,9 +103,9 @@ interface TabDropPlacement {
 
 type TabDropEvent = Pick<DragEndEvent, 'active' | 'over'> & Partial<Pick<DragEndEvent, 'delta'>>;
 
-function activityDocNameForPane(pane: EditorPaneState): string | null {
+function activityPathForPane(pane: EditorPaneState): string | null {
   if (pane.activeTarget?.kind === 'large-file') return null;
-  return pane.activeTarget ? docNameForNavigationTarget(pane.activeTarget) : null;
+  return pane.activeTarget ? documentPathForNavigationTarget(pane.activeTarget) : null;
 }
 
 function hasSidebarDropEditor(element: Element): boolean {
@@ -380,13 +380,13 @@ function PaneActionMount({
 }
 
 function PaneActivityMount({
-  docName,
+  documentPath,
   inert,
   onActivityMount,
   onPaneFocus,
   paneId,
 }: {
-  docName: string | null | undefined;
+  documentPath: string | null | undefined;
   inert: boolean;
   onActivityMount: (paneId: string, element: HTMLElement | null) => void;
   onPaneFocus: (paneId: string) => void;
@@ -414,7 +414,7 @@ function PaneActivityMount({
     <div
       ref={activityMountRef}
       data-editor-activity-mount={paneId}
-      data-doc-name={docName}
+      data-doc-name={documentPath}
       inert={inert}
       className="absolute inset-0"
     />
@@ -423,7 +423,7 @@ function PaneActivityMount({
 
 function WorkspacePane({
   drag,
-  hostedDocName,
+  hostedPath,
   isFocused,
   label,
   onActivityMount,
@@ -434,7 +434,7 @@ function WorkspacePane({
   showDropTargets = true,
 }: {
   drag: EditorTabDragData | null;
-  hostedDocName: string | null | undefined;
+  hostedPath: string | null | undefined;
   isFocused: boolean;
   label: string;
   onActivityMount: (paneId: string, element: HTMLElement | null) => void;
@@ -447,9 +447,9 @@ function WorkspacePane({
   const { focusPane, openTargetInPane } = useDocumentContext();
   const [sidebarDropActive, setSidebarDropActive] = useState(false);
   const paneRef = useRef<HTMLElement | null>(null);
-  const activityDocName = activityDocNameForPane(pane);
+  const activityPath = activityPathForPane(pane);
   const hostsPreviousDocument =
-    activityDocName !== null && hostedDocName != null && hostedDocName !== activityDocName;
+    activityPath !== null && hostedPath != null && hostedPath !== activityPath;
 
   useLayoutEffect(() => {
     const element = paneRef.current;
@@ -524,11 +524,11 @@ function WorkspacePane({
         {renderPane({
           pane,
           isFocused,
-          activityDocName,
+          activityPath,
           hostsPreviousDocument,
-          activityMount: activityDocName ? (
+          activityMount: activityPath ? (
             <PaneActivityMount
-              docName={hostedDocName}
+              documentPath={hostedPath}
               inert={hostsPreviousDocument}
               onActivityMount={onActivityMount}
               onPaneFocus={focusPane}
@@ -569,7 +569,7 @@ export function EditorWorkspace({
   const singleFile = useSingleFileMode();
   const singleDocumentSurface = singleFile || isNoteWindow();
   const fileSidebarSide = useFileSidebarSide();
-  const deletedDocName = useSyncExternalStore(
+  const deletedPath = useSyncExternalStore(
     subscribeNoteWindowDeleted,
     getNoteWindowDeletedDoc,
     () => null,
@@ -609,19 +609,19 @@ export function EditorWorkspace({
     width > 0 && width < panes.length * MIN_EDITOR_PANE_WIDTH + panes.length - 1;
   const projected =
     !singleDocumentSurface && panes.length > 1 && (exclusive || narrowForPanes(workspaceWidth));
-  const visibleDocNames = new Set<string>();
-  const presentedDocNames = new Set<string>();
+  const visiblePaths = new Set<string>();
+  const presentedPaths = new Set<string>();
   const activityHosts = new Map<string, HTMLElement>();
   const activityPanes = useDeferredValue(panes);
-  const activityDocNames = new Map<string, string | null>(
-    activityPanes.map((pane) => [pane.id, activityDocNameForPane(pane)]),
+  const activityPaths = new Map<string, string | null>(
+    activityPanes.map((pane) => [pane.id, activityPathForPane(pane)]),
   );
-  for (const [paneId, docName] of activityDocNames) {
-    if (!docName) continue;
-    visibleDocNames.add(docName);
-    if (!projected || paneId === focusedPaneId) presentedDocNames.add(docName);
+  for (const [paneId, documentPath] of activityPaths) {
+    if (!documentPath) continue;
+    visiblePaths.add(documentPath);
+    if (!projected || paneId === focusedPaneId) presentedPaths.add(documentPath);
     const mount = activityMounts.get(paneId);
-    if (mount) activityHosts.set(docName, mount);
+    if (mount) activityHosts.set(documentPath, mount);
   }
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -633,17 +633,17 @@ export function EditorWorkspace({
   const actionHosts = new Map<string, PageActionHost>();
   for (const pane of panes) {
     if ((projected || singleDocumentSurface) && pane.id !== focusedPaneId) continue;
-    const docName = activityDocNameForPane(pane);
+    const documentPath = activityPathForPane(pane);
     const host = singleFile
       ? fileActionsHost && { element: fileActionsHost }
       : paneActionHosts.get(pane.id);
     if (
       host &&
-      docName !== null &&
+      documentPath !== null &&
       activityMounts.has(pane.id) &&
-      activityDocNames.get(pane.id) === docName
+      activityPaths.get(pane.id) === documentPath
     ) {
-      actionHosts.set(docName, host);
+      actionHosts.set(documentPath, host);
     }
   }
   const canvasStyle = {
@@ -976,7 +976,7 @@ export function EditorWorkspace({
           >
             <WorkspacePane
               drag={drag}
-              hostedDocName={activityDocNames.get(pane.id)}
+              hostedPath={activityPaths.get(pane.id)}
               isFocused={pane.id === focusedPaneId}
               label={paneLabel(pane.id)}
               onActivityMount={registerActivityMount}
@@ -1085,12 +1085,12 @@ export function EditorWorkspace({
 
   if (singleDocumentSurface) {
     const pane = panes.find((candidate) => candidate.id === focusedPaneId) ?? panes[0];
-    if (deletedDocName !== null) {
+    if (deletedPath !== null) {
       return (
         <>
           {renderHeader(null)}
           <div data-editor-workspace="" className="relative min-h-0 flex-1 overflow-hidden">
-            <NoteWindowDeletedState docName={deletedDocName} />
+            <NoteWindowDeletedState documentPath={deletedPath} />
           </div>
         </>
       );
@@ -1102,7 +1102,7 @@ export function EditorWorkspace({
           {pane ? (
             <WorkspacePane
               drag={null}
-              hostedDocName={activityDocNames.get(pane.id)}
+              hostedPath={activityPaths.get(pane.id)}
               isFocused
               label={paneLabel(pane.id)}
               onActivityMount={registerActivityMount}
@@ -1116,7 +1116,7 @@ export function EditorWorkspace({
             ? renderActivityPool?.({
                 activityHosts,
                 parkingHost,
-                visibleDocNames,
+                visiblePaths,
                 actionHosts,
               })
             : null}
@@ -1198,8 +1198,8 @@ export function EditorWorkspace({
           ? renderActivityPool?.({
               activityHosts,
               parkingHost,
-              visibleDocNames,
-              presentedDocNames,
+              visiblePaths,
+              presentedPaths,
               actionHosts,
             })
           : null}

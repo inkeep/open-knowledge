@@ -9,7 +9,7 @@ import { expectPageListDoublesToConform } from '@/components/page-list-contract.
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -48,29 +48,29 @@ const OPEN_DOC = 'config.json';
 const RENAMED_DOC = 'settings/config.json';
 const TEXT = '{"a":2}\n';
 
-function makeEntry(docName: string): FakePoolEntry {
+function makeEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, TEXT);
   return {
-    docName,
+    documentPath,
     provider: {
       document,
       awareness: new Awareness(document),
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
 }
 
-function pool(docName: string) {
+function pool(documentPath: string) {
   return (
     <ConflictsProvider>
       <EditorActivityPool
-        activeDocName={docName}
-        focusedDocName={docName}
+        activePath={documentPath}
+        focusedPath={documentPath}
         isSourceMode={false}
         onRecycle={() => {}}
       />

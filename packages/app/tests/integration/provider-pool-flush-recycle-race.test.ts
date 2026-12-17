@@ -24,16 +24,16 @@ describe('flush-on-hide racing a mismatch recycle', () => {
   it('does not double-apply the unsynced delta (buffer-replay stays exactly-once)', async () => {
     let server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
-    const docName = `flush-race-${crypto.randomUUID()}.md`;
-    const response = await createPageRequest(server.port, { path: docName });
+    const documentPath = `flush-race-${crypto.randomUUID()}.md`;
+    const response = await createPageRequest(server.port, { path: documentPath });
     expect(response.ok).toBe(true);
-    await agentWriteMd(server.port, FIXTURE, { docName, position: 'replace' });
+    await agentWriteMd(server.port, FIXTURE, { documentPath, position: 'replace' });
 
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
-    pool.open(docName);
-    pool.setActive(docName);
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
     await wait(150);
@@ -71,7 +71,7 @@ describe('flush-on-hide racing a mismatch recycle', () => {
     );
 
     const disk = await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (content) => content.includes(MARKER),
       { timeoutMs: 8_000, settleMs: 400 },
     );

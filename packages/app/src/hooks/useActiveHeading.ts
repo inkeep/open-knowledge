@@ -16,7 +16,7 @@ import { sourceHeadingLines } from '@/editor/source-heading-lines';
 import { getEditorView } from '@/editor/utils/get-editor-view';
 
 export interface HeldHeading {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly slug: string;
 }
 
@@ -35,7 +35,7 @@ interface Measured {
 }
 
 interface Reading {
-  readonly docName: string | undefined;
+  readonly documentPath: string | undefined;
   readonly slug: string;
   readonly published: readonly HeadingEntry[];
   readonly live: readonly HeadingEntry[];
@@ -60,12 +60,12 @@ export function useActiveHeading(
   headings: readonly HeadingEntry[],
   options: {
     isSourceMode?: boolean;
-    docName?: string;
+    documentPath?: string;
     held?: HeldHeading | null;
     onReveal?: (slug: string) => void;
   } = {},
 ): string | undefined {
-  const { isSourceMode = false, docName, held = null } = options;
+  const { isSourceMode = false, documentPath, held = null } = options;
   const [activeSlug, setActiveSlug] = useState<string | undefined>();
   const lastReading = useRef<Reading | null>(null);
   const reveal = useEffectEvent((slug: string) => options.onReveal?.(slug));
@@ -74,12 +74,12 @@ export function useActiveHeading(
 
   const sourceView = useSyncExternalStore(
     subscribeFullPageCmViewRegistry,
-    () => (docName ? getMarkdownSourceViewForDoc(docName) : null),
+    () => (documentPath ? getMarkdownSourceViewForDoc(documentPath) : null),
     () => null,
   );
   const editor = useSyncExternalStore(
     subscribeEditorRegistry,
-    () => (docName ? getEditorForDoc(docName) : null),
+    () => (documentPath ? getEditorForDoc(documentPath) : null),
     () => null,
   );
 
@@ -128,7 +128,8 @@ export function useActiveHeading(
     function heldSlug(tops: readonly (number | null)[]): string | undefined {
       const hold = holdRef.current;
       if (!hold || hold.released) return undefined;
-      const row = hold.heading.docName === docName ? slugs.indexOf(hold.heading.slug) : -1;
+      const row =
+        hold.heading.documentPath === documentPath ? slugs.indexOf(hold.heading.slug) : -1;
       const top = row === -1 ? null : (tops[row] ?? null);
       const movedByUser =
         hold.userScrolled && hold.top !== null && top !== null && Math.abs(top - hold.top) > 1;
@@ -156,7 +157,7 @@ export function useActiveHeading(
       if (!sameHeadings(headings, measured.headings)) {
         const hold = holdRef.current;
         const clicked =
-          hold && !hold.released && hold.heading.docName === docName
+          hold && !hold.released && hold.heading.documentPath === documentPath
             ? slugs.indexOf(hold.heading.slug)
             : -1;
         const anchor =
@@ -172,11 +173,11 @@ export function useActiveHeading(
         tops = alignment.map((index) => (index < 0 ? null : measured.tops[index]));
       }
       const slug = heldSlug(tops) ?? slugs[readingRow(tops)];
-      lastReading.current = { docName, slug, published: headings, live: measured.headings };
+      lastReading.current = { documentPath, slug, published: headings, live: measured.headings };
       setActiveSlug(slug);
       if (
         !previous ||
-        previous.docName !== docName ||
+        previous.documentPath !== documentPath ||
         (previous.slug !== slug &&
           (movedByReader ||
             (sameHeadings(previous.published, headings) &&
@@ -222,7 +223,7 @@ export function useActiveHeading(
         rafRef.current = null;
       }
     };
-  }, [headings, isSourceMode, sourceView, editor, docName, held]);
+  }, [headings, isSourceMode, sourceView, editor, documentPath, held]);
 
   return activeSlug;
 }

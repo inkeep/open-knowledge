@@ -5,13 +5,13 @@ test('Escape from find keeps the reading position when the caret is off-screen',
   page,
   api,
 }) => {
-  const docName = `test-find-escape-scroll-${randomUUID()}`;
+  const documentPath = `test-find-escape-scroll-${randomUUID()}`;
   const paragraphs = Array.from(
     { length: 160 },
     (_, index) => `Paragraph ${index} needle filler text that wraps across the reading column.`,
   );
-  await api.seedDocs([{ name: docName, markdown: `# Top\n\n${paragraphs.join('\n\n')}` }]);
-  await page.goto(`/#/${docName}.md`);
+  await api.seedDocs([{ name: documentPath, markdown: `# Top\n\n${paragraphs.join('\n\n')}` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
@@ -45,9 +45,9 @@ test('Escape from find keeps the reading position when the caret is off-screen',
 
 for (const timing of ['during', 'after']) {
   test(`Escape closes find/replace ${timing} tooltip exit`, async ({ page, api }, testInfo) => {
-    const docName = `test-find-escape-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '# Find\n\nneedle one needle two.' }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-find-escape-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '# Find\n\nneedle one needle two.' }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');

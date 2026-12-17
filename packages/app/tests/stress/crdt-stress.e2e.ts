@@ -14,11 +14,11 @@ test('S6: multi-turn stress — large content + user edits', async ({ page, api 
   });
   page.on('pageerror', (e) => logs.push({ type: 'uncaught', text: e.message }));
 
-  const docName = `test-crdtstress-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
+  const documentPath = `test-crdtstress-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider), null, {
     timeout: 15_000,
   });
@@ -35,7 +35,7 @@ test('S6: multi-turn stress — large content + user edits', async ({ page, api 
       return len;
     });
 
-    await api.appendDoc(docName, FIXTURE);
+    await api.appendDoc(documentPath, FIXTURE);
 
     await page.waitForFunction(
       (expected: number) =>

@@ -26,15 +26,15 @@ function lookupOf(paths: readonly string[]): PageAddressLookup {
 }
 
 function listingOf(documents: readonly string[]): PageAddressListing {
-  const paths = new Map(documents.map((path) => [path, storedDocumentPath(path)]));
+  const paths = new Set(documents.map(storedDocumentPath));
   return { index: documentIndexOf(paths, true), ...lookupOf(documents) };
 }
 
 const at = (path: string) => ({ kind: 'doc', path: storedDocumentPath(path) }) as const;
 const folderAt = (folderPath: string) => ({ kind: 'folder', folderPath }) as const;
-const openDoc = (docName: string) => ({
+const openDoc = (documentPath: string) => ({
   kind: 'open',
-  target: { kind: 'doc', target: docName, docName },
+  target: { kind: 'doc', target: documentPath, documentPath },
 });
 
 const lookup = lookupOf([
@@ -202,24 +202,24 @@ describe('resolvePageAddress', () => {
 
 describe('linkAddress', () => {
   test.each([
-    ['roadmap', { kind: 'doc', docName: 'Roadmap.md' }],
-    ['Roadmap.md', { kind: 'doc', docName: 'Roadmap.md' }],
-    ['Launch Plan', { kind: 'doc', docName: 'notes/Launch Plan.md' }],
-    ['launch-plan', { kind: 'doc', docName: 'notes/Launch Plan.md' }],
-    ['Guides', { kind: 'doc', docName: 'guides/index.md' }],
+    ['roadmap', { kind: 'doc', documentPath: 'Roadmap.md' }],
+    ['Roadmap.md', { kind: 'doc', documentPath: 'Roadmap.md' }],
+    ['Launch Plan', { kind: 'doc', documentPath: 'notes/Launch Plan.md' }],
+    ['launch-plan', { kind: 'doc', documentPath: 'notes/Launch Plan.md' }],
+    ['Guides', { kind: 'doc', documentPath: 'guides/index.md' }],
     ['guides', { kind: 'folder', folderPath: 'guides' }],
   ] as const)('a link written as %s resolves to %j', (spelling, address) => {
     expect(linkAddress(spelling, lookup)).toEqual(address);
   });
 
   test('a link to a page that does not exist keeps its spelling', () => {
-    expect(linkAddress('Brand New', lookup)).toEqual({ kind: 'doc', docName: 'Brand New' });
+    expect(linkAddress('Brand New', lookup)).toEqual({ kind: 'doc', documentPath: 'Brand New' });
   });
 
   test('a managed page keeps its own name', () => {
     expect(linkAddress('__skill__/global/demo', lookup)).toEqual({
       kind: 'doc',
-      docName: '__skill__/global/demo',
+      documentPath: '__skill__/global/demo',
     });
   });
 });

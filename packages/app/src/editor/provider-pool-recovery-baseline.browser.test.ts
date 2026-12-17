@@ -140,14 +140,14 @@ function typeParagraph(doc: Y.Doc, text: string) {
 
 afterEach(async () => {
   for (const pool of pools.splice(0)) {
-    for (const docName of pool.entries.keys())
-      await pool.closeAndClearPersistence(docName).catch(() => {});
+    for (const documentPath of pool.entries.keys())
+      await pool.closeAndClearPersistence(documentPath).catch(() => {});
     pool.dispose();
   }
   for (const session of sessions.splice(0)) session.dispose();
 });
 
-async function recoveredCopies(docName: string) {
+async function recoveredCopies(documentPath: string) {
   return (
     await readRecoveredEdits({
       namespace,
@@ -155,12 +155,12 @@ async function recoveredCopies(docName: string) {
       storageScope: cloudBrainScope(ACCOUNT),
     })
   )
-    .filter((edit) => edit.docName === docName)
+    .filter((edit) => edit.documentPath === documentPath)
     .map((edit) => edit.markdown);
 }
 
-async function openSyncedPage(pool: ProviderPool, docName: string, page?: string) {
-  const entry = activeEntry(pool.open(docName));
+async function openSyncedPage(pool: ProviderPool, documentPath: string, page?: string) {
+  const entry = activeEntry(pool.open(documentPath));
   entry.observerCleanup = () => {};
   const server = new Y.Doc();
   onTestFinished(() => server.destroy());
@@ -169,7 +169,7 @@ async function openSyncedPage(pool: ProviderPool, docName: string, page?: string
     server.getText('source').insert(0, `${page}\n`);
     typeParagraph(server, page);
   }
-  pool.setActive(docName);
+  pool.setActive(documentPath);
   await connectWire(entry, server);
   expect(entry.hasSynced).toBe(true);
   return { entry, server, client: entry.provider.document };
@@ -191,8 +191,8 @@ function settleOnServer(
 
 test('a page deleted elsewhere after edits the server already settled keeps one recovery copy of the unsent edits', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   typeParagraph(client, 'Online line.');
   expect(entry.provider.unsyncedChanges).toBe(1);
@@ -202,17 +202,17 @@ test('a page deleted elsewhere after edits the server already settled keeps one 
   typeParagraph(client, ' Offline edit that was never sent.');
   expect(entry.provider.unsyncedChanges).toBe(1);
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  expect(await recoveredCopies(docName)).toEqual([
+  expect(await recoveredCopies(documentPath)).toEqual([
     'Online line. Offline edit that was never sent.\n',
   ]);
 });
 
 test('a page deleted elsewhere after online rich-text typing and an offline page-text edit keeps one copy with the unsent edit', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   typeParagraph(client, 'Online line.');
   settleOnServer(entry, server, client, (doc) => doc.getText('source').insert(0, 'Online line.\n'));
@@ -222,15 +222,15 @@ test('a page deleted elsewhere after online rich-text typing and an offline page
   source.insert(source.length, 'Offline line.\n');
   expect(entry.provider.unsyncedChanges).toBe(1);
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  expect(await recoveredCopies(docName)).toEqual(['Online line.\nOffline line.\n']);
+  expect(await recoveredCopies(documentPath)).toEqual(['Online line.\nOffline line.\n']);
 });
 
 test('a page deleted elsewhere keeps the unsent rich-text deletion beside an unsent page-text insertion', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   client.getText('source').insert(0, 'Online line.\n');
   settleOnServer(entry, server, client, (doc) => typeParagraph(doc, 'Online line.'));
@@ -241,9 +241,9 @@ test('a page deleted elsewhere keeps the unsent rich-text deletion beside an uns
   source.insert(source.length, 'Offline line.\n');
   (paragraph.get(0) as Y.XmlText).delete(0, 'Online '.length);
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Online line.\nOffline line.\n');
   expect(copies.some((markdown) => markdown.trim() === 'line.')).toBe(true);
   expect(copies).toHaveLength(2);
@@ -251,8 +251,8 @@ test('a page deleted elsewhere keeps the unsent rich-text deletion beside an uns
 
 test('an edit refused after the server settled earlier typing keeps one recovery copy of the unsent rich-text edit', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   typeParagraph(client, 'Online line.');
   settleOnServer(entry, server, client, (doc) => doc.getText('source').insert(0, 'Online line.\n'));
@@ -263,13 +263,13 @@ test('an edit refused after the server settled earlier typing keeps one recovery
     reason: COLLABORATION_REJECTION.editAccessRequired,
   });
 
-  await expect.poll(() => recoveredCopies(docName)).toEqual(['Online line. Refused edit.\n']);
+  await expect.poll(() => recoveredCopies(documentPath)).toEqual(['Online line. Refused edit.\n']);
 });
 
 test('a page with saved content deleted elsewhere after an offline page-text insertion and rich-text deletion keeps both unsent edits', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, client } = await openSyncedPage(pool, docName, 'Alpha Beta');
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, client } = await openSyncedPage(pool, documentPath, 'Alpha Beta');
   const paragraph = client.getXmlFragment('default').get(0) as Y.XmlElement;
   expect(client.getText('source').toString()).toBe('Alpha Beta\n');
   expect((paragraph.get(0) as Y.XmlText).toString()).toBe('Alpha Beta');
@@ -278,9 +278,9 @@ test('a page with saved content deleted elsewhere after an offline page-text ins
   (paragraph.get(0) as Y.XmlText).delete('Alpha '.length, 'Beta'.length);
   expect(entry.provider.unsyncedChanges).toBeGreaterThan(0);
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Source add. Alpha Beta\n');
   expect(copies.some((markdown) => markdown.trim() === 'Alpha')).toBe(true);
   expect(copies).toHaveLength(2);
@@ -288,8 +288,8 @@ test('a page with saved content deleted elsewhere after an offline page-text ins
 
 test('a page replaced by another version after offline edits in both editors keeps every unsent edit', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, client } = await openSyncedPage(pool, docName, 'Alpha Beta');
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, client } = await openSyncedPage(pool, documentPath, 'Alpha Beta');
   const paragraph = client.getXmlFragment('default').get(0) as Y.XmlElement;
   client.getText('source').insert(0, 'Source add. ');
   (paragraph.get(0) as Y.XmlText).delete('Alpha '.length, 'Beta'.length);
@@ -301,9 +301,9 @@ test('a page replaced by another version after offline edits in both editors kee
   typeParagraph(replacement, 'Replacement page.');
   sendFromServer(entry, messageYjsSyncStep2, Y.encodeStateAsUpdate(replacement));
   entry.provider.emit('authenticationFailed', { reason: 'doc-lineage-mismatch' });
-  await expect.poll(() => pool.entries.get(docName)?.provider).not.toBe(entry.provider);
+  await expect.poll(() => pool.entries.get(documentPath)?.provider).not.toBe(entry.provider);
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Source add. Alpha Beta\n');
   expect(copies.some((markdown) => markdown.trim() === 'Alpha')).toBe(true);
   expect(copies).toHaveLength(2);
@@ -311,8 +311,8 @@ test('a page replaced by another version after offline edits in both editors kee
 
 test('a page deleted elsewhere after a resync while two rich-text edits were in flight keeps the edit the server never acknowledged', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   typeParagraph(client, 'First.');
   typeParagraph(client, ' Second.');
@@ -327,9 +327,9 @@ test('a page deleted elsewhere after a resync while two rich-text edits were in 
   const source = client.getText('source');
   source.insert(source.length, 'Offline line.\n');
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Offline line.\n');
   expect(copies).toContain('First. Second.\n');
   expect(copies).toHaveLength(2);
@@ -337,8 +337,8 @@ test('a page deleted elsewhere after a resync while two rich-text edits were in 
 
 test('a page deleted elsewhere after a resync while a rich-text deletion was in flight keeps the unacknowledged deletion', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName, 'Alpha Beta');
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath, 'Alpha Beta');
   const paragraph = client.getXmlFragment('default').get(0) as Y.XmlElement;
 
   (paragraph.get(0) as Y.XmlText).insert(0, 'Gamma ');
@@ -353,9 +353,9 @@ test('a page deleted elsewhere after a resync while a rich-text deletion was in 
 
   client.getText('source').insert(0, 'Source add. ');
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Source add. Alpha Beta\n');
   expect(copies.some((markdown) => markdown.trim() === 'Gamma Alpha')).toBe(true);
   expect(copies).toHaveLength(2);
@@ -363,8 +363,8 @@ test('a page deleted elsewhere after a resync while a rich-text deletion was in 
 
 test('a page deleted elsewhere after a reconnect keeps a rich-text edit lost with the closed connection beside the unsent page-text edit', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath);
 
   typeParagraph(client, 'Lost line.');
   const source = client.getText('source');
@@ -381,9 +381,9 @@ test('a page deleted elsewhere after a reconnect keeps a rich-text edit lost wit
   acknowledgeFromServer(entry);
   source.insert(source.length, 'Unsent line.\n');
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Lost line.\n');
   expect(copies).toContain('Queued line.\nUnsent line.\n');
   expect(copies).toHaveLength(2);
@@ -391,8 +391,8 @@ test('a page deleted elsewhere after a reconnect keeps a rich-text edit lost wit
 
 test('a page deleted elsewhere after a reconnect keeps a rich-text deletion lost with the closed connection', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName, 'Alpha Beta');
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath, 'Alpha Beta');
   const paragraph = client.getXmlFragment('default').get(0) as Y.XmlElement;
 
   (paragraph.get(0) as Y.XmlText).delete('Alpha '.length, 'Beta'.length);
@@ -410,9 +410,9 @@ test('a page deleted elsewhere after a reconnect keeps a rich-text deletion lost
   acknowledgeFromServer(entry);
   source.insert(source.length, 'Unsent line.\n');
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  const copies = await recoveredCopies(docName);
+  const copies = await recoveredCopies(documentPath);
   expect(copies).toContain('Queued line.\nAlpha Beta\nUnsent line.\n');
   expect(copies.some((markdown) => markdown.trim() === 'Alpha')).toBe(true);
   expect(copies).toHaveLength(2);
@@ -420,8 +420,8 @@ test('a page deleted elsewhere after a reconnect keeps a rich-text deletion lost
 
 test('a page deleted elsewhere after an acknowledged rich-text deletion and an offline page-text insertion keeps one copy', async () => {
   const pool = createPool();
-  const docName = `page-${crypto.randomUUID()}`;
-  const { entry, server, client } = await openSyncedPage(pool, docName, 'Alpha Beta');
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const { entry, server, client } = await openSyncedPage(pool, documentPath, 'Alpha Beta');
   const paragraph = client.getXmlFragment('default').get(0) as Y.XmlElement;
 
   (paragraph.get(0) as Y.XmlText).delete('Alpha '.length, 'Beta'.length);
@@ -432,7 +432,7 @@ test('a page deleted elsewhere after an acknowledged rich-text deletion and an o
 
   client.getText('source').insert(0, 'Source add. ');
 
-  await pool.closeAndClearPersistence(docName, false, 'document-deleted');
+  await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
 
-  expect(await recoveredCopies(docName)).toEqual(['Source add. Alpha \n']);
+  expect(await recoveredCopies(documentPath)).toEqual(['Source add. Alpha \n']);
 });

@@ -185,11 +185,11 @@ export function railTrackOffset(
 
 function V1CommentMarginRail({
   editor,
-  docName,
+  documentPath,
   docId,
 }: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   docId: string;
 }) {
   const { t } = useLingui();
@@ -314,7 +314,7 @@ function V1CommentMarginRail({
       scrollPropertyRowIntoView(thread.target.key);
     } else {
       const [range] = thread ? locateCommentThreadRanges(editor.state.doc, [thread]) : [];
-      if (range) scrollAnchorIntoView(editor, range, docName);
+      if (range) scrollAnchorIntoView(editor, range, documentPath);
     }
   }
 
@@ -569,7 +569,7 @@ function RailScrubTrack({
 
 export function CommentMarginRail(props: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   docId: string | null;
 }) {
   const available = useCommentsAvailable();

@@ -22,7 +22,7 @@ export async function waitForTransport(
 export function makeTransportProof(
   server: TestServer,
   provider: HocuspocusProvider,
-  docName: string,
+  documentPath: string,
   timeoutMs: number = STAGE_TIMEOUT_MS,
 ): () => Promise<void> {
   return async () => {
@@ -32,7 +32,7 @@ export function makeTransportProof(
     const observer = new HocuspocusProvider({
       token: JSON.stringify({ clientConnectionType: 'browser' }),
       url: `${server.wsUrl}/collab`,
-      name: docName,
+      name: documentPath,
       document: relayed,
     });
     try {

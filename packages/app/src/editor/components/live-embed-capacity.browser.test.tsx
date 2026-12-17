@@ -90,15 +90,15 @@ function inDocument(editable: boolean, children: ReactNode) {
 
 function fillTheLiveReferencePool(): string[] {
   const others = Array.from({ length: LIVE_DOC_POOL_MAX }, (_, index) => `other/doc-${index}`);
-  for (const docName of others) {
-    const acquired = acquireLiveDocProvider(docName, live.session);
-    if (!acquired.ok) throw new Error(`the pool refused ${docName} while filling it`);
+  for (const documentPath of others) {
+    const acquired = acquireLiveDocProvider(documentPath, live.session);
+    if (!acquired.ok) throw new Error(`the pool refused ${documentPath} while filling it`);
   }
   return others;
 }
 
-async function providerFor(docName: (name: string) => boolean) {
-  return await vi.waitUntil(() => live.FakeProvider.instances.find((p) => docName(p.name)));
+async function providerFor(documentPath: (name: string) => boolean) {
+  return await vi.waitUntil(() => live.FakeProvider.instances.find((p) => documentPath(p.name)));
 }
 
 function deliver(provider: InstanceType<typeof live.FakeProvider>, text: string) {

@@ -5,8 +5,9 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 
 vi.mock(import('./internal-doc-preview.ts'), async (importOriginal) => ({
   ...(await importOriginal()),
-  loadDocContent: (docName: string) => Promise.resolve(`# Heading\n\nBody of ${docName}.`),
-  loadBacklinkCount: (docName: string) => Promise.resolve(docName === 'a.md' ? 3 : 5),
+  loadDocContent: (documentPath: string) =>
+    Promise.resolve(`# Heading\n\nBody of ${documentPath}.`),
+  loadBacklinkCount: (documentPath: string) => Promise.resolve(documentPath === 'a.md' ? 3 : 5),
 }));
 
 const pageListValue = () =>
@@ -32,8 +33,8 @@ interface RenderFrame {
 
 const renderLog: RenderFrame[] = [];
 
-function Probe({ docName }: { docName: string | null }) {
-  const preview = useInternalDocPreview({ docName, anchor: null, enabled: true });
+function Probe({ documentPath }: { documentPath: string | null }) {
+  const preview = useInternalDocPreview({ documentPath, anchor: null, enabled: true });
   renderLog.push({
     title: preview?.title,
     excerpt: preview?.excerpt,
@@ -51,7 +52,7 @@ describe('useInternalDocPreview target binding', () => {
   afterEach(cleanup);
 
   test('async fields fill in for the bound target', async () => {
-    const { getByTestId } = render(<Probe docName="a.md" />);
+    const { getByTestId } = render(<Probe documentPath="a.md" />);
     await flushAsyncFields();
     expect(getByTestId('excerpt').textContent).toBe('Body of a.md.');
     const last = renderLog.at(-1);
@@ -59,12 +60,12 @@ describe('useInternalDocPreview target binding', () => {
   });
 
   test('a chip-to-chip target change never mixes the new title with stale async fields', async () => {
-    const { rerender, getByTestId } = render(<Probe docName="a.md" />);
+    const { rerender, getByTestId } = render(<Probe documentPath="a.md" />);
     await flushAsyncFields();
     expect(getByTestId('excerpt').textContent).toBe('Body of a.md.');
 
     renderLog.length = 0;
-    rerender(<Probe docName="b.md" />);
+    rerender(<Probe documentPath="b.md" />);
 
     expect(renderLog[0]).toEqual({ title: 'Doc B', excerpt: undefined, backlinkCount: undefined });
 

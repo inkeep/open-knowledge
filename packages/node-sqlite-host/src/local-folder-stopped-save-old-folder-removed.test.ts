@@ -77,11 +77,11 @@ function topLevel(host: LocalFolderHost): Promise<string[]> {
   return itemsIn(host, '');
 }
 
-async function pageStatus(host: LocalFolderHost, docName: string): Promise<number> {
+async function pageStatus(host: LocalFolderHost, documentPath: string): Promise<number> {
   const { status } = await call(
     host,
     'GET',
-    `documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
   );
   return status;
 }
@@ -109,11 +109,12 @@ type NotedPass = Awaited<ReturnType<typeof reconcileNotingFolder>>;
 async function folderState(
   host: LocalFolderHost,
   passes: readonly NotedPass[],
-  docNames: readonly string[],
+  documentPaths: readonly string[],
 ) {
   const last = passes.at(-1)?.pass;
   const pages: Record<string, number> = {};
-  for (const docName of docNames) pages[docName] = await pageStatus(host, docName);
+  for (const documentPath of documentPaths)
+    pages[documentPath] = await pageStatus(host, documentPath);
   return {
     afterEachPass: passes.map(({ noted }) => noted),
     topLevel: await topLevel(host),

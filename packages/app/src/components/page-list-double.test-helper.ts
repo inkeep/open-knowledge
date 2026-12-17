@@ -5,10 +5,7 @@ import { type DocumentIndex, documentIndexOf } from '@/editor/document-index';
 export type PageList = NonNullable<ReturnType<typeof useOptionalPageList>>;
 
 function listedPagesIndex(pages: ReadonlySet<string>, authoritative: boolean): DocumentIndex {
-  return documentIndexOf(
-    new Map(Array.from(pages, (path) => [path, storedDocumentPath(path)])),
-    authoritative,
-  );
+  return documentIndexOf(new Set(Array.from(pages, storedDocumentPath)), authoritative);
 }
 
 export function pageListDouble(overrides: Partial<PageList> = {}): PageList {

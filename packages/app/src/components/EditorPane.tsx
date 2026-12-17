@@ -136,7 +136,7 @@ const EDITOR_PANE_MENU_ACTIONS = [
 export type EditorMode = EditorModeValue;
 
 type ModeChangeState = {
-  docName: string | null;
+  documentPath: string | null;
   provider: HocuspocusProvider | null;
   mode: EditorModeValue;
   setMode: (mode: EditorModeValue) => void;
@@ -154,14 +154,14 @@ function useModeChangeHandler(state: ModeChangeState) {
       return;
     }
     const currentState = current.current;
-    if (currentState.docName && currentState.provider && currentState.mode !== mode) {
+    if (currentState.documentPath && currentState.provider && currentState.mode !== mode) {
       captureModeSwitchAnchor({
         from: currentState.mode,
         to: mode,
-        docName: currentState.docName,
+        documentPath: currentState.documentPath,
         ytext: currentState.provider.document.getText('source'),
       });
-      requestPreviewTabPromotion(currentState.docName);
+      requestPreviewTabPromotion(currentState.documentPath);
     }
     currentState.setMode(mode);
     currentState.setPersistedMode(mode);
@@ -319,7 +319,7 @@ function usePaneVisibilityHandlers(state: PaneVisibilityState) {
 }
 
 type SelectionHandoffState = {
-  activeDocName: string | null;
+  activePath: string | null;
   editingSurface: EditorSurface;
   effectiveEditorVisible: boolean;
   askAiPassageCards: boolean;
@@ -343,7 +343,7 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
         const noteForAgent =
           note === undefined ? '' : passageNoteForAgent(note.text, note.mentions);
         const pasteFor = (route?: BrainReadRoute) =>
-          `${composeTerminalSelectionPaste(snapshot.docName, snapshot.markdown, route)}\n\n${noteForAgent}`;
+          `${composeTerminalSelectionPaste(snapshot.documentPath, snapshot.markdown, route)}\n\n${noteForAgent}`;
         const text = pasteFor();
         const selection = {
           ...(askAiPassageCards ? { passage: passageAttachment(snapshot, note) } : {}),
@@ -356,9 +356,9 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
       },
   );
   const [sendSelectionToTerminal] = useState(() => (newTab: boolean, target?: 'agents') => {
-    const { activeDocName, editingSurface, effectiveEditorVisible } = current.current;
-    if (!effectiveEditorVisible || activeDocName == null) return false;
-    const snapshot = readCurrentSelectionContext(activeDocName, editingSurface);
+    const { activePath, editingSurface, effectiveEditorVisible } = current.current;
+    if (!effectiveEditorVisible || activePath == null) return false;
+    const snapshot = readCurrentSelectionContext(activePath, editingSurface);
     if (snapshot === null || snapshot.markdown.trim() === '') return false;
     stageSelection(snapshot, { newTab, target });
     return true;
@@ -434,17 +434,17 @@ function usePaneExtentPublisher(state: PaneExtentPublisherState) {
 
 function NoteWindowModeToggle({
   provider,
-  docName,
+  documentPath,
   editorMode,
   onModeChange,
 }: {
   provider: HocuspocusProvider | null;
-  docName: string | null;
+  documentPath: string | null;
   editorMode: EditorModeValue;
   onModeChange: (mode: EditorModeValue) => void;
 }) {
   const syncStatus = useSyncStatus(provider);
-  const deckSource = useDeckSource(provider, docName);
+  const deckSource = useDeckSource(provider, documentPath);
   return (
     <EditorModeToggle
       deckSourceOnly={deckSource.isLiveDeck}
@@ -457,7 +457,7 @@ function NoteWindowModeToggle({
 
 type WorkspaceHeaderState = {
   noteWindow: boolean;
-  activeDocName: string | null;
+  activePath: string | null;
   activeProvider: HocuspocusProvider | null;
   editorMode: EditorModeValue;
   onModeChange: (mode: EditorModeValue) => void;
@@ -478,7 +478,7 @@ function WorkspaceHeader({
   fileActionsRef: WorkspaceHeaderChrome['fileActionsRef'];
   state: WorkspaceHeaderState;
 }) {
-  const activeEditorKind = useDocumentEditorKind(state.activeDocName);
+  const activeEditorKind = useDocumentEditorKind(state.activePath);
   const header = (
     <EditorHeader
       leading={leading}
@@ -488,7 +488,7 @@ function WorkspaceHeader({
         state.noteWindow && activeEditorKind !== null && activeEditorKind !== 'text' ? (
           <NoteWindowModeToggle
             provider={state.activeProvider}
-            docName={state.activeDocName}
+            documentPath={state.activePath}
             editorMode={state.editorMode}
             onModeChange={state.onModeChange}
           />
@@ -905,15 +905,15 @@ export function EditorPane() {
     if (!requestPreferredSession()) preferredRequestOwnerRef.current.pending += 1;
   }
 
-  const { activeDocName, activeProvider } = useDocumentContext();
+  const { activePath, activeProvider } = useDocumentContext();
   const { deckSource: activeDeckSource, fixedSurface: fixedEditingSurface } = usePageEditingSurface(
-    activeDocName,
+    activePath,
     activeProvider,
   );
   const editingSurface = fixedEditingSurface ?? editorMode;
   const { sendSelectionToTerminal, sendSelectionToAgents, askAiAboutSelection } =
     useSelectionHandoffHandlers({
-      activeDocName,
+      activePath,
       editingSurface,
       effectiveEditorVisible,
       askAiPassageCards,
@@ -931,14 +931,14 @@ export function EditorPane() {
   useEffect(() => {
     function onRawMdxNav(e: Event) {
       const detail = (e as CustomEvent<RawMdxNavDetail>).detail;
-      if (detail && activeDocName) {
-        rememberPendingSourceNavigation(activeDocName, { kind: 'raw-mdx', detail });
+      if (detail && activePath) {
+        rememberPendingSourceNavigation(activePath, { kind: 'raw-mdx', detail });
       }
       setEditorMode('source');
     }
     window.addEventListener(RAW_MDX_NAV_EVENT, onRawMdxNav);
     return () => window.removeEventListener(RAW_MDX_NAV_EVENT, onRawMdxNav);
-  }, [activeDocName, setEditorMode]);
+  }, [activePath, setEditorMode]);
 
   const launchNewChatEvent = useEffectEvent(() => launchNewChat());
   const toggleAgentsEvent = useEffectEvent(() => {
@@ -1102,8 +1102,7 @@ export function EditorPane() {
   useEffect(() => {
     let last: boolean | null = null;
     const publish = () => {
-      const snapshot =
-        activeDocName === null ? null : getSelectionContext(activeDocName, editingSurface);
+      const snapshot = activePath === null ? null : getSelectionContext(activePath, editingSurface);
       const hasEditorSelection = effectiveEditorVisible && (snapshot?.markdown ?? '').trim() !== '';
       if (hasEditorSelection === last) return;
       last = hasEditorSelection;
@@ -1112,7 +1111,7 @@ export function EditorPane() {
     };
     publish();
     return subscribeSelectionContext(publish);
-  }, [activeDocName, editingSurface, effectiveEditorVisible]);
+  }, [activePath, editingSurface, effectiveEditorVisible]);
 
   useEffect(() => {
     if (noteWindow) {
@@ -1180,7 +1179,7 @@ export function EditorPane() {
   }, [terminalVisible]);
 
   const handleModeChange = useModeChangeHandler({
-    docName: activeDocName,
+    documentPath: activePath,
     provider: activeProvider,
     mode: activeDeckSource.mode === 'latched' ? 'source' : editorMode,
     setMode: setEditorMode,
@@ -1196,20 +1195,20 @@ export function EditorPane() {
     handleModeChange(editorMode === 'source' ? 'wysiwyg' : 'source');
   });
   const canViewInSource =
-    editingSurface === 'wysiwyg' && Boolean(activeDocName) && Boolean(activeProvider);
+    editingSurface === 'wysiwyg' && Boolean(activePath) && Boolean(activeProvider);
 
   const requestViewInSourceEvent = useEffectEvent(() => {
     if (sourceModeHeld()) {
       announceSourceModeHeld();
       return;
     }
-    if (!canViewInSource || !activeDocName || !activeProvider) return;
+    if (!canViewInSource || !activePath || !activeProvider) return;
     revealEditorBeforeActing();
-    const editor = getEditorForDoc(activeDocName);
+    const editor = getEditorForDoc(activePath);
     if (!editor) return;
     requestViewInSource({
       editor,
-      docName: activeDocName,
+      documentPath: activePath,
       ytext: activeProvider.document.getText('source'),
     });
   });
@@ -1245,11 +1244,11 @@ export function EditorPane() {
   useEffect(() => {
     function onViewInSource(e: Event) {
       const detail = (e as CustomEvent<ViewInSourceDetail>).detail;
-      if (detail?.docName === activeDocName) setEditorMode('source');
+      if (detail?.documentPath === activePath) setEditorMode('source');
     }
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onViewInSource);
     return () => window.removeEventListener(VIEW_IN_SOURCE_EVENT, onViewInSource);
-  }, [activeDocName, setEditorMode]);
+  }, [activePath, setEditorMode]);
 
   return (
     <>
@@ -1273,7 +1272,7 @@ export function EditorPane() {
             onSessionPlacements={setPlacements}
             renderWorkspaceHeader={createWorkspaceHeaderRenderer({
               noteWindow,
-              activeDocName,
+              activePath,
               activeProvider,
               editorMode,
               onModeChange: handleModeChange,

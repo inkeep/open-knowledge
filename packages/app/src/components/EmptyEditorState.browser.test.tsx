@@ -36,13 +36,13 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => {
   return { ...actual, fetchDocumentListShared };
 });
 
-function documentListResult(docNames: readonly string[], request = 1): DocumentListing {
+function documentListResult(documentPaths: readonly string[], request = 1): DocumentListing {
   return {
-    entries: docNames.map((docName) => ({
+    entries: documentPaths.map((documentPath) => ({
       kind: 'document' as const,
-      docName,
+      documentPath,
       docExt: '.md',
-      path: `${docName}.md`,
+      path: `${documentPath}.md`,
       size: 12,
       modified: '2026-01-01T00:00:00.000Z',
       isSymlink: false,
@@ -85,8 +85,8 @@ const { subscribeToCreateTopLevelFile } = await import('@/lib/create-file-events
 describe('EmptyEditorState file creation with session panels', () => {
   test.each([[[]], [['welcome']]])(
     'the document-list fixture satisfies the real entry schema: %j',
-    (docNames) => {
-      const invalid = documentListResult(docNames).entries.filter(
+    (documentPaths) => {
+      const invalid = documentListResult(documentPaths).entries.filter(
         (entry) => !DocumentListEntrySchema.safeParse(entry).success,
       );
       expect(invalid).toEqual([]);
@@ -156,12 +156,12 @@ describe('EmptyEditorState file creation with session panels', () => {
   });
 
   test.each([
-    { project: 'with files', docNames: ['welcome'] },
-    { project: 'with no files', docNames: [] },
+    { project: 'with files', documentPaths: ['welcome'] },
+    { project: 'with no files', documentPaths: [] },
   ])(
     'only the Agents panel open on a brain $project shows the closed-panel view with its composer',
-    async ({ docNames }) => {
-      fetchDocumentListShared.mockResolvedValue(documentListResult(docNames));
+    async ({ documentPaths }) => {
+      fetchDocumentListShared.mockResolvedValue(documentListResult(documentPaths));
       const onCreate = vi.fn();
       const unsubscribe = subscribeToCreateTopLevelFile(onCreate);
       try {
@@ -208,12 +208,12 @@ describe('EmptyEditorState in an embedded host', () => {
   });
 
   test.each([
-    { brain: 'with files', docNames: ['welcome'], scenario: 'existing-repo' },
-    { brain: 'with no files', docNames: [], scenario: 'new-project' },
+    { brain: 'with files', documentPaths: ['welcome'], scenario: 'existing-repo' },
+    { brain: 'with no files', documentPaths: [], scenario: 'new-project' },
   ])(
     'with both panels closed shows the prompts for a brain $brain and no composer',
-    async ({ docNames, scenario }) => {
-      fetchDocumentListShared.mockResolvedValue(documentListResult(docNames));
+    async ({ documentPaths, scenario }) => {
+      fetchDocumentListShared.mockResolvedValue(documentListResult(documentPaths));
       const onCreate = vi.fn();
       onTestFinished(subscribeToCreateTopLevelFile(onCreate));
       render(<EmptyEditorState />);
@@ -256,9 +256,9 @@ describe('EmptyEditorState by what the host serves', () => {
 
   test.each([[[]], [['welcome']]])(
     'a store-backed host without local files keeps the minimal create affordance: %j',
-    async (docNames) => {
+    async (documentPaths) => {
       serveHost(false);
-      fetchDocumentListShared.mockResolvedValue(documentListResult(docNames));
+      fetchDocumentListShared.mockResolvedValue(documentListResult(documentPaths));
       const onCreate = vi.fn();
       const unsubscribe = subscribeToCreateTopLevelFile(onCreate);
       try {

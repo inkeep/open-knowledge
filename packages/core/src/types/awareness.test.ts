@@ -3,27 +3,27 @@ import {
   AGENT_THREAD_SENTINEL_DOC,
   CONNECTED_SENTINEL_DOC,
   followedAgentId,
-  isPresenceSentinelDocName,
+  isPresenceSentinelRoom,
   isPublishedAsAgent,
   isSameAgent,
   threadAgentSessionId,
 } from './awareness.ts';
 
-describe('isPresenceSentinelDocName', () => {
+describe('isPresenceSentinelRoom', () => {
   test('matches the presence sentinels', () => {
-    expect(isPresenceSentinelDocName(CONNECTED_SENTINEL_DOC)).toBe(true);
-    expect(isPresenceSentinelDocName(AGENT_THREAD_SENTINEL_DOC)).toBe(true);
+    expect(isPresenceSentinelRoom(CONNECTED_SENTINEL_DOC)).toBe(true);
+    expect(isPresenceSentinelRoom(AGENT_THREAD_SENTINEL_DOC)).toBe(true);
   });
 
   test('null / undefined are not sentinels', () => {
-    expect(isPresenceSentinelDocName(null)).toBe(false);
-    expect(isPresenceSentinelDocName(undefined)).toBe(false);
+    expect(isPresenceSentinelRoom(null)).toBe(false);
+    expect(isPresenceSentinelRoom(undefined)).toBe(false);
   });
 
-  test('exact match only — real parenthesised docNames are not sentinels', () => {
-    expect(isPresenceSentinelDocName('(WIP) draft')).toBe(false);
-    expect(isPresenceSentinelDocName('(2026-05-13) standup')).toBe(false);
-    expect(isPresenceSentinelDocName('articles/tea/terroir')).toBe(false);
+  test('exact match only — real parenthesised documentPaths are not sentinels', () => {
+    expect(isPresenceSentinelRoom('(WIP) draft')).toBe(false);
+    expect(isPresenceSentinelRoom('(2026-05-13) standup')).toBe(false);
+    expect(isPresenceSentinelRoom('articles/tea/terroir')).toBe(false);
   });
 });
 

@@ -849,7 +849,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
     const folder =
       markdown.explicitFolder ??
       (await resolveUploadPlacement(
-        { parentDocName: markdown.parent, placement: markdown.placement },
+        { parentPath: markdown.parent, placement: markdown.placement },
         () => brainAttachmentFolder(markdown.settingsApi, brainId, options),
       ));
     if (folder === undefined) return refuseMarkdownFolder(name, fail);
@@ -1254,7 +1254,7 @@ async function uploadParsed(
             name,
             sha256,
             ...placed,
-            ...(values.parent === undefined ? {} : { parentDocName: values.parent }),
+            ...(values.parent === undefined ? {} : { parentPath: values.parent }),
           },
           partSha256,
         )}`;

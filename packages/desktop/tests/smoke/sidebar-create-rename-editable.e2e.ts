@@ -68,23 +68,25 @@ async function openStartDocument(app: ElectronApplication, seed: SeededBrain): P
 async function createSidebarFileAndType(
   page: Page,
   seed: SeededBrain,
-  docName: string,
+  documentPath: string,
   bodyText: string,
 ): Promise<void> {
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   const renameInput = page.getByRole('textbox', { name: /rename Untitled\.md/i });
-  await renameInput.fill(docName);
+  await renameInput.fill(documentPath);
   await renameInput.press('Enter');
 
-  await expect(page.getByRole('treeitem', { name: new RegExp(`${docName}\\.md`) })).toBeVisible({
+  await expect(
+    page.getByRole('treeitem', { name: new RegExp(`${documentPath}\\.md`) }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect
     .poll(() => page.evaluate(() => window.location.hash), {
       timeout: 30_000,
-      message: `${docName} did not become active`,
+      message: `${documentPath} did not become active`,
     })
-    .toBe(`#/${docName}.md`);
+    .toBe(`#/${documentPath}.md`);
 
   const editor = page
     .locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)')
@@ -101,7 +103,7 @@ async function createSidebarFileAndType(
             !active.classList.contains('composer-prosemirror')
           );
         }),
-      { timeout: 5_000, message: `${docName} editor did not receive focus after rename` },
+      { timeout: 5_000, message: `${documentPath} editor did not receive focus after rename` },
     )
     .toBe(true);
 
@@ -110,10 +112,10 @@ async function createSidebarFileAndType(
   await expect
     .poll(
       () => {
-        const diskPath = join(seed.projectDir, `${docName}.md`);
+        const diskPath = join(seed.projectDir, `${documentPath}.md`);
         return existsSync(diskPath) ? readFileSync(diskPath, 'utf8') : '';
       },
-      { timeout: 10_000, message: `${docName} typed text was not persisted` },
+      { timeout: 10_000, message: `${documentPath} typed text was not persisted` },
     )
     .toContain(bodyText);
 }

@@ -1,8 +1,8 @@
 import {
-  isManagedArtifactDocName,
+  isManagedArtifactRoom,
   MANAGED_ARTIFACT_SCOPES,
   parseBrainSkillBundleDoc,
-  parseExternalSkillDocName,
+  parseExternalSkillPath,
   parseManagedArtifactName,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
@@ -27,7 +27,7 @@ import {
   type SkillPreviewHashTarget,
 } from '@/lib/doc-hash';
 import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
-import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath } from '@/lib/managed-artifact-doc-name';
 import { skillDisplayName } from '@/lib/skill-scope';
 import type { DocumentIndex } from './document-index';
 import {
@@ -64,11 +64,11 @@ interface KnownTabTargets {
   folderPaths: ReadonlySet<string>;
   assetPaths: ReadonlySet<string>;
   filePaths?: ReadonlySet<string>;
-  keepMissingDocName?: string | null;
-  keepHashDocName?: string | null;
+  keepMissingPath?: string | null;
+  keepHashPath?: string | null;
   keepFolderPaths?: ReadonlySet<string>;
   keepAssetPaths?: ReadonlySet<string>;
-  storedFileDocNames?: ReadonlySet<string>;
+  storedFilePaths?: ReadonlySet<string>;
 }
 
 const NO_PATHS: ReadonlySet<string> = new Set<string>();
@@ -207,8 +207,8 @@ function parseSkillPreviewTabBody(base: string): SkillPreviewHashTarget | null {
   return decodeSkillPreviewSegments(base.slice(SKILL_PREVIEW_TAB_PREFIX.length));
 }
 
-export function docTabId(docName: string): string {
-  return docName;
+export function docTabId(documentPath: string): string {
+  return documentPath;
 }
 
 export function folderTabId(folderPath: string): string {
@@ -233,7 +233,7 @@ export function tabItemKey(address: string, itemId: string): string {
 export function listedTabItems(
   entries: readonly Pick<
     DocumentListEntry,
-    'kind' | 'path' | 'docName' | 'docId' | 'assetId' | 'folderId'
+    'kind' | 'path' | 'documentPath' | 'docId' | 'assetId' | 'folderId'
   >[],
 ): TabItems {
   const byKey = new Map<string, string>();
@@ -244,8 +244,8 @@ export function listedTabItems(
     byAddress.set(address, key);
   }
   for (const entry of entries) {
-    if (entry.kind === 'document' && entry.docId && entry.docName) {
-      add(entry.docId, docTabId(entry.docName));
+    if (entry.kind === 'document' && entry.docId && entry.documentPath) {
+      add(entry.docId, docTabId(entry.documentPath));
     } else if (entry.kind === 'folder' && entry.folderId !== undefined) {
       add(entry.folderId, folderTabId(entry.path));
     } else if (entry.kind === 'asset' && entry.assetId) {
@@ -337,15 +337,15 @@ interface TabParts {
   prefix: string;
 }
 
-export function brainSkillTabParts(docName: string): TabParts | null {
-  const brainSkill = parseBrainSkillContentDocName(docName);
+export function brainSkillTabParts(documentPath: string): TabParts | null {
+  const brainSkill = parseBrainSkillContentPath(documentPath);
   if (brainSkill === null) return null;
   const display = skillDisplayName(brainSkill);
   return { baseName: display, extension: '', label: display, prefix: '' };
 }
 
 export function tabParts(path: string, docExt: string): TabParts {
-  const extSkill = parseExternalSkillDocName(path);
+  const extSkill = parseExternalSkillPath(path);
   if (extSkill) {
     const display = extSkill.rel
       ? (extSkill.rel.split('/').pop() ?? extSkill.rel)
@@ -367,7 +367,7 @@ export function tabParts(path: string, docExt: string): TabParts {
 
 export function getDocumentTabFolderHints(
   panes: readonly { openTabs: readonly string[] }[],
-  studioDocNames: ReadonlySet<string>,
+  studioPaths: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const foldersByLabel = new Map<string, Map<string, string>>();
   for (const pane of panes) {
@@ -375,15 +375,15 @@ export function getDocumentTabFolderHints(
       const tab = parseEditorTabId(tabId);
       if (
         tab.kind !== 'doc' ||
-        studioDocNames.has(tab.docName) ||
-        isManagedArtifactDocName(tab.docName)
+        studioPaths.has(tab.documentPath) ||
+        isManagedArtifactRoom(tab.documentPath)
       ) {
         continue;
       }
-      const { docName } = tab;
-      const parts = tabParts(docName, pageExtensionOf(docName));
+      const { documentPath } = tab;
+      const parts = tabParts(documentPath, pageExtensionOf(documentPath));
       const folders = foldersByLabel.get(parts.baseName) ?? new Map<string, string>();
-      folders.set(docName, parts.prefix.slice(0, -1));
+      folders.set(documentPath, parts.prefix.slice(0, -1));
       foldersByLabel.set(parts.baseName, folders);
     }
   }
@@ -392,17 +392,18 @@ export function getDocumentTabFolderHints(
   for (const folders of foldersByLabel.values()) {
     if (folders.size < 2) continue;
     const tabFolders = [...folders];
-    for (const [docName, folder] of tabFolders) {
+    for (const [documentPath, folder] of tabFolders) {
       let start = folder.lastIndexOf('/') + 1;
       while (start > 0) {
         const suffix = folder.slice(start);
         const shared = tabFolders.some(
-          ([other, path]) => other !== docName && (path === suffix || path.endsWith(`/${suffix}`)),
+          ([other, path]) =>
+            other !== documentPath && (path === suffix || path.endsWith(`/${suffix}`)),
         );
         if (!shared) break;
         start = folder.lastIndexOf('/', start - 2) + 1;
       }
-      hints.set(docName, folder.slice(start));
+      hints.set(documentPath, folder.slice(start));
     }
   }
   return hints;
@@ -410,8 +411,8 @@ export function getDocumentTabFolderHints(
 
 export function tabIdForNavigationTarget(
   target:
-    | { kind: 'doc'; docName: string }
-    | { kind: 'folder-index'; docName: string }
+    | { kind: 'doc'; documentPath: string }
+    | { kind: 'folder-index'; documentPath: string }
     | { kind: 'folder'; folderPath: string }
     | { kind: 'asset'; assetPath: string }
     | { kind: 'skill-file'; scope: SkillScope; name: string; path: string; host?: string }
@@ -424,14 +425,14 @@ export function tabIdForNavigationTarget(
         subtitle: string;
         level?: SkillScope;
       }
-    | { kind: 'large-file'; docName: string }
+    | { kind: 'large-file'; documentPath: string }
     | { kind: 'missing'; target: string },
 ): string | null {
   switch (target.kind) {
     case 'doc':
     case 'folder-index':
     case 'large-file':
-      return docTabId(target.docName);
+      return docTabId(target.documentPath);
     case 'folder':
       return folderTabId(target.folderPath);
     case 'missing':
@@ -448,7 +449,7 @@ export function tabIdForNavigationTarget(
 }
 
 export function parseEditorTabId(tabId: string):
-  | { kind: 'doc'; docName: string }
+  | { kind: 'doc'; documentPath: string }
   | { kind: 'folder'; folderPath: string }
   | { kind: 'asset'; assetPath: string }
   | { kind: 'skill-file'; scope: SkillScope; name: string; path: string; host?: string }
@@ -475,12 +476,12 @@ export function parseEditorTabId(tabId: string):
   if (skillFile) {
     return { kind: 'skill-file', ...skillFile };
   }
-  return { kind: 'doc', docName: base };
+  return { kind: 'doc', documentPath: base };
 }
 
-export function docNameForTabId(tabId: string): string | null {
+export function documentPathForTabId(tabId: string): string | null {
   const tab = parseEditorTabId(tabId);
-  return tab.kind === 'doc' ? tab.docName : null;
+  return tab.kind === 'doc' ? tab.documentPath : null;
 }
 
 export interface SavedActiveTab {
@@ -503,7 +504,7 @@ export function savedActiveTab(scope: ScopedStorageScope | undefined): SavedActi
 
 export function savedSessionOpensDocument(scope: ScopedStorageScope | undefined): boolean {
   const tab = savedActiveTab(scope);
-  return tab !== null && docNameForTabId(tab.tabId) !== null;
+  return tab !== null && documentPathForTabId(tab.tabId) !== null;
 }
 
 export type TabSessionRestoreOutcome = 'applied' | 'unread' | 'suppressed';
@@ -516,11 +517,11 @@ export function shouldPersistTabSession(
   return restoreOutcome === 'applied' || openTabCount > 0;
 }
 
-export function showsSkillChrome(docName: string, studio: boolean): boolean {
+export function showsSkillChrome(documentPath: string, studio: boolean): boolean {
   return (
     studio ||
-    parseManagedArtifactName(docName)?.kind === 'skill' ||
-    parseExternalSkillDocName(docName) != null
+    parseManagedArtifactName(documentPath)?.kind === 'skill' ||
+    parseExternalSkillPath(documentPath) != null
   );
 }
 
@@ -661,8 +662,8 @@ export function listedDocumentForFilePath(
 
 export type OpenedDocumentKind = 'page' | 'text';
 
-export function openedDocumentKind(docName: string, extension: string): OpenedDocumentKind {
-  return documentEditorKind(docName, extension) === 'markdown' ? 'page' : 'text';
+export function openedDocumentKind(documentPath: string, extension: string): OpenedDocumentKind {
+  return documentEditorKind(documentPath, extension) === 'markdown' ? 'page' : 'text';
 }
 
 export function textDocumentsTakenByPages(
@@ -692,8 +693,9 @@ function listedStoredFileForAddress(
   path: DocumentPath,
   targets: AddressListing,
 ): string | undefined {
-  const docName = targets.index.docNameAt(path);
-  if (docName !== undefined && resolveName(targets.pages, docName) !== undefined) return undefined;
+  const documentPath = targets.index.listedPath(path);
+  if (documentPath !== undefined && resolveName(targets.pages, documentPath) !== undefined)
+    return undefined;
   return (
     resolveName(targets.assetPaths, path) ??
     (targets.filePaths === undefined ? undefined : resolveName(targets.filePaths, path))
@@ -701,10 +703,12 @@ function listedStoredFileForAddress(
 }
 
 function hostOpensListedFileAsDocument(
-  docName: string,
+  documentPath: string,
   listing: Pick<KnownTabTargets, 'assetPaths' | 'filePaths'>,
 ): boolean {
-  return brainCapabilities().textDocuments === 'by-name' && isListedTextDocument(listing, docName);
+  return (
+    brainCapabilities().textDocuments === 'by-name' && isListedTextDocument(listing, documentPath)
+  );
 }
 
 export function storedFilePreviewForAddress(
@@ -734,11 +738,11 @@ export function reconcileTabWithKnownTargets(
   const {
     pages,
     folderPaths,
-    keepMissingDocName = null,
-    keepHashDocName = null,
+    keepMissingPath = null,
+    keepHashPath = null,
     keepFolderPaths = NO_PATHS,
     keepAssetPaths = NO_PATHS,
-    storedFileDocNames,
+    storedFilePaths,
   } = targets;
   const tab = parseEditorTabId(tabId);
   if (tab.kind === 'folder') {
@@ -749,20 +753,20 @@ export function reconcileTabWithKnownTargets(
   }
   if (tab.kind === 'asset') {
     if (isListedFilePath(tab.assetPath, targets) || keepAssetPaths.has(tab.assetPath)) return tabId;
-    const docName = resolveName(pages, tab.assetPath);
-    return docName === undefined ? null : docTabId(docName);
+    const documentPath = resolveName(pages, tab.assetPath);
+    return documentPath === undefined ? null : docTabId(documentPath);
   }
   if (tab.kind === 'skill-file') return tabId;
   if (tab.kind === 'skill-preview') return tabId;
-  if (tab.kind === 'doc' && parseBrainSkillBundleDoc(tab.docName)?.kind === 'skill') {
+  if (tab.kind === 'doc' && parseBrainSkillBundleDoc(tab.documentPath)?.kind === 'skill') {
     return tabId;
   }
-  if (storedFileDocNames?.has(tab.docName)) return assetTabId(tab.docName);
-  return pages.has(tab.docName) ||
-    isManagedArtifactDocName(tab.docName) ||
-    hostOpensListedFileAsDocument(tab.docName, targets) ||
-    tab.docName === keepMissingDocName ||
-    tab.docName === keepHashDocName
+  if (storedFilePaths?.has(tab.documentPath)) return assetTabId(tab.documentPath);
+  return pages.has(tab.documentPath) ||
+    isManagedArtifactRoom(tab.documentPath) ||
+    hostOpensListedFileAsDocument(tab.documentPath, targets) ||
+    tab.documentPath === keepMissingPath ||
+    tab.documentPath === keepHashPath
     ? tabId
     : null;
 }
@@ -791,15 +795,15 @@ export function remapOpenTabs(
   );
   const remapAssetPath = (assetPath: string) =>
     remapPathForAssetRenames(remapPathForFolderRenames(assetPath, folderMappings), assetMappings);
-  const remapDocTabBase = (docName: string, fallbackTabId: string): string => {
-    const renamedDocName = bySource.get(docName);
-    if (renamedDocName) return renamedDocName;
-    const assetPath = docToAssetBySource.get(docName);
+  const remapDocTabBase = (documentPath: string, fallbackTabId: string): string => {
+    const renamedPath = bySource.get(documentPath);
+    if (renamedPath) return renamedPath;
+    const assetPath = docToAssetBySource.get(documentPath);
     return assetPath ? assetTabId(assetPath) : fallbackTabId;
   };
   const remapAssetTabBase = (assetPath: string): string => {
-    const docName = assetToDocBySource.get(assetPath);
-    return docName ? docTabId(docName) : assetTabId(remapAssetPath(assetPath));
+    const documentPath = assetToDocBySource.get(assetPath);
+    return documentPath ? docTabId(documentPath) : assetTabId(remapAssetPath(assetPath));
   };
   const next: string[] = [];
   const seen = new Set<string>();
@@ -808,7 +812,7 @@ export function remapOpenTabs(
     const parsed = parseEditorTabId(tab);
     const mapped =
       parsed.kind === 'doc'
-        ? remapDocTabBase(parsed.docName, tab)
+        ? remapDocTabBase(parsed.documentPath, tab)
         : parsed.kind === 'folder'
           ? folderTabId(remapPathForFolderRenames(parsed.folderPath, folderMappings))
           : parsed.kind === 'asset'
@@ -825,7 +829,7 @@ export function remapOpenTabs(
     const parsed = parseEditorTabId(tabId);
     const mapped =
       parsed.kind === 'doc'
-        ? remapDocTabBase(parsed.docName, tabId)
+        ? remapDocTabBase(parsed.documentPath, tabId)
         : parsed.kind === 'folder'
           ? folderTabId(remapPathForFolderRenames(parsed.folderPath, folderMappings))
           : parsed.kind === 'asset'
@@ -954,7 +958,7 @@ export function createEditorTabSessionState(
   workspace: EditorWorkspaceState,
   recorded: RecordedTabIds,
   now: () => Date = () => new Date(),
-  pathOf: (docName: string) => DocumentPath | undefined = () => undefined,
+  pathOf: (documentPath: string) => DocumentPath | undefined = () => undefined,
   items?: TabItems,
 ): EditorTabSessionState {
   const key = (address: string) => items?.byAddress.get(address) ?? address;
@@ -964,12 +968,14 @@ export function createEditorTabSessionState(
   });
   const activeTabId =
     persisted.panes.find((pane) => pane.id === persisted.focusedPaneId)?.activeTabId ?? null;
-  const activeDocName =
-    activeTabId === null ? null : docNameForTabId(items?.byKey.get(activeTabId) ?? activeTabId);
+  const activePath =
+    activeTabId === null
+      ? null
+      : documentPathForTabId(items?.byKey.get(activeTabId) ?? activeTabId);
   return sessionStateFromWorkspace(
     persisted,
     now().toISOString(),
-    activeDocName === null ? undefined : pathOf(activeDocName),
+    activePath === null ? undefined : pathOf(activePath),
     items?.byKey,
   );
 }

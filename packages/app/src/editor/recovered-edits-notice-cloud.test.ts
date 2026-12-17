@@ -87,10 +87,10 @@ async function downloadThrough(props: ToastProps): Promise<Download> {
   return { fileName: anchor.download, type: blob.type, text: await blob.text() };
 }
 
-function listTextDocuments(docNames: readonly string[]) {
+function listTextDocuments(documentPaths: readonly string[]) {
   setPageListCache({
-    pages: new Set(docNames),
-    pageExtensions: new Map(docNames.map((docName) => [docName, ''])),
+    pages: new Set(documentPaths),
+    pageExtensions: new Map(documentPaths.map((documentPath) => [documentPath, ''])),
     filePaths: new Set(),
     assetPaths: new Set(),
     folderPaths: new Set(['notes']),
@@ -100,7 +100,7 @@ function listTextDocuments(docNames: readonly string[]) {
 
 const cases: readonly {
   label: string;
-  docName: string;
+  documentPath: string;
   reason: RecoveredEditReason;
   listedTextDocuments: readonly string[];
   markdown: string;
@@ -109,7 +109,7 @@ const cases: readonly {
 }[] = [
   {
     label: 'config.json deleted and unlisted',
-    docName: 'notes/config.json',
+    documentPath: 'notes/config.json',
     reason: 'document-deleted',
     listedTextDocuments: [],
     markdown: '{"a":2}\n',
@@ -118,7 +118,7 @@ const cases: readonly {
   },
   {
     label: 'Makefile converted by an older build',
-    docName: 'notes/Makefile',
+    documentPath: 'notes/Makefile',
     reason: 'document-converted',
     listedTextDocuments: [],
     markdown: 'all:\n\techo hi\n',
@@ -127,7 +127,7 @@ const cases: readonly {
   },
   {
     label: 'Makefile changed, listed as text',
-    docName: 'notes/Makefile',
+    documentPath: 'notes/Makefile',
     reason: 'document-changed',
     listedTextDocuments: ['notes/Makefile'],
     markdown: 'all:\n\techo changed\n',
@@ -136,7 +136,7 @@ const cases: readonly {
   },
   {
     label: 'a page deleted and unlisted',
-    docName: 'notes/draft.md',
+    documentPath: 'notes/draft.md',
     reason: 'document-deleted',
     listedTextDocuments: [],
     markdown: '# Draft\n',
@@ -147,12 +147,12 @@ const cases: readonly {
 
 test.each(cases)(
   'a cloud recovery copy with no recorded kind is downloaded and offered as one kind: $label',
-  async ({ docName, reason, listedTextDocuments, markdown, download, offeredAs }) => {
+  async ({ documentPath, reason, listedTextDocuments, markdown, download, offeredAs }) => {
     expect(brainCapabilities().textDocuments).toBe('catalog');
     listTextDocuments(listedTextDocuments);
     const copy: RecoveredEdit = {
       id: crypto.randomUUID(),
-      docName,
+      documentPath,
       branch: 'main',
       markdown,
       savedAt: 1,
@@ -177,7 +177,7 @@ describe('a recovery copy of the text document README', () => {
     editorKind: NonNullable<RecoveredEdit['editorKind']> | 'not recorded',
   ): RecoveredEdit => ({
     id: crypto.randomUUID(),
-    docName: readme,
+    documentPath: readme,
     branch: 'main',
     markdown: 'Install with make.\nunsent line\n',
     savedAt: 1,

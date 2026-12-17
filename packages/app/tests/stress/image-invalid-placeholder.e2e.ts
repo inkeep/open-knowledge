@@ -29,14 +29,14 @@ async function openDocWithBody(
   page: Page,
   api: { createPage(p: string): Promise<void>; replaceDoc(d: string, md: string): Promise<void> },
   body: string,
-  docName = `img-${randomUUID().slice(0, 8)}`,
+  documentPath = `img-${randomUUID().slice(0, 8)}`,
 ): Promise<string> {
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, body);
-  await page.goto(`/#/${docName}.md`);
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, body);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  return docName;
+  return documentPath;
 }
 
 test.describe('invalid-image placeholder', () => {
@@ -150,7 +150,7 @@ test.describe('invalid-image placeholder', () => {
   }) => {
     const runId = randomUUID().slice(0, 8);
     const folder = `image-forms-${runId}`;
-    const docName = `${folder}/matrix`;
+    const documentPath = `${folder}/matrix`;
     const assetDir = join(workerServer.contentDir, folder, 'assets');
     ownedContentPaths.push(join(workerServer.contentDir, folder));
     mkdirSync(assetDir, { recursive: true });
@@ -185,7 +185,7 @@ test.describe('invalid-image placeholder', () => {
       '[image-corrupt]: assets/corrupt.png',
       '',
     ].join('\n');
-    await openDocWithBody(page, api, body, docName);
+    await openDocWithBody(page, api, body, documentPath);
 
     const forms = ['Markdown', 'Bare HTML', 'JSX', 'Reference'];
     for (const form of forms) {
@@ -229,12 +229,12 @@ test.describe('invalid-image placeholder', () => {
     const name = `cached-${randomUUID().slice(0, 8)}.png`;
     ownedContentPaths.push(join(workerServer.contentDir, name));
     writeFileSync(join(workerServer.contentDir, name), 'still not a PNG', 'utf-8');
-    const docName = await openDocWithBody(page, api, `# Cached\n\n![cached](/${name})\n`);
+    const documentPath = await openDocWithBody(page, api, `# Cached\n\n![cached](/${name})\n`);
     await expect(page.getByRole('img', { name: /couldn't be displayed/i })).toBeVisible({
       timeout: 15_000,
     });
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await expect(page.getByRole('img', { name: /couldn't be displayed/i })).toBeVisible({
       timeout: 15_000,

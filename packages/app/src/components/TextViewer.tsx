@@ -28,8 +28,8 @@ const lightTheme = okCmTheme({
 });
 
 type TextViewerEditing =
-  | { liveDocName?: never; onChange?: (text: string) => void; initialDraft?: string | null }
-  | { liveDocName: string; onChange?: never; initialDraft?: never };
+  | { livePath?: never; onChange?: (text: string) => void; initialDraft?: string | null }
+  | { livePath: string; onChange?: never; initialDraft?: never };
 
 type TextViewerProps = ViewerTextSource &
   TextViewerEditing & {
@@ -57,7 +57,7 @@ export function TextViewer({
   const { resolvedTheme } = useTheme();
   const fetchState = useViewerText(source);
   const loadedContent = fetchState.status === 'loaded' ? fetchState.content : undefined;
-  const live = source.liveDocName !== undefined;
+  const live = source.livePath !== undefined;
   const ready = loadedContent !== undefined;
   const snapshotContent = live ? undefined : loadedContent;
   const incomingText = live ? loadedContent : initialDraft;

@@ -17,7 +17,7 @@ test('Source stays loading in the same live region until its lazy view mounts', 
   const { rerender } = renderWithI18n(
     <DiffPresentationBody
       body={{ status: 'loading' }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason={null}
       retryReason={null}
       reportSourceRenderFailure={() => {}}
@@ -29,7 +29,7 @@ test('Source stays loading in the same live region until its lazy view mounts', 
   rerender(
     <DiffPresentationBody
       body={{ status: 'source', diff }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason={null}
       retryReason={null}
       reportSourceRenderFailure={() => {}}

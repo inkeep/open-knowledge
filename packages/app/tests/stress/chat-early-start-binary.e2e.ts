@@ -32,7 +32,7 @@ function threadFrames(page: Page) {
   return { sent, created, threadIds: () => created.map((frame) => frame.info.threadId) };
 }
 
-async function openAskAiWith(page: Page, docName: string, agent: EarlyStartBinaryAgent) {
+async function openAskAiWith(page: Page, documentPath: string, agent: EarlyStartBinaryAgent) {
   await page.addInitScript(
     ({ id, name }) => {
       localStorage.setItem(
@@ -49,7 +49,7 @@ async function openAskAiWith(page: Page, docName: string, agent: EarlyStartBinar
   const catalog = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/v1/local/agents/catalog' && response.ok(),
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   const { agents } = (await (await catalog).json()) as AgentCatalog;
   expect(agents).toContainEqual(expect.objectContaining({ id: agent.agentId, source: 'registry' }));
   await waitForActiveProviderSynced(page);
@@ -63,12 +63,12 @@ test('focus on the Ask AI composer starts an installed registry binary agent ear
   api,
   workerServer,
 }) => {
-  const docName = `early-start-binary-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start binary fixture\n' }]);
+  const documentPath = `early-start-binary-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start binary fixture\n' }]);
   const agent = await registerEarlyStartBinaryAgent(workerServer, { installed: true });
   const frames = threadFrames(page);
   try {
-    const composer = await openAskAiWith(page, docName, agent);
+    const composer = await openAskAiWith(page, documentPath, agent);
     expect(agent.events()).toEqual([]);
 
     await composer.click();
@@ -99,12 +99,12 @@ test('focus on the Ask AI composer starts no early agent for a registry binary a
   api,
   workerServer,
 }) => {
-  const docName = `early-start-binary-missing-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start binary fixture\n' }]);
+  const documentPath = `early-start-binary-missing-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start binary fixture\n' }]);
   const agent = await registerEarlyStartBinaryAgent(workerServer, { installed: false });
   const frames = threadFrames(page);
   try {
-    const composer = await openAskAiWith(page, docName, agent);
+    const composer = await openAskAiWith(page, documentPath, agent);
 
     await composer.click();
     await expect

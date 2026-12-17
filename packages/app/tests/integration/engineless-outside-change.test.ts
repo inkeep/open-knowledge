@@ -62,8 +62,8 @@ const CASES = [
   },
 ] as const;
 
-function liveText(s: TestServer, docName: string): string | null {
-  return s.hocuspocus.documents.get(docName)?.getText('source').toString() ?? null;
+function liveText(s: TestServer, documentPath: string): string | null {
+  return s.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? null;
 }
 
 async function openSaved(
@@ -105,20 +105,20 @@ function editInClient(c: TestClient, find: string, replace: string): void {
   });
 }
 
-async function flushPendingStore(s: TestServer, docName: string): Promise<void> {
+async function flushPendingStore(s: TestServer, documentPath: string): Promise<void> {
   publication.release();
-  const id = `onStoreDocument-${docName}`;
+  const id = `onStoreDocument-${documentPath}`;
   if (s.hocuspocus.debouncer.isDebounced(id)) {
     await s.hocuspocus.debouncer.executeNow(id);
   }
   await recheckLocalFiles(s);
 }
 
-async function noticesFor(s: TestServer, docName: string): Promise<DocNoticeListed[]> {
+async function noticesFor(s: TestServer, documentPath: string): Promise<DocNoticeListed[]> {
   const res = await fetch(`${s.baseUrl}/v1/local/doc-notices`);
   if (!res.ok) throw new Error(`Listing notices answered ${res.status}: ${await res.text()}`);
   const { items } = DocNoticesSuccessSchema.parse(await res.json());
-  return items.filter((notice) => notice.kind !== 'unknown' && notice.path === docName);
+  return items.filter((notice) => notice.kind !== 'unknown' && notice.path === documentPath);
 }
 
 describe('an outside write to a file with no merge engine, under unsaved edits', () => {

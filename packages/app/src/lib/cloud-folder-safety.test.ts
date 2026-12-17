@@ -130,7 +130,7 @@ function safety(overrides: Partial<CloudFolderSafety> = {}): CloudFolderSafety {
 
 const STUCK: CloudFolderStuckDoc = {
   incidentId: 'incident-1',
-  docName: 'notes/plan',
+  documentPath: 'notes/plan',
   relPath: 'notes/plan.md',
   reason: 'conflict',
   owner: 'user',

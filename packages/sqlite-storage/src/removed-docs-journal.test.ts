@@ -74,7 +74,7 @@ describe('the removed-page journal', () => {
     expect(after.peek(storedDocumentPath('gone.md'))).toMatchObject({ kind: 'deleted' });
     expect(after.peek(storedDocumentPath('old.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'new.md',
+      newDocumentPath: 'new.md',
     });
   });
 
@@ -126,7 +126,7 @@ describe('the removed-page journal', () => {
     });
     expect((await reopened(other)).peek(storedDocumentPath('shared-name.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'moved.md',
+      newDocumentPath: 'moved.md',
     });
   });
 
@@ -177,7 +177,7 @@ describe('the removed-page journal', () => {
     expect(after.peek(storedDocumentPath('lost.md'))).toMatchObject({ kind: 'deleted' });
     expect(after.peek(storedDocumentPath('moved.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'elsewhere.md',
+      newDocumentPath: 'elsewhere.md',
     });
   });
 
@@ -210,7 +210,7 @@ describe('the removed-page journal', () => {
     expect(after.peek(storedDocumentPath('lost.md'))).toMatchObject({ kind: 'deleted' });
     expect(after.peek(storedDocumentPath('moved.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'elsewhere.md',
+      newDocumentPath: 'elsewhere.md',
     });
   });
 });

@@ -116,11 +116,11 @@ async function open(path: string, wrap: (db: BrainDb) => BrainDb = (db) => db) {
   };
 }
 
-function connect(url: string, docName: string) {
+function connect(url: string, documentPath: string) {
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
     url: `${url.replace('http:', 'ws:')}/collab`,
-    name: docName,
+    name: documentPath,
     document,
     token: JSON.stringify({ credential: 'local-secret', clientConnectionType: 'browser' }),
   });

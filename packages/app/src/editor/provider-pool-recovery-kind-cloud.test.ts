@@ -76,8 +76,8 @@ afterEach(async () => {
   await pending?.catch(() => {});
   vi.mocked(toast.show).mockReset();
   for (const pool of pools.splice(0)) {
-    for (const docName of pool.entries.keys())
-      await pool.closeAndClearPersistence(docName).catch(() => {});
+    for (const documentPath of pool.entries.keys())
+      await pool.closeAndClearPersistence(documentPath).catch(() => {});
     pool.dispose();
   }
   __resetPageListCacheForTests();
@@ -109,7 +109,7 @@ function makePool(serverInstanceId: string | null) {
 function setListing(textDocuments: readonly string[]) {
   setPageListCache({
     pages: new Set(textDocuments),
-    pageExtensions: new Map(textDocuments.map((docName) => [docName, ''])),
+    pageExtensions: new Map(textDocuments.map((documentPath) => [documentPath, ''])),
     filePaths: new Set(),
     assetPaths: new Set(),
     folderPaths: new Set(),
@@ -117,10 +117,10 @@ function setListing(textDocuments: readonly string[]) {
   });
 }
 
-function setDocumentListing(docName: string, docExt: '' | '.md') {
+function setDocumentListing(documentPath: string, docExt: '' | '.md') {
   setPageListCache({
-    pages: new Set([docName]),
-    pageExtensions: new Map([[docName, docExt]]),
+    pages: new Set([documentPath]),
+    pageExtensions: new Map([[documentPath, docExt]]),
     filePaths: new Set(),
     assetPaths: new Set(),
     folderPaths: new Set(),
@@ -128,10 +128,10 @@ function setDocumentListing(docName: string, docExt: '' | '.md') {
   });
 }
 
-function openListed(pool: ProviderPool, docName: string) {
-  setListing([docName]);
-  expect(listedDocumentEditorKind(docName)).toBe('text');
-  const entry = pool.open(docName);
+function openListed(pool: ProviderPool, documentPath: string) {
+  setListing([documentPath]);
+  expect(listedDocumentEditorKind(documentPath)).toBe('text');
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected active entry');
   entry.observerCleanup = () => {};
   return entry;
@@ -150,26 +150,26 @@ function unlist() {
 
 test('a project scope transition preserves the kind of pending text-document edits', async () => {
   const pool = makePool('server-1');
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   entry.provider.document.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
 
   expect(entry.editorKind).toBe('text');
 
   invalidatePageListCache();
-  pool.close(docName);
+  pool.close(documentPath);
 
   expect(entry.editorKind).toBe('text');
-  expect(await copyHolding(docName, `${SEED.Makefile}unsent edit\n`)).toMatchObject({
+  expect(await copyHolding(documentPath, `${SEED.Makefile}unsent edit\n`)).toMatchObject({
     editorKind: 'text',
   });
 });
 
 test('a fresh listing replaces an editor kind retained through invalidation', () => {
   const pool = makePool('server-1');
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
 
   expect(entry.editorKind).toBe('text');
 
@@ -178,8 +178,8 @@ test('a fresh listing replaces an editor kind retained through invalidation', ()
   setBrowserBrainId(randomUUID());
 
   setPageListCache({
-    pages: new Set([docName]),
-    pageExtensions: new Map([[docName, '.md']]),
+    pages: new Set([documentPath]),
+    pageExtensions: new Map([[documentPath, '.md']]),
     filePaths: new Set(),
     assetPaths: new Set(),
     folderPaths: new Set(),
@@ -191,14 +191,14 @@ test('a fresh listing replaces an editor kind retained through invalidation', ()
 
 test.each([
   {
-    docName: `${randomUUID()}/Makefile`,
+    documentPath: `${randomUUID()}/Makefile`,
     initialExt: '' as const,
     initialKind: 'text' as const,
     replacementExt: '.md' as const,
     replacementKind: 'markdown' as const,
   },
   {
-    docName: `${randomUUID()}/README`,
+    documentPath: `${randomUUID()}/README`,
     initialExt: '.md' as const,
     initialKind: 'markdown' as const,
     replacementExt: '' as const,
@@ -206,48 +206,48 @@ test.each([
   },
 ])(
   'a same-scope $initialKind lineage stays $initialKind when the listing changes to $replacementKind',
-  ({ docName, initialExt, initialKind, replacementExt, replacementKind }) => {
+  ({ documentPath, initialExt, initialKind, replacementExt, replacementKind }) => {
     const pool = makePool('server-1');
-    setDocumentListing(docName, initialExt);
-    expect(listedDocumentEditorKind(docName)).toBe(initialKind);
-    const entry = pool.open(docName);
+    setDocumentListing(documentPath, initialExt);
+    expect(listedDocumentEditorKind(documentPath)).toBe(initialKind);
+    const entry = pool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected active entry');
 
     expect(entry.editorKind).toBe(initialKind);
-    setDocumentListing(docName, replacementExt);
+    setDocumentListing(documentPath, replacementExt);
 
-    expect(listedDocumentEditorKind(docName)).toBe(replacementKind);
+    expect(listedDocumentEditorKind(documentPath)).toBe(replacementKind);
     expect(entry.editorKind).toBe(initialKind);
   },
 );
 
 test('a fresh same-scope listing fills an unresolved editor kind', () => {
   const pool = makePool('server-1');
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = pool.open(docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected active entry');
 
   expect(entry.editorKind).toBeUndefined();
-  setDocumentListing(docName, '');
+  setDocumentListing(documentPath, '');
 
   expect(entry.editorKind).toBe('text');
 });
 
 test('a recovery keeps the starting text kind while a fresh listing arrives', async () => {
   const pool = makePool(null);
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   entry.provider.document.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
   const { promise, resolve: releaseSnapshotWrite } = Promise.withResolvers<void>();
   entry.serverSnapshotWrite = promise;
 
-  const preservation = pool.preservePendingEdits(docName, 'merge-unavailable');
+  const preservation = pool.preservePendingEdits(documentPath, 'merge-unavailable');
   await Promise.resolve();
   setBrowserBrainId(randomUUID());
   setPageListCache({
-    pages: new Set([docName]),
-    pageExtensions: new Map([[docName, '.md']]),
+    pages: new Set([documentPath]),
+    pageExtensions: new Map([[documentPath, '.md']]),
     filePaths: new Set(),
     assetPaths: new Set(),
     folderPaths: new Set(),
@@ -258,7 +258,7 @@ test('a recovery keeps the starting text kind while a fresh listing arrives', as
   releaseSnapshotWrite();
   await preservation;
 
-  expect(await copyHolding(docName, `${SEED.Makefile}unsent edit\n`)).toMatchObject({
+  expect(await copyHolding(documentPath, `${SEED.Makefile}unsent edit\n`)).toMatchObject({
     editorKind: 'text',
     branch: UNKNOWN_BRANCH_SENTINEL,
     reason: 'merge-unavailable',
@@ -267,44 +267,44 @@ test('a recovery keeps the starting text kind while a fresh listing arrives', as
 
 test('a lineage mismatch followed by a content-equal successful listing refresh restores the text kind', async () => {
   const pool = makePool(null);
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'retired-epoch');
 
   entry.provider.permissionDeniedHandler('doc-lineage-mismatch');
   await vi.waitFor(() => {
-    expect(pool.peek(docName)).not.toBeNull();
-    expect(pool.peek(docName)).not.toBe(entry);
+    expect(pool.peek(documentPath)).not.toBeNull();
+    expect(pool.peek(documentPath)).not.toBe(entry);
   });
-  const reopened = pool.peek(docName);
+  const reopened = pool.peek(documentPath);
   if (reopened?.kind !== 'active') throw new Error('Expected the document to reopen');
   reopened.observerCleanup = () => {};
   expect(reopened.editorKind).toBeUndefined();
 
-  setListing([docName]);
+  setListing([documentPath]);
   expect(reopened.editorKind).toBe('text');
 
   settle(reopened, SEED.Makefile, 'live-epoch');
   unlist();
   reopened.provider.document.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
-  pool.close(docName);
+  pool.close(documentPath);
 
-  const copy = await copyHolding(docName, `${SEED.Makefile}unsent edit\n`);
+  const copy = await copyHolding(documentPath, `${SEED.Makefile}unsent edit\n`);
   expect(copy.editorKind).toBe('text');
   const downloaded = await downloadThrough(shownToast(copy.id));
   expect(downloaded.fileName).toBe('Makefile-unsaved');
 });
 
-async function copyHolding(docName: string, markdown: string): Promise<RecoveredEdit> {
+async function copyHolding(documentPath: string, markdown: string): Promise<RecoveredEdit> {
   await vi.waitFor(async () =>
     expect(
       (await readRecoveredEdits(scope))
-        .filter((copy) => copy.docName === docName)
+        .filter((copy) => copy.documentPath === documentPath)
         .map((copy) => copy.markdown),
     ).toContain(markdown),
   );
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.markdown === markdown,
+    (copy) => copy.documentPath === documentPath && copy.markdown === markdown,
   );
   expect(copies).toHaveLength(1);
   const [copy] = copies as [RecoveredEdit];
@@ -349,21 +349,21 @@ const OWN_NAME_DOWNLOAD = { 'config.json': 'config-unsaved.json', Makefile: 'Mak
 const producers = {
   'its tab closes with no local cache': async (
     leaf: keyof typeof SEED,
-  ): Promise<{ docName: string; markdown: string }> => {
+  ): Promise<{ documentPath: string; markdown: string }> => {
     const pool = makePool(null);
-    const docName = `${randomUUID()}/${leaf}`;
-    const entry = openListed(pool, docName);
+    const documentPath = `${randomUUID()}/${leaf}`;
+    const entry = openListed(pool, documentPath);
     settle(entry, SEED[leaf], 'live-epoch');
     unlist();
     entry.provider.document.getText('source').insert(SEED[leaf].length, 'unsent edit\n');
     expect(entry.persistence).toBeNull();
-    pool.close(docName);
-    return { docName, markdown: `${SEED[leaf]}unsent edit\n` };
+    pool.close(documentPath);
+    return { documentPath, markdown: `${SEED[leaf]}unsent edit\n` };
   },
   'removed with a newer stored copy': async (leaf: keyof typeof SEED) => {
     const pool = makePool('server-one');
-    const docName = `${randomUUID()}/${leaf}`;
-    const entry = openListed(pool, docName);
+    const documentPath = `${randomUUID()}/${leaf}`;
+    const entry = openListed(pool, documentPath);
     settle(entry, SEED[leaf], 'live-epoch');
     await vi.waitFor(() => expect(entry.persistence).not.toBeNull());
     await entry.persistence?.whenSynced;
@@ -373,7 +373,7 @@ const producers = {
       ...scope,
       branch: entry.persistenceBranch,
       serverInstanceId: 'server-one',
-      docName,
+      documentPath,
       doc: otherTab,
     });
     await stored.whenSynced;
@@ -385,13 +385,13 @@ const producers = {
     await stored.destroy();
     otherTab.destroy();
     unlist();
-    await pool.closeAndClearPersistence(docName, false, 'document-deleted');
-    return { docName, markdown: `${SEED[leaf]}other tab edit\n` };
+    await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
+    return { documentPath, markdown: `${SEED[leaf]}other tab edit\n` };
   },
   'removed with buffered edits': async (leaf: keyof typeof SEED) => {
     const pool = makePool('server-one');
-    const docName = `${randomUUID()}/${leaf}`;
-    const entry = openListed(pool, docName);
+    const documentPath = `${randomUUID()}/${leaf}`;
+    const entry = openListed(pool, documentPath);
     settle(entry, SEED[leaf], 'live-epoch');
     await vi.waitFor(() => expect(entry.persistence).not.toBeNull());
     await entry.persistence?.whenSynced;
@@ -400,10 +400,10 @@ const producers = {
     pending.getText('source').insert(SEED[leaf].length, 'buffered edit\n');
     const fullState = Y.encodeStateAsUpdate(pending);
     pending.destroy();
-    pool.__test_seedBufferedUpdate(docName, fullState, { fullState });
+    pool.__test_seedBufferedUpdate(documentPath, fullState, { fullState });
     unlist();
-    await pool.closeAndClearPersistence(docName, false, 'document-deleted');
-    return { docName, markdown: `${SEED[leaf]}buffered edit\n` };
+    await pool.closeAndClearPersistence(documentPath, false, 'document-deleted');
+    return { documentPath, markdown: `${SEED[leaf]}buffered edit\n` };
   },
 };
 
@@ -418,10 +418,10 @@ test.each(textRows)(
   'a cloud text document recovery copy keeps its own name and kind when $path ($leaf)',
   async ({ path, leaf }) => {
     expect(brainCapabilities().textDocuments).toBe('catalog');
-    const { docName, markdown } = await producers[path](leaf);
-    expect(listedDocumentEditorKind(docName)).toBe(leaf === 'Makefile' ? 'markdown' : 'text');
+    const { documentPath, markdown } = await producers[path](leaf);
+    expect(listedDocumentEditorKind(documentPath)).toBe(leaf === 'Makefile' ? 'markdown' : 'text');
 
-    const copy = await copyHolding(docName, markdown);
+    const copy = await copyHolding(documentPath, markdown);
     const props = shownToast(copy.id);
     expect(props.saveLabel).toBe('Save as new document');
     const downloaded = await downloadThrough(props);
@@ -434,7 +434,7 @@ test.each(textRows)(
 
 test('a cloud recovery copy of another lineage stored on this device takes no kind from the open document', async () => {
   expect(brainCapabilities().textDocuments).toBe('catalog');
-  const docName = `${randomUUID()}/Makefile`;
+  const documentPath = `${randomUUID()}/Makefile`;
   const storedDoc = new Y.Doc();
   storedDoc.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'retired-epoch');
   storedDoc.getText('source').insert(0, 'all:\n\techo retired lineage\n');
@@ -442,7 +442,7 @@ test('a cloud recovery copy of another lineage stored on this device takes no ki
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
     doc: storedDoc,
   });
   await stored.whenSynced;
@@ -451,13 +451,13 @@ test('a cloud recovery copy of another lineage stored on this device takes no ki
   storedDoc.destroy();
 
   const pool = makePool('server-one');
-  const entry = openListed(pool, docName);
+  const entry = openListed(pool, documentPath);
   unlist();
   settle(entry, SEED.Makefile, 'live-epoch');
-  await vi.waitFor(() => expect(pool.peek(docName)).not.toBe(entry));
-  expect(listedDocumentEditorKind(docName)).toBe('markdown');
+  await vi.waitFor(() => expect(pool.peek(documentPath)).not.toBe(entry));
+  expect(listedDocumentEditorKind(documentPath)).toBe('markdown');
 
-  const copy = await copyHolding(docName, 'all:\n\techo retired lineage\n');
+  const copy = await copyHolding(documentPath, 'all:\n\techo retired lineage\n');
   expect(copy.reason).toBe('document-changed');
   const props = shownToast(copy.id);
   const downloaded = await downloadThrough(props);
@@ -469,8 +469,8 @@ test('a cloud recovery copy of another lineage stored on this device takes no ki
 
 test('a recovery that a page close overtakes still keeps the page text it started with', async () => {
   const pool = makePool(null);
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   entry.provider.document.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
   const { promise: reachedHashCheck, resolve: markReached } = Promise.withResolvers<void>();
@@ -484,17 +484,17 @@ test('a recovery that a page close overtakes still keeps the page text it starte
   });
   storedRead.release = () => releaseHash('another-server-hash');
 
-  const preservation = pool.preservePendingEdits(docName, 'document-deleted');
+  const preservation = pool.preservePendingEdits(documentPath, 'document-deleted');
   storedRead.pending = preservation;
   await reachedHashCheck;
   const closed = new Promise((resolve) => entry.provider.on('destroy', resolve));
-  pool.close(docName);
+  pool.close(documentPath);
   await closed;
   releaseHash('another-server-hash');
   await preservation;
 
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.reason === 'document-deleted',
+    (copy) => copy.documentPath === documentPath && copy.reason === 'document-deleted',
   );
   expect(copies.map((copy) => copy.markdown)).toEqual([`${SEED.Makefile}unsent edit\n`]);
 });
@@ -516,8 +516,8 @@ function receiveReplacementContent(entry: ReturnType<typeof openListed>) {
 
 test('a replaced-lineage recovery that a page close overtakes keeps the edits made after the lineage was captured', async () => {
   const pool = makePool('server-1');
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   await entry.persistenceAttachTask;
   expect(entry.persistence).not.toBeNull();
@@ -535,28 +535,28 @@ test('a replaced-lineage recovery that a page close overtakes keeps the edits ma
   storedRead.held = held;
   storedRead.release = releaseStoredRead;
 
-  const preservation = pool.preservePendingEdits(docName, 'document-changed', {
+  const preservation = pool.preservePendingEdits(documentPath, 'document-changed', {
     unsentState,
     selection: { baseline: null, unsentDeletions: 'unknown' },
   });
   storedRead.pending = preservation;
   await reachedStoredRead;
   const closed = new Promise((resolve) => entry.provider.on('destroy', resolve));
-  pool.close(docName);
+  pool.close(documentPath);
   await closed;
   releaseStoredRead();
   await preservation;
 
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.reason === 'document-changed',
+    (copy) => copy.documentPath === documentPath && copy.reason === 'document-changed',
   );
   expect(copies.map((copy) => copy.markdown)).toEqual([`${SEED.Makefile}first edit\nlater edit\n`]);
 });
 
 test('a recovery retry after its page closes and reopens keeps only the closed page edits', async () => {
   const pool = makePool(null);
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   const pageDoc = entry.provider.document;
   pageDoc.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
@@ -571,50 +571,50 @@ test('a recovery retry after its page closes and reopens keeps only the closed p
   });
   storedRead.release = () => releaseHash('another-server-hash');
 
-  const preservation = pool.preservePendingEdits(docName, 'document-deleted');
+  const preservation = pool.preservePendingEdits(documentPath, 'document-deleted');
   storedRead.pending = preservation;
   await reachedHashCheck;
   pageDoc.getText('source').insert(pageDoc.getText('source').length, 'late edit\n');
   const closed = new Promise((resolve) => entry.provider.on('destroy', resolve));
-  pool.close(docName);
+  pool.close(documentPath);
   await closed;
-  const reopened = openListed(pool, docName);
+  const reopened = openListed(pool, documentPath);
   settle(reopened, SEED.Makefile, 'live-epoch');
   reopened.provider.document.getText('source').insert(SEED.Makefile.length, 'reopened edit\n');
   releaseHash('another-server-hash');
   await preservation;
 
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.reason === 'document-deleted',
+    (copy) => copy.documentPath === documentPath && copy.reason === 'document-deleted',
   );
   expect(copies.map((copy) => copy.markdown)).toEqual([`${SEED.Makefile}unsent edit\nlate edit\n`]);
 });
 
 test('a recovery keeps an edit typed after its first copy is saved when the page then closes', async () => {
   const pool = makePool(null);
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   const pageDoc = entry.provider.document;
   pageDoc.getText('source').insert(SEED.Makefile.length, 'unsent edit\n');
   vi.mocked(toast.show).mockImplementationOnce(() => {
     pageDoc.getText('source').insert(pageDoc.getText('source').length, 'late edit\n');
-    pool.close(docName);
+    pool.close(documentPath);
     return toastId('kept-copy');
   });
 
-  await pool.preservePendingEdits(docName, 'document-deleted');
+  await pool.preservePendingEdits(documentPath, 'document-deleted');
 
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.reason === 'document-deleted',
+    (copy) => copy.documentPath === documentPath && copy.reason === 'document-deleted',
   );
   expect(copies.map((copy) => copy.markdown)).toContain(`${SEED.Makefile}unsent edit\nlate edit\n`);
 });
 
 test('a replaced-lineage recovery keeps the replaced edits when the page closes before the stored copy is read', async () => {
   const pool = makePool('server-1');
-  const docName = `${randomUUID()}/Makefile`;
-  const entry = openListed(pool, docName);
+  const documentPath = `${randomUUID()}/Makefile`;
+  const entry = openListed(pool, documentPath);
   settle(entry, SEED.Makefile, 'live-epoch');
   await entry.persistenceAttachTask;
   expect(entry.persistence).not.toBeNull();
@@ -630,27 +630,27 @@ test('a replaced-lineage recovery keeps the replaced edits when the page closes 
   entry.serverSnapshotWrite = snapshotWrite;
   storedRead.release = finishSnapshotWrite;
 
-  const preservation = pool.preservePendingEdits(docName, 'document-changed', {
+  const preservation = pool.preservePendingEdits(documentPath, 'document-changed', {
     unsentState,
     selection: { baseline: null, unsentDeletions: 'unknown' },
   });
   storedRead.pending = preservation;
   const closed = new Promise((resolve) => entry.provider.on('destroy', resolve));
-  pool.close(docName);
+  pool.close(documentPath);
   await closed;
   finishSnapshotWrite();
   await preservation;
 
   const copies = (await readRecoveredEdits(scope)).filter(
-    (copy) => copy.docName === docName && copy.reason === 'document-changed',
+    (copy) => copy.documentPath === documentPath && copy.reason === 'document-changed',
   );
   expect(copies.map((copy) => copy.markdown)).toEqual([`${SEED.Makefile}first edit\nlater edit\n`]);
 });
 
 function openRichTextPageWithSourceEdit(pool: ProviderPool) {
-  const docName = `${randomUUID()}/notes`;
-  setDocumentListing(docName, '.md');
-  const entry = pool.open(docName);
+  const documentPath = `${randomUUID()}/notes`;
+  setDocumentListing(documentPath, '.md');
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected active entry');
   entry.observerCleanup = () => {};
   const pageDoc = entry.provider.document;
@@ -666,12 +666,12 @@ function openRichTextPageWithSourceEdit(pool: ProviderPool) {
   entry.provider.unsyncedChanges = 0;
   entry.provider.synced = true;
   pageDoc.getText('source').insert(0, 'Source add. ');
-  return { docName, entry, pageDoc, text };
+  return { documentPath, entry, pageDoc, text };
 }
 
 async function recoveryWithRichTextDeletionDuringHeldCheck(closeDuringHold: boolean) {
   const pool = makePool(null);
-  const { docName, entry, pageDoc, text } = openRichTextPageWithSourceEdit(pool);
+  const { documentPath, entry, pageDoc, text } = openRichTextPageWithSourceEdit(pool);
   const { promise: reachedHashCheck, resolve: markReached } = Promise.withResolvers<void>();
   const { promise: serverHash, resolve: releaseHash } = Promise.withResolvers<string>();
   Object.defineProperty(entry, 'serverContentHash', {
@@ -683,21 +683,21 @@ async function recoveryWithRichTextDeletionDuringHeldCheck(closeDuringHold: bool
   });
   storedRead.release = () => releaseHash('another-server-hash');
 
-  const preservation = pool.preservePendingEdits(docName, 'document-deleted');
+  const preservation = pool.preservePendingEdits(documentPath, 'document-deleted');
   storedRead.pending = preservation;
   await reachedHashCheck;
   text.delete('Alpha'.length, ' Beta'.length);
   expect(markdownOfFragment(pageDoc.getXmlFragment('default')).trim()).toBe('Alpha');
   if (closeDuringHold) {
     const closed = new Promise((resolve) => entry.provider.on('destroy', resolve));
-    pool.close(docName);
+    pool.close(documentPath);
     await closed;
   }
   releaseHash('another-server-hash');
   await preservation;
 
   return (await readRecoveredEdits(scope))
-    .filter((copy) => copy.docName === docName && copy.reason === 'document-deleted')
+    .filter((copy) => copy.documentPath === documentPath && copy.reason === 'document-deleted')
     .map((copy) => copy.markdown);
 }
 
@@ -717,19 +717,19 @@ test('a recovery on a page that stays open keeps a rich-text deletion made while
 
 test('a recovery retry keeps a rich-text deletion made while its first copy was being saved before the page closed', async () => {
   const pool = makePool(null);
-  const { docName, entry, pageDoc, text } = openRichTextPageWithSourceEdit(pool);
+  const { documentPath, entry, pageDoc, text } = openRichTextPageWithSourceEdit(pool);
   vi.mocked(toast.show).mockImplementationOnce(() => {
     text.delete('Alpha'.length, ' Beta'.length);
-    pool.close(docName);
+    pool.close(documentPath);
     return toastId('kept-copy');
   });
 
-  await pool.preservePendingEdits(docName, 'document-deleted');
+  await pool.preservePendingEdits(documentPath, 'document-deleted');
 
-  expect(pool.peek(docName)).not.toBe(entry);
+  expect(pool.peek(documentPath)).not.toBe(entry);
   expect(markdownOfFragment(pageDoc.getXmlFragment('default')).trim()).toBe('Alpha');
   const copies = (await readRecoveredEdits(scope))
-    .filter((copy) => copy.docName === docName && copy.reason === 'document-deleted')
+    .filter((copy) => copy.documentPath === documentPath && copy.reason === 'document-deleted')
     .map((copy) => copy.markdown);
   expect(copies).toContain('Source add. Alpha Beta\n');
   expect(copies.map((markdown) => markdown.trim())).toContain('Alpha');

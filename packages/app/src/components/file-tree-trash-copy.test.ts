@@ -311,13 +311,13 @@ describe('file-tree-trash-copy — deleting links', () => {
     },
     {
       kind: 'document',
-      docName: 'CLAUDE.md',
+      documentPath: 'CLAUDE.md',
       docExt: '',
       size: 0,
       modified: '',
       link: { target: 'AGENTS.md', broken: false },
     },
-    { kind: 'document', docName: 'notes/a.md', docExt: '.md', size: 0, modified: '' },
+    { kind: 'document', documentPath: 'notes/a.md', docExt: '.md', size: 0, modified: '' },
   ];
 
   test('deleting a folder link names only the link and says what it points to stays', () => {

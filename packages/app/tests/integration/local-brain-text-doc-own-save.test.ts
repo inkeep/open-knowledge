@@ -32,14 +32,14 @@ interface EditingClient {
   readonly closes: string[];
 }
 
-async function openClient(port: number, docName: string): Promise<EditingClient> {
+async function openClient(port: number, documentPath: string): Promise<EditingClient> {
   const document = new Y.Doc();
   const refusals: string[] = [];
   const closes: string[] = [];
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document,
     onAuthenticationFailed: ({ reason }) => refusals.push(reason),
     onClose: ({ event }) => closes.push(`${event.code} ${event.reason}`),

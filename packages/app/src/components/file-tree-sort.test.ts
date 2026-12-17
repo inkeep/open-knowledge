@@ -11,11 +11,11 @@ const modified = '2026-01-01T00:00:00.000Z';
 const byType: DirectorySortSpec = { order: 'type', lexicographic: 'default', reverse: false };
 
 function page(path: string): FileEntry {
-  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified };
+  return { kind: 'document', documentPath: path, docExt: '.md', size: 1, modified };
 }
 
 function textDocument(path: string): FileEntry {
-  return { kind: 'document', docName: path, docExt: '', size: 1, modified };
+  return { kind: 'document', documentPath: path, docExt: '', size: 1, modified };
 }
 
 function storedFile(path: string, assetExt: string): FileEntry {

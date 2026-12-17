@@ -21,7 +21,7 @@ const instruction = 'Summarize these notes';
 for (const { scope, composer, text, context } of [
   {
     scope: 'document',
-    composer: <BottomComposer docName="notes.md" />,
+    composer: <BottomComposer documentPath="notes.md" />,
     text: instruction,
     context: /@notes\.md/,
   },
@@ -39,7 +39,7 @@ for (const { scope, composer, text, context } of [
   },
   {
     scope: 'slash command',
-    composer: <BottomComposer docName="notes.md" />,
+    composer: <BottomComposer documentPath="notes.md" />,
     text: '/review notes',
     context: /^\/review notes/,
   },

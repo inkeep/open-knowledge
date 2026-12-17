@@ -70,8 +70,8 @@ function post(runtime: BrainRuntime, path: string, json: unknown): Promise<Respo
   );
 }
 
-function holdsPage(runtime: BrainRuntime, docName: DocumentPath): boolean {
-  return runtime.application.docRegistry.idForPath(docName) !== undefined;
+function holdsPage(runtime: BrainRuntime, documentPath: DocumentPath): boolean {
+  return runtime.application.docRegistry.idForPath(documentPath) !== undefined;
 }
 
 test('a brain that takes no upload requests refuses an import that answers one, and writes nothing', async () => {

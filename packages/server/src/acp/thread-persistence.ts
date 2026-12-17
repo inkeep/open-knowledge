@@ -37,6 +37,7 @@ import { reportAcpRefusal, reportAcpTransition } from './transition-telemetry.ts
 
 const THREADS_SUBDIR = 'threads';
 const META_VERSION = 1;
+const STORED_PATH = 'docName';
 const READ_CHUNK_SIZE = 512;
 
 export function acpThreadsDir(baseDir: string): string {
@@ -62,7 +63,7 @@ export interface PersistedThreadMeta {
   owner?: string;
   additionalDirectories?: string[];
   agentRef: { source: 'registry' | 'custom'; id: string };
-  docName?: string;
+  documentPath?: string;
   envFingerprint?: string | null;
   savedLogFailure?: ThreadSavedLogFailure;
   untitledTitle?: string;
@@ -272,7 +273,8 @@ export class ThreadPersistenceStore {
     const entry = this.admit(threadId, WRITE_META);
     if (entry === null) return Promise.resolve(false);
     this.pinHome(threadId);
-    const body = `${JSON.stringify(meta, null, 1)}\n`;
+    const { documentPath, ...rest } = meta;
+    const body = `${JSON.stringify({ ...rest, [STORED_PATH]: documentPath }, null, 1)}\n`;
     const { promise: written, resolve } = Promise.withResolvers<boolean>();
     this.chain(threadId, entry, WRITE_META, async () => {
       const path = this.metaPath(threadId);
@@ -350,7 +352,10 @@ export class ThreadPersistenceStore {
       const path = join(dir, name);
       let parsed: Partial<PersistedThreadMeta>;
       try {
-        parsed = JSON.parse(await readFile(path, 'utf8')) as Partial<PersistedThreadMeta>;
+        const { [STORED_PATH]: documentPath, ...meta } = JSON.parse(
+          await readFile(path, 'utf8'),
+        ) as Partial<PersistedThreadMeta> & { [STORED_PATH]?: string };
+        parsed = { ...meta, ...(documentPath === undefined ? {} : { documentPath }) };
       } catch (err) {
         this.log.warn({ err, path }, '[acp-persist] skipping unreadable thread meta');
         continue;

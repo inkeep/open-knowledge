@@ -11,6 +11,7 @@ import {
   type FolderBindingManager,
   type StagingFolderResult,
 } from './folder-bindings.ts';
+import { readFolderMessage, writeFolderMessage } from './folder-messages.ts';
 import { REVIEW_RELAY_METHODS } from './folder-review.ts';
 
 export const RELAYED_FOLDER_METHODS = [
@@ -84,8 +85,10 @@ export function createRemoteFolderBindingManager(options: {
   readonly subscribe: (listener: (event: FolderRelayEvent) => void) => () => void;
   readonly onError?: (method: string, error: unknown) => void;
 }): RemoteFolderBindingManager {
-  const call = relayMethod(options.request, 'folder');
-  const ask = relayMethod(options.request, 'folder-query');
+  const request: RelayRequest = async (kind, params) =>
+    readFolderMessage(await options.request(kind, writeFolderMessage(params)));
+  const call = relayMethod(request, 'folder');
+  const ask = relayMethod(request, 'folder-query');
   const states = new Map<string, CloudFolderState | null>();
   const stateListeners = new Set<(event: CloudFolderStateEvent) => void>();
   const daemonListeners = new Set<
@@ -214,7 +217,7 @@ export function createRemoteFolderBindingManager(options: {
     },
     async refresh() {
       const before = new Map(states);
-      const listed = (await options.request('folder-states', {})) as
+      const listed = (await request('folder-states', {})) as
         | { projectUrl: string; state: CloudFolderState | null }[]
         | null;
       const unchanged = (brainUrl: string) => states.get(brainUrl) === before.get(brainUrl);

@@ -40,7 +40,7 @@ describe('bridge-race rig — H1 substrate', () => {
   });
 
   function driveScenario(): BridgeRaceRig {
-    const rig = createBridgeRaceRig({ docName: 'race-rig-smoke.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'race-rig-smoke.md' });
     rig.seedSource('# Doc\n\nOriginal body.\n');
     rig.editFragment('# Doc\n\nOriginal body.\n\nWysiwyg paragraph.\n');
     rig.dualMutation('# Doc\n\nOriginal body.\n\nWysiwyg paragraph two.\n', (yt) =>
@@ -84,7 +84,7 @@ describe('bridge-race rig — H1 substrate', () => {
   test('the freshness-suppressed Observer A arm is drivable on the rig (P2-1: DRIVABLE)', () => {
     const { manager, serializeOpts } = makeRecordingManager();
     const rig = createBridgeRaceRig({
-      docName: 'race-rig-freshness.md',
+      documentPath: 'race-rig-freshness.md',
       setupOverrides: { mdManager: manager },
     });
     try {

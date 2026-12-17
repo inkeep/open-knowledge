@@ -22,13 +22,13 @@ function rebuiltWhenSelfClosingChanges(createView: NodeViewRenderer): NodeViewRe
   };
 }
 
-export const JsxComponent = BaseJsxComponent.extend<{ docName: string }>({
+export const JsxComponent = BaseJsxComponent.extend<{ documentPath: string }>({
   draggable: true,
 
   addOptions() {
     return {
       ...this.parent?.(),
-      docName: '',
+      documentPath: '',
     };
   },
 

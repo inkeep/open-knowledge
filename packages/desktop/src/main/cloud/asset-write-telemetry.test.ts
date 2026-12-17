@@ -63,7 +63,7 @@ function paste(bytes: Uint8Array) {
     target: {
       projectUrl: BRAIN,
       uploadLimits: CLOUD_UPLOAD_LIMITS,
-      parentDocName: 'page',
+      parentPath: 'page',
       linksPage: true,
     },
   };

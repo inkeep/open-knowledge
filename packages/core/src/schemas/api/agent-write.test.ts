@@ -31,7 +31,7 @@ describe('ProblemTypeSchema cluster A URN tokens', () => {
 describe('AgentWriteMdRequestSchema', () => {
   test('parses full body with identity + summary', () => {
     const result = AgentWriteMdRequestSchema.safeParse({
-      docName: 'projects/notes',
+      documentPath: 'projects/notes',
       markdown: 'Hello',
       summary: 'Wrote hello',
       agentId: 'claude-1',
@@ -44,26 +44,30 @@ describe('AgentWriteMdRequestSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  test('rejects unsafe docName with path traversal', () => {
-    const result = AgentWriteMdRequestSchema.safeParse({ docName: '../etc/passwd', markdown: '' });
+  test('rejects unsafe documentPath with path traversal', () => {
+    const result = AgentWriteMdRequestSchema.safeParse({
+      documentPath: '../etc/passwd',
+      markdown: '',
+    });
     expect(result.success).toBe(false);
   });
 
-  test('rejects unsafe docName starting with /', () => {
-    const result = AgentWriteMdRequestSchema.safeParse({ docName: '/abs/path', markdown: '' });
+  test('rejects unsafe documentPath starting with /', () => {
+    const result = AgentWriteMdRequestSchema.safeParse({ documentPath: '/abs/path', markdown: '' });
     expect(result.success).toBe(false);
   });
 
-  test('surfaces the specific validateDocName reason, not one flat message (PRD-6837 #1)', () => {
+  test('surfaces the specific validatePath reason, not one flat message (PRD-6837 #1)', () => {
     const traversal = AgentWriteMdRequestSchema.safeParse({
-      docName: '../etc/passwd',
+      documentPath: '../etc/passwd',
       markdown: '',
     });
     expect(
-      AgentWriteMdRequestSchema.safeParse({ docName: 'notes/.private.md', markdown: '' }).success,
+      AgentWriteMdRequestSchema.safeParse({ documentPath: 'notes/.private.md', markdown: '' })
+        .success,
     ).toBe(true);
     const device = AgentWriteMdRequestSchema.safeParse({
-      docName: 'notes/CON.md',
+      documentPath: 'notes/CON.md',
       markdown: '',
     });
     expect(traversal.success).toBe(false);
@@ -74,7 +78,7 @@ describe('AgentWriteMdRequestSchema', () => {
     expect(traversalMsg).toContain('..');
     expect(deviceMsg).toContain('CON.md');
     expect(traversalMsg).not.toBe(deviceMsg);
-    expect(traversal.error.issues[0]?.path).toEqual(['docName']);
+    expect(traversal.error.issues[0]?.path).toEqual(['documentPath']);
   });
 
   test('rejects non-string summary', () => {

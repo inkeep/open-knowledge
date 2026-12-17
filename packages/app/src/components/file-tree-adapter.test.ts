@@ -16,12 +16,12 @@ import {
   treeDirectoryPathToFolderPath,
   treeItemToTarget,
   uploadedPathForSidebarDrop,
-  uploadParentDocNameForFolderDrop,
+  uploadParentPathForFolderDrop,
 } from './file-tree-adapter';
 import type { DocEntry, FileEntry } from './file-tree-utils';
 
 function doc(path: string): DocEntry {
-  return { kind: 'document', docName: path, size: 100, modified: '2026-01-01T00:00:00Z' };
+  return { kind: 'document', documentPath: path, size: 100, modified: '2026-01-01T00:00:00Z' };
 }
 
 function menuItem(path: string, kind: ContextMenuItem['kind']): ContextMenuItem {
@@ -53,14 +53,14 @@ describe('file-tree-adapter', () => {
   test('de-dupes entries that map to the same tree path', () => {
     const stale: FileEntry = {
       kind: 'document',
-      docName: 'note.mdx',
+      documentPath: 'note.mdx',
       docExt: '.mdx',
       size: 0,
       modified: '2026-01-01T00:00:00Z',
     };
     const fresh: FileEntry = {
       kind: 'document',
-      docName: 'note.mdx',
+      documentPath: 'note.mdx',
       docExt: '.mdx',
       size: 40,
       modified: '2026-01-01T00:00:01Z',
@@ -71,14 +71,14 @@ describe('file-tree-adapter', () => {
   test('a doubled markdown extension keeps its own row next to the base file', () => {
     const base: FileEntry = {
       kind: 'document',
-      docName: 'name.md',
+      documentPath: 'name.md',
       docExt: '.md',
       size: 10,
       modified: '2026-01-01T00:00:00Z',
     };
     const doubled: FileEntry = {
       kind: 'document',
-      docName: 'name.md.md',
+      documentPath: 'name.md.md',
       docExt: '.md',
       size: 20,
       modified: '2026-01-01T00:00:01Z',
@@ -90,14 +90,14 @@ describe('file-tree-adapter', () => {
   test('the menu target of a row is the document that row displays, in either listing order', () => {
     const base: FileEntry = {
       kind: 'document',
-      docName: 'name.md',
+      documentPath: 'name.md',
       docExt: '.md',
       size: 10,
       modified: '2026-01-01T00:00:00Z',
     };
     const doubled: FileEntry = {
       kind: 'document',
-      docName: 'name.md.md',
+      documentPath: 'name.md.md',
       docExt: '.md',
       size: 20,
       modified: '2026-01-01T00:00:01Z',
@@ -113,14 +113,14 @@ describe('file-tree-adapter', () => {
   test('same-stem siblings keep their own rows', () => {
     const md: FileEntry = {
       kind: 'document',
-      docName: 'note.md',
+      documentPath: 'note.md',
       docExt: '.md',
       size: 10,
       modified: '2026-01-01T00:00:00Z',
     };
     const mdx: FileEntry = {
       kind: 'document',
-      docName: 'note.mdx',
+      documentPath: 'note.mdx',
       docExt: '.mdx',
       size: 20,
       modified: '2026-01-01T00:00:00Z',
@@ -131,14 +131,14 @@ describe('file-tree-adapter', () => {
   test('server-qualified case-variant siblings keep their verbatim filenames', () => {
     const lower: FileEntry = {
       kind: 'document',
-      docName: 'name.md',
+      documentPath: 'name.md',
       docExt: '.md',
       size: 1,
       modified: '',
     };
     const upper: FileEntry = {
       kind: 'document',
-      docName: 'name.MD',
+      documentPath: 'name.MD',
       docExt: '.MD',
       size: 2,
       modified: '',
@@ -148,9 +148,9 @@ describe('file-tree-adapter', () => {
 
   test('a doubled extension sharing a stem with an .md/.mdx pair stays collapsed but never duplicates', () => {
     const entries: FileEntry[] = [
-      { kind: 'document', docName: 'a.md', docExt: '.md', size: 1, modified: '' },
-      { kind: 'document', docName: 'a.mdx', docExt: '.mdx', size: 2, modified: '' },
-      { kind: 'document', docName: 'a.md', docExt: '.md', size: 3, modified: '' },
+      { kind: 'document', documentPath: 'a.md', docExt: '.md', size: 1, modified: '' },
+      { kind: 'document', documentPath: 'a.mdx', docExt: '.mdx', size: 2, modified: '' },
+      { kind: 'document', documentPath: 'a.md', docExt: '.md', size: 3, modified: '' },
     ];
     const paths = documentsToTreePaths(entries);
     expect(new Set(paths).size).toBe(paths.length);
@@ -254,9 +254,9 @@ describe('file-tree-adapter', () => {
     expect(parentFolderPathForTreeItemDropTarget('assets/cat.png', false)).toBe('assets');
     expect(parentFolderPathForTreeItemDropTarget('README.md', false)).toBe('');
 
-    expect(uploadParentDocNameForFolderDrop('docs', 'clip.pdf')).toBe('docs/clip.pdf');
-    expect(uploadParentDocNameForFolderDrop('docs/', 'clip.pdf')).toBe('docs/clip.pdf');
-    expect(uploadParentDocNameForFolderDrop('', 'clip.pdf')).toBe('clip.pdf');
+    expect(uploadParentPathForFolderDrop('docs', 'clip.pdf')).toBe('docs/clip.pdf');
+    expect(uploadParentPathForFolderDrop('docs/', 'clip.pdf')).toBe('docs/clip.pdf');
+    expect(uploadParentPathForFolderDrop('', 'clip.pdf')).toBe('clip.pdf');
 
     expect(uploadedPathForSidebarDrop('docs', { src: 'clip.pdf' })).toBe('docs/clip.pdf');
     expect(
@@ -309,7 +309,7 @@ describe('file-tree-adapter', () => {
     const documents: FileEntry[] = [
       {
         kind: 'document',
-        docName: 'docs/guide.mdx',
+        documentPath: 'docs/guide.mdx',
         docExt: '.mdx',
         size: 0,
         modified: '',
@@ -326,16 +326,16 @@ describe('file-tree-adapter', () => {
 
   test.each(['report.csv', 'data.json'])(
     'treeItemToTarget treats the listed text document %s as a document target',
-    (docName) => {
+    (documentPath) => {
       const documents: FileEntry[] = [
-        { kind: 'document', docName, docExt: '', size: 8, modified: '' },
+        { kind: 'document', documentPath, docExt: '', size: 8, modified: '' },
       ];
 
-      expect(treeItemToTarget(menuItem(docName, 'file'), documents)).toEqual({
+      expect(treeItemToTarget(menuItem(documentPath, 'file'), documents)).toEqual({
         kind: 'file',
-        name: docName,
-        path: docName,
-        treePath: docName,
+        name: documentPath,
+        path: documentPath,
+        treePath: documentPath,
       });
     },
   );

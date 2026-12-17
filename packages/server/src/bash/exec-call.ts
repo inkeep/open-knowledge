@@ -422,7 +422,7 @@ export async function runExecShellAndSave(
       };
     }
     const linked = new Set(run.changes.wrote.map((entry) => entry.path));
-    const relinkedDocs = (committed.links?.rewritten ?? []).map((entry) => entry.docName);
+    const relinkedDocs = (committed.links?.rewritten ?? []).map((entry) => entry.documentPath);
     const relinked = relinkedDocs
       .filter((path) => !linked.has(path))
       .map((path) => ({ path, op: 'update' as const }));
@@ -479,7 +479,10 @@ export async function runExecShellAndSave(
                   ...(run.changes.catalog.renamedSymlinks ?? []).map((link) => link.from),
                 ],
                 rewrittenPages: links.rewritten.length,
-                skipped: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
+                skipped: links.skipped.map(({ documentPath, reason }) => ({
+                  path: documentPath,
+                  reason,
+                })),
                 ...(links.notRewritten === undefined ? {} : { notRewritten: links.notRewritten }),
               },
               ...(links.notRewritten === undefined ? { unsearchedMoves: [] } : {}),

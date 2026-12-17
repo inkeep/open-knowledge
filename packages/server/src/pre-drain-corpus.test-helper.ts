@@ -26,9 +26,9 @@ const EMPTY_UPDATE_META = () => ({ mapping: new Map(), isOMark: new Map() });
 
 const USER_KEYSTROKE_ORIGIN = { context: { origin: 'corpus-user-keystroke' } };
 
-function createMockHocuspocus(ydoc: Y.Doc, docName: string) {
+function createMockHocuspocus(ydoc: Y.Doc, documentPath: string) {
   const doc = {
-    name: docName,
+    name: documentPath,
     awareness: { setLocalState() {}, setLocalStateField() {} },
     getText: (name: string) => ydoc.getText(name),
     getMap: (name: string) => ydoc.getMap(name),
@@ -67,7 +67,7 @@ export interface DiscriminatorRig {
 }
 
 export async function createDiscriminatorRig(baseMd: string): Promise<DiscriminatorRig> {
-  const docName = `corpus-${Math.round(performance.now())}-${baseMd.length}`;
+  const documentPath = `corpus-${Math.round(performance.now())}-${baseMd.length}`;
   const ydoc = new Y.Doc();
   const frag = ydoc.getXmlFragment('default');
   const ytext = ydoc.getText('source');
@@ -83,8 +83,8 @@ export async function createDiscriminatorRig(baseMd: string): Promise<Discrimina
     );
   }, 'seed');
 
-  const manager = new AgentSessionManager(createMockHocuspocus(ydoc, docName) as never);
-  const session = await manager.getSession(docName, 'agent-corpus');
+  const manager = new AgentSessionManager(createMockHocuspocus(ydoc, documentPath) as never);
+  const session = await manager.getSession(documentPath, 'agent-corpus');
   const doc = session.dc.document;
 
   const serializeFragment = (): string =>

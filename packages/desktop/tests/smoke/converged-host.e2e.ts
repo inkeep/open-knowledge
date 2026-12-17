@@ -225,9 +225,9 @@ function brainDatabase(home: string, brainId: string): string {
   return join(localBrainsFolder(sandboxStateRoot(home)), brainId, 'project.sqlite');
 }
 
-async function readServedDocument(origin: string, docName: string): Promise<string> {
+async function readServedDocument(origin: string, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${origin}/v1/brains/local/documents/content?path=${encodeURIComponent(`${docName}.md`)}`,
+    `${origin}/v1/brains/local/documents/content?path=${encodeURIComponent(`${documentPath}.md`)}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   const body = await response.text();

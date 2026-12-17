@@ -194,7 +194,7 @@ const DocNoticeKeptBlocksSchema = z.object({
 
 const recordDocNoticeIdentity = {
   id: z.string().min(1),
-  docName: z.string().min(1),
+  documentPath: z.string().min(1),
   file: z.string().min(1),
 };
 
@@ -297,10 +297,10 @@ export type DocNoticeWire = z.infer<typeof DocNoticeWireSchema>;
 
 export function docNoticeFromRecord({
   firstAt,
-  docName,
+  documentPath,
   ...notice
 }: DocNoticeRecord): DocNoticeWire {
-  return { ...notice, path: docName, createdAt: firstAt };
+  return { ...notice, path: documentPath, createdAt: firstAt };
 }
 
 const [listedBothKept, listedMovedToBackup, listedSaveHeld] = docNoticeSchema(

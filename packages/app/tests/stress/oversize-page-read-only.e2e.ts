@@ -77,27 +77,27 @@ test.describe('a local page over the editing line', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `oversize-${run}`;
+    const documentPath = `oversize-${run}`;
     const marker = `Oversize marker ${run}`;
     const markdown = markdownOfBytes(600 * KIB, marker);
     expect(Buffer.byteLength(markdown)).toBeGreaterThan(DOCUMENT_OPEN_BYTE_LIMIT);
     expect(Buffer.byteLength(markdown)).toBeLessThanOrEqual(ASSET_TEXT_MAX_BYTES);
-    const path = join(workerServer.contentDir, `${docName}.md`);
+    const path = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(path);
     writeFileSync(path, markdown);
 
     await page.goto('/');
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     const note = page.getByTestId('read-only-edit-limit-note').filter({ visible: true });
     await expect(note).toBeVisible({ timeout: 15_000 });
-    await expect(note).toContainText(`${docName}.md`);
+    await expect(note).toContainText(`${documentPath}.md`);
     await expect(page.locator('[data-text-viewer] .cm-content').first()).toContainText(marker, {
       timeout: 15_000,
     });
     await expect(pageEditor(page)).toHaveCount(0);
 
     await page.goto('/');
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(
       page.getByTestId('read-only-edit-limit-note').filter({ visible: true }),
     ).toBeVisible({ timeout: 15_000 });
@@ -163,32 +163,32 @@ test.describe('a local page over the editing line', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `grown-${run}`;
+    const documentPath = `grown-${run}`;
     const marker = `Grown marker ${run}`;
-    const path = join(workerServer.contentDir, `${docName}.md`);
+    const path = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(path);
     writeFileSync(path, markdownOfBytes(600 * KIB, marker));
     await page.route(isBrainTreeListing, async (route) => {
       const response = await route.fetch();
       const listing = (await response.json()) as FilePage;
       for (const item of listing.items)
-        if (item.kind === 'document' && item.path === `${docName}.md`) item.size = 8;
+        if (item.kind === 'document' && item.path === `${documentPath}.md`) item.size = 8;
       await route.fulfill({ response, json: listing });
     });
     const refusals: string[] = [];
     page.on('websocket', (socket) => {
       socket.on('framereceived', ({ payload }) => {
         const text = typeof payload === 'string' ? payload : payload.toString('utf8');
-        if (text.includes(docName) && text.includes('document-open-too-large'))
-          refusals.push(docName);
+        if (text.includes(documentPath) && text.includes('document-open-too-large'))
+          refusals.push(documentPath);
       });
     });
 
     await page.goto('/');
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     const note = page.getByTestId('read-only-edit-limit-note').filter({ visible: true });
     await expect(note).toBeVisible({ timeout: 15_000 });
-    await expect(note).toContainText(`${docName}.md is over the 512 KiB limit for editing`);
+    await expect(note).toContainText(`${documentPath}.md is over the 512 KiB limit for editing`);
     await expect(page.locator('[data-text-viewer] .cm-content').first()).toContainText(marker, {
       timeout: 15_000,
     });
@@ -199,12 +199,12 @@ test.describe('a local page over the editing line', () => {
   trimmedPageTest(
     'a page trimmed below the line on disk becomes editable where it is open, without a reload, and saves an edit',
     async ({ page, trimmedPage: { run, file } }) => {
-      const docName = `trimmed-${run}`;
+      const documentPath = `trimmed-${run}`;
       const marker = `Trimmed marker ${run}`;
       writeFileSync(file, markdownOfBytes(600 * KIB, marker));
 
       await page.goto('/');
-      await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+      await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
       await expect(
         page.getByTestId('read-only-edit-limit-note').filter({ visible: true }),
       ).toBeVisible({ timeout: 15_000 });
@@ -237,16 +237,16 @@ test.describe('a local page over the editing line', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `growing-${run}`;
+    const documentPath = `growing-${run}`;
     const otherName = `beside-${run}`;
     const marker = `Growing marker ${run}`;
-    const file = join(workerServer.contentDir, `${docName}.md`);
+    const file = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(file, join(workerServer.contentDir, `${otherName}.md`));
     writeFileSync(file, `# ${marker}\n\nA small page.\n`);
     writeFileSync(join(workerServer.contentDir, `${otherName}.md`), '# Beside\n');
 
     await page.goto('/');
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     await expect(pageEditor(page)).toContainText(marker, { timeout: 15_000 });
     await treeRow(page, `${otherName}.md`).click();
     await expect(pageEditor(page)).toContainText('Beside', { timeout: 15_000 });
@@ -263,7 +263,7 @@ test.describe('a local page over the editing line', () => {
             { headers: { 'openknowledge-connection-type': 'browser' } },
           );
           const listing = (await response.json()) as FilePage;
-          const listed = listing.items.find((item) => item.path === `${docName}.md`);
+          const listed = listing.items.find((item) => item.path === `${documentPath}.md`);
           return listed?.kind === 'document' ? listed.size : null;
         },
         { timeout: 20_000 },
@@ -272,7 +272,7 @@ test.describe('a local page over the editing line', () => {
 
     await expect(async () => {
       await treeRow(page, `${otherName}.md`).click();
-      await treeRow(page, `${docName}.md`).click();
+      await treeRow(page, `${documentPath}.md`).click();
       await expect(
         page.getByTestId('read-only-edit-limit-note').filter({ visible: true }),
       ).toBeVisible({ timeout: 2_000 });
@@ -295,22 +295,22 @@ test.describe('a local page over the editing line', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `pasted-${run}`;
+    const documentPath = `pasted-${run}`;
     const marker = `Pasted marker ${run}`;
-    const file = join(workerServer.contentDir, `${docName}.md`);
+    const file = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(file);
     writeFileSync(file, markdownOfBytes(510 * KIB, marker));
     const refusals: string[] = [];
     page.on('websocket', (socket) => {
       socket.on('framereceived', ({ payload }) => {
         const text = typeof payload === 'string' ? payload : payload.toString('utf8');
-        if (text.includes(docName) && text.includes('document-open-too-large'))
-          refusals.push(docName);
+        if (text.includes(documentPath) && text.includes('document-open-too-large'))
+          refusals.push(documentPath);
       });
     });
 
     await page.goto('/');
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     await expect(pageEditor(page)).toContainText(marker, { timeout: 15_000 });
     await page.evaluate(() => {
       (window as unknown as { __sameDocument?: boolean }).__sameDocument = true;
@@ -318,7 +318,7 @@ test.describe('a local page over the editing line', () => {
 
     const pasted = `Pasted block ${run} `.repeat(256);
     const editor = pageEditor(page);
-    await waitForActiveEditor(page, docName);
+    await waitForActiveEditor(page, documentPath);
     await placeCaretAtEndOfText(page, marker);
     await editor.press('ArrowDown');
     await editor.press('Home');
@@ -333,7 +333,7 @@ test.describe('a local page over the editing line', () => {
     const note = page.getByTestId('read-only-edit-limit-note').filter({ visible: true });
     await expect(note).toBeVisible({ timeout: 20_000 });
     await expect(pageEditor(page)).toHaveCount(0);
-    await expect(note).toContainText(`${docName}.md is`);
+    await expect(note).toContainText(`${documentPath}.md is`);
     await expect.poll(() => refusals.length, { timeout: 20_000 }).toBeGreaterThan(0);
     await expect
       .poll(() => readPublishedFile(file), { timeout: 20_000 })
@@ -354,9 +354,9 @@ test.describe('a local page over the editing line', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `huge-${run}`;
+    const documentPath = `huge-${run}`;
     const markdown = markdownOfBytes(ASSET_TEXT_MAX_BYTES + 64 * KIB, `Huge marker ${run}`);
-    const path = join(workerServer.contentDir, `${docName}.md`);
+    const path = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(path);
     writeFileSync(path, markdown);
     await page.goto('/');
@@ -368,7 +368,7 @@ test.describe('a local page over the editing line', () => {
             { headers: { 'openknowledge-connection-type': 'browser' } },
           );
           const listing = (await response.json()) as FilePage;
-          const listed = listing.items.find((item) => item.path === `${docName}.md`);
+          const listed = listing.items.find((item) => item.path === `${documentPath}.md`);
           return listed?.kind === 'document' ? listed.size : null;
         },
         { timeout: 15_000 },
@@ -376,7 +376,7 @@ test.describe('a local page over the editing line', () => {
       .toBe(Buffer.byteLength(markdown));
 
     await page.reload();
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     const refusal = page.locator('[data-slot="large-file-editor-state"]');
     await expect(refusal).toBeVisible({ timeout: 15_000 });
     await expect(refusal).toContainText('File too large to open');
@@ -391,14 +391,14 @@ test.describe('a local page edit too large to send', () => {
     workerServer,
   }) => {
     const run = randomUUID().slice(0, 8);
-    const docName = `huge-paste-${run}`;
+    const documentPath = `huge-paste-${run}`;
     const saved = `# Huge paste ${run}\n\nSaved paragraph.\n`;
-    const file = join(workerServer.contentDir, `${docName}.md`);
+    const file = join(workerServer.contentDir, `${documentPath}.md`);
     ownedContentPaths.push(file);
     writeFileSync(file, saved);
 
     await page.goto('/');
-    await treeRow(page, `${docName}.md`).click({ timeout: 15_000 });
+    await treeRow(page, `${documentPath}.md`).click({ timeout: 15_000 });
     await expect(pageEditor(page)).toContainText('Saved paragraph.', { timeout: 15_000 });
     await pageEditor(page).getByText('Saved paragraph.').click();
     await page.keyboard.press('End');
@@ -415,10 +415,13 @@ test.describe('a local page edit too large to send', () => {
       );
     }, pasted);
 
-    const syncStatus = page.getByRole('button', { name: `Couldn't save ${docName}`, exact: true });
+    const syncStatus = page.getByRole('button', {
+      name: `Couldn't save ${documentPath}`,
+      exact: true,
+    });
     await expect(syncStatus).toBeVisible({ timeout: 20_000 });
     await syncStatus.click();
-    await expect(page.getByTestId('sync-status-recovery-copies')).toContainText(docName);
+    await expect(page.getByTestId('sync-status-recovery-copies')).toContainText(documentPath);
     await expect(pageEditor(page)).toContainText('Saved paragraph.');
     await expect(pageEditor(page)).not.toContainText(marker);
     expect(readPublishedFile(file)).toBe(saved);

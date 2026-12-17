@@ -18,7 +18,7 @@ export type FindBacklinks = (
 ) => Promise<ReadonlyMap<DocumentPath, readonly string[]> | undefined>;
 
 interface MentioningPage {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly path: string;
   readonly content: string;
 }
@@ -86,7 +86,7 @@ export function corpusMentions(
     if (heads === undefined) return undefined;
     const listed = new Set(catalog().map((entry) => entry.path));
     return [...heads].flatMap(([path, content]) =>
-      listed.has(path) ? [{ docName: path, path, content }] : [],
+      listed.has(path) ? [{ documentPath: path, path, content }] : [],
     );
   };
 }

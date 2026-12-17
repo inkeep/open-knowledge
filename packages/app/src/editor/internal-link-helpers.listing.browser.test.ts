@@ -43,7 +43,7 @@ test('a link to a page the listing has not named yet does not open once the pers
   const left = routeChanged();
   pushRoute('#/elsewhere.md');
   await left;
-  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('copy.md')));
   await followed;
 
   expect(window.location.hash).toBe('#/elsewhere.md');
@@ -107,7 +107,7 @@ test('Try again after the page list could not be read asks for the list again an
 
   shown[0]?.actions?.main?.onSelect(document.body);
   await Promise.resolve();
-  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('copy.md')));
   await Promise.resolve();
 
   expect(shown.map((notice) => notice.title)).toEqual(["Couldn't check this link."]);
@@ -137,7 +137,7 @@ test('when two links into the same unlisted page wait for the list, the notice a
 
   shown[0]?.actions?.main?.onSelect(document.body);
   await Promise.resolve();
-  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('copy.md')));
   await Promise.resolve();
 
   expect(window.location.hash).toBe(linkTo('later')());

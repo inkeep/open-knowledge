@@ -26,7 +26,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
     const trips: number[] = [];
     const recorded: LossCaptureEventInput[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'backstop-trip.md',
+      documentPath: 'backstop-trip.md',
       setupOverrides: {
         onReDeriveBackstop: (rounds) => trips.push(rounds),
         lossRing: {
@@ -59,7 +59,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('a churned-table respell oscillation trips: alternating pipe-dash table forms revisit without converging', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'table-cycle.md',
+      documentPath: 'table-cycle.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -77,7 +77,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('forward progress never trips: a monotonic non-round-trip edit stream advances without oscillating', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'progress.md',
+      documentPath: 'progress.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -91,7 +91,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('legitimate flows never trip: WYSIWYG typing, round-trip source typing, and a churned-table respell all settle', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'legit.md',
+      documentPath: 'legit.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -116,7 +116,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
     for (const fixture of maskingFixtures) {
       const trips: number[] = [];
       const rig = createBridgeRaceRig({
-        docName: 'masking.md',
+        documentPath: 'masking.md',
         setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
       });
       try {
@@ -132,7 +132,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('forced settlement rounds on a converged doc are fixed points, not events', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'rest.md',
+      documentPath: 'rest.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -147,7 +147,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('D2-deferred drains are non-events for the backstop', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'defer-noevent.md',
+      documentPath: 'defer-noevent.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     const beforeForceResolve = getMetrics().deriveTimingDeferForceResolved;
@@ -176,7 +176,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('freeze scope: the B-direction is frozen while persistence stays live', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'freeze-b.md',
+      documentPath: 'freeze-b.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -195,7 +195,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('freeze scope: the A-direction stays live and a converging drain unfreezes the loop', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'freeze-a.md',
+      documentPath: 'freeze-a.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -223,7 +223,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
     onTestFinished(() => warning.mockRestore());
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'freeze-refusal.md',
+      documentPath: 'freeze-refusal.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r), maxMergedSourceBytes: 1000 },
     });
     try {
@@ -246,7 +246,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('typing during a freeze persists — the user-edit path and Y.Text stay live while the B loop is frozen', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'freeze-persists.md',
+      documentPath: 'freeze-persists.md',
       setupOverrides: { onReDeriveBackstop: (r) => trips.push(r) },
     });
     try {
@@ -272,7 +272,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
   test('kill-switch OFF: the loop churns unbounded with no trip; default-ON pinned', () => {
     const off: number[] = [];
     const rigOff = createBridgeRaceRig({
-      docName: 'backstop-off.md',
+      documentPath: 'backstop-off.md',
       setupOverrides: { fixedPointBackstopEnabled: false, onReDeriveBackstop: (r) => off.push(r) },
     });
     try {
@@ -285,7 +285,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
 
     const on: number[] = [];
     const rigOn = createBridgeRaceRig({
-      docName: 'backstop-default.md',
+      documentPath: 'backstop-default.md',
       setupOverrides: { onReDeriveBackstop: (r) => on.push(r) },
     });
     try {

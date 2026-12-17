@@ -21,15 +21,15 @@ afterAll(async () => {
 });
 
 test('a /v1 write to a .mdx path creates a .mdx file and no .md sibling', async () => {
-  const docName = `mdx-path-${randomUUID().slice(0, 8)}`;
+  const documentPath = `mdx-path-${randomUUID().slice(0, 8)}`;
 
   const response = await agentWriteMdRequest(server, {
-    docName: `${docName}.mdx`,
+    documentPath: `${documentPath}.mdx`,
     markdown: '# Hello MDX\n\nFrom a .mdx path.\n',
     position: 'replace',
   });
   expect(response.status, await response.clone().text()).toBe(200);
 
-  await pollUntil(() => existsSync(join(server.contentDir, `${docName}.mdx`)));
-  expect(existsSync(join(server.contentDir, `${docName}.md`))).toBe(false);
+  await pollUntil(() => existsSync(join(server.contentDir, `${documentPath}.mdx`)));
+  expect(existsSync(join(server.contentDir, `${documentPath}.md`))).toBe(false);
 });

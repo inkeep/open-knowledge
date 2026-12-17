@@ -63,7 +63,7 @@ function linkToFileEntry(path: string, item: Extract<ListedFile, { kind: 'symlin
     };
   if (item.resolved?.kind === 'folder') return { kind: 'folder', path, hasChildren: true, ...base };
   if (item.resolved?.kind === 'document')
-    return { kind: 'document', docName: path, docExt: '', ...base };
+    return { kind: 'document', documentPath: path, docExt: '', ...base };
   return {
     kind: 'asset',
     path,
@@ -335,7 +335,7 @@ export function createNamespaceListingSource(
           carried === undefined
             ? listedEntries
             : withPagesCarriedFromSetup(listedEntries, toFileEntries(await carried), (entry) =>
-                isDocumentEntry(entry) ? entry.docName : null,
+                isDocumentEntry(entry) ? entry.documentPath : null,
               );
         return {
           kind: 'page',

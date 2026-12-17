@@ -27,7 +27,7 @@ type Tab = 'outline' | 'links' | 'graph' | 'timeline' | 'comments';
 function renderPanel(activeTab: Tab) {
   renderWithI18n(
     <DocPanel
-      docName="notes"
+      documentPath="notes"
       isSourceMode={false}
       activeTab={activeTab}
       onActiveTabChange={() => {}}

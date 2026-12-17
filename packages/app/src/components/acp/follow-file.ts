@@ -55,21 +55,22 @@ export function useFollowFilePref(): boolean {
   return useSyncExternalStore(subscribeFollowFilePref, loadFollowFilePref, loadFollowFilePref);
 }
 
-export function sanitizeDocName(docName: string): string | null {
-  if (docName === '' || docName.startsWith('/') || docName.startsWith('\\')) return null;
-  const segments = docName.split('/');
+export function sanitizePath(documentPath: string): string | null {
+  if (documentPath === '' || documentPath.startsWith('/') || documentPath.startsWith('\\'))
+    return null;
+  const segments = documentPath.split('/');
   if (segments.some((s) => s === '' || s.startsWith('.'))) return null;
-  return docName;
+  return documentPath;
 }
 
-export function docNameFromAbsolutePath(path: string, workspace: Brain): string | null {
+export function documentPathFromAbsolutePath(path: string, workspace: Brain): string | null {
   const sep = workspace.pathSeparator;
   const normalize = (p: string): string => (sep === '\\' ? p.replaceAll('\\', '/') : p);
   const root = normalize(workspace.contentDir).replace(/\/$/, '');
   const normalized = normalize(path);
   if (!normalized.startsWith(`${root}/`)) return null;
   const relative = normalized.slice(root.length + 1);
-  return isPagePath(relative) ? sanitizeDocName(relative) : null;
+  return isPagePath(relative) ? sanitizePath(relative) : null;
 }
 
 const OK_MCP_WRITE_TOOLS: ReadonlySet<string> = new Set(OPEN_KNOWLEDGE_MCP_WRITE_TOOLS);
@@ -102,14 +103,14 @@ function mcpDocTarget(
     (lastBatchEntry !== null ? stringField(lastBatchEntry, 'path') : null) ??
     stringField(args, 'to');
   if (structural !== null) {
-    return sanitizeDocName(structural);
+    return sanitizePath(structural);
   }
   const flat = stringField(args, 'docName');
   if (flat === null) return null;
   const isKnownWrite = OK_MCP_WRITE_TOOLS.has(tool);
   const isWriteToolKind = toolKind === 'edit' || toolKind === 'move';
   if (!isKnownWrite && !isWriteToolKind) return null;
-  return sanitizeDocName(flat);
+  return sanitizePath(flat);
 }
 
 export function followTargetFromToolCall(
@@ -124,9 +125,9 @@ export function followTargetFromToolCall(
   for (let i = call.locations.length - 1; i >= 0; i--) {
     const location = call.locations[i];
     if (location === undefined) continue;
-    const docName = docNameFromAbsolutePath(location.path, workspace);
-    if (docName === null) continue;
-    return docName;
+    const documentPath = documentPathFromAbsolutePath(location.path, workspace);
+    if (documentPath === null) continue;
+    return documentPath;
   }
   return null;
 }

@@ -42,7 +42,7 @@ describe('composeTerminalLaunchPrompt — terminal transport carries long instru
     );
     const instruction = terminalProse(40_000);
     const input = buildComposerHandoffInput({
-      docName: 'plans/migration',
+      documentPath: 'plans/migration',
       workspace,
       instruction,
       mentions: [],
@@ -94,7 +94,7 @@ describe('composeTerminalLaunchPrompt — terminal transport carries long instru
     );
     const instruction = terminalProse(950_000);
     const input = buildComposerHandoffInput({
-      docName: 'plans/migration',
+      documentPath: 'plans/migration',
       workspace,
       instruction,
       mentions: [],
@@ -143,7 +143,7 @@ describe('selections are never truncated on either transport', () => {
     );
     const selection = terminalProse(40_000);
     const input = buildComposerHandoffInput({
-      docName: 'plans/migration',
+      documentPath: 'plans/migration',
       workspace,
       instruction: 'tighten this',
       mentions: [],

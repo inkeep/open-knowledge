@@ -1,5 +1,5 @@
 export interface HeldNewPage {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly holdId: string;
 }
 

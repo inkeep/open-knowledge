@@ -8,7 +8,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { Doc as YDoc } from 'yjs';
 import { pageCoverAssetPath } from '@/components/page-header-utils';
 import { assetPathsReferencedBy } from '../asset-link-paths';
-import { getEditorDocName } from '../extensions/doc-context';
+import { getEditorPath } from '../extensions/doc-context';
 
 const COVER_KEYS = ['cover', 'banner'] as const;
 
@@ -30,10 +30,10 @@ function isSendable(path: string): boolean {
 }
 
 export function pageLinkedAssetPaths(editor: Editor): string[] {
-  const docName = getEditorDocName(editor) ?? undefined;
+  const documentPath = getEditorPath(editor) ?? undefined;
   const paths = new Set<string>();
   editor.state.doc.descendants((node) => {
-    for (const path of assetPathsReferencedBy(node, docName)) paths.add(path);
+    for (const path of assetPathsReferencedBy(node, documentPath)) paths.add(path);
     return true;
   });
   for (const path of coverAssetPaths(editor)) paths.add(path);

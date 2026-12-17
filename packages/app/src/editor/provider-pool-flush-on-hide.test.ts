@@ -11,16 +11,16 @@ vi.mock('./recovered-edits-notice', () => ({
 
 type OpenEntry = NonNullable<ReturnType<ProviderPool['open']>>;
 
-function openEntry(p: ProviderPool, docName: string): OpenEntry {
-  const entry = p.open(docName);
-  if (entry === null) throw new Error(`expected open("${docName}") to return an entry`);
+function openEntry(p: ProviderPool, documentPath: string): OpenEntry {
+  const entry = p.open(documentPath);
+  if (entry === null) throw new Error(`expected open("${documentPath}") to return an entry`);
   return entry;
 }
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 const TEST_SERVER_INSTANCE_ID = 'flush-on-hide-epoch';
 
-function uniqueDocName(): string {
+function uniquePath(): string {
   return `flush-hide-${randomUUID()}`;
 }
 
@@ -50,9 +50,9 @@ describe('ProviderPool background flush-on-hide', () => {
   it('force-syncs the server AND commits IDB for a doc with a pending delta', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     const persistence = await awaitPersistence(entry);
 
     entry.provider.document.getText('source').insert(0, 'pending edit');
@@ -71,9 +71,9 @@ describe('ProviderPool background flush-on-hide', () => {
 
   it('skips docs with no pending delta', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     expect(entry.provider.unsyncedChanges).toBe(0);
 
     const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
@@ -84,9 +84,9 @@ describe('ProviderPool background flush-on-hide', () => {
 
   it('resyncOnVisible re-runs the sync handshake for active docs', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     await waitFor(() => entry.provider.isAttached);
     entry.provider.emit('synced', { state: true });
     const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
@@ -98,9 +98,9 @@ describe('ProviderPool background flush-on-hide', () => {
 
   it('resyncOnVisible leaves a detached doc with no pending work', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     await waitFor(() => entry.provider.isAttached);
     entry.provider.emit('synced', { state: true });
     pool.session.detach(entry.provider);
@@ -116,9 +116,9 @@ describe('ProviderPool background flush-on-hide', () => {
   it('flushOnHide commits IDB for a detached doc without resetting its unsynced count', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     const persistence = await awaitPersistence(entry);
     await waitFor(() => entry.provider.isAttached);
     entry.provider.document.getText('source').insert(0, 'first');
@@ -138,9 +138,9 @@ describe('ProviderPool background flush-on-hide', () => {
 
   it('resyncOnVisible skips a disconnected doc rather than latching it dirty', () => {
     pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     entry.provider.emit('synced', { state: true });
     entry.provider.emit('status', { status: 'disconnected' });
 
@@ -155,9 +155,9 @@ describe('ProviderPool background flush-on-hide', () => {
   it('emits a structured recovery event when the unload IDB flush rejects (never silent)', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     const persistence = await awaitPersistence(entry);
     entry.provider.document.getText('source').insert(0, 'pending edit');
     expect(entry.provider.unsyncedChanges).toBeGreaterThan(0);
@@ -178,16 +178,16 @@ describe('ProviderPool background flush-on-hide', () => {
     warnSpy.mockRestore();
 
     expect(emitted).toBeDefined();
-    expect(emitted).toContain(docName);
+    expect(emitted).toContain(documentPath);
     expect(emitted).toContain('flushFullState transaction aborted');
   });
 
   it('flushOnHide stands down while a mismatch recycle is in flight', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     const persistence = await awaitPersistence(entry);
     entry.provider.document.getText('source').insert(0, 'pending edit');
 
@@ -214,9 +214,9 @@ describe('ProviderPool background flush-on-hide', () => {
   it('a throwing unsynced-work listener does not stop the next one or escape the provider event', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     await awaitPersistence(entry);
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -246,9 +246,9 @@ describe('ProviderPool background flush-on-hide', () => {
   it('resyncOnVisible stands down while a mismatch recycle is in flight', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
+    const documentPath = uniquePath();
+    const entry = openEntry(pool, documentPath);
+    pool.setActive(documentPath);
     await awaitPersistence(entry);
     entry.provider.emit('synced', { state: true });
 

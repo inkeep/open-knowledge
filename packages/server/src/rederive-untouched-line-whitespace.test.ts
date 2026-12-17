@@ -33,7 +33,7 @@ function createRig(seed = SEED): Rig {
     ytext: server.getText('source'),
     mdManager,
     schema,
-    docName: 'all-hands/rederive-untouched-line',
+    documentPath: 'all-hands/rederive-untouched-line',
   });
   const replica = (): Y.Doc => {
     const doc = new Y.Doc();

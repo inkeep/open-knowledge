@@ -254,7 +254,7 @@ describe('a stored file whose class is not listed yet carries the same kind in t
         [
           {
             kind: 'document',
-            docName: 'drafts/note.md',
+            documentPath: 'drafts/note.md',
             docExt: '.md',
             size: SIZE,
             modified: 'now',
@@ -267,7 +267,7 @@ describe('a stored file whose class is not listed yet carries the same kind in t
       const copied = applyDuplicateToDocuments(
         [],
         { kind: 'asset', path: 'drafts/original', name: 'original' },
-        { kind: 'asset', path, duplicatedDocNames: [] },
+        { kind: 'asset', path, duplicatedPaths: [] },
       );
 
       expect({

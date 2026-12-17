@@ -31,7 +31,7 @@ type HeapSnapshot = {
   strings: string[];
 };
 
-function retainedContextDepth(path: string, docNames: string[]) {
+function retainedContextDepth(path: string, documentPaths: string[]) {
   const heap = JSON.parse(readFileSync(path, 'utf8')) as HeapSnapshot;
   const { meta } = heap.snapshot;
   const nodeWidth = meta.node_fields.length;
@@ -186,7 +186,7 @@ function retainedContextDepth(path: string, docNames: string[]) {
   );
   expect(appMainEffectCallbacks).toHaveLength(1);
 
-  const headingsQueryDocName = (hash: string | undefined): string | undefined => {
+  const headingsQueryPath = (hash: string | undefined): string | undefined => {
     if (!hash?.includes('"ok","page-headings",')) return undefined;
     const key: unknown = JSON.parse(hash);
     if (!Array.isArray(key)) return undefined;
@@ -194,8 +194,10 @@ function retainedContextDepth(path: string, docNames: string[]) {
       (part, index) => part === 'ok' && key[index + 1] === 'page-headings',
     );
     if (family < 1) return undefined;
-    const docName = key.at(-1);
-    return typeof docName === 'string' && docNames.includes(docName) ? docName : undefined;
+    const documentPath = key.at(-1);
+    return typeof documentPath === 'string' && documentPaths.includes(documentPath)
+      ? documentPath
+      : undefined;
   };
   const queryRoots = new Map<string, number[]>();
   for (let index = 0; index < nodeCount; index++) {
@@ -203,8 +205,8 @@ function retainedContextDepth(path: string, docNames: string[]) {
     const edges = outgoing(index);
     const queryHash = edges.find((edge) => edge.type === 'property' && edge.name === 'queryHash');
     if (!queryHash) continue;
-    const docName = headingsQueryDocName(nodeName(queryHash.target));
-    if (!docName) continue;
+    const documentPath = headingsQueryPath(nodeName(queryHash.target));
+    if (!documentPath) continue;
     const options = edges.find((edge) => edge.type === 'property' && edge.name === 'options');
     const observers = edges.find((edge) => edge.type === 'property' && edge.name === 'observers');
     if (!options || !observers) continue;
@@ -212,11 +214,11 @@ function retainedContextDepth(path: string, docNames: string[]) {
       (edge) => edge.type === 'property' && edge.name === 'queryFn',
     );
     if (!queryFn || nodeType(queryFn.target) !== 'closure') continue;
-    const roots = queryRoots.get(docName) ?? [];
+    const roots = queryRoots.get(documentPath) ?? [];
     roots.push(queryFn.target);
-    queryRoots.set(docName, roots);
+    queryRoots.set(documentPath, roots);
   }
-  expect(docNames.filter((docName) => !queryRoots.has(docName))).toEqual([]);
+  expect(documentPaths.filter((documentPath) => !queryRoots.has(documentPath))).toEqual([]);
 
   const depthFrom = (roots: number[], trace = false) => {
     const visited = new Uint8Array(nodeCount);
@@ -273,7 +275,10 @@ function retainedContextDepth(path: string, docNames: string[]) {
   };
 
   const pageHeadingsByDoc = Object.fromEntries(
-    docNames.map((docName) => [docName, depthFrom(queryRoots.get(docName) ?? [])]),
+    documentPaths.map((documentPath) => [
+      documentPath,
+      depthFrom(queryRoots.get(documentPath) ?? []),
+    ]),
   );
   return {
     files: depthFrom(refs),
@@ -290,13 +295,16 @@ function retainedContextDepth(path: string, docNames: string[]) {
       maxDepth: Math.max(...Object.values(pageHeadingsByDoc).map((result) => result.maxDepth)),
       byDoc: pageHeadingsByDoc,
       queriesByDoc: Object.fromEntries(
-        docNames.map((docName) => [docName, queryRoots.get(docName)?.length ?? 0]),
+        documentPaths.map((documentPath) => [
+          documentPath,
+          queryRoots.get(documentPath)?.length ?? 0,
+        ]),
       ),
     },
   };
 }
 
-async function snapshotDepth(cdp: CDPSession, path: string, docNames: string[]) {
+async function snapshotDepth(cdp: CDPSession, path: string, documentPaths: string[]) {
   await cdp.send('HeapProfiler.collectGarbage');
   const fd = openSync(path, 'w');
   let bytes = 0;
@@ -312,7 +320,7 @@ async function snapshotDepth(cdp: CDPSession, path: string, docNames: string[]) 
       closeSync(fd);
     }
     expect(bytes).toBeGreaterThan(0);
-    return retainedContextDepth(path, docNames);
+    return retainedContextDepth(path, documentPaths);
   } finally {
     if (existsSync(path)) unlinkSync(path);
   }
@@ -322,16 +330,16 @@ function paneTabs(page: Page): Locator {
   return page.locator('[data-editor-header-tabs] [data-editor-pane-tabs]');
 }
 
-async function openDocFromSidebar(page: Page, docName: string, body: string) {
+async function openDocFromSidebar(page: Page, documentPath: string, body: string) {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: docName, exact: true })
+    .getByRole('treeitem', { name: documentPath, exact: true })
     .click();
   await expect(
-    page.locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`),
+    page.locator(`[data-editor-activity-mount][data-doc-name="${documentPath}"]`),
   ).toContainText(body);
   const tab = page.locator(
-    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${docName}"]`,
+    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${documentPath}"]`,
   );
   if ((await tab.getAttribute('data-preview-tab')) === 'true') {
     await tab.click({ button: 'right' });
@@ -358,14 +366,14 @@ async function dragTabToRightEdge(page: Page, tab: Locator, paneId: string) {
   await page.mouse.up();
 }
 
-async function fullCycle(page: Page, docName: string, paneNumber: number) {
+async function fullCycle(page: Page, documentPath: string, paneNumber: number) {
   await page.setViewportSize({ width: 390, height: 800 });
   const selector = page.getByRole('combobox', { name: 'Editor pane' });
   await expect(selector).toBeVisible();
   await selector.click();
   await page.getByRole('option', { name: `Pane ${paneNumber}` }).click();
   await expect(
-    page.locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`),
+    page.locator(`[data-editor-activity-mount][data-doc-name="${documentPath}"]`),
   ).toBeVisible();
   await page.locator('[data-sidebar="trigger"]').click();
   await expect(page.locator('[data-files-cover]')).toBeVisible();
@@ -414,9 +422,9 @@ async function verifyFileHostMovement(page: Page) {
   }
 }
 
-async function verifyDestinationBranches(page: Page, docName: string, heading: string) {
+async function verifyDestinationBranches(page: Page, documentPath: string, heading: string) {
   const editor = page.locator(
-    `[data-editor-activity-mount][data-doc-name="${docName}"] .ProseMirror[contenteditable="true"]`,
+    `[data-editor-activity-mount][data-doc-name="${documentPath}"] .ProseMirror[contenteditable="true"]`,
   );
   await test.step('closed cover leaves the visible destination and outline focus intact', async () => {
     const outlineButton = page.locator('#panel-outline').getByRole('button', {

@@ -62,10 +62,10 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C7: disconnect-reconnect burst', () => {
   test('two clients pause, edit locally, resume — both edits preserved', async () => {
-    const docName = `c7-basic-${crypto.randomUUID()}.md`;
+    const documentPath = `c7-basic-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true, syncControl: true },
     });
     try {
@@ -93,17 +93,17 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('three clients disconnect-reconnect with seeded content — seed + all edits survive', async () => {
-    const docName = `c7-seeded-${crypto.randomUUID()}.md`;
+    const documentPath = `c7-seeded-${crypto.randomUUID()}.md`;
 
     await agentWriteMd(server.port, '# C7 Seeded Doc\n\nBase content here.', {
-      docName,
+      documentPath,
       position: 'replace',
     });
     await wait(500);
 
     const clients = await createTestClients(server.port, {
       count: 3,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true, syncControl: true },
     });
     try {
@@ -140,14 +140,14 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('client pauses, agent writes, client resumes — both contributions merged', async () => {
-    const docName = `c7-agent-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, {
+    const documentPath = `c7-agent-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
       skipInvariantWatcher: true,
       syncControl: true,
     });
     try {
       await agentWriteMd(server.port, '# C7 Agent Test\n\nInitial.', {
-        docName,
+        documentPath,
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Initial'), 5000);
@@ -158,7 +158,7 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(client, 'C7-AGENT-CLIENT-EDIT');
 
       await agentWriteMd(server.port, '\n\nC7-AGENT-SERVER-EDIT\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 
@@ -176,10 +176,10 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('staggered resume — clients resume one at a time with delay between', async () => {
-    const docName = `c7-stagger-${crypto.randomUUID()}.md`;
+    const documentPath = `c7-stagger-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 3,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true, syncControl: true },
     });
     try {
@@ -204,10 +204,10 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('pause-edit-resume cycle repeated twice — no content loss across cycles', async () => {
-    const docName = `c7-repeat-${crypto.randomUUID()}.md`;
+    const documentPath = `c7-repeat-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true, syncControl: true },
     });
     try {

@@ -35,11 +35,7 @@ import { readLiveDocumentLogHeads, storedLogHeadSql } from '../doclog/log-state.
 import { recomputeLogPending } from '../doclog/pending.ts';
 import { pauseBrainFeedStamping, resumeBrainFeedAfterReset } from '../feed/brain-feed.ts';
 import { keyframeDue } from '../persistence/keyframe.ts';
-import {
-  isReservedDocName,
-  splitDocFileName,
-  withoutDocSuffix,
-} from '../registry/catalog/names.ts';
+import { isReservedPath, splitDocFileName, withoutDocSuffix } from '../registry/catalog/names.ts';
 import { portableNameKey } from '../registry/catalog/portable-name.ts';
 import { symlinkRecordRefusal } from '../registry/symlink-records.ts';
 import { HeadMirrorProjection } from '../search-projection.ts';
@@ -311,7 +307,7 @@ function refuseImportedPath(
   const name = text(row, 'name');
   refuseMultiSegmentName(table === 'docs' ? withoutDocSuffix(name) : name, fileName);
   const shown = escapeNameForDisplay(fileName);
-  if (isReservedDocName(path))
+  if (isReservedPath(path))
     throw new BrainImportRefusedError('reserved-path', reservedNameRefusal(path, shown), {
       path: fileName,
     });

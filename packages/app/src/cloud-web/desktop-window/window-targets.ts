@@ -275,7 +275,7 @@ async function openLoneFile(history: RouterHistory): Promise<void> {
   if (session === null) return;
   enterLoneFile(session, await loneFileDigest(session.path));
   const path = loneFileDocumentPath(session);
-  showSoleDocument(session.documentName, path);
+  showSoleDocument(path);
   seedInitialDocHash({
     initialDoc: path,
     getHash: () => (history.location.pathname === LONE_FILE_PATH ? history.location.hash : ''),

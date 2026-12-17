@@ -11,7 +11,7 @@ function completePageList() {
     pageTitles: new Map<string, string>(),
     pageMeta: new Map(),
     pageExtensions: new Map<string, string>(),
-    documentIndex: documentIndexOf(new Map([['notes', storedDocumentPath('notes.md')]]), true),
+    documentIndex: documentIndexOf(new Set([storedDocumentPath('notes.md')]), true),
     folderPaths: new Set<string>(),
     assetPaths: new Set<string>(),
     uploadStates: new Map(),

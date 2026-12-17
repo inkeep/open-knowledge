@@ -1,4 +1,7 @@
-import { passageNoteText } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  passageNoteText,
+  THREAD_DOCUMENT_PATH,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { passageNoteParts } from '@inkeep/openknowledge-core/comments-api';
 import { markdownToPlainText } from '@inkeep/openknowledge-core/markdown/plain-text';
 import { useLingui } from '@lingui/react/macro';
@@ -66,8 +69,9 @@ export function PassageCard(props: PassageCardProps): ReactNode {
   const { t } = useLingui();
   const quoteId = useId();
   const noteId = useId();
-  const { docName, selection } = passage.source;
-  const docLabel = pageTitleOf(docName);
+  const documentPath = passage.source[THREAD_DOCUMENT_PATH];
+  const { selection } = passage.source;
+  const docLabel = pageTitleOf(documentPath);
   const note = passageNoteText(passage.note);
   const plainPreview = markdownToPlainText(passage.data);
   const hasMentions = markdownToPlainText(passage.data, () => '') !== plainPreview;
@@ -78,10 +82,10 @@ export function PassageCard(props: PassageCardProps): ReactNode {
       <Button
         type="button"
         variant="ghost"
-        onClick={() => revealPassage({ docName, selection, text: passage.data })}
+        onClick={() => revealPassage({ documentPath, selection, text: passage.data })}
         aria-label={t`Go to the passage in ${docLabel}`}
         aria-describedby={note === undefined ? quoteId : `${quoteId} ${noteId}`}
-        title={docName}
+        title={documentPath}
         className={cn(
           'h-auto min-h-14 w-full flex-col items-start justify-start gap-1 overflow-hidden rounded-md border border-input px-2 py-1.5 text-start font-normal hover:bg-accent',
           placement === 'composer' ? 'bg-muted' : 'bg-background',

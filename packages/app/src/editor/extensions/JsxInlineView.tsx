@@ -27,7 +27,7 @@ import {
 } from './JsxComponentView.tsx';
 import { type JsxElementTarget, type JsxTargetLoss, resolveJsxElement } from './jsx-node-target.ts';
 import { usePeerRemoval, usePropUploadTargets } from './jsx-panel-subject.ts';
-import { extractPrimitiveProps, resolveJsxSourceDocName } from './jsx-render-contract.ts';
+import { extractPrimitiveProps, resolveJsxSourcePath } from './jsx-render-contract.ts';
 import {
   normalizeDocRelativeMediaRenderProps,
   resolveWikiEmbedRenderProps,
@@ -80,7 +80,7 @@ function RegisteredInlineView({
       : normalizeDocRelativeMediaRenderProps(
           descriptor.name,
           primitiveProps,
-          resolveJsxSourceDocName(extension.options, editor),
+          resolveJsxSourcePath(extension.options, editor),
         );
   const resetKey = `${descriptor.name}::${stableHash(primitiveProps)}`;
 
@@ -147,7 +147,7 @@ function RegisteredInlineView({
 
   const pickUploadTarget = usePropUploadTargets({
     editor,
-    docName: () => resolveJsxSourceDocName(extension.options, editor),
+    documentPath: () => resolveJsxSourcePath(extension.options, editor),
     locate: resolveTarget,
     write: (propName, url) => {
       const target = resolveTarget();

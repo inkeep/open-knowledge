@@ -166,7 +166,7 @@ test('a brain with comment files from an older version opens without reading or 
   const legacyFile = join(legacyDir, 'thread-old.meta.json');
   const legacyBytes = `${JSON.stringify({
     threadId: 'thread-old',
-    docName: 'alpha',
+    documentPath: 'alpha',
     target: { kind: 'text' },
     anchor: null,
     state: 'orphaned',

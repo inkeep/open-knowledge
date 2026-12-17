@@ -139,8 +139,8 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-function serverText(docName: string): string {
-  return getServerState(server, docName)?.ytext.toString() ?? '';
+function serverText(documentPath: string): string {
+  return getServerState(server, documentPath)?.ytext.toString() ?? '';
 }
 
 async function pollFor(predicate: () => boolean, budgetMs = 6_000, stepMs = 40): Promise<boolean> {
@@ -153,16 +153,16 @@ async function pollFor(predicate: () => boolean, budgetMs = 6_000, stepMs = 40):
 }
 
 async function expectPersisted(
-  docName: string,
+  documentPath: string,
   predicate: (s: string) => boolean,
   ctx: string,
 ): Promise<void> {
-  const ok = await pollFor(() => predicate(serverText(docName)));
+  const ok = await pollFor(() => predicate(serverText(documentPath)));
   if (!ok) {
     throw new Error(
       `${ctx}\n  survival oracle unmet within budget — the drain never persisted the byte ` +
         `(a producer-guard abort or a mangled re-derivation).\n  current server bytes: ${JSON.stringify(
-          serverText(docName),
+          serverText(documentPath),
         )}`,
     );
   }
@@ -172,13 +172,13 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior, no dirty flip: freshness re-derives every keystroke, guard silent',
     async () => {
-      const docName = `keystroke-callout-noflip-${crypto.randomUUID()}.md`;
-      await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
+      const documentPath = `keystroke-callout-noflip-${crypto.randomUUID()}.md`;
+      await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
       await wait(300);
-      const client = await createTestClient(server.port, docName);
+      const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
-        expect(serverText(docName)).toContain('Note:');
+        expect(serverText(documentPath)).toContain('Note:');
 
         const typed = ' incident summary';
         let interior = 'Note:';
@@ -197,17 +197,17 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
           await awaitDocQuiescence(client.doc);
           const prefix = interior;
           await expectPersisted(
-            docName,
+            documentPath,
             (s) => normalizeWs(firstCalloutInteriorText(s)) === normalizeWs(prefix),
             `Callout no-flip keystroke #${i + 1} (${JSON.stringify(typed[i])}) → interior ${JSON.stringify(prefix)}`,
           );
-          const s = serverText(docName);
+          const s = serverText(documentPath);
           expect(s.match(/<Callout\b/g)).toHaveLength(1);
           expect(s.match(/<\/Callout>/g)).toHaveLength(1);
           expect(s).not.toMatch(INDENTED_CALLOUT);
         }
 
-        const final = serverText(docName);
+        const final = serverText(documentPath);
         expect(normalizeWs(firstCalloutInteriorText(final))).toBe('Note: incident summary');
         expect(final).toContain('type="info"');
       } finally {
@@ -220,10 +220,10 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior, dirty flip: guard stays silent across the burst',
     async () => {
-      const docName = `keystroke-callout-flip-${crypto.randomUUID()}.md`;
-      await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
+      const documentPath = `keystroke-callout-flip-${crypto.randomUUID()}.md`;
+      await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
       await wait(300);
-      const client = await createTestClient(server.port, docName);
+      const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
         const typed = ' urgent';
@@ -243,13 +243,13 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
           await awaitDocQuiescence(client.doc);
           const prefix = interior;
           await expectPersisted(
-            docName,
+            documentPath,
             (s) => normalizeWs(firstCalloutInteriorText(s)) === normalizeWs(prefix),
             `Callout flip keystroke #${i + 1} → interior ${JSON.stringify(prefix)}`,
           );
-          expect(serverText(docName).match(/<Callout\b/g)).toHaveLength(1);
+          expect(serverText(documentPath).match(/<Callout\b/g)).toHaveLength(1);
         }
-        const final = serverText(docName);
+        const final = serverText(documentPath);
         expect(normalizeWs(firstCalloutInteriorText(final))).toBe('Note: urgent');
         expect(final).toContain('type="info"');
         expect(final).not.toMatch(INDENTED_CALLOUT);
@@ -263,13 +263,13 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Table cell: escaping-hot characters typed char-by-char survive, guard silent',
     async () => {
-      const docName = `keystroke-tablecell-${crypto.randomUUID()}.md`;
-      await agentWriteMd(server.port, TABLE_SEED, { docName, position: 'replace' });
+      const documentPath = `keystroke-tablecell-${crypto.randomUUID()}.md`;
+      await agentWriteMd(server.port, TABLE_SEED, { documentPath, position: 'replace' });
       await wait(300);
-      const client = await createTestClient(server.port, docName);
+      const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
-        expect(firstBodyCellText(serverText(docName))).toBe('seed');
+        expect(firstBodyCellText(serverText(documentPath))).toBe('seed');
 
         const typed = 'a|b*c`d';
         let cell = 'seed';
@@ -282,13 +282,13 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
           await awaitDocQuiescence(client.doc);
           const expected = cell;
           await expectPersisted(
-            docName,
+            documentPath,
             (s) => firstBodyCellText(s) === expected,
             `Table cell keystroke #${i + 1} (${JSON.stringify(typed[i])}) → cell ${JSON.stringify(expected)}`,
           );
-          expect(serverText(docName)).toMatch(/\|\s*-+\s*\|/);
+          expect(serverText(documentPath)).toMatch(/\|\s*-+\s*\|/);
         }
-        expect(firstBodyCellText(serverText(docName))).toBe('seeda|b*c`d');
+        expect(firstBodyCellText(serverText(documentPath))).toBe('seeda|b*c`d');
       } finally {
         await client.cleanup();
       }
@@ -299,10 +299,10 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior: grow, backspace-correct, regrow — no guard fire on any transient',
     async () => {
-      const docName = `keystroke-correct-${crypto.randomUUID()}.md`;
-      await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
+      const documentPath = `keystroke-correct-${crypto.randomUUID()}.md`;
+      await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
       await wait(300);
-      const client = await createTestClient(server.port, docName);
+      const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
 
@@ -330,15 +330,15 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
           );
           await awaitDocQuiescence(client.doc);
           await expectPersisted(
-            docName,
+            documentPath,
             (s) => normalizeWs(firstCalloutInteriorText(s)) === normalizeWs(interior),
             `correct step #${i + 1} → interior ${JSON.stringify(interior)}`,
           );
-          const s = serverText(docName);
+          const s = serverText(documentPath);
           expect(s.match(/<Callout\b/g)).toHaveLength(1);
           expect(s).not.toMatch(INDENTED_CALLOUT);
         }
-        expect(normalizeWs(firstCalloutInteriorText(serverText(docName)))).toBe('Note:aXYZ');
+        expect(normalizeWs(firstCalloutInteriorText(serverText(documentPath)))).toBe('Note:aXYZ');
       } finally {
         await client.cleanup();
       }
@@ -349,16 +349,16 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'sibling pristine Callout stays byte-stable while the other is typed into; peers converge',
     async () => {
-      const docName = `keystroke-sibling-${crypto.randomUUID()}.md`;
-      await agentWriteMd(server.port, TWO_CALLOUTS, { docName, position: 'replace' });
+      const documentPath = `keystroke-sibling-${crypto.randomUUID()}.md`;
+      await agentWriteMd(server.port, TWO_CALLOUTS, { documentPath, position: 'replace' });
       await wait(300);
-      const [a, b] = await createTestClients(server.port, { count: 2, docName });
+      const [a, b] = await createTestClients(server.port, { count: 2, documentPath });
       try {
         await awaitDocQuiescence(a.doc);
         await awaitDocQuiescence(b.doc);
         await assertAllConverged([a, b]);
 
-        const seedText = serverText(docName);
+        const seedText = serverText(documentPath);
         const bMatch = seedText.match(/<Callout type="warning">[\s\S]*?<\/Callout>/);
         expect(bMatch).toBeTruthy();
         const bSlice = (bMatch as RegExpMatchArray)[0];
@@ -375,11 +375,11 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
           await awaitDocQuiescence(a.doc);
           const prefix = interiorA;
           await expectPersisted(
-            docName,
+            documentPath,
             (s) => normalizeWs(firstCalloutInteriorText(s)) === normalizeWs(prefix),
             `sibling: Callout A keystroke #${i + 1} → interior ${JSON.stringify(prefix)}`,
           );
-          const s = serverText(docName);
+          const s = serverText(documentPath);
           expect(s).toContain(bSlice);
           expect(s.match(/<Callout\b/g)).toHaveLength(2);
           expect(s).not.toMatch(INDENTED_CALLOUT);

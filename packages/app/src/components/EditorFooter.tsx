@@ -12,17 +12,17 @@ const SkillOriginInline = lazyWithPreload(async () => ({
   default: (await import('./SkillOriginInline')).SkillOriginInline,
 }));
 
-function EditorDocumentNotices({ docName }: { docName: string }) {
-  const skill = useDocumentSkill(docName);
+function EditorDocumentNotices({ documentPath }: { documentPath: string }) {
+  const skill = useDocumentSkill(documentPath);
   return skill === null ? (
-    <NotInSidebarIndicator entry={{ kind: 'document', docName }} />
+    <NotInSidebarIndicator entry={{ kind: 'document', documentPath }} />
   ) : (
     <Suspense fallback={null}>
       <SkillOriginInline
-        key={docName}
+        key={documentPath}
         scope={skill.scope}
         name={skill.name}
-        path={skill.scope === 'project' ? docName : undefined}
+        path={skill.scope === 'project' ? documentPath : undefined}
       />
     </Suspense>
   );
@@ -34,7 +34,7 @@ interface EditorFooterProps {
   showStats?: boolean;
   statsWithheld?: boolean;
   composerBadge?: { onReopen: () => void } | null;
-  noticeDocName?: string;
+  noticePath?: string;
 }
 
 export function EditorFooter({
@@ -43,10 +43,10 @@ export function EditorFooter({
   showStats = true,
   statsWithheld = false,
   composerBadge,
-  noticeDocName,
+  noticePath,
 }: EditorFooterProps) {
   const { t } = useLingui();
-  if (!showStats && composerBadge == null && noticeDocName === undefined) return null;
+  if (!showStats && composerBadge == null && noticePath === undefined) return null;
   const statsShown = showStats && !statsWithheld;
   const active = selectionStats ?? stats;
   const isSelection = selectionStats != null;
@@ -68,9 +68,9 @@ export function EditorFooter({
         !showStats && !composerBadge && 'has-[>:only-child:empty]:hidden',
       )}
     >
-      {noticeDocName === undefined ? null : (
+      {noticePath === undefined ? null : (
         <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
-          <EditorDocumentNotices docName={noticeDocName} />
+          <EditorDocumentNotices documentPath={noticePath} />
         </div>
       )}
       {composerBadge ? (

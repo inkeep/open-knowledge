@@ -4,16 +4,21 @@ import {
   applyDuplicateToDocuments,
   applyRenameToDocuments,
   canonicalizeAssetTargetForDelete,
-  remapActiveDocName,
+  remapActivePath,
   targetIdentity,
 } from './file-tree-operations';
 import type { FileEntry } from './file-tree-utils';
 
 const documents: FileEntry[] = [
-  { kind: 'document', docName: 'docs/notes.md', size: 10, modified: '2026-04-13T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'docs/nested/page.md',
+    documentPath: 'docs/notes.md',
+    size: 10,
+    modified: '2026-04-13T00:00:00.000Z',
+  },
+  {
+    kind: 'document',
+    documentPath: 'docs/nested/page.md',
     size: 11,
     modified: '2026-04-13T00:00:00.000Z',
   },
@@ -26,7 +31,7 @@ const documents: FileEntry[] = [
     size: 1,
     modified: '2026-04-13T00:00:00.000Z',
   },
-  { kind: 'document', docName: 'README.md', size: 12, modified: '2026-04-13T00:00:00.000Z' },
+  { kind: 'document', documentPath: 'README.md', size: 12, modified: '2026-04-13T00:00:00.000Z' },
 ];
 
 describe('file-tree-operations', () => {
@@ -35,7 +40,7 @@ describe('file-tree-operations', () => {
       applyRenameToDocuments(documents, [
         { fromPath: 'docs/notes.md', toPath: 'docs/renamed.md' },
         { fromPath: 'docs/nested/page.md', toPath: 'guides/nested/page.md' },
-      ]).map((entry) => (entry.kind === 'document' ? entry.docName : entry.path)),
+      ]).map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.path)),
     ).toEqual([
       'docs/renamed.md',
       'guides/nested/page.md',
@@ -47,13 +52,13 @@ describe('file-tree-operations', () => {
 
   test('applyRenameToDocuments gives a page renamed to another page extension that extension', () => {
     const [renamed] = applyRenameToDocuments(
-      [{ kind: 'document', docName: 'docs/notes.md', docExt: '.md', size: 10, modified: '' }],
+      [{ kind: 'document', documentPath: 'docs/notes.md', docExt: '.md', size: 10, modified: '' }],
       [{ fromPath: 'docs/notes.md', toPath: 'docs/notes.mdx' }],
     );
 
     expect(renamed).toMatchObject({
       kind: 'document',
-      docName: 'docs/notes.mdx',
+      documentPath: 'docs/notes.mdx',
       docExt: '.mdx',
     });
   });
@@ -61,7 +66,7 @@ describe('file-tree-operations', () => {
   test('applyRenameToDocuments remaps explicit folder and asset paths', () => {
     expect(
       applyRenameToDocuments(documents, [], [{ fromPath: 'docs', toPath: 'guides' }]).map(
-        (entry) => (entry.kind === 'document' ? entry.docName : entry.path),
+        (entry) => (entry.kind === 'document' ? entry.documentPath : entry.path),
       ),
     ).toEqual([
       'guides/notes.md',
@@ -74,9 +79,9 @@ describe('file-tree-operations', () => {
 
   test('moves namesakes by folder without losing their distinct IDs or touching neighbors', () => {
     const rows = ['notes/plan.md', 'notes/plan.mdx', 'notes/solo.md', 'notes2/plan.md'].map(
-      (docName, i) => ({
+      (documentPath, i) => ({
         kind: 'document' as const,
-        docName,
+        documentPath,
         entryKey: `doc:${i}`,
         size: 1,
         modified: '',
@@ -84,7 +89,7 @@ describe('file-tree-operations', () => {
     );
     expect(
       applyRenameToDocuments(rows, [], [{ fromPath: 'notes', toPath: 'archive/notes' }]).map(
-        (row) => [row.entryKey, row.kind === 'document' && row.docName],
+        (row) => [row.entryKey, row.kind === 'document' && row.documentPath],
       ),
     ).toEqual([
       ['doc:0', 'archive/notes/plan.md'],
@@ -101,13 +106,21 @@ describe('file-tree-operations', () => {
         [],
         [],
         [{ fromPath: 'docs/image.png', toPath: 'docs/hero.png' }],
-      ).map((entry) => (entry.kind === 'document' ? entry.docName : entry.path)),
+      ).map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.path)),
     ).toEqual(['docs/notes.md', 'docs/nested/page.md', 'docs/empty', 'docs/hero.png', 'README.md']);
   });
 
   test('applyRenameToDocuments converts a markdown document renamed to a non-document file', () => {
     const [renamed] = applyRenameToDocuments(
-      [{ kind: 'document', docName: 'docs/notes.md', docExt: '.md', size: 10, modified: 'now' }],
+      [
+        {
+          kind: 'document',
+          documentPath: 'docs/notes.md',
+          docExt: '.md',
+          size: 10,
+          modified: 'now',
+        },
+      ],
       [],
       [],
       [{ fromPath: 'docs/notes.md', toPath: 'docs/notes.txt' }],
@@ -143,7 +156,7 @@ describe('file-tree-operations', () => {
 
     expect(renamed).toEqual({
       kind: 'document',
-      docName: 'docs/notes.md',
+      documentPath: 'docs/notes.md',
       docExt: '.md',
       size: 10,
       modified: 'now',
@@ -153,7 +166,7 @@ describe('file-tree-operations', () => {
   test('applyDeleteToDocuments removes all deleted doc names', () => {
     expect(
       applyDeleteToDocuments(documents, ['docs/notes.md', 'docs/nested/page.md']).map((entry) =>
-        entry.kind === 'document' ? entry.docName : entry.path,
+        entry.kind === 'document' ? entry.documentPath : entry.path,
       ),
     ).toEqual(['docs/empty', 'docs/image.png', 'README.md']);
   });
@@ -161,7 +174,7 @@ describe('file-tree-operations', () => {
   test('applyDeleteToDocuments removes explicit deleted assets', () => {
     expect(
       applyDeleteToDocuments(documents, [], undefined, ['docs/image.png']).map((entry) =>
-        entry.kind === 'document' ? entry.docName : entry.path,
+        entry.kind === 'document' ? entry.documentPath : entry.path,
       ),
     ).toEqual(['docs/notes.md', 'docs/nested/page.md', 'docs/empty', 'README.md']);
   });
@@ -169,7 +182,7 @@ describe('file-tree-operations', () => {
   test('applyDeleteToDocuments removes explicit folder and asset descendants', () => {
     expect(
       applyDeleteToDocuments(documents, ['docs/notes.md', 'docs/nested/page.md'], 'docs').map(
-        (entry) => (entry.kind === 'document' ? entry.docName : entry.path),
+        (entry) => (entry.kind === 'document' ? entry.documentPath : entry.path),
       ),
     ).toEqual(['README.md']);
   });
@@ -219,7 +232,7 @@ describe('file-tree-operations', () => {
       [
         {
           kind: 'document',
-          docName: 'docs/source.mdx',
+          documentPath: 'docs/source.mdx',
           docExt: '.mdx',
           size: 42,
           modified: '2026-04-13T00:00:00.000Z',
@@ -233,7 +246,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'file',
         path: 'docs/source copy.mdx',
-        duplicatedDocNames: ['docs/source copy.mdx'],
+        duplicatedPaths: ['docs/source copy.mdx'],
       },
       '2026-05-20T00:00:00.000Z',
     );
@@ -241,14 +254,14 @@ describe('file-tree-operations', () => {
     expect(next).toEqual([
       {
         kind: 'document',
-        docName: 'docs/source.mdx',
+        documentPath: 'docs/source.mdx',
         docExt: '.mdx',
         size: 42,
         modified: '2026-04-13T00:00:00.000Z',
       },
       {
         kind: 'document',
-        docName: 'docs/source copy.mdx',
+        documentPath: 'docs/source copy.mdx',
         docExt: '.mdx',
         size: 42,
         modified: '2026-05-20T00:00:00.000Z',
@@ -269,7 +282,7 @@ describe('file-tree-operations', () => {
     const next = applyDuplicateToDocuments(
       [source],
       { kind: 'asset', path: 'img/john.png', name: 'john.png' },
-      { kind: 'asset', path: 'img/john copy.png', duplicatedDocNames: [] },
+      { kind: 'asset', path: 'img/john copy.png', duplicatedPaths: [] },
       '2026-05-20T00:00:00.000Z',
     );
 
@@ -291,7 +304,7 @@ describe('file-tree-operations', () => {
     const next = applyDuplicateToDocuments(
       [],
       { kind: 'asset', path: 'img/clip.mp4', name: 'clip.mp4' },
-      { kind: 'asset', path: 'img/clip copy.mp4', duplicatedDocNames: [] },
+      { kind: 'asset', path: 'img/clip copy.mp4', duplicatedPaths: [] },
       '2026-05-20T00:00:00.000Z',
     );
 
@@ -319,12 +332,14 @@ describe('file-tree-operations', () => {
       {
         kind: 'folder',
         path: 'docs copy',
-        duplicatedDocNames: [],
+        duplicatedPaths: [],
       },
       '2026-05-20T00:00:00.000Z',
     );
 
-    expect(next.map((entry) => (entry.kind === 'document' ? entry.docName : entry.path))).toEqual([
+    expect(
+      next.map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.path)),
+    ).toEqual([
       'docs/notes.md',
       'docs/nested/page.md',
       'docs/empty',
@@ -344,7 +359,13 @@ describe('file-tree-operations', () => {
         modified: '',
         hasChildren: false,
       },
-      { kind: 'document', entryKey: 'doc:D1', docName: 'docs/notes.md', size: 1, modified: '' },
+      {
+        kind: 'document',
+        entryKey: 'doc:D1',
+        documentPath: 'docs/notes.md',
+        size: 1,
+        modified: '',
+      },
       { kind: 'folder', entryKey: 'folder:F2', path: 'docs/empty', size: 0, modified: '' },
     ];
 
@@ -354,7 +375,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'folder',
         path: 'docs copy',
-        duplicatedDocNames: [],
+        duplicatedPaths: [],
         folderId: 'F3',
         hasChildren: true,
       },
@@ -372,7 +393,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'document',
         entryKey: 'doc:MD',
-        docName: 'a.md',
+        documentPath: 'a.md',
         docExt: '.md',
         size: 1,
         modified: '',
@@ -380,7 +401,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'document',
         entryKey: 'doc:MDX',
-        docName: 'a.mdx',
+        documentPath: 'a.mdx',
         docExt: '.mdx',
         size: 1,
         modified: '',
@@ -396,7 +417,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'document',
         entryKey: 'symlink:S1',
-        docName: 'CLAUDE.md',
+        documentPath: 'CLAUDE.md',
         docExt: '',
         size: 0,
         modified: '',
@@ -418,14 +439,12 @@ describe('file-tree-operations', () => {
     expect(targetIdentity({ kind: 'folder', path: 'notes' }, listed)).toEqual({ symlinkId: 'S2' });
   });
 
-  test('remapActiveDocName returns renamed active path when present', () => {
+  test('remapActivePath returns renamed active path when present', () => {
     expect(
-      remapActiveDocName('docs/notes.md', [
-        { fromPath: 'docs/notes.md', toPath: 'docs/renamed.md' },
-      ]),
+      remapActivePath('docs/notes.md', [{ fromPath: 'docs/notes.md', toPath: 'docs/renamed.md' }]),
     ).toBe('docs/renamed.md');
     expect(
-      remapActiveDocName('README.md', [{ fromPath: 'docs/notes.md', toPath: 'docs/renamed.md' }]),
+      remapActivePath('README.md', [{ fromPath: 'docs/notes.md', toPath: 'docs/renamed.md' }]),
     ).toBe('README.md');
   });
 });

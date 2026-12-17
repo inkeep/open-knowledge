@@ -125,7 +125,7 @@ test('on Desktop, Share is no longer offered once a brain authorization broadcas
     <>
       <SystemDocSubscriber />
       <PublishSiteProvider>
-        <DocumentShare docName="launch-plan" provider={provider} />
+        <DocumentShare documentPath="launch-plan" provider={provider} />
       </PublishSiteProvider>
     </>,
   );

@@ -33,7 +33,7 @@ const LISTED: readonly DocumentListEntry[] = [
   storedFile('bare/Makefile', 'file'),
   {
     kind: 'document',
-    docName: 'bare/page.md',
+    documentPath: 'bare/page.md',
     docExt: '.md',
     path: 'bare/page.md',
     size: 64,
@@ -41,7 +41,7 @@ const LISTED: readonly DocumentListEntry[] = [
   },
 ].map((entry) => DocumentListEntrySchema.parse(entry));
 
-let activeDocName: string | null = null;
+let activePath: string | null = null;
 let openDocument: ResolvedNavigationTarget | null = null;
 
 async function serveListing(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -61,7 +61,7 @@ async function serveListing(input: RequestInfo | URL, init?: RequestInit): Promi
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName,
+    activePath,
     activeTarget: openDocument,
     closeTabs: vi.fn(() => {}),
     closeDocument: vi.fn(() => {}),
@@ -122,7 +122,7 @@ function LocalizedTree() {
 
 describe('FileTree on a host that opens text files by name marks the open document row', () => {
   beforeEach(() => {
-    activeDocName = null;
+    activePath = null;
     openDocument = null;
     window.location.hash = '';
     vi.stubGlobal('fetch', vi.fn(serveListing));
@@ -136,25 +136,25 @@ describe('FileTree on a host that opens text files by name marks the open docume
 
   test.each(['LICENSE', 'bare/Makefile', 'notes.txt'])(
     'the open text document %s, which the tree lists as a file, is the selected row',
-    async (docName) => {
+    async (documentPath) => {
       expect(brainCapabilities().textDocuments).toBe('by-name');
       const view = renderWithQueryClient(<LocalizedTree />);
 
       await waitFor(() => expect(rowPaths()).toContain('bare/'));
       const folder = treeRows().find((row) => row.dataset.itemPath === 'bare/');
-      if (docName.startsWith('bare/')) {
+      if (documentPath.startsWith('bare/')) {
         if (!folder) throw new Error('The bare folder row did not mount');
         await userEvent.click(folder);
       }
 
-      await waitFor(() => expect(rowPaths()).toContain(docName), { timeout: 5_000 });
-      activeDocName = docName;
-      openDocument = docName.endsWith('.txt')
-        ? { kind: 'doc', target: docName, docName }
-        : { kind: 'missing', target: docName };
+      await waitFor(() => expect(rowPaths()).toContain(documentPath), { timeout: 5_000 });
+      activePath = documentPath;
+      openDocument = documentPath.endsWith('.txt')
+        ? { kind: 'doc', target: documentPath, documentPath }
+        : { kind: 'missing', target: documentPath };
       view.rerender(<LocalizedTree />);
-      expect(rowPaths()).not.toContain(`${docName}.md`);
-      await waitFor(() => expect(selectedRowPaths()).toEqual([docName]));
+      expect(rowPaths()).not.toContain(`${documentPath}.md`);
+      await waitFor(() => expect(selectedRowPaths()).toEqual([documentPath]));
     },
   );
 });

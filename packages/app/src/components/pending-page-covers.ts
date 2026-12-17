@@ -10,7 +10,7 @@ interface PendingPageCover {
 }
 
 export interface PageCoverScope {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly readValue: (key: PageCoverKey) => unknown;
 }
 
@@ -51,8 +51,8 @@ registerBrainScopeReset(() => {
   publish();
 });
 
-function slotOf(docName: string, key: PageCoverKey): string {
-  return JSON.stringify([docName, key]);
+function slotOf(documentPath: string, key: PageCoverKey): string {
+  return JSON.stringify([documentPath, key]);
 }
 
 function coverValue(raw: unknown): string | null {
@@ -60,14 +60,14 @@ function coverValue(raw: unknown): string | null {
   return typeof raw === 'string' ? raw : '';
 }
 
-function settle(docName: string, cover: PendingPageCover): void {
-  const slot = slotOf(docName, cover.key);
+function settle(documentPath: string, cover: PendingPageCover): void {
+  const slot = slotOf(documentPath, cover.key);
   if (pending.get(slot) !== cover) return;
   pending.delete(slot);
   publish();
 }
 
-function hold(docName: string, cover: PendingPageCover): () => void {
+function hold(documentPath: string, cover: PendingPageCover): () => void {
   holders.set(cover, (holders.get(cover) ?? 0) + 1);
   return () => {
     const left = (holders.get(cover) ?? 1) - 1;
@@ -76,12 +76,12 @@ function hold(docName: string, cover: PendingPageCover): () => void {
       return;
     }
     holders.delete(cover);
-    settle(docName, cover);
+    settle(documentPath, cover);
   };
 }
 
 export function pickPageCover(scope: PageCoverScope, key: PageCoverKey, file: File): PageCoverPick {
-  const slot = slotOf(scope.docName, key);
+  const slot = slotOf(scope.documentPath, key);
   let shown: PendingPageCover = {
     file,
     key,
@@ -96,7 +96,7 @@ export function pickPageCover(scope: PageCoverScope, key: PageCoverKey, file: Fi
     uploaded(url) {
       if (!current()) return;
       if (coverValue(scope.readValue(key)) !== url) {
-        settle(scope.docName, shown);
+        settle(scope.documentPath, shown);
         return;
       }
       shown = { ...shown, uploadedUrl: url };
@@ -104,7 +104,7 @@ export function pickPageCover(scope: PageCoverScope, key: PageCoverKey, file: Fi
       publish();
     },
     withdraw() {
-      settle(scope.docName, shown);
+      settle(scope.documentPath, shown);
     },
   };
 }
@@ -116,36 +116,36 @@ function previewKind(cover: PendingPageCover, raw: unknown): PendingCoverPreview
 }
 
 function firstPending(
-  docName: string | null,
+  documentPath: string | null,
   keys: readonly PageCoverKey[],
 ): PendingPageCover | null {
-  if (docName === null) return null;
+  if (documentPath === null) return null;
   for (const key of keys) {
-    const cover = pending.get(slotOf(docName, key));
+    const cover = pending.get(slotOf(documentPath, key));
     if (cover !== undefined) return cover;
   }
   return null;
 }
 
 export function usePendingCoverPreview(
-  docName: string | null,
+  documentPath: string | null,
   keys: readonly PageCoverKey[],
   values: Readonly<Record<string, unknown>>,
 ): PendingCoverPreview | null {
-  const cover = useSyncExternalStore(subscribe, () => firstPending(docName, keys));
+  const cover = useSyncExternalStore(subscribe, () => firstPending(documentPath, keys));
   const [ownHandOff, setOwnHandOff] = useState<PendingPageCover | null>(null);
   const kind = cover === null ? null : previewKind(cover, values[cover.key]);
   const superseded = cover !== null && kind === null;
   const holding = kind === 'handing-off' && ownHandOff !== cover ? cover : null;
 
   useEffect(() => {
-    if (superseded && docName !== null && cover !== null) settle(docName, cover);
-  }, [superseded, docName, cover]);
+    if (superseded && documentPath !== null && cover !== null) settle(documentPath, cover);
+  }, [superseded, documentPath, cover]);
 
   useEffect(() => {
-    if (holding === null || docName === null) return;
-    return hold(docName, holding);
-  }, [holding, docName]);
+    if (holding === null || documentPath === null) return;
+    return hold(documentPath, holding);
+  }, [holding, documentPath]);
 
   if (cover === null || kind === null || ownHandOff === cover) return null;
   const { key, file, uploadedUrl } = cover;

@@ -53,7 +53,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function docEntry(path: string) {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 1,
     modified: '2026-06-12T00:00:00.000Z',
@@ -222,7 +222,7 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
@@ -463,7 +463,7 @@ describe('FileTree showAll lazy root seed', () => {
     fireEvent.click(screen.getByRole('treeitem', { name: /plan.md/ }));
     await waitFor(() =>
       expect(openTargetMock).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'doc', docName: 'plan.md' }),
+        expect.objectContaining({ kind: 'doc', documentPath: 'plan.md' }),
         expect.objectContaining({ itemId: fixtureId('document', 'plan.md') }),
       ),
     );
@@ -518,7 +518,7 @@ describe('FileTree showAll lazy root seed', () => {
     fireEvent.click(screen.getByRole('treeitem', { name: 'LICENSE' }));
     await waitFor(() =>
       expect(openTargetMock).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'doc', docName: 'LICENSE' }),
+        expect.objectContaining({ kind: 'doc', documentPath: 'LICENSE' }),
         { disposition: 'preview', consumeActiveNewTab: true },
       ),
     );
@@ -535,7 +535,7 @@ describe('FileTree showAll lazy root seed', () => {
     fireEvent.click(screen.getByRole('treeitem', { name: 'package.json' }));
     await waitFor(() =>
       expect(openTargetMock).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'doc', docName: 'package.json' }),
+        expect.objectContaining({ kind: 'doc', documentPath: 'package.json' }),
         expect.anything(),
       ),
     );
@@ -557,7 +557,7 @@ describe('FileTree showAll lazy root seed', () => {
         {
           kind: 'doc',
           target: 'README.md',
-          docName: 'README.md',
+          documentPath: 'README.md',
         },
         {
           itemId: fixtureId('document', 'README.md'),
@@ -589,7 +589,7 @@ describe('FileTree showAll lazy root seed', () => {
         {
           kind: 'doc',
           target: 'README.md',
-          docName: 'README.md',
+          documentPath: 'README.md',
         },
         {
           itemId: fixtureId('document', 'README.md'),

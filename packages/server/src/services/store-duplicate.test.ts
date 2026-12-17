@@ -204,7 +204,7 @@ describe('store-backed duplicate', () => {
       ok: true,
       kind: 'file',
       path: 'notes/guide copy.md',
-      duplicatedDocNames: ['notes/guide copy.md'],
+      duplicatedPaths: ['notes/guide copy.md'],
     });
     const [only] = recorded;
     expect(only?.catalog.createdDocs).toEqual([storedDocumentPath('notes/guide copy.md')]);
@@ -288,7 +288,7 @@ describe('store-backed duplicate', () => {
       ok: true,
       kind: 'folder',
       path: 'space copy',
-      duplicatedDocNames: ['space copy/nested/leaf.mdx', 'space copy/top.md'],
+      duplicatedPaths: ['space copy/nested/leaf.mdx', 'space copy/top.md'],
     });
     expect(recorded[0]?.catalog.createdFolders).toEqual([
       'space copy',
@@ -320,7 +320,7 @@ describe('store-backed duplicate', () => {
 
     const outcome = await duplicate(folder('space'), attribution);
 
-    expect(outcome).toMatchObject({ ok: true, path: 'space copy', duplicatedDocNames: [] });
+    expect(outcome).toMatchObject({ ok: true, path: 'space copy', duplicatedPaths: [] });
     expect(signalFiles).toHaveBeenCalledOnce();
     expect(signalFiles.mock.calls[0]?.[0]).toEqual(
       expect.arrayContaining(['space copy', 'space copy/empty']),
@@ -345,7 +345,7 @@ describe('store-backed duplicate', () => {
       ok: true,
       kind: 'folder',
       path: 'space copy',
-      duplicatedDocNames: ['space copy/top.md'],
+      duplicatedPaths: ['space copy/top.md'],
     });
     expect(recorded[0]?.catalog.createdAssets).toEqual([
       { from: 'space/beach.png', to: 'space copy/beach.png' },
@@ -555,7 +555,7 @@ describe('store-backed duplicate', () => {
       ok: true,
       kind: 'file',
       path: 'notes/guide copy.md',
-      duplicatedDocNames: ['notes/guide copy.md'],
+      duplicatedPaths: ['notes/guide copy.md'],
     });
     expect(store.docs.has('notes/guide copy.md')).toBe(true);
   });

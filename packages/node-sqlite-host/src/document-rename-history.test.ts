@@ -63,14 +63,18 @@ function post(host: LocalFolderHost, suffix: string, body: unknown): Promise<Res
   });
 }
 
-async function write(host: LocalFolderHost, docName: string, content: string): Promise<string> {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+async function write(
+  host: LocalFolderHost,
+  documentPath: string,
+  content: string,
+): Promise<string> {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'replace',
   });
   expect(response.status, await response.clone().text()).toBe(200);
-  const [newest] = (await versions(host, await documentId(host, docName))).versions;
-  if (newest === undefined) throw new Error(`${docName} lists no version after the write`);
+  const [newest] = (await versions(host, await documentId(host, documentPath))).versions;
+  if (newest === undefined) throw new Error(`${documentPath} lists no version after the write`);
   return newest;
 }
 
@@ -90,10 +94,10 @@ async function remove(host: LocalFolderHost, path: string, kind: 'file' | 'folde
   expect(response.status, JSON.stringify(response.body)).toBe(200);
 }
 
-async function documentId(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentId(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await api(
     host,
-    `documents/lookup?${new URLSearchParams({ path: `${docName}.md` }).toString()}`,
+    `documents/lookup?${new URLSearchParams({ path: `${documentPath}.md` }).toString()}`,
   );
   expect(response.status, await response.clone().text()).toBe(200);
   return ((await response.json()) as { id: string }).id;

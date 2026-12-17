@@ -154,7 +154,7 @@ function hubCount(links: LinkGraphReads): Promise<number> {
       (
         await links.hubs(
           COUNT_WALK_LIMIT + 1,
-          last === undefined ? undefined : { count: last.count, docName: last.target },
+          last === undefined ? undefined : { count: last.count, documentPath: last.target },
         )
       ).items,
     () => true,
@@ -313,7 +313,7 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
     if (input.path === undefined && input.degrees === undefined) return {};
     if (input.path === undefined || input.degrees === undefined)
       throw errors.BAD_REQUEST({ message: 'Pass path and degrees together, or neither.' });
-    return { docName: documentAt(errors, input.path), degrees: input.degrees };
+    return { documentPath: documentAt(errors, input.path), degrees: input.degrees };
   };
 
   const page = (
@@ -346,13 +346,13 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
         backlinks: {
           list: api.brains.links.backlinks.list.handler(({ input, errors }) =>
             read(errors, async (links) => {
-              const docName = documentAt(errors, input.path);
-              const pager = named(input, 'backlinks', docName);
-              const { items, ...answer } = await links.backlinksPage(docName, pager.page);
+              const documentPath = documentAt(errors, input.path);
+              const pager = named(input, 'backlinks', documentPath);
+              const { items, ...answer } = await links.backlinksPage(documentPath, pager.page);
               return withTotalCount(
                 { ...answer, ...namedAnswer(pager, items) },
                 input.includeTotalCount,
-                () => namedCount((page) => links.backlinksPage(docName, page)),
+                () => namedCount((page) => links.backlinksPage(documentPath, page)),
               );
             }),
           ),
@@ -366,15 +366,15 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
           list: api.brains.links.forward.list.handler(({ input, errors, context }) =>
             read(errors, async (links) => {
               const authority = await linkingDocumentAuthority(context, input.path);
-              const docName = documentAt(errors, input.path);
+              const documentPath = documentAt(errors, input.path);
               const shared = sharedWith(context, authority);
-              const pager = page(input, 'forward', docName);
+              const pager = page(input, 'forward', documentPath);
               const first = pager.position === undefined && shared === undefined;
               const {
                 items: linked,
                 assets,
                 ...answer
-              } = await links.forwardLinks(docName, {
+              } = await links.forwardLinks(documentPath, {
                 assets: first,
                 ...(input.includeSourceLinks ? { references: true } : {}),
               });
@@ -441,7 +441,7 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
                 after === undefined
                   ? undefined
                   : after.digest === undefined
-                    ? { count: after.rank, docName: after.name }
+                    ? { count: after.rank, documentPath: after.name }
                     : { count: after.rank, prefix: after.name, isLast: pager.isLast },
               );
               return withTotalCount(

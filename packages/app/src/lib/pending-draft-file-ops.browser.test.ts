@@ -36,21 +36,21 @@ const brainId = '11111111-2222-4333-8444-666666666666';
 const scope = { accountId, storageScope: cloudBrainScope(accountId, brainId, location.origin) };
 const branch = UNKNOWN_BRANCH_SENTINEL;
 
-function copyName(docName: string): string {
+function copyName(documentPath: string): string {
   return (
-    clientPersistenceDbName({ ...scope, branch, serverInstanceId: '', docName }) ??
+    clientPersistenceDbName({ ...scope, branch, serverInstanceId: '', documentPath }) ??
     expect.unreachable('a Cloud brain names its copies')
   );
 }
 
-async function keepDraft(docName: string, text: string): Promise<Uint8Array> {
+async function keepDraft(documentPath: string, text: string): Promise<Uint8Array> {
   const doc = new Y.Doc();
   const paragraph = new Y.XmlElement('paragraph');
   paragraph.insert(0, [new Y.XmlText(text)]);
   doc.getXmlFragment('default').insert(0, [paragraph]);
   const state = Y.encodeStateAsUpdate(doc);
   doc.destroy();
-  await writeAccountBoundCopy({ ...scope, branch, docName }, state);
+  await writeAccountBoundCopy({ ...scope, branch, documentPath }, state);
   return state;
 }
 
@@ -58,7 +58,7 @@ const succeeds = async () => {};
 
 async function listedNames() {
   const { entries } = await fetchDocumentListShared({ fresh: true });
-  return entries.map((entry) => (entry.kind === 'document' ? entry.docName : entry.kind));
+  return entries.map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.kind));
 }
 
 beforeEach(() => {
@@ -106,9 +106,9 @@ afterEach(async () => {
   window.localStorage.clear();
   await Promise.all(
     ['untitled.md', 'ideas.md', 'notes.md'].map(
-      (docName) =>
+      (documentPath) =>
         new Promise<void>((resolve) => {
-          const request = indexedDB.deleteDatabase(copyName(docName));
+          const request = indexedDB.deleteDatabase(copyName(documentPath));
           request.onsuccess = () => resolve();
           request.onerror = () => resolve();
         }),
@@ -260,7 +260,7 @@ test('a deleted draft leaves the page list, and folders wait for setup', async (
 
   expect(
     await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled.md' }, succeeds),
-  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled.md'] });
+  ).toEqual({ kind: 'deleted', deletedPaths: ['untitled.md'] });
   expect(await listedNames()).toEqual([]);
   expect(
     await deletePendingDraftPath(brainId, { kind: 'folder', path: 'notes' }, succeeds),
@@ -287,7 +287,7 @@ test('a delete that completes after another brain is shown still drops the page 
 
   expect(
     await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled.md' }, showAnotherBrain),
-  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled.md'] });
+  ).toEqual({ kind: 'deleted', deletedPaths: ['untitled.md'] });
   expect(pagesMadeDuringSetup(accountId, brainId)).toEqual([]);
 });
 
@@ -300,8 +300,8 @@ test('a deleted draft goes to the server once setup has finished', async () => {
     await deletePendingDraftPath(
       brainId,
       { kind: 'file', path: 'untitled.md' },
-      async (docName) => {
-        discarded.push(docName);
+      async (documentPath) => {
+        discarded.push(documentPath);
       },
     ),
   ).toEqual({ kind: 'setup-finished' });
@@ -316,8 +316,8 @@ test('a page no longer kept as a draft on this device is not deleted on it', asy
     await deletePendingDraftPath(
       brainId,
       { kind: 'file', path: 'elsewhere.md' },
-      async (docName) => {
-        discarded.push(docName);
+      async (documentPath) => {
+        discarded.push(documentPath);
       },
     ),
   ).toEqual({ kind: 'refused', message: 'Failed to delete path' });
@@ -357,8 +357,8 @@ test('while a cut-off rename waits to be settled, a move cut off before its new 
   await keepDraft('untitled.md', 'Written before the rename');
   beginPendingDraftMove(scope, {
     branch,
-    fromDocName: 'untitled.md',
-    toDocName: 'ideas.md',
+    fromDocumentPath: 'untitled.md',
+    toDocumentPath: 'ideas.md',
   });
   await keepDraft('ideas.md', 'Written before the rename');
 
@@ -367,9 +367,9 @@ test('while a cut-off rename waits to be settled, a move cut off before its new 
 
 test('while a cut-off rename waits to be settled, a move cut off after its new copy was complete lists only the new name', async () => {
   const written = await keepDraft('untitled.md', 'Written before the rename');
-  const move = { branch, fromDocName: 'untitled.md', toDocName: 'ideas.md' };
+  const move = { branch, fromDocumentPath: 'untitled.md', toDocumentPath: 'ideas.md' };
   beginPendingDraftMove(scope, move);
-  await writeAccountBoundCopy({ ...scope, branch, docName: 'ideas.md' }, written);
+  await writeAccountBoundCopy({ ...scope, branch, documentPath: 'ideas.md' }, written);
   notePendingDraftCopied(scope, move);
 
   expect(await listedNames()).toEqual(['ideas.md']);
@@ -377,7 +377,7 @@ test('while a cut-off rename waits to be settled, a move cut off after its new c
 
 test('neither name of a move that has not finished can be taken by a new page', async () => {
   await keepDraft('untitled.md', 'Written before the rename');
-  const move = { branch, fromDocName: 'untitled.md', toDocName: 'ideas.md' };
+  const move = { branch, fromDocumentPath: 'untitled.md', toDocumentPath: 'ideas.md' };
   beginPendingDraftMove(scope, move);
   await keepDraft('ideas.md', 'Written before the rename');
   notePendingDraftCopied(scope, move);
@@ -391,7 +391,7 @@ test('neither name of a move that has not finished can be taken by a new page', 
 
 test('the name of a deleted draft whose copy is still kept cannot be taken by a new page', async () => {
   await keepDraft('untitled.md', 'Written before the delete');
-  beginPendingDraftDiscard(scope, { branch, docName: 'untitled.md' });
+  beginPendingDraftDiscard(scope, { branch, documentPath: 'untitled.md' });
 
   expect(await listedNames()).toEqual([]);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
@@ -432,8 +432,8 @@ test('a delete waits for another tab holding the drafts, and does nothing once t
   const deleting = deletePendingDraftPath(
     brainId,
     { kind: 'file', path: 'untitled.md' },
-    async (docName) => {
-      discarded.push(docName);
+    async (documentPath) => {
+      discarded.push(documentPath);
     },
   );
   await expect.poll(async () => (await navigator.locks.query()).pending?.length).toBe(1);

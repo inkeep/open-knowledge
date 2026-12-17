@@ -36,9 +36,9 @@ function createPool(serverInstanceId: string | null, accountId = 'account-a') {
   return pool;
 }
 
-async function cacheWhileOnline(docName: string, text: string) {
+async function cacheWhileOnline(documentPath: string, text: string) {
   const pool = createPool('server-one');
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected active entry');
   entry.observerCleanup = () => {};
   entry.provider.document.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-one');
@@ -61,39 +61,39 @@ afterEach(() => {
 });
 
 test('a pool that never reaches the server opens the saved copy and claims its lineage', async () => {
-  const docName = `offline-${randomUUID()}`;
-  await cacheWhileOnline(docName, 'saved on this device');
+  const documentPath = `offline-${randomUUID()}`;
+  await cacheWhileOnline(documentPath, 'saved on this device');
 
   const offline = createPool(null);
-  const entry = offline.open(docName);
+  const entry = offline.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected active entry');
   expect(entry.persistence).not.toBeNull();
   expect(parseHocuspocusAuthToken(await entry.provider.getToken())?.expectedDocLineageEpoch).toBe(
     'lineage-one',
   );
 
-  const opened = syncPromise(docName, entry.provider);
+  const opened = syncPromise(documentPath, entry.provider);
   closeBeforeSync(entry);
   await expect(opened).resolves.toBeUndefined();
   expect(entry.provider.document.getText('source').toString()).toBe('saved on this device');
 });
 
 test('viewing a saved copy offline is not an unsent edit, but typing is', async () => {
-  const docName = `offline-${randomUUID()}`;
-  await cacheWhileOnline(docName, 'viewed only');
+  const documentPath = `offline-${randomUUID()}`;
+  await cacheWhileOnline(documentPath, 'viewed only');
   const offline = createPool(null);
-  const entry = offline.open(docName);
+  const entry = offline.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected active entry');
-  const opened = syncPromise(docName, entry.provider);
+  const opened = syncPromise(documentPath, entry.provider);
   closeBeforeSync(entry);
   await opened;
   const scope = { namespace, accountId: 'account-a', storageScope: cloudBrainScope('account-a') };
 
-  await offline.preservePendingEdits(docName);
+  await offline.preservePendingEdits(documentPath);
   expect(await readRecoveredEdits(scope)).toEqual([]);
 
   entry.provider.document.getText('source').insert(0, 'typed offline, ');
-  await offline.preservePendingEdits(docName);
+  await offline.preservePendingEdits(documentPath);
   await vi.waitFor(async () =>
     expect((await readRecoveredEdits(scope)).map((edit) => edit.markdown)).toContain(
       'typed offline, viewed only',
@@ -102,13 +102,13 @@ test('viewing a saved copy offline is not an unsent edit, but typing is', async 
 });
 
 test('a saved copy from another account is never opened', async () => {
-  const docName = `offline-${randomUUID()}`;
-  await cacheWhileOnline(docName, 'account a only');
+  const documentPath = `offline-${randomUUID()}`;
+  await cacheWhileOnline(documentPath, 'account a only');
   const other = createPool(null, 'account-b');
-  const entry = other.open(docName);
+  const entry = other.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected active entry');
   expect(entry.persistence).toBeNull();
-  const opened = syncPromise(docName, entry.provider);
+  const opened = syncPromise(documentPath, entry.provider);
   closeBeforeSync(entry);
   await expect(opened).rejects.toThrow();
   expect(entry.provider.document.getText('source').toString()).toBe('');
@@ -116,11 +116,11 @@ test('a saved copy from another account is never opened', async () => {
 
 test('a document never opened on this device is not available offline', async () => {
   const offline = createPool(null);
-  const docName = `offline-${randomUUID()}`;
-  const entry = offline.open(docName);
+  const documentPath = `offline-${randomUUID()}`;
+  const entry = offline.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected active entry');
   expect(entry.persistence).toBeNull();
-  const opened = syncPromise(docName, entry.provider);
+  const opened = syncPromise(documentPath, entry.provider);
   closeBeforeSync(entry);
   await expect(opened).rejects.toThrow();
 });

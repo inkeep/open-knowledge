@@ -30,9 +30,9 @@ test.describe('a tag picked from the suggestion list after its word was typed', 
     api,
     workerServer,
   }) => {
-    const docName = `picked-tag-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `picked-tag-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: `${FIRST_LINE}\n` }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
     await placeCaretAtEndOfText(page, FIRST_LINE);
@@ -50,7 +50,7 @@ test.describe('a tag picked from the suggestion list after its word was typed', 
 
     await expect.poll(() => readSource(page)).toBe(`${FIRST_LINE}\n\n#this\n`);
     await expect
-      .poll(() => readSavedFile(join(workerServer.contentDir, `${docName}.md`)))
+      .poll(() => readSavedFile(join(workerServer.contentDir, `${documentPath}.md`)))
       .toBe(`${FIRST_LINE}\n\n#this\n`);
   });
 });

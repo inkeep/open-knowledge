@@ -66,10 +66,7 @@ function listPages(paths: readonly string[]): void {
     folderPaths: new Set(),
     pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
     pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
-    documentIndex: documentIndexOf(
-      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(paths.map((path) => storedDocumentPath(path))), true),
   });
 }
 
@@ -119,7 +116,7 @@ describe('document versions client', () => {
     expect(requests[0]?.path).toBe(`/v1/brains/${BRAIN_ID}/documents/lookup`);
     expect(requests[0]?.query.get('path')).toBe('notes/a.md');
     expect(requests[1]?.path).toBe(`/v1/brains/${BRAIN_ID}/documents/${DOCUMENT_ID}/versions`);
-    expect(requests[1]?.query.has('docName')).toBe(false);
+    expect(requests[1]?.query.has('documentPath')).toBe(false);
     expect(requests[1]?.query.get('limit')).toBe('100');
   });
 
@@ -132,7 +129,7 @@ describe('document versions client', () => {
     expect(requestsAfterLookup().map((request) => request.path)).toEqual([
       `/v1/brains/${BRAIN_ID}/documents/${DOCUMENT_ID}/versions/v-1`,
     ]);
-    expect(requestsAfterLookup()[0]?.query.has('docName')).toBe(false);
+    expect(requestsAfterLookup()[0]?.query.has('documentPath')).toBe(false);
   });
 
   test('a version reader cannot send another request after leaving its brain', async () => {
@@ -446,7 +443,7 @@ describe('document versions client', () => {
       expect(logged).toHaveLength(1);
       expect(JSON.parse(String(logged[0]))).toEqual({
         event: 'ok-timeline-history-request-failed',
-        docName: 'notes/a.md',
+        documentPath: 'notes/a.md',
         historyRead: 'newest',
         ...facts,
       });

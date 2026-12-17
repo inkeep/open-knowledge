@@ -105,11 +105,14 @@ export function staleTabReloadBody(versions: {
   return i18n._(staleTabReloadBodyMessage(versions));
 }
 
-function unsavedDocsDetail(docNames: readonly string[]) {
-  const shown = docNames
-    .slice(0, docNames.length <= NAMED_UNSAVED_DOCS ? NAMED_UNSAVED_DOCS : NAMED_UNSAVED_DOCS - 1)
+function unsavedDocsDetail(documentPaths: readonly string[]) {
+  const shown = documentPaths
+    .slice(
+      0,
+      documentPaths.length <= NAMED_UNSAVED_DOCS ? NAMED_UNSAVED_DOCS : NAMED_UNSAVED_DOCS - 1,
+    )
     .map(escapeNameForDisplay);
-  const others = docNames.length - shown.length;
+  const others = documentPaths.length - shown.length;
   const labels =
     others === 0 ? shown : [...shown, plural(others, { one: '# other', other: '# others' })];
   const names = shown.map(renderEntityName).values();
@@ -133,7 +136,7 @@ function assertNeverRefusalReason(reason: never): never {
   throw new Error(`Unhandled reload refusal reason: ${JSON.stringify(reason)}`);
 }
 
-function reloadRefusalDetail(reason: ReloadRefusalReason, docNamesToOpen: readonly string[]) {
+function reloadRefusalDetail(reason: ReloadRefusalReason, documentPathsToOpen: readonly string[]) {
   switch (reason) {
     case 'reconnecting':
       return msg`This tab is still reconnecting to OpenKnowledge, so it didn't reload. Try again in a moment.`;
@@ -144,10 +147,10 @@ function reloadRefusalDetail(reason: ReloadRefusalReason, docNamesToOpen: readon
     case 'unreadable-record':
       return msg`This tab can't check yet whether some edits are saved, so it didn't reload. It keeps checking, and this message changes once no edits are waiting.`;
     case 'unsaved':
-      if (docNamesToOpen.length === 0) {
+      if (documentPathsToOpen.length === 0) {
         return msg`Some edits haven't reached the server yet, so the tab didn't reload. Your edits are still here. Check your connection, then try again.`;
       }
-      return unsavedDocsDetail(docNamesToOpen);
+      return unsavedDocsDetail(documentPathsToOpen);
     default:
       return assertNeverRefusalReason(reason);
   }
@@ -168,7 +171,7 @@ export function installStaleTabReloadPrompt(opts: {
   bridge: OkDesktopBridge | undefined;
   waitForSavedWork: () => Promise<SavedWorkResult>;
   watchForSavedWork: (onSaved: () => void) => () => void;
-  docNamesToOpen: () => readonly string[];
+  documentPathsToOpen: () => readonly string[];
   unsavedWorkReport: () => UnsavedWorkReport;
   reload: () => void;
   notices?: (listener: (notice: StaleTabNotice) => void) => () => void;
@@ -192,14 +195,17 @@ export function installStaleTabReloadPrompt(opts: {
 
   const showPrompt = (
     notice: StaleTabNotice,
-    refusal?: { readonly reason: ReloadRefusalReason; readonly docNamesToOpen: readonly string[] },
+    refusal?: {
+      readonly reason: ReloadRefusalReason;
+      readonly documentPathsToOpen: readonly string[];
+    },
   ): void => {
     publish({
       body: notice.body,
       detail:
         refusal === undefined
           ? msg`Reload this tab to bring it up to date. Your edits are saved before it reloads.`
-          : reloadRefusalDetail(refusal.reason, refusal.docNamesToOpen),
+          : reloadRefusalDetail(refusal.reason, refusal.documentPathsToOpen),
       action:
         refusal?.reason === 'not-kept-on-device'
           ? { kind: 'retry', label: msg`Try again` }
@@ -242,7 +248,7 @@ export function installStaleTabReloadPrompt(opts: {
       opts.reload();
       return;
     }
-    const docNamesToOpen = opts.docNamesToOpen();
+    const documentPathsToOpen = opts.documentPathsToOpen();
     const unsaved = opts.unsavedWorkReport();
     const reason: ReloadRefusalReason =
       result === 'unsaved' &&
@@ -254,9 +260,9 @@ export function installStaleTabReloadPrompt(opts: {
       JSON.stringify({
         event: 'ok-stale-tab-reload-withheld',
         reason,
-        docsToOpenCount: docNamesToOpen.length,
+        docsToOpenCount: documentPathsToOpen.length,
         sources: unsaved.sources,
-        docNames: unsaved.docNames,
+        documentPaths: unsaved.documentPaths,
         ...failure,
       }),
     );
@@ -265,7 +271,7 @@ export function installStaleTabReloadPrompt(opts: {
       publish(null);
       return;
     }
-    showPrompt(refusedFor, { reason, docNamesToOpen });
+    showPrompt(refusedFor, { reason, documentPathsToOpen });
     if (reason === 'unconfirmed' || reason === 'not-kept-on-device') return;
     stopWatching = opts.watchForSavedWork(() => {
       stopWatching = () => {};

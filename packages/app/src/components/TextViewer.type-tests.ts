@@ -5,7 +5,7 @@ declare function textViewer(props: ComponentProps<typeof TextViewer>): void;
 
 textViewer({
   assetPath: 'notes/log.txt',
-  liveDocName: 'notes/log',
+  livePath: 'notes/log',
   fileName: 'log.txt',
   extension: 'txt',
 });
@@ -20,7 +20,7 @@ textViewer({
 // @ts-expect-error -- a live page shows the file on disk, so it cannot take edits.
 textViewer({
   assetPath: 'notes/log.txt',
-  liveDocName: 'notes/log',
+  livePath: 'notes/log',
   fileName: 'log.txt',
   extension: 'txt',
   onChange: () => {},
@@ -29,7 +29,7 @@ textViewer({
 // @ts-expect-error -- a live page shows the file on disk, so it cannot start from a draft.
 textViewer({
   assetPath: 'notes/log.txt',
-  liveDocName: 'notes/log',
+  livePath: 'notes/log',
   fileName: 'log.txt',
   extension: 'txt',
   initialDraft: 'draft',

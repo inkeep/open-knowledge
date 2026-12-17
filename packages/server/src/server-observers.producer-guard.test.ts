@@ -104,7 +104,7 @@ describe('Producer guard (FR6) — dev/test posture throws (M2)', () => {
     const { doc, xmlFragment, ytext } = createDoc();
     const losing = makeContentLosingManager(LOSS_SENTINEL);
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, docName: 'loss.md' }),
+      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, documentPath: 'loss.md' }),
     );
     try {
       let thrown: unknown;
@@ -123,7 +123,7 @@ describe('Producer guard (FR6) — dev/test posture throws (M2)', () => {
   test('faithful serialize on the same danger space does NOT fire (non-vacuity control)', () => {
     const { doc, xmlFragment, ytext } = createDoc();
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, docName: 'legal.md' }),
+      baseOpts({ doc, xmlFragment, ytext, documentPath: 'legal.md' }),
     );
     try {
       expect(() => seedFragment(doc, xmlFragment, LEGAL_TABLE_MD)).not.toThrow();
@@ -136,7 +136,7 @@ describe('Producer guard (FR6) — dev/test posture throws (M2)', () => {
     const { doc, xmlFragment, ytext } = createDoc();
     const losing = makeContentLosingManager(LOSS_SENTINEL);
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, docName: 'plain.md' }),
+      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, documentPath: 'plain.md' }),
     );
     try {
       expect(() => seedFragment(doc, xmlFragment, PLAIN_MD)).not.toThrow();
@@ -148,7 +148,7 @@ describe('Producer guard (FR6) — dev/test posture throws (M2)', () => {
   test('a faithful serialize of a container holding a rawMdxFallback does NOT fire', () => {
     const { doc, xmlFragment, ytext } = createDoc();
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, docName: 'fallback.md' }),
+      baseOpts({ doc, xmlFragment, ytext, documentPath: 'fallback.md' }),
     );
     try {
       expect(() => seedFragmentJson(doc, xmlFragment, CONTAINER_WITH_FALLBACK_CHILD)).not.toThrow();
@@ -162,7 +162,7 @@ describe('Producer guard (FR6) — dev/test posture throws (M2)', () => {
     const shattering = makeContainerShatteringManager();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, mdManager: shattering, docName: 'shatter.md' }),
+      baseOpts({ doc, xmlFragment, ytext, mdManager: shattering, documentPath: 'shatter.md' }),
     );
     try {
       expect(() =>
@@ -203,7 +203,7 @@ describe('Producer guard (FR6) — packaged posture logs, never throws/corrects 
     const losing = makeContentLosingManager(LOSS_SENTINEL);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, docName: 'loss.md' }),
+      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, documentPath: 'loss.md' }),
     );
     try {
       expect(() => seedFragment(doc, xmlFragment, DANGER_TABLE_MD)).not.toThrow();
@@ -235,7 +235,7 @@ describe('Producer guard (FR6) — packaged posture logs, never throws/corrects 
     const { doc, xmlFragment, ytext } = createDoc();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, docName: 'fallback.md' }),
+      baseOpts({ doc, xmlFragment, ytext, documentPath: 'fallback.md' }),
     );
     try {
       expect(() => seedFragmentJson(doc, xmlFragment, CONTAINER_WITH_FALLBACK_CHILD)).not.toThrow();
@@ -256,7 +256,7 @@ describe('Producer guard (FR6) — packaged posture logs, never throws/corrects 
     let clock = 1_000_000;
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock);
     const cleanup = setupServerObservers(
-      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, docName: 'throttle.md' }),
+      baseOpts({ doc, xmlFragment, ytext, mdManager: losing, documentPath: 'throttle.md' }),
     );
     const violations = (): Array<{ suppressedSincePrevious: number }> =>
       warn.mock.calls

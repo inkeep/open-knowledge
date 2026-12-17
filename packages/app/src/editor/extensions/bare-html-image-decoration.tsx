@@ -98,32 +98,35 @@ export function imageElementProps(image: Element): ImageProps {
   };
 }
 
-function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): ImageProps | null {
+function imagePropsFromElement(
+  image: HTMLImageElement,
+  sourceDocumentPath: string,
+): ImageProps | null {
   const written = image.getAttribute('src');
   const src = written === null ? null : htmlAttributeUrl(written);
-  if (src === null || resolveAssetBrainPath(src, sourceDocName, { literal: false }) === null) {
+  if (src === null || resolveAssetBrainPath(src, sourceDocumentPath, { literal: false }) === null) {
     return null;
   }
 
   const props = imageElementProps(image);
   return {
     ...props,
-    src: normalizeDocRelativeAssetUrl(src, sourceDocName),
+    src: normalizeDocRelativeAssetUrl(src, sourceDocumentPath),
     srcset:
       props.srcset === undefined
         ? undefined
-        : normalizeDocRelativeSrcset(props.srcset, sourceDocName),
+        : normalizeDocRelativeSrcset(props.srcset, sourceDocumentPath),
   };
 }
 
-export function parseBareHtmlImage(raw: string, sourceDocName: string): ImageProps | null {
+export function parseBareHtmlImage(raw: string, sourceDocumentPath: string): ImageProps | null {
   if (!raw.startsWith('<img') || raw.endsWith('/>')) return null;
   const template = document.createElement('template');
   template.innerHTML = raw;
   if (template.content.childNodes.length !== 1) return null;
   const image = template.content.firstElementChild;
   if (!(image instanceof HTMLImageElement)) return null;
-  return imagePropsFromElement(image, sourceDocName);
+  return imagePropsFromElement(image, sourceDocumentPath);
 }
 
 function isLiteralOnlyContext(node: ProseMirrorNode, parent: ProseMirrorNode | null): boolean {
@@ -137,13 +140,13 @@ function isLiteralOnlyContext(node: ProseMirrorNode, parent: ProseMirrorNode | n
 
 export function findRenderableBareHtmlImages(
   doc: ProseMirrorNode,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): RenderableBareHtmlImage[] {
   const images: RenderableBareHtmlImage[] = [];
   doc.descendants((node, pos, parent) => {
     if (!node.isText || node.text === undefined || isLiteralOnlyContext(node, parent)) return;
     for (const match of findBareHtmlImageTags(node.text)) {
-      const props = parseBareHtmlImage(match.raw, sourceDocName);
+      const props = parseBareHtmlImage(match.raw, sourceDocumentPath);
       if (props === null) continue;
       const from = pos + match.index;
       images.push({ ...match, from, to: from + match.raw.length, props });
@@ -155,10 +158,10 @@ export function findRenderableBareHtmlImages(
 function buildDecorations(
   doc: ProseMirrorNode,
   editor: Editor,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): DecorationSet {
   const decorations: Decoration[] = [];
-  for (const match of findRenderableBareHtmlImages(doc, sourceDocName)) {
+  for (const match of findRenderableBareHtmlImages(doc, sourceDocumentPath)) {
     const { from, to, props } = match;
     let renderer: ReactRenderer<typeof BareImg> | null = null;
     decorations.push(
@@ -198,7 +201,7 @@ function needsImageScan(transaction: Transaction, previous: DecorationSet): bool
   return block.textContent.includes('<img');
 }
 
-export function createBareHtmlImageDecoration(sourceDocName: string): Extension {
+export function createBareHtmlImageDecoration(sourceDocumentPath: string): Extension {
   return Extension.create({
     name: 'bareHtmlImageDecoration',
     addProseMirrorPlugins() {
@@ -207,10 +210,10 @@ export function createBareHtmlImageDecoration(sourceDocName: string): Extension 
         new Plugin<DecorationSet>({
           key: pluginKey,
           state: {
-            init: (_, state) => buildDecorations(state.doc, editor, sourceDocName),
+            init: (_, state) => buildDecorations(state.doc, editor, sourceDocumentPath),
             apply(transaction, previous) {
               if (!needsImageScan(transaction, previous)) return previous;
-              return buildDecorations(transaction.doc, editor, sourceDocName);
+              return buildDecorations(transaction.doc, editor, sourceDocumentPath);
             },
           },
           props: {

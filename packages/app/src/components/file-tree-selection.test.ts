@@ -16,7 +16,7 @@ describe('resolveFileTreeSelection', () => {
         {
           kind: 'doc',
           target: 'reports/index.md',
-          docName: 'reports/index.md',
+          documentPath: 'reports/index.md',
         },
         'reports/index.md',
       ),
@@ -33,7 +33,7 @@ describe('resolveFileTreeSelection', () => {
         {
           kind: 'doc',
           target: 'AGENTS.md',
-          docName: 'AGENTS.md',
+          documentPath: 'AGENTS.md',
         },
         'CLAUDE.md',
       ),
@@ -51,7 +51,7 @@ describe('resolveFileTreeSelection', () => {
           kind: 'folder-index',
           target: 'reports',
           folderPath: 'reports',
-          docName: 'reports/index.md',
+          documentPath: 'reports/index.md',
           noteKind: 'canonical-index',
         },
         'CLAUDE.md',
@@ -70,7 +70,7 @@ describe('resolveFileTreeSelection', () => {
           kind: 'folder-index',
           target: 'reports',
           folderPath: 'reports',
-          docName: 'reports/index.md',
+          documentPath: 'reports/index.md',
           noteKind: 'canonical-index',
         },
         'reports/index.md',
@@ -124,7 +124,7 @@ describe('resolveFileTreeSelection', () => {
         },
         'CLAUDE.md',
         {
-          isKnownDocument: (docName) => docName === 'CLAUDE.md',
+          isKnownDocument: (documentPath) => documentPath === 'CLAUDE.md',
         },
       ),
     ).toEqual({
@@ -183,7 +183,7 @@ describe('resolveFileTreeSelectionAction', () => {
       resolveFileTreeSelectionAction('docs/guide.md', [
         {
           kind: 'document',
-          docName: 'docs/guide.md',
+          documentPath: 'docs/guide.md',
           size: 0,
           modified: '',
         },
@@ -197,14 +197,14 @@ describe('resolveFileTreeSelectionAction', () => {
   test('opens the base file from its own row when a doubled extension is listed first', () => {
     const doubled: FileEntry = {
       kind: 'document',
-      docName: 'name.md.md',
+      documentPath: 'name.md.md',
       docExt: '.md',
       size: 20,
       modified: '',
     };
     const base: FileEntry = {
       kind: 'document',
-      docName: 'name.md',
+      documentPath: 'name.md',
       docExt: '.md',
       size: 10,
       modified: '',
@@ -232,7 +232,7 @@ describe('resolveFileTreeSelectionAction', () => {
       resolveFileTreeSelectionAction('docs/guide.mdx', [
         {
           kind: 'document',
-          docName: 'docs/guide.mdx',
+          documentPath: 'docs/guide.mdx',
           docExt: '.mdx',
           size: 0,
           modified: '',
@@ -268,9 +268,9 @@ describe('resolveFileTreeSelectionAction', () => {
 
 describe('text documents and pages', () => {
   const entries: FileEntry[] = [
-    { kind: 'document', docName: 'notes.txt', docExt: '', size: 0, modified: '' },
-    { kind: 'document', docName: 'LICENSE', docExt: '', size: 0, modified: '' },
-    { kind: 'document', docName: 'notes.md', docExt: '.md', size: 0, modified: '' },
+    { kind: 'document', documentPath: 'notes.txt', docExt: '', size: 0, modified: '' },
+    { kind: 'document', documentPath: 'LICENSE', docExt: '', size: 0, modified: '' },
+    { kind: 'document', documentPath: 'notes.md', docExt: '.md', size: 0, modified: '' },
   ];
 
   test('list under their own name and open as that doc', () => {
@@ -345,7 +345,7 @@ describe('resolveFileTreeSelectionAction — editable text assets', () => {
     'a %s file beside its own page stays on the asset viewer instead of opening the page',
     (path, assetExt) => {
       const entries: FileEntry[] = [
-        { kind: 'document', docName: `${path}.md`, docExt: '.md', size: 0, modified: '' },
+        { kind: 'document', documentPath: `${path}.md`, docExt: '.md', size: 0, modified: '' },
         { kind: 'asset', path, assetExt, mediaKind: 'text', size: 10, modified: '' },
       ];
       expect(resolveFileTreeSelectionAction(path, entries)).toMatchObject({ kind: 'asset', path });
@@ -396,7 +396,7 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
     expect(
       resolveFileTreeSelectionAction(
         'docs/guide.md',
-        [{ kind: 'document', docName: 'docs/guide.md', size: 0, modified: '' }],
+        [{ kind: 'document', documentPath: 'docs/guide.md', size: 0, modified: '' }],
         onCloud,
       ),
     ).toEqual({ kind: 'document', path: 'docs/guide.md' });
@@ -408,7 +408,7 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
       expect(
         resolveFileTreeSelectionAction(
           path,
-          [{ kind: 'document', docName: path, docExt: '', size: 10, modified: '' }],
+          [{ kind: 'document', documentPath: path, docExt: '', size: 10, modified: '' }],
           onCloud,
         ),
       ).toEqual({ kind: 'document', path });
@@ -440,7 +440,7 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
 
   test('a stored README beside its page opens its own bytes, and the page opens the page', () => {
     const entries: FileEntry[] = [
-      { kind: 'document', docName: 'README.md', docExt: '.md', size: 0, modified: '' },
+      { kind: 'document', documentPath: 'README.md', docExt: '.md', size: 0, modified: '' },
       stored('README', 10),
     ];
     expect(resolveFileTreeSelectionAction('README', entries, onCloud)).toMatchObject({
@@ -537,7 +537,7 @@ describe('previewTabIdForTreePath', () => {
     expect(
       previewTabIdForTreePath(
         'docs/guide.md',
-        [{ kind: 'document', docName: 'docs/guide.md', size: 0, modified: '' }],
+        [{ kind: 'document', documentPath: 'docs/guide.md', size: 0, modified: '' }],
         new Set<string>(),
       ),
     ).toBe(docTabId('docs/guide.md'));
@@ -646,7 +646,7 @@ describe('previewTabIdForTreePath — revealed .openknowledge rows', () => {
         [
           {
             kind: 'document',
-            docName: '.openknowledge/notes/scratch.md',
+            documentPath: '.openknowledge/notes/scratch.md',
             docExt: '.md',
             size: 0,
             modified: '',
@@ -664,7 +664,7 @@ describe('previewTabIdForTreePath — revealed .openknowledge rows', () => {
         [
           {
             kind: 'document',
-            docName: '.openknowledge/skills/thing/SKILL.md',
+            documentPath: '.openknowledge/skills/thing/SKILL.md',
             docExt: '.md',
             size: 0,
             modified: '',
@@ -701,7 +701,7 @@ describe('a stored text file the local tree opens as a document', () => {
         folderPaths: new Set<string>(),
         assetPaths: new Set(['latin1.txt']),
         filePaths: new Set<string>(),
-        keepHashDocName: 'alpha.md',
+        keepHashPath: 'alpha.md',
       }),
     ).toBe(tabId);
   });

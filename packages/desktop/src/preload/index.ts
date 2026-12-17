@@ -749,22 +749,22 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       ipcRenderer.on('ok:cloud:folder-state', wrapped);
       return () => ipcRenderer.removeListener('ok:cloud:folder-state', wrapped);
     },
-    retryFolderDoc: async (input: { projectUrl: string; docName: string }) => {
+    retryFolderDoc: async (input: { projectUrl: string; documentPath: string }) => {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-retry-doc',
         brainUrl: input.projectUrl,
-        path: input.docName,
+        path: input.documentPath,
       });
       if (result.kind !== 'folder-retry-doc') {
         throw new Error(`ok:cloud:dispatch: expected folder-retry-doc, got ${result.kind}`);
       }
       return result.result;
     },
-    repairFolderDoc: async (input: { projectUrl: string; docName: string }) => {
+    repairFolderDoc: async (input: { projectUrl: string; documentPath: string }) => {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-repair-doc',
         brainUrl: input.projectUrl,
-        path: input.docName,
+        path: input.documentPath,
       });
       if (result.kind !== 'folder-repair-doc') {
         throw new Error(`ok:cloud:dispatch: expected folder-repair-doc, got ${result.kind}`);
@@ -773,14 +773,14 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
     },
     resolveFolderDoc: async (input: {
       projectUrl: string;
-      docName: string;
+      documentPath: string;
       resolution: CloudFolderResolution;
       revision?: string;
     }) => {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-resolve-doc',
         brainUrl: input.projectUrl,
-        path: input.docName,
+        path: input.documentPath,
         resolution: input.resolution,
         revision: input.revision,
       });
@@ -789,11 +789,11 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       }
       return result.result;
     },
-    folderConflictContent: async (input: { projectUrl: string; docName: string }) => {
+    folderConflictContent: async (input: { projectUrl: string; documentPath: string }) => {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-conflict-content',
         brainUrl: input.projectUrl,
-        path: input.docName,
+        path: input.documentPath,
       });
       if (result.kind !== 'folder-conflict-content') {
         throw new Error(`ok:cloud:dispatch: expected folder-conflict-content, got ${result.kind}`);
@@ -1138,7 +1138,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
             : { kind: 'path', path },
         target: {
           projectUrl: target.projectUrl,
-          parentDocName: target.parentDocName,
+          parentPath: target.parentPath,
           linksPage: target.linksPage,
           ...(target.intake === undefined ? {} : { intake: target.intake }),
           ...(target.pageId === undefined ? {} : { pageId: target.pageId }),
@@ -1226,7 +1226,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
         projectUrl: input.projectUrl,
         action: input.action,
         relPath: input.relPath,
-        parentDocName: input.parentDocName,
+        parentPath: input.parentPath,
       });
       if (result.kind !== 'asset-link-lease') {
         throw new Error(`ok:cloud:dispatch: expected asset-link-lease, got ${result.kind}`);

@@ -78,8 +78,8 @@ function catalogued(host: LocalFolderHost, path: string): boolean {
   return host.localBrain.storage.docRegistry.resolveAssetPath(path) !== undefined;
 }
 
-function pageAt(host: LocalFolderHost, docName: DocumentPath): boolean {
-  return host.localBrain.storage.docRegistry.idForPath(docName) !== undefined;
+function pageAt(host: LocalFolderHost, documentPath: DocumentPath): boolean {
+  return host.localBrain.storage.docRegistry.idForPath(documentPath) !== undefined;
 }
 
 function listenForFiles(host: LocalFolderHost): Promise<(readonly string[] | undefined)[]> {

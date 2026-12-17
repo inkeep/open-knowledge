@@ -34,7 +34,7 @@ const fixture = vi.hoisted(() => {
     branch: 'main' as string | null,
     context: {
       principal: { id: 'comment-author', displayName: 'Me', displayImage: null },
-      poolEntries: [] as { docName: string; provider: { document: unknown } }[],
+      poolEntries: [] as { documentPath: string; provider: { document: unknown } }[],
     },
     listeners,
     publish() {
@@ -178,7 +178,7 @@ function openPage(): OpenPage {
   const host = window.document.createElement('div');
   window.document.body.appendChild(host);
   const { editor } = mountTiptapEditor({
-    docName: DOC_NAME,
+    documentPath: DOC_NAME,
     container: host,
     factory: (container) => ({
       editor: new Editor({
@@ -194,7 +194,7 @@ function openPage(): OpenPage {
   setEditorDocument(editor, document);
   registerEditor(DOC_NAME, editor);
   act(() => {
-    fixture.context.poolEntries = [{ docName: DOC_NAME, provider: { document } }];
+    fixture.context.poolEntries = [{ documentPath: DOC_NAME, provider: { document } }];
     fixture.publish();
   });
   onTestFinished(() => {
@@ -216,8 +216,10 @@ function openPage(): OpenPage {
 function AwaitingCards() {
   const all = useCommentsAwaitingDocument();
   const removals = useAwaitingRemovals(all);
-  const waiting = all.filter((comment) => comment.docName === DOC_NAME);
-  return <CommentsAwaitingDocument comments={waiting} removals={removals} docName={DOC_NAME} />;
+  const waiting = all.filter((comment) => comment.documentPath === DOC_NAME);
+  return (
+    <CommentsAwaitingDocument comments={waiting} removals={removals} documentPath={DOC_NAME} />
+  );
 }
 
 function app(editor: Editor | null, docId: string | null) {
@@ -229,7 +231,7 @@ function app(editor: Editor | null, docId: string | null) {
       {editor !== null && (
         <V1CommentSelectionAffordance
           editor={editor}
-          docName={DOC_NAME}
+          documentPath={DOC_NAME}
           docId={docId}
           shortcutEnabled
         />
@@ -456,7 +458,7 @@ test('a page of the brain shown before a switch never sends a comment written in
   const { result } = renderHook(() => useCommentDraftScope());
   const scope = result.current ?? expect.unreachable('the brain shown next has a comment scope');
   await queueCommentAwaitingDocument(await openCommentDraftSession(scope), {
-    docName: DOC_NAME,
+    documentPath: DOC_NAME,
     draftId: crypto.randomUUID(),
     operationId: crypto.randomUUID(),
     clientCreatedAt: Date.now(),

@@ -13,12 +13,12 @@ import { fixtureId, parseNamespaceRequest } from './file-tree-namespace.test-hel
 
 const rig = vi.hoisted(() => ({
   openTarget: vi.fn((_target: unknown) => {}),
-  addPage: vi.fn((_docName: string) => {}),
+  addPage: vi.fn((_documentPath: string) => {}),
 }));
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: null,
+    activePath: null,
     activeTarget: null,
     closeTabs: () => {},
     closeDocument: () => {},
@@ -279,7 +279,10 @@ describe('the file tree on a brain with links', () => {
     await userEvent.click(await settledRow('CLAUDE.md'));
 
     await vi.waitUntil(() => rig.openTarget.mock.calls.length > 0, ROW_TIMEOUT);
-    expect(rig.openTarget.mock.calls[0]?.[0]).toMatchObject({ kind: 'doc', docName: 'CLAUDE.md' });
+    expect(rig.openTarget.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'doc',
+      documentPath: 'CLAUDE.md',
+    });
     expect(rig.addPage).not.toHaveBeenCalled();
   });
 

@@ -73,15 +73,15 @@ async function openDoc(
   api: { seedDocs: (docs: Array<{ name: string; markdown: string }>) => Promise<void> },
   width: number,
 ) {
-  const docName = `editor-pane-cards-${width}-${test.info().workerIndex}.md`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-pane-cards-${width}-${test.info().workerIndex}.md`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width, height: 800 });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${documentPath}`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
     timeout: BOOT_TIMEOUT_MS,
   });
-  return docName;
+  return documentPath;
 }
 
 async function openChat(page: Page): Promise<void> {
@@ -949,7 +949,7 @@ test('a disconnected document destination leaves error recovery and header navig
     let disconnectDestination = false;
     await routeDocumentConnectionDrop(
       context,
-      (docName) => disconnectDestination && docName === `${second}.md`,
+      (documentPath) => disconnectDestination && documentPath === `${second}.md`,
     );
     await page.setViewportSize({ width: 767, height: 800 });
     await page.goto(`/#/${first}.md`);
@@ -1095,20 +1095,20 @@ for (const mode of ['source', 'visual'] as const) {
     page,
     api,
   }) => {
-    const docName = `editor-pane-cards-mode-${mode}-${test.info().workerIndex}`;
+    const documentPath = `editor-pane-cards-mode-${mode}-${test.info().workerIndex}`;
     const paragraphs = Array.from({ length: 60 }, (_, index) => `Mode paragraph ${index}`).join(
       '\n\n',
     );
-    await api.seedDocs([{ name: docName, markdown: `# Mode ${mode}\n\n${paragraphs}\n` }]);
+    await api.seedDocs([{ name: documentPath, markdown: `# Mode ${mode}\n\n${paragraphs}\n` }]);
     const readDocument = async () => {
-      const response = await page.request.get(documentContentUrl(`${docName}.md`), {
+      const response = await page.request.get(documentContentUrl(`${documentPath}.md`), {
         headers: { 'openknowledge-connection-type': 'browser' },
       });
       expect(response.ok()).toBe(true);
       return ((await response.json()) as { content: string }).content;
     };
     await page.setViewportSize({ width: 767, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const seededBytes = await readDocument();
     const modeToggle = page.getByRole('button', { name: 'Markdown editor' });
@@ -1196,8 +1196,8 @@ test('repeated Chat selection and Chat Hide keep the same thread, draft and sess
   api,
   workerServer,
 }) => {
-  const docName = `narrow-same-session-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Same session\n' }]);
+  const documentPath = `narrow-same-session-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Same session\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   const createRequests: string[] = [];
   await context.routeWebSocket(NAMED_THREAD_SOCKET_URL, (socket) => {
@@ -1212,7 +1212,7 @@ test('repeated Chat selection and Chat Hide keep the same thread, draft and sess
   });
   try {
     await page.setViewportSize({ width: 767, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const wideVisibility = () =>
       page.evaluate(() => ({
@@ -1305,7 +1305,7 @@ test('two tabs keep their own narrow selections across refresh while edits conve
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, 767);
+  const documentPath = await openDoc(page, api, 767);
   const readSelection = (target: Page) =>
     target.evaluate(() => {
       const key = Object.keys(sessionStorage).find(
@@ -1358,7 +1358,7 @@ test('two tabs keep their own narrow selections across refresh while edits conve
     );
     await expect(
       page.locator('[data-editor-activity-mount][data-doc-name]').first(),
-    ).toHaveAttribute('data-doc-name', docName);
+    ).toHaveAttribute('data-doc-name', documentPath);
     await expect(otherTab.locator(CHAT_CARD)).toBeHidden();
   } finally {
     await otherTab.close();
@@ -1371,11 +1371,11 @@ test('opening and refreshing below 48rem raises no page error and leaves wide pr
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const docName = `narrow-fresh-open-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Fresh narrow open\n' }]);
+  const documentPath = `narrow-fresh-open-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Fresh narrow open\n' }]);
   for (const width of [767, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const readWideIntent = () => ({
       chat:
@@ -1407,10 +1407,10 @@ test('a second client edit made while narrow Chat is selected appears once and k
   browser,
   api,
 }) => {
-  const docName = `narrow-remote-edit-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Remote edit\n\nShared line.' }]);
+  const documentPath = `narrow-remote-edit-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Remote edit\n\nShared line.' }]);
   await page.setViewportSize({ width: 767, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editorA = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
   await editorA.click();
@@ -1428,7 +1428,7 @@ test('a second client edit made while narrow Chat is selected appears once and k
       route.fulfill({ json: acpCatalogBody([]) }),
     );
     await pageB.setViewportSize({ width: 1400, height: 800 });
-    await pageB.goto(`${new URL(page.url()).origin}/#/${docName}.md`);
+    await pageB.goto(`${new URL(page.url()).origin}/#/${documentPath}.md`);
     await waitForActiveProviderSynced(pageB);
     const editorB = pageB.locator('.ProseMirror:not(.composer-prosemirror)').first();
     await expect(editorB).toContainText('local edit');
@@ -1550,15 +1550,15 @@ test('a narrow Chat visit preserves the standalone text viewport', async ({
   page,
   workerServer,
 }) => {
-  const docName = `pane-viewport-text-${test.info().workerIndex}.ts`;
+  const documentPath = `pane-viewport-text-${test.info().workerIndex}.ts`;
   const content = Array.from(
     { length: 120 },
     (_, index) => `export const line${index} = ${index};`,
   ).join('\n');
-  ownedContentPaths.push(join(workerServer.contentDir, docName));
-  await writeFile(join(workerServer.contentDir, docName), `${content}\n`);
+  ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+  await writeFile(join(workerServer.contentDir, documentPath), `${content}\n`);
   await page.setViewportSize({ width: 767, height: 800 });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${documentPath}`);
   const surface = page.locator('[data-text-doc-editor] .cm-content');
   await expect(surface).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   await expect(surface).toContainText('export const line0 = 0;');
@@ -1577,12 +1577,12 @@ test('a narrow Chat visit preserves the standalone Mermaid source viewport', asy
   page,
   workerServer,
 }) => {
-  const docName = `pane-viewport-mermaid-${test.info().workerIndex}.mmd`;
+  const documentPath = `pane-viewport-mermaid-${test.info().workerIndex}.mmd`;
   const content = `flowchart TD\n${Array.from({ length: 120 }, (_, index) => `N${index} --> N${index + 1}`).join('\n')}\n`;
-  ownedContentPaths.push(join(workerServer.contentDir, docName));
-  await writeFile(join(workerServer.contentDir, docName), content);
+  ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+  await writeFile(join(workerServer.contentDir, documentPath), content);
   await page.setViewportSize({ width: 767, height: 800 });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${documentPath}`);
   const host = page.locator('[data-mermaid-doc-editor]');
   await expect(host).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
@@ -1656,13 +1656,13 @@ for (const endOffsetPx of [SCROLL_PIN_SLACK_PX / 2, SCROLL_PIN_SLACK_PX + 1]) {
     page,
     api,
   }) => {
-    const docName = `pane-viewport-narrow-${endOffsetPx}-${test.info().workerIndex}`;
+    const documentPath = `pane-viewport-narrow-${endOffsetPx}-${test.info().workerIndex}`;
     const content = Array.from({ length: 120 }, (_, index) => `Narrow paragraph ${index}`).join(
       '  \n',
     );
-    await api.seedDocs([{ name: docName, markdown: `# Narrow viewport\n\n${content}\n` }]);
+    await api.seedDocs([{ name: documentPath, markdown: `# Narrow viewport\n\n${content}\n` }]);
     await page.setViewportSize({ width: 767, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const surface = page.locator(`${EDITOR_CARD} .ProseMirror:not(.composer-prosemirror)`).first();
     await expect(surface).toBeVisible({ timeout: BOOT_TIMEOUT_MS });

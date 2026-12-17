@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { type Locator, page, userEvent } from 'vitest/browser';
 import { docTabId, editorTabSessionItem, writeEditorTabSession } from '@/editor/editor-tabs';
 import { localBrainScope } from '@/editor/stored-names.test-helper';
-import { hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromStudioPath } from '@/lib/doc-hash';
 import { primaryModifierKey } from '@/lib/keyboard-shortcuts';
 import {
   documentItem,
@@ -272,7 +272,7 @@ test('a growing Studio move makes room, and its shorter result keeps the tabs st
     'page-12.md',
   );
   await splitOffNeighbor(restored);
-  window.location.hash = hashFromStudioDocName(skillDoc);
+  window.location.hash = hashFromStudioPath(skillDoc);
   const move = page.getByRole('button', { name: 'Move to .agents', exact: true });
   await expect.element(move).toBeVisible();
   const row = move.element().closest<HTMLElement>('[data-editor-pane-tabs]');
@@ -406,7 +406,7 @@ test('checking for and applying a skill update keeps the tabs in place', async (
   for (const path of chapters) {
     await page.getByRole('treeitem', { name: path, exact: true }).dblClick();
   }
-  window.location.hash = hashFromStudioDocName(skillDoc);
+  window.location.hash = hashFromStudioPath(skillDoc);
   const group = page.getByRole('group', { name: 'pane 1 review' });
   await expect.element(group.getByRole('button', { name: 'New file in this skill' })).toBeVisible();
   await expect.poll(() => checking).toBe(true);
@@ -458,7 +458,7 @@ test('an up-to-date imported skill gives its Update room back once the pane resi
         return skillList(brainSkill({ path: skillDoc, origin: importedFrom(source) }));
     },
   });
-  window.location.hash = hashFromStudioDocName(skillDoc);
+  window.location.hash = hashFromStudioPath(skillDoc);
   const group = page.getByRole('group', { name: 'pane 1 review' });
   await expect.element(group.getByRole('button', { name: 'New file in this skill' })).toBeVisible();
   await expect.poll(() => answered).toBe(true);

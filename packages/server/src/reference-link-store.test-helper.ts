@@ -46,7 +46,7 @@ import {
 } from './link-resolution.ts';
 import type { ExtractedExternalLink } from './markdown-link-analysis.ts';
 import { extractPageTitle, parseFrontmatterMetadata } from './page-identity.ts';
-import { isSafeDocName } from './safe-doc-name.ts';
+import { isSafePath } from './safe-doc-name.ts';
 import { TagCatalog, type TagDocMatch, type TagSummaryEntry } from './tag-catalog.ts';
 
 export function referenceDocumentId(name: string): string {
@@ -124,8 +124,8 @@ export class ReferenceLinkStore {
     this.catalog = faults.catalog?.(catalog) ?? catalog;
     this.reads = createLinkGraphReads({
       linkIndex: this.port(),
-      listDocNames: () => this.listedNames(),
-      isSafeDocName,
+      listPaths: () => this.listedNames(),
+      isSafePath,
       pageOf: (name) => {
         if (!this.pages.has(name) && !this.unindexed.has(name)) return undefined;
         const frontmatter = this.pages.get(name)?.frontmatter;
@@ -392,7 +392,7 @@ export class ReferenceLinkStore {
   }
 
   private docNode(name: string): GraphNode {
-    return { kind: 'doc', id: name, docName: name, anchor: this.representativeAnchor(name) };
+    return { kind: 'doc', id: name, documentPath: name, anchor: this.representativeAnchor(name) };
   }
 
   private bundleLinks(sources: Iterable<string>, keep: (name: string) => boolean) {
@@ -484,23 +484,26 @@ export class ReferenceLinkStore {
 
   private hubs(limit = 20, after?: HubPosition): HubEntry[] {
     const rank = (a: HubEntry, b: HubEntry) =>
-      b.count - a.count || compareNameBytes(a.docName, b.docName);
+      b.count - a.count || compareNameBytes(a.documentPath, b.documentPath);
     const all = [...this.backward]
-      .map(([docName, sources]) => ({
-        docName,
+      .map(([documentPath, sources]) => ({
+        documentPath,
         count: [...sources.values()].filter((edge) => !this.isAssetEmbed(edge)).length,
       }))
       .filter((hub) => hub.count > 0);
     const from =
-      after === undefined || 'docName' in after
+      after === undefined || 'documentPath' in after
         ? after
-        : { count: after.count, docName: all.find((hub) => after.isLast(hub.docName))?.docName };
-    if (from !== undefined && from.docName === undefined) throw new LinkListChangedError();
+        : {
+            count: after.count,
+            documentPath: all.find((hub) => after.isLast(hub.documentPath))?.documentPath,
+          };
+    if (from !== undefined && from.documentPath === undefined) throw new LinkListChangedError();
     return all
       .filter(
         (hub) =>
-          from?.docName === undefined ||
-          rank({ count: from.count, docName: from.docName }, hub) < 0,
+          from?.documentPath === undefined ||
+          rank({ count: from.count, documentPath: from.documentPath }, hub) < 0,
       )
       .sort(rank)
       .slice(0, limit);
@@ -510,14 +513,14 @@ export class ReferenceLinkStore {
     const skillsWithReference = new Set<string>();
     for (const name of this.pages.keys()) {
       const parsed = parseSkillBundleDocAnyScope(name);
-      if (parsed?.kind === 'reference') skillsWithReference.add(parsed.skillDocName);
+      if (parsed?.kind === 'reference') skillsWithReference.add(parsed.skillPath);
     }
     const structural = (name: string): boolean => {
       const parsed = parseSkillBundleDocAnyScope(name);
       if (!parsed || !this.pages.has(name)) return false;
       return parsed.kind === 'skill'
         ? skillsWithReference.has(name)
-        : this.pages.has(parsed.skillDocName);
+        : this.pages.has(parsed.skillPath);
     };
     return names
       .filter((name) => {
@@ -601,24 +604,20 @@ export class ReferenceLinkStore {
 
   private taggedDocuments(tag: string): TagDocMatch[] {
     return [...(this.docsByTag().get(tag) ?? [])]
-      .map((docName) => ({
-        docName,
+      .map((documentPath) => ({
+        documentPath,
         matchingTags: [
-          ...tagsMatchingPrefix(new Set(this.pages.get(docName)?.tags ?? []), tag),
+          ...tagsMatchingPrefix(new Set(this.pages.get(documentPath)?.tags ?? []), tag),
         ].sort((a, b) => a.localeCompare(b)),
       }))
-      .sort((a, b) => a.docName.localeCompare(b.docName));
+      .sort((a, b) => a.documentPath.localeCompare(b.documentPath));
   }
 
   private port(): LinkGraphIndexPort {
     return {
       getBacklinks: async (name) => this.backlinks(name),
       getBacklinksPage: async (name, page) =>
-        keysetRowsOf(
-          this.backlinks(name).map((entry) => ({ path: entry.source, entry })),
-          (row) => row.path,
-          page,
-        ),
+        keysetRowsOf(this.backlinks(name), (row) => row.source, page),
       getUnindexedDocuments: async () => ({ pages: [], total: 0 }),
       getBacklinkCounts: async (names) =>
         Object.fromEntries(names.map((name) => [name, this.backlinkCount(name)])),
@@ -628,21 +627,13 @@ export class ReferenceLinkStore {
       getHubs: async (limit, after) => this.hubs(limit, after),
       getOrphans: async (names, mode) => this.orphans(names, mode),
       getOrphansPage: async (mode, page) =>
-        keysetRowsOf(
-          this.orphans(this.listedNames(), mode).map((name) => ({ path: name, entry: name })),
-          (row) => row.path,
-          page,
-        ),
+        keysetRowsOf(this.orphans(this.listedNames(), mode), (path) => path, page),
       getDeadLinks: async (admitted, filter) => this.deadLinks(admitted, filter),
       getAllTags: async () => this.allTags(),
       getTagsPage: async (page) => keysetRowsOf(this.allTags(), (tag) => tag.name, page),
       getDocsForTagWithMatches: async (tag) => this.taggedDocuments(tag),
       getDocsForTagPage: async (tag, page) =>
-        keysetRowsOf(
-          this.taggedDocuments(tag).map((entry) => ({ path: entry.docName, entry })),
-          (row) => row.path,
-          page,
-        ),
+        keysetRowsOf(this.taggedDocuments(tag), (row) => row.documentPath, page),
     };
   }
 }

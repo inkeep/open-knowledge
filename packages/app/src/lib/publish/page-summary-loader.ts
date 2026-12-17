@@ -10,10 +10,10 @@ export async function summaryOnDemand(
     on: (event, listener) => provider.on(event, listener),
     off: (event, listener) => provider.off(event, listener),
   };
-  const [editor, docName, untitled, nameOf] = rest;
+  const [editor, documentPath, untitled, nameOf] = rest;
   const summaries = await import('./page-summary');
   const mentioned = new Set<string>();
-  const first = summaries.pageSummaryOf(page, editor, docName, untitled, (userId) => {
+  const first = summaries.pageSummaryOf(page, editor, documentPath, untitled, (userId) => {
     mentioned.add(userId);
     return nameOf(userId);
   });
@@ -23,7 +23,7 @@ export async function summaryOnDemand(
   return summaries.pageSummaryOf(
     page,
     editor,
-    docName,
+    documentPath,
     untitled,
     (userId) => settled.get(userId) ?? nameOf(userId),
   );

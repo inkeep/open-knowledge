@@ -28,20 +28,20 @@ const DOC = [
 const TARGET_SLUG = 'target-heading';
 
 async function seedDoc(api: ApiHelpers, page: Page): Promise<string> {
-  const docName = `occlusion-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `occlusion-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-  await api.replaceDoc(docName, DOC);
+  await api.replaceDoc(documentPath, DOC);
 
   await page.waitForFunction(
     () =>
@@ -50,7 +50,7 @@ async function seedDoc(api: ApiHelpers, page: Page): Promise<string> {
     { timeout: 15_000 },
   );
 
-  return docName;
+  return documentPath;
 }
 
 async function waitForScrollSettled(page: Page): Promise<void> {
@@ -124,7 +124,7 @@ test('wiki-link anchor navigation lands the target heading below the tab row', a
   page,
   api,
 }) => {
-  const docName = await seedDoc(api, page);
+  const documentPath = await seedDoc(api, page);
   await primeFullLayout(page);
 
   await expect(page.locator(`#${TARGET_SLUG}`)).toBeVisible();
@@ -133,7 +133,7 @@ test('wiki-link anchor navigation lands the target heading below the tab row', a
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
   expect(scrollBefore).toBeLessThan(50);
 
-  await page.goto(`/#/${docName}.md#${TARGET_SLUG}`);
+  await page.goto(`/#/${documentPath}.md#${TARGET_SLUG}`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });

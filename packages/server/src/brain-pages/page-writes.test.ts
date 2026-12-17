@@ -34,12 +34,12 @@ function mapped(error: unknown) {
 
 describe('page write refusals', () => {
   test.each([
-    { path: 'planning .md', docName: 'planning .md' },
-    { path: '.private.md', docName: '.private.md' },
-    { path: 'notes..v2.md', docName: 'notes..v2.md' },
-    { path: 'notes/plan.md', docName: 'notes/plan.md' },
-    { path: 'notes/plan.mdx', docName: 'notes/plan.mdx' },
-    { path: 'scripts/run.sh', docName: 'scripts/run.sh' },
+    { path: 'planning .md', documentPath: 'planning .md' },
+    { path: '.private.md', documentPath: '.private.md' },
+    { path: 'notes..v2.md', documentPath: 'notes..v2.md' },
+    { path: 'notes/plan.md', documentPath: 'notes/plan.md' },
+    { path: 'notes/plan.mdx', documentPath: 'notes/plan.mdx' },
+    { path: 'scripts/run.sh', documentPath: 'scripts/run.sh' },
   ])('an imported document returns its exact catalog path for $path', async (expected) => {
     const id = parseDocId('created');
     const created = vi.fn(async (path: DocumentPath) => ({ ok: true as const, id, path }));
@@ -264,7 +264,7 @@ describe('page write refusals', () => {
       content: '',
       path: 'notes/beta.md.md',
     });
-    expect(created).toEqual({ docName: 'notes/beta.md.md' });
+    expect(created).toEqual({ documentPath: 'notes/beta.md.md' });
     expect(createDocument).toHaveBeenCalledWith('notes/beta.md.md', expect.anything(), undefined);
   });
 

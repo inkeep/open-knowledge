@@ -6,11 +6,7 @@ import { clickEmptyTreeArea, expect, resetContentToFixtureBaseline, test } from 
 
 const SIDEBAR = '[data-slot="sidebar-container"]';
 
-async function createFileAndGetDocName(
-  page: Page,
-  baseURL: string,
-  name: string,
-): Promise<string[]> {
+async function createFileAndGetPath(page: Page, baseURL: string, name: string): Promise<string[]> {
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   const input = page.getByRole('textbox', { name: /rename Untitled\.md/i });
   await expect(input).toBeVisible({ timeout: 10_000 });
@@ -80,7 +76,7 @@ test.describe('file-tree deselect-to-root', () => {
     await expect(sidebar.getByRole('treeitem', { name: 'note.md', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/folder\/note\.md$/);
 
-    const names = await createFileAndGetDocName(page, workerServer.baseURL, 'created-at-root');
+    const names = await createFileAndGetPath(page, workerServer.baseURL, 'created-at-root');
     expect(names).toContain('created-at-root.md');
     expect(names).not.toContain('folder/created-at-root.md');
   });
@@ -101,7 +97,7 @@ test.describe('file-tree deselect-to-root', () => {
       sidebar.getByRole('treeitem', { name: 'note.md', exact: true, selected: true }),
     ).toBeVisible({ timeout: 20_000 });
 
-    const names = await createFileAndGetDocName(page, workerServer.baseURL, 'created-in-folder');
+    const names = await createFileAndGetPath(page, workerServer.baseURL, 'created-in-folder');
     expect(names).toContain('folder/created-in-folder.md');
     expect(names).not.toContain('created-in-folder.md');
   });

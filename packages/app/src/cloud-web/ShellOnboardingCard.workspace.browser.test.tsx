@@ -296,17 +296,17 @@ test('leaves Invite someone off for a member who cannot invite', async () => {
   await expect.poll(rows).toEqual(['Create a brain', 'Create a file', 'Use with agents']);
 });
 
-function publishList(confirmed: boolean, docNames: readonly string[]) {
+function publishList(confirmed: boolean, documentPaths: readonly string[]) {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: new Set(documentPaths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     confirmed,
   });
 }
 
-function listFiles(...docNames: readonly string[]) {
-  publishList(true, docNames);
+function listFiles(...documentPaths: readonly string[]) {
+  publishList(true, documentPaths);
 }
 
 function openHandbook(workspaceId: string = ACME.workspaceId) {

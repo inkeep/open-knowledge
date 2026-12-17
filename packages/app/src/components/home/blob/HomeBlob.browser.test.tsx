@@ -863,7 +863,7 @@ describe.each(['existing-repo', 'new-project'] as const)('the blob in %s', (scen
         <RecentFiles
           entries={[
             DocumentListEntrySchema.parse({
-              docName: 'Field notes',
+              documentPath: 'Field notes',
               path: 'Field notes.md',
               modified: '2026-01-01T00:00:00Z',
             }),

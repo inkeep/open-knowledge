@@ -8,7 +8,7 @@ export interface AwaitedBuild {
   readonly snapshotId: string;
   readonly mode: PublishMode;
   readonly pageTitle: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 export type BuildWarnings = NonNullable<SiteSnapshot['warnings']> | 'unread';

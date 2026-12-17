@@ -11,10 +11,10 @@ interface SeededComment {
 
 async function openDocWithComments(
   page: Page,
-  docName: string,
+  documentPath: string,
   comments: readonly SeededComment[],
 ): Promise<string[]> {
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const documentId = await page
     .waitForFunction((name) => {
@@ -22,7 +22,7 @@ async function openDocWithComments(
       if (provider?.configuration.name !== name) return null;
       const id = provider.document.getMap('lifecycle').get('docId');
       return typeof id === 'string' && id.length > 0 ? id : null;
-    }, `${docName}.md`)
+    }, `${documentPath}.md`)
     .then((handle) => handle.jsonValue());
   const threadIds: string[] = [];
   for (const { quote, body, replies = [], resolved = false } of comments) {
@@ -61,11 +61,11 @@ async function openDocWithComments(
 
 async function openDocWithComment(
   page: Page,
-  docName: string,
+  documentPath: string,
   quote: string,
   body: string,
 ): Promise<string> {
-  const [threadId] = await openDocWithComments(page, docName, [{ quote, body }]);
+  const [threadId] = await openDocWithComments(page, documentPath, [{ quote, body }]);
   return threadId;
 }
 
@@ -113,13 +113,16 @@ test('Cmd+F counts comment matches and Next opens the Comments tab on one', asyn
   page,
   api,
 }) => {
-  const docName = `find-in-comments-${randomUUID().slice(0, 8)}`;
+  const documentPath = `find-in-comments-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Launch plan\n\nThe needle of the launch sits in the body.\n' },
+    {
+      name: documentPath,
+      markdown: '# Launch plan\n\nThe needle of the launch sits in the body.\n',
+    },
   ]);
   const threadId = await openDocWithComment(
     page,
-    docName,
+    documentPath,
     'launch sits',
     'Move the needle before Friday.',
   );
@@ -154,15 +157,15 @@ test('Cmd+F walks comment matches in panel order, skips resolved threads and hig
   page,
   api,
 }) => {
-  const docName = `find-comment-order-${randomUUID().slice(0, 8)}`;
+  const documentPath = `find-comment-order-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Order\n\nThe needle sits in the body.\n\nOlder notes. Newer notes. Closed notes.\n',
     },
   ]);
-  const [older, newer] = await openDocWithComments(page, docName, [
+  const [older, newer] = await openDocWithComments(page, documentPath, [
     { quote: 'Older notes', body: 'An older needle.' },
     {
       quote: 'Newer notes',
@@ -200,11 +203,11 @@ test('Whole word finds a word that ends a paragraph of a comment and highlights 
   page,
   api,
 }) => {
-  const docName = `find-comment-paragraphs-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: '# Paragraphs\n\nTwo needles sit here.\n' }]);
+  const documentPath = `find-comment-paragraphs-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Paragraphs\n\nTwo needles sit here.\n' }]);
   const threadId = await openDocWithComment(
     page,
-    docName,
+    documentPath,
     'sit here',
     'Check the needle\n\nhaystack next',
   );
@@ -227,11 +230,16 @@ test('Replace moves on to a page match, and Replace all leaves the Comments pane
   page,
   api,
 }) => {
-  const docName = `find-comment-replace-${randomUUID().slice(0, 8)}`;
+  const documentPath = `find-comment-replace-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Replace\n\nOne needle here and a second needle there.\n' },
+    { name: documentPath, markdown: '# Replace\n\nOne needle here and a second needle there.\n' },
   ]);
-  const threadId = await openDocWithComment(page, docName, 'here and', 'A needle in a comment.');
+  const threadId = await openDocWithComment(
+    page,
+    documentPath,
+    'here and',
+    'A needle in a comment.',
+  );
   const panelToggle = await closeSidePanel(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
 
@@ -261,15 +269,15 @@ test('a page edit leaves the Comments panel scroll alone, and Enter scrolls back
   page,
   api,
 }) => {
-  const docName = `find-comment-scroll-${randomUUID().slice(0, 8)}`;
+  const documentPath = `find-comment-scroll-${randomUUID().slice(0, 8)}`;
   const fillers = Array.from({ length: 8 }, (_, index) => `Filler ${index + 1}`);
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `# Scroll\n\nTarget passage.\n\n${fillers.map((filler) => `${filler} line.`).join('\n\n')}\n`,
     },
   ]);
-  const [target] = await openDocWithComments(page, docName, [
+  const [target] = await openDocWithComments(page, documentPath, [
     { quote: 'Target passage', body: 'The needle is in the oldest comment.' },
     ...fillers.map((filler) => ({
       quote: filler,
@@ -308,17 +316,17 @@ test.describe('in a narrow window', () => {
     page,
     api,
   }) => {
-    const docName = `find-comment-cover-${randomUUID().slice(0, 8)}`;
+    const documentPath = `find-comment-cover-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown:
           '# Launch plan\n\nShip the pricing page before the beta opens.\n\nThe pricing review is on Friday.\n',
       },
     ]);
     const threadId = await openDocWithComment(
       page,
-      docName,
+      documentPath,
       'pricing page',
       'Confirm the pricing tiers with finance first.',
     );
@@ -351,14 +359,14 @@ test.describe('in a narrow window', () => {
     page: Page,
     api: { seedDocs: (docs: { name: string; markdown: string }[]) => Promise<unknown> },
   ) {
-    const docName = `find-comment-cover-${randomUUID().slice(0, 8)}`;
+    const documentPath = `find-comment-cover-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: '# Launch plan\n\nShip the pricing page before the beta opens.\n',
       },
     ]);
-    await openDocWithComment(page, docName, 'pricing page', 'Confirm the pricing tiers.');
+    await openDocWithComment(page, documentPath, 'pricing page', 'Confirm the pricing tiers.');
     return page.locator('[data-doc-panel-cover]');
   }
 
@@ -389,15 +397,15 @@ test.describe('in a narrow window', () => {
     page,
     api,
   }) => {
-    const docName = `find-comment-cover-${randomUUID().slice(0, 8)}`;
+    const documentPath = `find-comment-cover-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown:
           '# Launch plan\n\nShip the pricing page first.\n\nThe pricing review is on Friday.\n',
       },
     ]);
-    await openDocWithComment(page, docName, 'pricing page', 'Confirm the pricing tiers.');
+    await openDocWithComment(page, documentPath, 'pricing page', 'Confirm the pricing tiers.');
     const cover = page.locator('[data-doc-panel-cover]');
     const panelToggle = page.locator('[data-doc-panel-toggle]');
     await expect(panelToggle).toHaveAttribute('aria-expanded', 'false');
@@ -457,16 +465,16 @@ test('the In comments filter of Cmd+K finds a comment by its text and opens its 
   page,
   api,
 }) => {
-  const docName = `palette-comments-${randomUUID().slice(0, 8)}`;
+  const documentPath = `palette-comments-${randomUUID().slice(0, 8)}`;
   const elsewhere = `palette-comments-start-${randomUUID().slice(0, 8)}`;
   const word = `zephyr${randomUUID().slice(0, 6)}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Notes\n\nCheck the rollout plan with finance.\n' },
+    { name: documentPath, markdown: '# Notes\n\nCheck the rollout plan with finance.\n' },
     { name: elsewhere, markdown: '# Start\n\nNothing to see here.\n' },
   ]);
   const threadId = await openDocWithComment(
     page,
-    docName,
+    documentPath,
     'rollout plan',
     `Ask about the ${word} budget first.`,
   );
@@ -485,13 +493,13 @@ test('the In comments filter of Cmd+K finds a comment by its text and opens its 
   await expect(palette.getByText(`Comments matching "${word}"`)).toBeVisible();
   const row = palette.getByTestId(`command-palette-comment-${threadId}`);
   await expect(row).toContainText(`${word} budget`);
-  await expect(row).toContainText(docName);
+  await expect(row).toContainText(documentPath);
   await expect(row).toHaveAttribute('aria-disabled', 'false');
   await expect(palette.locator('[data-testid^="command-palette-comment-"]')).toHaveCount(1);
 
   await page.keyboard.press('Enter');
   await expect(palette).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`#/${RegExp.escape(docName)}\\.md`));
+  await expect(page).toHaveURL(new RegExp(`#/${RegExp.escape(documentPath)}\\.md`));
   await expect(page.getByTestId(`comment-thread-${threadId}`)).toBeVisible();
 });
 
@@ -499,9 +507,9 @@ test('typing comment: in Cmd+K turns into the comments badge and Backspace remov
   page,
   api,
 }) => {
-  const docName = `palette-comment-prefix-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: '# Prefix\n\nA plain page.\n' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `palette-comment-prefix-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Prefix\n\nA plain page.\n' }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   await page.keyboard.press('ControlOrMeta+k');

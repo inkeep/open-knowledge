@@ -143,9 +143,9 @@ function NoticeSection({ notice, messageRef, dismiss }: NoticeSectionProps) {
   );
 }
 
-export function DocChangeNotice({ docName }: { docName: string }) {
+export function DocChangeNotice({ documentPath }: { documentPath: string }) {
   const { t } = useLingui();
-  const { notices, hasUnknownNotice, dismiss } = useDocNotices(docName);
+  const { notices, hasUnknownNotice, dismiss } = useDocNotices(documentPath);
   const warning = hasUnknownNotice
     ? desktopUpdateGuidance(t`Update OpenKnowledge to read a file change notice.`)
     : '';
@@ -157,7 +157,7 @@ export function DocChangeNotice({ docName }: { docName: string }) {
   }>({ ids: [], text: '' });
 
   useEffect(() => {
-    setWarningDoc(hasUnknownNotice ? docName : null);
+    setWarningDoc(hasUnknownNotice ? documentPath : null);
     const fresh = notices.filter((notice) => !announcedNoticeIds.has(notice.id));
     if (fresh.length === 0) return;
     for (const notice of fresh) announcedNoticeIds.add(notice.id);
@@ -165,9 +165,9 @@ export function DocChangeNotice({ docName }: { docName: string }) {
       ids: fresh.map((notice) => notice.id),
       text: fresh.map((notice) => messages.current.get(notice.id)?.textContent ?? '').join(' '),
     });
-  }, [docName, hasUnknownNotice, notices]);
+  }, [documentPath, hasUnknownNotice, notices]);
   const announcedStillShown = notices.some((notice) => announcement.ids.includes(notice.id));
-  const announcedWarning = warningDoc === docName ? warning : '';
+  const announcedWarning = warningDoc === documentPath ? warning : '';
 
   return (
     <>

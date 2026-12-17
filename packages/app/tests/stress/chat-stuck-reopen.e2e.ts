@@ -116,9 +116,9 @@ test('a saved chat whose agent never answers its reopen shows the resume error b
 }) => {
   test.setTimeout(THREAD_REOPEN_OP_TIMEOUT_MS + 4 * AGENT_WAIT.timeout);
   const uid = randomUUID();
-  const docName = `stuck-reopen-${uid}`;
+  const documentPath = `stuck-reopen-${uid}`;
   const agentId = `stuck-reopen-agent-${uid}`;
-  await api.seedDocs([{ name: docName, markdown: '# Stuck reopen\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '# Stuck reopen\n' }]);
   const localDir = join(workerServer.contentDir, OPENKNOWLEDGE_DIR, LOCAL_DIR);
   mkdirSync(localDir, { recursive: true });
   const hangFile = join(localDir, `${agentId}.hang`);
@@ -151,7 +151,7 @@ test('a saved chat whose agent never answers its reopen shows the resume error b
     });
     await stubAgentCatalog(page, [{ id: agentId, name: AGENT_NAME }]);
     const roster = threadRosterDelivered(page);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await roster;
     await page.getByTestId('header-pane-button-agents').click();
     const panel = page.locator('[data-agents-panel-mount]');

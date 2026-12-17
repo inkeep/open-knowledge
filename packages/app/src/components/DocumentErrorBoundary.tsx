@@ -80,7 +80,7 @@ interface ErrorCopy {
 const BACK_NAV_RESET_SENTINEL = '__back-nav__' as const;
 const RECOVERY_RESET_SENTINEL = '__recovery-ready__' as const;
 
-export function errorDocName(error: unknown): string | null {
+export function errorPath(error: unknown): string | null {
   if (
     error instanceof SyncAccessError ||
     error instanceof SyncPageOpenError ||
@@ -96,7 +96,7 @@ export function errorDocName(error: unknown): string | null {
     error instanceof ServerCapabilityMismatchError ||
     error instanceof MountAbortError
   ) {
-    return error.docName;
+    return error.documentPath;
   }
   return null;
 }
@@ -142,14 +142,14 @@ export function errorCopy(error: unknown): ErrorCopy {
     };
   }
   if (error instanceof SyncTimeoutError) {
-    const name = <EntityName>{error.docName}</EntityName>;
+    const name = <EntityName>{error.documentPath}</EntityName>;
     return {
       title: t`Couldn't load document`,
       summary: <Trans>{name} took too long. Check your connection.</Trans>,
     };
   }
   if (error instanceof PreSyncDisconnectError) {
-    const name = <EntityName>{error.docName}</EntityName>;
+    const name = <EntityName>{error.documentPath}</EntityName>;
     return {
       title: t`Connection dropped`,
       summary: <Trans>Lost connection to {name}.</Trans>,
@@ -199,14 +199,14 @@ export function errorCopy(error: unknown): ErrorCopy {
     };
   }
   if (error instanceof DocumentNotFoundError) {
-    const name = <EntityName>{error.docName}</EntityName>;
+    const name = <EntityName>{error.documentPath}</EntityName>;
     return {
       title: t`Document not found`,
       summary: <Trans>{name} doesn't exist.</Trans>,
     };
   }
   if (error instanceof BridgeSetupError) {
-    const name = <EntityName>{error.docName}</EntityName>;
+    const name = <EntityName>{error.documentPath}</EntityName>;
     return {
       title: t`Couldn't open document`,
       summary: <Trans>Something went wrong opening {name}.</Trans>,
@@ -219,7 +219,7 @@ export function errorCopy(error: unknown): ErrorCopy {
     };
   }
   if (error instanceof MountAbortError) {
-    const name = <EntityName>{error.docName}</EntityName>;
+    const name = <EntityName>{error.documentPath}</EntityName>;
     return {
       title: t`Cancelled`,
       summary: <Trans>You cancelled loading {name}.</Trans>,
@@ -240,11 +240,11 @@ function focusIsUnheld(): boolean {
 }
 
 interface DocumentErrorFallbackProps extends FallbackProps {
-  activeDocName: string;
+  activePath: string;
   backoff: ConnectivityBackoff;
-  onRecycle: (docName: string) => void | Promise<void>;
-  previousDocName?: string;
-  onNavigateBack?: (previousDocName: string) => void;
+  onRecycle: (documentPath: string) => void | Promise<void>;
+  previousPath?: string;
+  onNavigateBack?: (previousPath: string) => void;
   canClaimFocus: boolean;
   finishOpeningFocus?: () => boolean;
   announce?: Announce;
@@ -274,17 +274,17 @@ interface DocumentErrorCardProps extends Omit<DocumentErrorFallbackProps, 'annou
 function DocumentErrorCard({
   error,
   resetErrorBoundary,
-  activeDocName,
+  activePath,
   backoff,
   onRecycle,
-  previousDocName,
+  previousPath,
   onNavigateBack,
   canClaimFocus,
   finishOpeningFocus,
   onRetryFailed,
 }: DocumentErrorCardProps) {
   const { title, summary, staleChunk, appUpdate } = errorCopy(error);
-  const canGoBack = !!previousDocName && !!onNavigateBack;
+  const canGoBack = !!previousPath && !!onNavigateBack;
   const retryRef = useRef<HTMLButtonElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const bugReport = useBugReport();
@@ -292,7 +292,7 @@ function DocumentErrorCard({
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   const restartBridge =
     bridge && brainCapabilities().restartServer && isServerReachError(error) ? bridge : null;
-  const recycleForRecovery = useEffectEvent(() => onRecycle(activeDocName));
+  const recycleForRecovery = useEffectEvent(() => onRecycle(activePath));
   const finishOpening = useEffectEvent(() => finishOpeningFocus?.() ?? false);
 
   useEffect(() => {
@@ -395,10 +395,10 @@ function DocumentErrorCard({
           <Button
             variant="ghost-mono"
             onClick={() => {
-              if (!previousDocName || !onNavigateBack) return;
-              const erroredDoc = errorDocName(error) ?? activeDocName;
+              if (!previousPath || !onNavigateBack) return;
+              const erroredDoc = errorPath(error) ?? activePath;
               invalidateSyncPromise(erroredDoc);
-              onNavigateBack(previousDocName);
+              onNavigateBack(previousPath);
               resetErrorBoundary(BACK_NAV_RESET_SENTINEL);
             }}
           >
@@ -412,7 +412,7 @@ function DocumentErrorCard({
           onClose={bugReport.close}
           crashContext={{
             source: 'document view',
-            docName: errorDocName(error) ?? activeDocName,
+            documentPath: errorPath(error) ?? activePath,
             errorMessage: error instanceof Error && error.message ? error.message : String(error),
             componentStack: recallComponentStack(error),
           }}
@@ -440,10 +440,10 @@ function CapacityWait({ error, canClaimFocus, onRecovered, announce, onLeave }: 
     (onAttemptsChange) => watchRefusedOpenAttempts(error, onAttemptsChange),
     () => isRefusedOpenAttempting(error),
   );
-  const docName = error.docName;
+  const documentPath = error.documentPath;
   const announceWait = useEffectEvent(() => announce?.(summary));
   const recover = useEffectEvent((opened: boolean) => {
-    if (opened) announce?.(t`Opened ${pageTitleOf(docName)}`);
+    if (opened) announce?.(t`Opened ${pageTitleOf(documentPath)}`);
     onRecovered();
   });
   useEffect(() => {
@@ -495,26 +495,26 @@ function showsPageReadOnly(error: unknown): error is SyncPageSizeError {
 }
 
 interface RefusedPageReadOnlyProps {
-  docName: string;
-  retriedRef: React.RefObject<{ docName: string; size: number } | null>;
-  onRecycle: (docName: string) => void | Promise<void>;
+  documentPath: string;
+  retriedRef: React.RefObject<{ documentPath: string; size: number } | null>;
+  onRecycle: (documentPath: string) => void | Promise<void>;
   onRecovered: () => void;
-  backNav?: { previousDocName: string; onNavigateBack: (previousDocName: string) => void };
+  backNav?: { previousPath: string; onNavigateBack: (previousPath: string) => void };
 }
 
 function RefusedPageReadOnly({
-  docName,
+  documentPath,
   retriedRef,
   onRecycle,
   onRecovered,
   backNav,
 }: RefusedPageReadOnlyProps) {
-  const listedSize = useOptionalPageList()?.pageMeta.get(docName)?.size;
+  const listedSize = useOptionalPageList()?.pageMeta.get(documentPath)?.size;
   const reopen = useEffectEvent((size: number) => {
     const last = retriedRef.current;
-    if (last?.docName === docName && last.size === size) return;
-    retriedRef.current = { docName, size };
-    const syncing = onRecycle(docName);
+    if (last?.documentPath === documentPath && last.size === size) return;
+    retriedRef.current = { documentPath, size };
+    const syncing = onRecycle(documentPath);
     if (syncing) void syncing.then(onRecovered, () => {});
     else onRecovered();
   });
@@ -522,15 +522,21 @@ function RefusedPageReadOnly({
     if (listedSize === undefined || isDocumentOverOpenByteLimit(listedSize)) return;
     reopen(listedSize);
   }, [listedSize]);
-  return <ReadOnlyLargePage docName={docName} limit={DOCUMENT_OPEN_BYTE_LIMIT} backNav={backNav} />;
+  return (
+    <ReadOnlyLargePage
+      documentPath={documentPath}
+      limit={DOCUMENT_OPEN_BYTE_LIMIT}
+      backNav={backNav}
+    />
+  );
 }
 
 interface DocumentErrorBoundaryProps {
   collaborationError?: CollaborationError;
-  activeDocName: string;
-  previousDocName?: string;
-  onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void | Promise<void>;
+  activePath: string;
+  previousPath?: string;
+  onNavigateBack?: (previousPath: string) => void;
+  onRecycle: (documentPath: string) => void | Promise<void>;
   canClaimFocus?: boolean;
   finishOpeningFocus?: () => boolean;
   announce?: Announce;
@@ -540,8 +546,8 @@ interface DocumentErrorBoundaryProps {
 
 export function DocumentErrorBoundary({
   collaborationError,
-  activeDocName,
-  previousDocName,
+  activePath,
+  previousPath,
   onNavigateBack,
   onRecycle,
   canClaimFocus = true,
@@ -550,28 +556,28 @@ export function DocumentErrorBoundary({
   onFallbackLeave,
   children,
 }: DocumentErrorBoundaryProps) {
-  const backoff = useRef({ ...newConnectivityBackoff(), docName: activeDocName });
-  const pageLineRetryRef = useRef<{ docName: string; size: number } | null>(null);
+  const backoff = useRef({ ...newConnectivityBackoff(), documentPath: activePath });
+  const pageLineRetryRef = useRef<{ documentPath: string; size: number } | null>(null);
   useEffect(() => {
-    if (backoff.current.docName !== activeDocName) {
-      Object.assign(backoff.current, newConnectivityBackoff(), { docName: activeDocName });
+    if (backoff.current.documentPath !== activePath) {
+      Object.assign(backoff.current, newConnectivityBackoff(), { documentPath: activePath });
     }
-  }, [activeDocName]);
+  }, [activePath]);
   return (
     <ErrorBoundary
       fallbackRender={(props) => {
         if (props.error instanceof SyncNotTextError) {
-          return <AssetPreview assetPath={props.error.docName} mediaKind={null} notText />;
+          return <AssetPreview assetPath={props.error.documentPath} mediaKind={null} notText />;
         }
         if (showsPageReadOnly(props.error)) {
           return (
             <RefusedPageReadOnly
-              docName={props.error.docName}
+              documentPath={props.error.documentPath}
               retriedRef={pageLineRetryRef}
               onRecycle={onRecycle}
               onRecovered={() => props.resetErrorBoundary(RECOVERY_RESET_SENTINEL)}
               backNav={
-                previousDocName && onNavigateBack ? { previousDocName, onNavigateBack } : undefined
+                previousPath && onNavigateBack ? { previousPath, onNavigateBack } : undefined
               }
             />
           );
@@ -581,8 +587,8 @@ export function DocumentErrorBoundary({
             {...props}
             backoff={backoff.current}
             onRecycle={onRecycle}
-            activeDocName={activeDocName}
-            previousDocName={previousDocName}
+            activePath={activePath}
+            previousPath={previousPath}
             onNavigateBack={onNavigateBack}
             canClaimFocus={canClaimFocus}
             finishOpeningFocus={finishOpeningFocus}
@@ -591,7 +597,7 @@ export function DocumentErrorBoundary({
           />
         );
       }}
-      resetKeys={[activeDocName, collaborationError]}
+      resetKeys={[activePath, collaborationError]}
       onReset={(details) => {
         if (details.reason === 'imperative-api') {
           const isBackNav =
@@ -601,9 +607,9 @@ export function DocumentErrorBoundary({
             return;
           }
           if (details.args[0] === RECOVERY_RESET_SENTINEL) return;
-          const syncing = onRecycle(activeDocName);
+          const syncing = onRecycle(activePath);
           if (syncing) void syncing.catch(() => {});
-          console.warn(`[DocumentErrorBoundary] retry recycled ${activeDocName}`);
+          console.warn(`[DocumentErrorBoundary] retry recycled ${activePath}`);
         } else {
           console.warn(
             `[DocumentErrorBoundary] reset by key change (${details.prev?.[0]} → ${details.next?.[0]})`,
@@ -618,7 +624,7 @@ export function DocumentErrorBoundary({
         if (showsAssetOrReadOnly) return;
         rememberComponentStack(error, info.componentStack);
         console.error(
-          `[DocumentErrorBoundary] rendered fallback for ${activeDocName}: ${errorCopy(error).title}`,
+          `[DocumentErrorBoundary] rendered fallback for ${activePath}: ${errorCopy(error).title}`,
           error,
           info.componentStack ?? '',
         );

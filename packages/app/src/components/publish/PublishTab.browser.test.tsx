@@ -261,27 +261,31 @@ function Wrap({ children }: { children: ReactNode }) {
   );
 }
 
-function shareDialog(docName: string | null) {
+function shareDialog(documentPath: string | null) {
   return (
-    <Wrap>{docName === null ? null : <DocumentShare docName={docName} provider={provider} />}</Wrap>
+    <Wrap>
+      {documentPath === null ? null : (
+        <DocumentShare documentPath={documentPath} provider={provider} />
+      )}
+    </Wrap>
   );
 }
 
-function renderShare(role: FakeRole = 'owner', docName = 'roadmap') {
+function renderShare(role: FakeRole = 'owner', documentPath = 'roadmap') {
   vi.stubGlobal('fetch', vi.fn(fakeShareApi({ role, audience: 'restricted', access: [] }).fetch));
-  return render(shareDialog(docName));
+  return render(shareDialog(documentPath));
 }
 
 function Probe({
-  docName,
+  documentPath,
   docId = DOCUMENT_ID,
   shown = false,
 }: {
-  docName: string;
+  documentPath: string;
   docId?: string | null;
   shown?: boolean;
 }) {
-  const publish = usePublishDocument(docName, docId, provider, true);
+  const publish = usePublishDocument(documentPath, docId, provider, true);
   const showTab = useEffectEvent(() => publish.showTab());
   useEffect(() => {
     if (shown) showTab();
@@ -296,8 +300,12 @@ function Probe({
   );
 }
 
-function probe(docName: string | null, shown = false) {
-  return <Wrap>{docName === null ? null : <Probe docName={docName} shown={shown} />}</Wrap>;
+function probe(documentPath: string | null, shown = false) {
+  return (
+    <Wrap>
+      {documentPath === null ? null : <Probe documentPath={documentPath} shown={shown} />}
+    </Wrap>
+  );
 }
 
 function renderProbe() {
@@ -367,10 +375,10 @@ describe('the Share button of a published page', () => {
       <Wrap>
         <QueryClientProvider client={queryClient}>
           <div style={{ width: 48 }}>
-            <DocumentShare docName="roadmap" provider={provider}>
+            <DocumentShare documentPath="roadmap" provider={provider}>
               {(sharing) => (
                 <DocumentPageActions
-                  activeDocName="roadmap.md"
+                  activePath="roadmap.md"
                   isSourceMode={false}
                   sourceDisabled={false}
                   onModeChange={() => {}}
@@ -434,8 +442,8 @@ describe('the Publish tab of a live page', () => {
     );
     render(
       <Wrap>
-        <DocumentShare docName="roadmap" provider={provider} />
-        <Probe docName="roadmap" />
+        <DocumentShare documentPath="roadmap" provider={provider} />
+        <Probe documentPath="roadmap" />
       </Wrap>,
     );
     const observation = screen.getByTestId('publish-probe');
@@ -706,8 +714,8 @@ describe('the Publish tab of a live page', () => {
       reads.hold = newer.promise;
       view.rerender(
         <Wrap>
-          <DocumentShare docName="roadmap" provider={provider} />
-          <Probe docName="roadmap" shown />
+          <DocumentShare documentPath="roadmap" provider={provider} />
+          <Probe documentPath="roadmap" shown />
         </Wrap>,
       );
       await vi.waitFor(() => expect(reads.started).toBe(4));
@@ -1275,7 +1283,7 @@ describe('the page the tab reads', () => {
   test('waits for the document ID before reading the page', async () => {
     const view = render(
       <Wrap>
-        <Probe docName="roadmap" docId={null} />
+        <Probe documentPath="roadmap" docId={null} />
       </Wrap>,
     );
     expect(reads.started).toBe(0);

@@ -96,7 +96,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -279,7 +279,7 @@ function requestBody(call: FetchCall | undefined): unknown {
 }
 
 let deletePathReply: { readonly body: unknown; readonly status: number } = {
-  body: { deletedDocNames: [], trashEntryId: null },
+  body: { deletedPaths: [], trashEntryId: null },
   status: 200,
 };
 
@@ -384,8 +384,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.mdx',
-      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
+      activePath: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', documentPath: 'notes/source.mdx' },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -615,7 +615,7 @@ function setServerWithoutAssetDuplicate(): void {
 const ASSET_COPY_RESPONSE = {
   kind: 'asset',
   path: 'images/logo copy.png',
-  duplicatedDocNames: [],
+  duplicatedPaths: [],
 } as const;
 
 describe('FileTree duplicate action runtime behavior', () => {
@@ -628,14 +628,14 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'file',
       path: 'notes/source copy.mdx',
-      duplicatedDocNames: ['notes/source copy.mdx'],
+      duplicatedPaths: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
     duplicateFetchError = null;
     fetchCalls = [];
     extraDocuments = [];
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     globalThis.fetch = makeFetchMock() as unknown as typeof fetch;
     toastSuccessMock.mockClear();
     toastErrorMock.mockClear();
@@ -821,7 +821,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     duplicateResponse = {
       kind: 'file',
       path: 'notes/source copy.mdx',
-      duplicatedDocNames: ['notes/source copy.mdx'],
+      duplicatedPaths: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
@@ -829,7 +829,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     fetchCalls = [];
     extraDocuments = [];
     renameReplies = [];
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     globalThis.fetch = makeFetchMock() as unknown as typeof fetch;
     toastSuccessMock.mockClear();
     toastErrorMock.mockClear();
@@ -934,7 +934,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
 
   test('Cmd/Ctrl+Z moves a duplicate into the trash and Shift+Cmd/Ctrl+Z restores it', async () => {
     const user = userEvent.setup();
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: 'copy-entry' }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: 'copy-entry' }, status: 200 };
     renderFileTree();
     await user.click(await screen.findByRole('menuitem', { name: /duplicate/i }));
     await waitFor(() => expect(model.getItem('notes/source copy.mdx')).not.toBeNull());

@@ -20,12 +20,12 @@ export type SyncConnection = 'connecting' | 'synced' | 'slow' | 'reconnecting' |
 export type SyncProblem =
   | { readonly kind: 'update-required' }
   | { readonly kind: 'device-save-failed' }
-  | { readonly kind: 'no-edit-access'; readonly docNames: readonly string[] }
-  | { readonly kind: 'save-refused'; readonly docNames: readonly string[] }
-  | { readonly kind: 'storage-full'; readonly docName: string | null }
+  | { readonly kind: 'no-edit-access'; readonly documentPaths: readonly string[] }
+  | { readonly kind: 'save-refused'; readonly documentPaths: readonly string[] }
+  | { readonly kind: 'storage-full'; readonly documentPath: string | null }
   | {
       readonly kind: 'create-failed';
-      readonly docName: string;
+      readonly documentPath: string;
       readonly detail: string | null;
       readonly keptIn: RefusedPageKeptIn;
       readonly attempt: CreateAttempt;
@@ -65,7 +65,7 @@ export type SyncDotStatus =
       readonly lastSyncedAt: number | null;
     }
   | { readonly kind: 'saving-slow' }
-  | { readonly kind: 'creating'; readonly docNames: readonly string[] }
+  | { readonly kind: 'creating'; readonly documentPaths: readonly string[] }
   | { readonly kind: 'setting-up' }
   | { readonly kind: 'moving-to-cloud' }
   | { readonly kind: 'restarting' }
@@ -74,7 +74,7 @@ export type SyncDotStatus =
   | { readonly kind: 'fixed' }
   | { readonly kind: 'stuck'; readonly pages: readonly string[]; readonly unreadable: boolean }
   | { readonly kind: 'server-stopped' }
-  | { readonly kind: 'edits-kept'; readonly docNames: readonly string[] }
+  | { readonly kind: 'edits-kept'; readonly documentPaths: readonly string[] }
   | { readonly kind: 'recovery-failed' }
   | SyncProblem;
 
@@ -118,7 +118,7 @@ export interface SyncDotModel {
 
 export type SyncDotEvent =
   | { readonly kind: 'facts'; readonly facts: SyncFacts }
-  | { readonly kind: 'committed' | 'discarded'; readonly docName: string }
+  | { readonly kind: 'committed' | 'discarded'; readonly documentPath: string }
   | { readonly kind: 'renamed'; readonly from: string; readonly to: string }
   | { readonly kind: 'tick' };
 
@@ -159,7 +159,7 @@ const RESOLVED_WITH_SUCCESS: Readonly<Record<SyncDotStatusKind, boolean>> = {
 };
 
 export function syncStatusKey(status: ShownSyncStatus): string {
-  return status.kind === 'create-failed' ? `create-failed:${status.docName}` : status.kind;
+  return status.kind === 'create-failed' ? `create-failed:${status.documentPath}` : status.kind;
 }
 
 export function syncStatusTone(kind: SyncDotStatusKind): SyncTone {
@@ -305,14 +305,14 @@ export function stepSyncStatus(
     }
     case 'discarded':
     case 'committed': {
-      const wait = model.waits.get(event.docName);
+      const wait = model.waits.get(event.documentPath);
       if (wait === undefined || wait.discarded) return model;
       const waits = new Map(model.waits);
       if (event.kind === 'discarded') {
-        waits.set(event.docName, { ...wait, discarded: true });
-        return { ...model, waits, owed: owedAfterDiscard(model.owed, waits, event.docName) };
+        waits.set(event.documentPath, { ...wait, discarded: true });
+        return { ...model, waits, owed: owedAfterDiscard(model.owed, waits, event.documentPath) };
       }
-      waits.set(event.docName, { since: now, discarded: false });
+      waits.set(event.documentPath, { since: now, discarded: false });
       return settle({ ...model, waits }, now);
     }
     case 'renamed': {
@@ -348,8 +348,9 @@ function stuckPageLeft(
   pending: readonly string[],
 ): boolean {
   if (stuck?.kind !== 'stuck') return false;
-  for (const [docName, wait] of waits)
-    if (!wait.discarded && !pending.includes(docName) && stuck.pages.includes(docName)) return true;
+  for (const [documentPath, wait] of waits)
+    if (!wait.discarded && !pending.includes(documentPath) && stuck.pages.includes(documentPath))
+      return true;
   return false;
 }
 
@@ -369,16 +370,20 @@ function owedAfterPendingRead(
 function owedAfterDiscard(
   owed: OwedSuccess | null,
   waits: SyncDotModel['waits'],
-  docName: string,
+  documentPath: string,
 ): OwedSuccess | null {
-  if (owed?.kind === 'back-online' && owed.pages.has(docName) && !owed.saved.has(docName)) {
+  if (
+    owed?.kind === 'back-online' &&
+    owed.pages.has(documentPath) &&
+    !owed.saved.has(documentPath)
+  ) {
     const pages = new Set(owed.pages);
-    pages.delete(docName);
+    pages.delete(documentPath);
     return { ...owed, pages };
   }
   const discardedRecovery =
     owed?.kind === 'stuck' &&
-    owed.pages.includes(docName) &&
+    owed.pages.includes(documentPath) &&
     !owed.pages.some((page) => waits.get(page)?.discarded === false);
   return discardedRecovery ? null : owed;
 }
@@ -421,7 +426,7 @@ function trackUnconfirmed(
   now: number,
 ): ReadonlyMap<string, number> {
   const next = new Map<string, number>();
-  for (const docName of pending) next.set(docName, current.get(docName) ?? now);
+  for (const documentPath of pending) next.set(documentPath, current.get(documentPath) ?? now);
   return next;
 }
 
@@ -444,25 +449,25 @@ function oldestUnconfirmed(model: SyncDotModel): number | null {
 function pagesLongestWaitingFirst(model: SyncDotModel): readonly string[] {
   return [...model.waits]
     .toSorted(([, first], [, second]) => first.since - second.since)
-    .map(([docName]) => docName);
+    .map(([documentPath]) => documentPath);
 }
 
 function pagesCreatingWithoutCard(facts: SyncFacts): readonly string[] {
   return namesOf(facts.creating).filter(
-    (docName) =>
+    (documentPath) =>
       !facts.problems.some(
-        (problem) => problem.kind === 'create-failed' && problem.docName === docName,
+        (problem) => problem.kind === 'create-failed' && problem.documentPath === documentPath,
       ),
   );
 }
 
 function namesOf(pages: readonly HeldNewPage[]): readonly string[] {
-  return pages.map(({ docName }) => docName);
+  return pages.map(({ documentPath }) => documentPath);
 }
 
 function oldestCreating(model: SyncDotModel): number | null {
-  const since = pagesCreatingWithoutCard(model.facts).flatMap((docName) => {
-    const at = model.creatingSince.get(docName);
+  const since = pagesCreatingWithoutCard(model.facts).flatMap((documentPath) => {
+    const at = model.creatingSince.get(documentPath);
     return at === undefined ? [] : [at];
   });
   return since.length === 0 ? null : Math.min(...since);
@@ -476,7 +481,7 @@ function creatingStatus(
   if (facts.connection === 'offline' || facts.connection === 'reconnecting') return null;
   const oldest = oldestCreating(model);
   if (oldest === null || now - oldest < SAVING_SLOW_AFTER_MS) return null;
-  return { kind: 'creating', docNames: pagesCreatingWithoutCard(facts) };
+  return { kind: 'creating', documentPaths: pagesCreatingWithoutCard(facts) };
 }
 
 function answering(connection: SyncConnection): boolean {
@@ -494,7 +499,7 @@ function settledIssues(model: SyncDotModel, now: number): readonly ShownSyncStat
     (syncStatusTone(connection.kind) === 'red' ? red : later).push(connection);
   const creating = creatingStatus(model, now);
   if (creating !== null) later.push(creating);
-  if (facts.keptPages.length > 0) red.push({ kind: 'edits-kept', docNames: facts.keptPages });
+  if (facts.keptPages.length > 0) red.push({ kind: 'edits-kept', documentPaths: facts.keptPages });
   if (facts.recoveryFailed) red.push({ kind: 'recovery-failed' });
   return [...red, ...later];
 }
@@ -582,8 +587,8 @@ function successOf(owed: OwedSuccess, facts: SyncFacts): SuccessStatus | null {
   if (owed.kind === 'stuck') return { kind: 'fixed' };
   if (owed.kind !== 'back-online') return owed;
   const saved = new Set(owed.pages);
-  for (const { docName, holdId } of facts.created)
-    if (owed.creating.has(holdId)) saved.add(docName);
+  for (const { documentPath, holdId } of facts.created)
+    if (owed.creating.has(holdId)) saved.add(documentPath);
   return saved.size === 0 ? null : { kind: 'back-online', pages: saved.size };
 }
 

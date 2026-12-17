@@ -20,12 +20,12 @@ type LinkResolutionState =
 
 export function resolveAssetHrefPath(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   assetPaths: ReadonlySet<string> | undefined,
   filePaths: ReadonlySet<string> | undefined,
   options: { literal: boolean },
 ): string | null {
-  const brainRelPath = resolveAssetBrainPath(href, sourceDocName, {
+  const brainRelPath = resolveAssetBrainPath(href, sourceDocumentPath, {
     literal: options.literal,
   });
   if (brainRelPath === null) return null;
@@ -38,56 +38,58 @@ export function resolveAssetHrefPath(
 
 export function isResolvedAssetHref(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   assetPaths: ReadonlySet<string> | undefined,
   filePaths: ReadonlySet<string> | undefined,
   options: { literal: boolean },
 ): boolean {
-  return resolveAssetHrefPath(href, sourceDocName, assetPaths, filePaths, options) !== null;
+  return resolveAssetHrefPath(href, sourceDocumentPath, assetPaths, filePaths, options) !== null;
 }
 
 export function resolveDocumentForFileHref(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   pages: ReadonlySet<string>,
   options: { literal: boolean },
 ): string | undefined {
-  const brainRelPath = resolveAssetBrainPath(href, sourceDocName, {
+  const brainRelPath = resolveAssetBrainPath(href, sourceDocumentPath, {
     literal: options.literal,
   });
   return brainRelPath === null ? undefined : resolveName(pages, brainRelPath);
 }
 
-export type LinkedFile = { kind: 'file'; path: string } | { kind: 'document'; docName: string };
+export type LinkedFile =
+  | { kind: 'file'; path: string }
+  | { kind: 'document'; documentPath: string };
 
 export function resolveLinkedFile(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   cache: PageListCacheSnapshot,
   options: { literal: boolean },
 ): LinkedFile | null {
   if (cache.assetPaths === undefined && cache.filePaths === undefined) {
-    const path = resolveAssetBrainPath(href, sourceDocName, options);
+    const path = resolveAssetBrainPath(href, sourceDocumentPath, options);
     return path === null ? null : { kind: 'file', path };
   }
   const path = resolveAssetHrefPath(
     href,
-    sourceDocName,
+    sourceDocumentPath,
     cache.assetPaths,
     cache.filePaths,
     options,
   );
   if (path !== null) return { kind: 'file', path };
-  const docName = resolveDocumentForFileHref(href, sourceDocName, cache.pages, options);
-  return docName === undefined ? null : { kind: 'document', docName };
+  const documentPath = resolveDocumentForFileHref(href, sourceDocumentPath, cache.pages, options);
+  return documentPath === undefined ? null : { kind: 'document', documentPath };
 }
 
 export function computeLinkResolutionState(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   cache: PageListCacheSnapshot | null,
 ): LinkResolutionState {
-  const target = classifyMarkdownHref(href, sourceDocName);
+  const target = classifyMarkdownHref(href, sourceDocumentPath);
   if (!target) return 'unresolved';
   if (target.kind === 'external') return 'external';
   if (target.kind === 'anchor') return 'anchor';
@@ -96,19 +98,23 @@ export function computeLinkResolutionState(
 
   if (target.kind === 'asset') {
     if (cache.assetPaths === undefined && cache.filePaths === undefined) return 'asset';
-    const linked = resolveLinkedFile(target.url, sourceDocName, cache, { literal: target.literal });
+    const linked = resolveLinkedFile(target.url, sourceDocumentPath, cache, {
+      literal: target.literal,
+    });
     if (linked === null) return 'unresolved';
     return linked.kind === 'file' ? 'asset' : 'resolved';
   }
 
-  const intent = resolveLinkTargetIntent(target.docName, {
+  const intent = resolveLinkTargetIntent(target.documentPath, {
     pages: cache.pages,
     folderPaths: cache.folderPaths,
   });
   if (intent.kind !== 'create') return intent.displayState;
 
   if (
-    isResolvedAssetHref(href, sourceDocName, cache.assetPaths, cache.filePaths, { literal: false })
+    isResolvedAssetHref(href, sourceDocumentPath, cache.assetPaths, cache.filePaths, {
+      literal: false,
+    })
   ) {
     return 'asset';
   }
@@ -118,13 +124,13 @@ export function computeLinkResolutionState(
 export function computeLinkResolutionAttrs(
   markInfo: MarkInfo,
   cache: PageListCacheSnapshot | null,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): Record<string, string> | null {
   const href = markInfo.attrs?.href;
   if (typeof href !== 'string' || href.length === 0) return null;
   const state = computeLinkResolutionState(
-    resolveUnresolvedWikiEmbedHref(markInfo.attrs, sourceDocName, cache) ?? href,
-    sourceDocName,
+    resolveUnresolvedWikiEmbedHref(markInfo.attrs, sourceDocumentPath, cache) ?? href,
+    sourceDocumentPath,
     cache,
   );
   if (state === 'unresolved' && !isLinkValidationVisible()) return null;
@@ -132,7 +138,7 @@ export function computeLinkResolutionAttrs(
 }
 
 export function makeLinkResolutionAttrsComputer(
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): (markInfo: MarkInfo, cache: PageListCacheSnapshot | null) => Record<string, string> | null {
-  return (markInfo, cache) => computeLinkResolutionAttrs(markInfo, cache, sourceDocName);
+  return (markInfo, cache) => computeLinkResolutionAttrs(markInfo, cache, sourceDocumentPath);
 }

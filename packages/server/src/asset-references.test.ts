@@ -48,7 +48,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'vault/note',
+          fromDocumentPath: 'vault/note',
           href: './Characters.base',
           literal: false,
         }),
@@ -57,7 +57,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'vault/note',
+          fromDocumentPath: 'vault/note',
           href: './Board.canvas',
           literal: false,
         }),
@@ -66,7 +66,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'vault/note',
+          fromDocumentPath: 'vault/note',
           href: 'Board.canvas',
           literal: false,
         }),
@@ -136,7 +136,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: './photo.png',
           literal: false,
         }),
@@ -144,7 +144,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '/docs/photo.png',
           literal: false,
         }),
@@ -152,7 +152,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '<./My%20Photo.png>',
           literal: false,
         }),
@@ -160,7 +160,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: './paper.pdf',
           literal: false,
         }),
@@ -169,7 +169,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: 'https://example.com/photo.png',
           literal: false,
         }),
@@ -177,7 +177,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '../outside.png',
           literal: false,
         }),
@@ -185,7 +185,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: './missing.png',
           literal: false,
         }),
@@ -201,7 +201,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '<./My%2520Photo.png>',
           literal: false,
         }),
@@ -217,7 +217,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '100%20done.png',
           literal: true,
         }),
@@ -225,7 +225,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: '100%20done.png',
           literal: true,
         }),
@@ -233,7 +233,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: dir,
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: './100%20done.png',
           literal: false,
         }),
@@ -450,7 +450,7 @@ describe('asset reference extraction', () => {
       expect(
         resolveReferencedAssetPath({
           contentDir: join(tmpdir(), 'ok-missing-content-dir'),
-          fromDocName: 'docs/guide',
+          fromDocumentPath: 'docs/guide',
           href: './photo.png',
           literal: false,
         }),

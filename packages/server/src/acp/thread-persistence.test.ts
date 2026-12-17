@@ -185,6 +185,17 @@ describe('ThreadPersistenceStore', () => {
     expect((await store.resolveEventLog('missing')).count).toBe(0);
   });
 
+  test('thread metadata keeps the path key used by earlier builds', async () => {
+    const store = await makeStore();
+    await store.writeMeta(T1, meta(T1));
+    const stored = { ...meta(T1), docName: 'guides/setup.md' };
+    writeFileSync(store.metaPath(T1), JSON.stringify(stored));
+    const [restored] = await store.scan();
+    expect(restored.documentPath).toBe('guides/setup.md');
+    await store.writeMeta(T1, restored);
+    expect(JSON.parse(readFileSync(store.metaPath(T1), 'utf8'))).toEqual(stored);
+  });
+
   test('meta round-trips through scan; junk and unknown versions are skipped', async () => {
     const store = await makeStore();
     store.queueMetaWrite(T1, meta(T1));

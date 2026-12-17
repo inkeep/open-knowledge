@@ -60,7 +60,7 @@ const access: FileAccess = {
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
   path: storedDocumentPath('shared.md'),
-  docName: 'shared.md',
+  documentPath: 'shared.md',
   docExt: '.md',
   principalId: SETTINGS_API_ACCOUNT.id,
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -181,7 +181,7 @@ test('a removed member enters its retained file grant and brain refusals cannot 
   });
   onTestFinished(() => api.uninstall());
   const { pool } = await mount(true);
-  const entry = pool.open(access.docName);
+  const entry = pool.open(access.documentPath);
   if (!entry) throw new Error('Guest provider missing');
   await waitFor(() => expect(entry.provider.isAttached).toBe(true));
   act(() => holdBrainAdmission());
@@ -282,7 +282,7 @@ test.each([
     });
     rig.get.mockImplementation((input, options) => api.brains.documents.get(input, options));
     const { pool } = await mount();
-    const entry = pool.open(access.docName);
+    const entry = pool.open(access.documentPath);
     if (!entry) throw new Error('Guest provider missing');
     act(() => entry.provider.permissionDeniedHandler('permission-denied'));
     await screen.findByText(`Unavailable: ${failure}`);
@@ -300,7 +300,7 @@ test('a stale-name protocol denial follows the still-shared stable ID instead of
     path: 'renamed.md',
   });
   const { pool, refresh, currentPool } = await mount();
-  const entry = pool.open(access.docName);
+  const entry = pool.open(access.documentPath);
   if (!entry) throw new Error('Guest provider missing');
   act(() => entry.provider.permissionDeniedHandler('permission-denied'));
   await waitFor(() =>
@@ -311,7 +311,7 @@ test('a stale-name protocol denial follows the still-shared stable ID instead of
   );
   rig.href = '/workspace/project/~/renamed.md';
   refresh();
-  await waitFor(() => expect(currentPool()?.readOnlyDocument?.docName).toBe('renamed.md'));
+  await waitFor(() => expect(currentPool()?.readOnlyDocument?.documentPath).toBe('renamed.md'));
   expect(currentPool()?.readOnlyDocument?.collaborationUrl).toContain(
     `documentId=${access.documentId}`,
   );
@@ -322,7 +322,7 @@ test('a stale-name protocol denial follows the still-shared stable ID instead of
 test('a denied subscription with still-valid unchanged file access offers a retry instead of staying detached', async () => {
   rig.get.mockResolvedValue(fileAnswer);
   const { pool } = await mount();
-  const entry = pool.open(access.docName);
+  const entry = pool.open(access.documentPath);
   if (!entry) throw new Error('Guest provider missing');
   act(() => entry.provider.permissionDeniedHandler('permission-denied'));
   await screen.findByText('Unavailable: could-not-connect');

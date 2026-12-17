@@ -19,12 +19,12 @@ function readSource(page: Page): Promise<string> {
 }
 
 async function openDoc(page: Page, api: ApiSeed, seed: string): Promise<string> {
-  const docName = `jsx-inline-title-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: seed }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `jsx-inline-title-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: seed }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect.poll(() => readSource(page)).toBe(seed);
-  return docName;
+  return documentPath;
 }
 
 async function retype(
@@ -121,13 +121,13 @@ test('a blur with no typing keeps a title that another writer changed meanwhile'
   api,
 }) => {
   const seed = '<Callout type="note" title="Old title">\nBody line.\n</Callout>\n\nAfter.\n';
-  const docName = await openDoc(page, api, seed);
+  const documentPath = await openDoc(page, api, seed);
   const title = page.locator(CALLOUT).getByRole('textbox', { name: 'Title' });
   await title.click();
   await expect(title).toBeFocused();
 
   const fromPeer = seed.replace('Old title', 'Peer title');
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => readSource(page)).toBe(fromPeer);
   await expect(title).toBeFocused();
   await expect(title).toHaveText('Old title');
@@ -502,7 +502,7 @@ for (const { name, before, renamed, after } of [
   },
 ]) {
   test(`a tab rename lands on its own tab when a writer ${name}`, async ({ page, api }) => {
-    const docName = await openDoc(page, api, tabsDoc(before));
+    const documentPath = await openDoc(page, api, tabsDoc(before));
     const tabs = page.locator(TABS);
     const pills = tabs.locator('.tabs-strip-pill');
     await expect(pills).toHaveCount(before.length);
@@ -513,7 +513,7 @@ for (const { name, before, renamed, after } of [
     await page.keyboard.type('Renamed');
 
     const fromPeer = tabsDoc(after);
-    await api.replaceDoc(docName, fromPeer);
+    await api.replaceDoc(documentPath, fromPeer);
     await expect.poll(() => readSource(page)).toBe(fromPeer);
     await expect.poll(() => panelLabels(tabs)).toEqual(after.map((tab) => tab.label));
 
@@ -537,7 +537,7 @@ test('a tab rename is refused when a writer removes the tab under rename', async
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
   const tabs = page.locator(TABS);
   const pills = tabs.locator('.tabs-strip-pill');
   await pills.nth(1).click();
@@ -547,7 +547,7 @@ test('a tab rename is refused when a writer removes the tab under rename', async
   await page.keyboard.type('Renamed');
 
   const fromPeer = tabsDoc([FIRST, THIRD]);
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
 
   await expect(page.getByText('This component was removed.')).toBeVisible();
   await expect(field).toHaveCount(0);
@@ -572,7 +572,7 @@ for (const { name, after } of [
   },
 ]) {
   test(`a tab rename is refused when a writer ${name}`, async ({ page, api }) => {
-    const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
+    const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
     const tabs = page.locator(TABS);
     const pills = tabs.locator('.tabs-strip-pill');
     await pills.nth(1).click();
@@ -582,7 +582,7 @@ for (const { name, after } of [
     await page.keyboard.type('Renamed');
 
     const fromPeer = tabsDoc(after);
-    await api.replaceDoc(docName, fromPeer);
+    await api.replaceDoc(documentPath, fromPeer);
 
     await expect(page.getByText('This component changed. Try again.')).toBeVisible();
     await expect(field).toHaveCount(0);
@@ -596,7 +596,7 @@ test('a tab rename continues when a writer changes other parts of the document',
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
   const tabs = page.locator(TABS);
   const pills = tabs.locator('.tabs-strip-pill');
   await pills.nth(1).click();
@@ -606,7 +606,7 @@ test('a tab rename continues when a writer changes other parts of the document',
   await page.keyboard.type('Renamed');
 
   const fromPeer = tabsDoc([FIRST, SECOND, THIRD], 'Later.');
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => readSource(page)).toBe(fromPeer);
   await expect.poll(() => panelLabels(tabs)).toEqual(['First', 'Second', 'Third']);
 
@@ -635,11 +635,11 @@ test('a Tab Properties panel closes when a writer removes its tab and rewrites t
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND, THIRD]));
   const panel = await openSecondTabPanel(page);
 
   const fromPeer = tabsDoc([FIRST, THIRD_REWRITTEN]);
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => panelLabels(page.locator(TABS))).toEqual(['First', 'Third']);
 
   await expect(panel).toHaveCount(0);
@@ -651,11 +651,11 @@ test('a Tab Properties panel stays open and edits its tab when a writer changes 
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
   const panel = await openSecondTabPanel(page);
 
   const fromPeer = tabsDoc([FIRST, SECOND, THIRD], 'Later.');
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => readSource(page)).toBe(fromPeer);
   await expect.poll(() => panelLabels(page.locator(TABS))).toEqual(['First', 'Second', 'Third']);
 
@@ -671,11 +671,11 @@ test('a Tab Properties panel stays open when a writer edits the body of its tab'
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
   const panel = await openSecondTabPanel(page);
 
   const fromPeer = tabsDoc([FIRST, SECOND_REWRITTEN]);
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => readSource(page)).toBe(fromPeer);
   await expect(page.locator(TABS).getByText('Rewritten.')).toBeVisible();
 
@@ -691,11 +691,11 @@ test('a Tab Properties panel closes when a writer changes the label of its tab',
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
   const panel = await openSecondTabPanel(page);
 
   const fromPeer = tabsDoc([FIRST, SECOND_RELABELED]);
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => panelLabels(page.locator(TABS))).toEqual(['First', 'Peer label']);
 
   await expect(panel).toHaveCount(0);
@@ -707,12 +707,12 @@ test('a Tab Properties panel closes when a writer adds a tab ahead of its tab', 
   page,
   api,
 }) => {
-  const docName = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
+  const documentPath = await openDoc(page, api, tabsDoc([FIRST, SECOND]));
   const tabs = page.locator(TABS);
   const panel = await openSecondTabPanel(page);
 
   const fromPeer = tabsDoc([ADDED, FIRST, SECOND]);
-  await api.replaceDoc(docName, fromPeer);
+  await api.replaceDoc(documentPath, fromPeer);
   await expect.poll(() => panelLabels(tabs)).toEqual(['Tab', 'First', 'Second']);
 
   await expect(panel).toHaveCount(0);

@@ -16,7 +16,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
@@ -45,7 +45,7 @@ function renderTimeline() {
   publishListedDocuments(['notes.md']);
   renderWithI18n(
     <DocPanel
-      docName="notes.md"
+      documentPath="notes.md"
       isSourceMode={false}
       activeTab="timeline"
       onActiveTabChange={() => {}}

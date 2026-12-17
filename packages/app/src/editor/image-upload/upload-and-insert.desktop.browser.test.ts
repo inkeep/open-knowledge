@@ -30,7 +30,7 @@ import { documentItem } from '@/test-utils/file-items.test-helper';
 import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { dispatchPaste } from '../clipboard/paste-event.test-helper.ts';
-import { setEditorDocName, setEditorDocument } from '../extensions/doc-context.ts';
+import { setEditorDocument, setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { assetBytes, installTestCloudUploadQueue } from './cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests, hasPendingCloudUploads } from './cloud-upload-queue.ts';
@@ -60,7 +60,7 @@ function mountUploadEditor(): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   editors.push(editor);
   return editor;
 }

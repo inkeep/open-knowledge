@@ -16,14 +16,14 @@ async function openDoc(
   page: Page,
   api: {
     createPage(path: string): Promise<void>;
-    replaceDoc(docName: string, md: string): Promise<void>;
+    replaceDoc(documentPath: string, md: string): Promise<void>;
   },
-  docName: string,
+  documentPath: string,
   body: string,
 ): Promise<void> {
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, body);
-  await page.goto(`/#/${docName}.md`);
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, body);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 }
@@ -63,7 +63,7 @@ test.describe('local-target links', () => {
   }) => {
     const folder = `local-target-matrix-${randomUUID().slice(0, 8)}`;
     ownedContentFolders.push(join(workerServer.contentDir, folder));
-    const docName = `${folder}/matrix`;
+    const documentPath = `${folder}/matrix`;
     const assetsDir = join(workerServer.contentDir, folder, 'assets');
     mkdirSync(assetsDir, { recursive: true });
     writeFileSync(join(assetsDir, 'NOTICE'), 'existing extensionless file\n', 'utf-8');
@@ -71,7 +71,7 @@ test.describe('local-target links', () => {
     await openDoc(
       page,
       api,
-      docName,
+      documentPath,
       [
         '# Local target matrix',
         '',
@@ -108,12 +108,12 @@ test.describe('local-target links', () => {
   }) => {
     const folder = `local-target-heal-${randomUUID().slice(0, 8)}`;
     ownedContentFolders.push(join(workerServer.contentDir, folder));
-    const docName = `${folder}/matrix`;
+    const documentPath = `${folder}/matrix`;
     const relativeTarget = 'assets/report.pdf';
     const targetPath = join(workerServer.contentDir, folder, relativeTarget);
     mkdirSync(join(workerServer.contentDir, folder, 'assets'), { recursive: true });
 
-    await openDoc(page, api, docName, `# Healing\n\n[the report](${relativeTarget})\n`);
+    await openDoc(page, api, documentPath, `# Healing\n\n[the report](${relativeTarget})\n`);
 
     await expect(
       page.locator('.ProseMirror:not(.composer-prosemirror) [data-resolution-state="unresolved"]'),
@@ -143,13 +143,13 @@ test.describe('local-target links', () => {
   }) => {
     const folder = `local-target-break-${randomUUID().slice(0, 8)}`;
     ownedContentFolders.push(join(workerServer.contentDir, folder));
-    const docName = `${folder}/matrix`;
+    const documentPath = `${folder}/matrix`;
     const relativeTarget = 'assets/report.pdf';
     const targetPath = join(workerServer.contentDir, folder, relativeTarget);
     mkdirSync(join(workerServer.contentDir, folder, 'assets'), { recursive: true });
     writeFileSync(targetPath, '%PDF-1.4 real watcher target\n', 'utf-8');
 
-    await openDoc(page, api, docName, `# Breaking\n\n[the report](${relativeTarget})\n`);
+    await openDoc(page, api, documentPath, `# Breaking\n\n[the report](${relativeTarget})\n`);
 
     await expect(
       page.locator('.ProseMirror:not(.composer-prosemirror) [data-resolution-state="asset"]'),

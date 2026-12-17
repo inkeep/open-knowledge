@@ -62,7 +62,7 @@ test('a successful write and index registration keep the current page', async ()
   const scenario = await startDeletionScenario(registerCleanup);
   const client = await scenario.open();
   const response = await agentWriteMdRequest(scenario.server.baseUrl, {
-    docName: scenario.docName,
+    documentPath: scenario.documentPath,
     markdown: RECREATED,
     position: 'replace',
     agentId: 'write-control',

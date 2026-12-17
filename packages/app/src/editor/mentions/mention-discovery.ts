@@ -3,7 +3,7 @@ import type {
   CommentMentionPerson,
 } from '@inkeep/openknowledge-core/comments-api';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
-import { isHiddenDocName } from '@inkeep/openknowledge-core/util/doc-name';
+import { isHiddenPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { brainDirectoryScope as currentMentionScope } from '@/lib/brain-directory-scope';
 import { getBrainScopeSignal, getShownBrain, registerBrainScopeReset } from '@/lib/brain-scope';
 import { isResourceFresh, loadResource, readResource, removeResource } from '@/lib/data/resource';
@@ -89,16 +89,22 @@ export function getCachedMentionPages(): PageItem[] | null {
     !snapshot.pageExtensions
   )
     return null;
-  const pages = [...snapshot.pages].flatMap<PageItem>((docName) =>
-    snapshot.pageExtensions?.has(docName)
-      ? [{ kind: 'page', docName, title: snapshot.pageTitles?.get(docName) ?? docName }]
+  const pages = [...snapshot.pages].flatMap<PageItem>((documentPath) =>
+    snapshot.pageExtensions?.has(documentPath)
+      ? [
+          {
+            kind: 'page',
+            documentPath,
+            title: snapshot.pageTitles?.get(documentPath) ?? documentPath,
+          },
+        ]
       : [],
   );
   for (const path of [
     ...(snapshot.assetPaths ?? []),
-    ...[...(snapshot.filePaths ?? [])].filter((path) => !isHiddenDocName(path)),
+    ...[...(snapshot.filePaths ?? [])].filter((path) => !isHiddenPath(path)),
   ]) {
-    pages.push({ kind: 'asset', docName: `/${path}`, title: path.split('/').pop() ?? path });
+    pages.push({ kind: 'asset', documentPath: `/${path}`, title: path.split('/').pop() ?? path });
   }
   return pages;
 }

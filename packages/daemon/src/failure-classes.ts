@@ -124,7 +124,7 @@ export const DEFAULT_OWNER: Readonly<Record<StuckReason, StuckOwner>> = {
 };
 
 export interface FailureContext {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly relPath: string | null;
 }
 
@@ -325,7 +325,7 @@ export interface FailureClassification {
 
 export interface FolderWideFailure {
   readonly message: string;
-  readonly keepsDocName: boolean;
+  readonly keepsPath: boolean;
 }
 
 const MISSING_CLOUD_DOC_SITES: ReadonlySet<FailureSite> = new Set<FailureSite>([
@@ -458,7 +458,7 @@ export function isAuthFailure(err: unknown): boolean {
 
 export function folderWideFailure(err: unknown): FolderWideFailure | null {
   if (hasErrno(err, 'ENOSPC') || hasErrno(err, 'SQLITE_FULL')) {
-    return { message: DISK_FULL, keepsDocName: false };
+    return { message: DISK_FULL, keepsPath: false };
   }
   return null;
 }

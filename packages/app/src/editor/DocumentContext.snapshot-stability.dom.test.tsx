@@ -39,13 +39,13 @@ const EFFECT_RUN_CAP = 25;
 let effectRuns = 0;
 let consumerCommits = 0;
 
-function NavigationEffectShape({ docName }: { docName: string }) {
+function NavigationEffectShape({ documentPath }: { documentPath: string }) {
   const { openTargetTransition } = useDocumentTransition();
   useEffect(() => {
     effectRuns += 1;
     if (effectRuns > EFFECT_RUN_CAP) return;
-    openTargetTransition({ kind: 'doc', target: docName, docName });
-  }, [openTargetTransition, docName]);
+    openTargetTransition({ kind: 'doc', target: documentPath, documentPath });
+  }, [openTargetTransition, documentPath]);
   return null;
 }
 
@@ -61,8 +61,8 @@ function ProviderHarness({ children }: { children: ReactNode }) {
   return <DocumentProvider>{children}</DocumentProvider>;
 }
 
-function getPool(): { open(docName: string): unknown } {
-  const pool = (window as unknown as { __providerPool?: { open(docName: string): unknown } })
+function getPool(): { open(documentPath: string): unknown } {
+  const pool = (window as unknown as { __providerPool?: { open(documentPath: string): unknown } })
     .__providerPool;
   if (!pool) throw new Error('__providerPool not exposed');
   return pool;
@@ -209,7 +209,7 @@ describe('DocumentContext pool-snapshot stability', () => {
   test('a navigation effect that re-opens its own target settles instead of looping', async () => {
     globalThis.fetch = vi.fn(() => Promise.reject(new Error('unexpected fetch'))) as never;
 
-    render(<NavigationEffectShape docName="Loop.md" />, { wrapper: ProviderHarness });
+    render(<NavigationEffectShape documentPath="Loop.md" />, { wrapper: ProviderHarness });
     await waitFor(() => expect(getPool().open('Loop.md')).not.toBeNull());
     await settle();
     await settle();
@@ -261,14 +261,14 @@ describe('DocumentContext pool-snapshot stability', () => {
         </DocumentProvider>,
       );
       await settle();
-      const docName = `owner-retirement-${crypto.randomUUID()}.md`;
+      const documentPath = `owner-retirement-${crypto.randomUUID()}.md`;
 
       async function cacheEditor() {
         const pool = window.__providerPool;
         if (!pool) throw new Error('project pool missing');
         let provider: HocuspocusProvider;
         await act(async () => {
-          const entry = pool.open(docName);
+          const entry = pool.open(documentPath);
           if (entry?.kind !== 'active') throw new Error('active provider missing');
           provider = entry.provider;
         });
@@ -284,7 +284,7 @@ describe('DocumentContext pool-snapshot stability', () => {
           isDestroyed: false,
         } as unknown as Editor;
         const mount = mountTiptapEditorPromise({
-          docName,
+          documentPath,
           mountId: crypto.randomUUID(),
           construct: () => ({
             editor,
@@ -299,8 +299,8 @@ describe('DocumentContext pool-snapshot stability', () => {
       }
 
       const original = await cacheEditor();
-      expect(peekTiptap(docName)).toBe(original.cached);
-      expect(mountPromiseHasResolved(docName)).toBe(true);
+      expect(peekTiptap(documentPath)).toBe(original.cached);
+      expect(mountPromiseHasResolved(documentPath)).toBe(true);
       expect(original.destroy).not.toHaveBeenCalled();
 
       if (retirement === 'unmount') {
@@ -314,8 +314,8 @@ describe('DocumentContext pool-snapshot stability', () => {
         );
       }
 
-      expect(peekTiptap(docName)).toBeUndefined();
-      expect(mountPromiseHasResolved(docName)).toBe(false);
+      expect(peekTiptap(documentPath)).toBeUndefined();
+      expect(mountPromiseHasResolved(documentPath)).toBe(false);
       expect(original.destroy).toHaveBeenCalledOnce();
       if (retirement === 'unmount') {
         view = render(
@@ -328,7 +328,7 @@ describe('DocumentContext pool-snapshot stability', () => {
       const replacement = await cacheEditor();
       expect(replacement.mount).not.toBe(original.mount);
       expect(replacement.cached.provider).not.toBe(original.cached.provider);
-      expect(peekTiptap(docName)?.provider).toBe(replacement.cached.provider);
+      expect(peekTiptap(documentPath)?.provider).toBe(replacement.cached.provider);
       view.unmount();
       expect(replacement.destroy).toHaveBeenCalledOnce();
     },
@@ -344,17 +344,17 @@ test('a late page-size denial reaches the mounted document through the pool snap
   function LocalDocument() {
     const { poolEntries, providerPool } = useDocumentContext();
     captured.pool = providerPool;
-    const entry = poolEntries.find((item) => item.docName === 'late-page-size');
+    const entry = poolEntries.find((item) => item.documentPath === 'late-page-size');
     if (!entry) return <span>Waiting for document</span>;
     return (
       <DocumentErrorBoundary
-        activeDocName={entry.docName}
+        activePath={entry.documentPath}
         collaborationError={entry.collaborationError}
         onRecycle={() => {}}
       >
         <Suspense fallback={<span>Opening saved copy</span>}>
           <DocumentBoundary
-            docName={entry.docName}
+            documentPath={entry.documentPath}
             provider={entry.provider}
             collaborationError={entry.collaborationError}
           >

@@ -261,7 +261,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
     writeRel(contentDir, 'photo.png', PNG_BYTES);
     const server = await createInspectableServer({ contentDir, keepContentDir: false });
     cleanups.push(() => server.shutdown());
-    for (const [docName, markdown] of [
+    for (const [documentPath, markdown] of [
       [
         'test-doc.md',
         `## Guide\n\nIntro paragraph.\n\n<Steps>\n\n<Step>\n\n${STALE}\n\n</Step>\n\n</Steps>\n\n![[photo.png]]\n`,
@@ -271,7 +271,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
       const written = await agentWriteMdRequest(server.port, {
         markdown,
         position: 'replace',
-        docName,
+        documentPath,
       });
       expect(written.status).toBe(200);
     }

@@ -14,10 +14,10 @@ export function resolveActiveTargetAbsPath(
   workspace: Brain,
 ): string {
   if (activeTarget?.kind === 'doc') {
-    return joinBrainPath(workspace.contentDir, activeTarget.docName, workspace.pathSeparator);
+    return joinBrainPath(workspace.contentDir, activeTarget.documentPath, workspace.pathSeparator);
   }
   if (activeTarget?.kind === 'folder-index') {
-    return joinBrainPath(workspace.contentDir, activeTarget.docName, workspace.pathSeparator);
+    return joinBrainPath(workspace.contentDir, activeTarget.documentPath, workspace.pathSeparator);
   }
   if (activeTarget?.kind === 'folder') {
     return joinBrainPath(workspace.contentDir, activeTarget.folderPath, workspace.pathSeparator);
@@ -35,7 +35,7 @@ export function resolveActiveTargetSyncedItem(
   switch (activeTarget.kind) {
     case 'doc':
     case 'folder-index':
-      return { kind: 'document', docName: activeTarget.docName };
+      return { kind: 'document', documentPath: activeTarget.documentPath };
     case 'folder':
       return { kind: 'folder', relPath: activeTarget.folderPath };
     case 'asset':
@@ -53,7 +53,7 @@ export function resolveActiveTargetRelativePath(
   activeTarget: ResolvedNavigationTarget | null,
 ): string {
   if (activeTarget?.kind === 'doc' || activeTarget?.kind === 'folder-index') {
-    return activeTarget.docName;
+    return activeTarget.documentPath;
   }
   if (activeTarget?.kind === 'folder') {
     return activeTarget.folderPath;
@@ -79,7 +79,7 @@ export function buildSendToAiInputForActiveTarget(
     });
   }
   if (activeTarget.kind === 'doc' || activeTarget.kind === 'folder-index') {
-    return buildHandoffInput({ docName: activeTarget.docName, workspace });
+    return buildHandoffInput({ documentPath: activeTarget.documentPath, workspace });
   }
   if (activeTarget.kind === 'skill-preview') {
     return buildSkillHandoffInput({

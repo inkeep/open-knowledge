@@ -33,13 +33,13 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<void
 }
 
 async function seedDocument(raw: string): Promise<TestClient[]> {
-  const docName = `repeated-lines-${crypto.randomUUID()}.md`;
+  const documentPath = `repeated-lines-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true },
   });
-  await agentWriteMd(server.port, raw, { docName, position: 'replace' });
+  await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
   await pollUntil(
     () => clients.every((c) => c.ytext.toString() === raw && serializeFragment(c.fragment) === raw),
     10_000,
@@ -79,9 +79,9 @@ async function expectEverywhere(clients: TestClient[], expected: string): Promis
     expect(serializeFragment(c.fragment)).toBe(expected);
   }
   expect(await awaitConvergedServerText(server, clients[1])).toBe(expected);
-  const docName = clients[0].docName;
-  await settle(() => readTestDoc(server.contentDir, docName) === expected, 10_000);
-  expect(readTestDoc(server.contentDir, docName)).toBe(expected);
+  const documentPath = clients[0].documentPath;
+  await settle(() => readTestDoc(server.contentDir, documentPath) === expected, 10_000);
+  expect(readTestDoc(server.contentDir, documentPath)).toBe(expected);
 }
 
 describe('Observer A writes the edited fragment when the document repeats lines', () => {

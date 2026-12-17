@@ -30,7 +30,7 @@ function ctx(kind: 'cloud' | 'local', syncedFolderActive = false): PaletteComman
             duplicate: false,
             upload: false,
           },
-    activeDocName: 'notes/alpha',
+    activePath: 'notes/alpha',
     contextualTargetKind: 'doc',
     viewMenuState: servedFilesMenu,
     syncedFolderActive,
@@ -47,7 +47,7 @@ function webCtx(host: 'cloud' | 'local'): PaletteCommandContext {
     storeOwnsDocIdentity: false,
     fileOpsWaitForSetup: false,
     fileOps: ALL_FILE_OPS_CAPABILITIES,
-    activeDocName: 'notes/alpha',
+    activePath: 'notes/alpha',
     contextualTargetKind: 'doc',
     viewMenuState:
       host === 'cloud'

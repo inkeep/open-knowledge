@@ -18,10 +18,10 @@ const WAIT_CONTENT_MS = 90_000;
 
 async function waitForVisibleProseMirrorForDoc(
   page: import('@playwright/test').Page,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
 ): Promise<void> {
-  const marker = markerFor(docName);
+  const marker = markerFor(documentPath);
   if (marker) {
     await page.waitForFunction(
       (needle: string) => {

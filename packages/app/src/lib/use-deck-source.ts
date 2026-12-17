@@ -23,9 +23,9 @@ export interface DeckSource {
 
 export function useDeckSource(
   provider: HocuspocusProvider | null,
-  docName: string | null,
+  documentPath: string | null,
 ): DeckSource {
-  const editorKind = useDocumentEditorKind(docName);
+  const editorKind = useDocumentEditorKind(documentPath);
   const eligible =
     provider !== null &&
     brainCapabilities().slideDecks !== 'dual-mode' &&
@@ -33,23 +33,24 @@ export function useDeckSource(
   const deck = useBooleanFrontmatterField(provider, 'slides', eligible);
   const open = useSyncExternalStore(
     subscribeDeckSourceLatches,
-    () => docName !== null && isOpenDoc(docName),
+    () => documentPath !== null && isOpenDoc(documentPath),
   );
   const latched = useSyncExternalStore(
     subscribeDeckSourceLatches,
-    () => docName !== null && isLatchedDoc(docName),
+    () => documentPath !== null && isLatchedDoc(documentPath),
   );
   const liveDeck = eligible && deck;
   useEffect(() => {
-    if (liveDeck && open && docName !== null) latchOpenDoc(docName);
-  }, [liveDeck, open, docName]);
+    if (liveDeck && open && documentPath !== null) latchOpenDoc(documentPath);
+  }, [liveDeck, open, documentPath]);
   const mode: DeckSourceMode = !eligible ? 'none' : deck ? 'deck' : latched ? 'latched' : 'none';
   return {
     mode,
     forcesSource: mode !== 'none',
     isLiveDeck: mode === 'deck',
     chooseMode: (next, applyMode) => {
-      if (next === 'wysiwyg' && mode === 'latched' && docName !== null) releaseLatch(docName);
+      if (next === 'wysiwyg' && mode === 'latched' && documentPath !== null)
+        releaseLatch(documentPath);
       applyMode(next);
     },
   };

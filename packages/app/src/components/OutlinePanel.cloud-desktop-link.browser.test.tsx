@@ -35,8 +35,8 @@ vi.mock('@/components/PageListContext', async (importOriginal) => ({
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
 }));
 vi.mock('@/hooks/useActiveHeading', () => ({ useActiveHeading: () => null }));
 
@@ -94,7 +94,7 @@ test('a desktop window showing a Cloud brain copies the hosted section URL witho
   publishListedDocuments([DOC_PATH]);
 
   await act(async () => {
-    renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    renderWithI18n(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
   });
   await userEvent.click(await screen.findByRole('button', { name: 'Copy link to Beta' }));
   await waitFor(() =>

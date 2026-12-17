@@ -67,7 +67,7 @@ function harness(
       {
         kind: edit.kind ?? 'agent-write-md',
         idempotencyKey: edit.idempotencyKey,
-        request: edit.request ?? { docName: 'a', body: { markdown: 'x' } },
+        request: edit.request ?? { documentPath: 'a', body: { markdown: 'x' } },
         context: edit.context ?? caller('alice'),
       },
       refusals,
@@ -150,7 +150,7 @@ describe('document edit idempotency', () => {
       const edit = {
         kind: 'agent-write-md',
         idempotencyKey: KEY,
-        request: { docName: 'a' },
+        request: { documentPath: 'a' },
         context: caller('alice'),
       };
       const apply = vi.fn(async () => 'done');
@@ -289,7 +289,7 @@ describe('document edit idempotency', () => {
     const { run, applied } = harness();
     await run({ idempotencyKey: KEY });
     await expect(
-      run({ idempotencyKey: KEY, request: { docName: 'a', body: { markdown: 'y' } } }),
+      run({ idempotencyKey: KEY, request: { documentPath: 'a', body: { markdown: 'y' } } }),
     ).rejects.toThrow(/^reused: .*already used/);
     await expect(run({ idempotencyKey: KEY, kind: 'agent-patch' })).rejects.toThrow(/^reused/);
     await expect(
@@ -314,7 +314,7 @@ describe('document edit idempotency', () => {
     ).rejects.toThrow('PRECONDITION_FAILED');
     expect(
       await run(
-        { idempotencyKey: KEY, request: { docName: 'a', revision: 'r2' } },
+        { idempotencyKey: KEY, request: { documentPath: 'a', revision: 'r2' } },
         async () => 'ok',
       ),
     ).toEqual({ answer: 'ok', replay: 'applied' });
@@ -559,7 +559,7 @@ describe('document edit idempotency', () => {
     const edit = {
       kind: 'agent-write-md',
       idempotencyKey: KEY,
-      request: { docName: 'a' },
+      request: { documentPath: 'a' },
       context: caller('alice'),
     };
     const idempotency = createDocumentEditIdempotency();

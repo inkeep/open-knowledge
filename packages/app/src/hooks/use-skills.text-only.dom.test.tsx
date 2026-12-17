@@ -16,7 +16,7 @@ vi.doMock('@/editor/DocumentContext', () => ({
     openTarget,
     closeDocument,
     openTabs,
-    activeDocName: null,
+    activePath: null,
     collabUrl: null,
   }),
 }));
@@ -203,7 +203,7 @@ describe('Skills Studio data on the text-only runtime', () => {
       {
         kind: 'doc',
         target: '.claude/skills/notes/SKILL.md',
-        docName: '.claude/skills/notes/SKILL.md',
+        documentPath: '.claude/skills/notes/SKILL.md',
         view: 'studio',
       },
       { disposition: 'permanent' },
@@ -230,7 +230,7 @@ describe('Skills Studio data on the text-only runtime', () => {
       {
         kind: 'doc',
         target: '.claude/skills/pdf/SKILL.md',
-        docName: '.claude/skills/pdf/SKILL.md',
+        documentPath: '.claude/skills/pdf/SKILL.md',
         view: 'studio',
       },
       { disposition: 'permanent' },

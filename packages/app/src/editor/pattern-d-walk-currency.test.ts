@@ -33,7 +33,7 @@ afterAll(() => {
 });
 
 interface GapMountHarness {
-  docName: string;
+  documentPath: string;
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
   awareness: Awareness;
@@ -45,7 +45,7 @@ interface GapMountHarness {
 
 function createGapMountHarness(gapEdit: (fragment: Y.XmlFragment) => void): GapMountHarness {
   const {
-    docName,
+    documentPath,
     ydoc,
     fragment,
     awareness,
@@ -78,7 +78,7 @@ function createGapMountHarness(gapEdit: (fragment: Y.XmlFragment) => void): GapM
 
   const mountWithGapEdit = async (): Promise<Editor> => {
     const entry = await mountTiptapEditorPromise({
-      docName,
+      documentPath,
       mountId: randomUUID(),
       construct,
       sizeStats: { viewCount: 0, bytes: ydoc.getText('source').length },
@@ -88,11 +88,11 @@ function createGapMountHarness(gapEdit: (fragment: Y.XmlFragment) => void): GapM
   };
 
   const cleanup = () => {
-    evictTiptapEditor(docName, 'closed');
+    evictTiptapEditor(documentPath, 'closed');
     providerCleanup();
   };
 
-  return { docName, ydoc, fragment, awareness, provider, mountWithGapEdit, ordering, cleanup };
+  return { documentPath, ydoc, fragment, awareness, provider, mountWithGapEdit, ordering, cleanup };
 }
 
 function expectGapEditLandedBeforeMount(ordering: GapOrderingRecorder): void {

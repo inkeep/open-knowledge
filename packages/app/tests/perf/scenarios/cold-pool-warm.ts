@@ -25,10 +25,10 @@ const WAIT_CONTENT_MS = 90_000;
 
 async function waitForVisibleProseMirrorForDoc(
   page: import('@playwright/test').Page,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
 ): Promise<void> {
-  const marker = markerFor(docName);
+  const marker = markerFor(documentPath);
   if (marker) {
     await page.waitForFunction(
       (needle: string) => {
@@ -102,7 +102,7 @@ export default defineScenario({
     });
     ctx.recordMetric('pmLenAfterCold', pmLenAfterCold);
 
-    const ytextLenAfterCold = await page.evaluate((docName: string) => {
+    const ytextLenAfterCold = await page.evaluate((documentPath: string) => {
       const pool = (
         globalThis as unknown as {
           __docPool?: { entries: () => Iterable<[string, { provider: { document: unknown } }]> };
@@ -110,7 +110,7 @@ export default defineScenario({
       ).__docPool;
       if (!pool?.entries) return null;
       for (const [name, e] of pool.entries()) {
-        if (name === docName) {
+        if (name === documentPath) {
           const doc = e.provider.document as {
             getText: (k: string) => { length: number };
           };

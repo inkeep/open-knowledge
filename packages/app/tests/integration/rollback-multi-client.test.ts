@@ -38,12 +38,12 @@ describe('T7: Multi-client content replace (rollback-class structural test)', ()
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'replace-doc.md';
-    writeFileSync(join(server.contentDir, docName), CONTENT_A, 'utf-8');
+    const documentPath = 'replace-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), CONTENT_A, 'utf-8');
 
     const ctx = await createMultiClientContext({
       server,
-      docName,
+      documentPath,
       clientCount: 2,
     });
     cleanups.push(() => ctx.cleanup());
@@ -64,7 +64,7 @@ describe('T7: Multi-client content replace (rollback-class structural test)', ()
     });
 
     await agentWriteMd(server.port, CONTENT_B, {
-      docName,
+      documentPath,
       position: 'replace',
       agentId: 't7-agent',
       agentName: 'T7-Agent',
@@ -108,7 +108,7 @@ describe('T7: Multi-client content replace (rollback-class structural test)', ()
     }
 
     const disk = await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (c) => c.includes('b-sibling'),
       { timeoutMs: 5000, settleMs: 300 },
     );

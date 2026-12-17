@@ -10,13 +10,13 @@ import { PropertyPanel } from './PropertyPanel';
 
 withAppStylesheet();
 
-function renderPanel(docName: string, fenced: string) {
+function renderPanel(documentPath: string, fenced: string) {
   const websocketProvider = new HocuspocusProviderWebsocket({
     url: 'ws://127.0.0.1:1',
     autoConnect: false,
   });
   onTestFinished(() => websocketProvider.destroy());
-  const provider = new HocuspocusProvider({ websocketProvider, name: docName });
+  const provider = new HocuspocusProvider({ websocketProvider, name: documentPath });
   onTestFinished(() => provider.destroy());
   const source = provider.document.getText('source');
   source.insert(0, fenced);

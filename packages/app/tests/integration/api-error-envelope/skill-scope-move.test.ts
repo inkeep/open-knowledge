@@ -157,7 +157,7 @@ describe('E1: cross-scope move / global re-create', () => {
     expect(await scopeOf(N)).toBe('project');
 
     const target = await agentWriteMdRequest(base(), {
-      docName: 'xs-target.md',
+      documentPath: 'xs-target.md',
       markdown: '# T\n',
       position: 'replace',
     });

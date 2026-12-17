@@ -320,7 +320,7 @@ describe('isMermaidDocFile', () => {
 });
 
 describe('isMarkdownDocFile', () => {
-  test('true for extension-less docNames and markdown extensions (any casing)', () => {
+  test('true for extension-less documentPaths and markdown extensions (any casing)', () => {
     expect(isMarkdownDocFile('notes/today')).toBe(true);
     expect(isMarkdownDocFile('a.md')).toBe(true);
     expect(isMarkdownDocFile('a.mdx')).toBe(true);

@@ -78,7 +78,7 @@ describe('SelectionStatePlugin integration', () => {
     try {
       await agentWriteMd(server.port, '<Callout type="note" title="Hello" />\n', {
         position: 'replace',
-        docName: client.docName,
+        documentPath: client.documentPath,
       });
       await wait(300);
 
@@ -108,7 +108,7 @@ describe('SelectionStatePlugin integration', () => {
         '<Callout type="note">\n  <Accordion title="Inner" />\n</Callout>\n',
         {
           position: 'replace',
-          docName: client.docName,
+          documentPath: client.documentPath,
         },
       );
       await wait(300);
@@ -137,7 +137,7 @@ describe('SelectionStatePlugin integration', () => {
     try {
       await agentWriteMd(server.port, '<Callout type="note" title="Delete me" />\n', {
         position: 'replace',
-        docName: client.docName,
+        documentPath: client.documentPath,
       });
       await wait(300);
 
@@ -166,7 +166,7 @@ describe('SelectionStatePlugin integration', () => {
     try {
       await agentWriteMd(server.port, '<Callout type="info">\n\nbody text\n\n</Callout>\n', {
         position: 'replace',
-        docName: client.docName,
+        documentPath: client.documentPath,
       });
       await wait(300);
 
@@ -193,7 +193,7 @@ describe('SelectionStatePlugin integration', () => {
     try {
       await agentWriteMd(server.port, '<Callout type="note" title="Meta test" />\n', {
         position: 'replace',
-        docName: client.docName,
+        documentPath: client.documentPath,
       });
       await wait(300);
 

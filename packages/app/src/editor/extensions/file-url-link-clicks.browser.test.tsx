@@ -124,7 +124,7 @@ describe('a click on a file: link in a property in the desktop app', () => {
   ] as const)('in $name hands the address to desktop to open the file', async ({ windowKind }) => {
     const desktop = desktopWindow(windowKind);
     const { getByRole } = renderWithI18n(
-      <FrontmatterBindingProvider binding={null} docName={NOTE}>
+      <FrontmatterBindingProvider binding={null} documentPath={NOTE}>
         <PropertyInlineLinks text={`see [the report](${REPORT}) today`} />
       </FrontmatterBindingProvider>,
     );
@@ -146,7 +146,7 @@ describe('a click on a file: link in a property in the desktop app', () => {
     );
     const desktop = desktopWindow('main');
     const { getByRole } = renderWithI18n(
-      <FrontmatterBindingProvider binding={null} docName={NOTE}>
+      <FrontmatterBindingProvider binding={null} documentPath={NOTE}>
         <PropertyInlineLinks text={`see [the itinerary](${drivePath}) today`} />
       </FrontmatterBindingProvider>,
     );

@@ -12,7 +12,7 @@ import { countBacklinks } from '@/lib/link-graph-client';
 import { extractDocExcerpt } from './doc-excerpt.ts';
 
 export interface InternalDocPreview {
-  docName: string;
+  documentPath: string;
   title: string;
   folderPath: string | null;
   lastEditedAt: string | null;
@@ -26,9 +26,9 @@ export interface InternalDocContentFields {
   excerpt: string;
 }
 
-export function deriveFolderPath(docName: string): string | null {
-  const slashIndex = docName.lastIndexOf('/');
-  return slashIndex > 0 ? docName.slice(0, slashIndex) : null;
+export function deriveFolderPath(documentPath: string): string | null {
+  const slashIndex = documentPath.lastIndexOf('/');
+  return slashIndex > 0 ? documentPath.slice(0, slashIndex) : null;
 }
 
 export function extractDocTags(content: string): string[] {
@@ -61,29 +61,29 @@ registerBrainScopeReset(() => {
   inflightBacklink.clear();
 });
 
-function fetchDocContent(docName: string): Promise<string | null> {
-  return readDocumentContent(docName, 'link-preview');
+function fetchDocContent(documentPath: string): Promise<string | null> {
+  return readDocumentContent(documentPath, 'link-preview');
 }
 
-async function fetchBacklinkCount(docName: string): Promise<number | null> {
-  return (await countBacklinks([docName])).get(docName) ?? null;
+async function fetchBacklinkCount(documentPath: string): Promise<number | null> {
+  return (await countBacklinks([documentPath])).get(documentPath) ?? null;
 }
 
-export function loadDocContent(docName: string): Promise<string | null> {
-  const cached = contentCache.get(docName);
+export function loadDocContent(documentPath: string): Promise<string | null> {
+  const cached = contentCache.get(documentPath);
   if (cached !== undefined) {
-    contentCache.delete(docName);
-    contentCache.set(docName, cached);
+    contentCache.delete(documentPath);
+    contentCache.set(documentPath, cached);
     return Promise.resolve(cached);
   }
-  const existing = inflightContent.get(docName);
+  const existing = inflightContent.get(documentPath);
   if (existing) return existing;
   const scopeGeneration = getBrainScopeGeneration();
   const promise = (async () => {
     try {
-      const content = await fetchDocContent(docName);
+      const content = await fetchDocContent(documentPath);
       if (content === null || scopeGeneration !== getBrainScopeGeneration()) return null;
-      contentCache.set(docName, content);
+      contentCache.set(documentPath, content);
       while (contentCache.size > CONTENT_CACHE_MAX_ENTRIES) {
         const oldest = contentCache.keys().next().value;
         if (oldest === undefined) break;
@@ -102,29 +102,29 @@ export function loadDocContent(docName: string): Promise<string | null> {
       }
       return null;
     } finally {
-      inflightContent.delete(docName);
+      inflightContent.delete(documentPath);
     }
   })();
-  inflightContent.set(docName, promise);
+  inflightContent.set(documentPath, promise);
   return promise;
 }
 
-export function loadBacklinkCount(docName: string): Promise<number | null> {
+export function loadBacklinkCount(documentPath: string): Promise<number | null> {
   if (!hasLinkGraph()) return Promise.resolve(null);
-  const cached = backlinkCountCache.get(docName);
+  const cached = backlinkCountCache.get(documentPath);
   if (cached !== undefined) {
-    backlinkCountCache.delete(docName);
-    backlinkCountCache.set(docName, cached);
+    backlinkCountCache.delete(documentPath);
+    backlinkCountCache.set(documentPath, cached);
     return Promise.resolve(cached);
   }
-  const existing = inflightBacklink.get(docName);
+  const existing = inflightBacklink.get(documentPath);
   if (existing) return existing;
   const scopeGeneration = getBrainScopeGeneration();
   const promise = (async () => {
     try {
-      const count = await fetchBacklinkCount(docName);
+      const count = await fetchBacklinkCount(documentPath);
       if (count === null || scopeGeneration !== getBrainScopeGeneration()) return null;
-      backlinkCountCache.set(docName, count);
+      backlinkCountCache.set(documentPath, count);
       while (backlinkCountCache.size > CONTENT_CACHE_MAX_ENTRIES) {
         const oldest = backlinkCountCache.keys().next().value;
         if (oldest === undefined) break;
@@ -140,9 +140,9 @@ export function loadBacklinkCount(docName: string): Promise<number | null> {
       }
       return null;
     } finally {
-      inflightBacklink.delete(docName);
+      inflightBacklink.delete(documentPath);
     }
   })();
-  inflightBacklink.set(docName, promise);
+  inflightBacklink.set(documentPath, promise);
   return promise;
 }

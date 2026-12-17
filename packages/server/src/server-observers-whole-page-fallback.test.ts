@@ -107,7 +107,7 @@ function startServer(server: Y.Doc): () => void {
     ytext: server.getText('source'),
     mdManager,
     schema,
-    docName: 'whole-page-fallback.md',
+    documentPath: 'whole-page-fallback.md',
   });
 }
 

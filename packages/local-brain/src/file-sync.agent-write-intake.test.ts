@@ -188,7 +188,12 @@ test('an outside edit to a block the live document also changed is taken in befo
     diskBytes: Buffer.byteLength(outside),
   });
   expect(await keptNotices(active)).toEqual([
-    expect.objectContaining({ kind: 'both_kept', docName: 'note.md', file: 'note.md', events: 1 }),
+    expect.objectContaining({
+      kind: 'both_kept',
+      documentPath: 'note.md',
+      file: 'note.md',
+      events: 1,
+    }),
   ]);
   const merged = await canonicalText(active);
   expect(merged).toContain('Shared paragraph, edited here.');

@@ -8,7 +8,7 @@ import { toast, toastId } from '@/lib/toast';
 export type StuckSaveRetryPool = Pick<
   ProviderPool,
   | 'resyncUnsavedWork'
-  | 'docNamesUncommitted'
+  | 'documentPathsUncommitted'
   | 'addCommitListener'
   | 'addUnsyncedWorkListener'
   | 'isDisposed'
@@ -64,7 +64,7 @@ export function retryStuckSave(pool: StuckSaveRetryPool, pages: readonly string[
   const episode = episodes;
   const startedAt = Date.now();
   const waiting = () => {
-    const uncommitted = new Set(pool.docNamesUncommitted());
+    const uncommitted = new Set(pool.documentPathsUncommitted());
     return pages.filter((page) => uncommitted.has(page));
   };
   const finish = () => {

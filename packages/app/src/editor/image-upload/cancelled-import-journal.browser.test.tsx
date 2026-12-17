@@ -69,7 +69,7 @@ function cancelSentImport() {
     markdown: server.markdown,
     cancelledImports: browserCancelledImportJournal,
   });
-  const handle = queue.enqueue(new File(['# Notes\n'], 'notes.md'), { parentDocName: 'docs/a.md' });
+  const handle = queue.enqueue(new File(['# Notes\n'], 'notes.md'), { parentPath: 'docs/a.md' });
   onTestFinished(async () => {
     server.answer();
     await handle.settled;

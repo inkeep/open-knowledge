@@ -17,7 +17,7 @@ interface ConflictsSnapshot {
 }
 
 interface ConflictsState extends ConflictsSnapshot {
-  byDocName: ReadonlyMap<string, ConflictEntryWire>;
+  byPath: ReadonlyMap<string, ConflictEntryWire>;
 }
 
 export class ConflictsProviderMissingError extends Error {
@@ -34,13 +34,13 @@ const UNPROVIDED_CONFLICTS: ConflictsSnapshot = {
   loading: false,
 };
 
-function indexByDocName(
+function indexByPath(
   conflicts: readonly ConflictEntryWire[],
 ): ReadonlyMap<string, ConflictEntryWire> {
   const index = new Map<string, ConflictEntryWire>();
   for (const entry of conflicts) {
-    if (typeof entry.docName === 'string' && entry.docName.length > 0) {
-      index.set(entry.docName, entry);
+    if (typeof entry.documentPath === 'string' && entry.documentPath.length > 0) {
+      index.set(entry.documentPath, entry);
     }
   }
   return index;
@@ -76,7 +76,7 @@ function reuseUnchangedEntries(
 const INITIAL_VALUE: ConflictsState = {
   conflicts: [],
   loading: true,
-  byDocName: new Map(),
+  byPath: new Map(),
 };
 
 function nextValue(previous: ConflictsState, conflicts: ConflictEntryWire[]): ConflictsState {
@@ -85,7 +85,7 @@ function nextValue(previous: ConflictsState, conflicts: ConflictEntryWire[]): Co
   return {
     conflicts: entries,
     loading: false,
-    byDocName: indexByDocName(entries),
+    byPath: indexByPath(entries),
   };
 }
 
@@ -97,7 +97,7 @@ function cloudConflictEntries(state: CloudFolderState | null): ConflictEntryWire
       file: doc.relPath,
       detectedAt: toIsoString(doc.since) ?? `unreadable (${doc.since})`,
       conflict: 'reconcile' as const,
-      docName: doc.docName,
+      documentPath: doc.documentPath,
     }));
 }
 
@@ -106,8 +106,8 @@ function cloudConflictBrainUrl(): string | null {
   return getCloudBrain()?.projectUrl ?? null;
 }
 
-function stuckConflict(state: CloudFolderState, docName: string) {
-  return state.stuck.find((doc) => doc.docName === docName && doc.reason === 'conflict');
+function stuckConflict(state: CloudFolderState, documentPath: string) {
+  return state.stuck.find((doc) => doc.documentPath === documentPath && doc.reason === 'conflict');
 }
 
 const STUCK_LIST_IS_AUTHORITATIVE: Record<CloudFolderPhase, boolean> = {
@@ -122,14 +122,17 @@ const STUCK_LIST_IS_AUTHORITATIVE: Record<CloudFolderPhase, boolean> = {
   error: false,
 };
 
-export function readCloudConflict(docName: string, held: HeldConflict | null): ConflictReading {
+export function readCloudConflict(
+  documentPath: string,
+  held: HeldConflict | null,
+): ConflictReading {
   const projectUrl = cloudConflictBrainUrl();
   if (projectUrl === null) return { kind: 'clear', resolved: false };
   const state = getCloudFolderState(projectUrl);
   if (state === undefined) return { kind: 'unknown', why: 'unseeded' };
   if (!cloudFolderStateIsRead(projectUrl)) return { kind: 'unknown', why: 'unread' };
   if (state === null) return { kind: 'unbound' };
-  const conflict = stuckConflict(state, docName);
+  const conflict = stuckConflict(state, documentPath);
   if (conflict !== undefined) {
     return { kind: 'conflict', relPath: conflict.relPath, sinceMs: conflict.since };
   }
@@ -188,9 +191,9 @@ export function useConflicts(): ConflictsSnapshot {
   };
 }
 
-export function useDocConflict(docName: string | null): ConflictEntryWire | null {
+export function useDocConflict(documentPath: string | null): ConflictEntryWire | null {
   const value = use(ConflictsContext);
   if (value === null) throw new ConflictsProviderMissingError('useDocConflict');
-  if (docName === null) return null;
-  return value.byDocName.get(docName) ?? null;
+  if (documentPath === null) return null;
+  return value.byPath.get(documentPath) ?? null;
 }

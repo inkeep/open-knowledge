@@ -108,8 +108,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.md',
-      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
+      activePath: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', documentPath: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,

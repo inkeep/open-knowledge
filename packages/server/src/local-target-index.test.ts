@@ -43,8 +43,8 @@ function createDiskRig(
   return { index, contentDir, write };
 }
 
-function statusOf(index: LocalTargetIndex, docName: string): string[] {
-  return index.getAssessments(docName).map((a) => a.status);
+function statusOf(index: LocalTargetIndex, documentPath: string): string[] {
+  return index.getAssessments(documentPath).map((a) => a.status);
 }
 
 describe('LocalTargetIndex reverse-dependent freshness', () => {
@@ -743,16 +743,19 @@ describe('dotted wiki names that a document can claim (PRD-8896)', () => {
   }
 
   const documentMutations: Array<
-    [string, (index: LocalTargetIndex, docNames: string[], created: boolean) => void]
+    [string, (index: LocalTargetIndex, documentPaths: string[], created: boolean) => void]
   > = [
     [
       'a source event',
-      (index, _docNames, created) =>
+      (index, _documentPaths, created) =>
         created
           ? index.setSource('vault/acp.daemon.md', '# ACP\n')
           : index.removeSource('vault/acp.daemon.md'),
     ],
-    ['a document reconcile', (index, docNames) => index.reconcileDocumentTargets(docNames)],
+    [
+      'a document reconcile',
+      (index, documentPaths) => index.reconcileDocumentTargets(documentPaths),
+    ],
   ];
 
   for (const [label, mutate] of documentMutations) {
@@ -763,10 +766,10 @@ describe('dotted wiki names that a document can claim (PRD-8896)', () => {
       expect(rowsOf(rig.index)).toEqual(MISSING_ROWS);
 
       rig.write('vault/acp.daemon.md', '# ACP\n');
-      const docNames = ['notes/source.md', 'vault/acp.daemon.md'];
-      mutate(rig.index, docNames, true);
+      const documentPaths = ['notes/source.md', 'vault/acp.daemon.md'];
+      mutate(rig.index, documentPaths, true);
       const incremental = rowsOf(rig.index);
-      await rig.index.rebuildFromDisk({ documentTargets: docNames, fileTargets: [] });
+      await rig.index.rebuildFromDisk({ documentTargets: documentPaths, fileTargets: [] });
       expect(incremental).toEqual(rowsOf(rig.index));
       expect(incremental).toEqual([]);
     });
@@ -782,10 +785,10 @@ describe('dotted wiki names that a document can claim (PRD-8896)', () => {
       expect(rowsOf(rig.index)).toEqual([]);
 
       unlinkSync(join(rig.contentDir, 'vault/acp.daemon.md'));
-      const docNames = ['notes/source.md'];
-      mutate(rig.index, docNames, false);
+      const documentPaths = ['notes/source.md'];
+      mutate(rig.index, documentPaths, false);
       const incremental = rowsOf(rig.index);
-      await rig.index.rebuildFromDisk({ documentTargets: docNames, fileTargets: [] });
+      await rig.index.rebuildFromDisk({ documentTargets: documentPaths, fileTargets: [] });
       expect(incremental).toEqual(rowsOf(rig.index));
       expect(incremental).toEqual(MISSING_ROWS);
     });

@@ -112,7 +112,7 @@ test.each([
     opened: {
       kind: 'doc',
       target: '.agents/skills/demo/references/new.mdx',
-      docName: '.agents/skills/demo/references/new.mdx',
+      documentPath: '.agents/skills/demo/references/new.mdx',
     },
   },
 ] as const)('$label', async ({ skill, opened }) => {

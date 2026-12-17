@@ -5,7 +5,7 @@ import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { hashFromSkillFile } from '@/lib/doc-hash';
 import { emitSkillsChanged } from '@/lib/documents-events';
 import { getSkillNameSnapshot } from '@/lib/skill-name-set';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { mountLightEditor } from '../editor-rig.test-helper.ts';
 import { __resetPageListCacheForTests } from '../page-list-cache';
@@ -71,7 +71,7 @@ describe('SkillPathLinks on the Cloud web app', () => {
     stubSkillLists(async () => emptySkillList());
     const mounted = mountLightEditor({
       content: '<p><code>scripts/run.sh</code> then <code>references/guide.md</code></p>',
-      extensions: [SkillPathLinks.configure({ docName: SKILL_DOC })],
+      extensions: [SkillPathLinks.configure({ documentPath: SKILL_DOC })],
     });
     editor = mounted;
 
@@ -131,11 +131,11 @@ describe('A skill name link in a skill document', () => {
       await vi.waitFor(() => expect(getSkillNameSnapshot()?.has(name)).toBe(true));
       publishListedDocuments([`.claude/skills/${name}/SKILL.md`]);
       onTestFinished(() => __resetPageListCacheForTests());
-      publishStudioDocNames(new Set(studio ? [SKILL_DOC] : []));
-      onTestFinished(() => publishStudioDocNames(new Set()));
+      publishStudioPaths(new Set(studio ? [SKILL_DOC] : []));
+      onTestFinished(() => publishStudioPaths(new Set()));
       editor = mountLightEditor({
         content: `<p>Hand off to /${name} when stuck</p>`,
-        extensions: [SkillPathLinks.configure({ docName: SKILL_DOC })],
+        extensions: [SkillPathLinks.configure({ documentPath: SKILL_DOC })],
       });
 
       const ref = document.querySelector<HTMLElement>(`.ProseMirror [data-skill-ref="${name}"]`);

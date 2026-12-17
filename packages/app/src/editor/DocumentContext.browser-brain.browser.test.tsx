@@ -29,8 +29,8 @@ function Harness() {
   return <output data-testid="tabs">{context.openTabs.join('|')}</output>;
 }
 
-function session(docName: string): string {
-  const tabId = docTabId(docName);
+function session(documentPath: string): string {
+  const tabId = docTabId(documentPath);
   const state: EditorTabSessionState = {
     updatedAt: '2026-05-13T00:00:00.000Z',
     panes: [

@@ -359,7 +359,7 @@ describe('what the app learns from an out-of-storage refusal', () => {
     bindBrowserBrainPrincipal(brainPrincipalOverStorageLimit('editor', 'documentStorage', ACCOUNT));
     const routesAsked = answer({
       brain: () => brainPrincipalFor('editor', ACCOUNT),
-      documents: () => Response.json({ docName: 'notes/plan.md' }),
+      documents: () => Response.json({ documentPath: 'notes/plan.md' }),
     });
 
     expect(await createPageRequest({ path: 'notes/plan.md' })).toEqual({
@@ -606,10 +606,7 @@ describe('after a storage refusal', () => {
       pages: new Set(['notes/plan.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(
-        new Map([['notes/plan.md', storedDocumentPath('notes/plan.md')]]),
-        true,
-      ),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('notes/plan.md')]), true),
     });
     onTestFinished(__resetPageListCacheForTests);
     setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);

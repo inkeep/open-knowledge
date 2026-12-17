@@ -66,7 +66,7 @@ export interface BridgeRaceRig {
 }
 
 export interface CreateRigOpts {
-  docName?: string;
+  documentPath?: string;
   setupOverrides?: Partial<SetupServerObserversOpts>;
 }
 
@@ -118,7 +118,7 @@ export function createBridgeRaceRig(opts: CreateRigOpts = {}): BridgeRaceRig {
     ytext,
     mdManager,
     schema,
-    docName: opts.docName,
+    documentPath: opts.documentPath,
     ...opts.setupOverrides,
     onDispatch,
   });

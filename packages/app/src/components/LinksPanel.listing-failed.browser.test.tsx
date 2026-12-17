@@ -14,7 +14,7 @@ vi.mock('@/components/PageListContext', () => ({
   usePageList: () =>
     pageListDouble({
       pages: listedPages,
-      documentIndex: documentIndexOf(new Map(), false),
+      documentIndex: documentIndexOf(new Set(), false),
       listed: false,
       error: LISTING_ERROR,
       refetch: refetchListing,
@@ -42,7 +42,7 @@ afterEach(() => {
 test('a known page with no listed path shows the failed listing and a retry instead of staying busy', async () => {
   const { container } = renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="draft" />
+      <LinksPanel documentPath="draft" />
     </TooltipProvider>,
   );
 
@@ -63,7 +63,7 @@ test('a page opened without the listing shows the failed listing and a retry in 
   listedPages = new Set();
   const { container } = renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes/plan" />
+      <LinksPanel documentPath="notes/plan" />
     </TooltipProvider>,
   );
 

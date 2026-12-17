@@ -24,9 +24,9 @@ async function v1(host: LocalFolderHost, method: string, route: string, body: un
   expect(response.ok, await response.clone().text()).toBe(true);
 }
 
-async function pageText(host: LocalFolderHost, docName: string): Promise<string> {
+async function pageText(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status, await response.clone().text()).toBe(200);

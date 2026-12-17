@@ -46,12 +46,12 @@ const editor = vi.hoisted((): { activeTarget: ResolvedNavigationTarget | null } 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     systemProvider: null,
-    activeDocName: null,
+    activePath: null,
     activeTarget: editor.activeTarget,
   }),
   useOptionalDocumentContext: () => ({
     systemProvider: null,
-    activeDocName: null,
+    activePath: null,
     activeTarget: editor.activeTarget,
   }),
 }));
@@ -825,7 +825,7 @@ function openPage(path: string): void {
     pageExtensions: new Map([[path, '.md']]),
   });
   onTestFinished(() => __resetPageListCacheForTests());
-  editor.activeTarget = { kind: 'doc', target: path, docName: path };
+  editor.activeTarget = { kind: 'doc', target: path, documentPath: path };
 }
 
 test.for([

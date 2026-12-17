@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 import { useOptionalPageList } from '@/components/PageListContext';
-import { getEditorDocName } from '../extensions/doc-context.ts';
+import { getEditorPath } from '../extensions/doc-context.ts';
 import { type WikiEmbedFileKind, wikiEmbedTargetHolds } from '../image-upload/index.ts';
 import { listedFileTargets } from '../listed-file-targets';
 import { useJsxComponentHost } from './jsx-host-context.tsx';
@@ -20,7 +20,7 @@ export function WikiEmbedTargetPicker({
   const { t } = useLingui();
   const host = useJsxComponentHost();
   const pageList = useOptionalPageList();
-  const pagePath = (host === null ? null : getEditorDocName(host.editor)) ?? '';
+  const pagePath = (host === null ? null : getEditorPath(host.editor)) ?? '';
 
   const holds = (path: string) => wikiEmbedTargetHolds(fileKind, path, pagePath);
   const isListed = (path: string) =>

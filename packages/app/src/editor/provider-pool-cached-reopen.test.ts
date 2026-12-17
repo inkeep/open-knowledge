@@ -6,7 +6,7 @@ import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate } from 'y-pr
 import * as Y from 'yjs';
 import {
   agentWriteMdRequest,
-  createdDocName,
+  createdPath,
   createPageRequest,
   createTestServer,
   fetchPrincipalId,
@@ -19,7 +19,7 @@ import { installWebStorageInNode } from './stored-names.test-helper';
 type FrameKind = 'sync-step1' | 'sync-step2' | 'update' | 'other';
 
 interface SentFrame {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly kind: FrameKind;
   readonly bytes: number;
 }
@@ -34,11 +34,11 @@ let server: TestServer;
 let account: string;
 
 function classify(data: Uint8Array): SentFrame {
-  if (data.length <= 1) return { docName: '', kind: 'other', bytes: data.length };
+  if (data.length <= 1) return { documentPath: '', kind: 'other', bytes: data.length };
   const decoder = createDecoder(data);
-  const docName = readVarString(decoder);
+  const documentPath = readVarString(decoder);
   if (readVarUint(decoder) !== MessageType.Sync)
-    return { docName, kind: 'other', bytes: data.length };
+    return { documentPath, kind: 'other', bytes: data.length };
   const syncType = readVarUint(decoder);
   const kind: FrameKind =
     syncType === messageYjsSyncStep1
@@ -48,7 +48,7 @@ function classify(data: Uint8Array): SentFrame {
         : syncType === messageYjsUpdate
           ? 'update'
           : 'other';
-  return { docName, kind, bytes: data.length };
+  return { documentPath, kind, bytes: data.length };
 }
 
 beforeEach(async () => {
@@ -119,49 +119,49 @@ async function answered(request: Promise<Response>): Promise<unknown> {
 }
 
 async function createTracker(): Promise<string> {
-  const docName = await createdDocName(
+  const documentPath = await createdPath(
     await createPageRequest(server, {
       path: `tracker-${randomUUID()}.md`,
     }),
   );
   await answered(
     agentWriteMdRequest(server, {
-      docName,
+      documentPath,
       markdown: trackerMarkdown(),
       agentId: 'seed',
       position: 'replace',
     }),
   );
-  return docName;
+  return documentPath;
 }
 
-function serverDoc(docName: string): Y.Doc {
-  const doc = server.hocuspocus.documents.get(docName);
-  if (!doc) throw new Error(`the server holds no live document ${docName}`);
+function serverDoc(documentPath: string): Y.Doc {
+  const doc = server.hocuspocus.documents.get(documentPath);
+  if (!doc) throw new Error(`the server holds no live document ${documentPath}`);
   return doc;
 }
 
-function serverText(docName: string): string {
-  return server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+function serverText(documentPath: string): string {
+  return server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
 }
 
-function fullStateBytes(docName: string): number {
-  return Y.encodeStateAsUpdate(serverDoc(docName)).byteLength;
+function fullStateBytes(documentPath: string): number {
+  return Y.encodeStateAsUpdate(serverDoc(documentPath)).byteLength;
 }
 
-async function openSynced(pool: ProviderPool, docName: string) {
-  const entry = pool.open(docName);
+async function openSynced(pool: ProviderPool, documentPath: string) {
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active entry');
-  pool.setActivityDocNames(new Set([docName]));
+  pool.setActivityPaths(new Set([documentPath]));
   await expect.poll(() => entry.provider.isSynced, { timeout: 10_000 }).toBe(true);
   await expect.poll(() => entry.persistence?.synced, { timeout: 10_000 }).toBe(true);
   await expect.poll(() => entry.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
   return entry;
 }
 
-async function cacheDocumentInClosedTab(docName: string, offlineEdit?: string): Promise<void> {
+async function cacheDocumentInClosedTab(documentPath: string, offlineEdit?: string): Promise<void> {
   const pool = await createPool();
-  const entry = await openSynced(pool, docName);
+  const entry = await openSynced(pool, documentPath);
   await expect.poll(() => entry.provider.document.getText('source').length).toBeGreaterThan(0);
   if (offlineEdit !== undefined) {
     cutNetwork();
@@ -182,8 +182,8 @@ async function settle(ms = 500): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function sentFor(docName: string) {
-  const own = frames.filter((frame) => frame.docName === docName);
+function sentFor(documentPath: string) {
+  const own = frames.filter((frame) => frame.documentPath === documentPath);
   const updates = own.filter((frame) => frame.kind === 'update');
   const steps = own.filter((frame) => frame.kind === 'sync-step2');
   return {
@@ -193,33 +193,33 @@ function sentFor(docName: string) {
 }
 
 test('reopening a cached document uploads only what the server lacks, not a copy of the document', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName);
-  const docBytes = fullStateBytes(docName);
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath);
+  const docBytes = fullStateBytes(documentPath);
   expect(docBytes).toBeGreaterThan(20_000);
 
   frames.length = 0;
   const reopened = await createPool();
-  const entry = await openSynced(reopened, docName);
+  const entry = await openSynced(reopened, documentPath);
   await settle();
 
-  expect(entry.provider.document.getText('source').toString()).toBe(serverText(docName));
-  const sent = sentFor(docName);
+  expect(entry.provider.document.getText('source').toString()).toBe(serverText(documentPath));
+  const sent = sentFor(documentPath);
   expect(sent).toEqual({ updateFrames: 0, documentBytes: expect.any(Number) });
   expect(sent.documentBytes).toBeLessThan(docBytes / 20);
 });
 
 test('rebuilding a cached connection three times in a row never resends the document', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName);
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath);
   const pool = await createPool();
-  await openSynced(pool, docName);
-  pool.setActive(docName);
-  const docBytes = fullStateBytes(docName);
+  await openSynced(pool, documentPath);
+  pool.setActive(documentPath);
+  const docBytes = fullStateBytes(documentPath);
 
   frames.length = 0;
   for (let rebuild = 0; rebuild < 3; rebuild += 1) {
-    pool.recycle(docName);
+    pool.recycle(documentPath);
     const entry = pool.getActive();
     if (entry?.kind !== 'active') throw new Error('expected the rebuilt entry to be active');
     await expect.poll(() => entry.persistence?.synced, { timeout: 10_000 }).toBe(true);
@@ -229,18 +229,18 @@ test('rebuilding a cached connection three times in a row never resends the docu
   await settle();
 
   const rebuilt = pool.getActive();
-  const sent = sentFor(docName);
+  const sent = sentFor(documentPath);
   expect(sent.updateFrames).toBe(0);
   expect(sent.documentBytes).toBeLessThan(docBytes / 10);
-  expect(rebuilt?.provider.document.getText('source').toString()).toBe(serverText(docName));
+  expect(rebuilt?.provider.document.getText('source').toString()).toBe(serverText(documentPath));
 });
 
 test('a reconnect uploads only the edit made while offline', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName);
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath);
   const pool = await createPool();
-  const entry = await openSynced(pool, docName);
-  const docBytes = fullStateBytes(docName);
+  const entry = await openSynced(pool, documentPath);
+  const docBytes = fullStateBytes(documentPath);
 
   frames.length = 0;
   cutNetwork();
@@ -249,89 +249,93 @@ test('a reconnect uploads only the edit made while offline', async () => {
   offline = false;
   await entry.provider.connect();
   await expect
-    .poll(() => serverText(docName), { timeout: 10_000 })
+    .poll(() => serverText(documentPath), { timeout: 10_000 })
     .toContain('edited while offline');
   await expect.poll(() => entry.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
   await settle();
 
-  expect(sentFor(docName).documentBytes).toBeLessThan(docBytes / 20);
+  expect(sentFor(documentPath).documentBytes).toBeLessThan(docBytes / 20);
 });
 
 test('an edit cached offline by a closed tab reaches the server on the next open without a copy of the document', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName, 'cached offline edit\n');
-  expect(serverText(docName)).not.toContain('cached offline edit');
-  const docBytes = fullStateBytes(docName);
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath, 'cached offline edit\n');
+  expect(serverText(documentPath)).not.toContain('cached offline edit');
+  const docBytes = fullStateBytes(documentPath);
 
   offline = false;
   frames.length = 0;
   const reopened = await createPool();
-  const entry = await openSynced(reopened, docName);
+  const entry = await openSynced(reopened, documentPath);
   await expect
-    .poll(() => serverText(docName), { timeout: 10_000 })
+    .poll(() => serverText(documentPath), { timeout: 10_000 })
     .toContain('cached offline edit');
   await expect.poll(() => entry.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
   await settle();
 
-  expect(serverText(docName).match(/cached offline edit/g)).toHaveLength(1);
-  expect(entry.provider.document.getText('source').toString()).toBe(serverText(docName));
-  const sent = sentFor(docName);
+  expect(serverText(documentPath).match(/cached offline edit/g)).toHaveLength(1);
+  expect(entry.provider.document.getText('source').toString()).toBe(serverText(documentPath));
+  const sent = sentFor(documentPath);
   expect(sent.updateFrames).toBe(0);
   expect(sent.documentBytes).toBeLessThan(docBytes / 20);
 });
 
 test('an edit cached offline reaches the server when the cache loads only after the first sync', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName, 'late cache edit\n');
-  expect(serverText(docName)).not.toContain('late cache edit');
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath, 'late cache edit\n');
+  expect(serverText(documentPath)).not.toContain('late cache edit');
   globalThis.localStorage.clear();
 
   offline = false;
   const reopened = await createPool();
-  const entry = reopened.open(docName);
+  const entry = reopened.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active entry');
   expect(entry.persistence).toBeNull();
   await expect.poll(() => entry.provider.isSynced, { timeout: 10_000 }).toBe(true);
   await expect.poll(() => entry.persistence?.synced, { timeout: 10_000 }).toBe(true);
-  await expect.poll(() => serverText(docName), { timeout: 10_000 }).toContain('late cache edit');
+  await expect
+    .poll(() => serverText(documentPath), { timeout: 10_000 })
+    .toContain('late cache edit');
   await expect.poll(() => entry.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
-  expect(entry.provider.document.getText('source').toString()).toBe(serverText(docName));
+  expect(entry.provider.document.getText('source').toString()).toBe(serverText(documentPath));
 });
 
 test('an edit cached offline reaches the server when the tab reopens while still offline', async () => {
-  const docName = await createTracker();
-  await cacheDocumentInClosedTab(docName, 'still offline edit\n');
-  const docBytes = fullStateBytes(docName);
+  const documentPath = await createTracker();
+  await cacheDocumentInClosedTab(documentPath, 'still offline edit\n');
+  const docBytes = fullStateBytes(documentPath);
 
   frames.length = 0;
   const reopened = await createPool();
-  const entry = reopened.open(docName);
+  const entry = reopened.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active entry');
   await expect.poll(() => entry.persistence?.synced, { timeout: 10_000 }).toBe(true);
   expect(entry.provider.document.getText('source').toString()).toContain('still offline edit');
   offline = false;
   await entry.provider.connect();
   await expect.poll(() => entry.provider.isSynced, { timeout: 10_000 }).toBe(true);
-  await expect.poll(() => serverText(docName), { timeout: 10_000 }).toContain('still offline edit');
+  await expect
+    .poll(() => serverText(documentPath), { timeout: 10_000 })
+    .toContain('still offline edit');
   await expect.poll(() => entry.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
   await settle();
 
-  const sent = sentFor(docName);
+  const sent = sentFor(documentPath);
   expect(sent.updateFrames).toBe(0);
   expect(sent.documentBytes).toBeLessThan(docBytes / 20);
 });
 
 test('two tabs sharing one cache converge, and the second tab opens without uploading a copy', async () => {
-  const docName = await createTracker();
+  const documentPath = await createTracker();
   const first = await createPool();
-  const a = await openSynced(first, docName);
+  const a = await openSynced(first, documentPath);
   await first.prepareForNavigation();
 
   frames.length = 0;
   const second = await createPool();
-  const b = await openSynced(second, docName);
+  const b = await openSynced(second, documentPath);
   await settle();
-  expect(sentFor(docName).updateFrames).toBe(0);
+  expect(sentFor(documentPath).updateFrames).toBe(0);
 
   a.provider.document.getText('source').insert(0, 'from tab A\n');
   const bSource = b.provider.document.getText('source');
@@ -339,7 +343,7 @@ test('two tabs sharing one cache converge, and the second tab opens without uplo
   await expect
     .poll(
       () => {
-        const text = serverText(docName);
+        const text = serverText(documentPath);
         return (
           text.includes('from tab A') &&
           text.includes('from tab B') &&
@@ -350,7 +354,7 @@ test('two tabs sharing one cache converge, and the second tab opens without uplo
       { timeout: 10_000 },
     )
     .toBe(true);
-  const converged = serverText(docName);
+  const converged = serverText(documentPath);
   expect(converged.match(/from tab A/g)).toHaveLength(1);
   expect(converged.match(/from tab B/g)).toHaveLength(1);
   expect(converged.match(/Item 399:/g)).toHaveLength(1);
@@ -358,18 +362,18 @@ test('two tabs sharing one cache converge, and the second tab opens without uplo
 
 test('a background drain of a cached document delivers its offline edit without re-marking it pending', async () => {
   const writes = recordStorageWrites();
-  const docName = await createTracker();
+  const documentPath = await createTracker();
   const pendingRevisions = (): Set<string> => {
     const revisions = new Set<string>();
     for (const { key, value } of writes) {
       if (!key.includes(':pending-documents-v1:')) continue;
-      const revision = (JSON.parse(value) as Record<string, string>)[docName];
+      const revision = (JSON.parse(value) as Record<string, string>)[documentPath];
       if (revision !== undefined) revisions.add(revision);
     }
     return revisions;
   };
   const first = await createPool({ backgroundSync: true });
-  const entry = await openSynced(first, docName);
+  const entry = await openSynced(first, documentPath);
   cutNetwork();
   await expect.poll(() => entry.syncState).toBe('disconnected');
   entry.provider.document.getText('source').insert(0, 'drained offline edit\n');
@@ -378,19 +382,19 @@ test('a background drain of a cached document delivers its offline edit without 
   pools.splice(pools.indexOf(first), 1);
   const revisionsBeforeDrain = pendingRevisions();
   expect(revisionsBeforeDrain.size).toBe(2);
-  const docBytes = fullStateBytes(docName);
+  const docBytes = fullStateBytes(documentPath);
 
   offline = false;
   frames.length = 0;
   const second = await createPool({ backgroundSync: true });
   await expect
-    .poll(() => serverText(docName), { timeout: 10_000 })
+    .poll(() => serverText(documentPath), { timeout: 10_000 })
     .toContain('drained offline edit');
   await expect.poll(() => second.hasAnyUnsyncedWork(), { timeout: 10_000 }).toBe(false);
-  await expect.poll(() => second.entries.has(docName), { timeout: 10_000 }).toBe(false);
+  await expect.poll(() => second.entries.has(documentPath), { timeout: 10_000 }).toBe(false);
   await settle();
 
-  const sent = sentFor(docName);
+  const sent = sentFor(documentPath);
   expect(pendingRevisions()).toEqual(revisionsBeforeDrain);
   expect(sent.updateFrames).toBe(0);
   expect(sent.documentBytes).toBeLessThan(docBytes / 20);

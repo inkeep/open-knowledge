@@ -32,12 +32,12 @@ async function startVetoServer(contents: string): Promise<InspectableServer> {
   return server;
 }
 
-function subscribe(server: InspectableServer, docName: string) {
+function subscribe(server: InspectableServer, documentPath: string) {
   const doc = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${server.port}/collab`,
-    name: docName,
+    name: documentPath,
     document: doc,
   });
   registerCleanup(() => {

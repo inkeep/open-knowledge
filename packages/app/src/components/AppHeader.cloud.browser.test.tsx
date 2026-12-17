@@ -69,7 +69,7 @@ const cloud = vi.hoisted(() => ({
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     activeTarget: { kind: 'doc' },
     activeProvider: null,
     principal: cloud.principal,
@@ -133,7 +133,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-team',
   brainId: BRAIN_ID,
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: 'docs/notes',
+  documentPath: 'docs/notes',
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

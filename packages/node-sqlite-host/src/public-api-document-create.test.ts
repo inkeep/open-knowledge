@@ -49,7 +49,7 @@ test('a create answers the new document, the etag of its content and the advice 
         candidates: [expect.objectContaining({ kind: 'document', path: 'notes/README.md' })],
       }),
     ]);
-    expect(created).not.toHaveProperty('docName');
+    expect(created).not.toHaveProperty('documentPath');
     expect(created).not.toHaveProperty('sessionId');
     expect(created).not.toHaveProperty('outcome');
   } finally {

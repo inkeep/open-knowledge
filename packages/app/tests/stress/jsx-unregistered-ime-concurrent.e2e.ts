@@ -14,11 +14,11 @@ const GLYPH = '日本語';
 const MARKER = 'CONCURRENTZZZ';
 
 async function setupBox(page: Page, api: ApiHelpers): Promise<string> {
-  const docName = `ime-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, '<CustomWidget>\n\nAAA\n\n</CustomWidget>\n');
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `ime-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, '<CustomWidget>\n\nAAA\n\n</CustomWidget>\n');
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -41,7 +41,7 @@ async function setupBox(page: Page, api: ApiHelpers): Promise<string> {
     { timeout: 8_000 },
   );
   await page.locator('.raw-mdx-fallback-wrapper .cm-content').first().waitFor();
-  return docName;
+  return documentPath;
 }
 
 async function readYtext(page: Page): Promise<string> {
@@ -176,7 +176,7 @@ test('FR-B3 agent write mid-composition: no glyph drop/dup, concurrent survives 
   page,
   api,
 }) => {
-  const docName = await setupBox(page, api);
+  const documentPath = await setupBox(page, api);
   await focusCmAtEnd(page);
   await installCompositionProbe(page);
   const cdp = await page.context().newCDPSession(page);
@@ -188,7 +188,10 @@ test('FR-B3 agent write mid-composition: no glyph drop/dup, concurrent survives 
       .poll(
         async () => {
           try {
-            await api.replaceDoc(docName, `<CustomWidget>\n\nAAA ${MARKER}\n\n</CustomWidget>\n`);
+            await api.replaceDoc(
+              documentPath,
+              `<CustomWidget>\n\nAAA ${MARKER}\n\n</CustomWidget>\n`,
+            );
             return true;
           } catch (error) {
             if (isConcurrentOverwriteRefusal(error)) return false;

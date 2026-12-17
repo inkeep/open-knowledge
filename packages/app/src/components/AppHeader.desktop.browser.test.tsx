@@ -27,11 +27,11 @@ const searchRender = vi.hoisted(() => ({ throws: false }));
 const singleFileMode = vi.hoisted(() => ({ on: false }));
 const shell = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  let activeDocName = 'docs/notes';
+  let activePath = 'docs/notes';
   return {
-    activeDocName: () => activeDocName,
-    open(docName: string) {
-      activeDocName = docName;
+    activePath: () => activePath,
+    open(documentPath: string) {
+      activePath = documentPath;
       for (const listener of listeners) listener();
     },
     subscribe(listener: () => void) {
@@ -51,7 +51,7 @@ vi.mock('@/editor/DocumentContext', async () => {
   const { useSyncExternalStore } = await vi.importActual<typeof import('react')>('react');
   return {
     useDocumentContext: () => ({
-      activeDocName: useSyncExternalStore(shell.subscribe, shell.activeDocName),
+      activePath: useSyncExternalStore(shell.subscribe, shell.activePath),
       activeTarget: { kind: 'doc' },
       activeProvider: null,
     }),

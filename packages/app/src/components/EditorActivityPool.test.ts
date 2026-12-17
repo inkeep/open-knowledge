@@ -14,12 +14,12 @@ import {
 } from './EditorActivityPool';
 
 interface FakeEntry {
-  docName: string;
+  documentPath: string;
   lastAccessedAt: number;
 }
 
-const entry = (docName: string, lastAccessedAt: number): FakeEntry => ({
-  docName,
+const entry = (documentPath: string, lastAccessedAt: number): FakeEntry => ({
+  documentPath,
   lastAccessedAt,
 });
 
@@ -48,8 +48,8 @@ describe('getServerRestartRecoveryView', () => {
     const view = getServerRestartRecoveryView('Untitled', {
       kind: 'recovering',
       phase: 'clearing-local-cache',
-      docNames: ['Untitled'],
-      failedDocNames: [],
+      documentPaths: ['Untitled'],
+      failedPaths: [],
       startedAt: 1,
     });
 
@@ -63,8 +63,8 @@ describe('getServerRestartRecoveryView', () => {
     const view = getServerRestartRecoveryView('Untitled', {
       kind: 'failed',
       reason: 'clear-data-timeout',
-      docNames: ['Untitled'],
-      failedDocNames: ['Untitled'],
+      documentPaths: ['Untitled'],
+      failedPaths: ['Untitled'],
       startedAt: 1,
     });
 
@@ -79,8 +79,8 @@ describe('getServerRestartRecoveryView', () => {
       getServerRestartRecoveryView('Healthy', {
         kind: 'recovering',
         phase: 'reconnecting',
-        docNames: ['Untitled'],
-        failedDocNames: [],
+        documentPaths: ['Untitled'],
+        failedPaths: [],
         startedAt: 1,
       }),
     ).toBeNull();
@@ -116,24 +116,24 @@ describe('computeActivityMountList — MRU sorting', () => {
     const b = entry('b', 300);
     const c = entry('c', 200);
     const result = computeActivityMountList([a, b, c], 'b', 3);
-    expect(result.map((e) => e.docName)).toEqual(['b', 'c', 'a']);
+    expect(result.map((e) => e.documentPath)).toEqual(['b', 'c', 'a']);
   });
 
   test('is independent of input order — re-sorts internally', () => {
     const a = entry('a', 100);
     const b = entry('b', 300);
     const c = entry('c', 200);
-    expect(computeActivityMountList([a, b, c], null, 3).map((e) => e.docName)).toEqual([
+    expect(computeActivityMountList([a, b, c], null, 3).map((e) => e.documentPath)).toEqual([
       'b',
       'c',
       'a',
     ]);
-    expect(computeActivityMountList([c, a, b], null, 3).map((e) => e.docName)).toEqual([
+    expect(computeActivityMountList([c, a, b], null, 3).map((e) => e.documentPath)).toEqual([
       'b',
       'c',
       'a',
     ]);
-    expect(computeActivityMountList([b, a, c], null, 3).map((e) => e.docName)).toEqual([
+    expect(computeActivityMountList([b, a, c], null, 3).map((e) => e.documentPath)).toEqual([
       'b',
       'c',
       'a',
@@ -148,13 +148,13 @@ describe('computeActivityMountList — limit bounding', () => {
     const c = entry('c', 300);
     const d = entry('d', 400);
     const result = computeActivityMountList([a, b, c, d], 'd', 3);
-    expect(result.map((e) => e.docName)).toEqual(['d', 'c', 'b']);
+    expect(result.map((e) => e.documentPath)).toEqual(['d', 'c', 'b']);
   });
 
   test('10 entries with limit=3 → top 3', () => {
     const entries: FakeEntry[] = Array.from({ length: 10 }, (_, i) => entry(`doc${i}`, i * 10));
     const result = computeActivityMountList(entries, 'doc9', 3);
-    expect(result.map((e) => e.docName)).toEqual(['doc9', 'doc8', 'doc7']);
+    expect(result.map((e) => e.documentPath)).toEqual(['doc9', 'doc8', 'doc7']);
   });
 
   test('exactly limit entries → returns all of them', () => {
@@ -173,7 +173,7 @@ describe('computeActivityMountList — active-doc force-inclusion (invariant #2)
     const c = entry('c', 300);
     const d = entry('d', 400);
     const result = computeActivityMountList([a, b, c, d], 'a', 3);
-    const names = result.map((e) => e.docName);
+    const names = result.map((e) => e.documentPath);
     expect(names).toContain('a');
     expect(result).toHaveLength(3);
     expect(names).toContain('d');
@@ -185,7 +185,7 @@ describe('computeActivityMountList — active-doc force-inclusion (invariant #2)
     const a = entry('a', 100);
     const b = entry('b', 200);
     const result = computeActivityMountList([a, b], 'nonexistent', 3);
-    expect(result.map((e) => e.docName)).toEqual(['b', 'a']);
+    expect(result.map((e) => e.documentPath)).toEqual(['b', 'a']);
   });
 
   test('active doc already in top-N → no displacement', () => {
@@ -194,16 +194,16 @@ describe('computeActivityMountList — active-doc force-inclusion (invariant #2)
     const c = entry('c', 300);
     const d = entry('d', 400);
     const result = computeActivityMountList([a, b, c, d], 'c', 3);
-    expect(result.map((e) => e.docName)).toEqual(['d', 'c', 'b']);
+    expect(result.map((e) => e.documentPath)).toEqual(['d', 'c', 'b']);
   });
 
-  test('null activeDocName → just top-N, no force-include', () => {
+  test('null activePath → just top-N, no force-include', () => {
     const a = entry('a', 100);
     const b = entry('b', 200);
     const c = entry('c', 300);
     const d = entry('d', 400);
     const result = computeActivityMountList([a, b, c, d], null, 3);
-    expect(result.map((e) => e.docName)).toEqual(['d', 'c', 'b']);
+    expect(result.map((e) => e.documentPath)).toEqual(['d', 'c', 'b']);
   });
 });
 
@@ -213,7 +213,7 @@ describe('computeActivityMountList — visible pane protection', () => {
 
     const result = computeActivityMountList(entries, new Set(['d', 'a', 'c', 'b']), 3);
 
-    expect(result.map((item) => item.docName)).toEqual(['d', 'a', 'c', 'b']);
+    expect(result.map((item) => item.documentPath)).toEqual(['d', 'a', 'c', 'b']);
   });
 
   test('fills a partially visible workspace with hidden MRU entries', () => {
@@ -221,7 +221,7 @@ describe('computeActivityMountList — visible pane protection', () => {
 
     const result = computeActivityMountList(entries, new Set(['a']), 3);
 
-    expect(result.map((item) => item.docName)).toEqual(['a', 'b', 'c']);
+    expect(result.map((item) => item.documentPath)).toEqual(['a', 'b', 'c']);
   });
 });
 
@@ -493,26 +493,30 @@ describe('computeEffectiveSourceMode — hidden-entry mode freeze', () => {
 
 describe('computeIsNewDoc — create-mode affordance gate', () => {
   test('a doc absent from every surface is a new doc (create-mode draft)', () => {
-    expect(computeIsNewDoc({ docName: 'brand-new/idea', pages: new Set(), loading: false })).toBe(
-      true,
-    );
+    expect(
+      computeIsNewDoc({ documentPath: 'brand-new/idea', pages: new Set(), loading: false }),
+    ).toBe(true);
   });
 
   test('a doc present in the page index is not new', () => {
     expect(
-      computeIsNewDoc({ docName: 'notes/real', pages: new Set(['notes/real']), loading: false }),
+      computeIsNewDoc({
+        documentPath: 'notes/real',
+        pages: new Set(['notes/real']),
+        loading: false,
+      }),
     ).toBe(false);
   });
 
   test('nothing is new while the page list is still loading', () => {
-    expect(computeIsNewDoc({ docName: 'brand-new/idea', pages: new Set(), loading: true })).toBe(
-      false,
-    );
+    expect(
+      computeIsNewDoc({ documentPath: 'brand-new/idea', pages: new Set(), loading: true }),
+    ).toBe(false);
   });
 
   test('a managed-artifact doc absent from pages is not new (global skill)', () => {
     expect(
-      computeIsNewDoc({ docName: '__skill__/global/foo', pages: new Set(), loading: false }),
+      computeIsNewDoc({ documentPath: '__skill__/global/foo', pages: new Set(), loading: false }),
     ).toBe(false);
   });
 });
@@ -522,14 +526,14 @@ describe('computeActivityMountList — system doc filtering (DX7 defense-in-dept
     const sys = entry(SYSTEM_DOC_NAME, 999);
     const a = entry('a', 100);
     const result = computeActivityMountList([sys, a], 'a', 3);
-    expect(result.map((e) => e.docName)).not.toContain(SYSTEM_DOC_NAME);
-    expect(result.map((e) => e.docName)).toEqual(['a']);
+    expect(result.map((e) => e.documentPath)).not.toContain(SYSTEM_DOC_NAME);
+    expect(result.map((e) => e.documentPath)).toEqual(['a']);
   });
 
-  test('__system__ never force-included even when set as activeDocName', () => {
+  test('__system__ never force-included even when set as activePath', () => {
     const sys = entry(SYSTEM_DOC_NAME, 100);
     const a = entry('a', 50);
     const result = computeActivityMountList([sys, a], SYSTEM_DOC_NAME, 3);
-    expect(result.map((e) => e.docName)).not.toContain(SYSTEM_DOC_NAME);
+    expect(result.map((e) => e.documentPath)).not.toContain(SYSTEM_DOC_NAME);
   });
 });

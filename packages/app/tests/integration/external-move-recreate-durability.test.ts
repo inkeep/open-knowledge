@@ -79,7 +79,7 @@ test('persists an accepted replacement at a recreated path after an external mov
   expect(readFileSync(originalPath, 'utf-8')).toBe('');
 
   const written = await agentWriteMdRequest(server.baseUrl, {
-    docName: originalName,
+    documentPath: originalName,
     markdown: replacement,
     position: 'replace',
     agentId: `writer-${randomUUID()}`,

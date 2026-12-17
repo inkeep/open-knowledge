@@ -11,8 +11,8 @@ describe('documentEditorKind', () => {
     ['flow.mmd', '', 'mermaid'],
     ['board.excalidraw', undefined, 'excalidraw'],
     ['notes', '.md', 'markdown'],
-  ] as const)('%s listed with docExt %j opens in the %s editor', (docName, docExt, kind) => {
-    expect(documentEditorKind(docName, docExt)).toBe(kind);
+  ] as const)('%s listed with docExt %j opens in the %s editor', (documentPath, docExt, kind) => {
+    expect(documentEditorKind(documentPath, docExt)).toBe(kind);
   });
 
   test.each([
@@ -23,8 +23,8 @@ describe('documentEditorKind', () => {
     ['flow.mmd', '.md'],
   ] as const)(
     'a page %s%s opens in the markdown editor whatever its name says',
-    (docName, docExt) => {
-      expect(documentEditorKind(docName, docExt)).toBe('markdown');
+    (documentPath, docExt) => {
+      expect(documentEditorKind(documentPath, docExt)).toBe('markdown');
     },
   );
 
@@ -34,8 +34,8 @@ describe('documentEditorKind', () => {
     ['flow.mmd', '.diagram', 'mermaid'],
   ] as const)(
     '%s read with docExt %s, which this version does not know, opens by its name in the %s editor',
-    (docName, docExt, kind) => {
-      expect(documentEditorKind(docName, docExt)).toBe(kind);
+    (documentPath, docExt, kind) => {
+      expect(documentEditorKind(documentPath, docExt)).toBe(kind);
     },
   );
 

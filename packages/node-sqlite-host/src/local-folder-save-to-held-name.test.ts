@@ -27,8 +27,8 @@ const LINKS_AT_NEW_PATH =
 const OUTSIDE = '# Outside\n';
 const INNER = '# Inner\n';
 
-async function write(host: LocalFolderHost, docName: string, content: string) {
-  const { status, body } = await writeAt(host, `${docName}.md`, { content, mode: 'replace' });
+async function write(host: LocalFolderHost, documentPath: string, content: string) {
+  const { status, body } = await writeAt(host, `${documentPath}.md`, { content, mode: 'replace' });
   return {
     status,
     outcome: body?.outcome,

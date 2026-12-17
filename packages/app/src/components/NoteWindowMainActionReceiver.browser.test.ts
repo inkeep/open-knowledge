@@ -33,7 +33,7 @@ describe('dispatchNoteWindowMainAction', () => {
         agentSource: 'custom',
         agentId: 'reviewer',
         prompt: 'Review',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         titleHint: 'Review',
         newChatSettings: null,
       },
@@ -49,7 +49,7 @@ describe('dispatchNoteWindowMainAction', () => {
       {
         agent: { source: 'custom', id: 'reviewer' },
         prompt: 'Review',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         titleHint: 'Review',
         newChatSettings: null,
         attachments: null,
@@ -65,7 +65,7 @@ describe('dispatchNoteWindowMainAction', () => {
     onTestFinished(subscribeToDocPanelTabRequests((tab) => received.push(tab), target));
 
     dispatchNoteWindowMainAction(
-      { kind: 'reveal-comments', scope: 'doc', docName: 'notes/alpha' },
+      { kind: 'reveal-comments', scope: 'doc', documentPath: 'notes/alpha' },
       target,
     );
 

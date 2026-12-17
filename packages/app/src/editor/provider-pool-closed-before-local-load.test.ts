@@ -55,9 +55,9 @@ function receivePageFromServer(entry: ActiveEntry, text: string) {
   entry.provider.emit('synced', { state: true });
 }
 
-async function saveOnThisDevice(docName: string, text: string) {
+async function saveOnThisDevice(documentPath: string, text: string) {
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
   receivePageFromServer(entry, text);
   await expect.poll(() => entry.persistence).not.toBeNull();
   await entry.persistence?.whenSynced;
@@ -65,37 +65,37 @@ async function saveOnThisDevice(docName: string, text: string) {
   pool.dispose();
 }
 
-function destroyEditorOnEvict(pool: ProviderPool, docName: string, entry: ActiveEntry) {
+function destroyEditorOnEvict(pool: ProviderPool, documentPath: string, entry: ActiveEntry) {
   pool.onEvict((evicted) => {
-    if (evicted !== docName) return;
+    if (evicted !== documentPath) return;
     entry.provider.destroy();
     entry.provider.document.destroy();
   });
 }
 
-function localDatabaseName(docName: string): string {
+function localDatabaseName(documentPath: string): string {
   const name = clientPersistenceDbName({
     accountId: ACCOUNT,
     storageScope: cloudBrainScope(ACCOUNT),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
   });
   if (name === undefined) throw new Error('expected a local copy name');
   return name;
 }
 
-function openLocalDatabase(docName: string): Promise<IDBDatabase> {
+function openLocalDatabase(documentPath: string): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(localDatabaseName(docName));
+    const request = indexedDB.open(localDatabaseName(documentPath));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function afterLocalCopyWrites(docName: string): Promise<void> {
+async function afterLocalCopyWrites(documentPath: string): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  const db = await openLocalDatabase(docName);
+  const db = await openLocalDatabase(documentPath);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('updates', 'readwrite');
     tx.oncomplete = () => resolve();
@@ -103,8 +103,8 @@ async function afterLocalCopyWrites(docName: string): Promise<void> {
   }).finally(() => db.close());
 }
 
-async function storedText(docName: string): Promise<string> {
-  const db = await openLocalDatabase(docName);
+async function storedText(documentPath: string): Promise<string> {
+  const db = await openLocalDatabase(documentPath);
   try {
     const rows = await new Promise<Uint8Array[]>((resolve, reject) => {
       const request = db.transaction('updates').objectStore('updates').getAll();
@@ -138,8 +138,8 @@ function failingOpenRequest(): IDBOpenDBRequest {
   return request as unknown as IDBOpenDBRequest;
 }
 
-function failLocalDatabaseOpens(docName: string): { readonly stop: () => void } {
-  const dbName = localDatabaseName(docName);
+function failLocalDatabaseOpens(documentPath: string): { readonly stop: () => void } {
+  const dbName = localDatabaseName(documentPath);
   const realOpen = indexedDB.open.bind(indexedDB);
   const openSpy = vi
     .spyOn(indexedDB, 'open')
@@ -150,9 +150,9 @@ function failLocalDatabaseOpens(docName: string): { readonly stop: () => void } 
   return { stop: () => openSpy.mockRestore() };
 }
 
-async function openPageWhoseLocalCopyFailsToOpen(docName: string) {
+async function openPageWhoseLocalCopyFailsToOpen(documentPath: string) {
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
   receivePageFromServer(entry, 'Saved line.\n');
   await expect.poll(() => entry.persistence).not.toBeNull();
   await expect(entry.persistence?.whenSynced).rejects.toMatchObject({
@@ -161,8 +161,8 @@ async function openPageWhoseLocalCopyFailsToOpen(docName: string) {
   return { pool, entry };
 }
 
-function captureLocalDatabaseConnections(docName: string): readonly IDBDatabase[] {
-  const dbName = localDatabaseName(docName);
+function captureLocalDatabaseConnections(documentPath: string): readonly IDBDatabase[] {
+  const dbName = localDatabaseName(documentPath);
   const realOpen = indexedDB.open.bind(indexedDB);
   const connections: IDBDatabase[] = [];
   const openSpy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
@@ -176,13 +176,13 @@ function captureLocalDatabaseConnections(docName: string): readonly IDBDatabase[
 }
 
 async function openSavedPageWhoseLocalCopyConnectionCloses(
-  docName: string,
+  documentPath: string,
   serverSync: 'received' | 'not-yet',
 ) {
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const connections = captureLocalDatabaseConnections(docName);
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const connections = captureLocalDatabaseConnections(documentPath);
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
   if (serverSync === 'received') receivePageFromServer(entry, 'Saved line.\n');
   await expect.poll(() => entry.persistence).not.toBeNull();
   await expect(entry.persistence?.whenSynced).resolves.toBe('loaded');
@@ -238,32 +238,32 @@ afterEach(() => {
 });
 
 test('closing a page with unsent edits before its local copy loads saves them without reporting a failure', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
-  destroyEditorOnEvict(pool, docName, entry);
+  const entry = activeEntry(pool.open(documentPath));
+  destroyEditorOnEvict(pool, documentPath, entry);
   expect(entry.persistence?.synced).toBe(false);
 
   entry.provider.document.getText('source').insert(0, 'Unsent line.\n');
-  pool.close(docName);
-  await afterLocalCopyWrites(docName);
+  pool.close(documentPath);
+  await afterLocalCopyWrites(documentPath);
 
-  expect(await storedText(docName)).toContain('Unsent line.\n');
+  expect(await storedText(documentPath)).toContain('Unsent line.\n');
   expect(showRecoveryFailure).not.toHaveBeenCalled();
 });
 
 test('the navigation save finishes without a failure when a page closes before its local copy loads', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
-  destroyEditorOnEvict(pool, docName, entry);
+  const entry = activeEntry(pool.open(documentPath));
+  destroyEditorOnEvict(pool, documentPath, entry);
   expect(entry.persistence?.synced).toBe(false);
 
   const saving = observe(pool.prepareForNavigation());
-  pool.close(docName);
-  await afterLocalCopyWrites(docName);
+  pool.close(documentPath);
+  await afterLocalCopyWrites(documentPath);
 
   expect(saving.current).toEqual({ status: 'resolved', value: undefined });
 });
@@ -288,19 +288,19 @@ test('an offline download whose page closes before its local copy loads frees th
 });
 
 test('the navigation save finishes for a page with no unsent edits whose local copy could not open', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  failLocalDatabaseOpens(docName);
-  const { pool } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  failLocalDatabaseOpens(documentPath);
+  const { pool } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
 
   await expect(pool.prepareForNavigation()).resolves.toBeUndefined();
 });
 
 test('the navigation save fails for a page with unsent edits when its local copy cannot be written', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool, entry } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool, entry } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   entry.provider.document.getText('source').insert(0, 'Unsent line.\n');
   entry.provider.unsyncedChanges = 1;
 
@@ -309,40 +309,40 @@ test('the navigation save fails for a page with unsent edits when its local copy
   });
   opens.stop();
   pool.dispose();
-  await afterLocalCopyWrites(docName);
-  expect(await storedText(docName)).toContain('Unsent line.\n');
+  await afterLocalCopyWrites(documentPath);
+  expect(await storedText(documentPath)).toContain('Unsent line.\n');
 });
 
 test('clearing a page with no unsent edits after its local copy failed to open reports no failure', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   opens.stop();
 
-  await expect(pool.closeAndClearPersistence(docName, true)).resolves.toBeUndefined();
+  await expect(pool.closeAndClearPersistence(documentPath, true)).resolves.toBeUndefined();
   expect(showRecoveryFailure).not.toHaveBeenCalled();
 });
 
 test('renaming a page with no unsent edits after its local copy failed to open finishes', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   opens.stop();
 
   await expect(
-    pool.renameAndClearPersistence(docName, `page-${randomUUID()}`),
+    pool.renameAndClearPersistence(documentPath, `page-${randomUUID()}`),
   ).resolves.toBeUndefined();
   expect(showRecoveryFailure).not.toHaveBeenCalled();
 });
 
 test('a synced page too large for the restart buffer, cleared for a server restart before its local copy loads, reports no backfill failure', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
   const recoveryEvents = captureRecoveryEvents();
   const pool = createPool();
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
   const persistence = entry.persistence;
   receivePageFromServer(entry, pageTooLargeForTheRestartBuffer());
   expect(entry.hasSynced).toBe(true);
@@ -352,73 +352,76 @@ test('a synced page too large for the restart buffer, cleared for a server resta
   await pool.awaitMismatchSettled();
 
   await expect(persistence?.whenSynced).resolves.toBe('ended-before-load');
-  expect(recoveryEvents('ok-client-cache-epoch-mismatch')).toMatchObject([{ docName }]);
+  expect(recoveryEvents('ok-client-cache-epoch-mismatch')).toMatchObject([{ documentPath }]);
   expect(recoveryEvents('ok-client-persistence-attach-failed')).toEqual([]);
   expect((await indexedDB.databases()).map(({ name }) => name)).not.toContain(
-    localDatabaseName(docName),
+    localDatabaseName(documentPath),
   );
 });
 
 test('clearing a page with nothing unsent whose stored copy cannot be read keeps the copy without a notice', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   const recoveryEvents = captureRecoveryEvents();
 
-  await expect(pool.closeAndClearPersistence(docName, true)).resolves.toBeUndefined();
+  await expect(pool.closeAndClearPersistence(documentPath, true)).resolves.toBeUndefined();
 
   expect(showRecoveryFailure).not.toHaveBeenCalled();
-  expect(pool.has(docName)).toBe(false);
-  expect(recoveryEvents('ok-client-stored-copy-unreadable')).toMatchObject([{ docName }]);
+  expect(pool.has(documentPath)).toBe(false);
+  expect(recoveryEvents('ok-client-stored-copy-unreadable')).toMatchObject([{ documentPath }]);
   opens.stop();
-  expect(await storedText(docName)).toBe('Saved line.\n');
+  expect(await storedText(documentPath)).toBe('Saved line.\n');
 });
 
 test('clearing a page with unsent edits whose stored copy cannot be read still warns and keeps the copy', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool, entry } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool, entry } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   entry.provider.document.getText('source').insert(0, 'Unsent line.\n');
   entry.provider.unsyncedChanges = 1;
 
-  await expect(pool.closeAndClearPersistence(docName, true)).rejects.toBeInstanceOf(
+  await expect(pool.closeAndClearPersistence(documentPath, true)).rejects.toBeInstanceOf(
     RecoveryPreservationError,
   );
 
   expect(showRecoveryFailure).toHaveBeenCalled();
   opens.stop();
-  expect(await storedText(docName)).toBe('Saved line.\n');
+  expect(await storedText(documentPath)).toBe('Saved line.\n');
   pool.dispose();
-  await afterLocalCopyWrites(docName);
+  await afterLocalCopyWrites(documentPath);
 });
 
 test('clearing a page with nothing unsent whose stored copy cannot be read keeps its earlier recovery failure reported', async () => {
-  const docName = `page-${randomUUID()}`;
-  await saveOnThisDevice(docName, 'Saved line.\n');
-  const opens = failLocalDatabaseOpens(docName);
-  const { pool } = await openPageWhoseLocalCopyFailsToOpen(docName);
+  const documentPath = `page-${randomUUID()}`;
+  await saveOnThisDevice(documentPath, 'Saved line.\n');
+  const opens = failLocalDatabaseOpens(documentPath);
+  const { pool } = await openPageWhoseLocalCopyFailsToOpen(documentPath);
   captureRecoveryEvents();
   onTestFinished(() => switchBrainScope({ brainPath: null }));
-  reportRecoveryFailure(docName, getBrainScopeSignal());
+  reportRecoveryFailure(documentPath, getBrainScopeSignal());
 
-  await expect(pool.closeAndClearPersistence(docName, true)).resolves.toBeUndefined();
+  await expect(pool.closeAndClearPersistence(documentPath, true)).resolves.toBeUndefined();
 
   expect(currentRecoveryFailure()).not.toBeNull();
   opens.stop();
 });
 
 test('the navigation save finishes for a server-saved page after the browser closes its local copy connection', async () => {
-  const docName = `page-${randomUUID()}`;
-  const { pool } = await openSavedPageWhoseLocalCopyConnectionCloses(docName, 'received');
+  const documentPath = `page-${randomUUID()}`;
+  const { pool } = await openSavedPageWhoseLocalCopyConnectionCloses(documentPath, 'received');
 
   await expect(pool.prepareForNavigation()).resolves.toBeUndefined();
 });
 
 test('the navigation save fails for unsent edits after the browser closes their local copy connection', async () => {
-  const docName = `page-${randomUUID()}`;
-  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(docName, 'received');
+  const documentPath = `page-${randomUUID()}`;
+  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(
+    documentPath,
+    'received',
+  );
   entry.provider.document.getText('source').insert(0, 'Unsent line.\n');
   entry.provider.unsyncedChanges = 1;
 
@@ -428,23 +431,29 @@ test('the navigation save fails for unsent edits after the browser closes their 
 });
 
 test('the navigation save fails when a page with unsent edits closes during it and its local copy cannot be written', async () => {
-  const docName = `page-${randomUUID()}`;
-  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(docName, 'received');
+  const documentPath = `page-${randomUUID()}`;
+  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(
+    documentPath,
+    'received',
+  );
   entry.provider.document.getText('source').insert(0, 'Unsent line.\n');
   entry.provider.unsyncedChanges = 1;
 
   const saving = pool.prepareForNavigation();
-  pool.close(docName);
+  pool.close(documentPath);
 
   await expect(saving).rejects.toBeInstanceOf(ClientPersistenceClosedByBrowserError);
 });
 
 test('the navigation save fails for a page the server has not confirmed after the browser closes its local copy connection', async () => {
-  const docName = `page-${randomUUID()}`;
-  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(docName, 'not-yet');
+  const documentPath = `page-${randomUUID()}`;
+  const { pool, entry } = await openSavedPageWhoseLocalCopyConnectionCloses(
+    documentPath,
+    'not-yet',
+  );
   expect(entry.hasSynced).toBe(false);
   expect(entry.provider.document.getText('source').toString()).toBe('Saved line.\n');
-  expect(pool.docNamesWithPendingEdits()).toEqual([]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([]);
 
   await expect(pool.prepareForNavigation()).rejects.toBeInstanceOf(
     ClientPersistenceClosedByBrowserError,

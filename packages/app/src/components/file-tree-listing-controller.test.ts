@@ -42,7 +42,7 @@ function corpus(folderCount: number, docsPerFolder: number): Map<string, FileEnt
     for (let doc = 0; doc < docsPerFolder; doc += 1)
       add({
         kind: 'document',
-        docName: `${path}/doc-${String(doc).padStart(5, '0')}.md`,
+        documentPath: `${path}/doc-${String(doc).padStart(5, '0')}.md`,
         docExt: '.md',
         size: 1,
         modified: '',
@@ -125,7 +125,7 @@ describe('FileTreeListingController after a local removal', () => {
 
   const document = (path: string, docExt = '.md'): FileEntry => ({
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt,
     size: 0,
     modified: '',
@@ -962,7 +962,7 @@ describe('FileTreeListingController folder look-ahead', () => {
       byDirectory.set(`${parent}/inner`, [
         {
           kind: 'document',
-          docName: `${parent}/inner/leaf.md`,
+          documentPath: `${parent}/inner/leaf.md`,
           docExt: '.md',
           size: 1,
           modified: '',
@@ -1625,7 +1625,7 @@ describe('FileTreeListingController reread', () => {
 
   const page = (path: string): FileEntry => ({
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 0,
     modified: '',

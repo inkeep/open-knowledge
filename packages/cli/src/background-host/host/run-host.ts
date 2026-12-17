@@ -104,7 +104,7 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import type { BrainDeleteRequest } from '@inkeep/openknowledge-core/shell-bridge';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/util/atomic-yaml-write';
-import { FolderShutdownHeldError } from '@inkeep/openknowledge-daemon/bindings';
+import { FolderShutdownHeldError, writeFolderMessage } from '@inkeep/openknowledge-daemon/bindings';
 import type { ImportedLocalBrain } from '@inkeep/openknowledge-local-brain';
 import { FileLock } from '@inkeep/openknowledge-native-config';
 import {
@@ -984,7 +984,7 @@ export async function runBackgroundHost(
         credentials,
         appConnection: () =>
           control?.connections().find((connection) => connection.client === 'app'),
-        publish: (event) => control?.publish('folders', event),
+        publish: (event) => control?.publish('folders', writeFolderMessage(event)),
         registry,
         onBindingsChanged: () => refreshDiscoverySkill(),
         holdFolderEdit: () => holds.take('folder-edit'),

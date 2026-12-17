@@ -186,9 +186,9 @@ test('a text file giving way to a page of its name makes no trash entry and its 
   await erased(rig, [text]);
 });
 
-async function rewrite(rig: FolderHostRig, docName: string, content: string): Promise<void> {
+async function rewrite(rig: FolderHostRig, documentPath: string, content: string): Promise<void> {
   expect(
-    await writeAt(rig.host, `${docName}.md`, {
+    await writeAt(rig.host, `${documentPath}.md`, {
       content,
       mode: 'replace',
     }),

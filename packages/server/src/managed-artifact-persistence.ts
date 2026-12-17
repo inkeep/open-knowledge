@@ -17,7 +17,7 @@ import {
   MANAGED_ARTIFACT_PREFIX_TEMPLATE,
   type ManagedArtifactScope,
   OPENKNOWLEDGE_DIR,
-  parseExternalSkillDocName,
+  parseExternalSkillPath,
   parseManagedArtifactName,
   SKILL_NAME_REGEX,
   skillRootActivationPath,
@@ -66,8 +66,8 @@ export interface ManagedArtifactCtx {
   projectDir: string;
   homedirOverride?: string;
   lkgCache: Map<string, string>;
-  setReconciledBase: (docName: string, content: string) => void;
-  getReconciledBase: (docName: string) => string | undefined;
+  setReconciledBase: (documentPath: string, content: string) => void;
+  getReconciledBase: (documentPath: string) => string | undefined;
   beforeReconcileDivergence?: (
     document: Y.Doc,
     documentName: string,
@@ -166,7 +166,7 @@ function managedArtifactContainerDir(
   documentName: string,
   ctx: ManagedArtifactLocation,
 ): string | null {
-  const ext = parseExternalSkillDocName(documentName);
+  const ext = parseExternalSkillPath(documentName);
   if (ext !== null) {
     const abs = externalSkillAbsPath(ext.name, null);
     return abs === null ? null : dirname(abs);
@@ -177,7 +177,7 @@ function managedArtifactContainerDir(
 }
 
 export function managedArtifactAbsPath(documentName: string, ctx: ManagedArtifactLocation): string {
-  const ext = parseExternalSkillDocName(documentName);
+  const ext = parseExternalSkillPath(documentName);
   if (ext !== null) {
     const abs = externalSkillAbsPath(ext.name, ext.rel);
     if (abs === null) {
@@ -209,7 +209,7 @@ export function managedArtifactAbsPath(documentName: string, ctx: ManagedArtifac
   return abs;
 }
 
-export function managedArtifactDocNameForPath(
+export function managedArtifactPathForPath(
   absPath: string,
   ctx: ManagedArtifactCtx,
 ): string | null {
@@ -253,7 +253,7 @@ export function loadManagedArtifactDoc(
 
   if (documentName.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)) return;
 
-  const extParsed = parseExternalSkillDocName(documentName);
+  const extParsed = parseExternalSkillPath(documentName);
   if (extParsed && externalSkillAbsPath(extParsed.name, extParsed.rel) === null) return;
 
   const xmlFragment = document.getXmlFragment('default');
@@ -319,8 +319,8 @@ function agree(documentName: string, text: string, ctx: ManagedArtifactCtx): voi
 }
 
 class LiveMovedOnError extends Error {
-  constructor(docName: string) {
-    super(`the version of ${docName} here changed while the merge was being written`);
+  constructor(documentPath: string) {
+    super(`the version of ${documentPath} here changed while the merge was being written`);
     this.name = 'LiveMovedOnError';
   }
 }
@@ -392,7 +392,7 @@ async function takeOutsideVersion(
     return settle('applied');
   }
   const merge = reconcile({
-    docName: documentName,
+    documentPath: documentName,
     base,
     ours,
     theirs: disk.text,
@@ -478,7 +478,7 @@ export async function storeManagedArtifactDoc(
 
   if (documentName.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)) return 'dropped-legacy-name';
 
-  const extStore = parseExternalSkillDocName(documentName);
+  const extStore = parseExternalSkillPath(documentName);
   if (extStore && externalSkillAbsPath(extStore.name, extStore.rel) === null) {
     return 'dropped-unresolvable';
   }

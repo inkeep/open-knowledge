@@ -14,6 +14,7 @@ import type {
 import {
   isThreadInstallFailureReason,
   isThreadRefusalReason,
+  THREAD_DOCUMENT_PATH,
   THREAD_REOPEN_OP_TIMEOUT_MS,
   threadTabState,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
@@ -689,7 +690,7 @@ export class AgentThreadClient {
       prompt?: string;
       attachments?: readonly AttachmentPart[];
       attachmentDraftId?: string;
-      docName?: string;
+      documentPath?: string;
       commentThreadId?: string;
       titleHint?: string;
       newChatSettings?: ResolvedNewChatSettings;
@@ -781,6 +782,7 @@ export class AgentThreadClient {
             ),
         );
       });
+      const { documentPath, ...request } = params;
       const sent = this.send({
         op: 'create',
         reqId,
@@ -788,7 +790,8 @@ export class AgentThreadClient {
         ...(clickedAt === undefined
           ? {}
           : { clickLead: clickLeadAt({ clickedAt, requestedAt, sentAt: performance.now() }) }),
-        ...params,
+        ...request,
+        [THREAD_DOCUMENT_PATH]: documentPath,
         ...(attachmentDraftId === undefined ? {} : { attachmentDraftId }),
         newChatSettings,
       });

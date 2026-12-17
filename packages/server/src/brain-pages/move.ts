@@ -81,12 +81,12 @@ export function linkedDocumentIdsOf(moved: RenamePathSuccess): ReadonlyMap<strin
 
 function documentIdsOf(
   registry: Pick<PageWrite['application']['docRegistry'], 'idForPath'>,
-  docNames: readonly DocumentPath[],
+  documentPaths: readonly DocumentPath[],
 ): ReadonlyMap<string, string> {
   return new Map(
-    docNames.flatMap((docName) => {
-      const id = registry.idForPath(docName);
-      return id === undefined ? [] : [[docName, String(id)] as const];
+    documentPaths.flatMap((documentPath) => {
+      const id = registry.idForPath(documentPath);
+      return id === undefined ? [] : [[documentPath, String(id)] as const];
     }),
   );
 }
@@ -269,8 +269,8 @@ function renamePathSuccess(
       ...links,
     },
     documentIdsOf(application.docRegistry, [
-      ...(result.links?.rewritten ?? []).map(({ docName }) => docName),
-      ...(result.links?.skipped ?? []).map(({ docName }) => docName),
+      ...(result.links?.rewritten ?? []).map(({ documentPath }) => documentPath),
+      ...(result.links?.skipped ?? []).map(({ documentPath }) => documentPath),
     ]),
   );
 }
@@ -280,8 +280,11 @@ function wireLinkReport(
 ): Pick<RenamePathSuccess, 'rewrittenDocs' | 'skippedDocs' | 'linksNotRewritten'> {
   if (links === undefined) return { rewrittenDocs: [], skippedDocs: [], linksNotRewritten: null };
   return {
-    rewrittenDocs: links.rewritten.map(({ docName, rewrites }) => ({ path: docName, rewrites })),
-    skippedDocs: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
+    rewrittenDocs: links.rewritten.map(({ documentPath, rewrites }) => ({
+      path: documentPath,
+      rewrites,
+    })),
+    skippedDocs: links.skipped.map(({ documentPath, reason }) => ({ path: documentPath, reason })),
     linksNotRewritten:
       links.notRewritten === undefined
         ? null
@@ -335,7 +338,7 @@ async function moveAsset(
         );
         const parts: Awaited<ReturnType<typeof openAssetReferenceRewrites>>[] = [];
         for (const entry of pending) {
-          releases.push(await reserveBrainEditDocument(application, entry.docName, writerKey));
+          releases.push(await reserveBrainEditDocument(application, entry.documentPath, writerKey));
           parts.push(
             await openAssetReferenceRewrites(
               { sessionManager: { getSession } },
@@ -374,7 +377,7 @@ async function moveAsset(
         if (written.ok) {
           const ids = documentIdsOf(
             application.docRegistry,
-            written.rewritten.map(({ docName }) => docName),
+            written.rewritten.map(({ documentPath }) => documentPath),
           );
           await window?.settle(referrers);
           application.signal('files', directoryScopeOf([fromPath, outcome.to]));
@@ -382,8 +385,8 @@ async function moveAsset(
             {
               renamed: [],
               renamedAssets,
-              rewrittenDocs: written.rewritten.map(({ docName, rewrites }) => ({
-                path: docName,
+              rewrittenDocs: written.rewritten.map(({ documentPath, rewrites }) => ({
+                path: documentPath,
                 rewrites,
               })),
               skippedDocs: [],
@@ -393,11 +396,11 @@ async function moveAsset(
           );
         }
         try {
-          const rewrittenDocs = written.rewritten.map((entry) => entry.docName);
+          const rewrittenDocs = written.rewritten.map((entry) => entry.documentPath);
           const rewrittenNames = new Set(rewrittenDocs);
           const unrewrittenDocs = opened.entries
-            .map((entry) => entry.docName)
-            .filter((docName) => !rewrittenNames.has(docName));
+            .map((entry) => entry.documentPath)
+            .filter((documentPath) => !rewrittenNames.has(documentPath));
           const report = (
             halfApplied: AssetRenameHalfAppliedOutcome,
             assetPath: string,

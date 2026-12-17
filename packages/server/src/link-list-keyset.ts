@@ -9,11 +9,6 @@ export interface NamePage {
   readonly limit: number;
 }
 
-export interface PathKeyed<Entry> {
-  readonly path: string;
-  readonly entry: Entry;
-}
-
 export type NameRows<Row> = (
   from: string | undefined,
   inclusive: boolean,

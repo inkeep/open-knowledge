@@ -29,7 +29,7 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -169,8 +169,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.mdx',
-      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
+      activePath: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', documentPath: 'notes/source.mdx' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -446,7 +446,7 @@ describe('FileTree sidebar row drag', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/added.md',
+        documentPath: 'notes/added.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -516,7 +516,7 @@ describe('FileTree sidebar row drag', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/added.md',
+        documentPath: 'notes/added.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -544,7 +544,7 @@ describe('FileTree sidebar row drag', () => {
     });
 
     expect(openTargetMock).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'doc', docName: 'notes/source.mdx' }),
+      expect.objectContaining({ kind: 'doc', documentPath: 'notes/source.mdx' }),
       expect.anything(),
     );
   });

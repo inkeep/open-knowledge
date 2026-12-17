@@ -131,7 +131,7 @@ describe.each(PAGES)('a page with $name', (page) => {
         ytext: server.getText('source'),
         mdManager,
         schema,
-        docName: 'carried-link-definitions.md',
+        documentPath: 'carried-link-definitions.md',
       });
       try {
         seed(server, viewer, route, page.body);

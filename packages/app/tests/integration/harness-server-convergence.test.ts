@@ -55,7 +55,7 @@ describe('awaitConvergedServerText', () => {
     try {
       client.pauseSync();
       await agentWriteMd(server.port, 'held body\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -71,7 +71,7 @@ describe('awaitConvergedServerText', () => {
       expect(failure?.message).toContain('server Y.Text');
       expect(failure?.message).not.toContain('server has no document by that name');
 
-      expect(getServerState(server, client.docName)?.ytext.toString()).toContain('held body');
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toContain('held body');
       expect(client.ytext.toString()).not.toContain('held body');
     } finally {
       client.resumeSync();
@@ -91,7 +91,7 @@ describe('awaitConvergedServerText', () => {
         awaitConvergedServerText(server, client, { timeoutMs: 400, pollIntervalMs: 10 }),
       ).rejects.toThrow(/did not converge/);
 
-      expect(getServerState(server, client.docName)?.ytext.toString()).toBe('');
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toBe('');
       const clientChildren = client.fragment.toArray();
       expect(clientChildren).toHaveLength(initialChildren.length + 1);
       for (const [index, child] of initialChildren.entries()) {
@@ -108,7 +108,7 @@ describe('awaitConvergedServerText', () => {
     const client = await createTestClient(server.port, undefined, { syncControl: true });
     try {
       await agentWriteMd(server.port, 'alpha\n\nbravo\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       const seeded = await awaitConvergedServerText(server, client);
@@ -124,7 +124,7 @@ describe('awaitConvergedServerText', () => {
         awaitConvergedServerText(server, client, { timeoutMs: 400, pollIntervalMs: 10 }),
       ).rejects.toThrow(/did not converge/);
 
-      expect(getServerState(server, client.docName)?.ytext.toString()).toContain('alpha');
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toContain('alpha');
     } finally {
       client.setDropOutbound(false);
       await client.cleanup();
@@ -138,7 +138,7 @@ describe('awaitConvergedServerText', () => {
     });
     try {
       await agentWriteMd(server.port, 'alpha\n\nbravo\n', {
-        docName: reader.docName,
+        documentPath: reader.documentPath,
         position: 'replace',
       });
       expect(await awaitConvergedServerText(server, reader)).toContain('alpha');
@@ -185,7 +185,7 @@ describe('awaitConvergedServerText', () => {
 
       expect(failure).not.toBeNull();
       expect(failure?.message).toMatch(/did not converge/);
-      expect(failure?.message).toContain(client.docName);
+      expect(failure?.message).toContain(client.documentPath);
       expect(failure?.message).toMatch(/client Y\.Text \([1-9]\d* chars\)/);
       expect(failure?.message).not.toContain('server has no document by that name');
       expect(elapsedMs).toBeLessThan(1_000);
@@ -200,7 +200,7 @@ describe('awaitConvergedServerText', () => {
     const client = await createTestClient(server.port, undefined, { syncControl: true });
     try {
       await agentWriteMd(server.port, 'zero budget body\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       await awaitConvergedServerText(server, client);
@@ -211,7 +211,7 @@ describe('awaitConvergedServerText', () => {
 
       client.pauseSync();
       await agentWriteMd(server.port, 'held past the zero budget\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -233,7 +233,7 @@ describe('awaitConvergedServerText', () => {
     try {
       client.pauseSync();
       await agentWriteMd(server.port, 'cadence larger than budget\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -260,7 +260,7 @@ describe('awaitConvergedServerText', () => {
     try {
       client.pauseSync();
       await agentWriteMd(server.port, 'cadence smaller than budget\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -294,7 +294,7 @@ describe('awaitConvergedServerText', () => {
     try {
       client.pauseSync();
       await agentWriteMd(server.port, 'late body\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
 
@@ -313,7 +313,7 @@ describe('awaitConvergedServerText', () => {
       const converged = await pending;
       expect(converged).toContain('late body');
       expect(client.ytext.toString()).toBe(converged);
-      expect(getServerState(server, client.docName)?.ytext.toString()).toBe(converged);
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toBe(converged);
     } finally {
       await client.cleanup();
     }
@@ -329,7 +329,7 @@ describe('awaitConvergedServerText', () => {
 
       expect(converged).toContain('---');
       expect(client.ytext.toString()).toBe(converged);
-      expect(getServerState(server, client.docName)?.ytext.toString()).toBe(converged);
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toBe(converged);
     } finally {
       await client.cleanup();
     }
@@ -343,8 +343,9 @@ describe('awaitConvergedServerText', () => {
       });
       expect(await awaitConvergedServerText(server, client)).toContain(STALE_LINE);
 
-      const serverDoc = server.hocuspocus.documents.get(client.docName);
-      if (serverDoc === undefined) throw new Error(`the server has no document ${client.docName}`);
+      const serverDoc = server.hocuspocus.documents.get(client.documentPath);
+      if (serverDoc === undefined)
+        throw new Error(`the server has no document ${client.documentPath}`);
       const serverText = serverDoc.getText('source');
       const serverFragment = serverDoc.getXmlFragment('default');
       serverDoc.transact(() => {
@@ -362,7 +363,7 @@ describe('awaitConvergedServerText', () => {
         serverText.insert(serverText.length, '\nAnother source line.\n');
       }, 'source-peer');
 
-      expect(deferredDocs).toContain(client.docName);
+      expect(deferredDocs).toContain(client.documentPath);
       expect(serverText.toString()).not.toContain(OWED_LINE);
       await pollUntil(
         () => Y.equalSnapshots(Y.snapshot(serverDoc), Y.snapshot(client.doc)),

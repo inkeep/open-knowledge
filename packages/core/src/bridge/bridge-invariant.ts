@@ -5,7 +5,7 @@ export type BridgeInvariantSite = 'observer-b' | 'persistence' | 'test-harness';
 export interface BridgeInvariantViolation {
   site: BridgeInvariantSite;
   origin?: unknown;
-  docName?: string;
+  documentPath?: string;
   ytextSnapshot: string;
   fragmentMdSnapshot: string;
   unifiedDiff: string;
@@ -37,7 +37,7 @@ export function toBridgeInvariantLog(
   const base: BridgeInvariantLogPayload = {
     event: 'bridge-invariant-violation',
     site: violation.site,
-    'doc.name': violation.docName ?? null,
+    'doc.name': violation.documentPath ?? null,
     'tolerance-class-attempted': 'untracked',
     'normalize-equal-modulo-tolerance': false,
     ytextLen: violation.ytextSnapshot.length,
@@ -62,7 +62,7 @@ export class BridgeInvariantViolationError extends Error {
       typeof info.origin === 'string'
         ? info.origin
         : ((info.origin as { context?: { origin?: string } })?.context?.origin ?? 'unknown-object');
-    const docPart = info.docName ? ` doc='${info.docName}'` : '';
+    const docPart = info.documentPath ? ` doc='${info.documentPath}'` : '';
     super(
       `Bridge invariant violated [site='${info.site}'${docPart}, origin='${originLabel}'].\n` +
         `  Y.Text (${info.ytextSnapshot.length} chars): ${info.ytextSnapshot.slice(0, 200)}...\n` +

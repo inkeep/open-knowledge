@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   buildCorpus,
   buildDocSpec,
-  formatDocName,
+  formatPath,
   makePrng,
   pickContentBytes,
   pickFrontmatterDensity,
@@ -102,11 +102,11 @@ describe('pickFrontmatterDensity + pickImageCount', () => {
   });
 });
 
-describe('formatDocName', () => {
+describe('formatPath', () => {
   test('zero-pads to 3 digits for stable lexical sort', () => {
-    expect(formatDocName('vault', 1)).toBe('vault-001');
-    expect(formatDocName('vault', 42)).toBe('vault-042');
-    expect(formatDocName('broad', 100)).toBe('broad-100');
+    expect(formatPath('vault', 1)).toBe('vault-001');
+    expect(formatPath('vault', 42)).toBe('vault-042');
+    expect(formatPath('broad', 100)).toBe('broad-100');
   });
 });
 

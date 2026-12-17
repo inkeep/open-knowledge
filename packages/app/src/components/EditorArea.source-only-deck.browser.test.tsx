@@ -19,22 +19,22 @@ const NOTE_SOURCE = '# Orbit\n\nThe orbit of the moon.\n';
 const TEXT_DOC = 'scripts/orbit.ts';
 const TEXT_SOURCE = 'export const orbit = 1;\n';
 
-function providerFor(docName: string, source: string) {
+function providerFor(documentPath: string, source: string) {
   const document = new Y.Doc();
   document.getText('source').insert(0, source);
   return {
     document,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     on: () => {},
     off: () => {},
   } as unknown as HocuspocusProvider;
 }
 
-function docCtxFor(docName: string, source: string) {
+function docCtxFor(documentPath: string, source: string) {
   return {
-    activeDocName: docName,
-    activeProvider: providerFor(docName, source),
-    activeTarget: { kind: 'doc' as const, target: docName, docName },
+    activePath: documentPath,
+    activeProvider: providerFor(documentPath, source),
+    activeTarget: { kind: 'doc' as const, target: documentPath, documentPath },
     activeNewTabId: null,
     focusedPaneId: 'pane-test',
     recycleDocument: () => {},
@@ -101,7 +101,7 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
         activityMount: ReactNode;
       }) => ReactNode;
     }) => (
@@ -109,7 +109,7 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
         {renderPane({
           pane: { id: 'pane-test' },
           isFocused: true,
-          activityDocName: null,
+          activityPath: null,
           activityMount: null,
         })}
       </div>
@@ -127,10 +127,10 @@ vi.doMock('@/components/DocPanel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/DocPanel')>();
   return {
     ...actual,
-    DocPanel: ({ docName, isSourceMode }: { docName: string; isSourceMode: boolean }) => (
+    DocPanel: ({ documentPath, isSourceMode }: { documentPath: string; isSourceMode: boolean }) => (
       <div
         data-testid="document-panel-mount"
-        data-doc={docName}
+        data-doc={documentPath}
         data-source-mode={String(isSourceMode)}
       />
     ),
@@ -140,8 +140,8 @@ vi.doMock('./BottomComposer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./BottomComposer')>();
   return {
     ...actual,
-    BottomComposer: ({ docName, surface }: { docName: string; surface?: string }) => (
-      <div data-testid="bottom-composer" data-doc={docName} data-surface={surface ?? ''} />
+    BottomComposer: ({ documentPath, surface }: { documentPath: string; surface?: string }) => (
+      <div data-testid="bottom-composer" data-doc={documentPath} data-surface={surface ?? ''} />
     ),
   };
 });
@@ -152,11 +152,11 @@ const BRAIN_ID = parseDeviceBrainId('7b2e4c10-5d3a-4f6b-9c8e-1a2b3c4d5e6f');
 if (BRAIN_ID === undefined) throw new Error('the fixture brain id was refused');
 
 function renderEditorArea(
-  docName: string,
+  documentPath: string,
   source: string,
   editorMode: 'source' | 'wysiwyg' = 'wysiwyg',
 ) {
-  docCtx = docCtxFor(docName, source);
+  docCtx = docCtxFor(documentPath, source);
   renderWithI18n(
     <TooltipProvider>
       <FileSidebarProvider>
@@ -279,7 +279,7 @@ describe('a Slidev deck shown as source in a Desktop brain, with the stored mode
     });
     renderWithI18n(
       <SourceEditor
-        docName={name}
+        documentPath={name}
         provider={provider}
         ytext={provider.document.getText('source')}
         isSourceModeActive

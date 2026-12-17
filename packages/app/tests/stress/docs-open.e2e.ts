@@ -307,10 +307,10 @@ async function expectEditorShowsHeading(
         const doc = active?.provider.document;
         return {
           hash: window.location.hash,
-          activeDocName: pool?.getActiveDocName() ?? null,
+          activePath: pool?.getActivePath() ?? null,
           active: active
             ? {
-                docName: active.docName,
+                documentPath: active.documentPath,
                 syncState: active.syncState,
                 hasSynced: active.hasSynced,
                 providerSynced: active.provider.isSynced,
@@ -319,7 +319,7 @@ async function expectEditorShowsHeading(
             : null,
           poolEntries: pool
             ? [...pool.entries.values()].map((entry) => ({
-                docName: entry.docName,
+                documentPath: entry.documentPath,
                 syncState: entry.syncState,
                 hasSynced: entry.hasSynced,
               }))
@@ -364,7 +364,7 @@ async function expectEditorShowsHeading(
   }
 }
 
-async function gateDocumentConnections(page: Page, docName: string) {
+async function gateDocumentConnections(page: Page, documentPath: string) {
   let mode: 'allow' | 'refuse' | 'disconnect' | 'hold' = 'allow';
   const pending = new Map<string, Array<() => void>>();
   await page.routeWebSocket(/\/collab(?:\?|$)/, (socket) => {
@@ -377,7 +377,7 @@ async function gateDocumentConnections(page: Page, docName: string) {
       }
       const decoder = decoding.createDecoder(message);
       const key = decoding.readVarString(decoder);
-      if (key.split('\0')[0] !== docName || mode === 'allow') {
+      if (key.split('\0')[0] !== documentPath || mode === 'allow') {
         destination.send(message);
         return;
       }
@@ -1342,9 +1342,10 @@ test.describe('docs-open — hybrid navigation UX', () => {
       if (!pool) throw new Error('provider pool not available');
       const priorSyncPending: boolean[] = [];
       const recycle = pool.recycle.bind(pool);
-      pool.recycle = (docName) => {
-        if (docName === 'doc-b.md') priorSyncPending.push(!sync.__syncPromiseSettled(docName));
-        recycle(docName);
+      pool.recycle = (documentPath) => {
+        if (documentPath === 'doc-b.md')
+          priorSyncPending.push(!sync.__syncPromiseSettled(documentPath));
+        recycle(documentPath);
       };
       return { priorSyncPending, isPending: () => !sync.__syncPromiseSettled('doc-b.md') };
     });
@@ -1414,11 +1415,11 @@ test.describe('docs-open — hybrid navigation UX', () => {
     const before = await page.evaluate(() => {
       const pool = window.__providerPool;
       return {
-        activeDocName: pool?.getActiveDocName() ?? null,
+        activePath: pool?.getActivePath() ?? null,
         poolSize: pool?.entries?.size ?? -1,
       };
     });
-    expect(before.activeDocName).toBe('doc-a.md');
+    expect(before.activePath).toBe('doc-a.md');
     expect(before.poolSize).toBe(1);
 
     await page.evaluate(() => {
@@ -1438,19 +1439,19 @@ test.describe('docs-open — hybrid navigation UX', () => {
     page,
     api,
   }) => {
-    const docName = 'mdx-sidebar-proof';
+    const documentPath = 'mdx-sidebar-proof';
     const mdxBody = '# MDX Sidebar Proof\n\nContent rendered from a .mdx file via sidebar click.\n';
-    await api.seedDocs([{ name: `${docName}.mdx`, markdown: mdxBody }]);
+    await api.seedDocs([{ name: `${documentPath}.mdx`, markdown: mdxBody }]);
 
     await page.goto('/');
-    await openFromSidebar(page, `${docName}.mdx`);
+    await openFromSidebar(page, `${documentPath}.mdx`);
     await waitForActiveProviderSynced(page);
 
     await expect(page.getByText('Content rendered from a .mdx file')).toBeVisible({
       timeout: 30_000,
     });
     await expect(
-      page.getByRole('main').getByRole('button', { name: `${docName}.mdx`, exact: true }),
+      page.getByRole('main').getByRole('button', { name: `${documentPath}.mdx`, exact: true }),
     ).toBeVisible();
   });
 });
@@ -1541,10 +1542,10 @@ test.describe('docs-open — WS-interception scenarios', () => {
     await openFromSidebar(page, 'doc-b.md');
 
     await expect
-      .poll(() => page.evaluate(() => window.__providerPool?.getActiveDocName() ?? null))
+      .poll(() => page.evaluate(() => window.__providerPool?.getActivePath() ?? null))
       .toBe('doc-b.md');
     const state = await page.evaluate(() => ({
-      activeDoc: window.__providerPool?.getActiveDocName() ?? null,
+      activeDoc: window.__providerPool?.getActivePath() ?? null,
       isSynced: window.__activeProvider?.isSynced ?? null,
     }));
     expect(state.activeDoc).toBe('doc-b.md');

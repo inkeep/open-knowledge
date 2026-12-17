@@ -73,7 +73,7 @@ async function settleSource(page: Page, needle: string): Promise<void> {
   );
 }
 
-let docName: string;
+let documentPath: string;
 let errors: LogEntry[];
 
 test.beforeEach(async ({ page, api }) => {
@@ -85,12 +85,12 @@ test.beforeEach(async ({ page, api }) => {
     errors.push({ type: 'uncaught', text: err.message });
   });
 
-  docName = `keystroke-danger-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  documentPath = `keystroke-danger-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  await api.replaceDoc(docName, CALLOUT);
+  await api.replaceDoc(documentPath, CALLOUT);
   await page.waitForFunction(
     () => Boolean(window.__activeEditor) && (document.body.textContent ?? '').includes('Note:'),
     null,

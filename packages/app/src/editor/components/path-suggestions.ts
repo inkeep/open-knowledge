@@ -29,12 +29,12 @@ export function pathSuggestions(
 ): readonly Suggestion[] {
   const items = Array.from(
     paths,
-    (path): PageItem => ({ kind, docName: path, title: toTitle(path) }),
+    (path): PageItem => ({ kind, documentPath: path, title: toTitle(path) }),
   );
   const found = filterPages(items, pathTyped(query), undefined, SUGGESTIONS_SOUGHT);
-  return found.map(({ docName, title }) => ({
-    value: toValue(docName),
+  return found.map(({ documentPath, title }) => ({
+    value: toValue(documentPath),
     label: escapeNameForDisplay(title),
-    detail: title === docName ? undefined : escapeNameForDisplay(docName),
+    detail: title === documentPath ? undefined : escapeNameForDisplay(documentPath),
   }));
 }

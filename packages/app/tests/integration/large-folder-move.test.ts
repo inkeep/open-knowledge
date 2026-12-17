@@ -67,7 +67,8 @@ async function boot(contentDir: string): Promise<RestartableServer> {
 
 async function listedUnder(server: RestartableServer, folder: string): Promise<number> {
   return (await readBrainListing(server.port, {})).items.filter(
-    (entry) => entry.kind === 'document' && entry.docName?.startsWith(`${folder}/doc-`) === true,
+    (entry) =>
+      entry.kind === 'document' && entry.documentPath?.startsWith(`${folder}/doc-`) === true,
   ).length;
 }
 

@@ -66,13 +66,13 @@ function addExtension(host: LocalFolderHost, extension: Extension): void {
   });
 }
 
-function holdFirstLoad(host: LocalFolderHost, docName: string) {
+function holdFirstLoad(host: LocalFolderHost, documentPath: string) {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let loads = 0;
   addExtension(host, {
     async onLoadDocument({ documentName }) {
-      if (documentName !== docName) return;
+      if (documentName !== documentPath) return;
       loads += 1;
       if (loads > 1) return;
       reached.resolve();
@@ -87,11 +87,11 @@ function holdFirstLoad(host: LocalFolderHost, docName: string) {
   };
 }
 
-function countUnloads(host: LocalFolderHost, docName: string): () => number {
+function countUnloads(host: LocalFolderHost, documentPath: string): () => number {
   let unloads = 0;
   addExtension(host, {
     async afterUnloadDocument({ documentName }) {
-      if (documentName === docName) unloads += 1;
+      if (documentName === documentPath) unloads += 1;
     },
   });
   return () => unloads;
@@ -108,10 +108,10 @@ function nthCall<Args extends readonly unknown[]>(matches: (...args: Args) => bo
   };
 }
 
-function observeDocumentLoads(host: LocalFolderHost, docName: string, n: number) {
+function observeDocumentLoads(host: LocalFolderHost, documentPath: string, n: number) {
   const { hocuspocus } = host.runtime;
   const createDocument = hocuspocus.createDocument;
-  const call = nthCall((name: string) => name === docName, n);
+  const call = nthCall((name: string) => name === documentPath, n);
   hocuspocus.createDocument = function (this: Collaboration, ...args) {
     call.record(args[0]);
     return createDocument.apply(this, args);
@@ -125,7 +125,7 @@ function observeDocumentLoads(host: LocalFolderHost, docName: string, n: number)
 function observeSessionRequests(host: LocalFolderHost, agentId: string, n: number) {
   const { sessionManager } = host.runtime.application;
   const getSession = sessionManager.getSession;
-  const call = nthCall((_docName: string, requested?: string) => requested === agentId, n);
+  const call = nthCall((_documentPath: string, requested?: string) => requested === agentId, n);
   sessionManager.getSession = function (this: typeof sessionManager, ...args) {
     call.record(args[0], args[1]);
     return getSession.apply(this, args);
@@ -192,8 +192,8 @@ function nameSettles(
   return witnessed.promise.finally(unsubscribe);
 }
 
-async function openDirectly(host: LocalFolderHost, docName: string) {
-  const connection = await host.runtime.hocuspocus.openDirectConnection(docName);
+async function openDirectly(host: LocalFolderHost, documentPath: string) {
+  const connection = await host.runtime.hocuspocus.openDirectConnection(documentPath);
   cleanups.push(() => connection.disconnect());
   return connection;
 }
@@ -201,8 +201,8 @@ async function openDirectly(host: LocalFolderHost, docName: string) {
 function agentWrite(host: LocalFolderHost, agentId: string, markdown: string) {
   return host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'notes.md',
-    body: { docName: 'notes.md', markdown, position: 'append' },
+    documentPath: 'notes.md',
+    body: { documentPath: 'notes.md', markdown, position: 'append' },
     agent: {
       rawAgentId: agentId,
       suppliedWriterId: undefined,
@@ -225,13 +225,13 @@ function agentWrite(host: LocalFolderHost, agentId: string, markdown: string) {
 async function writeByIdOrCreate(
   host: LocalFolderHost,
   agentId: string,
-  docName: string,
+  documentPath: string,
   content: string,
 ): Promise<Response> {
   const brain = `${host.url}/v1/brains/local`;
   const headers = { 'content-type': 'application/json', [SESSION_ID_HEADER]: agentId };
   const lookup = await fetch(
-    `${brain}/documents/lookup?${new URLSearchParams({ path: docName })}`,
+    `${brain}/documents/lookup?${new URLSearchParams({ path: documentPath })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   let id: string;
@@ -239,7 +239,7 @@ async function writeByIdOrCreate(
     const created = await fetch(`${brain}/documents`, {
       method: 'POST',
       headers: { 'openknowledge-connection-type': 'cli', ...headers },
-      body: JSON.stringify({ path: docName, content: '' }),
+      body: JSON.stringify({ path: documentPath, content: '' }),
     });
     if (created.status !== 201) return created;
     id = ((await created.json()) as { document: { id: string } }).document.id;
@@ -254,30 +254,37 @@ async function writeByIdOrCreate(
   });
 }
 
-function writeOverV1(host: LocalFolderHost, agentId: string, docName: string, content: string) {
-  const answered = writeByIdOrCreate(host, agentId, docName, content).then(async (response) => ({
-    status: response.status,
-    retryAfter: response.headers.get('retry-after'),
-    body: (await response.json()) as {
-      readonly code?: string;
-      readonly message?: string;
-      readonly data?: Record<string, unknown>;
-    },
-  }));
+function writeOverV1(
+  host: LocalFolderHost,
+  agentId: string,
+  documentPath: string,
+  content: string,
+) {
+  const answered = writeByIdOrCreate(host, agentId, documentPath, content).then(
+    async (response) => ({
+      status: response.status,
+      retryAfter: response.headers.get('retry-after'),
+      body: (await response.json()) as {
+        readonly code?: string;
+        readonly message?: string;
+        readonly data?: Record<string, unknown>;
+      },
+    }),
+  );
   cleanups.push(() => answered.catch(() => undefined));
   return answered;
 }
 
-async function settledSource(host: LocalFolderHost, docName: DocumentPath) {
+async function settledSource(host: LocalFolderHost, documentPath: DocumentPath) {
   const persistence = host.localBrain.storage.collaborationPersistence;
   await persistence.drain?.(5_000, { stop: false });
-  const head = await persistence.readStoredHead(docName);
+  const head = await persistence.readStoredHead(documentPath);
   return head.ok ? head.content : undefined;
 }
 
-async function endInStore(host: LocalFolderHost, docName: DocumentPath) {
-  const docId = host.localBrain.storage.docRegistry.idForPath(docName);
-  if (docId === undefined) throw new Error(`${docName} is not registered`);
+async function endInStore(host: LocalFolderHost, documentPath: DocumentPath) {
+  const docId = host.localBrain.storage.docRegistry.idForPath(documentPath);
+  if (docId === undefined) throw new Error(`${documentPath} is not registered`);
   await host.localBrain.storage.transactCanonical((tx) => {
     const deletedAt = Date.now();
     tx.query('UPDATE docs SET deleted_at = ?, restorable_until = ? WHERE doc_id = ?', [
@@ -288,10 +295,10 @@ async function endInStore(host: LocalFolderHost, docName: DocumentPath) {
   });
 }
 
-function refuseNextLoadAdmission(host: LocalFolderHost, docName: DocumentPath) {
+function refuseNextLoadAdmission(host: LocalFolderHost, documentPath: DocumentPath) {
   const { admission } = host.runtime;
   const admit = admission.admit;
-  const keys = new Set(admission.keysForName(docName));
+  const keys = new Set(admission.keysForName(documentPath));
   let refusals = 0;
   admission.admit = function (this: typeof admission, requested, purpose) {
     const targets = [...requested];
@@ -307,11 +314,11 @@ function refuseNextLoadAdmission(host: LocalFolderHost, docName: DocumentPath) {
   return () => refusals;
 }
 
-function refuseInsideFirstLoad(host: LocalFolderHost, docName: string, refusal: () => Error) {
+function refuseInsideFirstLoad(host: LocalFolderHost, documentPath: string, refusal: () => Error) {
   let thrown = 0;
   addExtension(host, {
     async onLoadDocument({ documentName }) {
-      if (documentName !== docName || thrown > 0) return;
+      if (documentName !== documentPath || thrown > 0) return;
       thrown += 1;
       throw refusal();
     },
@@ -438,9 +445,9 @@ test('agent writes joined on a load that outlives the deletion of their page are
     repeated,
     second,
   ]);
-  expect(firstRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
+  expect(firstRefusal).toMatchObject({ name: 'DocumentClosingError', documentPath: 'notes.md' });
   expect(repeatedRefusal).toBe(firstRefusal);
-  expect(secondRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
+  expect(secondRefusal).toMatchObject({ name: 'DocumentClosingError', documentPath: 'notes.md' });
   expect(secondRefusal).not.toBe(firstRefusal);
   expect(unloads()).toBe(1);
   expect(load.loads()).toBe(1);
@@ -498,7 +505,7 @@ test('writes and a restore on a page whose lifetime ended in the store before th
   const rolledBack = await restore(host, documentId, version);
 
   expect(legacy).toEqual(
-    expect.objectContaining({ name: 'DocumentClosingError', docName: 'notes.md' }),
+    expect.objectContaining({ name: 'DocumentClosingError', documentPath: 'notes.md' }),
   );
   expect(v1, JSON.stringify(v1.body)).toMatchObject({
     status: 429,
@@ -604,7 +611,7 @@ test('a write to a page registered under the name of a renamed page still loadin
     },
   });
   expect(refused.body.data).toBeUndefined();
-  expect(await opening).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
+  expect(await opening).toMatchObject({ name: 'DocumentClosingError', documentPath: 'notes.md' });
   expect(registry.idForPath(storedDocumentPath('notes.md'))).toBe(replacement);
   expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe('');
   expect(await settledSource(host, storedDocumentPath('archive/notes.md'))).toBe(replacedSource);

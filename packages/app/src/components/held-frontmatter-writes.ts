@@ -30,8 +30,8 @@ export function writeHeldFrontmatter(
   provider: HocuspocusProvider,
   held: HeldFrontmatterWrites,
 ): HeldFrontmatterWriteOutcome {
-  const docName = provider.configuration.name ?? '';
-  const binding = withPreviewTabPromotion(bindFrontmatterDoc(provider), docName);
+  const documentPath = provider.configuration.name ?? '';
+  const binding = withPreviewTabPromotion(bindFrontmatterDoc(provider), documentPath);
   const written = binding.current().map;
   const patch: FrontmatterPatch = {};
   for (const [key, value] of Object.entries(held.properties)) {
@@ -48,7 +48,7 @@ export function writeHeldFrontmatter(
   binding.dispose();
   if (!result.ok) {
     console.warn('[PropertyPanel] held property write failed:', {
-      docName,
+      documentPath,
       keys: Object.keys(patch),
       error: result.error,
     });
@@ -56,7 +56,7 @@ export function writeHeldFrontmatter(
   }
   if (namesTaken.length > 0)
     console.warn('[PropertyPanel] held property not written, name taken meanwhile:', {
-      docName,
+      documentPath,
       keys: namesTaken,
     });
   return { ok: true, namesTaken };

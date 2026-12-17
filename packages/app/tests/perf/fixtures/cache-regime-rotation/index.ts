@@ -3,7 +3,7 @@ export { BROAD_CYCLE_DURATION_MS, broadFixture } from './broad.ts';
 export {
   buildCorpus,
   buildDocSpec,
-  formatDocName,
+  formatPath,
   makePrng,
   pickContentBytes,
   pickFrontmatterDensity,

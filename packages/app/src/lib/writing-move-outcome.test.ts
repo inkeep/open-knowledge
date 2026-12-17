@@ -164,15 +164,15 @@ describe('the outcome of moving setup writing', () => {
         return { ...actualRecovery };
       });
       try {
-        for (const docName of saved) {
+        for (const documentPath of saved) {
           const copy = {
             accountId,
             storageScope: cloudBrainScope(accountId),
             branch: 'main',
-            docName,
+            documentPath,
           };
           await writeAccountBoundCopy(copy, Y.encodeStateAsUpdate(draft));
-          if (docName === 'sent.md')
+          if (documentPath === 'sent.md')
             noteCopyDelivered(
               accountId,
               brainId,
@@ -193,7 +193,7 @@ describe('the outcome of moving setup writing', () => {
         } else {
           expect(attempts).toBe(1);
           expect(await pendingWritingFiles(accountId, brainId)).toContainEqual({
-            docName: 'launch.md',
+            documentPath: 'launch.md',
             markdown: '# Launch',
           });
         }

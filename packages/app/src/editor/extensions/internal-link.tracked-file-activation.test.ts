@@ -1,4 +1,5 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
@@ -29,20 +30,13 @@ afterAll(() => {
 
 const liveEditors = new Set<Editor>();
 
-const PAGES = new Set(['NonMd', 'docs/guide']);
-
-function listedAt(paths: Record<string, string>) {
-  return documentIndexOf(
-    new Map(Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)])),
-    true,
-  );
-}
+const PAGES = createTargetNamespace('document', ['NonMd.md', 'docs/guide.md']);
 
 beforeEach(() => {
   __resetPageListCacheForTests();
   setPageListCache({
     pages: PAGES,
-    documentIndex: listedAt({ NonMd: 'NonMd.md', 'docs/guide': 'docs/guide.md' }),
+    documentIndex: documentIndexOf(new Set(Array.from(PAGES, storedDocumentPath)), true),
     folderPaths: new Set(['docs', 'media']),
     assetPaths: new Set(['media/photo.png']),
     filePaths: new Set(['docs/Makefile', 'docs/script.py']),
@@ -69,7 +63,7 @@ function mountLink(href: string): {
     content: `<p><a href="${href}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'NonMd.md' }),
+      InternalLink.configure({ documentPath: 'NonMd.md' }),
     ],
   });
   liveEditors.add(editor);

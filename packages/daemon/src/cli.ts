@@ -91,7 +91,7 @@ function logRecoveryEvent(logger: DaemonLogger, event: DaemonEvent): void {
       logger.info(
         {
           incidentId: event.incidentId,
-          doc: event.docName,
+          doc: event.documentPath,
           relPath: event.relPath,
           reason: event.reason,
           owner: event.owner,
@@ -105,7 +105,7 @@ function logRecoveryEvent(logger: DaemonLogger, event: DaemonEvent): void {
       logger.info(
         {
           incidentId: event.incidentId,
-          doc: event.docName,
+          doc: event.documentPath,
           relPath: event.relPath,
           how: event.how,
         },
@@ -114,7 +114,7 @@ function logRecoveryEvent(logger: DaemonLogger, event: DaemonEvent): void {
       return;
     case 'repair':
       logger.info(
-        { scope: event.scope, doc: event.docName, outcome: event.outcome },
+        { scope: event.scope, doc: event.documentPath, outcome: event.outcome },
         'repair finished',
       );
       return;

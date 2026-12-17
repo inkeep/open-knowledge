@@ -74,8 +74,8 @@ test.describe('re-docking a pane by its tab strip', () => {
     page,
     api,
   }) => {
-    const docName = await seedDoc(api, 'left-of-editor');
-    await openWebLayout(page, docName, VIEWPORT);
+    const documentPath = await seedDoc(api, 'left-of-editor');
+    await openWebLayout(page, documentPath, VIEWPORT);
     await setHeaderPane(page, 'agents', true);
     expect(await agentsSitsLeftOfEditor(page)).toBe(false);
     const editor = await rectOf(page, 'editor');
@@ -105,8 +105,8 @@ test.describe('re-docking a pane by its tab strip', () => {
     page,
     api,
   }) => {
-    const docName = await seedDoc(api, 'swap');
-    await openWebLayout(page, docName, VIEWPORT);
+    const documentPath = await seedDoc(api, 'swap');
+    await openWebLayout(page, documentPath, VIEWPORT);
     await setHeaderPane(page, 'agents', true);
     const editor = await rectOf(page, 'editor');
     const agents = await rectOf(page, 'agents');
@@ -125,8 +125,8 @@ test.describe('re-docking a pane by its tab strip', () => {
     page,
     api,
   }) => {
-    const docName = await seedDoc(api, 'escape');
-    await openWebLayout(page, docName, VIEWPORT);
+    const documentPath = await seedDoc(api, 'escape');
+    await openWebLayout(page, documentPath, VIEWPORT);
     await setHeaderPane(page, 'agents', true);
     const before = { agents: await rectOf(page, 'agents'), editor: await rectOf(page, 'editor') };
 
@@ -147,8 +147,8 @@ test.describe('re-docking a pane by its tab strip', () => {
   });
 
   test('the palette moves Agents to the left edge and shows it', async ({ page, api }) => {
-    const docName = await seedDoc(api, 'palette');
-    await openWebLayout(page, docName, VIEWPORT);
+    const documentPath = await seedDoc(api, 'palette');
+    await openWebLayout(page, documentPath, VIEWPORT);
     await expect(page.locator('[data-dock-unit="agents"]')).toHaveAttribute(
       'data-dock-unit-off',
       '',

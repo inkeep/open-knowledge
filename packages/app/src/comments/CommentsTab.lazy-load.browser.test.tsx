@@ -29,7 +29,7 @@ import { CommentsTab } from './CommentsTab';
 afterEach(cleanup);
 
 test('the cloud comments panel loads on demand, with a busy Comments panel until it arrives', async () => {
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const loading = screen.getByRole('region', { name: 'Comments' });
   expect(loading.getAttribute('aria-busy')).toBe('true');

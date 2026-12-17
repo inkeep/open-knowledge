@@ -32,14 +32,14 @@ function viewAfter(...events: ShareDialogEvent[]): ShareDialogView {
   return state.view;
 }
 
-const opened = { kind: 'opened', docName: 'launch-plan', tab: 'share' } as const;
+const opened = { kind: 'opened', documentPath: 'launch-plan', tab: 'share' } as const;
 const onPublish = { ...opened, tab: 'publish' } as const;
 
 describe('opening and closing', () => {
   test('opening on a tab shows that tab for the page', () => {
     expect(run(opened)).toEqual({
       kind: 'open',
-      docName: 'launch-plan',
+      documentPath: 'launch-plan',
       view: { kind: 'share', removed: null },
     });
     expect(viewAfter(onPublish)).toEqual({ kind: 'publish', focus: null });
@@ -77,7 +77,7 @@ describe('opening and closing', () => {
   test('opening again starts from the chosen tab, not the view it closed from', () => {
     expect(run(onPublish, { kind: 'unpublish-started' }, { kind: 'dismissed' }, opened)).toEqual({
       kind: 'open',
-      docName: 'launch-plan',
+      documentPath: 'launch-plan',
       view: { kind: 'share', removed: null },
     });
   });

@@ -459,7 +459,7 @@ export function createBrainApplication(options: BrainApplicationOptions) {
           ...(admitResident === undefined ? {} : { admitDocument: admitResident }),
         },
         resolveEmbed && !input.embedResolver
-          ? { ...input, embedResolver: { resolveEmbed, sourcePath: input.docName } }
+          ? { ...input, embedResolver: { resolveEmbed, sourcePath: input.documentPath } }
           : input,
       ),
     signal: (channel: BrainDerivedViewChannel, scope?: CC1SignalScope) =>

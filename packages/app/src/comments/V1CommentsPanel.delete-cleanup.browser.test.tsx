@@ -114,7 +114,7 @@ function renderPanel(isEditable: boolean) {
     <TooltipProvider>
       <V1CommentsPanel
         docId="doc_01m7p56r9wf3jtg6dpvx1et023"
-        docName="config.json"
+        documentPath="config.json"
         editor={{ on: () => {}, off: () => {}, isEditable } as unknown as Editor}
         principalId="principal-me"
       />

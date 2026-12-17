@@ -1,5 +1,5 @@
 import {
-  isPresenceSentinelDocName,
+  isPresenceSentinelRoom,
   isPublishedAsAgent,
   threadAgentSessionId,
 } from '@inkeep/openknowledge-core/types/awareness';
@@ -10,7 +10,7 @@ import {
   presenceEntryWriter,
 } from '@/lib/agent-presence';
 import { getFollowPrincipalId } from '@/lib/follow-principal';
-import { sanitizeDocName } from './follow-file';
+import { sanitizePath } from './follow-file';
 
 export interface PresenceWrite {
   doc: string;
@@ -34,12 +34,12 @@ export function latestThreadWrite(
       if (writer === null || !isPublishedAsAgent(writer, chat, ownPrincipalId)) continue;
       if (!hasReadableFollowFields(entry)) continue;
       if (!entry.currentDoc) continue;
-      if (isPresenceSentinelDocName(entry.currentDoc)) continue;
+      if (isPresenceSentinelRoom(entry.currentDoc)) continue;
       const docTs = entry.docTs;
       if (docTs === undefined) continue;
       if (now - docTs >= AGENT_PRESENCE_STALE_MS) continue;
       if (latest !== null && docTs <= latest.ts) continue;
-      const doc = sanitizeDocName(entry.currentDoc);
+      const doc = sanitizePath(entry.currentDoc);
       if (doc === null) continue;
       latest = { doc, ts: docTs };
     }

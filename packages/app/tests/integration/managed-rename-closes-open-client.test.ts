@@ -30,7 +30,7 @@ describe('the managed rename spine closes the socket, so the tab is not stranded
     server = await createTestServer();
     expect((await fileActionsAt(server).createFolder({ path: OLD_FOLDER })).status).toBe(201);
     await createPageRequest(server, { path: OLD_DOC });
-    await agentWriteMd(server.port, BODY, { docName: OLD_DOC, position: 'replace' });
+    await agentWriteMd(server.port, BODY, { documentPath: OLD_DOC, position: 'replace' });
     await pollUntil(async () => (await getHeadings(server.port, OLD_DOC)).status === 200, 15_000);
     client = await createTestClient(server.port, OLD_DOC, { skipInvariantWatcher: true });
     client.provider.on('close', (event: unknown) => {

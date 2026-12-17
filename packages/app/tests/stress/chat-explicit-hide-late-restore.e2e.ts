@@ -22,8 +22,8 @@ test('a hidden Chat stays hidden through late thread restoration until its short
   api,
   workerServer,
 }) => {
-  const docName = `chat-hidden-restore-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Chat late restoration\n' }]);
+  const documentPath = `chat-hidden-restore-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat late restoration\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
   const heldServerFrames: string[] = [];
   const observedRosters: string[][] = [];
@@ -75,7 +75,7 @@ test('a hidden Chat stays hidden through late thread restoration until its short
 
   try {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const button = page.getByTestId('header-pane-button-agents');

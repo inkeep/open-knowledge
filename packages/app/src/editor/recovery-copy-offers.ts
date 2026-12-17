@@ -8,7 +8,7 @@ export interface RecoveryVersion {
 
 export interface RecoveryCopyActions {
   readonly version?: RecoveryVersion;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly onSave: (() => void) | undefined;
   readonly onDownload: () => void;
   readonly onDiscard: () => Promise<boolean | undefined>;

@@ -1782,17 +1782,17 @@ export const removedDocsJournal = sqliteTable(
     brainId: text('brain_id')
       .notNull()
       .references(() => brains.brainId),
-    docName: text('doc_name').notNull(),
+    documentPath: text('doc_name').notNull(),
     kind: text('kind', { enum: ['deleted', 'renamed'] }).notNull(),
-    newDocName: text('new_doc_name'),
+    newDocumentPath: text('new_doc_name'),
     addedAt: integer('added_at').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.brainId, t.docName] }),
+    primaryKey({ columns: [t.brainId, t.documentPath] }),
     check('removed_docs_journal_kind', sql`${t.kind} IN ('deleted', 'renamed')`),
     check(
       'removed_docs_journal_rename_target',
-      sql`(${t.kind} = 'renamed') = (${t.newDocName} IS NOT NULL)`,
+      sql`(${t.kind} = 'renamed') = (${t.newDocumentPath} IS NOT NULL)`,
     ),
   ],
 );

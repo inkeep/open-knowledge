@@ -486,7 +486,11 @@ describe('an outside write in the same batch as an own save', () => {
     );
 
     expect(dispatched).toHaveLength(1);
-    expect(dispatched[0]).toMatchObject({ kind: 'update', docName: 'merged.md', content: outside });
+    expect(dispatched[0]).toMatchObject({
+      kind: 'update',
+      documentPath: 'merged.md',
+      content: outside,
+    });
     expect(
       getWatcherDecisionRingSnapshot().filter(
         (record) => record.decision === 'outside-write-over-own-write',
@@ -526,7 +530,7 @@ describe('an outside write in the same batch as an own save', () => {
 
     expect(dispatched.at(-1)).toMatchObject({
       kind: 'create',
-      docName: 'recreated.md',
+      documentPath: 'recreated.md',
       content: outside,
     });
     expect(
@@ -606,7 +610,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('doc.md');
+      expect(events[0].documentPath).toBe('doc.md');
       expect(events[0].content).toBe('# Updated\n');
     }
   });
@@ -630,7 +634,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('empty.md');
+      expect(events[0].documentPath).toBe('empty.md');
       expect(events[0].content).toBe('');
     }
   });
@@ -644,7 +648,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('cleared.md');
+      expect(events[0].documentPath).toBe('cleared.md');
       expect(events[0].content).toBe('');
     }
   });
@@ -657,7 +661,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('delete');
     if (events[0].kind === 'delete') {
-      expect(events[0].docName).toBe('gone.md');
+      expect(events[0].documentPath).toBe('gone.md');
     }
   });
 
@@ -681,8 +685,8 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('rename');
     if (events[0].kind === 'rename') {
-      expect(events[0].oldDocName).toBe('old-name.md');
-      expect(events[0].newDocName).toBe('new-name.md');
+      expect(events[0].oldDocumentPath).toBe('old-name.md');
+      expect(events[0].newDocumentPath).toBe('new-name.md');
       expect(events[0].content).toBe(content);
     }
   });
@@ -807,7 +811,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('docs/guide.md');
+      expect(events[0].documentPath).toBe('docs/guide.md');
     }
   });
 });
@@ -921,7 +925,7 @@ describe('startWatcher file index', () => {
     const event = {
       kind: 'create' as const,
       path: resolve(contentDir, 'new-file.md'),
-      docName: 'new-file.md',
+      documentPath: 'new-file.md',
       content: '# New File\n',
     };
     updateFileIndex(event, index);
@@ -935,7 +939,7 @@ describe('startWatcher file index', () => {
     const event = {
       kind: 'delete' as const,
       path: resolve(contentDir, 'existing.md'),
-      docName: 'existing.md',
+      documentPath: 'existing.md',
     };
     updateFileIndex(event, index);
     expect(index.has('existing.md')).toBe(false);
@@ -947,7 +951,7 @@ describe('startWatcher file index', () => {
     const event = {
       kind: 'update' as const,
       path: resolve(contentDir, 'doc.md'),
-      docName: 'doc.md',
+      documentPath: 'doc.md',
       content: '# Updated content with more text\n',
     };
     updateFileIndex(event, index);
@@ -963,8 +967,8 @@ describe('startWatcher file index', () => {
       kind: 'rename' as const,
       oldPath: resolve(contentDir, 'old-name.md'),
       newPath: resolve(contentDir, 'new-name.md'),
-      oldDocName: 'old-name.md',
-      newDocName: 'new-name.md',
+      oldDocumentPath: 'old-name.md',
+      newDocumentPath: 'new-name.md',
       content: '# Renamed\n',
     };
     updateFileIndex(event, index);
@@ -980,7 +984,7 @@ describe('startWatcher file index', () => {
       {
         kind: 'create' as const,
         path: resolve(contentDir, 'doc.md'),
-        docName: 'doc.md',
+        documentPath: 'doc.md',
         content: '---\ntitle: Created\nicon: 🚀\n---\n\nBody\n',
       },
       index,
@@ -992,7 +996,7 @@ describe('startWatcher file index', () => {
       {
         kind: 'update' as const,
         path: resolve(contentDir, 'doc.md'),
-        docName: 'doc.md',
+        documentPath: 'doc.md',
         content: '# Edited Title\n',
       },
       index,
@@ -1005,8 +1009,8 @@ describe('startWatcher file index', () => {
         kind: 'rename' as const,
         oldPath: resolve(contentDir, 'doc.md'),
         newPath: resolve(contentDir, 'renamed.md'),
-        oldDocName: 'doc.md',
-        newDocName: 'renamed.md',
+        oldDocumentPath: 'doc.md',
+        newDocumentPath: 'renamed.md',
         content: '---\ntitle: Renamed Title\nicon: 🔖\n---\n\nBody\n',
       },
       index,
@@ -1018,7 +1022,7 @@ describe('startWatcher file index', () => {
       {
         kind: 'conflict' as const,
         path: resolve(contentDir, 'renamed.md'),
-        docName: 'renamed.md',
+        documentPath: 'renamed.md',
         content: '---\ntitle: Conflicted\nicon: ⚠️\n---\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n',
       },
       index,
@@ -1387,8 +1391,8 @@ describe('file-watcher ContentFilter refcount hooks', () => {
 
     if (events[0].kind === 'rename') {
       const { dirname } = await import('node:path');
-      filter.decrementMdDir(dirname(events[0].oldDocName));
-      filter.incrementMdDir(dirname(events[0].newDocName));
+      filter.decrementMdDir(dirname(events[0].oldDocumentPath));
+      filter.incrementMdDir(dirname(events[0].newDocumentPath));
     }
 
     expect(filter.isExcluded('old-dir/img.png')).toBe(true);
@@ -1592,7 +1596,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
 
     expect(fileIndex.has('notes/nested/note.md')).toBe(false);
     expect(collected).toContainEqual(
-      expect.objectContaining({ kind: 'delete', docName: 'notes/nested/note.md' }),
+      expect.objectContaining({ kind: 'delete', documentPath: 'notes/nested/note.md' }),
     );
     expect(collected).toContainEqual(
       expect.objectContaining({ kind: 'folder-delete', relativePath: 'notes' }),
@@ -1691,7 +1695,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
     expect(collected).toContainEqual(
       expect.objectContaining({
         kind: 'create',
-        docName: '.scratch-notes/hidden-note.md',
+        documentPath: '.scratch-notes/hidden-note.md',
         content: '# Hidden note\n',
       }),
     );
@@ -1720,7 +1724,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
 
     expect(fileIndex.has('outer/inner/deep-note.md')).toBe(true);
     expect(collected).toContainEqual(
-      expect.objectContaining({ kind: 'create', docName: 'outer/inner/deep-note.md' }),
+      expect.objectContaining({ kind: 'create', documentPath: 'outer/inner/deep-note.md' }),
     );
     expect(fileIndex.get('outer/data.json')?.kind).toBe('file');
     expect(collected).toContainEqual(
@@ -1752,7 +1756,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
     );
 
     const creates = collected.filter(
-      (e) => e.kind === 'create' && e.docName === 'batch-notes/note.md',
+      (e) => e.kind === 'create' && e.documentPath === 'batch-notes/note.md',
     );
     expect(creates).toHaveLength(1);
   });
@@ -1811,7 +1815,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
     expect(fileIndex.has('pack/vendor/data.json')).toBe(false);
     expect(fileIndex.has('pack/vendor/hidden.md')).toBe(false);
     expect(collected.some((e) => e.kind === 'file-create')).toBe(false);
-    expect(collected.filter((e) => e.kind === 'create').map((e) => e.docName)).toEqual([
+    expect(collected.filter((e) => e.kind === 'create').map((e) => e.documentPath)).toEqual([
       'pack/note.md',
     ]);
   });
@@ -1840,7 +1844,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
 
     expect(fileIndex.has('linked/real.md')).toBe(true);
     expect(fileIndex.has('linked/alias.md')).toBe(false);
-    expect(collected.filter((e) => e.kind === 'create').map((e) => e.docName)).toEqual([
+    expect(collected.filter((e) => e.kind === 'create').map((e) => e.documentPath)).toEqual([
       'linked/real.md',
     ]);
   });
@@ -1861,7 +1865,7 @@ describe('startWatcher symlink handling', () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  test('indexes symlinked file with canonical docName and registers alias', async () => {
+  test('indexes symlinked file with canonical documentPath and registers alias', async () => {
     const targetPath = resolve(contentDir, 'target.md');
     const linkPath = resolve(contentDir, 'link.md');
     writeFileSync(targetPath, '# Target\n');
@@ -2020,8 +2024,8 @@ describe('startWatcher symlink handling', () => {
       const handle = await startWatcher(contentDir, async () => {}, filterFor());
       try {
         expect(handle.getFolderAliasIndex().has('repo')).toBe(false);
-        for (const docName of handle.getFileIndex().keys()) {
-          expect(docName.startsWith('.git/')).toBe(false);
+        for (const documentPath of handle.getFileIndex().keys()) {
+          expect(documentPath.startsWith('.git/')).toBe(false);
         }
       } finally {
         await handle.unsubscribe();
@@ -2091,7 +2095,7 @@ describe('startWatcher symlink handling', () => {
     expect(collected).toHaveLength(1);
     expect(collected[0].kind).toBe('create');
     if (collected[0].kind === 'create') {
-      expect(collected[0].docName).toBe('real-target.md');
+      expect(collected[0].documentPath).toBe('real-target.md');
     }
     expect(aliasMap.get('alias.md')).toBe('real-target.md');
   });
@@ -2158,7 +2162,7 @@ describe('startWatcher symlink handling', () => {
     }
   });
 
-  test('classifyEvents resolves alias docName to canonical', async () => {
+  test('classifyEvents resolves alias documentPath to canonical', async () => {
     const targetPath = resolve(contentDir, 'target.md');
     const linkPath = resolve(contentDir, 'link.md');
     writeFileSync(targetPath, '# Target\n');
@@ -2179,7 +2183,7 @@ describe('startWatcher symlink handling', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('target.md');
+      expect(events[0].documentPath).toBe('target.md');
     }
   });
 
@@ -2215,7 +2219,7 @@ describe('startWatcher symlink handling', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('new-target.md');
+      expect(events[0].documentPath).toBe('new-target.md');
     }
     expect(aliasMap.get('new-link.md')).toBe('new-target.md');
   });
@@ -2239,7 +2243,7 @@ describe('startWatcher symlink handling', () => {
 
     expect(events).toHaveLength(1);
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('fresh-target.md');
+      expect(events[0].documentPath).toBe('fresh-target.md');
     }
     expect(aliasMap.get('alias.md')).toBe('fresh-target.md');
   });

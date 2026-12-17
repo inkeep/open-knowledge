@@ -608,11 +608,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "{displayName} ইনস্টল করা আছে, কিন্তু OpenKnowledge টুল এখনও তার সঙ্গে যুক্ত নয়।"
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "{docName} {0}। OpenKnowledge এখন {1} পর্যন্ত ফাইল খোলে।"
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "{documentPath} {0}। OpenKnowledge এখন {1} পর্যন্ত ফাইল খোলে।"
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "পেজ {pageName} নামটি নিয়ে নেওয়ায় {docName} এখন একটি শুধু পঠনযোগ্য ফাইল। ফাইলটিতে পাঠানো সম্পাদনাগুলো থাকে, আর আপনার না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "পেজ {pageName} নামটি নিয়ে নেওয়ায় {documentPath} এখন একটি শুধু পঠনযোগ্য ফাইল। ফাইলটিতে পাঠানো সম্পাদনাগুলো থাকে, আর আপনার না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# নথি} other {# নথি}}"
@@ -1989,8 +1989,8 @@ msgstr "একটি পুল কোট চারপাশের লেখা �
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "অন্য পাতার একটি মিরর উৎস ব্লকের শুধু-পড়ার অনুলিপি। উৎস সম্পাদনা করলে অনুলিপি সঙ্গে সঙ্গে হালনাগাদ হয়।"
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "সম্পাদনা প্রত্যাখ্যাত হওয়ার পর {docName}-এর পুনরুদ্ধার কপি এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "সম্পাদনা প্রত্যাখ্যাত হওয়ার পর {documentPath}-এর পুনরুদ্ধার কপি এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}-এ এগুলোর একটি অপ্রয়োজনীয় কপি রাখা হয়েছে: {names}। যাচাই করে দেখা গেছে প্রতিটি মূল অপরিবর্তিত আছে, তাই ওই কপিগুলো মুছে ফেলুন এবং সরানোর কাজটি আবার চেষ্টা করুন।"
@@ -4885,8 +4885,8 @@ msgstr "এই ব্রেইনে পৌঁছানো যায়নি; �
 msgid "Couldn't read {0}."
 msgstr "{0} পড়া যায়নি।"
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "{docName} পড়া যায়নি। আবার চেষ্টা করুন।"
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "{documentPath} পড়া যায়নি। আবার চেষ্টা করুন।"
 
 msgid "Couldn't read {fileName}."
 msgstr "{fileName} পড়া যায়নি।"
@@ -9135,8 +9135,8 @@ msgstr "নিচে সরানো হয়েছে।"
 msgid "moved in the cloud to {cloudPath}"
 msgstr "ক্লাউডে {cloudPath}-এ সরানো হয়েছে"
 
-msgid "Moved to {toDocName}"
-msgstr "{toDocName}-এ সরানো হয়েছে"
+msgid "Moved to {toDocumentPath}"
+msgstr "{toDocumentPath}-এ সরানো হয়েছে"
 
 msgid "Moved to the top level"
 msgstr "শীর্ষ স্তরে সরানো হয়েছে"
@@ -9664,11 +9664,11 @@ msgstr "মিলে যাওয়া কোনো পৃষ্ঠা নে�
 msgid "No matching paths"
 msgstr "মিলে যাওয়া কোনো পথ নেই"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "{docName}-এ এই ঘরের লেখার সাথে মেলে এমন কোনো মিরর উৎস ব্লক নেই। সবগুলো দেখতে এটি খালি করুন।"
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "{documentPath}-এ এই ঘরের লেখার সাথে মেলে এমন কোনো মিরর উৎস ব্লক নেই। সবগুলো দেখতে এটি খালি করুন।"
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "{docName}-এ কোনো মিরর উৎস ব্লক নেই"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "{documentPath}-এ কোনো মিরর উৎস ব্লক নেই"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "<0>{src}</0>-এর জন্য কোনো মিরর উৎসের নাম বেছে নেওয়া হয়নি"
@@ -10283,8 +10283,8 @@ msgstr "{brainName} কি {workspaceName}-এর সবার জন্য খ�
 msgid "Open {displayName} Desktop"
 msgstr "{displayName} Desktop খুলুন"
 
-msgid "Open {docName}"
-msgstr "{docName} খুলুন"
+msgid "Open {documentPath}"
+msgstr "{documentPath} খুলুন"
 
 msgid "Open {file}"
 msgstr "{file} খুলুন"
@@ -17000,23 +17000,23 @@ msgstr "সমাধান করা যায় না এমন ছবি {id
 msgid "Unsafe file path in upload."
 msgstr "আপলোডে ফাইলের পাথ অনিরাপদ।"
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "{docName}-কে ডকুমেন্ট থেকে ফাইলে রূপান্তর করা হয়েছে, তাই এর পাঠানো হয়নি এমন সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "{documentPath}-কে ডকুমেন্ট থেকে ফাইলে রূপান্তর করা হয়েছে, তাই এর পাঠানো হয়নি এমন সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "নথিটি অন্য কোথাও পরিবর্তিত হওয়ায় {docName}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "নথিটি অন্য কোথাও পরিবর্তিত হওয়ায় {documentPath}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "নথিটি অন্য কোথাও মুছে ফেলা হওয়ায় {docName}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "নথিটি অন্য কোথাও মুছে ফেলা হওয়ায় {documentPath}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "পাতাটি তৈরি না হওয়ায় {docName}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "পাতাটি তৈরি না হওয়ায় {documentPath}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "একত্র করা না যাওয়ায় {docName}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "একত্র করা না যাওয়ায় {documentPath}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "পাতাটি তৈরি হওয়ার পরও সেগুলো পাতায় না পৌঁছানোয় {docName}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "পাতাটি তৈরি হওয়ার পরও সেগুলো পাতায় না পৌঁছানোয় {documentPath}-এর না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
 msgid "Unstage"
 msgstr "রাখা পছন্দ সরান"
@@ -18048,8 +18048,8 @@ msgstr "আপনি এই আমন্ত্রণ প্রত্যাখ্
 msgid "You declined this invitation to {workspace}."
 msgstr "আপনি {workspace}-এর এই আমন্ত্রণ প্রত্যাখ্যান করেছেন।"
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "পাঠানো হয়নি এমন সম্পাদনা থাকা অবস্থায় আপনি {docName} মুছে ফেলেছেন। সেগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "পাঠানো হয়নি এমন সম্পাদনা থাকা অবস্থায় আপনি {documentPath} মুছে ফেলেছেন। সেগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "আপনি {path} স্থানীয়ভাবে মুছে ফেলেছেন, কিন্তু সেটি আপস্ট্রিমে বদলানো হয়েছিল।"

@@ -155,7 +155,7 @@ async function deleteAssetThroughJournal(
     });
   if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
   application.signal('files', directoryScopeOf([asset.path]));
-  return { deletedDocNames: [], ...trashEntryOf(outcome) };
+  return { deletedPaths: [], ...trashEntryOf(outcome) };
 }
 
 async function deleteFolderHeld(

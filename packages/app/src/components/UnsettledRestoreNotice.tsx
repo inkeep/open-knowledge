@@ -18,14 +18,14 @@ const NEUTRAL_CLASS =
   'rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground';
 
 export function UnsettledRestoreNotice({
-  docName,
+  documentPath,
   onFocusLeave,
 }: {
-  docName: string;
+  documentPath: string;
   onFocusLeave: () => void;
 }) {
   const { t } = useLingui();
-  const restore = useUnsettledRestore(docName);
+  const restore = useUnsettledRestore(documentPath);
   const phase: ShownPhase | null =
     restore === null || restore.phase === 'sending' ? null : restore.phase;
   const [retrying, setRetrying] = useState(false);
@@ -112,7 +112,7 @@ export function UnsettledRestoreNotice({
                 onClick={() => {
                   if (phase !== 'check-failed') return;
                   setRetrying(true);
-                  void checkUnsettledRestore(docName);
+                  void checkUnsettledRestore(documentPath);
                 }}
               >
                 {phase === 'checking' ? <Spinner aria-hidden="true" className="size-3" /> : null}
@@ -126,7 +126,7 @@ export function UnsettledRestoreNotice({
               ref={dismissRef}
               size="sm"
               variant="ghost"
-              onClick={() => dismissUnsettledRestore(docName)}
+              onClick={() => dismissUnsettledRestore(documentPath)}
             >
               <Trans>Dismiss</Trans>
             </Button>

@@ -69,7 +69,7 @@ const file: BrainAccessClassification = {
   workspaceId: 'acme',
   brainId,
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: 'shared',
+  documentPath: 'shared',
   docExt: '.md',
   path: storedDocumentPath('shared.md'),
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

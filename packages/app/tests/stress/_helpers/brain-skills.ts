@@ -47,12 +47,12 @@ export async function writeBrainSkillFile(
   if (skill.status !== 200)
     throw new Error(`GET skill failed for ${name}: ${skill.status} ${await skill.text()}`);
   const dir = ((await skill.json()) as { path: string }).path.replace(/\/SKILL\.md$/, '');
-  const docName = `${dir}/${path}`;
+  const documentPath = `${dir}/${path}`;
   const existing = await send(
     'GET',
-    brainUrl(baseURL, `documents/content?${new URLSearchParams({ path: docName })}`),
+    brainUrl(baseURL, `documents/content?${new URLSearchParams({ path: documentPath })}`),
   );
-  const res = await writeDocumentAt(`${baseURL}/v1/brains/local`, docName, {
+  const res = await writeDocumentAt(`${baseURL}/v1/brains/local`, documentPath, {
     content,
     mode: 'replace',
   });

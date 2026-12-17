@@ -33,17 +33,17 @@ import {
 } from './v1-lifecycle';
 
 interface ConnectingPage {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly document: Y.Doc;
 }
 
 function editorShowing(page: ConnectingPage, docId: string, operationId: string): Editor | null {
-  const cached = peekTiptap(page.docName);
+  const cached = peekTiptap(page.documentPath);
   const parked = cached?.ydoc === page.document ? cached.editor : null;
   const candidates = [
     pendingCommentAnchorEditor(operationId),
     parked,
-    getEditorForDoc(page.docName),
+    getEditorForDoc(page.documentPath),
   ];
   return (
     candidates.find(
@@ -94,7 +94,7 @@ function placeAwaitingComment(
 }
 
 function reportBindFailure(waiting: CommentAwaitingDocument, error: unknown): void {
-  const context = { operationId: waiting.operationId, docName: waiting.docName };
+  const context = { operationId: waiting.operationId, documentPath: waiting.documentPath };
   const failure = commentDraftStorageFailure(error);
   if (failure === null)
     console.error(
@@ -125,7 +125,7 @@ async function bindOne(
       unplaced.add(id);
       console.warn(
         '[comments] a comment written before its page connected waits for an editor showing its page to place its passage',
-        { operationId: id, docName: waiting.docName },
+        { operationId: id, documentPath: waiting.documentPath },
       );
     }
     return;
@@ -134,7 +134,7 @@ async function bindOne(
   if (registers && placed.selection !== undefined)
     registerPendingCommentAnchor(id, editor, placed.selection);
   const bound = await bindCommentAwaitingDocument(session, id, {
-    docName: waiting.docName,
+    documentPath: waiting.documentPath,
     docId,
     target: placed.target,
     anchor: placed.selection,
@@ -161,7 +161,7 @@ async function sendWaiting(
   const waiting = await listCommentsAwaitingDocument(session);
   for (const comment of waiting) {
     if (!active()) return;
-    const page = pages.find((candidate) => candidate.docName === comment.docName);
+    const page = pages.find((candidate) => candidate.documentPath === comment.documentPath);
     const docId = page === undefined ? null : documentLineageId(page.document);
     if (page === undefined || docId === null) continue;
     try {
@@ -181,7 +181,7 @@ export function CommentsAwaitingDocumentSender(): null {
     const pages = entries.flatMap((entry) => {
       if (!brains.has(entry.provider)) brains.set(entry.provider, scope.brainKey);
       return brains.get(entry.provider) === scope.brainKey
-        ? [{ docName: entry.docName, document: entry.provider.document }]
+        ? [{ documentPath: entry.documentPath, document: entry.provider.document }]
         : [];
     });
     let active = true;

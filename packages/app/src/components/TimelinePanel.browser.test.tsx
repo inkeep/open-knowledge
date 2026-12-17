@@ -77,7 +77,7 @@ function mockHistory(entries: TimelineEntry[]) {
 function renderTimeline() {
   return renderWithI18n(
     <TooltipProvider>
-      <TimelineContent docName="notes.md" onScreen />
+      <TimelineContent documentPath="notes.md" onScreen />
     </TooltipProvider>,
   );
 }
@@ -231,7 +231,7 @@ describe('TimelineContent — restoring an earlier version', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(rollbackBodies).toHaveLength(1));
-    expect(rollbackBodies[0]).toEqual({ docName: 'notes.md', version: earlierVersion });
+    expect(rollbackBodies[0]).toEqual({ documentPath: 'notes.md', version: earlierVersion });
   });
 
   test('dismissing the confirm returns focus to the row control that opened it', async () => {
@@ -274,7 +274,7 @@ describe('TimelineContent — rows and states', () => {
 
     renderWithI18n(
       <TooltipProvider>
-        <TimelineContent docName="__skill__/global/daily-standup" onScreen />
+        <TimelineContent documentPath="__skill__/global/daily-standup" onScreen />
       </TooltipProvider>,
     );
 
@@ -291,7 +291,7 @@ describe('TimelineContent — rows and states', () => {
 
     rerender(
       <TooltipProvider>
-        <TimelineContent docName="__skill__/global/daily-standup" onScreen />
+        <TimelineContent documentPath="__skill__/global/daily-standup" onScreen />
       </TooltipProvider>,
     );
 
@@ -315,7 +315,7 @@ describe('TimelineContent — rows and states', () => {
 
     rerender(
       <TooltipProvider>
-        <TimelineContent docName="__template__/daily" onScreen />
+        <TimelineContent documentPath="__template__/daily" onScreen />
       </TooltipProvider>,
     );
 
@@ -390,7 +390,7 @@ describe('TimelineContent — the history poll never stacks', () => {
       );
       expect(JSON.parse(String(historyFailure?.[0]))).toMatchObject({
         event: 'ok-timeline-history-request-failed',
-        docName: 'notes.md',
+        documentPath: 'notes.md',
         errorStatus: 503,
       });
     } finally {
@@ -437,7 +437,7 @@ describe('TimelineContent — the history poll never stacks', () => {
       mockHistory([editEntry('a'.repeat(40), 'Alice')]);
       const panel = (onScreen: boolean) => (
         <TooltipProvider>
-          <TimelineContent docName="notes.md" onScreen={onScreen} />
+          <TimelineContent documentPath="notes.md" onScreen={onScreen} />
         </TooltipProvider>
       );
 

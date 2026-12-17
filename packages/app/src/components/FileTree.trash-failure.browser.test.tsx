@@ -161,7 +161,7 @@ test('a desktop delete the trash refuses on a file error shows the server reason
 async function openDesktopFolder(answerDelete: () => Response): Promise<SentFileDelete[]> {
   const deletes: SentFileDelete[] = [];
   const files = serveFolderListings(() => [
-    { kind: 'document', docName: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
+    { kind: 'document', documentPath: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
     { kind: 'folder', path: 'notes', size: 0, modified: MODIFIED },
   ]);
   await openPaneWindow({
@@ -269,7 +269,7 @@ test.each([
     const id = fixtureId(kind, entry.path);
     const files = serveFolderListings(
       () => [
-        { kind: 'document', docName: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
+        { kind: 'document', documentPath: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
         ...listed,
       ],
       { revisionOf: () => JSON.stringify(listed) },

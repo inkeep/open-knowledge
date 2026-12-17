@@ -8,7 +8,7 @@ import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { i18n } from '@/lib/i18n';
 import { presentPendingBrain } from '@/lib/pending-brain-presentation';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { toast } from '@/lib/toast';
 import { DocumentExport } from './PageExportActions';
 
@@ -19,7 +19,7 @@ vi.mock('@/hooks/use-mention-name', () => ({
 const MARKDOWN = '# Launch plan\n\nShip the Acme beta on Monday.\n';
 
 afterEach(() => {
-  publishStudioDocNames(new Set());
+  publishStudioPaths(new Set());
   presentPendingBrain(null);
   toast.clearAll();
   cleanup();
@@ -32,10 +32,14 @@ function providerWith(markdown: string): HocuspocusProvider {
   return { document } as unknown as HocuspocusProvider;
 }
 
-function mountExport(docName = 'launch-plan', { printable = true } = {}) {
+function mountExport(documentPath = 'launch-plan', { printable = true } = {}) {
   render(
     <I18nProvider i18n={i18n}>
-      <DocumentExport docName={docName} provider={providerWith(MARKDOWN)} printable={printable} />
+      <DocumentExport
+        documentPath={documentPath}
+        provider={providerWith(MARKDOWN)}
+        printable={printable}
+      />
       <BaseToaster />
     </I18nProvider>,
   );
@@ -124,18 +128,18 @@ describe('Where the page export menu shows', () => {
     ['a Mermaid diagram', 'flows/checkout.mmd'],
     ['an Excalidraw drawing', 'sketches/board.excalidraw'],
     ['a code file', 'scripts/build.py'],
-  ])('is hidden on %s', (_kind, docName) => {
-    mountExport(docName);
+  ])('is hidden on %s', (_kind, documentPath) => {
+    mountExport(documentPath);
     expect(screen.queryByRole('button', { name: 'Copy page' })).toBeNull();
   });
 
   test("is hidden on a skill's SKILL.md in the Studio view and offered in its plain view", () => {
-    publishStudioDocNames(new Set(['.agents/skills/release-notes/SKILL']));
+    publishStudioPaths(new Set(['.agents/skills/release-notes/SKILL']));
     mountExport('.agents/skills/release-notes/SKILL');
     expect(screen.queryByRole('button', { name: 'Copy page' })).toBeNull();
     cleanup();
 
-    publishStudioDocNames(new Set());
+    publishStudioPaths(new Set());
     mountExport('.agents/skills/release-notes/SKILL');
     expect(screen.getByRole('button', { name: 'Copy page' })).toBeVisible();
   });

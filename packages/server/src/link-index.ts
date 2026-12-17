@@ -117,14 +117,14 @@ export function linkIndexKeys(markdown: string): Set<string> {
 }
 
 export function linkIndexKeysFor(
-  docName: string,
+  documentPath: string,
   { blankKey = 'always' }: { readonly blankKey?: 'always' | 'when-linkable' } = {},
 ): string[] {
   const keys = new Set(blankKey === 'always' ? [''] : []);
-  for (const key of targetKeys(docName)) keys.add(key);
-  const slash = docName.lastIndexOf('/');
-  const leaf = toWikiLinkSlug(docName.slice(slash + 1));
-  const parent = slash === -1 ? undefined : docName.slice(0, slash);
+  for (const key of targetKeys(documentPath)) keys.add(key);
+  const slash = documentPath.lastIndexOf('/');
+  const leaf = toWikiLinkSlug(documentPath.slice(slash + 1));
+  const parent = slash === -1 ? undefined : documentPath.slice(0, slash);
   const folderNote =
     leaf === 'index' || (parent !== undefined && leaf === toWikiLinkSlug(leafOf(parent)));
   if (!folderNote) return [...keys];

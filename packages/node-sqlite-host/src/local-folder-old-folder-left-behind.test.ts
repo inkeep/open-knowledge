@@ -161,8 +161,8 @@ function waitingWriteDetail(relPath: string, found: string): string {
   return `OpenKnowledge has not finished updating the folder ${relPath} on disk (${STILL_MOVING}): ${found}; OpenKnowledge finishes the folder on its own once it has. The edit is kept in the document. OpenKnowledge saves it to the file once that error clears. If later writes come back with the same error, tell the user which folder it is and the error. Do not repeat this write: re-read the document before editing it further.`;
 }
 
-async function heldWrite(host: LocalFolderHost, docName: string, content: string) {
-  const { status, body } = await writeAt(host, `${docName}.md`, { content, mode: 'replace' });
+async function heldWrite(host: LocalFolderHost, documentPath: string, content: string) {
+  const { status, body } = await writeAt(host, `${documentPath}.md`, { content, mode: 'replace' });
   expect(status).toBe(200);
   return { outcome: body.outcome, saved: body.saved, nextStep: body.nextStep, detail: body.detail };
 }

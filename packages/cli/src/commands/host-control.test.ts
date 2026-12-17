@@ -196,7 +196,7 @@ test('a folder listing reads the sync state the background process sends, and ma
     stuck: [
       {
         incidentId: 'incident-1',
-        docName: 'memes/meme-019',
+        documentPath: 'memes/meme-019',
         relPath: 'memes/meme-019.md',
         reason: 'internal',
         owner: 'system',

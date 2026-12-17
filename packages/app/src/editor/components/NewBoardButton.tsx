@@ -18,14 +18,14 @@ import {
 import { useFileOpsCapabilities } from '@/lib/file-ops-capability-store';
 import { pageTitleOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
-import { getEditorDocName } from '../extensions/doc-context.ts';
+import { getEditorPath } from '../extensions/doc-context.ts';
 import { mediaSrcOfAssetPath } from '../utils/media-src';
 import { useJsxComponentHost } from './jsx-host-context.tsx';
 
-function newBoardSeed(hostDocName: string | null, takenNames: Iterable<string>): CreatePageSeed {
-  const slash = hostDocName?.lastIndexOf('/') ?? -1;
-  const initialDir = hostDocName?.slice(0, slash + 1) ?? '';
-  const stem = hostDocName ? `${pageTitleOf(hostDocName)}-board` : 'board';
+function newBoardSeed(hostPath: string | null, takenNames: Iterable<string>): CreatePageSeed {
+  const slash = hostPath?.lastIndexOf('/') ?? -1;
+  const initialDir = hostPath?.slice(0, slash + 1) ?? '';
+  const stem = hostPath ? `${pageTitleOf(hostPath)}-board` : 'board';
   const path = nextFreeName(
     takenNames,
     (attempt) => `${initialDir}${stem}${attempt === 1 ? '' : `-${attempt}`}.excalidraw`,
@@ -34,12 +34,12 @@ function newBoardSeed(hostDocName: string | null, takenNames: Iterable<string>):
 }
 
 async function createBoardBeside(
-  hostDocName: string | null,
+  hostPath: string | null,
   taken: Iterable<string>,
   addPage: AddCreatedPage,
 ): Promise<{ path: DocumentPath } | undefined> {
   try {
-    return await createPageFromSeedAndUpdate(newBoardSeed(hostDocName, taken), { addPage });
+    return await createPageFromSeedAndUpdate(newBoardSeed(hostPath, taken), { addPage });
   } catch (err) {
     showCreatePageFailure(err);
     return undefined;
@@ -68,7 +68,7 @@ export function NewBoardButton({
     const scopeGeneration = getBrainScopeGeneration();
     const startRoute = currentRoute();
     const board = await createBoardBeside(
-      getEditorDocName(host.editor),
+      getEditorPath(host.editor),
       [...pageList.pages, ...pageList.filePaths, ...pageList.assetPaths],
       pageList.addPage,
     );

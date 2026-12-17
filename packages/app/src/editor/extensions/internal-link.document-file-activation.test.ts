@@ -33,10 +33,7 @@ const liveEditors = new Set<Editor>();
 const PAGES = createTargetNamespace('document', ['R2Code', 'docs/script.py', 'code/data.json']);
 
 function listedAt(paths: Record<string, string>) {
-  return documentIndexOf(
-    new Map(Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)])),
-    true,
-  );
+  return documentIndexOf(new Set(Object.values(paths).map(storedDocumentPath)), true);
 }
 
 beforeEach(() => {
@@ -74,7 +71,7 @@ function mountLink(href: string): {
     content: `<p><a href="${href}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'R2Code.md' }),
+      InternalLink.configure({ documentPath: 'R2Code.md' }),
     ],
   });
   liveEditors.add(editor);

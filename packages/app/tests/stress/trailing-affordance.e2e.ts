@@ -120,13 +120,13 @@ async function zoneClickPoint(page: Page): Promise<{ x: number; y: number }> {
 }
 
 test.describe('trailing affordance geometry', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-trailing-affordance-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, TALL_DOC_WITH_TABLE);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-trailing-affordance-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, TALL_DOC_WITH_TABLE);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
     await page.waitForFunction(

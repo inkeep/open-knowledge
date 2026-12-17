@@ -9,11 +9,11 @@ import {
   useDocNotices,
 } from './use-doc-notices';
 
-function notice(id: string, docName: string): DocNoticeWire {
+function notice(id: string, documentPath: string): DocNoticeWire {
   return {
     id,
-    path: docName,
-    file: `${docName}.md`,
+    path: documentPath,
+    file: `${documentPath}.md`,
     kind: 'both_kept',
     kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
     createdAt: '2026-10-20T12:00:00.000Z',
@@ -95,12 +95,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Probe({ docName }: { docName: string }) {
-  const { notices, dismiss } = useDocNotices(docName);
+function Probe({ documentPath }: { documentPath: string }) {
+  const { notices, dismiss } = useDocNotices(documentPath);
   const ids = notices.map((shown) => shown.id).join(',');
   return (
     <>
-      <span data-testid={`notice-${docName}`}>{ids === '' ? 'none' : ids}</span>
+      <span data-testid={`notice-${documentPath}`}>{ids === '' ? 'none' : ids}</span>
       {notices.map((shown) => (
         <button key={shown.id} type="button" onClick={() => dismiss(shown)}>
           dismiss {shown.id}
@@ -113,8 +113,8 @@ function Probe({ docName }: { docName: string }) {
 function renderTwoDocuments() {
   return render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
-      <Probe docName="plans" />
+      <Probe documentPath="notes" />
+      <Probe documentPath="plans" />
     </DocNoticesProvider>,
   );
 }
@@ -122,7 +122,7 @@ function renderTwoDocuments() {
 test('the notices are read again on a sync-status signal and not on other signals', async () => {
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
   );
   await waitFor(() => expect(listCalls).toBe(1));
@@ -140,8 +140,8 @@ test('every page of notices is shown, not only the first', async () => {
   pageSize = 2;
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
-      <Probe docName="plans" />
+      <Probe documentPath="notes" />
+      <Probe documentPath="plans" />
     </DocNoticesProvider>,
   );
 
@@ -159,8 +159,8 @@ test('a page that fails once is asked for again within the same read, and every 
   failingCursors = new Map([['2', 1]]);
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
-      <Probe docName="plans" />
+      <Probe documentPath="notes" />
+      <Probe documentPath="plans" />
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(requests.map((request) => request.cursor)).toEqual([null, '2']));
@@ -181,8 +181,8 @@ test('a page that fails in a way asking again would not mend is asked for once, 
   failingCursors = new Map([['2', DOC_NOTICES_PAGE_TRIES]]);
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
-      <Probe docName="plans" />
+      <Probe documentPath="notes" />
+      <Probe documentPath="plans" />
     </DocNoticesProvider>,
   );
 
@@ -198,8 +198,8 @@ test('a read whose later page keeps failing keeps the notices shown before besid
   pageSize = 2;
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
-      <Probe docName="plans" />
+      <Probe documentPath="notes" />
+      <Probe documentPath="plans" />
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(screen.getByTestId('notice-plans').textContent).toBe('n-old'));
@@ -230,7 +230,7 @@ test('a dismissal that fails after the brain was left reads no notices again', a
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const view = render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-1'));
@@ -251,7 +251,7 @@ test('a dismissed notice is not shown again by a read that answers while its dis
   dismissal = { release: saved.promise, status: 200 };
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-1,n-2'));
@@ -284,7 +284,7 @@ test('a provider React mounts, unmounts and mounts again reads the notices, and 
   serverNotices = [notice('n-1', 'notes')];
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
     { reactStrictMode: true },
   );
@@ -303,7 +303,7 @@ test('a read that a newer one replaces stops asking for its pages', async () => 
   heldCursor = { cursor: '1', release: release.promise };
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(requests.map((request) => request.cursor)).toEqual([null, '1']));
@@ -337,7 +337,7 @@ test('a document’s banners put a held save first, then the notice whose latest
   ];
   render(
     <DocNoticesProvider>
-      <Probe docName="notes" />
+      <Probe documentPath="notes" />
     </DocNoticesProvider>,
   );
 
@@ -406,6 +406,6 @@ test('a dismissal hides only that document’s notice, and one the server refuse
 });
 
 test('outside the provider a document simply has no notice', () => {
-  render(<Probe docName="notes" />);
+  render(<Probe documentPath="notes" />);
   expect(screen.getByTestId('notice-notes').textContent).toBe('none');
 });

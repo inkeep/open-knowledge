@@ -83,7 +83,7 @@ describe('every consumer reaches the shared route-and-admit verdict on one folde
         target: {
           projectUrl: 'https://cloud.example/projects/p',
           uploadLimits: CLOUD_UPLOAD_LIMITS,
-          parentDocName: relPath,
+          parentPath: relPath,
           linksPage: false,
           placement: 'parent_dir',
           folder: dir === '.' ? '' : dir,

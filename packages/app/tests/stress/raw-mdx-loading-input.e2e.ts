@@ -68,9 +68,9 @@ test('typing into a loading raw MDX block survives the editor handoff', async ({
   api,
   rawMdxHandoff,
 }) => {
-  const docName = `raw-mdx-loading-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `raw-mdx-loading-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const modeToggle = page.getByRole('button', { name: 'Markdown editor' });
   await expect(modeToggle).toBeVisible();
@@ -86,7 +86,7 @@ test('typing into a loading raw MDX block survives the editor handoff', async ({
   const readSource = () =>
     page.evaluate(() => window.__activeProvider?.document.getText('source').toString());
 
-  await api.replaceDoc(docName, seed);
+  await api.replaceDoc(documentPath, seed);
   await rawMdxHandoff.waitUntilHeld();
   const preview = page.locator('[data-raw-mdx-source-text]');
   await expect(preview).toHaveAttribute('aria-busy', 'true');
@@ -116,9 +116,9 @@ test('typing during the raw MDX handoff keeps the first character in page source
   rawMdxHandoff,
 }) => {
   await installDeferredHostingGate(page, { watchRawMdxHandoff: true });
-  const docName = `raw-mdx-handoff-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `raw-mdx-handoff-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const modeToggle = page.getByRole('button', { name: 'Markdown editor' });
   await expect(modeToggle).toBeVisible();
@@ -127,7 +127,7 @@ test('typing during the raw MDX handoff keeps the first character in page source
   await rawMdxHandoff.armImport();
 
   const seed = '## Heading\n\n<Steps>\n\n<Step>\n\nOriginal step body.\n\n</Step>\n\n</Steps>\n';
-  await api.replaceDoc(docName, seed);
+  await api.replaceDoc(documentPath, seed);
   await rawMdxHandoff.waitUntilHeld();
   const preview = page.locator('[data-raw-mdx-source-text]');
   await preview.getByText('Original step body.', { exact: false }).click();

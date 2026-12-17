@@ -30,7 +30,7 @@ import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { dispatchPaste } from '../clipboard/paste-event.test-helper.ts';
 import { assetPathOfSrc } from '../components/asset-upload-view.ts';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { effectiveWikiEmbedSrc } from '../wiki-embed-target.ts';
 import {
@@ -148,7 +148,7 @@ function holdPartReply(cloud: ReturnType<typeof lifecycleCloud>, part: string) {
   return { entered: entered.promise, release: held.resolve };
 }
 
-function mountUploadEditor(docName = 'docs/note.md'): Editor {
+function mountUploadEditor(documentPath = 'docs/note.md'): Editor {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const editor = new Editor({
@@ -157,7 +157,7 @@ function mountUploadEditor(docName = 'docs/note.md'): Editor {
     content: '<p>body</p>',
   });
   editors.push({ editor, host });
-  setEditorDocName(editor, docName);
+  setEditorPath(editor, documentPath);
   return editor;
 }
 
@@ -836,7 +836,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
     expect(attempt).toEqual(
       expect.objectContaining({
         entry: 'drop',
-        docName: 'docs/note.md',
+        documentPath: 'docs/note.md',
         assetName: 'gate.png',
         size: file.size,
         type: 'image/png',
@@ -866,7 +866,11 @@ describe('upload breadcrumbs in the diagnostic log', () => {
 
     const [attempt] = breadcrumbs(info, 'ok-upload-attempt');
     expect(attempt).toEqual(
-      expect.objectContaining({ entry: 'paste', docName: 'docs/note.md', assetName: 'gate.png' }),
+      expect.objectContaining({
+        entry: 'paste',
+        documentPath: 'docs/note.md',
+        assetName: 'gate.png',
+      }),
     );
     expect(breadcrumbs(info, 'ok-upload-stored')).toEqual([
       expect.objectContaining({
@@ -975,17 +979,17 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     return links.filter(({ as }) => as === 'card' || as === 'link').map(({ file }) => file);
   }
 
-  function liveFileSources(editor: Editor, docName: string): unknown[] {
-    return fileSources(liveLinks(editor, docName));
+  function liveFileSources(editor: Editor, documentPath: string): unknown[] {
+    return fileSources(liveLinks(editor, documentPath));
   }
 
   function rederivedFileSources(
     markdown: string,
-    docName: string,
+    documentPath: string,
     brainFiles: readonly string[],
     reloadHost: ReloadHost,
   ): unknown[] {
-    return fileSources(reopenedLinks(markdown, docName, brainFiles, reloadHost));
+    return fileSources(reopenedLinks(markdown, documentPath, brainFiles, reloadHost));
   }
 
   test.each([

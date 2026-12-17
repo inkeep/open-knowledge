@@ -50,17 +50,17 @@ export function buildSourceLandingNav(
 
 export function requestViewInSource(params: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   ytext: Y.Text;
 }): void {
-  const { editor, docName, ytext } = params;
+  const { editor, documentPath, ytext } = params;
   const view = getEditorView(editor);
   if (!view) return;
   const pos = view.state.selection.from;
   const nav = buildSourceLandingNav(view.state.doc, pos, ytext, getSharedResolver(), 'jump');
-  if (nav) rememberPendingSourceNavigation(docName, nav);
+  if (nav) rememberPendingSourceNavigation(documentPath, nav);
   window.dispatchEvent(
-    new CustomEvent<ViewInSourceDetail>(VIEW_IN_SOURCE_EVENT, { detail: { docName } }),
+    new CustomEvent<ViewInSourceDetail>(VIEW_IN_SOURCE_EVENT, { detail: { documentPath } }),
   );
 }
 
@@ -203,18 +203,18 @@ function topmostVisibleSourceOffset(view: EditorView, container: HTMLElement): n
 export function captureModeSwitchAnchor(params: {
   from: EditorModeValue;
   to: EditorModeValue;
-  docName: string;
+  documentPath: string;
   ytext: Y.Text;
 }): void {
-  const { from, to, docName, ytext } = params;
-  if (from === 'wysiwyg' && to === 'source') captureWysiwygToSource(docName, ytext);
-  else if (from === 'source' && to === 'wysiwyg') captureSourceToWysiwyg(docName, ytext);
+  const { from, to, documentPath, ytext } = params;
+  if (from === 'wysiwyg' && to === 'source') captureWysiwygToSource(documentPath, ytext);
+  else if (from === 'source' && to === 'wysiwyg') captureSourceToWysiwyg(documentPath, ytext);
 }
 
-function captureWysiwygToSource(docName: string, ytext: Y.Text): void {
-  const existing = peekPendingSourceNavigation(docName);
+function captureWysiwygToSource(documentPath: string, ytext: Y.Text): void {
+  const existing = peekPendingSourceNavigation(documentPath);
   if (existing && existing.kind !== 'selection-offset') return;
-  const editor = getEditorForDoc(docName);
+  const editor = getEditorForDoc(documentPath);
   if (!editor) return;
   const view = getEditorView(editor);
   if (!view) return;
@@ -223,30 +223,30 @@ function captureWysiwygToSource(docName: string, ytext: Y.Text): void {
   const pos = topmostVisiblePos(view, container);
   if (pos === null) return;
   const nav = buildSourceLandingNav(view.state.doc, pos, ytext, getSharedResolver());
-  if (nav) rememberPendingSourceNavigation(docName, nav);
+  if (nav) rememberPendingSourceNavigation(documentPath, nav);
 }
 
-function captureSourceToWysiwyg(docName: string, ytext: Y.Text): void {
-  const view = getMarkdownSourceViewForDoc(docName);
+function captureSourceToWysiwyg(documentPath: string, ytext: Y.Text): void {
+  const view = getMarkdownSourceViewForDoc(documentPath);
   if (!view) return;
   const container = findScrollContainer();
   if (!container) return;
   const offset = topmostVisibleSourceOffset(view, container);
   if (offset === null) return;
-  const wysiwygEditor = getEditorForDoc(docName);
+  const wysiwygEditor = getEditorForDoc(documentPath);
   const pmDoc = wysiwygEditor ? getEditorView(wysiwygEditor)?.state.doc : undefined;
   const nav = buildWysiwygLandingNav(ytext.toString(), offset, ytext, getSharedResolver(), pmDoc);
-  if (nav) rememberPendingWysiwygNavigation(docName, nav);
+  if (nav) rememberPendingWysiwygNavigation(documentPath, nav);
 }
 
 export function startWysiwygLanding(params: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   navigation: SelectionOffsetNavigation;
   ydoc: Y.Doc;
   transition?: { from: EditorModeValue; to: EditorModeValue };
 }): LandingHandle | null {
-  const { editor, docName, navigation, ydoc, transition } = params;
+  const { editor, documentPath, navigation, ydoc, transition } = params;
   const view = getEditorView(editor);
   if (!view) return null;
   const resolved = resolveWysiwygLandingTarget(navigation, {
@@ -260,7 +260,7 @@ export function startWysiwygLanding(params: {
   if (!container) return null;
   const target = resolved;
   return startLanding({
-    docName,
+    documentPath,
     container,
     contentColumn: view.dom,
     measureTarget: () => wysiwygTargetMetrics(view, container, target.point),
@@ -269,6 +269,6 @@ export function startWysiwygLanding(params: {
     grade: target.confidence,
     landedMode: 'wysiwyg',
     transition,
-    onDiscardQueuedTarget: () => clearPendingWysiwygNavigation(docName),
+    onDiscardQueuedTarget: () => clearPendingWysiwygNavigation(documentPath),
   });
 }

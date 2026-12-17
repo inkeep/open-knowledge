@@ -29,20 +29,20 @@ test.describe('sidebar external file drop on a populated tree', () => {
     workerServer,
   }) => {
     const runId = randomUUID().slice(0, 8);
-    const docName = `drop-${runId}`;
-    await api.createPage(`${docName}.md`);
+    const documentPath = `drop-${runId}`;
+    await api.createPage(`${documentPath}.md`);
     const photoName = uniqueAssetName('photo.png', runId);
     const photo = createPngBuffer(runId);
     await api.upload(photo, {
       kind: 'new',
       name: photoName,
       placement: 'parent_dir',
-      parentDocumentPath: `${docName}.md`,
+      parentDocumentPath: `${documentPath}.md`,
     });
     expect(photosOnDisk(workerServer.contentDir, runId)).toEqual([photoName]);
 
     await page.goto('/');
-    await dropExternalFilesOnTreeRow(page, `${docName}.md`, [
+    await dropExternalFilesOnTreeRow(page, `${documentPath}.md`, [
       { name: photoName, type: 'image/png', bytes: photo },
     ]);
 
@@ -64,8 +64,8 @@ test.describe('sidebar external file drop on a populated tree', () => {
     workerServer,
   }) => {
     const runId = randomUUID().slice(0, 8);
-    const docName = `drop-${runId}`;
-    await api.createPage(`${docName}.md`);
+    const documentPath = `drop-${runId}`;
+    await api.createPage(`${documentPath}.md`);
     const photoName = uniqueAssetName('photo.png', runId);
     const copyName = uniqueAssetName('photo copy.png', runId);
     const photo = createPngBuffer(runId);
@@ -73,12 +73,12 @@ test.describe('sidebar external file drop on a populated tree', () => {
       kind: 'new',
       name: photoName,
       placement: 'parent_dir',
-      parentDocumentPath: `${docName}.md`,
+      parentDocumentPath: `${documentPath}.md`,
     });
     expect(photosOnDisk(workerServer.contentDir, runId)).toEqual([photoName]);
 
     await page.goto('/');
-    await dropExternalFilesOnTreeRow(page, `${docName}.md`, [
+    await dropExternalFilesOnTreeRow(page, `${documentPath}.md`, [
       { name: copyName, type: 'image/png', bytes: photo },
     ]);
 

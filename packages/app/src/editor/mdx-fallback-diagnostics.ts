@@ -8,7 +8,7 @@ import {
   isLocalDiagnosticRecording,
   recordLocalDiagnostic,
 } from '@/lib/local-diagnostics/recorder';
-import { getEditorDocName } from './extensions/doc-context';
+import { getEditorPath } from './extensions/doc-context';
 import { getSharedMarkdownManager } from './utils/md-singleton';
 
 const REPLACEMENT_TYPES_KEPT = 8;
@@ -47,11 +47,11 @@ export function mdxFallbackFacts(facts: () => MdxFallbackFacts): MdxFallbackFact
 
 export function recordMdxFallback(editor: Editor, facts: MdxFallbackFacts | null): void {
   if (facts === null) return;
-  const docName = getEditorDocName(editor);
+  const documentPath = getEditorPath(editor);
   recordLocalDiagnostic({
     at: Date.now(),
     kind: 'mdx-fallback',
-    ...(docName === null ? {} : { doc: documentNames.id(docName) }),
+    ...(documentPath === null ? {} : { doc: documentNames.id(documentPath) }),
     ...facts,
   });
 }

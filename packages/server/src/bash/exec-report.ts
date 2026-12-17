@@ -17,6 +17,7 @@ import {
 import { assetReferenceNeedles } from '../asset-reference-candidates.ts';
 import { isSupportedDocFile, wikiLinkStem } from '../doc-extensions.ts';
 import type { DocumentAdvisories } from '../link-advisory-policy.ts';
+import { type EnrichedPath, LEGACY_EXEC_NAME } from '../mcp/brain/definitions/exec-enrichment.ts';
 import { extractFirstHeading } from '../page-identity.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type { LinkRewriteStop } from '../services/store-rename-references.ts';
@@ -45,7 +46,10 @@ const ADVISORY_TEXT_BUDGET = 256 * 1024;
 const BACKLINK_LOOKUP_LIMIT = 10;
 const BACKLINKS_LISTED = 5;
 
-export type AdviseDocument = (docName: DocumentPath, source: string) => Promise<DocumentAdvisories>;
+export type AdviseDocument = (
+  documentPath: DocumentPath,
+  source: string,
+) => Promise<DocumentAdvisories>;
 
 interface WrittenPageAdvisory {
   readonly path: string;
@@ -123,16 +127,6 @@ interface ExecReportRequest {
 
 function versionToken(version: StoredHeadVersion): string {
   return formatDocumentVersion(version.epoch, version.seq);
-}
-
-interface EnrichedPath {
-  readonly path: string;
-  readonly docName: string;
-  readonly version?: string;
-  readonly title?: string;
-  readonly frontmatter?: Record<string, unknown>;
-  readonly backlinkCount?: number;
-  readonly backlinks?: readonly string[];
 }
 
 interface PathAdvisory extends DocumentAdvisories {
@@ -257,48 +251,51 @@ class Validation {
 
   async run(
     path: string,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     text: string,
     advise: AdviseDocument = this.advise,
   ): Promise<DocumentAdvisories | undefined> {
     if (!isSupportedDocFile(path)) return { warnings: [], brokenLinks: [] };
-    return this.admit(path, measure(text)) ? advise(docName, text) : undefined;
+    return this.admit(path, measure(text)) ? advise(documentPath, text) : undefined;
   }
 
-  replay(docName: DocumentPath, version: StoredHeadVersion | undefined): Promise<StoredTextAt> {
-    const key = `${docName}@${version ? versionToken(version) : 'head'}`;
+  replay(
+    documentPath: DocumentPath,
+    version: StoredHeadVersion | undefined,
+  ): Promise<StoredTextAt> {
+    const key = `${documentPath}@${version ? versionToken(version) : 'head'}`;
     let replayed = this.replays.get(key);
     if (replayed === undefined) {
-      replayed = this.storedText(docName, version);
+      replayed = this.storedText(documentPath, version);
       this.replays.set(key, replayed);
     }
     return replayed;
   }
 
   private async storedText(
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     version: StoredHeadVersion | undefined,
   ): Promise<StoredTextAt> {
     if (version === undefined || this.corpus === undefined)
-      return this.ledger.readStoredTextAt(docName, version);
-    const mirrored = await this.corpus.readMirroredHead(docName).catch((error: unknown) => {
+      return this.ledger.readStoredTextAt(documentPath, version);
+    const mirrored = await this.corpus.readMirroredHead(documentPath).catch((error: unknown) => {
       log.warn(
-        { err: error, docName },
+        { err: error, documentPath },
         'exec could not read the stored markdown for its report; replaying the page instead',
       );
       return undefined;
     });
     return mirrored?.ok === true && versionToken(mirrored.version) === versionToken(version)
       ? { ok: true, content: mirrored.content, version }
-      : this.ledger.readStoredTextAt(docName, version);
+      : this.ledger.readStoredTextAt(documentPath, version);
   }
 
   async textAt(
     path: string,
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     version: StoredHeadVersion | undefined,
   ): Promise<string | undefined> {
-    const replayed = await this.replay(docName, version);
+    const replayed = await this.replay(documentPath, version);
     if (replayed.ok) return replayed.content;
     if (replayed.reason === 'not-found') return undefined;
     this.refused.push({
@@ -312,7 +309,7 @@ class Validation {
   }
 }
 
-function legacyExecDocName(path: DocumentPath): string {
+function legacyExecStem(path: DocumentPath): string {
   const stem = wikiLinkStem(path);
   return stem === '' || stem.endsWith('/') ? path : stem;
 }
@@ -334,10 +331,10 @@ function readAfterCommand(
 ): (read: ReadLogEntry) => ReadLogEntry {
   const movedTo = new Map(movedDocs.map((move) => [move.from, move.to]));
   return (read) => {
-    const moved = movedTo.get(read.docName);
+    const moved = movedTo.get(read.documentPath);
     const path = moved ?? read.path;
-    const docName = moved ?? read.docName;
-    return { path, docName, version: committed.get(docName) ?? read.version };
+    const documentPath = moved ?? read.documentPath;
+    return { path, documentPath, version: committed.get(documentPath) ?? read.version };
   };
 }
 
@@ -352,9 +349,9 @@ function countedOnMain(deps: ExecReportDeps) {
         return deps.ledger.readStoredTextAt(name, version);
       },
     },
-    advise: ((docName, source) => {
+    advise: ((documentPath, source) => {
       counts.advised += 1;
-      return deps.advise(docName, source);
+      return deps.advise(documentPath, source);
     }) satisfies AdviseDocument,
     mentions:
       mentions &&
@@ -401,14 +398,14 @@ export async function buildExecReport(
       continue;
     }
     const replayed = isSupportedDocFile(read.path)
-      ? await validation.replay(read.docName, read.version)
+      ? await validation.replay(read.documentPath, read.version)
       : undefined;
     identities.set(read.path, replayed?.ok ? markdownIdentity(replayed.content) : undefined);
   }
   const backlinkTargets = enriched
     .filter((read) => !isSupportedDocFile(read.path) || identities.get(read.path) !== undefined)
     .slice(0, BACKLINK_LOOKUP_LIMIT)
-    .map((read) => read.docName);
+    .map((read) => read.documentPath);
   const backlinks =
     deps.backlinks && backlinkTargets.length > 0
       ? await deps.backlinks(backlinkTargets)
@@ -416,10 +413,10 @@ export async function buildExecReport(
   const enrichedPaths: EnrichedPath[] = [];
   for (const read of enriched) {
     const identity = identities.get(read.path);
-    const sources = backlinks?.get(read.docName);
+    const sources = backlinks?.get(read.documentPath);
     enrichedPaths.push({
       path: read.path,
-      docName: legacyExecDocName(read.docName),
+      [LEGACY_EXEC_NAME]: legacyExecStem(read.documentPath),
       ...(read.version ? { version: versionToken(read.version) } : {}),
       ...identity,
       ...(sources === undefined
@@ -492,9 +489,9 @@ export async function buildExecReport(
           advisories.push({ ...lint.advisories, path: read.path });
         continue;
       }
-      const text = await validation.textAt(read.path, read.docName, read.version);
+      const text = await validation.textAt(read.path, read.documentPath, read.version);
       if (text === undefined) continue;
-      const found = await validation.run(read.path, read.docName, text);
+      const found = await validation.run(read.path, read.documentPath, text);
       if (found) advisories.push({ ...found, path: read.path });
     }
   }
@@ -549,12 +546,12 @@ export async function reportOnRunner(
     if (expired()) break;
     if (read.version === undefined || !isSupportedDocFile(read.path) || !(enrich || advise))
       continue;
-    const replayed = await validation.replay(read.docName, read.version);
+    const replayed = await validation.replay(read.documentPath, read.version);
     if (!replayed.ok) continue;
     const measured = measure(replayed.content);
     const found =
       advise && validation.admit(read.path, measured)
-        ? await deps.advise(read.docName, replayed.content)
+        ? await deps.advise(read.documentPath, replayed.content)
         : undefined;
     reads.push({
       path: read.path,
@@ -683,12 +680,12 @@ async function adviseReferrers(
   const movedLinkKeys: ReadonlySet<string> = new Set([...movedFrom].map(wikiLinkStem));
   for (const page of pages) {
     if (advised.has(page.path)) continue;
-    const content = relinked.has(page.docName)
-      ? await validation.textAt(page.path, page.docName, undefined)
+    const content = relinked.has(page.documentPath)
+      ? await validation.textAt(page.path, page.documentPath, undefined)
       : page.content;
-    if (content === undefined || !linksToAny(page.docName, content, movedFrom)) continue;
+    if (content === undefined || !linksToAny(page.documentPath, content, movedFrom)) continue;
     advised.add(page.path);
-    const found = await validation.run(page.path, page.docName, content);
+    const found = await validation.run(page.path, page.documentPath, content);
     if (!found || found.brokenLinkSuppression) continue;
     const findings = linkFindings(
       found,

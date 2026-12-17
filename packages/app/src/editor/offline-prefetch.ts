@@ -39,7 +39,7 @@ type RunOutcome = 'complete' | 'incomplete' | 'deferred';
 
 interface OfflinePrefetchTarget {
   listLocalCopies(): Promise<Set<string>>;
-  cacheDocumentForOffline(docName: string): Promise<CacheResult>;
+  cacheDocumentForOffline(documentPath: string): Promise<CacheResult>;
 }
 
 interface OfflineAssetTarget {
@@ -50,7 +50,7 @@ interface OfflineAssetTarget {
 }
 
 interface PrefetchPage {
-  docName: string;
+  documentPath: string;
   modified: string;
   revision?: string | undefined;
 }
@@ -71,7 +71,9 @@ interface OfflinePrefetchOptions {
   rerunMs: number;
   maxConsecutiveFailures: number;
   storageCheckEvery: number;
-  subscribeChanges?: (listener: (docNames: readonly string[] | undefined) => void) => () => void;
+  subscribeChanges?: (
+    listener: (documentPaths: readonly string[] | undefined) => void,
+  ) => () => void;
   changeDelayMs?: number;
 }
 
@@ -90,7 +92,7 @@ function pageMarker(page: PrefetchPage): string {
 }
 
 function newestFirst(a: PrefetchPage, b: PrefetchPage): number {
-  return compareTimes(b.modified, a.modified) || a.docName.localeCompare(b.docName);
+  return compareTimes(b.modified, a.modified) || a.documentPath.localeCompare(b.documentPath);
 }
 
 function delay(ms: number): Promise<void> {
@@ -119,22 +121,27 @@ export function startOfflinePrefetch(options: OfflinePrefetchOptions): () => voi
     const pages = await options.loadPages();
     const local = await options.target.listLocalCopies();
     const stored = await options.readRevisions();
-    const listed = new Set(pages.map((page) => page.docName));
+    const listed = new Set(pages.map((page) => page.documentPath));
     const revisions: Record<string, string> = {};
-    for (const [docName, marker] of Object.entries(stored)) {
-      if (listed.has(docName) && local.has(docName)) revisions[docName] = marker;
+    for (const [documentPath, marker] of Object.entries(stored)) {
+      if (listed.has(documentPath) && local.has(documentPath)) revisions[documentPath] = marker;
     }
     let revisionsChanged = Object.keys(revisions).length !== Object.keys(stored).length;
     const queue = [...pages]
       .sort(newestFirst)
-      .filter((page) => !local.has(page.docName) || revisions[page.docName] !== pageMarker(page))
-      .sort((a, b) => Number(failedDocs.has(a.docName)) - Number(failedDocs.has(b.docName)));
+      .filter(
+        (page) =>
+          !local.has(page.documentPath) || revisions[page.documentPath] !== pageMarker(page),
+      )
+      .sort(
+        (a, b) => Number(failedDocs.has(a.documentPath)) - Number(failedDocs.has(b.documentPath)),
+      );
     const outcome = await drain(queue, async (page) => {
-      const result = await options.target.cacheDocumentForOffline(page.docName);
-      if (result === 'failed') failedDocs.add(page.docName);
-      else failedDocs.delete(page.docName);
+      const result = await options.target.cacheDocumentForOffline(page.documentPath);
+      if (result === 'failed') failedDocs.add(page.documentPath);
+      else failedDocs.delete(page.documentPath);
       if (result === 'cached') {
-        revisions[page.docName] = pageMarker(page);
+        revisions[page.documentPath] = pageMarker(page);
         revisionsChanged = false;
         await options.writeRevisions({ ...revisions });
       }
@@ -254,15 +261,17 @@ export function startOfflinePrefetch(options: OfflinePrefetchOptions): () => voi
       await run();
       return;
     }
-    const docNames = [...changed];
+    const documentPaths = [...changed];
     changed.clear();
-    if (docNames.length === 0) return;
+    if (documentPaths.length === 0) return;
     running = true;
     let outcome: RunOutcome = 'incomplete';
     try {
       outcome = await options
         .exclusive(() =>
-          drain(docNames, (docName) => options.target.cacheDocumentForOffline(docName)),
+          drain(documentPaths, (documentPath) =>
+            options.target.cacheDocumentForOffline(documentPath),
+          ),
         )
         .catch((error: unknown): RunOutcome => {
           console.warn('[offline] change refresh stopped', error);
@@ -273,7 +282,7 @@ export function startOfflinePrefetch(options: OfflinePrefetchOptions): () => voi
     }
     if (outcome === 'incomplete') incomplete = true;
     if (outcome === 'deferred') {
-      for (const docName of docNames) changed.add(docName);
+      for (const documentPath of documentPaths) changed.add(documentPath);
       armChangeRefresh();
     }
     if (runPending) {
@@ -282,10 +291,10 @@ export function startOfflinePrefetch(options: OfflinePrefetchOptions): () => voi
     }
   };
 
-  const noteChanged = (docNames: readonly string[] | undefined) => {
+  const noteChanged = (documentPaths: readonly string[] | undefined) => {
     if (disposed) return;
-    if (docNames === undefined) everythingChanged = true;
-    else for (const docName of docNames) changed.add(docName);
+    if (documentPaths === undefined) everythingChanged = true;
+    else for (const documentPath of documentPaths) changed.add(documentPath);
     armChangeRefresh();
   };
 
@@ -325,9 +334,9 @@ export function offlinePagesOfListing(entries: readonly DocumentListEntry[]): Pr
   const pages: PrefetchPage[] = [];
   for (const entry of entries) {
     if (entry.kind !== 'document' || entry.isSymlink) continue;
-    if (typeof entry.docName !== 'string' || entry.docName.length === 0) continue;
+    if (typeof entry.documentPath !== 'string' || entry.documentPath.length === 0) continue;
     pages.push({
-      docName: entry.docName,
+      documentPath: entry.documentPath,
       modified: entry.modified ?? '',
       revision: entry.revision,
     });
@@ -390,8 +399,8 @@ async function readPrefetchedRevisions(): Promise<Record<string, string>> {
   const stored = await readOfflineListing<unknown>(REVISIONS_KEY);
   const revisions: Record<string, string> = {};
   if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return revisions;
-  for (const [docName, marker] of Object.entries(stored)) {
-    if (typeof marker === 'string' && marker.length > 0) revisions[docName] = marker;
+  for (const [documentPath, marker] of Object.entries(stored)) {
+    if (typeof marker === 'string' && marker.length > 0) revisions[documentPath] = marker;
   }
   return revisions;
 }

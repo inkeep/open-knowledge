@@ -52,8 +52,8 @@ export interface SettledPlan {
 
 const MISSING_VERSION_PREFIX = 'unobserved:';
 
-export function documentItemId(docName: string): string {
-  return `doc:${docName}`;
+export function documentItemId(documentPath: string): string {
+  return `doc:${documentPath}`;
 }
 
 export function assetItemId(assetId: string): string {

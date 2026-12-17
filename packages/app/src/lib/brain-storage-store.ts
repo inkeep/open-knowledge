@@ -7,23 +7,23 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-export function markDocRefusedForStorage(docName: string): void {
-  if (refusedDocs.has(docName)) return;
-  refusedDocs.add(docName);
+export function markDocRefusedForStorage(documentPath: string): void {
+  if (refusedDocs.has(documentPath)) return;
+  refusedDocs.add(documentPath);
   notify();
 }
 
-export function clearDocRefusedForStorage(docName: string): void {
-  if (!refusedDocs.delete(docName)) return;
+export function clearDocRefusedForStorage(documentPath: string): void {
+  if (!refusedDocs.delete(documentPath)) return;
   notify();
 }
 
-export function isDocRefusedForStorage(docName: string): boolean {
-  return refusedDocs.has(docName);
+export function isDocRefusedForStorage(documentPath: string): boolean {
+  return refusedDocs.has(documentPath);
 }
 
 export function docRefusedForStorage(): string | null {
-  for (const docName of refusedDocs) return docName;
+  for (const documentPath of refusedDocs) return documentPath;
   return null;
 }
 

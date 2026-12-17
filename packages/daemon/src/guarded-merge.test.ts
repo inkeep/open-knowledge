@@ -15,7 +15,7 @@ import {
 const DOC = 'daemon-doc.md';
 
 function input(base: string, ours: string, theirs: string): ReconcileInput {
-  return { docName: DOC, base, ours, theirs };
+  return { documentPath: DOC, base, ours, theirs };
 }
 
 function keepBoth(base: string, ours: string, theirs: string): KeepBothInput {
@@ -494,7 +494,7 @@ describe('the fidelity check the single-file server runs before keeping both', (
   test('the single-file server refuses this input on a repeated block', () => {
     expect(
       reconcileWithFidelity({
-        docName: DOC,
+        documentPath: DOC,
         base: SAVED,
         ours: EDITED_HERE,
         theirs: EDITED_OUTSIDE,
@@ -557,8 +557,14 @@ describe('files with no merge engine', () => {
 });
 
 describe('a document merges by the kind its path names', () => {
-  function decide(relPath: string, docName: string, base: string, ours: string, theirs: string) {
-    const merge: ReconcileInput = { docName, base, ours, theirs };
+  function decide(
+    relPath: string,
+    documentPath: string,
+    base: string,
+    ours: string,
+    theirs: string,
+  ) {
+    const merge: ReconcileInput = { documentPath, base, ours, theirs };
     return decideApply(merge, evaluateMerge(merge, documentReconciler(relPath)));
   }
 
@@ -651,7 +657,7 @@ describe('a document merges by the kind its path names', () => {
     const base = 'alpha\n\nbeta\n\ngamma\n';
     const ours = 'alpha EDITED\n\nbeta\n\ngamma\n';
     const theirs = 'alpha\n\nbeta\n\ngamma EDITED\n';
-    const merge: ReconcileInput = { docName: 'notes', base, ours, theirs };
+    const merge: ReconcileInput = { documentPath: 'notes', base, ours, theirs };
 
     expect(evaluateMerge(merge, documentReconciler('notes.md'))).toEqual(reconcile(merge));
     expect(decide('notes.md', 'notes', base, ours, theirs)).toEqual({
@@ -674,7 +680,7 @@ describe('a document merges by the kind its path names', () => {
 
 describe('a text document merges by line within the work budget at any size the document limit admits', () => {
   function decide(relPath: string, base: string, ours: string, theirs: string) {
-    const merge: ReconcileInput = { docName: relPath, base, ours, theirs };
+    const merge: ReconcileInput = { documentPath: relPath, base, ours, theirs };
     return decideApply(merge, evaluateMerge(merge, documentReconciler(relPath)));
   }
 

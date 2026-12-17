@@ -11,7 +11,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { ReactRenderer } from '@tiptap/react';
-import { docNameForNavigationTarget } from '@/components/navigation-targets';
+import { documentPathForNavigationTarget } from '@/components/navigation-targets';
 import { hasLocalFs } from '@/lib/brain-capabilities';
 import { subscribeSyncedFolderActive, syncedFolderActive } from '@/lib/synced-folder';
 import {
@@ -36,7 +36,7 @@ export type ContextMenuTarget =
       readonly kind: 'wiki-link';
       readonly relPath: string;
       readonly title: string;
-      readonly docName: string | null;
+      readonly documentPath: string | null;
     };
 
 interface AssetReference {
@@ -58,7 +58,7 @@ const JSX_MEDIA_COMPONENTS: ReadonlyMap<
 
 function assetReferenceOf(
   node: PmNode,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   doc: PmNode | undefined,
 ): AssetReference | null {
   const { attrs } = node;
@@ -78,7 +78,7 @@ function assetReferenceOf(
         ref: effectiveWikiEmbedSrc(
           attrs.componentName,
           attrs.props ?? {},
-          sourceDocName,
+          sourceDocumentPath,
           getPageListCache(),
         ),
         ...media,
@@ -100,10 +100,10 @@ function assetReferenceOf(
 
 function classifyAssetReference(
   reference: AssetReference | null,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): ContextMenuTarget | null {
   if (reference === null || typeof reference.ref !== 'string') return null;
-  const relPath = resolveAssetBrainPath(reference.ref, sourceDocName, {
+  const relPath = resolveAssetBrainPath(reference.ref, sourceDocumentPath, {
     literal: reference.literal,
   });
   if (relPath === null) return null;
@@ -112,40 +112,43 @@ function classifyAssetReference(
   return { kind: reference.kind, relPath, title: relPath.split('/').pop() ?? relPath };
 }
 
-function linkedDocName(target: string): string | null {
+function linkedDocumentPath(target: string): string | null {
   const cache = getPageListCache();
   if (cache === null || resolveWikiLinkTarget(target, null, cache)?.kind !== 'doc') return null;
   const intent = resolveWikiLinkIntent(target, cache);
-  return intent.kind === 'create' ? null : docNameForNavigationTarget(intent.resolvedTarget);
+  return intent.kind === 'create' ? null : documentPathForNavigationTarget(intent.resolvedTarget);
 }
 
 export function classifyContextMenuTarget(
   node: PmNode,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   doc?: PmNode,
 ): ContextMenuTarget | null {
   if (node.type.name === 'wikiLink') {
     const target: unknown = node.attrs.target;
     if (typeof target !== 'string' || target === '') return null;
-    const docName = linkedDocName(target);
-    return { kind: 'wiki-link', relPath: docName ?? target, title: target, docName };
+    const documentPath = linkedDocumentPath(target);
+    return { kind: 'wiki-link', relPath: documentPath ?? target, title: target, documentPath };
   }
-  return classifyAssetReference(assetReferenceOf(node, sourceDocName, doc), sourceDocName);
+  return classifyAssetReference(
+    assetReferenceOf(node, sourceDocumentPath, doc),
+    sourceDocumentPath,
+  );
 }
 
 function bareHtmlImageTargetAt(
   view: EditorView,
   widget: Element,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): ContextMenuTarget | null {
   const from = view.posAtDOM(widget, 0);
-  const image = findRenderableBareHtmlImages(view.state.doc, sourceDocName).find(
+  const image = findRenderableBareHtmlImages(view.state.doc, sourceDocumentPath).find(
     (candidate) => candidate.from === from,
   );
   if (image === undefined) return null;
   return classifyAssetReference(
     { ref: image.props.src, literal: false, kind: 'image' },
-    sourceDocName,
+    sourceDocumentPath,
   );
 }
 
@@ -164,18 +167,18 @@ function ownerPosOf(view: EditorView, surface: Element): number | null {
 function contextMenuTargetAt(
   view: EditorView,
   element: Element,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): ContextMenuTarget | null {
   const surface = element.closest(ASSET_SURFACE_SELECTOR);
   if (surface === null || !view.dom.contains(surface)) return null;
   const bareHtmlImage = surface.closest(`.${BARE_HTML_IMAGE_RENDER_CLASS}`);
   if (bareHtmlImage !== null && view.dom.contains(bareHtmlImage)) {
-    return bareHtmlImageTargetAt(view, bareHtmlImage, sourceDocName);
+    return bareHtmlImageTargetAt(view, bareHtmlImage, sourceDocumentPath);
   }
   const owner = ownerPosOf(view, surface);
   if (owner === null) return null;
   const node = view.state.doc.nodeAt(owner);
-  return node === null ? null : classifyContextMenuTarget(node, sourceDocName, view.state.doc);
+  return node === null ? null : classifyContextMenuTarget(node, sourceDocumentPath, view.state.doc);
 }
 
 export type ContextMenuRoute =
@@ -190,7 +193,7 @@ export function resolveContextMenuRoute(
   syncedFolder: boolean,
 ): ContextMenuRoute {
   if (bridge !== undefined && hasLocalFs({ okDesktop: bridge })) return { kind: 'native', bridge };
-  if (target.kind === 'wiki-link' && (!syncedFolder || target.docName === null)) {
+  if (target.kind === 'wiki-link' && (!syncedFolder || target.documentPath === null)) {
     return { kind: 'none' };
   }
   return { kind: 'in-app' };
@@ -226,7 +229,7 @@ const assetContextMenuKey = new PluginKey('asset-context-menu');
 
 interface AssetContextMenuPluginOpts {
   readonly editor: Editor;
-  readonly sourceDocName: string;
+  readonly sourceDocumentPath: string;
 }
 
 export function createAssetContextMenuPlugin(opts: AssetContextMenuPluginOpts): Plugin {
@@ -284,7 +287,7 @@ export function createAssetContextMenuPlugin(opts: AssetContextMenuPluginOpts): 
 
       const handler = (event: MouseEvent) => {
         if (!(event.target instanceof Element)) return;
-        const target = contextMenuTargetAt(editorView, event.target, opts.sourceDocName);
+        const target = contextMenuTargetAt(editorView, event.target, opts.sourceDocumentPath);
         if (target === null) return;
         const route = resolveContextMenuRoute(
           target,

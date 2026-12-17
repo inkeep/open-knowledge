@@ -70,7 +70,7 @@ describe('the user-edit listener', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  test('an empty docName is dropped rather than forwarded', () => {
+  test('an empty documentPath is dropped rather than forwarded', () => {
     const listener = vi.fn();
     unsubscribePromotion = subscribePreviewTabPromotion(listener);
     requestPreviewTabPromotion('');

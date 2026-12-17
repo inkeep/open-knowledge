@@ -16,8 +16,8 @@ function uniqueStamp(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-const editorTab = (page: Page, docName: string) =>
-  page.locator(`[data-editor-tab-id="${docName}.md"]`);
+const editorTab = (page: Page, documentPath: string) =>
+  page.locator(`[data-editor-tab-id="${documentPath}.md"]`);
 
 const visibleEditor = (page: Page) =>
   page.locator('.ProseMirror:not(.composer-prosemirror)').filter({ visible: true }).first();
@@ -29,8 +29,8 @@ function emptyPlaceholder(editor: Locator): Promise<string> {
 async function openMissingPage(page: Page, anchorDoc: string, missingDoc: string): Promise<void> {
   await page.goto(`/#/${anchorDoc}.md`);
   await expect(editorTab(page, anchorDoc)).toHaveAttribute('data-active-tab', 'true');
-  await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}.md`;
+  await page.evaluate((documentPath) => {
+    window.location.hash = `#/${documentPath}.md`;
   }, missingDoc);
 }
 

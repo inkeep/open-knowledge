@@ -14,14 +14,17 @@ let editor: Editor | null = null;
 let host: HTMLElement | null = null;
 let scrollIntoView: MockInstance<HTMLElement['scrollIntoView']>;
 
-function openEditor(docName: string, body: string): void {
+function openEditor(documentPath: string, body: string): void {
   __resetScrollRestoreCoordination();
   scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
   host = document.createElement('div');
   document.body.appendChild(host);
   editor = new Editor({
     element: host,
-    extensions: [...coreExtensions, LineNavigation.configure({ docName, getSource: () => body })],
+    extensions: [
+      ...coreExtensions,
+      LineNavigation.configure({ documentPath, getSource: () => body }),
+    ],
     content: md.parse(body),
   });
 }
@@ -40,7 +43,7 @@ describe('jumping to a line from the Links panel', () => {
   const BODY = '# Heading\n\nFirst paragraph.\n\nSecond paragraph.\n';
 
   function clickRow(line: number) {
-    const detail: LintNavDetail = { docName: DOC, line, column: 1 };
+    const detail: LintNavDetail = { documentPath: DOC, line, column: 1 };
     window.dispatchEvent(new CustomEvent<LintNavDetail>(LINT_NAV_EVENT, { detail }));
   }
 

@@ -1,6 +1,6 @@
 // oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 
-import { externalSkillLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { externalSkillLivePath } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillScope, SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import type { CatalogSkill } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import { catalogRawScopeToOkScope } from '@inkeep/openknowledge-core/skills-catalog/scope';
@@ -36,7 +36,7 @@ import {
 } from '@/lib/doc-hash';
 import { subscribeToSkillsChanged } from '@/lib/documents-events';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
-import { skillEntryFileLiveDocName, skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryFileLivePath, skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import {
   isGlobalSkillFork,
   SKILL_SCOPE_ORDER,
@@ -59,7 +59,7 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
   const state = useSkills();
   const detectedEditable = useDetectedSkillsEditable();
   const machineHidden = machineSkillsHidden();
-  const { openTarget, activeDocName, activeTarget, openTabs, activateTab } = useDocumentContext();
+  const { openTarget, activePath, activeTarget, openTabs, activateTab } = useDocumentContext();
   const previewTabsEnabled = useSettingValue('editor.previewTabs');
   const tabDisposition = previewOpenDisposition(previewTabsEnabled);
 
@@ -136,8 +136,8 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
     return null;
   }
 
-  const openSkillDoc = (docName: string) => {
-    const target = docNavigationTarget(docName, 'studio');
+  const openSkillDoc = (documentPath: string) => {
+    const target = docNavigationTarget(documentPath, 'studio');
     openTarget(target, { disposition: tabDisposition });
     pushHashWithoutNavigation(hashFromDocNavigationTarget(target), tabDisposition);
   };
@@ -206,7 +206,7 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
     const dot = filePath.lastIndexOf('.');
     const ext = dot >= 0 ? filePath.slice(dot + 1).toLowerCase() : '';
     if (!skill.managed && !readsOverHttp(skill) && (ext === 'md' || ext === 'mdx')) {
-      openSkillDoc(skillEntryFileLiveDocName(skill, filePath));
+      openSkillDoc(skillEntryFileLivePath(skill, filePath));
       return;
     }
     const host = hostQualifierOf(skill);
@@ -237,7 +237,7 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
   const isFileActive = (skill: SkillsListEntry, filePath: string): boolean => {
     const ext = filePath.slice(filePath.lastIndexOf('.') + 1).toLowerCase();
     if (!skill.managed && !readsOverHttp(skill) && (ext === 'md' || ext === 'mdx')) {
-      return activeDocName === skillEntryFileLiveDocName(skill, filePath);
+      return activePath === skillEntryFileLivePath(skill, filePath);
     }
     return (
       (activeTarget?.kind === 'skill-file' &&
@@ -251,9 +251,9 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
     (readsOverHttp(skill) && isFileActive(skill, SKILL_MD_PATH)) ||
     isSkillDocActive({
       activeTargetKind: activeTarget?.kind,
-      activeDocName,
+      activePath,
       openTabs,
-      docName: skillEntryLiveDocName(skill),
+      documentPath: skillEntryLivePath(skill),
     }) ||
     isPreviewActiveFor(skill.name, skill.scope);
 
@@ -309,23 +309,29 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
   };
 
   const labelToScope = new Map(SKILL_SCOPE_ORDER.map((s) => [scopeLabel[s], s] as const));
-  const { paths, expanded, activePath, skillByPrefix, detectedByPrefix, groupByPrefix } =
-    buildSkillsTreePaths({
-      skills,
-      detected,
-      scopeLabel,
-      filesByKey,
-      detectedFilesById,
-      userExpanded,
-      hostQualifierOf,
-      rowKeyFor: skillRowKey,
-      isSkillMdActive,
-      isFileActive,
-      isDetectedActive: (s) =>
-        activeDocName === externalSkillLiveDocName(s.name) ||
-        isPreviewActiveFor(s.name, catalogRawScopeToOkScope(s.provenance.scope)),
-      ...(machineHidden ? { scopes: ['project'] } : {}),
-    });
+  const {
+    paths,
+    expanded,
+    activePath: activeTreePath,
+    skillByPrefix,
+    detectedByPrefix,
+    groupByPrefix,
+  } = buildSkillsTreePaths({
+    skills,
+    detected,
+    scopeLabel,
+    filesByKey,
+    detectedFilesById,
+    userExpanded,
+    hostQualifierOf,
+    rowKeyFor: skillRowKey,
+    isSkillMdActive,
+    isFileActive,
+    isDetectedActive: (s) =>
+      activePath === externalSkillLivePath(s.name) ||
+      isPreviewActiveFor(s.name, catalogRawScopeToOkScope(s.provenance.scope)),
+    ...(machineHidden ? { scopes: ['project'] } : {}),
+  });
 
   const skillSort = createSkillSortComparator(
     labelToScope,
@@ -386,7 +392,7 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
         <SkillsTree
           key={treeLayoutKey}
           paths={paths}
-          activePath={activePath}
+          activePath={activeTreePath}
           initialExpandedPaths={expanded}
           onExpandedChange={setUserExpanded}
           sort={skillSort}

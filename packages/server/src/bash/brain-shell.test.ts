@@ -34,7 +34,7 @@ describe('reader-only sizing', () => {
       expect(result.stdout).toBe(command.startsWith('tail') ? 'two\n' : 'one\n');
       expect(store.counts.headReads).toBe(1);
       expect(project.readLog()).toEqual([
-        { path: 'fresh.md', docName: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
+        { path: 'fresh.md', documentPath: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
       ]);
       expect((await execSettled(bash, 'stat -c %s fresh.md')).stdout).toBe('8\n');
     },
@@ -1582,7 +1582,7 @@ describe('replacing a page this command never read', () => {
       const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
       const connection = { id: 'append-then-replace', views: new ConnectionViews() };
       const read = await runBrainCommand({ store, command: 'cat plan.md', connection });
-      const version = read.reads?.find((entry) => entry.docName === 'plan.md')?.version;
+      const version = read.reads?.find((entry) => entry.documentPath === 'plan.md')?.version;
       expect(version).toBeDefined();
       if (!version) throw new Error('the initial read has no version');
       store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'human\n'));

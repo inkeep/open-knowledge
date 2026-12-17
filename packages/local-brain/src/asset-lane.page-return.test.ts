@@ -84,8 +84,8 @@ async function watchedFolder() {
     deliver: (type: 'create' | 'update', name: string) =>
       nativeSubscriptionOn(folder).deliver([{ path: join(folder, name), type }]),
     asset: (path: string) => registry.resolveAssetPath(path)?.assetId,
-    page: (relPath: string, docName: DocumentPath) => {
-      const docId = registry.idForPath(docName);
+    page: (relPath: string, documentPath: DocumentPath) => {
+      const docId = registry.idForPath(documentPath);
       return docId !== undefined && registry.pathForId(docId) === relPath;
     },
   };

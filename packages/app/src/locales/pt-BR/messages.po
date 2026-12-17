@@ -608,11 +608,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "O {displayName} está instalado, mas as ferramentas do OpenKnowledge ainda não estão conectadas a ele."
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "{docName} ocupa {0}. Por enquanto, o OpenKnowledge abre arquivos de até {1}."
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "{documentPath} ocupa {0}. Por enquanto, o OpenKnowledge abre arquivos de até {1}."
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{docName} agora é um arquivo somente leitura porque a página {pageName} assumiu o nome dele. O arquivo mantém as alterações que foram enviadas, e suas alterações não enviadas foram salvas neste dispositivo."
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "{documentPath} agora é um arquivo somente leitura porque a página {pageName} assumiu o nome dele. O arquivo mantém as alterações que foram enviadas, e suas alterações não enviadas foram salvas neste dispositivo."
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# documento} many {# documentos} other {# documentos}}"
@@ -1989,8 +1989,8 @@ msgstr "Uma citação em destaque se sobressai do texto ao redor."
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "Cópia somente leitura de um bloco de fonte do espelho de outra página. Edite a fonte e a cópia se atualiza ao vivo."
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "Uma cópia de recuperação de {docName} está salva neste dispositivo após uma edição ser recusada."
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "Uma cópia de recuperação de {documentPath} está salva neste dispositivo após uma edição ser recusada."
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "Uma cópia redundante foi mantida em {scopeLabel} de: {names}. Cada original foi verificado e está inalterado, então remova essas cópias e tente a movimentação de novo."
@@ -4885,8 +4885,8 @@ msgstr "Não foi possível acessar este cérebro; tente de novo quando voltar a 
 msgid "Couldn't read {0}."
 msgstr "Não foi possível ler {0}."
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "Não foi possível ler {docName}. Tente novamente."
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "Não foi possível ler {documentPath}. Tente novamente."
 
 msgid "Couldn't read {fileName}."
 msgstr "Não foi possível ler {fileName}."
@@ -9135,8 +9135,8 @@ msgstr "Movido para baixo."
 msgid "moved in the cloud to {cloudPath}"
 msgstr "movido na nuvem para {cloudPath}"
 
-msgid "Moved to {toDocName}"
-msgstr "Movido para {toDocName}"
+msgid "Moved to {toDocumentPath}"
+msgstr "Movido para {toDocumentPath}"
 
 msgid "Moved to the top level"
 msgstr "Movido para o nível superior"
@@ -9664,11 +9664,11 @@ msgstr "Nenhuma página corresponde."
 msgid "No matching paths"
 msgstr "Nenhum caminho corresponde"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "Nenhum bloco de fonte do espelho em {docName} corresponde ao texto deste campo. Limpe-o para ver todos."
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "Nenhum bloco de fonte do espelho em {documentPath} corresponde ao texto deste campo. Limpe-o para ver todos."
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "Nenhum bloco de fonte do espelho em {docName}"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "Nenhum bloco de fonte do espelho em {documentPath}"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "Nenhum nome de fonte do espelho selecionado para <0>{src}</0>"
@@ -10283,8 +10283,8 @@ msgstr "Abrir {brainName} para todos em {workspaceName}?"
 msgid "Open {displayName} Desktop"
 msgstr "Abrir {displayName} Desktop"
 
-msgid "Open {docName}"
-msgstr "Abrir {docName}"
+msgid "Open {documentPath}"
+msgstr "Abrir {documentPath}"
 
 msgid "Open {file}"
 msgstr "Abrir {file}"
@@ -17000,23 +17000,23 @@ msgstr "Não foi possível resolver a imagem {identity}, linha {line}. Ir para a
 msgid "Unsafe file path in upload."
 msgstr "Caminho de arquivo inseguro no envio."
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "As edições não enviadas de {docName} foram salvas neste dispositivo porque ele foi convertido de documento em arquivo."
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "As edições não enviadas de {documentPath} foram salvas neste dispositivo porque ele foi convertido de documento em arquivo."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "As alterações não enviadas de {docName} foram salvas neste dispositivo porque o documento foi alterado em outro lugar."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "As alterações não enviadas de {documentPath} foram salvas neste dispositivo porque o documento foi alterado em outro lugar."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "As alterações não enviadas de {docName} foram salvas neste dispositivo porque o documento foi excluído em outro lugar."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "As alterações não enviadas de {documentPath} foram salvas neste dispositivo porque o documento foi excluído em outro lugar."
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "As alterações não enviadas de {docName} foram salvas neste dispositivo porque a página não foi criada."
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "As alterações não enviadas de {documentPath} foram salvas neste dispositivo porque a página não foi criada."
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "As alterações não enviadas de {docName} foram salvas neste dispositivo porque não puderam ser mescladas."
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "As alterações não enviadas de {documentPath} foram salvas neste dispositivo porque não puderam ser mescladas."
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "As alterações não enviadas de {docName} foram salvas neste dispositivo porque não chegaram à página depois que ela foi criada."
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "As alterações não enviadas de {documentPath} foram salvas neste dispositivo porque não chegaram à página depois que ela foi criada."
 
 msgid "Unstage"
 msgstr "Retirar escolha"
@@ -18048,8 +18048,8 @@ msgstr "Você recusou este convite"
 msgid "You declined this invitation to {workspace}."
 msgstr "Você recusou este convite para {workspace}."
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "Você excluiu {docName} enquanto ele tinha edições não enviadas. Elas foram salvas neste dispositivo."
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "Você excluiu {documentPath} enquanto ele tinha edições não enviadas. Elas foram salvas neste dispositivo."
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "Você excluiu {path} localmente, mas ele foi modificado no remoto."

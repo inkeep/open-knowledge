@@ -182,10 +182,12 @@ test.each([
   ['#/docs/guide.md', 'docs/guide.md'],
   ['#/notes/intro.mdx', 'notes/intro.mdx'],
   ['#/beta.md.md', 'beta.md.md'],
-])('the address %s opens page %s, whose file is at that exact path', async (hash, docName) => {
+])('the address %s opens page %s, whose file is at that exact path', async (hash, documentPath) => {
   renderAppAt(hash);
 
-  await waitFor(() => expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(docName)));
+  await waitFor(() =>
+    expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(documentPath)),
+  );
   expect(screen.getByTestId('unresolved-address').textContent).toBe('');
   expect(window.location.hash).toBe(hash);
 });

@@ -121,7 +121,7 @@ afterEach(() => {
 });
 
 function startDownload(onList: () => void) {
-  const listeners = new Set<(docNames: readonly string[] | undefined) => void>();
+  const listeners = new Set<(documentPaths: readonly string[] | undefined) => void>();
   stops.push(
     startOfflinePrefetch({
       target: {

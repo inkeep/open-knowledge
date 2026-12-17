@@ -2,9 +2,9 @@ import { docNavigationTarget, hashFromDocNavigationTarget } from '@/components/n
 import { hashFromSkillPreview, isSameHash, type SkillPreviewHashTarget } from '@/lib/doc-hash';
 import { currentRoute, pushRoute } from './app-route';
 
-export function openManagedArtifactTab(docName: string): void {
+export function openManagedArtifactTab(documentPath: string): void {
   if (typeof window === 'undefined') return;
-  const hash = hashFromDocNavigationTarget(docNavigationTarget(docName, 'studio'));
+  const hash = hashFromDocNavigationTarget(docNavigationTarget(documentPath, 'studio'));
   if (!isSameHash(currentRoute(), hash)) pushRoute(hash);
 }
 

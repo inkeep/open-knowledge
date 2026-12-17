@@ -13,10 +13,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { deriveKnownFolderPaths } from './navigation-targets';
 import { PropertyInlineLinks } from './PropertyInlineLinks';
 
-const ROADMAP_INDEX = documentIndexOf(
-  new Map([['notes/Roadmap', storedDocumentPath('notes/Roadmap.md')]]),
-  true,
-);
+const ROADMAP_INDEX = documentIndexOf(new Set([storedDocumentPath('notes/Roadmap.md')]), true);
 
 afterEach(() => {
   cleanup();
@@ -25,12 +22,12 @@ afterEach(() => {
 
 describe('PropertyInlineLinks — canonical addresses', () => {
   test('a wikilink spelled differently from its page links to the page exact address', () => {
-    const pages = new Set(['notes/Roadmap']);
+    const pages = new Set(['notes/Roadmap.md']);
     setPageListCache({
       pages,
       folderPaths: deriveKnownFolderPaths(pages),
-      pagesBySlug: new Map([['notes-roadmap', 'notes/Roadmap']]),
-      pagesByBasename: new Map([['roadmap', 'notes/Roadmap']]),
+      pagesBySlug: new Map([['notes-roadmap', 'notes/Roadmap.md']]),
+      pagesByBasename: new Map([['roadmap', 'notes/Roadmap.md']]),
       documentIndex: ROADMAP_INDEX,
     });
     render(<PropertyInlineLinks text="[[roadmap#Launch]]" />);
@@ -42,13 +39,13 @@ describe('PropertyInlineLinks — canonical addresses', () => {
     render(<PropertyInlineLinks text="[[roadmap#Launch]]" />);
     const a = screen.getByTestId('property-inline-wikilink');
     expect(a.getAttribute('href')).toBe(null);
-    const pages = new Set(['notes/Roadmap']);
+    const pages = new Set(['notes/Roadmap.md']);
     act(() =>
       setPageListCache({
         pages,
         folderPaths: deriveKnownFolderPaths(pages),
-        pagesBySlug: new Map([['notes-roadmap', 'notes/Roadmap']]),
-        pagesByBasename: new Map([['roadmap', 'notes/Roadmap']]),
+        pagesBySlug: new Map([['notes-roadmap', 'notes/Roadmap.md']]),
+        pagesByBasename: new Map([['roadmap', 'notes/Roadmap.md']]),
         documentIndex: ROADMAP_INDEX,
       }),
     );
@@ -218,10 +215,7 @@ describe('PropertyInlineLinks — a link to a page the listing does not have', (
         ['missing', 'elsewhere/missing'],
       ]),
       documentIndex: documentIndexOf(
-        new Map([
-          ['home', storedDocumentPath('home.md')],
-          ['elsewhere/missing', storedDocumentPath('elsewhere/missing.md')],
-        ]),
+        new Set([storedDocumentPath('home.md'), storedDocumentPath('elsewhere/missing.md')]),
         true,
       ),
     });

@@ -11,7 +11,7 @@ import {
 } from './selection-stats';
 
 describe('selection-stats store', () => {
-  test('get returns null for an unknown or null docName', () => {
+  test('get returns null for an unknown or null documentPath', () => {
     expect(getSelectionStats('store-missing', 'wysiwyg')).toBeNull();
     expect(getSelectionStats(null, 'wysiwyg')).toBeNull();
   });
@@ -25,7 +25,7 @@ describe('selection-stats store', () => {
     expect(getSelectionStats(doc, 'wysiwyg')).toBeNull();
   });
 
-  test('entries are isolated per docName', () => {
+  test('entries are isolated per documentPath', () => {
     publishSelectionStats('store-a', 'wysiwyg', { words: 1, chars: 1, tokens: 1 });
     publishSelectionStats('store-b', 'wysiwyg', { words: 9, chars: 9, tokens: 9 });
     expect(getSelectionStats('store-a', 'wysiwyg')).toEqual({ words: 1, chars: 1, tokens: 1 });
@@ -149,7 +149,7 @@ describe('fixedEditingSurfaceFor fixes the editing surface only for documents wi
     ['notes/data.json', 'source'],
     ['diagram.mmd', null],
     [null, null],
-  ] as const)('%s edits on a fixed %s surface', (docName, expected) => {
-    expect(fixedEditingSurfaceFor(docName)).toBe(expected);
+  ] as const)('%s edits on a fixed %s surface', (documentPath, expected) => {
+    expect(fixedEditingSurfaceFor(documentPath)).toBe(expected);
   });
 });

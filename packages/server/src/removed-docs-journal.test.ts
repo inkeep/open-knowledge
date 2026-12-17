@@ -24,11 +24,18 @@ describe('removed-docs journal — round trip', () => {
     cache.setRenamed(storedDocumentPath('old-name.md'), storedDocumentPath('new-name.md'));
 
     saveRemovedDocsJournal(brainDir, cache.entries());
+    expect(JSON.parse(readFileSync(removedDocsJournalPath(brainDir), 'utf8'))).toEqual({
+      version: 2,
+      entries: [
+        { docName: 'notes/gone.md', kind: 'deleted', addedAt: 1111 },
+        { docName: 'old-name.md', kind: 'renamed', newDocName: 'new-name.md', addedAt: 1111 },
+      ],
+    });
     const loaded = loadRemovedDocsJournal(brainDir);
 
     expect(loaded).toEqual([
       ['notes/gone.md', { kind: 'deleted', addedAt: 1111 }],
-      ['old-name.md', { kind: 'renamed', newDocName: 'new-name.md', addedAt: 1111 }],
+      ['old-name.md', { kind: 'renamed', newDocumentPath: 'new-name.md', addedAt: 1111 }],
     ]);
   });
 
@@ -39,8 +46,8 @@ describe('removed-docs journal — round trip', () => {
     saveRemovedDocsJournal(brainDir, original.entries());
 
     const reloaded = new RecentlyRemovedDocs(10, { now: () => 9999 });
-    for (const [docName, entry] of loadRemovedDocsJournal(brainDir)) {
-      reloaded.restore(docName, entry);
+    for (const [documentPath, entry] of loadRemovedDocsJournal(brainDir)) {
+      reloaded.restore(documentPath, entry);
     }
 
     expect(reloaded.get(storedDocumentPath('doomed.md'))).toEqual({

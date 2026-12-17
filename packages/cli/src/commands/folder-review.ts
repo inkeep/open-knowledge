@@ -176,8 +176,9 @@ const itemResultSchema = z.union([
   z.object({ ok: z.literal(false), reason: z.string(), message: z.string() }),
 ]);
 
+const CONFLICT_PATH = 'docName';
 const conflictSchema = z
-  .object({ docName: z.string(), relPath: z.string(), revision: z.string() })
+  .object({ [CONFLICT_PATH]: z.string(), relPath: z.string(), revision: z.string() })
   .nullable();
 
 function reviewSchemas(safety: z.ZodType<FolderSyncSafety>) {

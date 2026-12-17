@@ -7,7 +7,7 @@ import { isHiddenByHiddenFilesToggle } from './file-tree-utils';
 import { filesSettingNotice } from './files-section-reveal-store';
 
 interface NotInSidebarIndicatorProps {
-  entry: { kind: 'document'; docName: string } | { kind: 'asset'; path: string };
+  entry: { kind: 'document'; documentPath: string } | { kind: 'asset'; path: string };
   className?: string;
 }
 

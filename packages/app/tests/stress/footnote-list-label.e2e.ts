@@ -28,9 +28,9 @@ async function renderedTextOfNotes(cdp: CDPSession): Promise<string[]> {
 }
 
 test('each footnote in the list shows the label of its reference', async ({ page, api }) => {
-  const docName = `footnote-list-label-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `footnote-list-label-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(`${EDITOR} sup[data-footnote-ref]`)).toHaveText([
     '[1]',

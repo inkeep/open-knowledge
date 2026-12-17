@@ -74,7 +74,7 @@ describe('ImportedFileSchema', () => {
   });
 
   test.each([
-    { kind: 'page', path: 'notes/plan.md', docName: 'notes/plan', deduped: false },
+    { kind: 'page', path: 'notes/plan.md', documentPath: 'notes/plan', deduped: false },
     { kind: 'file', path: 'src/app.ts', assetId: 'asset-1', deduped: false },
     { ...asset, assetReason: 42 },
     { ...document, id: undefined },
@@ -106,7 +106,10 @@ describe('RenamedDocMappingSchema', () => {
   });
   test('rejects a mapping with only the former document name fields', () => {
     expect(
-      RenamedDocMappingSchema.safeParse({ fromDocName: 'notes/a', toDocName: 'archive/b' }).success,
+      RenamedDocMappingSchema.safeParse({
+        fromDocumentPath: 'notes/a',
+        toDocumentPath: 'archive/b',
+      }).success,
     ).toBe(false);
   });
   test('rejects empty fromPath', () => {
@@ -150,9 +153,9 @@ describe('CreatePageRequestSchema', () => {
 
 describe('CreatePageSuccessSchema', () => {
   test('parses a valid response', () => {
-    expect(CreatePageSuccessSchema.safeParse({ docName: 'foo' }).success).toBe(true);
+    expect(CreatePageSuccessSchema.safeParse({ documentPath: 'foo' }).success).toBe(true);
   });
-  test('rejects missing docName', () => {
+  test('rejects missing documentPath', () => {
     expect(CreatePageSuccessSchema.safeParse({}).success).toBe(false);
   });
 });
@@ -172,12 +175,12 @@ describe('DuplicatePathSuccessSchema', () => {
       DuplicatePathSuccessSchema.safeParse({
         kind: 'folder',
         path: 'notes copy',
-        duplicatedDocNames: ['notes copy/a'],
+        duplicatedPaths: ['notes copy/a'],
       }).success,
     ).toBe(true);
   });
   test('validates the copied folder ID and child flag on the client', () => {
-    const copy = { kind: 'folder', path: 'notes copy', duplicatedDocNames: [] };
+    const copy = { kind: 'folder', path: 'notes copy', duplicatedPaths: [] };
     expect(
       PublicDuplicatePathSuccessSchema.safeParse({ ...copy, folderId: 'folder-1' }).success,
     ).toBe(true);
@@ -194,11 +197,11 @@ describe('DuplicatePathSuccessSchema', () => {
       DuplicatePathSuccessSchema.safeParse({
         kind: 'asset',
         path: 'img/john copy.png',
-        duplicatedDocNames: [],
+        duplicatedPaths: [],
       }).success,
     ).toBe(true);
   });
-  test('rejects missing duplicatedDocNames', () => {
+  test('rejects missing duplicatedPaths', () => {
     expect(DuplicatePathSuccessSchema.safeParse({ kind: 'file', path: 'a copy' }).success).toBe(
       false,
     );
@@ -351,13 +354,13 @@ describe('RenamePathSuccessSchema', () => {
     expect(
       RenamePathSuccessSchema.safeParse({
         ...receipt,
-        rewrittenDocs: [{ docName: 'guide.md', rewrites: 2 }],
+        rewrittenDocs: [{ documentPath: 'guide.md', rewrites: 2 }],
       }).success,
     ).toBe(false);
     expect(
       RenamePathSuccessSchema.safeParse({
         ...receipt,
-        skippedDocs: [{ docName: 'draft.mdx', reason: 'changing' }],
+        skippedDocs: [{ documentPath: 'draft.mdx', reason: 'changing' }],
       }).success,
     ).toBe(false);
   });
@@ -436,13 +439,13 @@ describe('DeletePathRequestSchema', () => {
 describe('DeletePathSuccessSchema', () => {
   test('parses success with deleted names', () => {
     expect(
-      DeletePathSuccessSchema.safeParse({ deletedDocNames: ['a', 'b'], trashEntryId: 'entry-1' })
+      DeletePathSuccessSchema.safeParse({ deletedPaths: ['a', 'b'], trashEntryId: 'entry-1' })
         .success,
     ).toBe(true);
   });
   test('parses success with empty list', () => {
     expect(
-      DeletePathSuccessSchema.safeParse({ deletedDocNames: [], trashEntryId: null }).success,
+      DeletePathSuccessSchema.safeParse({ deletedPaths: [], trashEntryId: null }).success,
     ).toBe(true);
   });
 });
@@ -454,33 +457,33 @@ describe('DeletePathTrashFailureSchema', () => {
     status: 500,
   };
   test.each([
-    { deleteOutcome: 'nothing-deleted', deletedDocNames: [] },
-    { deleteOutcome: 'deleted-in-trash', deletedDocNames: ['a'], trashEntryId: 'entry-1' },
-    { deleteOutcome: 'deleted-not-in-trash', deletedDocNames: ['a'] },
+    { deleteOutcome: 'nothing-deleted', deletedPaths: [] },
+    { deleteOutcome: 'deleted-in-trash', deletedPaths: ['a'], trashEntryId: 'entry-1' },
+    { deleteOutcome: 'deleted-not-in-trash', deletedPaths: ['a'] },
   ])('accepts $deleteOutcome', (body) => {
     expect(DeletePathTrashFailureSchema.safeParse({ ...problem, ...body }).success).toBe(true);
   });
   test.each([
     [
       'an entry id the trash does not hold',
-      { deleteOutcome: 'nothing-deleted', deletedDocNames: [], trashEntryId: 'entry-1' },
+      { deleteOutcome: 'nothing-deleted', deletedPaths: [], trashEntryId: 'entry-1' },
     ],
     [
       'deleted pages when nothing was deleted',
-      { deleteOutcome: 'nothing-deleted', deletedDocNames: ['a'] },
+      { deleteOutcome: 'nothing-deleted', deletedPaths: ['a'] },
     ],
     [
       'no entry id for an entry in the trash',
-      { deleteOutcome: 'deleted-in-trash', deletedDocNames: ['a'] },
+      { deleteOutcome: 'deleted-in-trash', deletedPaths: ['a'] },
     ],
     [
       'an entry id for a delete outside the trash',
-      { deleteOutcome: 'deleted-not-in-trash', deletedDocNames: ['a'], trashEntryId: 'entry-1' },
+      { deleteOutcome: 'deleted-not-in-trash', deletedPaths: ['a'], trashEntryId: 'entry-1' },
     ],
   ])('rejects %s', (_label, body) => {
     expect(DeletePathTrashFailureSchema.safeParse({ ...problem, ...body }).success).toBe(false);
   });
-  const standing = { deleteOutcome: 'deleted-not-in-trash', deletedDocNames: ['a'] };
+  const standing = { deleteOutcome: 'deleted-not-in-trash', deletedPaths: ['a'] };
   test.each([
     ['without a problem status', { type: problem.type, title: problem.title }],
     ['with another problem type', { ...problem, type: 'urn:openknowledge:error:internal' }],

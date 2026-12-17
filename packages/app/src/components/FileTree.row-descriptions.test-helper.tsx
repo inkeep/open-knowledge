@@ -36,7 +36,7 @@ export const defaultListing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'welcome.md',
+    documentPath: 'welcome.md',
     docExt: '.md',
     path: 'welcome.md',
     size: 10,
@@ -61,7 +61,7 @@ export const served: {
 export const unsyncedWorkListeners = new Set<() => void>();
 export const source = fakeCloudSocket('connected');
 export const docContext = {
-  activeDocName: null,
+  activePath: null,
   activeTarget: null,
   isNewTabActive: false,
   closeTabs() {},
@@ -81,7 +81,7 @@ export const docContext = {
         unsyncedWorkListeners.delete(listener);
       };
     },
-    docNamesWithPendingEdits() {
+    documentPathsWithPendingEdits() {
       return [];
     },
   },
@@ -92,8 +92,13 @@ export function listedPages() {
     assetVersions: served.listedVersions,
     pageMeta: new Map(
       served.listing.flatMap((entry) =>
-        entry.kind === 'document' && entry.docName
-          ? [[entry.docName, { size: entry.size ?? 0, modified: entry.modified ?? '' }] as const]
+        entry.kind === 'document' && entry.documentPath
+          ? [
+              [
+                entry.documentPath,
+                { size: entry.size ?? 0, modified: entry.modified ?? '' },
+              ] as const,
+            ]
           : [],
       ),
     ),

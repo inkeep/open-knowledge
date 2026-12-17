@@ -597,7 +597,7 @@ describe('paired-write enforcement', () => {
     const bypass = project.createSourceFile(
       'planted-bypass.ts',
       `async function handleBrandNewWrite(body) {
-         const session = await getSession(body.docName);
+         const session = await getSession(body.documentPath);
          session.dc.document.transact(() => {
            applyAgentMarkdownWrite(session.dc.document, body.markdown, 'replace');
          }, session.origin);
@@ -622,7 +622,7 @@ describe('paired-write enforcement', () => {
     const exempt = project.createSourceFile(
       'planted-exempt.ts',
       `async function writeDocumentInSession(body) {
-         const session = await getSession(body.docName);
+         const session = await getSession(body.documentPath);
          session.dc.document.transact(() => {
            composeAndWriteRawBody(session.dc.document, body.content, 'agent');
          }, session.origin);
@@ -768,7 +768,7 @@ describe('paired-write enforcement', () => {
     const bracketed = project.createSourceFile(
       'planted-undo-bracketed.ts',
       `function h() {
-         return captureBrainUndo(session, docName, attribution, () =>
+         return captureBrainUndo(session, documentPath, attribution, () =>
            applyAgentUndo(session, scope, undefined, count),
          );
        }`,
@@ -791,7 +791,7 @@ describe('paired-write enforcement', () => {
     const wrongDispatcher = project.createSourceFile(
       'planted-undo-wrong-dispatcher.ts',
       `function h() {
-         return someRenamedDispatcher(session, docName, attribution, () =>
+         return someRenamedDispatcher(session, documentPath, attribution, () =>
            applyAgentUndo(session, scope, undefined, count),
          );
        }`,

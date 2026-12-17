@@ -189,7 +189,7 @@ export function reconcileLocalFile(
   try {
     replayDocStateInTransaction(tx, canonical, proposal.docId, doc.current_epoch, head);
     const ours = canonical.getText('source').toString();
-    const docName = documentPathOfFile(proposal.relPath);
+    const documentPath = documentPathOfFile(proposal.relPath);
     const olderCopy =
       theirs !== ours &&
       proposal.keepNewer !== undefined &&
@@ -273,7 +273,7 @@ export function reconcileLocalFile(
     custody.clearConflicts(key);
     const kept = noticeKeptVersions(
       tx,
-      { projectId: binding.brain_id, docId: proposal.docId, docName, file: proposal.relPath },
+      { projectId: binding.brain_id, docId: proposal.docId, documentPath, file: proposal.relPath },
       result,
       site,
     );

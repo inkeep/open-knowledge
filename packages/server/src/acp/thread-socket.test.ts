@@ -1414,7 +1414,7 @@ describe('/collab/thread socket: a create sent again with its submission id', ()
   }, 75_000);
 
   function heldNotesRead(signal: AbortSignal): {
-    readDocText: (docName: string) => Promise<string | null>;
+    readDocText: (documentPath: string) => Promise<string | null>;
     started: Promise<void>;
     finish: (text: string | null) => void;
   } {

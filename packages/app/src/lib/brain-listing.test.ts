@@ -107,7 +107,7 @@ function listingChanged(): Response {
 
 const doc = (name: string) => documentItem(`${name}.md`);
 
-const names = (listing: BrainListing) => listing.entries.map((entry) => entry.docName);
+const names = (listing: BrainListing) => listing.entries.map((entry) => entry.documentPath);
 
 afterEach(() => {
   __resetBrainListingForTests();
@@ -195,7 +195,7 @@ describe('listBrainEntries', () => {
     expect(entries).toEqual([
       {
         kind: 'document',
-        docName: 'guides/Setup.MDX',
+        documentPath: 'guides/Setup.MDX',
         path: 'guides/Setup.MDX',
         docExt: '.MDX',
         docId: page1.id,
@@ -209,7 +209,7 @@ describe('listBrainEntries', () => {
       },
       expect.objectContaining({
         kind: 'document',
-        docName: 'config.yaml',
+        documentPath: 'config.yaml',
         path: 'config.yaml',
         docExt: '',
       }),
@@ -387,8 +387,8 @@ describe('listBrainEntries', () => {
     expect(firstPages).toBe(2);
     expect(listing).toEqual({
       entries: [
-        expect.objectContaining({ docName: 'a2.md' }),
-        expect.objectContaining({ docName: 'b.md' }),
+        expect.objectContaining({ documentPath: 'a2.md' }),
+        expect.objectContaining({ documentPath: 'b.md' }),
       ],
       etag: '"e2"',
     });
