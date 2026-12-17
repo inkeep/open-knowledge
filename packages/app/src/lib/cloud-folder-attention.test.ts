@@ -3,7 +3,13 @@ import type {
   CloudFolderState,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { folderNoticeWaiting, infoRowCopy, unseenNoticeCount } from './cloud-folder-attention';
+import {
+  attentionSummary,
+  folderNoticeWaiting,
+  infoRowCopy,
+  unseenNoticeCount,
+  withoutDismissed,
+} from './cloud-folder-attention';
 import { i18n } from './i18n';
 
 beforeAll(() => {
@@ -101,5 +107,86 @@ describe('what an info notice says', () => {
     ).toBe(
       'Brought back .claude/skills/pdf: this workspace is read-only until a workspace owner subscribes in Billing.',
     );
+  });
+});
+
+function stuck(
+  incidentId: string,
+  overrides: Partial<CloudFolderState['stuck'][number]>,
+): CloudFolderState['stuck'][number] {
+  return {
+    incidentId,
+    docName: incidentId,
+    relPath: incidentId,
+    reason: 'conflict',
+    owner: 'user',
+    shape: null,
+    detail: null,
+    attempts: 1,
+    since: 1,
+    nextRetryAt: null,
+    ...overrides,
+  };
+}
+
+const credentials = stuck('.env', { reason: 'secret-floor' });
+
+describe('what the folder says needs the person', () => {
+  test('a credentials file kept on this computer is not a file that needs the person', () => {
+    expect(attentionSummary({ ...linked([]), stuck: [credentials] })).toBeNull();
+  });
+
+  test('a credentials file kept on this computer is left out of the count of files that need the person', () => {
+    const conflict = stuck('notes/plan.md', {});
+    expect(attentionSummary({ ...linked([]), stuck: [credentials, conflict] })).toBe(
+      '1 file needs you',
+    );
+  });
+
+  test('dismissing the last file that needed the person leaves the folder up to date while a credentials file stays listed', () => {
+    const conflict = stuck('notes/plan.md', {});
+    const state: CloudFolderState = {
+      ...linked([]),
+      phase: 'needs-attention',
+      stuck: [credentials, conflict],
+    };
+    expect(withoutDismissed(state, new Set([conflict.incidentId]))).toMatchObject({
+      phase: 'up-to-date',
+      stuck: [credentials],
+    });
+  });
+
+  test('dismissing the last file that needed the person leaves an unreachable folder offline', () => {
+    const link = stuck('notes/link.md', { reason: 'symlink' });
+    const state: CloudFolderState = {
+      ...linked([]),
+      phase: 'needs-attention',
+      reachable: false,
+      pending: 2,
+      stuck: [credentials, link],
+    };
+    expect(withoutDismissed(state, new Set([link.incidentId])).phase).toBe('offline');
+  });
+
+  test('dismissing the last file that needed the person shows changes still waiting to sync', () => {
+    const link = stuck('notes/link.md', { reason: 'symlink' });
+    const state: CloudFolderState = {
+      ...linked([]),
+      phase: 'needs-attention',
+      pending: 2,
+      stuck: [credentials, link],
+    };
+    expect(withoutDismissed(state, new Set([link.incidentId])).phase).toBe('syncing');
+  });
+
+  test('dismissing the last file that needed the person shows a file folder sync is still retrying', () => {
+    const link = stuck('notes/link.md', { reason: 'symlink' });
+    const retrying = stuck('notes/plan.md', { reason: 'cloud-open-failed', owner: 'system' });
+    const state: CloudFolderState = {
+      ...linked([]),
+      phase: 'needs-attention',
+      stuck: [credentials, link, retrying],
+    };
+    expect(withoutDismissed(state, new Set([link.incidentId])).phase).toBe('repairing');
   });
 });

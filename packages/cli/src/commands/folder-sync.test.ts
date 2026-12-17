@@ -1325,6 +1325,36 @@ test('status lists the files that are not syncing even when nothing pauses the f
   });
 });
 
+test('status says a credentials file stays on this computer instead of saying it needs the person, and sends no one to settings for it', async () => {
+  const host = fakeHost({
+    folders: [
+      {
+        projectUrl: URL_A,
+        folder: FOLDER_A,
+        syncState: {
+          readable: true,
+          phase: 'up-to-date',
+          pending: 0,
+          stuck: [{ relPath: '.env', reason: 'secret-floor', detail: null, owner: 'user' }],
+          unreadableStuck: 0,
+        },
+      },
+    ],
+    answers: { safetyStatus: () => ({ ok: true, status: safety([]) }) },
+  });
+
+  const text = (await run(['status'], host)).out;
+  const output = json((await run(['status', '--format', 'json'], host)).out);
+
+  expect(text).toContain('1 file is not syncing:');
+  expect(text).toContain('  - .env (stays on this computer)');
+  expect(text).not.toContain('needs you to resolve it');
+  expect(text).not.toContain('resolved in the folder sync settings');
+  expect(output.syncState.stuck).toEqual([
+    { path: '.env', reason: 'secret-floor', detail: null, retry: 'stays-local' },
+  ]);
+});
+
 test('status says in words that a file has been on hold since its brain moved to the cloud, in text and in JSON, instead of the marker folder sync keeps for the hold, also when a newer background process names a cause this CLI does not know', async () => {
   const host = fakeHost({
     folders: [

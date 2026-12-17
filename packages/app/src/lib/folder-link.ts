@@ -4,6 +4,7 @@ import {
   type CloudFolderStuckDoc,
   cloudFolderStuckNeedsAttention,
   cloudFolderStuckRetryingSlowly,
+  cloudFolderStuckStanding,
   cloudFolderWaitingForOpenDocument,
   isFolderSyncConnectingHold,
   orderCloudFolderHolds,
@@ -112,7 +113,7 @@ function settledStatus(state: CloudFolderState): FolderLinkStatus {
 }
 
 export function retryingStuck(state: CloudFolderState): readonly CloudFolderStuckDoc[] {
-  return state.stuck.filter((doc) => !cloudFolderStuckNeedsAttention(doc));
+  return state.stuck.filter((doc) => cloudFolderStuckStanding(doc) === 'retrying');
 }
 
 function cloudStatus(state: CloudFolderState): FolderLinkStatus {

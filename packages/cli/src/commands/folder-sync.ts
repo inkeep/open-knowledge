@@ -5,6 +5,7 @@ import {
   type CloudFolderRecoveryLifecycle,
   type CloudFolderStuckOwner,
   type CloudFolderStuckReason,
+  type CloudFolderStuckStanding,
   cloudFolderDiagnostic,
   cloudFolderGitPause,
   cloudFolderGitUnverifiedRows,
@@ -14,7 +15,7 @@ import {
   cloudFolderLeadHoldCause,
   cloudFolderRecoveryCause,
   cloudFolderRepairCategory,
-  cloudFolderStuckStopped,
+  cloudFolderStuckStanding,
   cloudFolderSyncOf,
   folderSyncAction,
   folderSyncNeedsEditAccess,
@@ -503,18 +504,22 @@ function safetyText(safety: Safety, brainUrl: string): string {
 
 const STUCK_LINES = 20;
 
-type StuckRetry = 'stopped' | 'needs-you' | 'retrying';
-
-function stuckRetry(file: FolderSyncStuckFile): StuckRetry {
-  if (cloudFolderStuckStopped(file)) return 'stopped';
-  return file.owner === 'system' || file.rechecksAutomatically ? 'retrying' : 'needs-you';
+function stuckRetry(file: FolderSyncStuckFile): CloudFolderStuckStanding {
+  const standing = cloudFolderStuckStanding(file);
+  return standing === 'needs-you' && file.rechecksAutomatically === true ? 'retrying' : standing;
 }
 
 const STUCK_RETRY_TEXT = {
   stopped: 'automatic retries stopped',
   'needs-you': 'needs you to resolve it',
+  'stays-local': 'stays on this computer',
   retrying: 'retries automatically',
-} as const satisfies Record<StuckRetry, string>;
+} as const satisfies Record<CloudFolderStuckStanding, string>;
+
+function resolvedInApp(file: FolderSyncStuckFile): boolean {
+  const retry = stuckRetry(file);
+  return retry === 'needs-you' || retry === 'stopped';
+}
 
 const CARRIED_HOLD_DETAIL = 'On hold since this brain moved to the cloud';
 
@@ -567,7 +572,7 @@ function syncStateText(state: FolderSyncState | undefined): string[] {
     lines.push(
       `  and ${state.unreadableStuck} more that this CLI cannot read. Update ${brainCliProduct().productName}.`,
     );
-  if (state.stuck.some((file) => stuckRetry(file) !== 'retrying'))
+  if (state.stuck.some(resolvedInApp))
     lines.push(
       `Files that do not retry on their own are resolved in the folder sync settings of the ${brainCliProduct().productName} app.`,
     );

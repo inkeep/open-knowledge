@@ -15768,11 +15768,6 @@
                   "limitBytes": null
                 },
                 {
-                  "relPath": ".envrc",
-                  "reason": "secret-floor",
-                  "limitBytes": null
-                },
-                {
                   "relPath": "notes/later.txt",
                   "reason": null,
                   "limitBytes": null
@@ -15854,11 +15849,6 @@
                 {
                   "relPath": "docs/AGENTS.md",
                   "reason": "symlink",
-                  "limitBytes": null
-                },
-                {
-                  "relPath": ".envrc",
-                  "reason": "secret-floor",
                   "limitBytes": null
                 },
                 {

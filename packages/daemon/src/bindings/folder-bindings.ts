@@ -56,6 +56,7 @@ import {
   cloudFolderActivityKeptUntilDismissed,
   cloudFolderLinked,
   cloudFolderStuckNeedsAttention,
+  cloudFolderStuckStanding,
   isCloudFolderCommandFailureReason,
   isCloudFolderSyncStateProblem,
   isCloudFolderUnsafeLocation,
@@ -1180,7 +1181,7 @@ export function derivePhase(runtime: {
   pending: number;
   heldPending: number;
   reachable: boolean;
-  stuck: readonly Pick<CloudFolderStuckDoc, 'owner' | 'recovery'>[];
+  stuck: readonly Pick<CloudFolderStuckDoc, 'owner' | 'reason' | 'recovery'>[];
 }): { phase: CloudFolderPhase; pauseReason: CloudFolderPauseReason | null } {
   if (runtime.lastError !== null) return { phase: 'error', pauseReason: null };
   if (runtime.pauseReason !== null) return { phase: 'paused', pauseReason: runtime.pauseReason };
@@ -1198,7 +1199,9 @@ export function derivePhase(runtime: {
   }
   if (!runtime.reachable) return { phase: 'offline', pauseReason: null };
   if (runtime.pending > 0) return { phase: 'syncing', pauseReason: null };
-  if (runtime.stuck.length > 0) return { phase: 'repairing', pauseReason: null };
+  if (runtime.stuck.some((doc) => cloudFolderStuckStanding(doc) === 'retrying')) {
+    return { phase: 'repairing', pauseReason: null };
+  }
   return { phase: 'up-to-date', pauseReason: null };
 }
 

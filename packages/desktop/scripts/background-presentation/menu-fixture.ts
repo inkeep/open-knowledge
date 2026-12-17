@@ -356,7 +356,6 @@ const RUNNING_SCENES: readonly (readonly [string, Scene])[] = [
         stuck: [
           { relPath: 'media/huge.mov', reason: 'too-large', limitBytes: 5 * 1024 ** 3 },
           { relPath: 'docs/AGENTS.md', reason: 'symlink', limitBytes: null },
-          { relPath: '.envrc', reason: 'secret-floor', limitBytes: null },
           { relPath: 'notes/later.txt', reason: null, limitBytes: null },
         ],
       }),
