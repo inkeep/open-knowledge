@@ -1,6 +1,5 @@
 /** Error-path pins for `applySlashCommandItem` (precedent #one-transaction-menu-insert boundary). */
 
-import { cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { Zap } from 'lucide-react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -45,7 +44,6 @@ function typeTrigger(editor: Editor, text: string): { from: number; to: number }
 
 describe('applySlashCommandItem error paths', () => {
   afterEach(() => {
-    cleanup();
     vi.restoreAllMocks();
   });
 

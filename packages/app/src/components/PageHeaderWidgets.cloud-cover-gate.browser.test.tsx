@@ -1,8 +1,9 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Activity } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { documentIndexOf } from '@/editor/document-index';
 import {
   assetBytes,
@@ -11,37 +12,53 @@ import {
   lifecycleCloud,
   TEST_UPLOADS,
 } from '@/editor/image-upload/cloud-lifecycle.test-helper';
-import { __resetCloudUploadQueueForTests } from '@/editor/image-upload/cloud-upload-queue';
+import {
+  __resetCloudUploadQueueForTests,
+  type CloudUploadQueue,
+} from '@/editor/image-upload/cloud-upload-queue';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
+import { setBrowserBrainEntryAccess, setBrowserBrainId } from '@/lib/brain-capabilities';
 import {
   __resetFileOpsCapabilityStoreForTests,
   DISK_FILE_OPS_CAPABILITIES,
   setFileOpsCapabilities,
 } from '@/lib/file-ops-capability-store';
+import { i18n } from '@/lib/i18n';
 import { PageCoverWidget } from './PageHeaderWidgets';
-
-i18n.load('en', {});
-i18n.activate('en');
 
 const CLOUD_BRAIN_PATHNAME = '/acme/knowledge-base';
 const LOCAL_PATHNAME = '/';
 const OPEN_DOC_HASH = '#/notes.md';
 
-const fetchUrls: string[] = [];
+let uploadQueue: CloudUploadQueue | undefined;
 
-function makeFetchMock() {
-  return vi.fn(async (input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    fetchUrls.push(url);
-    return new Response(
-      JSON.stringify({ ok: true, src: 'cover.png', path: 'assets/cover.png', deduped: false }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    );
+beforeEach(({ onTestFinished }) => {
+  const url = window.location.href;
+  const state = window.history.state;
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    throw new Error('Unexpected fetch from the cover widget');
   });
-}
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+
+  onTestFinished(() => {
+    cleanup();
+    uploadQueue?.stopAll();
+    uploadQueue = undefined;
+    __resetCloudUploadQueueForTests();
+    __resetPageListCacheForTests();
+    __resetFileOpsCapabilityStoreForTests();
+    setBrowserBrainId(null);
+    window.history.replaceState(state, '', url);
+    fetch.mockRestore();
+    online.mockRestore();
+  });
+});
 
 function openNotesPageAt(pathname: string): void {
   window.history.replaceState(null, '', `${pathname}${OPEN_DOC_HASH}`);
+  if (pathname === CLOUD_BRAIN_PATHNAME) {
+    setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
+  }
   setPageListCache({
     pages: new Set(['notes.md']),
     folderPaths: new Set(),
@@ -53,7 +70,11 @@ function openNotesPageAt(pathname: string): void {
 function renderCoverWidgetAt(pathname: string) {
   openNotesPageAt(pathname);
   const onCommit = vi.fn();
-  render(<PageCoverWidget keyName="cover" value="" onCommit={onCommit} />);
+  render(
+    <I18nProvider i18n={i18n}>
+      <PageCoverWidget keyName="cover" value="" onCommit={onCommit} />
+    </I18nProvider>,
+  );
   return onCommit;
 }
 
@@ -64,35 +85,20 @@ function coverFileInput(): HTMLInputElement {
 }
 
 function pickCoverFile() {
-  fireEvent.change(coverFileInput(), {
-    target: { files: [new File([assetBytes('png')], 'cover.png', { type: 'image/png' })] },
-  });
+  const input = coverFileInput();
+  const data = new DataTransfer();
+  data.items.add(new File([assetBytes('png')], 'cover.png', { type: 'image/png' }));
+  input.files = data.files;
+  fireEvent.change(input);
 }
 
 const COVER_UPLOAD_REFUSED = "Cover images can't be uploaded on this server.";
 
-function offerUpload(upload: boolean) {
-  __resetFileOpsCapabilityStoreForTests();
-  setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload }, true);
-}
-
 describe('PageCoverWidget uploads a cover on a cloud project host', () => {
-  beforeEach(() => {
-    fetchUrls.length = 0;
-    globalThis.fetch = makeFetchMock() as unknown as typeof fetch;
-  });
-
-  afterEach(() => {
-    cleanup();
-    __resetCloudUploadQueueForTests();
-    __resetPageListCacheForTests();
-    window.history.replaceState(null, '', LOCAL_PATHNAME);
-  });
-
   test('a cloud project uploads the cover through the upload lifecycle and commits the reserved path', async () => {
     const cloud = lifecycleCloud({ folder: 'assets' });
-    globalThis.fetch = cloud.fetch;
-    installTestCloudUploadQueue();
+    vi.mocked(globalThis.fetch).mockImplementation(cloud.fetch);
+    uploadQueue = installTestCloudUploadQueue();
     const onCommit = renderCoverWidgetAt(CLOUD_BRAIN_PATHNAME);
     pickCoverFile();
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith('/assets/cover.png'));
@@ -107,26 +113,32 @@ describe('PageCoverWidget uploads a cover on a cloud project host', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('a cloud project opens the file picker from the same button', async () => {
+  test('a cloud project opens the file picker from the same button', async ({ onTestFinished }) => {
     renderCoverWidgetAt(CLOUD_BRAIN_PATHNAME);
     const opened = vi.spyOn(coverFileInput(), 'click');
-    fireEvent.click(screen.getByTestId('page-cover-upload'));
+    onTestFinished(() => {
+      opened.mockRestore();
+    });
+    await page.getByRole('button', { name: 'Upload cover' }).click();
     expect(opened).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('a local host opens the file picker from the same button', async () => {
+  test('a local host opens the file picker from the same button', async ({ onTestFinished }) => {
     renderCoverWidgetAt(LOCAL_PATHNAME);
     const opened = vi.spyOn(coverFileInput(), 'click');
-    fireEvent.click(screen.getByTestId('page-cover-upload'));
+    onTestFinished(() => {
+      opened.mockRestore();
+    });
+    await page.getByRole('button', { name: 'Upload cover' }).click();
     expect(opened).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('a local host uploads the same file and commits the returned path', async () => {
     const cloud = lifecycleCloud({ folder: 'assets' });
-    globalThis.fetch = cloud.fetch;
-    installTestCloudUploadQueue();
+    vi.mocked(globalThis.fetch).mockImplementation(cloud.fetch);
+    uploadQueue = installTestCloudUploadQueue();
     const onCommit = renderCoverWidgetAt(LOCAL_PATHNAME);
     pickCoverFile();
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith('/assets/cover.png'));
@@ -140,22 +152,18 @@ describe('PageCoverWidget uploads a cover on a cloud project host', () => {
 });
 
 describe('PageCoverWidget in a Web tab that went offline', () => {
-  afterEach(() => {
-    cleanup();
-    __resetCloudUploadQueueForTests();
-    __resetPageListCacheForTests();
-    window.history.replaceState(null, '', LOCAL_PATHNAME);
-  });
-
   test('a cover still waiting when its page is switched away is committed once the tab is back online', async () => {
     openNotesPageAt(CLOUD_BRAIN_PATHNAME);
     const cloud = lifecycleCloud({ folder: 'assets' });
     const offline = installOfflineCloudUploadQueue(cloud.fetch);
+    uploadQueue = offline.queue;
     const onCommit = vi.fn();
     const view = (mode: 'visible' | 'hidden') => (
-      <Activity mode={mode}>
-        <PageCoverWidget keyName="cover" value="" onCommit={onCommit} />
-      </Activity>
+      <I18nProvider i18n={i18n}>
+        <Activity mode={mode}>
+          <PageCoverWidget keyName="cover" value="" onCommit={onCommit} />
+        </Activity>
+      </I18nProvider>
     );
     const { rerender } = render(view('visible'));
     pickCoverFile();
@@ -172,23 +180,19 @@ describe('PageCoverWidget in a Web tab that went offline', () => {
 
 describe('PageCoverWidget refuses a cover upload the server withholds', () => {
   beforeEach(() => {
-    fetchUrls.length = 0;
-    globalThis.fetch = makeFetchMock() as unknown as typeof fetch;
-    offerUpload(false);
+    setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: false });
   });
 
-  afterEach(() => {
-    cleanup();
-    offerUpload(true);
-    __resetPageListCacheForTests();
-    window.history.replaceState(null, '', LOCAL_PATHNAME);
-  });
-
-  test('the upload button leaves the file picker closed and says why', () => {
+  test('the upload button leaves the file picker closed and says why', async ({
+    onTestFinished,
+  }) => {
     renderCoverWidgetAt(CLOUD_BRAIN_PATHNAME);
     const opened = vi.spyOn(coverFileInput(), 'click');
+    onTestFinished(() => {
+      opened.mockRestore();
+    });
 
-    fireEvent.click(screen.getByTestId('page-cover-upload'));
+    await page.getByRole('button', { name: 'Upload cover' }).click();
 
     expect(opened).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toBe(COVER_UPLOAD_REFUSED);
@@ -200,7 +204,7 @@ describe('PageCoverWidget refuses a cover upload the server withholds', () => {
     pickCoverFile();
 
     expect((await screen.findByRole('alert')).textContent).toBe(COVER_UPLOAD_REFUSED);
-    expect(fetchUrls).toEqual([]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(onCommit).not.toHaveBeenCalled();
   });
 });

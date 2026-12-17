@@ -1,14 +1,13 @@
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { I18nProvider } from '@lingui/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { ImageAttachmentTextarea, useImageAttachmentIntake } from '@/components/ImageAttachments';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { makeFilesDataTransfer } from '@/editor/composer-drop.test-helper';
+import { i18n } from '@/lib/i18n';
 import { MAX_IMAGE_ATTACHMENTS_TOTAL_BYTES } from '@/lib/image-attachments';
-
-afterEach(cleanup);
 
 function Harness({
   disabled = false,
@@ -25,41 +24,65 @@ function Harness({
   };
   const intake = useImageAttachmentIntake({ files, onChange: change, disabled });
   return (
-    <TooltipProvider>
-      <div onPaste={intake.onPaste}>
-        <ImageAttachmentTextarea
-          aria-label="What happened?"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          intake={intake}
-        />
-        <button type="button">Other control</button>
-        <p data-testid="attached">{files.map((f) => f.name).join(', ')}</p>
-        {createPortal(<button type="button">Close preview</button>, document.body)}
-      </div>
-    </TooltipProvider>
+    <I18nProvider i18n={i18n}>
+      <TooltipProvider>
+        <div onPaste={intake.onPaste}>
+          <ImageAttachmentTextarea
+            aria-label="What happened?"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            intake={intake}
+          />
+          <button type="button">Other control</button>
+          <p data-testid="attached">{files.map((f) => f.name).join(', ')}</p>
+          {createPortal(<button type="button">Close preview</button>, document.body)}
+        </div>
+      </TooltipProvider>
+    </I18nProvider>
   );
 }
 
 const note = () => screen.getByRole('textbox', { name: 'What happened?' });
 const attached = () => screen.getByTestId('attached').textContent;
 
+function filesTransfer(files: readonly File[]) {
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  return transfer;
+}
+
+function draggedText() {
+  const transfer = new DataTransfer();
+  transfer.setData('text/plain', 'hi');
+  return transfer;
+}
+
 function drop(files: File[], target: Element = note()) {
-  const event = createEvent.drop(target, { dataTransfer: makeFilesDataTransfer(files) });
+  const event = new DragEvent('drop', {
+    bubbles: true,
+    cancelable: true,
+    dataTransfer: filesTransfer(files),
+  });
   fireEvent(target, event);
   return event;
 }
 
-function paste(target: Element, clipboardData: object) {
-  const event = createEvent.paste(target, { clipboardData });
+function paste(target: Element, clipboardData: DataTransfer) {
+  const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData });
   fireEvent(target, event);
   return event;
+}
+
+function picker(): HTMLInputElement {
+  const input = document.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error('Missing picker');
+  return input;
 }
 
 function pick(files: File[]) {
-  const input = document.querySelector('input[type="file"]');
-  if (input === null) throw new Error('Missing picker');
-  fireEvent.change(input, { target: { files } });
+  const input = picker();
+  input.files = filesTransfer(files).files;
+  fireEvent.change(input);
 }
 
 function png(name: string, body = 'png') {
@@ -88,10 +111,11 @@ describe('image attachment text box', () => {
 
   test('leaves dragged text alone so it drops into the box natively', () => {
     render(<Harness />);
-    const dataTransfer = { types: ['text/plain'], files: [], items: [], getData: () => 'hi' };
-    const over = createEvent.dragOver(note(), { dataTransfer });
+    const dataTransfer = draggedText();
+    const options = { bubbles: true, cancelable: true, dataTransfer };
+    const over = new DragEvent('dragover', options);
     fireEvent(note(), over);
-    const dropped = createEvent.drop(note(), { dataTransfer });
+    const dropped = new DragEvent('drop', options);
     fireEvent(note(), dropped);
     expect(over.defaultPrevented).toBe(false);
     expect(dropped.defaultPrevented).toBe(false);
@@ -125,27 +149,27 @@ describe('image attachment text box', () => {
 
   test('attaches pasted images wherever focus is inside the form', () => {
     render(<Harness />);
-    const fromNote = paste(note(), makeFilesDataTransfer([png('image.png')]));
+    const fromNote = paste(note(), filesTransfer([png('image.png')]));
     expect(fromNote.defaultPrevented).toBe(true);
     paste(
       screen.getByRole('button', { name: 'Other control' }),
-      makeFilesDataTransfer([png('second.png')]),
+      filesTransfer([png('second.png')]),
     );
     expect(attached()).toBe('image.png, second.png');
   });
 
   test('keeps two different pasted screenshots that share the clipboard name', () => {
     render(<Harness />);
-    paste(note(), makeFilesDataTransfer([png('image.png')]));
-    paste(note(), makeFilesDataTransfer([png('image.png', 'bigger png')]));
+    paste(note(), filesTransfer([png('image.png')]));
+    paste(note(), filesTransfer([png('image.png', 'bigger png')]));
     expect(attached()).toBe('image.png, image.png');
   });
 
   test('announces how many images are attached', () => {
     render(<Harness />);
-    paste(note(), makeFilesDataTransfer([png('image.png')]));
+    paste(note(), filesTransfer([png('image.png')]));
     expect(screen.getByText('1 image attached')).not.toBeNull();
-    paste(note(), makeFilesDataTransfer([png('second.png')]));
+    paste(note(), filesTransfer([png('second.png')]));
     expect(screen.getByText('2 images attached')).not.toBeNull();
   });
 
@@ -153,7 +177,7 @@ describe('image attachment text box', () => {
     render(<Harness />);
     const event = paste(
       screen.getByRole('button', { name: 'Close preview' }),
-      makeFilesDataTransfer([png('image.png')]),
+      filesTransfer([png('image.png')]),
     );
     expect(event.defaultPrevented).toBe(false);
     expect(attached()).toBe('');
@@ -161,14 +185,9 @@ describe('image attachment text box', () => {
 
   test('leaves text pastes alone and says why a pasted image was not attached', () => {
     render(<Harness />);
-    const text = paste(note(), {
-      types: ['text/plain'],
-      files: [],
-      items: [],
-      getData: () => 'hi',
-    });
+    const text = paste(note(), draggedText());
     expect(text.defaultPrevented).toBe(false);
-    paste(note(), makeFilesDataTransfer([new File(['gif'], 'image.gif', { type: 'image/gif' })]));
+    paste(note(), filesTransfer([new File(['gif'], 'image.gif', { type: 'image/gif' })]));
     expect(screen.getByRole('alert').textContent).toBe(
       'No images added. Only PNG, JPEG, or WebP images are allowed.',
     );
@@ -184,21 +203,23 @@ describe('image attachment text box', () => {
     expect(attached()).toBe('picked.png');
   });
 
-  test('the attach button opens the file picker', async () => {
+  test('the attach button opens the file picker', async ({ onTestFinished }) => {
     render(<Harness />);
-    const input = document.querySelector('input[type="file"]');
-    if (!(input instanceof HTMLInputElement)) throw new Error('Missing picker');
-    const click = vi.spyOn(input, 'click');
-    await userEvent.click(screen.getByRole('button', { name: 'Attach images' }));
+    const click = vi.spyOn(picker(), 'click');
+    onTestFinished(() => {
+      click.mockRestore();
+    });
+    await page.getByRole('button', { name: 'Attach images' }).click();
     expect(click).toHaveBeenCalledOnce();
   });
 
   test('ignores pastes, drops and browsing while disabled', () => {
     const onChange = vi.fn();
     render(<Harness disabled onChange={onChange} />);
-    const event = paste(note(), makeFilesDataTransfer([png('image.png')]));
+    const event = paste(note(), filesTransfer([png('image.png')]));
     expect(event.defaultPrevented).toBe(false);
     drop([png('screen.png')]);
+    pick([png('picked.png')]);
     expect(screen.getByRole('button', { name: 'Attach images' }).hasAttribute('disabled')).toBe(
       true,
     );

@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import {
   COLOR_THEMES,
   type ColorTheme,
@@ -14,12 +14,6 @@ import {
   SAVED_THEME_STYLE_ID,
   useApplyConfigColorTheme,
 } from './use-apply-config-color-theme';
-
-beforeAll(() => {
-  if (typeof localStorage === 'undefined') {
-    (globalThis as { localStorage?: Storage }).localStorage = window.localStorage;
-  }
-});
 
 function both(id: ColorThemeSelection['light']): ColorThemeSelection {
   return { light: id, dark: id };
@@ -61,9 +55,7 @@ function Harness({
 function resetDom(): void {
   document.documentElement.removeAttribute(COLOR_THEME_ATTRIBUTE);
   document.getElementById(SAVED_THEME_STYLE_ID)?.remove();
-  try {
-    localStorage.removeItem(COLOR_THEME_PAIR_STORAGE_KEY);
-  } catch {}
+  localStorage.removeItem(COLOR_THEME_PAIR_STORAGE_KEY);
 }
 
 describe('useApplyConfigColorTheme', () => {
@@ -114,13 +106,17 @@ describe('useApplyConfigColorTheme', () => {
 
     const { rerender } = render(<Harness selection={selection} slotMode="light" themes={themes} />);
     expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('saved-day');
-    expect(document.head.textContent).toContain('--background: #fafafa;');
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--background').trim()).toBe(
+      '#fafafa',
+    );
     expect(readSelectionCache().light?.css).toContain('--background: #fafafa;');
     expect(readSelectionCache().dark?.css).toContain('--background: #08090a;');
 
     rerender(<Harness selection={selection} slotMode="dark" themes={themes} />);
     expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('saved-night');
-    expect(document.head.textContent).toContain('--background: #08090a;');
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--background').trim()).toBe(
+      '#08090a',
+    );
     expect(document.head.textContent).not.toContain('--background: #fafafa;');
   });
 
