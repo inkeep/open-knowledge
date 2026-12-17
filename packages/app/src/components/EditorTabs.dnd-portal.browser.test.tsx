@@ -1,4 +1,5 @@
 import { DndContext } from '@dnd-kit/core';
+import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { render, screen } from '@testing-library/react';
 import { assert, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -6,10 +7,12 @@ import { SidebarProvider } from '@/components/ui/base-sidebar';
 import { TooltipProvider } from '@/components/ui/base-tooltip';
 import { DocumentProvider } from '@/editor/DocumentContext';
 import { ConflictsProvider } from '@/hooks/use-conflicts';
+import { switchBrainScope } from '@/lib/brain-scope';
 import {
   __resetServerCapabilitiesStoreForTests,
   setAdvertisedServerCapabilities,
 } from '@/lib/server-capabilities-store';
+import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { EditorWorkspace } from './EditorWorkspace';
@@ -19,12 +22,34 @@ const ANNOUNCEMENTS = '[id^="DndLiveRegion"]';
 const INSTRUCTIONS = '[id^="DndDescribedBy"]';
 
 function renderWorkspace() {
+  const beneath = globalThis.fetch;
+  serveLocalBrainBootstrap();
+  const fetchWithBootstrap = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
+    if (method === 'GET' && url.pathname === '/v1/brains/local/skills') {
+      return Promise.resolve(
+        Response.json({
+          items: [],
+          nextCursor: null,
+          etag: null,
+          hostAliases: {},
+        } satisfies PublicApiOutputs['brains']['skills']['list']),
+      );
+    }
+    return fetchWithBootstrap(input, init);
+  });
+  onTestFinished(() => {
+    vi.stubGlobal('fetch', beneath);
+  });
+  onTestFinished(() => {
+    switchBrainScope({ brainPath: null });
+    __resetServerCapabilitiesStoreForTests();
+  });
   setAdvertisedServerCapabilities({ brainCapabilities: { localFs: true } });
-  onTestFinished(__resetServerCapabilitiesStoreForTests);
-  vi.stubGlobal('fetch', async () =>
-    Response.json({ items: [], nextCursor: null, etag: null, hostAliases: {} }),
-  );
-  onTestFinished(() => vi.unstubAllGlobals());
   renderWithI18n(
     <TooltipProvider>
       <SidebarProvider>
