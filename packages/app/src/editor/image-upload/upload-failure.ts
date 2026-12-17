@@ -148,6 +148,10 @@ const UPLOAD_PROBLEM_COPY = {
     t`The page this file was added to no longer exists. Open the page again and add the file.`,
   'urn:openknowledge:error:asset-name-refused': (problem) =>
     assetNameRefusedMessage(problem.nameReason ?? problem.reason),
+  'urn:openknowledge:error:not-a-folder': uploadFolderCollisionMessage,
+  'urn:openknowledge:error:reserved-document-name': () => t`That name is reserved. Choose another.`,
+  'urn:openknowledge:error:document-already-exists': () =>
+    t`Something with that name already exists.`,
   'urn:openknowledge:error:name-collision': uploadFolderCollisionMessage,
   'urn:openknowledge:error:asset-precondition-failed': () =>
     t`The file changed while you were replacing it. Try again.`,
@@ -179,7 +183,9 @@ const UPLOAD_PROBLEM_COPY = {
   'urn:openknowledge:error:storage-limit-reached': () =>
     workspaceStorageRefusalMessage('assetStorage'),
   'urn:openknowledge:error:storage-error': () => t`The file could not be saved. Try again.`,
-  'urn:openknowledge:error:internal': () => t`Something went wrong on the server. Try again.`,
+  'urn:openknowledge:error:upload-page-link-unavailable': () =>
+    t`Something went wrong on the server. Try again.`,
+  'urn:openknowledge:error:internal': () => t`Upload failed`,
   'urn:openknowledge:error:brain-open-failed': failedOpenWriteGuidance,
 } as const satisfies Record<UploadProblemType, ProblemCopy>;
 

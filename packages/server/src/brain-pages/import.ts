@@ -189,6 +189,19 @@ function fileRefusal(
   bytes: number,
 ): BrainOperationError {
   switch (refused.type) {
+    case 'urn:openknowledge:error:reserved-document-name':
+      return operationProblem(
+        400,
+        'reserved-document-name',
+        `'${path}' is reserved for the brain itself.`,
+      );
+    case 'urn:openknowledge:error:document-already-exists':
+      return operationProblem(
+        409,
+        'document-already-exists',
+        `A document named '${path}' already exists.`,
+      );
+    case 'urn:openknowledge:error:not-a-folder':
     case 'urn:openknowledge:error:name-collision':
       return parentFolderCollision();
     case 'urn:openknowledge:error:asset-name-refused':
@@ -262,8 +275,15 @@ function fileRefusal(
     case 'urn:openknowledge:error:unknown-brain':
     case 'urn:openknowledge:error:api-unavailable':
     case 'urn:openknowledge:error:storage-error':
-    case 'urn:openknowledge:error:internal':
       return operationProblem(503, 'storage-error', `'${path}' could not be stored. Retry later.`);
+    case 'urn:openknowledge:error:upload-page-link-unavailable':
+      return operationProblem(
+        503,
+        'upload-page-link-unavailable',
+        'The upload request’s page link could not be created.',
+      );
+    case 'urn:openknowledge:error:internal':
+      return operationProblem(500, 'internal', 'The upload failed unexpectedly.');
     case 'urn:openknowledge:error:brain-open-failed':
       return operationProblem(503, 'brain-open-failed', 'The brain did not finish opening.');
     default:

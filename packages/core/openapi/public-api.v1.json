@@ -30,7 +30,7 @@
     },
     {
       "name": "Errors and limits",
-      "description": "Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, and on a collaboration connection a `426` for a request that is not a WebSocket upgrade and a `431` for a connection request too large to hold, which are plain text, plus a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.\n\n```json\n{\n  \"code\": \"PLAN_LIMIT\",\n  \"message\": \"This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.\",\n  \"data\": { \"limit\": \"brainCount\", \"maximum\": 3, \"reasons\": [\"plan_limit\"] }\n}\n```\n\n- `code` names the cause, such as `PLAN_LIMIT` or `WORKSPACE_READ_ONLY`. Each code always has the same HTTP status and `data` fields, shown in the responses of every operation that lists it. Its kebab-case name, such as `plan-limit`, is its entry in the [error list](https://openknowledge.com/docs/errors) and the code the CLI and MCP tools report.\n- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UNPROCESSABLE_CONTENT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.\n- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.\n- An HTTP-kind code also carries `data.type`: `urn:openknowledge:error:` followed by the most specific name from the [error list](https://openknowledge.com/docs/errors) the answer supports, such as `document-not-found` for a missing document. A cause code carries no `data.type`.\n- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.\n- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.\n- `message` describes the error in English for developers. Use `code` to choose a message for users.\n- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.\n\nUse the `x-request-id` response header to find a request in your logs or report a `500 INTERNAL_SERVER_ERROR`. The server generates an ID unless you supply one. Use 1 to 128 letters, digits, `.`, `_` or `-`.\n\n### Access errors\n\n- **`401`** Use an account access token issued for `/v1`. A token issued for `/mcp` cannot access `/v1`. If `WWW-Authenticate` includes `error=\"invalid_token\"`, retry with a new `/v1` token.\n- **`403`** Cloud rejects brain requests when `Origin` differs from the web app’s origin, even with a valid access token. `INSUFFICIENT_ROLE` names the permission the operation needs in `data.permission`.\n- **`404`** The brain may be missing, suspended or inaccessible to your account.\n- **`BRAIN_ACTION_STALE` or `BRAIN_ACTION_SUPERSEDED`** Your access could not be confirmed (`503`) or changed while the request ran (`403`). Retry a read after `Retry-After`. Before [retrying an edit](#tag/retries-and-removals), check your access and read the document to see whether the edit succeeded.\n- **Access lost during a request** The server closes open streams. A write may still succeed even if you receive `503` or `504`.\n- **Deactivated accounts** Access tokens return `401`. Reactivate your account in the web app.\n\n### What to retry\n\nRetry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged after a known delay sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.\n\n| Response | Meaning | What to do |\n| --- | --- | --- |\n| `429` with `Retry-After` | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |\n| `429` without `Retry-After` | A collaboration connection reached the open connection limit. | Connect again after another connection to the brain closes. |\n| `429` with `data.agentHolds` | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |\n| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |\n| `504 GATEWAY_TIMEOUT` or `WRITE_OUTCOME_UNKNOWN` | A read timed out, or the server could not confirm a write. | Check the current state before retrying a write. |\n| `507` | The workspace or brain is out of storage (`STORAGE_LIMIT_REACHED`, `STORAGE_FULL` or `STORAGE_QUOTA_EXCEEDED`). | Free up space. |\n| `409 CONFLICT` with `data.reason` `client-outdated` | Your app is too old to make changes. This error keeps the `CONFLICT` code. | Update to at least `data.minAppVersion`, also given in `openknowledge-min-app-version`. |\n\n`Retry-After` gives a delay in seconds or an HTTP date. Before repeating a write, check [Retries and removals](#tag/retries-and-removals).\n\n### Request limits\n\nRequests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n\n- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.\n- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers send raw bytes as `application/octet-stream`; see below.\n\n### Other errors\n\n- **Wrong account.** See [Accounts and brains](#tag/accounts-and-brains) for `PRINCIPAL_MISMATCH`.\n- **Unreadable settings.** If the server cannot read the stored account settings, it returns `SETTINGS_UNREADABLE`. Retrying won’t help. Unreadable themes appear under `unusable` with reason `invalid`. Reading one returns `409`.\n- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.\n\n### File transfer\n\nFile transfers have their own request limits. Their errors follow the rules above.\n\n- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.\n- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.\n- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.\n- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `PRINCIPAL_MISMATCH` with the `openknowledge-auth-error` header.\n\n### File downloads\n\nDownloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.\n\n| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |\n| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |\n| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `SERVICE_UNAVAILABLE` if the server cannot issue a signed link, with `Retry-After` unless the link request is invalid. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document."
+      "description": "Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, and on a collaboration connection a `426` for a request that is not a WebSocket upgrade and a `431` for a connection request too large to hold, which are plain text, plus a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.\n\n```json\n{\n  \"code\": \"PLAN_LIMIT\",\n  \"message\": \"This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.\",\n  \"data\": { \"limit\": \"brainCount\", \"maximum\": 3, \"reasons\": [\"plan_limit\"] }\n}\n```\n\n- `code` names the cause, such as `PLAN_LIMIT` or `WORKSPACE_READ_ONLY`. Each code always has the same HTTP status and `data` fields, shown in the responses of every operation that lists it. Its kebab-case name, such as `plan-limit`, is its entry in the [error list](https://openknowledge.com/docs/errors) and the code the CLI and MCP tools report.\n- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UNPROCESSABLE_CONTENT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.\n- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.\n- An HTTP-kind code also carries `data.type`: `urn:openknowledge:error:` followed by the most specific name from the [error list](https://openknowledge.com/docs/errors) the answer supports, such as `document-not-found` for a missing document. A cause code carries no `data.type`.\n- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.\n- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.\n- `message` describes the error in English for developers. Use `code` to choose a message for users.\n- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.\n\nUse the `x-request-id` response header to find a request in your logs or report a `500 INTERNAL_SERVER_ERROR`. The server generates an ID unless you supply one. Use 1 to 128 letters, digits, `.`, `_` or `-`.\n\n### Access errors\n\n- **`401`** Use an account access token issued for `/v1`. A token issued for `/mcp` cannot access `/v1`. If `WWW-Authenticate` includes `error=\"invalid_token\"`, retry with a new `/v1` token.\n- **`403`** Cloud rejects brain requests when `Origin` differs from the web app’s origin, even with a valid access token. `INSUFFICIENT_ROLE` names the permission the operation needs in `data.permission`.\n- **`404`** The brain may be missing, suspended or inaccessible to your account.\n- **`BRAIN_ACTION_STALE` or `BRAIN_ACTION_SUPERSEDED`** Your access could not be confirmed (`503`) or changed while the request ran (`403`). Retry a read after `Retry-After`. Before [retrying an edit](#tag/retries-and-removals), check your access and read the document to see whether the edit succeeded.\n- **Access lost during a request** The server closes open streams. A write may still succeed even if you receive `503` or `504`.\n- **Deactivated accounts** Access tokens return `401`. Reactivate your account in the web app.\n\n### What to retry\n\nRetry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged after a known delay sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.\n\n| Response | Meaning | What to do |\n| --- | --- | --- |\n| `429` with `Retry-After` | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |\n| `429` without `Retry-After` | A collaboration connection reached the open connection limit. | Connect again after another connection to the brain closes. |\n| `429` with `data.agentHolds` | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |\n| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |\n| `504 GATEWAY_TIMEOUT` or `WRITE_OUTCOME_UNKNOWN` | A read timed out, or the server could not confirm a write. | Check the current state before retrying a write. |\n| `507` | The workspace or brain is out of storage (`STORAGE_LIMIT_REACHED`, `STORAGE_FULL` or `STORAGE_QUOTA_EXCEEDED`). | Free up space. |\n| `409 CONFLICT` with `data.reason` `client-outdated` | Your app is too old to make changes. This error keeps the `CONFLICT` code. | Update to at least `data.minAppVersion`, also given in `openknowledge-min-app-version`. |\n\n`Retry-After` gives a delay in seconds or an HTTP date. Before repeating a write, check [Retries and removals](#tag/retries-and-removals).\n\n### Request limits\n\nRequests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n\n- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.\n- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers send raw bytes as `application/octet-stream`; see below.\n\n### Other errors\n\n- **Wrong account.** See [Accounts and brains](#tag/accounts-and-brains) for `PRINCIPAL_MISMATCH`.\n- **Unreadable settings.** If the server cannot read the stored account settings, it returns `SETTINGS_UNREADABLE`. Retrying won’t help. Unreadable themes appear under `unusable` with reason `invalid`. Reading one returns `409`.\n- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.\n\n### File transfer\n\nFile transfers have their own request limits. Their errors follow the rules above.\n\n- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.\n- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.\n- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.\n- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `PRINCIPAL_MISMATCH` with the `openknowledge-auth-error` header.\n\n### File downloads\n\nDownloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.\n\n| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |\n| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |\n| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `ASSET_LINK_UNAVAILABLE` with `Retry-After` if the signing service cannot issue a temporary download link. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document."
     },
     {
       "name": "Rate limits",
@@ -20903,65 +20903,6 @@
       }
     },
     "responses": {
-      "AssetNotReadyOrPrincipalMismatch": {
-        "description": "The cloud upload is still in progress or ended early. Check `data.state` in `ASSET_NOT_READY`. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/AssetNotReady"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["ASSET_NOT_READY", "PRINCIPAL_MISMATCH"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
       "AssetsDeleteAndDuplicateAndMoveNotFound": {
         "description": "Not Found",
         "content": {
@@ -21026,6 +20967,65 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "AssetsDownloadAssetNotReadyOrPrincipalMismatch": {
+        "description": "The cloud upload is still in progress or ended early. Check `data.state` in `ASSET_NOT_READY`. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AssetNotReady"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["PRINCIPAL_MISMATCH"],
+                          "x-enumDescriptions": {
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["ASSET_NOT_READY", "PRINCIPAL_MISMATCH"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -21161,7 +21161,7 @@
         }
       },
       "AssetsDownloadInternalServerError": {
-        "description": "The server could not read the file. Include `x-request-id` when reporting it. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
+        "description": "The server could not read the file or sent an invalid request to the signing service. Include `x-request-id` when reporting it. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
         "content": {
           "application/json": {
             "schema": {
@@ -21258,6 +21258,71 @@
                         "properties": {
                           "code": {
                             "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "AssetsDownloadServiceUnavailableResponse": {
+        "description": "The cloud could not read the file (`STORAGE_ERROR`) or issue a signed link (`ASSET_LINK_UNAVAILABLE`), or a local server is shutting down (`SERVICE_UNAVAILABLE`). Retry only after `Retry-After`. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["SERVICE_UNAVAILABLE", "ASSET_LINK_UNAVAILABLE"],
+                          "x-enumDescriptions": {
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
+                            "ASSET_LINK_UNAVAILABLE": "A temporary download link could not be created. Retry the same request after the delay in `Retry-After`."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
+                },
+                {
+                  "$ref": "#/components/schemas/StorageError"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "SERVICE_UNAVAILABLE",
+                              "ASSET_LINK_UNAVAILABLE",
+                              "BRAIN_IMPORTING",
+                              "STORAGE_ERROR"
+                            ]
                           }
                         }
                       }
@@ -21393,7 +21458,76 @@
           }
         }
       },
-      "AssetsVersionsConflictResponse": {
+      "AssetsServiceUnavailableResponse": {
+        "description": "Service Unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["SERVICE_UNAVAILABLE", "ASSET_LINK_UNAVAILABLE"],
+                          "x-enumDescriptions": {
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
+                            "ASSET_LINK_UNAVAILABLE": "A temporary download link could not be created. Retry the same request after the delay in `Retry-After`."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
+                },
+                {
+                  "$ref": "#/components/schemas/MembershipPending"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "SERVICE_UNAVAILABLE",
+                              "ASSET_LINK_UNAVAILABLE",
+                              "BRAIN_ACTION_STALE",
+                              "BRAIN_IMPORTING",
+                              "MEMBERSHIP_PENDING"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "AssetsVersionsAssetNotReadyOrPrincipalMismatch": {
         "description": "Conflict",
         "content": {
           "application/json": {
@@ -21401,15 +21535,6 @@
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/AssetNotReady"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
                 },
                 {
                   "allOf": [
@@ -21431,9 +21556,6 @@
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                 },
                 {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
                   "allOf": [
                     {
                       "$ref": "#/components/schemas/ErrorBody"
@@ -21443,14 +21565,7 @@
                         "required": ["code"],
                         "properties": {
                           "code": {
-                            "enum": [
-                              "ASSET_NOT_READY",
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "PRINCIPAL_MISMATCH",
-                              "WORKSPACE_READ_ONLY"
-                            ]
+                            "enum": ["ASSET_NOT_READY", "PRINCIPAL_MISMATCH"]
                           }
                         }
                       }
@@ -23859,7 +23974,7 @@
           }
         }
       },
-      "DocumentsAndUploadsNotFound": {
+      "DocumentsNotFound": {
         "description": "Not Found",
         "content": {
           "application/json": {
@@ -25784,81 +25899,6 @@
           }
         }
       },
-      "NotFoundOrUploadNotFound": {
-        "description": "Not Found",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/NotFound"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "resource": {
-                              "description": "`brain` when no brain you can reach matches `brainId`, or `asset` when the file a `replace` upload names no longer exists.",
-                              "x-extensible-enum": ["brain", "asset"],
-                              "examples": ["brain", "asset"]
-                            },
-                            "type": {
-                              "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
-                              "format": "starts_with",
-                              "pattern": "^urn:openknowledge:error:.*"
-                            }
-                          },
-                          "anyOf": [
-                            {
-                              "required": ["resource"]
-                            },
-                            {
-                              "required": ["type"],
-                              "description": "Details that carry only the problem `type`."
-                            }
-                          ],
-                          "description": "Which resource was not found."
-                        }
-                      },
-                      "required": ["data"]
-                    }
-                  ]
-                },
-                {
-                  "$ref": "#/components/schemas/UploadNotFound"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["NOT_FOUND", "UPLOAD_NOT_FOUND"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
       "NotImplemented": {
         "description": "Not Implemented",
         "content": {
@@ -26390,65 +26430,6 @@
         "headers": {
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
-      "ServiceUnavailableOrBrainImportingOrStorageError": {
-        "description": "The cloud could not read the file (`STORAGE_ERROR`) or issue a signed link, or a local server is shutting down (`SERVICE_UNAVAILABLE`). Retry only after `Retry-After`. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["SERVICE_UNAVAILABLE"],
-                          "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainImporting"
-                },
-                {
-                  "$ref": "#/components/schemas/StorageError"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING", "STORAGE_ERROR"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
           }
         }
       },
@@ -27590,55 +27571,6 @@
           }
         }
       },
-      "UnsupportedMediaTypeOrUnsupportedAssetType": {
-        "description": "Unsupported Media Type",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["UNSUPPORTED_MEDIA_TYPE", "UNSUPPORTED_ASSET_TYPE"],
-                          "x-enumDescriptions": {
-                            "UNSUPPORTED_MEDIA_TYPE": "Send JSON with `Content-Type` set to `application/json` or a `+json` media type.",
-                            "UNSUPPORTED_ASSET_TYPE": "A Markdown, code, config, text or diagram file that fits a document is imported, not uploaded as a file. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["UNSUPPORTED_MEDIA_TYPE", "UNSUPPORTED_ASSET_TYPE"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
       "Upload": {
         "description": "OK",
         "content": {
@@ -27743,8 +27675,8 @@
           }
         }
       },
-      "UploadsBadRequestResponse": {
-        "description": "Bad Request",
+      "UploadsCompleteAndCreateNotFoundOrUploadNotFound": {
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -27752,7 +27684,7 @@
                 {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/BadRequest"
+                      "$ref": "#/components/schemas/NotFound"
                     },
                     {
                       "type": "object",
@@ -27760,27 +27692,10 @@
                         "data": {
                           "type": "object",
                           "properties": {
-                            "field": {
-                              "description": "Field that caused `invalid-request`, such as `target.folder` or `target.ifMatch`. A missing digest for `descriptors` identifies `sha256` or `partSha256`.",
-                              "minLength": 1
-                            },
-                            "folderSyncStagingRefusal": {
-                              "type": "string",
-                              "enum": [
-                                "binding_not_found",
-                                "batch_not_found",
-                                "operation_not_found",
-                                "binding_revoked",
-                                "stale_incarnation",
-                                "batch_staging",
-                                "batch_closed",
-                                "operation_terminal",
-                                "not_an_asset_publication",
-                                "content_mismatch",
-                                "name_mismatch",
-                                "not_supported"
-                              ],
-                              "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
+                            "resource": {
+                              "description": "`brain` when no brain you can reach matches `brainId`, `document` when the parent is missing, or `asset` when the file a `replace` upload names no longer exists.",
+                              "x-extensible-enum": ["brain", "asset", "document"],
+                              "examples": ["brain", "asset", "document"]
                             },
                             "type": {
                               "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
@@ -27788,37 +27703,24 @@
                               "pattern": "^urn:openknowledge:error:.*"
                             }
                           },
-                          "description": "Malformed upload request. When available, `field` identifies the invalid field or header."
+                          "anyOf": [
+                            {
+                              "required": ["resource"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "Which resource was not found."
                         }
-                      }
+                      },
+                      "required": ["data"]
                     }
                   ]
                 },
                 {
-                  "$ref": "#/components/schemas/AgentHeaderInvalid"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["CONTENT_MISMATCH", "PART_SIZE_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "CONTENT_MISMATCH": "The content differs from its registered or declared digest or length, or the operation takes no content. Send only the registered content. Retrying the same request does not help.",
-                            "PART_SIZE_MISMATCH": "Every part but the last must be the advertised part size, and the last one the remainder. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/FileTooLarge"
+                  "$ref": "#/components/schemas/UploadNotFound"
                 },
                 {
                   "allOf": [
@@ -27830,126 +27732,7 @@
                         "required": ["code"],
                         "properties": {
                           "code": {
-                            "enum": [
-                              "BAD_REQUEST",
-                              "AGENT_HEADER_INVALID",
-                              "CONTENT_MISMATCH",
-                              "FILE_TOO_LARGE",
-                              "PART_SIZE_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "UploadsCompleteAndCreateConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "$ref": "#/components/schemas/AssetNameRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/AssetNotReady"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "ASSET_UPLOADING",
-                            "IDEMPOTENCY_KEY_REUSED",
-                            "PRINCIPAL_MISMATCH",
-                            "SYNC_NOT_ACTIVE"
-                          ],
-                          "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry the same request after the delay in `Retry-After`.",
-                            "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                            "SYNC_NOT_ACTIVE": "Folder sync is paused. Resume it before you send this change. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
-                },
-                {
-                  "$ref": "#/components/schemas/FolderSyncOperationRequired"
-                },
-                {
-                  "$ref": "#/components/schemas/NameCollision"
-                },
-                {
-                  "$ref": "#/components/schemas/UpgradeRequired"
-                },
-                {
-                  "$ref": "#/components/schemas/UploadStateConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "CONFLICT",
-                              "ASSET_NAME_REFUSED",
-                              "ASSET_NOT_READY",
-                              "ASSET_UPLOADING",
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "CONCURRENT_OPERATION",
-                              "FOLDER_SYNC_BINDING_NOT_CURRENT",
-                              "FOLDER_SYNC_OPERATION_REQUIRED",
-                              "IDEMPOTENCY_KEY_REUSED",
-                              "NAME_COLLISION",
-                              "PRINCIPAL_MISMATCH",
-                              "SYNC_NOT_ACTIVE",
-                              "UPGRADE_REQUIRED",
-                              "UPLOAD_STATE_CONFLICT",
-                              "WORKSPACE_READ_ONLY"
-                            ]
+                            "enum": ["NOT_FOUND", "UPLOAD_NOT_FOUND"]
                           }
                         }
                       }
@@ -27962,15 +27745,6 @@
           }
         },
         "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
           }
@@ -28033,51 +27807,52 @@
           }
         }
       },
-      "UploadsDeleteAndRefreshConflictResponse": {
-        "description": "Conflict",
+      "UploadsDeleteAndGetAndRefreshNotFoundOrUploadNotFound": {
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorBody"
+                      "$ref": "#/components/schemas/NotFound"
                     },
                     {
                       "type": "object",
                       "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "resource": {
+                              "description": "The brain is missing or inaccessible.",
+                              "x-extensible-enum": ["brain"],
+                              "examples": ["brain"]
+                            },
+                            "type": {
+                              "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                              "format": "starts_with",
+                              "pattern": "^urn:openknowledge:error:.*"
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["resource"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "Which resource was not found."
                         }
-                      }
+                      },
+                      "required": ["data"]
                     }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                  ]
                 },
                 {
-                  "$ref": "#/components/schemas/UploadStateConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
+                  "$ref": "#/components/schemas/UploadNotFound"
                 },
                 {
                   "allOf": [
@@ -28089,16 +27864,7 @@
                         "required": ["code"],
                         "properties": {
                           "code": {
-                            "enum": [
-                              "CONFLICT",
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "CONCURRENT_OPERATION",
-                              "PRINCIPAL_MISMATCH",
-                              "UPLOAD_STATE_CONFLICT",
-                              "WORKSPACE_READ_ONLY"
-                            ]
+                            "enum": ["NOT_FOUND", "UPLOAD_NOT_FOUND"]
                           }
                         }
                       }
@@ -28111,15 +27877,6 @@
           }
         },
         "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
           }
@@ -46477,7 +46234,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"
@@ -46600,7 +46357,7 @@
             "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentsAndSymlinksAndTrashConflictResponse"
@@ -46716,7 +46473,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"
@@ -46842,7 +46599,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"
@@ -46946,7 +46703,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"
@@ -48110,7 +47867,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"
@@ -48934,7 +48691,7 @@
             "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentsAndFoldersConflictResponse"
@@ -49094,7 +48851,7 @@
             "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "$ref": "#/components/responses/DocumentsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentsAndFoldersConflictResponse"
@@ -50168,7 +49925,69 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["SERVICE_UNAVAILABLE", "ASSET_LINK_UNAVAILABLE"],
+                              "x-enumDescriptions": {
+                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
+                                "ASSET_LINK_UNAVAILABLE": "A temporary download link could not be created. Retry the same request after the delay in `Retry-After`."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipPending"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "SERVICE_UNAVAILABLE",
+                                  "ASSET_LINK_UNAVAILABLE",
+                                  "BRAIN_IMPORTING",
+                                  "MEMBERSHIP_PENDING"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -55156,13 +54975,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/AssetsGetAndLookupNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -55180,13 +54999,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
+            "$ref": "#/components/responses/AssetsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -55293,7 +55109,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "description": "Not Found",
@@ -55362,7 +55178,7 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/AssetsVersionsConflictResponse"
+            "$ref": "#/components/responses/AssetsVersionsAssetNotReadyOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -55380,13 +55196,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
+            "$ref": "#/components/responses/AssetsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -55490,13 +55303,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/AssetsVersionsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/AssetsVersionsConflictResponse"
+            "$ref": "#/components/responses/AssetsVersionsAssetNotReadyOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -55514,13 +55327,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
+            "$ref": "#/components/responses/AssetsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -55907,13 +55717,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/AssetsGetAndLookupNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -55931,13 +55741,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
+            "$ref": "#/components/responses/AssetsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57314,19 +57121,204 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/UploadsBadRequestResponse"
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BadRequest"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "description": "Field that caused `invalid-request`, such as `target.folder` or `target.ifMatch`. A missing digest for `descriptors` identifies `sha256` or `partSha256`.",
+                                  "minLength": 1
+                                },
+                                "folderSyncStagingRefusal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "binding_not_found",
+                                    "batch_not_found",
+                                    "operation_not_found",
+                                    "binding_revoked",
+                                    "stale_incarnation",
+                                    "batch_staging",
+                                    "batch_closed",
+                                    "operation_terminal",
+                                    "not_an_asset_publication",
+                                    "content_mismatch",
+                                    "name_mismatch",
+                                    "not_supported"
+                                  ],
+                                  "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
+                                },
+                                "type": {
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                                  "format": "starts_with",
+                                  "pattern": "^urn:openknowledge:error:.*"
+                                }
+                              },
+                              "description": "Malformed upload request. When available, `field` identifies the invalid field or header."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentHeaderInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FileTooLarge"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["BAD_REQUEST", "AGENT_HEADER_INVALID", "FILE_TOO_LARGE"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/NotFoundOrUploadNotFound"
+            "$ref": "#/components/responses/UploadsCompleteAndCreateNotFoundOrUploadNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/UploadsCompleteAndCreateConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AssetNameRefused"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "ASSET_UPLOADING",
+                                "IDEMPOTENCY_KEY_REUSED",
+                                "PRINCIPAL_MISMATCH",
+                                "SYNC_NOT_ACTIVE"
+                              ],
+                              "x-enumDescriptions": {
+                                "ASSET_UPLOADING": "The asset is still uploading. Retry the same request after the delay in `Retry-After`.",
+                                "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
+                                "SYNC_NOT_ACTIVE": "Folder sync is paused. Resume it before you send this change. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncOperationRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NameCollision"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UpgradeRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UploadStateConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "ASSET_NAME_REFUSED",
+                                  "ASSET_UPLOADING",
+                                  "CONCURRENT_OPERATION",
+                                  "FOLDER_SYNC_BINDING_NOT_CURRENT",
+                                  "FOLDER_SYNC_OPERATION_REQUIRED",
+                                  "IDEMPOTENCY_KEY_REUSED",
+                                  "NAME_COLLISION",
+                                  "PRINCIPAL_MISMATCH",
+                                  "SYNC_NOT_ACTIVE",
+                                  "UPGRADE_REQUIRED",
+                                  "UPLOAD_STATE_CONFLICT",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/UploadsCompleteAndCreatePreconditionFailed"
@@ -57335,7 +57327,7 @@
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
-            "$ref": "#/components/responses/UnsupportedMediaTypeOrUnsupportedAssetType"
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/UploadsTooManyRequestsOrBrainBusy"
@@ -57344,13 +57336,111 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["SERVICE_UNAVAILABLE", "UPLOAD_PAGE_LINK_UNAVAILABLE"],
+                              "x-enumDescriptions": {
+                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
+                                "UPLOAD_PAGE_LINK_UNAVAILABLE": "The upload request’s page link could not be created. An earlier reservation may still be active. Retry the same request after the delay in `Retry-After`."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipPending"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "SERVICE_UNAVAILABLE",
+                                  "BRAIN_ACTION_STALE",
+                                  "BRAIN_IMPORTING",
+                                  "MEMBERSHIP_PENDING",
+                                  "UPLOAD_PAGE_LINK_UNAVAILABLE"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "507": {
-            "$ref": "#/components/responses/StorageFullOrStorageLimitReachedOrStorageQuotaExceeded"
+            "description": "Insufficient Storage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StorageLimitReached"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaExceeded"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["STORAGE_LIMIT_REACHED", "STORAGE_QUOTA_EXCEEDED"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57523,13 +57613,77 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/DocumentsAndUploadsNotFound"
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/NotFound"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "resource": {
+                                  "description": "The brain is missing or inaccessible.",
+                                  "x-extensible-enum": ["brain"],
+                                  "examples": ["brain"]
+                                },
+                                "type": {
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                                  "format": "starts_with",
+                                  "pattern": "^urn:openknowledge:error:.*"
+                                }
+                              },
+                              "anyOf": [
+                                {
+                                  "required": ["resource"]
+                                },
+                                {
+                                  "required": ["type"],
+                                  "description": "Details that carry only the problem `type`."
+                                }
+                              ],
+                              "description": "Which resource was not found."
+                            }
+                          },
+                          "required": ["data"]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["NOT_FOUND"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -57551,9 +57705,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57652,13 +57803,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/NotFoundOrUploadNotFound"
+            "$ref": "#/components/responses/UploadsDeleteAndGetAndRefreshNotFoundOrUploadNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -57680,9 +57831,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57766,13 +57914,86 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/NotFoundOrUploadNotFound"
+            "$ref": "#/components/responses/UploadsDeleteAndGetAndRefreshNotFoundOrUploadNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/UploadsDeleteAndRefreshConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/UploadStateConflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "CONCURRENT_OPERATION",
+                                  "PRINCIPAL_MISMATCH",
+                                  "UPLOAD_STATE_CONFLICT"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -57794,9 +58015,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57900,19 +58118,225 @@
             "$ref": "#/components/responses/Upload"
           },
           "400": {
-            "$ref": "#/components/responses/UploadsBadRequestResponse"
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BadRequest"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "description": "Field that caused `invalid-request`, such as `target.folder` or `target.ifMatch`. A missing digest for `descriptors` identifies `sha256` or `partSha256`.",
+                                  "minLength": 1
+                                },
+                                "folderSyncStagingRefusal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "binding_not_found",
+                                    "batch_not_found",
+                                    "operation_not_found",
+                                    "binding_revoked",
+                                    "stale_incarnation",
+                                    "batch_staging",
+                                    "batch_closed",
+                                    "operation_terminal",
+                                    "not_an_asset_publication",
+                                    "content_mismatch",
+                                    "name_mismatch",
+                                    "not_supported"
+                                  ],
+                                  "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
+                                },
+                                "type": {
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                                  "format": "starts_with",
+                                  "pattern": "^urn:openknowledge:error:.*"
+                                }
+                              },
+                              "description": "Malformed upload request. When available, `field` identifies the invalid field or header."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentHeaderInvalid"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["CONTENT_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "CONTENT_MISMATCH": "The content differs from its registered or declared digest or length, or the operation takes no content. Send only the registered content. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReservedDocumentName"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "BAD_REQUEST",
+                                  "AGENT_HEADER_INVALID",
+                                  "CONTENT_MISMATCH",
+                                  "RESERVED_DOCUMENT_NAME"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/NotFoundOrUploadNotFound"
+            "$ref": "#/components/responses/UploadsCompleteAndCreateNotFoundOrUploadNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/UploadsCompleteAndCreateConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AssetNameRefused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncOperationRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NameCollision"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["NOT_A_FOLDER", "PRINCIPAL_MISMATCH", "SYNC_NOT_ACTIVE"],
+                              "x-enumDescriptions": {
+                                "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
+                                "SYNC_NOT_ACTIVE": "Folder sync is paused. Resume it before you send this change. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/UpgradeRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UploadStateConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "ASSET_NAME_REFUSED",
+                                  "CONCURRENT_OPERATION",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "FOLDER_SYNC_BINDING_NOT_CURRENT",
+                                  "FOLDER_SYNC_OPERATION_REQUIRED",
+                                  "NAME_COLLISION",
+                                  "NOT_A_FOLDER",
+                                  "PRINCIPAL_MISMATCH",
+                                  "SYNC_NOT_ACTIVE",
+                                  "UPGRADE_REQUIRED",
+                                  "UPLOAD_STATE_CONFLICT",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/UploadsCompleteAndCreatePreconditionFailed"
@@ -57921,7 +58345,53 @@
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
-            "$ref": "#/components/responses/UnsupportedMediaTypeOrUnsupportedAssetType"
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["UNSUPPORTED_MEDIA_TYPE", "UNSUPPORTED_ASSET_TYPE"],
+                              "x-enumDescriptions": {
+                                "UNSUPPORTED_MEDIA_TYPE": "Send JSON with `Content-Type` set to `application/json` or a `+json` media type.",
+                                "UNSUPPORTED_ASSET_TYPE": "A Markdown, code, config, text or diagram file that fits a document is imported, not uploaded as a file. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["UNSUPPORTED_MEDIA_TYPE", "UNSUPPORTED_ASSET_TYPE"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/UploadsTooManyRequestsOrBrainBusy"
@@ -58050,13 +58520,83 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
-            "$ref": "#/components/responses/NotFoundOrUploadNotFound"
+            "$ref": "#/components/responses/UploadsDeleteAndGetAndRefreshNotFoundOrUploadNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/UploadsDeleteAndRefreshConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/UploadStateConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH",
+                                  "UPLOAD_STATE_CONFLICT",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -58078,9 +58618,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -63463,7 +64000,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "description": "Not Found",
@@ -63527,7 +64064,7 @@
             "$ref": "#/components/responses/Status405"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/UploadsGetAndUpdatePreconditionFailed"
@@ -63606,9 +64143,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -63884,7 +64418,7 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "description": "Not Found",
@@ -63968,6 +64502,15 @@
                       "$ref": "#/components/schemas/AssetNameRefused"
                     },
                     {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderSyncOperationRequired"
+                    },
+                    {
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ErrorBody"
@@ -63976,9 +64519,8 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["ASSET_UPLOADING", "PRINCIPAL_MISMATCH"],
+                              "enum": ["PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "ASSET_UPLOADING": "The asset is still uploading. Retry the same request after the delay in `Retry-After`.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -63986,24 +64528,6 @@
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConcurrentOperation"
-                    },
-                    {
-                      "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/FolderSyncOperationRequired"
                     },
                     {
                       "$ref": "#/components/schemas/UpgradeRequired"
@@ -64026,10 +64550,6 @@
                               "code": {
                                 "enum": [
                                   "ASSET_NAME_REFUSED",
-                                  "ASSET_UPLOADING",
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
                                   "CONCURRENT_OPERATION",
                                   "FOLDER_SYNC_BINDING_NOT_CURRENT",
                                   "FOLDER_SYNC_OPERATION_REQUIRED",
@@ -64187,9 +64707,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -65754,7 +66271,7 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/AssetNotReadyOrPrincipalMismatch"
+            "$ref": "#/components/responses/AssetsDownloadAssetNotReadyOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/AssetsDownloadPreconditionFailed"
@@ -65769,7 +66286,7 @@
             "$ref": "#/components/responses/AssetsDownloadInternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrStorageError"
+            "$ref": "#/components/responses/AssetsDownloadServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -66023,7 +66540,7 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/AssetNotReadyOrPrincipalMismatch"
+            "$ref": "#/components/responses/AssetsDownloadAssetNotReadyOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/AssetsDownloadPreconditionFailed"
@@ -66038,7 +66555,7 @@
             "$ref": "#/components/responses/AssetsDownloadInternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrStorageError"
+            "$ref": "#/components/responses/AssetsDownloadServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -66302,7 +66819,7 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/AssetNotReadyOrPrincipalMismatch"
+            "$ref": "#/components/responses/AssetsDownloadAssetNotReadyOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/AssetsDownloadPreconditionFailed"
@@ -66317,7 +66834,7 @@
             "$ref": "#/components/responses/AssetsDownloadInternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrStorageError"
+            "$ref": "#/components/responses/AssetsDownloadServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"

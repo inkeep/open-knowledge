@@ -32,6 +32,74 @@ function knownResources(data: z.ZodType): unknown {
 
 const procedures = listPublicApiProcedures(publicApiContract);
 
+describe('upload operation refusals', () => {
+  const uploads = publicApiContract.brains.uploads;
+  const read = [
+    'BAD_REQUEST',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'SERVICE_UNAVAILABLE',
+    'MEMBERSHIP_PENDING',
+    'BRAIN_ACTION_STALE',
+    'BRAIN_ACTION_SUPERSEDED',
+    'INSUFFICIENT_ROLE',
+  ] as const;
+  const control = [...read, 'UPLOAD_NOT_FOUND', 'UPLOAD_STATE_CONFLICT'] as const;
+  const end = [...control, 'CONCURRENT_OPERATION'] as const;
+  const publish = [
+    ...end,
+    'WORKSPACE_READ_ONLY',
+    'BRAIN_BUSY',
+    'ASSET_NAME_REFUSED',
+    'NAME_COLLISION',
+    'PRECONDITION_FAILED',
+    'TOO_MANY_REQUESTS',
+    'SYNC_NOT_ACTIVE',
+    'UPGRADE_REQUIRED',
+    'FOLDER_SYNC_BINDING_NOT_CURRENT',
+    'FOLDER_SYNC_OPERATION_REQUIRED',
+    'INTERNAL_SERVER_ERROR',
+    'STORAGE_QUOTA_EXCEEDED',
+    'STORAGE_LIMIT_REACHED',
+  ] as const;
+
+  const expected = {
+    get: [...read, 'UPLOAD_NOT_FOUND'],
+    list: read,
+    end,
+    delete: end,
+    refresh: [...control, 'WORKSPACE_READ_ONLY'],
+    create: [
+      ...publish,
+      'FILE_TOO_LARGE',
+      'IDEMPOTENCY_KEY_REUSED',
+      'ASSET_UPLOADING',
+      'UPLOAD_PAGE_LINK_UNAVAILABLE',
+    ],
+    complete: [
+      ...publish,
+      'CONTENT_MISMATCH',
+      'STORAGE_FULL',
+      'STORAGE_ERROR',
+      'NOT_A_FOLDER',
+      'RESERVED_DOCUMENT_NAME',
+      'DOCUMENT_ALREADY_EXISTS',
+      'UNSUPPORTED_ASSET_TYPE',
+    ],
+  } as const satisfies {
+    [Op in keyof typeof uploads]: readonly (keyof (typeof uploads)[Op]['~orpc']['errorMap'])[];
+  };
+
+  for (const [operation, contract] of Object.entries(uploads)) {
+    it(`declares exactly the Cloud and local refusals for ${operation}`, () => {
+      expect(Object.keys(contract['~orpc'].errorMap).sort()).toEqual(
+        expected[operation as keyof typeof uploads].toSorted(),
+      );
+    });
+  }
+});
+
 const readsOnQuery: Readonly<Record<string, string>> = {
   brains_links_backlinkCounts_get:
     'It takes up to 500 document names, more than a query string can carry, so they travel as a JSON request body.',

@@ -52,6 +52,9 @@ export const UPLOAD_PROBLEM_CODES = {
   'urn:openknowledge:error:document-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-name-refused': 'ASSET_NAME_REFUSED',
+  'urn:openknowledge:error:not-a-folder': 'NOT_A_FOLDER',
+  'urn:openknowledge:error:reserved-document-name': 'RESERVED_DOCUMENT_NAME',
+  'urn:openknowledge:error:document-already-exists': 'DOCUMENT_ALREADY_EXISTS',
   'urn:openknowledge:error:name-collision': 'NAME_COLLISION',
   'urn:openknowledge:error:asset-precondition-failed': 'PRECONDITION_FAILED',
   'urn:openknowledge:error:precondition-required': 'PRECONDITION_REQUIRED',
@@ -74,6 +77,7 @@ export const UPLOAD_PROBLEM_CODES = {
   'urn:openknowledge:error:storage-quota-exceeded': 'STORAGE_QUOTA_EXCEEDED',
   'urn:openknowledge:error:storage-limit-reached': 'STORAGE_LIMIT_REACHED',
   'urn:openknowledge:error:storage-error': 'STORAGE_ERROR',
+  'urn:openknowledge:error:upload-page-link-unavailable': 'UPLOAD_PAGE_LINK_UNAVAILABLE',
   'urn:openknowledge:error:internal': 'INTERNAL_SERVER_ERROR',
   'urn:openknowledge:error:brain-open-failed': 'SERVICE_UNAVAILABLE',
 } as const satisfies Record<UploadLifecycleProblemType, UploadAnswerCode>;

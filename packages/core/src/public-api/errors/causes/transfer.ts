@@ -84,6 +84,19 @@ export const TRANSFER_CAUSES = {
     summary: 'The request came from a web origin this local server does not allow.',
     legacyReason: null,
   }),
+  UPLOAD_PAGE_LINK_UNAVAILABLE: defineCause('UPLOAD_PAGE_LINK_UNAVAILABLE', {
+    status: 503,
+    retryable: true,
+    summary:
+      'The upload request’s page link could not be created. An earlier reservation may still be active.',
+    legacyReason: null,
+  }),
+  ASSET_LINK_UNAVAILABLE: defineCause('ASSET_LINK_UNAVAILABLE', {
+    status: 503,
+    retryable: true,
+    summary: 'A temporary download link could not be created.',
+    legacyReason: null,
+  }),
   PART_SIZE_MISMATCH: defineCause('PART_SIZE_MISMATCH', {
     status: 400,
     retryable: false,

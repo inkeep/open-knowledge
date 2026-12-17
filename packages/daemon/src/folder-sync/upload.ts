@@ -164,6 +164,9 @@ function problemRefusal(failure: Extract<UploadCallFailure, { kind: 'problem' }>
     case 'urn:openknowledge:error:storage-limit-reached':
       return refused({ kind: 'storage-limit' });
     case 'urn:openknowledge:error:asset-name-refused':
+    case 'urn:openknowledge:error:not-a-folder':
+    case 'urn:openknowledge:error:reserved-document-name':
+    case 'urn:openknowledge:error:document-already-exists':
     case 'urn:openknowledge:error:name-collision':
       return refused({ kind: 'name-refused' });
     case 'urn:openknowledge:error:idempotency-key-reused':

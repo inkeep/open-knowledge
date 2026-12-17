@@ -107,7 +107,7 @@ export function createBrainNamespacePublicApi(options: BrainNamespacePublicApiOp
             if (error instanceof InvalidListingCursorError)
               throw errors.BAD_REQUEST({ message: error.message });
             if (error instanceof DownloadLinkRefusedError)
-              throw errors.SERVICE_UNAVAILABLE({ message: error.message, cause: error.reason });
+              throw errors.ASSET_LINK_UNAVAILABLE({ message: error.message, cause: error.reason });
             if (error instanceof DirectoryNotFoundError)
               throw errors.NOT_FOUND({ message: 'Folder not found', data: { resource: 'folder' } });
             throw error;

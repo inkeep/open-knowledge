@@ -565,6 +565,15 @@ describe('runUpload', () => {
     expect(waits).toEqual([3000]);
   });
 
+  test('retries timeouts and unavailable page links, not internal failures under either name', () => {
+    expect(isRetryableUploadProblem('urn:openknowledge:error:request-timeout')).toBe(true);
+    expect(isRetryableUploadProblem('urn:openknowledge:error:internal-server-error')).toBe(false);
+    expect(isRetryableUploadProblem('urn:openknowledge:error:internal')).toBe(false);
+    expect(isRetryableUploadProblem('urn:openknowledge:error:upload-page-link-unavailable')).toBe(
+      true,
+    );
+  });
+
   test('stops on a refusal that a retry cannot fix and names the phase, which does not read as a wait for capacity that ran out', async () => {
     const server = fakeServer(10, {
       failPart: new Map([[1, [refusal(415, 'UNSUPPORTED_ASSET_TYPE')]]]),

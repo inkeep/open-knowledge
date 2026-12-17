@@ -233,11 +233,11 @@ const replies = (
     },
   },
   500: {
-    description: `The server could not read the file. Include \`x-request-id\` when reporting it. ${REFUSALS_BY_HOST}`,
+    description: `The server could not read the file or sent an invalid request to the signing service. Include \`x-request-id\` when reporting it. ${REFUSALS_BY_HOST}`,
     content: refusedBeforeTheOperation(),
   },
   503: {
-    description: `The cloud could not read the file (\`STORAGE_ERROR\`) or issue a signed link, or a local server is shutting down (\`SERVICE_UNAVAILABLE\`). Retry only after \`Retry-After\`. ${REFUSALS_BY_HOST}`,
+    description: `The cloud could not read the file (\`STORAGE_ERROR\`) or issue a signed link (\`ASSET_LINK_UNAVAILABLE\`), or a local server is shutting down (\`SERVICE_UNAVAILABLE\`). Retry only after \`Retry-After\`. ${REFUSALS_BY_HOST}`,
     headers: RETRY_AFTER_HEADERS,
     content: refusedBeforeTheOperation(),
   },
@@ -248,7 +248,7 @@ export const assetDownloadErrors = [
   [
     '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
     '| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
-    '| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `SERVICE_UNAVAILABLE` if the server cannot issue a signed link, with `Retry-After` unless the link request is invalid. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
+    '| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `ASSET_LINK_UNAVAILABLE` with `Retry-After` if the signing service cannot issue a temporary download link. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
   ].join('\n'),
 ].join('\n\n');
 
@@ -310,6 +310,11 @@ export const ASSET_DOWNLOAD_ERRORS: readonly ListedError[] = [
     appliesTo: onOperations(DOWNLOAD_OPERATIONS),
   },
   { code: 'STORAGE_ERROR', headers: {}, appliesTo: onOperations(DOWNLOAD_OPERATIONS) },
+  {
+    code: 'ASSET_LINK_UNAVAILABLE',
+    headers: RETRY_AFTER_HEADERS,
+    appliesTo: onOperations(DOWNLOAD_OPERATIONS),
+  },
 ];
 
 const operationBase = {
