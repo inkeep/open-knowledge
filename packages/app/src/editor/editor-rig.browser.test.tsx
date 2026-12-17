@@ -1,33 +1,21 @@
-import { cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { pressEditorKey } from './editor-rig.test-helper';
 import { sharedExtensions } from './extensions/shared';
-
-const mounted: { editor: Editor; container: HTMLDivElement }[] = [];
-
-afterEach(() => {
-  for (const { editor, container } of mounted.splice(0)) {
-    editor.destroy();
-    container.remove();
-  }
-  cleanup();
-});
 
 function mount(content: string): Editor {
   const container = document.createElement('div');
   document.body.appendChild(container);
+  onTestFinished(() => container.remove());
   const editor = new Editor({
     element: container,
     content,
     extensions: sharedExtensions,
     editable: true,
   });
+  onTestFinished(() => editor.destroy());
   editor.view.focus();
-  if (!editor.view.hasFocus()) {
-    throw new Error('editor-rig mount: the view did not take focus');
-  }
-  mounted.push({ editor, container });
+  expect(editor.view.hasFocus()).toBe(true);
   return editor;
 }
 

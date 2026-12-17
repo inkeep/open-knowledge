@@ -1,6 +1,6 @@
-import { i18n } from '@lingui/core';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { cleanup, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { subscribeToAskAiBoxRequests } from '@/components/handoff/ask-ai-selection-events';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setBrainRuntime } from '@/lib/runtime-profile';
@@ -8,13 +8,11 @@ import {
   __resetServerCapabilitiesStoreForTests,
   setAdvertisedServerCapabilities,
 } from '@/lib/server-capabilities-store';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { AskAiBubbleButton } from './AskAiBubbleButton';
 
-i18n.load('en', {});
-i18n.activate('en');
-
 function renderButton() {
-  return render(
+  return renderWithI18n(
     <TooltipProvider>
       <AskAiBubbleButton />
     </TooltipProvider>,
@@ -23,31 +21,33 @@ function renderButton() {
 
 function hostAgentsInTheCloudDesktopApp(): void {
   setBrainRuntime(true);
-  (window as { okDesktop?: unknown }).okDesktop = {
+  vi.stubGlobal('okDesktop', {
     config: { mcpLauncher: 'cloud' },
     agents: { endpoint: async () => ({ brainId: null, endpoint: null }) },
-  };
+  });
 }
 
 afterEach(() => {
   cleanup();
   setBrainRuntime(false);
-  Reflect.deleteProperty(window, 'okDesktop');
+  vi.unstubAllGlobals();
   __resetServerCapabilitiesStoreForTests();
 });
 
 describe('Ask AI on the selection toolbar', () => {
-  test('in the Cloud desktop app, pressing it opens the Ask AI box for the selection', () => {
+  test('in the Cloud desktop app, pressing it opens the Ask AI box for the selection', async ({
+    onTestFinished,
+  }) => {
     hostAgentsInTheCloudDesktopApp();
     const requests: number[] = [];
     const stop = subscribeToAskAiBoxRequests(() => {
       requests.push(1);
       return true;
     });
+    onTestFinished(stop);
     renderButton();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ask AI' }));
-    stop();
+    await page.getByRole('button', { name: 'Ask AI' }).click();
 
     expect(requests).toHaveLength(1);
   });
