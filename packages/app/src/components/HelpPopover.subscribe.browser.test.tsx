@@ -95,6 +95,25 @@ async function reopenHelp() {
   await screen.findByRole('navigation', { name: 'Product updates' });
 }
 
+test('Subscribe closes the menu and opens a dialog whose Cancel returns focus to Resources', async () => {
+  await openHelp('device');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Stay in the loop' });
+  await waitFor(() =>
+    expect(screen.queryByRole('navigation', { name: 'Product updates', hidden: true })).toBeNull(),
+  );
+  expect(within(dialog).getByRole('textbox', { name: 'Email' })).toBeVisible();
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resources' })),
+  );
+});
+
 test('subscribing while signed in shows the thanks, records it on the account and stops offering it', async () => {
   const { change } = await openHelp(ACCOUNT);
   expect(subscribeRow()).not.toBeNull();
