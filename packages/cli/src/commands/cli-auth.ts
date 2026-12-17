@@ -3,7 +3,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { NATIVE_SIGN_IN_RESOURCE_PATH } from '@inkeep/openknowledge-core';
-import { selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  type FederatedMcpPointer,
+  selectedCloudServer,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import {
   type AccountTokenResult,
   acceptEveryOrigin,
@@ -225,7 +228,11 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
   };
   const retryPendingRevocations = (auth: NativeAccountHolder) =>
     auth.resumePendingRevocations().catch(() => {});
-  const recoverPointer = async (listed?: ReturnType<CloudCredentialStore['list']>) => {
+  const recoverPointer = async (
+    listed?: ReturnType<CloudCredentialStore['list']>,
+    publish: (pointer: FederatedMcpPointer) => void = (pointer) =>
+      atomicWriteFileSync(cliCloudPointerPath(home), JSON.stringify(pointer)),
+  ) => {
     const pointer = readCliCloudPointer(home, deps.env);
     if (pointer && !(await holdsOnlyPendingRevocation(pointer.issuer, pointer.resource)))
       return pointer;
@@ -245,11 +252,15 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
     const record = records[0];
     if (!record) return undefined;
     const recovered = { resource: record.projectUrl, issuer: record.issuer, keyringService };
-    atomicWriteFileSync(cliCloudPointerPath(home), JSON.stringify(recovered));
+    publish(recovered);
     return recovered;
   };
   const run = <T>(
-    operation: (auth: NativeAccountHolder) => Promise<T>,
+    operation: (
+      auth: NativeAccountHolder,
+      pointerWritten: () => boolean,
+      held: { hold: (pointer: FederatedMcpPointer) => void; publish: () => boolean },
+    ) => Promise<T>,
     timeoutMs?: number,
     signal?: AbortSignal,
   ) =>
@@ -259,6 +270,26 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
         const launches = new Set<() => void>();
         let ended = false;
         let startedInteractiveSignIn = false;
+        let pointerWritten = false;
+        let heldPointer: FederatedMcpPointer | undefined;
+        const publishHeld = () => {
+          const pointer = heldPointer;
+          heldPointer = undefined;
+          if (!pointer || pointerWritten) return false;
+          atomicWriteFileSync(cliCloudPointerPath(home), JSON.stringify(pointer));
+          return true;
+        };
+        const signInEnded = (issuer: string, resource: string) => {
+          try {
+            const pointer = heldPointer ?? readCliCloudPointer(home, deps.env);
+            if (pointer?.issuer === issuer && pointer.resource === resource) {
+              heldPointer = undefined;
+              forgetPointer();
+            }
+          } catch (error) {
+            if (typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
+          }
+        };
         const pinnedOrigin = ISOLATED_PROFILE?.cloudOrigin ?? selected;
         const auth = (deps.createAuth ?? createNativeAccountAuth)({
           logger: quietLogger,
@@ -266,10 +297,14 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
             pinnedOrigin === undefined ? acceptEveryOrigin : (origin) => origin === pinnedOrigin,
           store: {
             ...store,
+            async write(issuer, resource, record, options) {
+              const result = await store.write(issuer, resource, record, options);
+              if (record.pendingRevocation !== undefined) signInEnded(issuer, resource);
+              return result;
+            },
             async clear(issuer, resource) {
               await store.clear(issuer, resource);
-              const pointer = readCliCloudPointer(home, deps.env);
-              if (pointer?.issuer === issuer && pointer.resource === resource) forgetPointer();
+              signInEnded(issuer, resource);
             },
           },
           keyringService,
@@ -301,17 +336,24 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
                 return;
             }
             atomicWriteFileSync(cliCloudPointerPath(home), JSON.stringify(pointer));
+            pointerWritten = true;
           },
           forgetPointer: () => {},
           setTimer: () => undefined,
           clearTimer: () => {},
         });
         try {
-          return await operation(auth);
+          return await operation(auth, () => pointerWritten, {
+            hold: (pointer) => {
+              heldPointer = pointer;
+            },
+            publish: publishHeld,
+          });
         } finally {
           ended = true;
           for (const release of launches) release();
           await auth.close();
+          publishHeld();
         }
       },
       timeoutMs,
@@ -342,11 +384,16 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
           ))
       )
         throw new Error('Use a secure cloud origin URL without a path.');
-      return run(async (auth) => {
-        const previous = await recoverPointer();
+      return run(async (auth, pointerWritten, held) => {
+        const previous = await recoverPointer(undefined, held.hold);
         if (previous && new URL(previous.resource).origin !== origin)
           throw new Error('Sign out of the current CLI account before changing servers.');
         const signedIn = await auth.ensure(origin, { interactive: true, signal });
+        const current =
+          held.publish() || pointerWritten() || !signedIn
+            ? undefined
+            : readCliCloudPointer(home, deps.env);
+        if (current) atomicWriteFileSync(cliCloudPointerPath(home), JSON.stringify(current));
         await retryPendingRevocations(auth);
         clearCachedBrainNames();
         return signedIn;

@@ -14,6 +14,7 @@ let credentials: HostBrainCredentials | undefined;
 afterEach(() => {
   credentials?.close();
   credentials = undefined;
+  vi.useRealTimers();
 });
 
 function jwt(claims: Record<string, unknown>): string {
@@ -181,6 +182,125 @@ function tokenOnlyFrontDoor() {
     }),
   };
 }
+
+function missingBrain() {
+  return Response.json({ code: 'NOT_FOUND', message: 'Brain not found' }, { status: 404 });
+}
+
+test('automatic brain reads back off to ten minutes, recover, and restart at thirty seconds', async () => {
+  vi.useFakeTimers({ now: NOW });
+  const reads: number[] = [];
+  let accessible = false;
+  credentials = createHostBrainCredentials({
+    frontDoor: tokenOnlyFrontDoor(),
+    fetch: async (input) => {
+      reads.push(Date.now() - NOW);
+      return accessible ? brainReadFetch()(input) : missingBrain();
+    },
+  });
+  await credentials.ensure(BRAIN);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(reads).toEqual([0, 30_000]);
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(reads).toEqual([0, 30_000]);
+  await credentials.ensure(BRAIN);
+  expect(reads).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(reads).toEqual([0, 30_000, 90_000]);
+  for (const seconds of [120, 240, 480, 600]) {
+    const before = reads.length;
+    await vi.advanceTimersByTimeAsync(seconds * 1_000 - 1);
+    expect(reads).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reads).toHaveLength(before + 1);
+  }
+  accessible = true;
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(reads).toHaveLength(8);
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-a');
+  expect(credentials.refreshFailed(BRAIN)).toBe(false);
+  accessible = false;
+  await vi.advanceTimersByTimeAsync(NOW + 3_570_000 - Date.now());
+  expect(reads.slice(-2)).toEqual([3_540_000, 3_570_000]);
+});
+
+test('a missing brain does not block another brain or extend a credential past expiry', async () => {
+  vi.useFakeTimers({ now: NOW });
+  const otherId = '22222222-2222-3333-4444-555555555555';
+  const other = `${ORIGIN}/projects/${otherId}`;
+  const reads: string[] = [];
+  credentials = createHostBrainCredentials({
+    frontDoor: tokenOnlyFrontDoor(),
+    fetch: async (input) => {
+      const id = String(input).split('/').at(-1);
+      reads.push(String(input));
+      if (id === BRAIN_ID && reads.length > 1) return missingBrain();
+      return Response.json({ kind: 'cloud', id, name: 'notes', ...READY_EDITOR });
+    },
+  });
+  await credentials.ensure(BRAIN);
+  await vi.advanceTimersByTimeAsync(3_599_999);
+  expect(credentials.refreshFailed(BRAIN)).toBe(true);
+  expect(credentials.currentCredential(BRAIN)).not.toBeNull();
+  await credentials.ensure(other);
+  expect(credentials.currentPrincipal(other)).toBe('principal-a');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+  expect(credentials.currentPrincipal(BRAIN)).toBeNull();
+  expect(reads).toHaveLength(4);
+});
+
+test('changing accounts retries a missing brain immediately and cancels its old retry', async () => {
+  vi.useFakeTimers({ now: NOW });
+  let notify: ((origin: string, signedIn: boolean) => void) | undefined;
+  let reads = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      ...tokenOnlyFrontDoor(),
+      onAccountChange: (listener) => {
+        notify = listener;
+        return () => undefined;
+      },
+    },
+    fetch: async (input) => {
+      reads++;
+      return reads === 1 ? missingBrain() : brainReadFetch()(input);
+    },
+  });
+  await credentials.ensure(BRAIN);
+  notify?.(ORIGIN, true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-a');
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(reads).toBe(2);
+});
+
+test('a gateway 404 keeps the ordinary retry interval', async () => {
+  vi.useFakeTimers({ now: NOW });
+  const reads: string[] = [];
+  credentials = createHostBrainCredentials({
+    frontDoor: tokenOnlyFrontDoor(),
+    fetch: brainReadFetch(reads, 404),
+  });
+  await credentials.ensure(BRAIN);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(reads).toHaveLength(3);
+});
+
+test('a route-level 404 keeps the ordinary retry interval', async () => {
+  vi.useFakeTimers({ now: NOW });
+  let reads = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: tokenOnlyFrontDoor(),
+    fetch: async () => {
+      reads++;
+      return Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 });
+    },
+  });
+  await credentials.ensure(BRAIN);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(reads).toBe(3);
+});
 
 function withAndWithoutRole<T extends { readonly role: string | null }>(cases: readonly T[]) {
   return cases.flatMap(({ role, ...read }) => [
@@ -513,4 +633,287 @@ test('a required sign-in preserves the cached credential and stops background re
     credentials?.close();
     vi.useRealTimers();
   }
+});
+
+function accountEvents() {
+  let notify: ((origin: string, signedIn: boolean) => void) | undefined;
+  return {
+    onAccountChange: (listener: (origin: string, signedIn: boolean) => void) => {
+      notify = listener;
+      return () => undefined;
+    },
+    signIn: () => notify?.(ORIGIN, true),
+    signOut: () => notify?.(ORIGIN, false),
+  };
+}
+
+function tokenUntil(expiresAt: number, principal = 'principal-a') {
+  return {
+    kind: 'token' as const,
+    token: { accessToken: tokenFor(principal), expiresAt, clientId: 'c', issuer: 'i' },
+  };
+}
+
+function firstReadHeld(requested: string[] = []) {
+  const holds: (() => void)[] = [];
+  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (holds.length === 0) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      holds.push(resolve);
+      await promise;
+    }
+    return brainReadFetch(requested)(input, init);
+  }) as typeof fetch;
+  return { fetch, holds };
+}
+
+function everyReadHeld(requested: string[] = []) {
+  const holds: (() => void)[] = [];
+  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    holds.push(resolve);
+    await promise;
+    return brainReadFetch(requested)(input, init);
+  }) as typeof fetch;
+  return { fetch, holds };
+}
+
+test('signing in reads again a brain whose renewal was waiting for that sign-in', async () => {
+  let refused = false;
+  const requested: string[] = [];
+  const events = accountEvents();
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () =>
+        refused ? { kind: 'sign-in-required' as const } : tokenUntil(NOW + 120_000),
+      onAccountChange: events.onAccountChange,
+    },
+    fetch: brainReadFetch(requested),
+    now: () => NOW,
+  });
+  await credentials.ensure(BRAIN);
+  refused = true;
+  await credentials.ensure(BRAIN);
+  expect(requested).toHaveLength(1);
+  refused = false;
+  events.signIn();
+  await vi.waitFor(() => expect(requested).toHaveLength(2));
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-a');
+});
+
+test('signing in keeps an unexpired credential whose renewal failed while the brain is read again', async () => {
+  const phases: string[] = [];
+  let offline = false;
+  let reads = 0;
+  const events = accountEvents();
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => {
+        if (offline) throw new Error('offline');
+        return tokenUntil(NOW + 3_600_000);
+      },
+      onAccountChange: events.onAccountChange,
+    },
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      reads++;
+      return brainReadFetch()(input, init);
+    }) as typeof fetch,
+    now: () => NOW,
+  });
+  await credentials.ensure(BRAIN);
+  offline = true;
+  await credentials.ensure(BRAIN);
+  expect(credentials.refreshFailed(BRAIN)).toBe(true);
+  credentials.onAuthState((state) => phases.push(state.phase));
+  offline = false;
+  events.signIn();
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-a');
+  await vi.waitFor(() => expect(credentials?.refreshFailed(BRAIN)).toBe(false));
+  expect(reads).toBe(2);
+  expect(phases).toEqual(['authenticated']);
+});
+
+test('a folder action reading when the same account signs in again ends with that account signed in', async () => {
+  const events = accountEvents();
+  const { fetch, holds } = firstReadHeld();
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => tokenUntil(NOW + 3_600_000),
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  events.signIn();
+  holds[0]?.();
+  await action;
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-a');
+});
+
+test('a sign-in during a brain read makes every caller wait for a read as the new account, and the earlier read is never announced', async () => {
+  const events = accountEvents();
+  const { fetch, holds } = everyReadHeld();
+  const announced: string[] = [];
+  let account = 'principal-a';
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => tokenUntil(NOW + 3_600_000, account),
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  credentials.onAuthState((state) =>
+    announced.push(`${state.phase} ${state.collaboration.principalId}`),
+  );
+  const settled: string[] = [];
+  const reading = credentials.ensure(BRAIN, 'manual').then(() => {
+    settled.push(`reading ${credentials?.currentPrincipal(BRAIN)}`);
+  });
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  account = 'principal-b';
+  events.signIn();
+  const action = credentials.ensure(BRAIN, 'manual').then(() => {
+    settled.push(`action ${credentials?.currentPrincipal(BRAIN)}`);
+  });
+  holds[0]?.();
+  await vi.waitFor(() => expect(holds).toHaveLength(2));
+  expect(settled).toEqual([]);
+  holds[1]?.();
+  await Promise.all([reading, action]);
+  expect(settled.toSorted()).toEqual(['action principal-b', 'reading principal-b']);
+  expect(announced).toEqual(['authenticated principal-b']);
+});
+
+test('sign-ins that land during one brain read share a single read as the newest account', async () => {
+  const events = accountEvents();
+  const requested: string[] = [];
+  const { fetch, holds } = everyReadHeld(requested);
+  const announced: string[] = [];
+  let account = 'principal-a';
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => tokenUntil(NOW + 3_600_000, account),
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  credentials.onAuthState((state) =>
+    announced.push(`${state.phase} ${state.collaboration.principalId}`),
+  );
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  account = 'principal-b';
+  events.signIn();
+  account = 'principal-c';
+  events.signIn();
+  holds[0]?.();
+  await vi.waitFor(() => expect(holds).toHaveLength(2));
+  holds[1]?.();
+  await vi.waitFor(() => expect(requested).toHaveLength(2));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(holds).toHaveLength(2);
+  await action;
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-c');
+  expect(announced).toEqual(['authenticated principal-c']);
+});
+
+test('a sign-in during the read that replaces an earlier one still supersedes it', async () => {
+  const events = accountEvents();
+  const { fetch, holds } = everyReadHeld();
+  let account = 'principal-a';
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => tokenUntil(NOW + 3_600_000, account),
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  account = 'principal-b';
+  events.signIn();
+  holds[0]?.();
+  await vi.waitFor(() => expect(holds).toHaveLength(2));
+  account = 'principal-c';
+  events.signIn();
+  holds[1]?.();
+  await vi.waitFor(() => expect(holds).toHaveLength(3));
+  holds[2]?.();
+  await action;
+  expect(credentials.currentPrincipal(BRAIN)).toBe('principal-c');
+});
+
+test('a sign-out after a sign-in during a brain read cancels the read the sign-in queued', async () => {
+  const events = accountEvents();
+  const requested: string[] = [];
+  const { fetch, holds } = firstReadHeld(requested);
+  let asked = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => {
+        asked++;
+        return tokenUntil(NOW + 3_600_000);
+      },
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  events.signIn();
+  events.signOut();
+  holds[0]?.();
+  await action;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(requested).toHaveLength(1);
+  expect(asked).toBe(1);
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+});
+
+test('closing the host while a brain read is held starts no read a sign-in queued', async () => {
+  const events = accountEvents();
+  const requested: string[] = [];
+  const { fetch, holds } = firstReadHeld(requested);
+  let asked = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => {
+        asked++;
+        return tokenUntil(NOW + 3_600_000);
+      },
+      onAccountChange: events.onAccountChange,
+    },
+    fetch,
+    now: () => NOW,
+  });
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  events.signIn();
+  credentials.close();
+  holds[0]?.();
+  await action;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(requested).toHaveLength(1);
+  expect(asked).toBe(1);
+});
+
+test('a brain read that finishes after the host closed keeps no credential', async () => {
+  const { fetch, holds } = firstReadHeld();
+  credentials = createHostBrainCredentials({
+    frontDoor: { apiToken: async () => tokenUntil(NOW + 3_600_000) },
+    fetch,
+    now: () => NOW,
+  });
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  credentials.close();
+  holds[0]?.();
+  await action;
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
 });

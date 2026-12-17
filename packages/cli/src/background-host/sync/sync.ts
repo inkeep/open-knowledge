@@ -428,6 +428,22 @@ export interface HostHandoffs {
 
 export const HANDOFF_RETRY_MS = 15_000;
 
+const USER_STARTED_FOLDER_METHODS: ReadonlySet<string> = new Set<
+  (typeof RELAYED_FOLDER_METHODS)[number]
+>([
+  'bind',
+  'suggestFolder',
+  'bindPrepared',
+  'change',
+  'retryFolder',
+  'retryDoc',
+  'retryAsset',
+  'reenableFolder',
+  'reconnectRoot',
+  'confirmRootReplacement',
+  'endUploadsForSignOut',
+]);
+
 export function createHostHandoffs(
   paths: BackgroundHostPaths,
   log: (message: string) => void,
@@ -1134,8 +1150,15 @@ export function startHostSync(options: HostSyncOptions): HostSync {
         );
       assertRunning(params.method);
       const { brainUrl, params: relayed } = addressForRelay(params);
-      if (brainUrl !== undefined && options.credentials.currentCredential(brainUrl) === null)
-        await options.credentials.ensure(brainUrl);
+      if (brainUrl !== undefined) {
+        const userStarted =
+          typeof params.method === 'string' && USER_STARTED_FOLDER_METHODS.has(params.method);
+        if (
+          options.credentials.currentCredential(brainUrl) === null ||
+          (userStarted && options.credentials.refreshFailed(brainUrl))
+        )
+          await options.credentials.ensure(brainUrl, userStarted ? 'manual' : 'automatic');
+      }
       assertRunning(params.method);
       return relayFolder(relayed, connection, progress);
     },

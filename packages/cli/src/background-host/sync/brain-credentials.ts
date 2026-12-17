@@ -1,8 +1,13 @@
 import { parseCloudBrainUrl } from '@inkeep/openknowledge-core';
-import type { NativeAccountAuth } from '@inkeep/openknowledge-core/cloud-auth';
+import type { AccountToken, NativeAccountAuth } from '@inkeep/openknowledge-core/cloud-auth';
 import { accountTokenOrThrow, CloudAuthError } from '@inkeep/openknowledge-core/cloud-auth';
 import type { CloudAuthState } from '@inkeep/openknowledge-core/desktop-bridge';
-import { cloudBrainApiAddress, createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import {
+  classifyPublicApiError,
+  cloudBrainApiAddress,
+  createPublicApiClient,
+  isPublicApiRouteNotFound,
+} from '@inkeep/openknowledge-core/public-api';
 import type { CloudCredential } from '@inkeep/openknowledge-daemon/bindings';
 import { tokenSubject } from '../../brain/token-subject.ts';
 import type { HostFrontDoor } from '../auth/host-auth.ts';
@@ -15,7 +20,6 @@ import {
   usableCredential,
 } from './brain-credential-state.ts';
 
-const RETRY_MS = 30_000;
 const BRAIN_READ_TIMEOUT_MS = 10_000;
 
 export interface HostBrainCredentials {
@@ -23,7 +27,7 @@ export interface HostBrainCredentials {
   apiOrigin(brainUrl: string): string | null;
   currentPrincipal(brainUrl: string): string | null;
   onAuthState(listener: (state: CloudAuthState) => void): () => void;
-  ensure(brainUrl: string): Promise<void>;
+  ensure(brainUrl: string, trigger?: 'automatic' | 'manual'): Promise<void>;
   refreshFailed(brainUrl: string): boolean;
   rejected(brainUrl: string): void;
   close(): void;
@@ -41,6 +45,7 @@ interface Entry {
   state: BrainCredentialState;
   timer?: ReturnType<typeof setTimeout>;
   pending?: Promise<void>;
+  signIns: number;
 }
 
 export function createHostBrainCredentials(
@@ -77,9 +82,9 @@ export function createHostBrainCredentials(
     for (const listener of listeners) listener(state);
   };
 
-  const principalFor = async (brainUrl: string, token: string): Promise<string | null> => {
+  const readBrain = async (brainUrl: string, token: string): Promise<void> => {
     const address = cloudBrainApiAddress(brainUrl);
-    if (!address) return null;
+    if (!address) return;
     const api = createPublicApiClient({
       connection: { connectionType: 'folder_sync' },
       validation: 'except-outputs',
@@ -93,22 +98,19 @@ export function createHostBrainCredentials(
     );
     if (brain.kind !== 'cloud' || brain.status !== 'ready')
       throw new Error('The brain is not open to this account yet');
-    return tokenSubject(token) ?? null;
   };
 
   const schedule = (brainUrl: string, entry: Entry, delayMs: number) => {
     if (entry.timer) clearTimeout(entry.timer);
-    entry.timer = setTimeout(() => void ensure(brainUrl), Math.max(1_000, delayMs));
+    entry.timer = setTimeout(() => void ensure(brainUrl, 'timer'), Math.max(1_000, delayMs));
     entry.timer.unref?.();
   };
 
   const applyTimer = (brainUrl: string, entry: Entry, timer: BrainCredentialTimer) => {
     switch (timer.kind) {
       case 'renew':
-        schedule(brainUrl, entry, timer.inMs);
-        break;
       case 'retry':
-        schedule(brainUrl, entry, RETRY_MS);
+        schedule(brainUrl, entry, timer.inMs);
         break;
       case 'cancel':
         if (entry.timer) clearTimeout(entry.timer);
@@ -130,51 +132,101 @@ export function createHostBrainCredentials(
     applyTimer(brainUrl, entry, timer);
   };
 
+  const stillCurrent = (brainUrl: string, entry: Entry, signIns: number) =>
+    !closed && entries.get(brainUrl) === entry && entry.signIns === signIns;
+
   const refresh = async (brainUrl: string, entry: Entry) => {
     const parts = parseCloudBrainUrl(brainUrl);
     if (!parts) return;
+    const signIns = entry.signIns;
+    const superseded = () => !stillCurrent(brainUrl, entry, signIns);
+    let token: AccountToken | null = null;
     try {
-      const token = accountTokenOrThrow(
+      token = accountTokenOrThrow(
         await options.frontDoor.apiToken(parts.origin, {
           interactive: false,
         }),
       );
-      if (entries.get(brainUrl) !== entry) return;
+      if (superseded()) return;
       if (!token) {
         apply(brainUrl, entry, { kind: 'signed-out' });
         return;
       }
-      const principal = await principalFor(brainUrl, token.accessToken);
-      if (entries.get(brainUrl) !== entry) return;
+      const principal = tokenSubject(token.accessToken) ?? null;
+      if (entry.state.held.kind === 'held' && entry.state.held.principal !== principal)
+        apply(brainUrl, entry, { kind: 'reset' });
+      await readBrain(brainUrl, token.accessToken);
+      if (superseded()) return;
       apply(brainUrl, entry, {
         kind: 'authorized',
         credential: { mode: 'bearer', accessToken: token.accessToken, expiresAt: token.expiresAt },
         principal,
       });
     } catch (error) {
-      if (entries.get(brainUrl) !== entry) return;
+      if (superseded()) return;
+      const failure = classifyPublicApiError(error);
+      const reason =
+        error instanceof CloudAuthError && error.code === 'sign-in-required'
+          ? 'sign-in-required'
+          : token &&
+              failure.defined &&
+              failure.code === 'NOT_FOUND' &&
+              !isPublicApiRouteNotFound(error)
+            ? 'not-found'
+            : 'other';
+      apply(brainUrl, entry, { kind: 'refresh-failed', reason });
+      const wait =
+        entry.state.refresh.kind === 'not-found'
+          ? `, next check in ${entry.state.refresh.inMs / 1_000}s`
+          : '';
       log(
-        `project credential refresh failed for ${brainUrl}: ${error instanceof Error ? error.message : String(error)}`,
+        `project credential refresh failed for ${brainUrl} (${reason}${wait}): ${error instanceof Error ? error.message : String(error)}`,
       );
-      apply(brainUrl, entry, {
-        kind: 'refresh-failed',
-        signInRequired: error instanceof CloudAuthError && error.code === 'sign-in-required',
-      });
     }
   };
 
-  const ensure = (brainUrl: string): Promise<void> => {
+  const ensure = (
+    brainUrl: string,
+    trigger: 'automatic' | 'manual' | 'timer' = 'automatic',
+  ): Promise<void> => {
     if (closed) return Promise.resolve();
     let entry = entries.get(brainUrl);
     if (!entry) {
-      entry = { state: BRAIN_CREDENTIAL_UNREAD };
+      entry = { state: BRAIN_CREDENTIAL_UNREAD, signIns: 0 };
       entries.set(brainUrl, entry);
     }
-    const active = entry;
-    active.pending ??= refresh(brainUrl, active).finally(() => {
-      active.pending = undefined;
+    if (!entry.pending) {
+      if (trigger === 'automatic' && entry.state.refresh.kind === 'not-found')
+        return Promise.resolve();
+      const active = entry;
+      track(active, () => refresh(brainUrl, active));
+    }
+    return settled(entry);
+  };
+
+  const track = (entry: Entry, read: () => Promise<void>) => {
+    const run: Promise<void> = read().finally(() => {
+      if (entry.pending === run) entry.pending = undefined;
     });
-    return active.pending;
+    entry.pending = run;
+  };
+
+  const settled = async (entry: Entry) => {
+    while (entry.pending) await entry.pending;
+  };
+
+  const readAfterSignIn = (brainUrl: string, entry: Entry) => {
+    entry.signIns += 1;
+    const earlier = entry.pending;
+    if (!earlier) {
+      void ensure(brainUrl, 'manual');
+      return;
+    }
+    const signIns = entry.signIns;
+    track(entry, async () => {
+      await earlier;
+      if (stillCurrent(brainUrl, entry, signIns)) await refresh(brainUrl, entry);
+    });
   };
 
   const reset = (
@@ -189,7 +241,7 @@ export function createHostBrainCredentials(
       announce,
     } = stepBrainCredential(entry.state, { kind: 'reset' }, now());
     applyTimer(brainUrl, entry, timer);
-    const next: Entry = { state };
+    const next: Entry = { state, signIns: 0 };
     entries.set(brainUrl, next);
     if (announce) emit(brainUrl, next, phase);
     if (fetchAgain) void ensure(brainUrl);
@@ -197,8 +249,11 @@ export function createHostBrainCredentials(
 
   const accountChanged = (origin: string, signedIn: boolean) => {
     if (closed) return;
-    for (const [brainUrl, entry] of entries)
-      if (parseCloudBrainUrl(brainUrl)?.origin === origin) reset(brainUrl, entry, signedIn);
+    for (const [brainUrl, entry] of entries) {
+      if (parseCloudBrainUrl(brainUrl)?.origin !== origin) continue;
+      if (signedIn) readAfterSignIn(brainUrl, entry);
+      else reset(brainUrl, entry, false);
+    }
   };
   const unsubscribeAccount = options.frontDoor.onAccountChange?.(accountChanged);
 
@@ -222,7 +277,10 @@ export function createHostBrainCredentials(
       return () => listeners.delete(listener);
     },
     ensure,
-    refreshFailed: (brainUrl) => entries.get(brainUrl)?.state.refresh === 'retrying',
+    refreshFailed: (brainUrl) => {
+      const entry = entries.get(brainUrl);
+      return entry !== undefined && entry.state.refresh.kind !== 'ok';
+    },
     rejected: (brainUrl) => {
       const entry = entries.get(brainUrl);
       if (closed || !entry) return;

@@ -12,35 +12,42 @@ const NOW = 1_000_000;
 const credential = { mode: 'bearer', accessToken: 'token', expiresAt: NOW + 600_000 } as const;
 const renewed = { mode: 'bearer', accessToken: 'renewed', expiresAt: NOW + 900_000 } as const;
 
+const OK = { kind: 'ok' } as const;
+const RETRYING = { kind: 'retrying' } as const;
 const STATES = {
   unread: BRAIN_CREDENTIAL_UNREAD,
-  held: { revision: 4, held: { kind: 'held', credential, principal: 'user-1' }, refresh: 'ok' },
+  held: { revision: 4, held: { kind: 'held', credential, principal: 'user-1' }, refresh: OK },
   'held, retrying': {
     revision: 4,
     held: { kind: 'held', credential, principal: 'user-1' },
-    refresh: 'retrying',
+    refresh: RETRYING,
   },
-  'none, sign-in required': { revision: 2, held: { kind: 'none' }, refresh: 'ok' },
+  'none, sign-in required': { revision: 2, held: { kind: 'none' }, refresh: OK },
 } satisfies Record<string, BrainCredentialState>;
 
 const EVENTS = {
   'signed-out': { kind: 'signed-out' },
   'authorized, same principal': { kind: 'authorized', credential: renewed, principal: 'user-1' },
   'authorized, other principal': { kind: 'authorized', credential: renewed, principal: 'user-2' },
-  'refresh-failed': { kind: 'refresh-failed', signInRequired: false },
-  'refresh-failed, sign-in required': { kind: 'refresh-failed', signInRequired: true },
+  'refresh-failed': { kind: 'refresh-failed', reason: 'other' },
+  'refresh-failed, sign-in required': { kind: 'refresh-failed', reason: 'sign-in-required' },
   reset: { kind: 'reset' },
 } satisfies Record<string, BrainCredentialEvent>;
 
-const RENEW = { kind: 'renew', inMs: renewed.expiresAt - NOW - CREDENTIAL_RENEW_LEAD_MS } as const;
+const TIMERS = {
+  renew: { kind: 'renew', inMs: renewed.expiresAt - NOW - CREDENTIAL_RENEW_LEAD_MS },
+  retry: { kind: 'retry', inMs: 30_000 },
+  cancel: { kind: 'cancel' },
+  keep: { kind: 'keep' },
+};
 const heldRenewed = (principal: string) =>
   ({ kind: 'held', credential: renewed, principal }) as const;
 
 type Expected = {
   readonly revision: number;
   readonly held: BrainCredentialState['held'];
-  readonly refresh: BrainCredentialState['refresh'];
-  readonly timer: string;
+  readonly refresh: BrainCredentialState['refresh']['kind'];
+  readonly timer: keyof typeof TIMERS;
   readonly announce: boolean;
 };
 
@@ -217,9 +224,9 @@ describe('the per-brain credential transitions', () => {
 
   test.each(cells)('%s while %s', (event, state, expected) => {
     const outcome = stepBrainCredential(STATES[state], EVENTS[event], NOW);
-    const { timer, announce, ...next } = expected;
-    expect(outcome.next).toEqual(next);
-    expect(outcome.timer).toEqual(timer === 'renew' ? RENEW : { kind: timer });
+    const { timer, announce, refresh, ...next } = expected;
+    expect(outcome.next).toEqual({ ...next, refresh: { kind: refresh } });
+    expect(outcome.timer).toEqual(TIMERS[timer]);
     expect(outcome.announce).toBe(announce);
   });
 });
@@ -227,10 +234,30 @@ describe('the per-brain credential transitions', () => {
 test('a held credential is usable only until it expires, and a failing refresh keeps it usable', () => {
   const failing = stepBrainCredential(
     STATES.held,
-    { kind: 'refresh-failed', signInRequired: false },
+    { kind: 'refresh-failed', reason: 'other' },
     NOW,
   ).next;
   expect(usableCredential(failing, NOW)).toEqual(credential);
   expect(usableCredential(failing, credential.expiresAt)).toBeNull();
   expect(usableCredential(BRAIN_CREDENTIAL_UNREAD, NOW)).toBeNull();
+});
+
+test('a missing-brain wait ends on sign-out and falls back to thirty seconds on any other failure', () => {
+  const waiting = stepBrainCredential(
+    STATES.held,
+    { kind: 'refresh-failed', reason: 'not-found' },
+    NOW,
+  ).next;
+  expect(waiting.refresh).toEqual({ kind: 'not-found', inMs: 30_000 });
+  const signedOut = stepBrainCredential(waiting, { kind: 'signed-out' }, NOW);
+  expect(signedOut.next.refresh).toEqual({ kind: 'ok' });
+  expect(signedOut.timer).toEqual({ kind: 'cancel' });
+  const doubled = stepBrainCredential(
+    waiting,
+    { kind: 'refresh-failed', reason: 'not-found' },
+    NOW,
+  ).next;
+  const other = stepBrainCredential(doubled, { kind: 'refresh-failed', reason: 'other' }, NOW);
+  expect(other.next.refresh).toEqual({ kind: 'retrying' });
+  expect(other.timer).toEqual({ kind: 'retry', inMs: 30_000 });
 });

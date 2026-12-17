@@ -98,7 +98,7 @@ export function hostFolderSync(options: HostFolderSyncOptions): FolderSyncServic
     manager: sync.manager,
     bindings: () => sync.bindings(),
     syncing: (work) => sync.syncing(work),
-    ensureCredential: (brainUrl) => options.credentials.ensure(brainUrl),
+    ensureCredential: (brainUrl) => options.credentials.ensure(brainUrl, 'manual'),
     cloud,
     pending: pendingFolderBrains(options.dataDir),
     lockHolder: async (brainUrl, folder) => {

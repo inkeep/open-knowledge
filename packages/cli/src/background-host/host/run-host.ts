@@ -968,7 +968,7 @@ export async function runBackgroundHost(
   };
   const syncFrontDoor = device
     ? undefined
-    : (cloudAuth?.frontDoor ?? cliSyncFrontDoor(paths.home, loadCliSignIn));
+    : (cloudAuth?.frontDoor ?? cliSyncFrontDoor(paths.home, loadCliSignIn, log));
   const credentials =
     syncFrontDoor && createHostBrainCredentials({ frontDoor: syncFrontDoor, log });
   const refreshDiscoverySkill = discoverySkillRefresher(paths.home, log, channel);
