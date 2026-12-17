@@ -13,6 +13,7 @@ import {
   isFolderSyncUnregisteredHold,
   orderCloudFolderHolds,
 } from '@inkeep/openknowledge-core/desktop-bridge';
+import { isFolderRelPath } from '../synced-location.ts';
 
 export interface FolderSafetyExpectation {
   readonly bindingId: string;
@@ -231,6 +232,14 @@ export function isBrainUrlArgument(value: unknown): value is string {
 }
 
 export function relayedFolderArgsValid(method: unknown, args: unknown): boolean {
+  if (method === 'recheckUpload')
+    return (
+      Array.isArray(args) &&
+      args.length === 2 &&
+      isBrainUrlArgument(args[0]) &&
+      typeof args[1] === 'string' &&
+      isFolderRelPath(args[1])
+    );
   if (method === 'remove')
     return (
       Array.isArray(args) &&

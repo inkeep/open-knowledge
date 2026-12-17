@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { carriedHoldDetail } from '@inkeep/openknowledge-core/desktop-bridge';
 import { ControlError } from '@inkeep/openknowledge-core/server';
 import { Command, CommanderError } from 'commander';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   FOLDER_SYNC_NOT_RUNNING,
   FOLDER_SYNC_NOT_RUNNING_APP_ACCOUNT,
@@ -1248,6 +1248,174 @@ describe('a folder whose sync records cannot be used', () => {
   });
 });
 
+describe('folder-sync recheck', () => {
+  const path = 'meeting notes/Draft.md';
+  const args = ['recheck', path, '--brain', URL_B];
+  const folders = [
+    { projectUrl: URL_A, folder: FOLDER_A },
+    { projectUrl: URL_B, folder: FOLDER_B },
+  ];
+
+  test.each([
+    ['synced', 'none', 'No further action'],
+    ['wait', 'wait', 'Wait'],
+    ['compare', 'compare', 'Compare'],
+    ['not-stopped', 'status', 'folder-sync status'],
+  ])(
+    'reports %s and the safe next step for just the requested path',
+    async (result, action, hint) => {
+      const host = fakeHost({ folders, answers: { recheckUpload: () => ({ ok: true, result }) } });
+      const text = await run(args, host);
+      expect(text.code).toBe(0);
+      expect(text.out).toContain(path);
+      expect(text.out).toContain(hint);
+      const answer = await run([...args, '--json'], host);
+      expect(json(answer.out)).toMatchObject({
+        brainUrl: URL_B,
+        path,
+        result,
+        action,
+        message: expect.stringContaining(hint),
+      });
+      const call = { method: 'recheckUpload', args: [URL_B, path] };
+      expect(host.calls).toEqual([call, call]);
+    },
+  );
+
+  test('does not start a recheck on a different brain or a stopped host', async () => {
+    const host = fakeHost();
+    expect((await run(args, host)).code).toBe(65);
+    expect(host.calls).toEqual([]);
+    const stopped = fakeHost({ running: false, folders });
+    expect((await run(args, stopped)).code).toBe(69);
+    expect(stopped.calls).toEqual([]);
+  });
+
+  test('reports the host refusal and rejects an unrecognized result', async () => {
+    const busy = fakeHost({
+      folders,
+      answers: { recheckUpload: () => ({ ok: false, reason: 'busy', message: 'Folder is busy.' }) },
+    });
+    const answer = await run([...args, '--json'], busy);
+    expect(answer.code).toBe(75);
+    expect(json(answer.out)).toMatchObject({ error: { code: 'busy' }, path, action: 'wait' });
+    const unknown = fakeHost({
+      folders,
+      answers: { recheckUpload: () => ({ ok: true, result: 'unknown' }) },
+    });
+    expect((await run(args, unknown)).code).toBe(69);
+  });
+
+  test('refuses a path outside the synced folder before asking the host', async () => {
+    const host = fakeHost({ folders });
+    for (const bad of ['/abs/Draft.md', '../Draft.md', 'notes/../Draft.md', '']) {
+      const answer = await run(['recheck', bad, '--brain', URL_B, '--json'], host);
+      expect(answer.code).toBe(64);
+      expect(json(answer.out)).toMatchObject({ error: { code: 'invalid-path' } });
+    }
+    expect(host.calls).toEqual([]);
+  });
+
+  test('refuses a Windows-style path on Windows before asking the host', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    if (platform === undefined) throw new Error('process.platform is not defined');
+    onTestFinished(() => {
+      Object.defineProperty(process, 'platform', platform);
+    });
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    const host = fakeHost({ folders });
+    for (const bad of [
+      'notes\\Draft.md',
+      'C:\\notes\\Draft.md',
+      'C:/notes/Draft.md',
+      'c:Draft.md',
+    ]) {
+      const answer = await run(['recheck', bad, '--brain', URL_B, '--json'], host);
+      expect(answer.code).toBe(64);
+      expect(json(answer.out)).toMatchObject({ error: { code: 'invalid-path' } });
+    }
+    expect(host.calls).toEqual([]);
+  });
+
+  test('status sends stopped files a recheck cannot settle to the app, not to recheck', async () => {
+    const stopped = (relPath: string, recovery: Record<string, string>) => ({
+      relPath,
+      reason: 'internal',
+      detail: null,
+      owner: 'system',
+      recovery: { lifecycle: 'blocked', ...recovery },
+    });
+    const host = fakeHost({
+      folders: [
+        {
+          projectUrl: URL_B,
+          folder: FOLDER_B,
+          syncState: {
+            readable: true,
+            phase: 'needs-attention',
+            pending: 0,
+            unreadableStuck: 0,
+            stuck: [
+              stopped('gone.md', { localCopy: 'absent' }),
+              stopped('deleted.md', { localCopy: 'present', unsentLocalChange: 'deletion' }),
+              stopped('unread.md', {}),
+            ],
+          },
+        },
+      ],
+      answers: { safetyStatus: () => ({ ok: true, status: safety([]) }) },
+    });
+    const text = (await run(['status'], host)).out;
+    expect(text).not.toContain('folder-sync recheck');
+    expect(text).toContain('Other stopped files are resolved in the folder sync settings');
+    const rows = json((await run(['status', '--json'], host)).out).syncState.stuck;
+    expect(rows).toMatchObject([
+      { path: 'gone.md', retry: 'stopped' },
+      { path: 'deleted.md', retry: 'stopped' },
+      { path: 'unread.md', retry: 'stopped' },
+    ]);
+    expect(rows.map((row: { action?: string }) => row.action)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test('status offers a recheck even with zero pending changes', async () => {
+    const host = fakeHost({
+      folders: [
+        {
+          projectUrl: URL_B,
+          folder: FOLDER_B,
+          syncState: {
+            readable: true,
+            phase: 'needs-attention',
+            pending: 0,
+            unreadableStuck: 0,
+            stuck: [
+              {
+                relPath: path,
+                reason: 'internal',
+                detail: null,
+                owner: 'system',
+                recovery: { lifecycle: 'blocked', localCopy: 'present' },
+              },
+            ],
+          },
+        },
+      ],
+      answers: { safetyStatus: () => ({ ok: true, status: safety([]) }) },
+    });
+    const text = (await run(['status'], host)).out;
+    expect(text).toContain('folder-sync recheck');
+    expect(text).not.toContain('Other stopped files');
+    expect(json((await run(['status', '--json'], host)).out)).toMatchObject({
+      syncState: { pending: 0, stuck: [{ path, retry: 'stopped', action: 'recheck' }] },
+    });
+    expect(methods(host.calls)).not.toContain('recheckUpload');
+  });
+});
+
 test('status lists the files that are not syncing even when nothing pauses the folder', async () => {
   const long = `Timed out after 10000ms waiting for 'memes/archive/meme-019' to settle.\n${'x'.repeat(400)}`;
   const host = fakeHost({
@@ -1272,14 +1440,14 @@ test('status lists the files that are not syncing even when nothing pauses the f
               reason: 'internal',
               detail: null,
               owner: 'system',
-              recovery: { lifecycle: 'exhausted' },
+              recovery: { lifecycle: 'exhausted', localCopy: 'present' },
             },
             {
               relPath: 'memes/archive/meme-015.md',
               reason: 'cloud-rejected',
               detail: null,
               owner: 'system',
-              recovery: { lifecycle: 'blocked' },
+              recovery: { lifecycle: 'blocked', localCopy: 'present' },
             },
             { relPath: 'memes/clash.md', reason: 'conflict', detail: null, owner: 'user' },
           ],
@@ -1304,7 +1472,7 @@ test('status lists the files that are not syncing even when nothing pauses the f
   expect(text).toContain('  - memes/clash.md (needs you to resolve it)');
   expect(text).toContain('  and 1 more that this CLI cannot read. Update OpenKnowledge.');
   expect(text).toContain(
-    'Files that do not retry on their own are resolved in the folder sync settings of the OpenKnowledge app.',
+    'Resolve files marked "needs you" in the folder sync settings of the OpenKnowledge app.',
   );
   expect(output.syncState).toEqual({
     readable: true,
@@ -1312,12 +1480,19 @@ test('status lists the files that are not syncing even when nothing pauses the f
     pending: 2,
     stuck: [
       { path: 'memes/archive/meme-019.md', reason: 'unreachable', detail: long, retry: 'retrying' },
-      { path: 'memes/archive/meme-014.md', reason: 'internal', detail: null, retry: 'stopped' },
+      {
+        path: 'memes/archive/meme-014.md',
+        reason: 'internal',
+        detail: null,
+        retry: 'stopped',
+        action: 'recheck',
+      },
       {
         path: 'memes/archive/meme-015.md',
         reason: 'cloud-rejected',
         detail: null,
         retry: 'stopped',
+        action: 'recheck',
       },
       { path: 'memes/clash.md', reason: 'conflict', detail: null, retry: 'needs-you' },
     ],

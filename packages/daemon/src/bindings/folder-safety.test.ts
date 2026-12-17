@@ -110,6 +110,14 @@ describe('safety answers from the folder host', () => {
 });
 
 describe('arguments to the relayed safety methods', () => {
+  test('a recheck names one brain and one relative path', () => {
+    expect(relayedFolderArgsValid('recheckUpload', [URL_A, 'notes/Field notes.md'])).toBe(true);
+    expect(relayedFolderArgsValid('recheckUpload', ['', 'a.md'])).toBe(false);
+    expect(relayedFolderArgsValid('recheckUpload', [URL_A, '../a.md'])).toBe(false);
+    expect(relayedFolderArgsValid('recheckUpload', [URL_A, 'a.md', 'b.md'])).toBe(false);
+    expect(relayedFolderArgsValid('recheckUpload', [URL_A])).toBe(false);
+  });
+
   test('every safety method is relayed', () => {
     expect(
       SAFETY_RELAY_METHODS.every((method) =>

@@ -403,6 +403,10 @@ describe('the folder sync journal in custody', () => {
           },
         ],
       });
+    expect(store.automaticCreation('held.md')).toBe('unknown');
+    store.ensureClientBindingId();
+    store.writeIdentity(identity);
+    expect(store.automaticCreation('held.md')).toBe('not-applied');
     const intent = make('approved');
     const open = make('automatic');
     store.markRegistered(open.batchKey, 'remote', 1);
@@ -422,6 +426,7 @@ describe('the folder sync journal in custody', () => {
           .filter((batch) => batch.origin === origin && batch.state === 'acknowledged'),
       ).toHaveLength(100);
     }
+    expect(store.automaticCreation('held.md')).toBe('unknown');
     expect(
       store
         .unacknowledged()
@@ -429,6 +434,60 @@ describe('the folder sync journal in custody', () => {
         .sort(),
     ).toEqual([intent.batchKey, open.batchKey, terminal.batchKey].sort());
     expect(store.status().pendingOutcomeCount).toBe(1);
+  });
+
+  test('reports the page an applied automatic create made, and only for its path', () => {
+    const { journal: store } = journal();
+    store.ensureClientBindingId();
+    store.writeIdentity(identity);
+    const itemId = '33333333-3333-4333-8333-333333333333';
+    const create = (path: string) =>
+      store.createBatch({
+        origin: 'automatic',
+        reviewId: path,
+        reviewRevision: 0,
+        safetyGeneration: 0,
+        policyVersion: 1,
+        identity,
+        manifestHash: `sha256:${'d'.repeat(64)}`,
+        operations: [
+          {
+            operation: {
+              kind: 'document_create',
+              operationId: 'op-1',
+              dependsOn: [],
+              guards: [],
+              path,
+              destination: {
+                resource: { kind: 'path', path, parent: { kind: 'root' } },
+                predicate: 'absent',
+                expected: { kind: 'snapshot', version: 'ofs1.destination' },
+              },
+              effects: { createsFolders: [] },
+              content: { digest: `sha256:${'e'.repeat(64)}`, length: 7 },
+            },
+            operationHash: `sha256:${'f'.repeat(64)}`,
+            sourcePath: null,
+          },
+        ],
+      });
+    const unsent = create('held.md');
+    expect(store.automaticCreation('held.md')).toBe('not-applied');
+    store.markRegistered(unsent.batchKey, 'remote', 1);
+    store.markSent(unsent.batchKey, 0);
+    expect(store.automaticCreation('held.md')).toBe('unknown');
+    const item = { kind: 'document', itemId } as const;
+    store.recordOutcome(unsent.batchKey, 0, {
+      state: 'applied',
+      receipt: {
+        item,
+        result: { state: 'present', path: 'held.md', version: 'ofs1.v1' },
+        produced: [{ resource: item, version: 'ofs1.v1' }],
+        commitId: 'commit-1',
+      },
+    });
+    expect(store.automaticCreation('held.md')).toEqual({ itemId });
+    expect(store.automaticCreation('other.md')).toBe('not-applied');
   });
 
   test('aggregates status without reading descriptors and rejects corrupt journal rows on recovery', () => {

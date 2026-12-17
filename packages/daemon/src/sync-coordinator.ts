@@ -38,6 +38,7 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
   cloudFolderRecoveryCause,
+  cloudFolderStuckStopped,
   isFolderSyncUnregisteredHold,
   REJECTED_ATTACHMENT_CHANGE_DETAIL,
   REJECTED_NEW_ATTACHMENT_DETAIL,
@@ -288,6 +289,7 @@ import type {
   SafetyOutcomeFields,
   StuckReason,
   UnstuckHow,
+  UploadRecheckResult,
 } from './events.ts';
 import {
   CloudConflictMarkersError,
@@ -303,6 +305,7 @@ import {
   type FailureSite,
   FolderSyncOperationFailedError,
   FolderSyncOutcomeUnknownError,
+  FolderSyncUnknownRefusalError,
   failureDetail,
   failureErrnoCode,
   folderWideFailure,
@@ -334,7 +337,10 @@ import {
   type RefreshableFolderScope,
   scopedRouter,
 } from './folder-scope.ts';
-import { pagePathRefusal } from './folder-sync/document-operations.ts';
+import {
+  type ConditionalCreateOutcome,
+  pagePathRefusal,
+} from './folder-sync/document-operations.ts';
 import {
   type ConflictSides,
   HeldConflicts,
@@ -2919,6 +2925,231 @@ export class SyncCoordinator {
             ? 'Folder sync is waiting for local changes to finish, so nothing was changed.'
             : 'Folder sync is still checking this folder, so nothing was changed.',
     };
+  }
+
+  async recheckUpload(
+    relPath: string,
+  ): Promise<UploadRecheckResult | Extract<CloudFolderCommandResult, { ok: false }>> {
+    try {
+      return await this.#enqueue<
+        UploadRecheckResult | Extract<CloudFolderCommandResult, { ok: false }>
+      >(async () => {
+        const [entry, other] = this.#stuck.all().filter((held) => held.relPath === relPath);
+        if (entry === undefined) return 'not-stopped';
+        if (other !== undefined) return 'compare';
+        const { lifecycle } = entry.recovery;
+        if (
+          lifecycle === 'completed' ||
+          !cloudFolderStuckStopped({ owner: entry.owner, recovery: { lifecycle } })
+        )
+          return 'not-stopped';
+        if (!isDocStuckSubject(entry.docId) || relPath !== relPath.normalize('NFC'))
+          return 'compare';
+        if (
+          this.#gate
+            .causes('protocol-upgrade-required')
+            .some(
+              ({ detail }) => detail.source === 'folder-sync' && detail.cause === 'client-outdated',
+            )
+        )
+          return {
+            ok: false,
+            reason: 'error',
+            message:
+              'Folder sync is paused until OpenKnowledge is updated, so nothing was changed.',
+          };
+        if (
+          this.#inputsClosed() ||
+          this.#effectsClosed() ||
+          !this.#reachable ||
+          this.#diskFull.held
+        )
+          return 'wait';
+        const target = await this.#admitTarget(entry);
+        return target === null ? 'compare' : this.#recheckStoppedPage(target);
+      });
+    } catch (error) {
+      this.#log.warn({ err: asError(error), relPath }, 'the stopped upload could not be checked');
+      const cause = error instanceof RecordedOriginalFailure ? error.cause : error;
+      if (cause instanceof FolderSyncUnknownRefusalError)
+        return {
+          ok: false,
+          reason: 'error',
+          message:
+            'The cloud refused this upload for a reason this version does not know, so folder sync stays paused until OpenKnowledge is updated.',
+        };
+      if (classifyFailure(cause, 'command').owner !== 'user') return 'wait';
+      const failure =
+        cause instanceof PageTooLargeError || cause instanceof CloudDocumentTooLargeError
+          ? oversizeRefusal(relPath, cause, 'it cannot be uploaded until the file is smaller.')
+          : commandFailure(cause, 'command');
+      return failure.ok ? 'wait' : failure;
+    }
+  }
+
+  async #recheckStoppedPage(entry: AdmittedStuckEntry): Promise<UploadRecheckResult> {
+    const { docId, relPath, recovery } = entry;
+    const key = { workspaceId: this.#workspaceId, docId };
+    const { session, documents } = this.#folderSync;
+    const receipt = this.#custody.recoveryOperationsNewestFirst(entry.incidentId)[0];
+    if (
+      recovery.origin !== 'original' ||
+      recovery.accountId === null ||
+      recovery.accountId !== this.#accountId() ||
+      recovery.bindingId !== this.#config.stateDir ||
+      receipt?.outcome !== 'failed' ||
+      entry.docName !== relPath ||
+      this.#unacked.isUnfenced(docId) ||
+      this.#custody.readQuarantine(key) !== null ||
+      !this.#incomingMayLand(key, relPath)
+    )
+      return 'compare';
+    const uncertain = recovery.outcome === 'identity-uncertain';
+    const creation = this.#custody.originalCreationPath(receipt.operationId);
+    if (uncertain && creation !== relPath) return 'compare';
+    const identity = await session.ready();
+    const { entries } = await session.api.snapshot(identity, [{ kind: 'path', path: relPath }]);
+    const [remote] = entries;
+    if (remote === undefined || remote.kind === 'unavailable') return 'wait';
+    if ((remote.kind !== 'document' && remote.kind !== 'absent') || remote.path !== relPath)
+      return 'compare';
+    const local = await this.#readPage(relPath);
+    if (
+      local === null ||
+      local.diskRelPath !== relPath ||
+      containsConflictBlock(local.text) ||
+      contentHash(local.text) !== digestOf(recovery.evidence.local) ||
+      this.#stuck.get(docId)?.incidentId !== entry.incidentId
+    )
+      return 'compare';
+    if (
+      this.#inputsClosed() ||
+      this.#effectsClosed() ||
+      this.#accountId() !== recovery.accountId ||
+      session.identity !== identity
+    )
+      return 'wait';
+    const saved = this.#savedCloudIdentity(key);
+    const mapping = this.#mappingAt(relPath);
+    if (mapping !== null && mapping.docId !== docId) return 'compare';
+    let operation: RecoveryOperation | null = null;
+    let created: string | null = null;
+    if (remote.kind === 'absent') {
+      if (
+        saved !== null ||
+        mapping !== null ||
+        this.#custody.readMapping(key) !== null ||
+        this.#custody.readReplica(key) !== null ||
+        this.#bindings.has(docId) ||
+        (creation !== relPath && receipt.origin !== 'local-create')
+      )
+        return 'compare';
+      assertCloudDocumentSize(local.text);
+      assertPageGrowth('', local.text);
+      if (!this.#recoveryStartAllowed(this.#clock.now())) return 'wait';
+      if (
+        uncertain &&
+        !this.#custody.confirmInterruptedCreation(receipt.operationId, relPath, null)
+      )
+        return 'compare';
+      this.#stuck.resetForManualRetry(docId);
+      const read: EvidenceRead = { startedAtNs: sampleWallClockNs() };
+      try {
+        operation = await this.#admitOriginal(entry, 'local-create', undefined, read);
+      } catch (error) {
+        this.#stopRecheck(entry);
+        throw error;
+      }
+      if (operation === null) {
+        this.#stopRecheck(entry);
+        return 'wait';
+      }
+      if (read.found === undefined) {
+        this.#stopRecheck(entry);
+        return 'wait';
+      }
+      if (
+        read.found.text !== local.text ||
+        read.found.file.fileIdentity !== local.file.fileIdentity
+      ) {
+        this.#stopRecheck(entry);
+        return 'compare';
+      }
+      try {
+        this.#custody.prepareOriginalCreation(operation.operationId, relPath, local.bytes);
+      } catch (error) {
+        this.#stopRecheck(entry);
+        throw error;
+      }
+      let result: ConditionalCreateOutcome;
+      try {
+        result = await documents.create(relPath, local.text, () => false);
+      } catch (error) {
+        const notCreated = creationNotCommitted(error);
+        if (notCreated)
+          this.#custody.recordOriginalCreationResult(operation.operationId, {
+            kind: 'not-created',
+          });
+        this.#stopRecheck(entry);
+        if (notCreated && !(error instanceof TextSiblingSettlingError)) throw error;
+        this.#log.warn({ err: asError(error), relPath }, 'the rechecked upload was not confirmed');
+        return 'compare';
+      }
+      if (result === 'exists' || result.itemId === null) {
+        if (result === 'exists')
+          this.#custody.recordOriginalCreationResult(operation.operationId, {
+            kind: 'not-created',
+          });
+        this.#stopRecheck(entry);
+        return 'compare';
+      }
+      created = result.itemId;
+      this.#noteCloudPath(relPath);
+    } else {
+      if (remote.content.source !== local.text) return 'compare';
+      if (saved !== null && saved !== remote.item.itemId) return 'compare';
+      const bound = this.#custody.readMapping(key);
+      if (bound !== null && (bound.relPath !== relPath || saved === null)) return 'compare';
+      if (uncertain) {
+        const previous = session.journal.automaticCreation(relPath);
+        if (
+          previous === 'unknown' ||
+          (previous !== 'not-applied' && previous.itemId !== remote.item.itemId)
+        )
+          return 'compare';
+      }
+    }
+    const cloud = await this.#evidenceReader.fetchServerDoc(relPath, relPath);
+    const cloudId = cloud === null ? null : this.#cloudIdentity(cloud.replicaUpdate);
+    if (
+      cloud === null ||
+      cloudId === null ||
+      cloudId !== (remote.kind === 'document' ? remote.item.itemId : created) ||
+      cloud.content !== local.text ||
+      (await this.#readPage(relPath))?.text !== local.text ||
+      this.#accountId() !== recovery.accountId ||
+      this.#stuck.get(docId)?.incidentId !== entry.incidentId ||
+      this.#inputsClosed() ||
+      session.identity !== identity
+    ) {
+      if (operation !== null) this.#stopRecheck(entry);
+      return 'compare';
+    }
+    this.#recordCloudDoc(key, entry, cloud);
+    if (operation !== null)
+      this.#custody.recordOriginalCreationResult(operation.operationId, {
+        kind: 'bound',
+        cloudIdentity: cloudId,
+      });
+    else if (uncertain)
+      this.#custody.confirmInterruptedCreation(receipt.operationId, relPath, cloudId);
+    this.#stuck.clear(docId, 'retry');
+    return 'synced';
+  }
+
+  #stopRecheck(entry: AdmittedStuckEntry): void {
+    this.#markStuck({ ...remarkOf(entry, 'command'), stopped: entry });
+    this.#stuck.holdStopped(entry.docId, entry);
   }
 
   async retryDoc(docName: string): Promise<CloudFolderCommandResult> {
@@ -7206,6 +7437,7 @@ export class SyncCoordinator {
       accountId,
       bindingId: this.#config.stateDir,
       fileIdentity: local.file.fileIdentity,
+      fileBirth: this.#observedBirth(relPath, local.file),
     });
     if (owner !== null) this.#stuck.relocate(owner.docId, relPath);
     return {
@@ -9602,6 +9834,12 @@ export class SyncCoordinator {
     target: AdmittedTarget,
     cloud: ServerDocSnapshot,
   ): Promise<void> {
+    this.#recordCloudDoc(key, target, cloud);
+    const conn = await this.#bind(target.docName, target.relPath);
+    this.#register(key.docId, target.docName, target.relPath, conn);
+  }
+
+  #recordCloudDoc(key: DocKey, target: AdmittedTarget, cloud: ServerDocSnapshot): void {
     this.#advanceBaseline(target, () =>
       this.#custody.commit({
         key,
@@ -9615,8 +9853,6 @@ export class SyncCoordinator {
         },
       }),
     );
-    const conn = await this.#bind(target.docName, target.relPath);
-    this.#register(key.docId, target.docName, target.relPath, conn);
   }
 
   #raiseCloudDivergence(
@@ -14624,10 +14860,13 @@ export class SyncCoordinator {
     if (
       local.kind !== 'unknown' &&
       recorded.kind !== 'unknown' &&
-      (local.kind !== recorded.kind ||
-        (local.kind === 'present' && local.digest !== digestOf(recorded)))
+      (local.kind === 'present'
+        ? local.digest !== digestOf(recorded)
+        : local.kind !== recorded.kind)
     )
       return 'local-change';
+    if (recorded.kind === 'absent' && local.kind === 'present')
+      this.#stuck.learnEvidence(target.docId, { local });
     const failedName = active.evidence.failedCloudMoveName;
     if (
       discovery?.moveName !== undefined &&
@@ -14680,6 +14919,7 @@ export class SyncCoordinator {
           kind: 'present',
           digest: contentHash(found.text),
           identity: found.file.fileIdentity,
+          birth: this.#observedBirth(relPath, found.file),
         },
         changedAtMs: Number(BigInt(found.file.mtimeNs) / 1_000_000n),
       };
@@ -14700,7 +14940,12 @@ export class SyncCoordinator {
       if (evidenceRead !== undefined && local !== null) evidenceRead.found = local;
       return local === null
         ? { kind: 'absent' }
-        : { kind: 'present', digest: contentHash(local.text), identity: local.file.fileIdentity };
+        : {
+            kind: 'present',
+            digest: contentHash(local.text),
+            identity: local.file.fileIdentity,
+            birth: this.#observedBirth(relPath, local.file),
+          };
     } catch (error) {
       this.#log.debug({ relPath, err: asError(error) }, 'a stopped file could not be re-read');
       return { kind: 'unknown' };
@@ -15468,7 +15713,8 @@ function raisedLocally(
 }
 
 function digestOf(local: RecoveryEvidence['local']): string | null {
-  return local.kind === 'present' ? local.digest : null;
+  if (local.kind === 'present') return local.digest;
+  return local.kind === 'absent' ? (local.lastDigest ?? null) : null;
 }
 
 function isDocStuckSubject(docId: string): boolean {

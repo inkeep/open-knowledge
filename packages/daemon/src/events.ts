@@ -7,7 +7,9 @@ import type {
   CloudFolderStuckOwner,
   CloudFolderStuckReason,
   CloudFolderUnstuckHow,
+  CloudFolderUploadRecheckResult,
 } from '@inkeep/openknowledge-core/desktop-bridge';
+import { CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { UploadLimits } from '@inkeep/openknowledge-core/uploads';
 import type { HoldReason } from './asset-model.ts';
 import type { SafetyStatus } from './binding-safety/safety-model.ts';
@@ -18,6 +20,9 @@ export type StuckOwner = CloudFolderStuckOwner;
 export type ConflictShape = CloudFolderConflictShape;
 export type UnstuckHow = CloudFolderUnstuckHow;
 export type RepairOutcome = CloudFolderRepairOutcome;
+
+export const UPLOAD_RECHECK_RESULTS = CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS;
+export type UploadRecheckResult = CloudFolderUploadRecheckResult;
 
 export type UploadPauseCause = 'rate-limited' | 'storage-full' | 'storage-quota' | 'cloud-outdated';
 

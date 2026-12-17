@@ -5605,6 +5605,44 @@ describe('changing the folder', () => {
 });
 
 describe('folder commands', () => {
+  test('a relayed recheck targets one path on the selected brain and returns its outcome', async () => {
+    const h = makeHarness();
+    const host = await bindAndSettle(h);
+    const remote = createRemoteFolderBindingManager({
+      request: requestThroughHost(h, CURRENT_HOST_RELAYS, []),
+      roots: h.deps,
+      subscribe: () => () => {},
+    });
+    const relPath = 'notes/Field notes.md';
+    await expect(remote.recheckUpload(URL_SYNCED, relPath)).resolves.toMatchObject({
+      ok: false,
+      reason: 'not-bound',
+    });
+    const pending = remote.recheckUpload(URL_A, relPath);
+    const command = lastCommand(host);
+    expect(commandsOf(host, 'recheck-upload')).toEqual([command]);
+    expect(command.command).toEqual({ kind: 'recheck-upload', relPath });
+    answerCommand(host, command, 'compare');
+    await expect(pending).resolves.toEqual({ ok: true, result: 'compare' });
+  });
+
+  test('a generic success reply cannot confirm a rechecked upload', async () => {
+    const h = makeHarness();
+    const host = await bindAndSettle(h);
+    const pending = h.manager.recheckUpload(URL_A, 'notes/Field notes.md');
+    answerCommand(host, lastCommand(host), { ok: true });
+    await expect(pending).resolves.toMatchObject({ ok: false, reason: 'error' });
+  });
+
+  test('a recheck the coordinator refuses keeps its reason and message', async () => {
+    const h = makeHarness();
+    const host = await bindAndSettle(h);
+    const pending = h.manager.recheckUpload(URL_A, 'notes/Field notes.md');
+    const refusal = { ok: false, reason: 'too-large', message: 'Too large.', limitBytes: 524288 };
+    answerCommand(host, lastCommand(host), refusal);
+    await expect(pending).resolves.toEqual(refusal);
+  });
+
   test('retryDoc posts one command and resolves with the coordinator answer', async () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);

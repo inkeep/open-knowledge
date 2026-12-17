@@ -1876,6 +1876,15 @@ export type CloudFolderStageResult =
       readonly status: CloudFolderSafety | null;
     };
 
+export const CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS = [
+  'synced',
+  'wait',
+  'compare',
+  'not-stopped',
+] as const;
+
+export type CloudFolderUploadRecheckResult = (typeof CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS)[number];
+
 export const CLOUD_FOLDER_COMMAND_FAILURE_REASONS = [
   'not-bound',
   'offline',

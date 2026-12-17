@@ -234,7 +234,16 @@ test('a folder listing reads the sync state the background process sends, and ma
           stuck: [
             ...state.stuck,
             { relPath: 'broken.md' },
-            { ...state.stuck[0], relPath: 'newer.md', reason: 'a-reason-from-a-newer-host' },
+            {
+              ...state.stuck[0],
+              relPath: 'newer.md',
+              reason: 'a-reason-from-a-newer-host',
+              recovery: {
+                ...state.stuck[0]?.recovery,
+                localCopy: 'absent',
+                unsentLocalChange: 'a-change-from-a-newer-host',
+              },
+            },
           ],
         },
       },
@@ -281,7 +290,7 @@ test('a folder listing reads the sync state the background process sends, and ma
             reason: null,
             detail: 'Timed out after 10000ms.',
             owner: 'system',
-            recovery: { lifecycle: 'exhausted' },
+            recovery: { lifecycle: 'exhausted', localCopy: 'absent' },
           },
         ],
         unreadableStuck: 1,
