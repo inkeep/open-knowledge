@@ -145,6 +145,8 @@ export interface LandingStart {
 export interface Landing<Id> {
   start(input: LandingStart): Promise<void>;
   routeLink(link: AppLink): void;
+  awaitLinkAnswer(answer: Promise<boolean>): void;
+  hasPendingLinkAnswer(): boolean;
   followCloudPageLink(clicked: ClickedLink): boolean;
   followWindowRuleLink(handed: HandedLink): boolean;
   openMarkdownFile(path: string): Promise<MarkdownFileOpening>;
@@ -354,6 +356,24 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
     routing.add(run);
   };
 
+  const answers = new Set<Promise<void>>();
+  const awaitLinkAnswer = (answer: Promise<boolean>): void => {
+    const waiting: Promise<void> = answer
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => answers.delete(waiting));
+    answers.add(waiting);
+  };
+
+  const openFirstWindowAfterAnswers = async (): Promise<void> => {
+    while (answers.size > 0 || routing.size > 0) {
+      await Promise.allSettled([...answers, ...routing]);
+    }
+    if (deps.registry.windows().length === 0) core.openNewWindow();
+  };
+
   const senderOf = (event: AppWindowSender, channel: string): Id => {
     const window = deps.registry.windowOf(event);
     if (window === undefined) throw new NotAnAppWindowError(channel);
@@ -440,9 +460,13 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
       input.drainQueuedLinks();
       await restoring.settled;
       while (routing.size > 0) await Promise.allSettled(routing);
-      if (deps.registry.windows().length === 0) core.openNewWindow();
+      void openFirstWindowAfterAnswers().catch((error: unknown) => {
+        deps.logger.warn({ err: error }, 'the first window did not open');
+      });
     },
     routeLink,
+    awaitLinkAnswer,
+    hasPendingLinkAnswer: () => answers.size > 0,
     followCloudPageLink,
     followWindowRuleLink,
     openMarkdownFile: (path) => router.openMarkdownFile(path),

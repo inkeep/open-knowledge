@@ -2559,6 +2559,9 @@ msgstr "<0>{commandName}</0> कमांड और स्किल के ज�
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "<0>{commandName}</0> कमांड और स्किल के ज़रिए भी कनेक्टेड है। स्किल बंद करने पर यह रास्ता डिस्कनेक्ट हो जाएगा।"
 
+msgid "Always open files and folders from {host}"
+msgstr "{host} की फ़ाइलें और फ़ोल्डर हमेशा खोलें"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "आपके शामिल होने से पहले {workspace} के किसी व्यवस्थापक को एक बदलाव करना होगा। आपका आमंत्रण अभी भी मान्य है, इसलिए उनके ऐसा करने के बाद फिर कोशिश करें।"
 
@@ -10249,6 +10252,12 @@ msgstr "वाह, सवारी।"
 msgid "Open"
 msgstr "खोलें"
 
+msgid "Open “{name}” from {host}?"
+msgstr "{host} से “{name}” खोलें?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "किसी अनजान जगह से “{name}” खोलें?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "{brainName} को {workspaceName} में सभी के लिए खोलें?"
 
@@ -10446,6 +10455,12 @@ msgstr "इसे देखने के लिए ब्रेन को ब्
 
 msgid "Open the comment composer on the current selection."
 msgstr "मौजूदा चयन पर टिप्पणी लेखन-पट्टी खोलें।"
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "{host} से फ़ोल्डर “{name}” खोलें?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "किसी अनजान जगह से फ़ोल्डर “{name}” खोलें?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "किसी खाली या सक्रिय पाठ स्थिति में इन्सर्ट मेन्यू खोलें।"

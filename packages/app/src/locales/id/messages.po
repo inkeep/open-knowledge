@@ -2559,6 +2559,9 @@ msgstr "Juga terhubung melalui perintah <0>{commandName}</0> dan Keterampilan. K
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "Juga terhubung melalui perintah <0>{commandName}</0> dan keterampilan. Mematikan Keterampilan memutus jalur ini."
 
+msgid "Always open files and folders from {host}"
+msgstr "Selalu buka berkas dan folder dari {host}"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "Administrator {workspace} perlu membuat perubahan sebelum Anda dapat bergabung. Undangan Anda masih berlaku, jadi coba lagi setelah mereka melakukannya."
 
@@ -10249,6 +10252,12 @@ msgstr "Asyik, numpang."
 msgid "Open"
 msgstr "Buka"
 
+msgid "Open “{name}” from {host}?"
+msgstr "Buka “{name}” dari {host}?"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "Buka “{name}” dari lokasi yang tidak dikenal?"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "Buka {brainName} untuk semua orang di {workspaceName}?"
 
@@ -10446,6 +10455,12 @@ msgstr "Buka otak di browser untuk melihatnya, atau ganti namanya di cloud."
 
 msgid "Open the comment composer on the current selection."
 msgstr "Membuka penyusun komentar pada pilihan saat ini."
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "Buka folder “{name}” dari {host}?"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "Buka folder “{name}” dari lokasi yang tidak dikenal?"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "Membuka menu sisip pada posisi teks yang kosong atau aktif."

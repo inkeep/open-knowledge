@@ -4,6 +4,7 @@ import {
   encodeNameForLink,
   encodeRfc8187,
   escapeNameForDisplay,
+  escapeNameForPrompt,
   escapeStrayTagCharacters,
   escapeStrayTagCharactersInNames,
   holdsStrayTagCharacter,
@@ -108,6 +109,23 @@ describe('names shown in the app', () => {
 
   test.each(KEPT_NAMES)('%j shows unchanged', (name) => {
     expect(escapeNameForDisplay(name)).toBe(name);
+  });
+});
+
+describe('names shown in a native prompt', () => {
+  test('characters that draw nothing show as visible escapes, as do control and bidi characters', () => {
+    expect(escapeNameForPrompt('file\u00adserver\u200d\u1806x\u202e')).toBe(
+      'file\\u00adserver\\u200d\\u1806x\\u202e',
+    );
+  });
+
+  test.each([
+    'Screenshot 2026-10-19 at 9.41.07\u202fAM.png',
+    'cafe\u0301.png',
+    'Q&A (draft), v2 @home.md',
+    'literal \\u202e stays as typed.txt',
+  ])('%j shows unchanged', (name) => {
+    expect(escapeNameForPrompt(name)).toBe(name);
   });
 });
 

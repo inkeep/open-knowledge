@@ -1879,6 +1879,12 @@ test('the app host serves the device list and refuses a name outside it', async 
       canChange: true,
       changeBlocked: null,
     },
+    'links.trustedComputers': {
+      value: [],
+      source: 'default',
+      canChange: true,
+      changeBlocked: null,
+    },
     'skills.dockExpanded': {
       value: false,
       source: 'default',

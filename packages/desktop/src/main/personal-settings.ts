@@ -25,6 +25,7 @@ import {
 import { getLogger } from './desktop-logger.ts';
 import type { MainEndpointSource } from './endpoint-client/account-read.ts';
 import type { MainSettingsClient } from './endpoint-client/main-endpoint-client.ts';
+import { sameComputer } from './link-destination-dialog.ts';
 
 type NativeName = AccountSettingName | DeviceSettingName;
 const defaults = Object.fromEntries(
@@ -240,6 +241,29 @@ export function createMainPersonalSettings(deps: {
       }
       if (attempt !== writeSignal) return problem('unconfirmed', { sent: true, kind: 'aborted' });
       return { status: 'applied', enabled: read('spelling.checkWhileTyping').value };
+    },
+    async addTrustedComputer(name: string): Promise<void> {
+      const peer = connection;
+      const trusted = read('links.trustedComputers');
+      if (!peer || !trusted.canChange) throw new Error('trusted computers cannot be changed now');
+      if (trusted.value.some((saved) => sameComputer(saved, name))) return;
+      const before = device;
+      const answer = await peer.client.device.settings.update(
+        { set: { 'links.trustedComputers': [...trusted.value, name] } },
+        { signal: writeSignal },
+      );
+      const received = readSettingsAnswer(DEVICE_SETTINGS, answer);
+      deviceGeneration += 1;
+      if (received.unreadable || !received.settings['links.trustedComputers']) {
+        void rereadDevice?.();
+        throw new Error('the trusted computers change was not confirmed');
+      }
+      if (device === before)
+        publish(() => {
+          device = received;
+          deviceLost = false;
+        });
+      await rereadDevice?.();
     },
     follow(peer: SettingsConnection): () => Promise<void> {
       const lifetime = new AbortController();

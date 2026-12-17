@@ -2559,6 +2559,9 @@ msgstr "<0>{commandName}</0> کمانڈ اور مہارت کے ذریعے بھی
 msgid "Also connected through the <0>{commandName}</0> command and the Skill. Turning off Skill disconnects this route."
 msgstr "<0>{commandName}</0> کمانڈ اور مہارت کے ذریعے بھی منسلک ہے۔ مہارت بند کرنے سے یہ راستہ منقطع ہو جائے گا۔"
 
+msgid "Always open files and folders from {host}"
+msgstr "{host} سے فائلیں اور فولڈر ہمیشہ کھولیں"
+
 msgid "An administrator of {workspace} needs to make a change before you can join. Your invitation still works, so try again once they have."
 msgstr "آپ کے شامل ہونے سے پہلے {workspace} کے کسی منتظم کو ایک تبدیلی کرنی ہوگی۔ آپ کی دعوت اب بھی کارآمد ہے، اس لیے ان کے ایسا کرنے کے بعد دوبارہ کوشش کریں۔"
 
@@ -10249,6 +10252,12 @@ msgstr "واہ، سواری۔"
 msgid "Open"
 msgstr "کھولیں"
 
+msgid "Open “{name}” from {host}?"
+msgstr "کیا {host} سے “{name}” کھولیں؟"
+
+msgid "Open “{name}” from an unfamiliar location?"
+msgstr "کیا کسی انجان مقام سے “{name}” کھولیں؟"
+
 msgid "Open {brainName} to everyone in {workspaceName}?"
 msgstr "کیا {brainName} کو {workspaceName} میں سب کے لیے کھولیں؟"
 
@@ -10446,6 +10455,12 @@ msgstr "اسے دیکھنے کے لیے دماغ براؤزر میں کھولی�
 
 msgid "Open the comment composer on the current selection."
 msgstr "موجودہ انتخاب پر تبصرے کا کمپوزر کھولیں۔"
+
+msgid "Open the folder “{name}” from {host}?"
+msgstr "کیا {host} سے فولڈر “{name}” کھولیں؟"
+
+msgid "Open the folder “{name}” from an unfamiliar location?"
+msgstr "کیا کسی انجان مقام سے فولڈر “{name}” کھولیں؟"
 
 msgid "Open the insert menu in an empty or active text position."
 msgstr "خالی یا فعال متن کی جگہ پر داخل کرنے کا مینو کھولیں۔"
