@@ -131,7 +131,7 @@ test('a Global skill is created, listed, read with its content, changed and dele
     status: 200,
     body: { existed: true, skill: { name: 'pdf' } },
   });
-  expect(deleted.body).not.toHaveProperty('trashEntryId');
+  expect(deleted.body).not.toHaveProperty('trashEntry');
   for (const { body } of [created, patched, deleted]) expect(body).not.toHaveProperty('warnings');
   expect(existsSync(join(home, '.agents/skills/pdf'))).toBe(false);
   expect((await call('DELETE', '/pdf')).body).toEqual({

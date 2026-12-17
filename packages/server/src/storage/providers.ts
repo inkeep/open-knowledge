@@ -181,7 +181,7 @@ interface DocDeleteRequestBase {
 export type DocDeleteRequest = DocDeleteRequestBase &
   (
     | { readonly scope: 'doc'; readonly path: DocumentPath }
-    | { readonly scope: 'subtree'; readonly path: string }
+    | { readonly scope: 'subtree'; readonly path: string; readonly includeTrashEntry?: true }
   );
 
 export type DocDeleteRefusal = 'not-found';
@@ -207,6 +207,7 @@ export type DocDeleteResult =
       readonly ok: true;
       readonly deleted: readonly DocDeleteEntry[];
       readonly tombstone?: DocTombstone;
+      readonly trashEntry?: TrashEntry;
       readonly trashEntryId?: string;
       readonly trashEntryExpiresAt?: number;
     }

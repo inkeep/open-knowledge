@@ -415,12 +415,9 @@ export const SkillDeleteSuccessSchema = z.strictObject({
     description:
       'The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed.',
   }),
-  trashEntryId: z.string().nullable().meta({
+  trashEntry: PublicTrashEntrySchema.nullable().meta({
     description:
-      'Pass this ID to `brains_trash_restore`. Returns `null` if there is no trash entry.',
-  }),
-  trashEntryExpiresAt: z.iso.datetime().nullable().meta({
-    description: 'When that trash entry is emptied, or null when there is none.',
+      'The trash entry for the deleted skill folder, or null if there is none. Pass its `id` to `brains_trash_restore` to restore the skill.',
   }),
   warnings: warningsField,
 });
@@ -432,7 +429,7 @@ export const deleteSkill = procedure(
     operationId: 'brains_skills_delete',
     summary: 'Delete a skill',
     description:
-      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false`.',
+      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null`.',
   },
   {
     credentials: 'api-client',

@@ -2003,8 +2003,7 @@ describe('brain API operations', () => {
       brains.skills.delete.mockResolvedValue({
         existed: true,
         skill: null,
-        trashEntryId: null,
-        trashEntryExpiresAt: null,
+        trashEntry: null,
       });
 
       const refusedDelete = await callBrainSkills('delete', {
@@ -2023,8 +2022,7 @@ describe('brain API operations', () => {
       brains.skills.delete.mockResolvedValue({
         existed: true,
         skill: brainSkill('demo'),
-        trashEntryId: null,
-        trashEntryExpiresAt: null,
+        trashEntry: null,
         warnings: [{ code: 'skill_copy_kept', detail: 'The copy in .claude/skills was kept.' }],
       });
 

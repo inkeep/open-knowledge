@@ -43,6 +43,7 @@ import {
   type SkillsReimportBulkSuccessSchema,
   skillFileDigest,
   stripFrontmatter,
+  type TrashEntry,
   WebsiteSkillPolicyError,
 } from '@inkeep/openknowledge-core';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
@@ -149,7 +150,12 @@ type SkillRenameLinks = Pick<ExecLinkRewrite, 'skipped' | 'notRewritten'>;
 export interface SkillFolderDeletion {
   readonly ok: boolean;
   readonly trashEntryId?: string;
-  readonly trashEntryExpiresAt?: string;
+  readonly trashEntry?: TrashEntry;
+}
+
+export interface SkillFolderDeleteOptions {
+  readonly permanent?: true;
+  readonly includeTrashEntry?: true;
 }
 
 export function skillDocumentPath(folder: string, file: string): DocumentPath {
@@ -170,7 +176,7 @@ export interface StudioSkillDocuments {
   readonly deleteFolder: (
     folder: string,
     summary: string,
-    options?: { readonly permanent?: true },
+    options?: SkillFolderDeleteOptions,
   ) => Promise<SkillFolderDeletion>;
   readonly deleteFile: (path: string, summary: string) => Promise<boolean>;
   readonly patchFrontmatter: (
@@ -1687,7 +1693,7 @@ async function deleteFolders(
   folders: readonly string[],
   summary: string,
   added: readonly string[] = [],
-  options: { readonly permanent?: true } = {},
+  options: SkillFolderDeleteOptions = {},
   links?: StudioSkillLinks,
 ): Promise<SkillFolderDeletion[]> {
   const linkedPaths = links === undefined ? [] : linksInto(links, folders);
@@ -1797,7 +1803,7 @@ export async function deletePreferredSkill(
       [folder],
       `skill-delete: ${name}`,
       [],
-      {},
+      { includeTrashEntry: true },
       store.links,
     );
     await placeCopies({ deleted: [folder], kept: [] }, () => store.copies?.forget(name, [folder]));

@@ -51,18 +51,18 @@ test('a skill deleted in the app is one trash entry for 30 days that restores it
 
   const listed = await call(host, 'GET', 'trash');
   expect(listed.status).toBe(200);
-  expect(
-    listed.body.items.map(({ kind, path }: { kind: string; path: string }) => ({ kind, path })),
-  ).toEqual([{ kind: 'folder', path: '.agents/skills/tidy' }]);
-  const [entry] = listed.body.items as { id: string; deletedAt: string; expiresAt: string }[];
-  expect(Date.parse(entry?.expiresAt ?? '') - Date.parse(entry?.deletedAt ?? '')).toBe(30 * DAY_MS);
+  const { id, kind, path, createdAt, deletedAt, expiresAt, fileCount } = deleted.body.trashEntry;
+  expect({ kind, path, fileCount }).toEqual({
+    kind: 'folder',
+    path: '.agents/skills/tidy',
+    fileCount: 3,
+  });
+  expect(listed.body.items).toMatchObject([
+    { id, kind, path, createdAt, deletedAt, expiresAt, fileCount },
+  ]);
+  expect(Date.parse(expiresAt) - Date.parse(deletedAt)).toBe(30 * DAY_MS);
 
-  const restored = await call(
-    host,
-    'POST',
-    `trash/${encodeURIComponent(entry?.id ?? '')}/restore`,
-    {},
-  );
+  const restored = await call(host, 'POST', `trash/${encodeURIComponent(id)}/restore`, {});
   expect(restored.status, JSON.stringify(restored.body)).toBe(200);
   await host.localBrain.files.reconcile();
 

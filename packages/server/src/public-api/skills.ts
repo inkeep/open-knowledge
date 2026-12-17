@@ -57,7 +57,7 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
   readonly websiteTransport: WebsiteSkillTransport;
   readonly localSkills?: LocalSkillHost;
   readonly skillProvenance?: StudioSkillProvenanceHost;
-  readonly catalogTrash?: CatalogTrash;
+  readonly catalogTrash?: Pick<CatalogTrash, 'list'>;
 }
 
 const scope = 'project' as const;
@@ -301,8 +301,8 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             return {
               existed,
               skill: existed ? (skill ?? null) : null,
-              trashEntryId: deletion?.trashEntryId ?? null,
-              trashEntryExpiresAt: deletion?.trashEntryExpiresAt ?? null,
+              trashEntry:
+                deletion?.trashEntry === undefined ? null : publicTrashEntry(deletion.trashEntry),
               ...studioReplyWarnings(keptWarnings, [], 'skill_copy_kept'),
             };
           }),

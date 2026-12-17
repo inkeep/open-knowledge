@@ -38,6 +38,17 @@ const skill = {
   plugin: null,
 };
 
+const trashEntry = {
+  id: 'trs_1',
+  kind: 'folder',
+  path: '.agents/skills/trip-log',
+  deletedAt: '2026-12-07T10:00:00.000Z',
+  createdAt: '2026-12-07T10:00:00.000Z',
+  expiresAt: '2026-12-14T10:00:00.000Z',
+  bytes: 120,
+  fileCount: 2,
+};
+
 describe('brain skills replies', () => {
   it('lists skills under items, one per name with its forks nested, with the next page cursor', async () => {
     const list = { items: [skill], nextCursor: 'after-trip-log', etag: 'a1', hostAliases: {} };
@@ -60,8 +71,7 @@ describe('brain skills replies', () => {
     const deleted = {
       existed: true,
       skill,
-      trashEntryId: 'trs_1',
-      trashEntryExpiresAt: '2026-12-14T10:00:00.000Z',
+      trashEntry,
       warnings: [{ code: 'copy_kept', detail: 'trip-log still exists in .codex/skills.' }],
     };
     expect(await answering(deleted).delete({ brainId: BRAIN_ID, name: 'trip-log' })).toEqual(
@@ -142,17 +152,8 @@ describe('brain skills replies', () => {
   });
 
   it('answers a fork resolution with the skill itself and the trash entries of the discarded copies, leaving warnings out when there are none', async () => {
-    const trashEntry = {
-      id: 'trs_2',
-      kind: 'folder',
-      path: '.codex/skills/trip-log',
-      deletedAt: '2026-12-07T10:00:00.000Z',
-      createdAt: '2026-12-07T10:00:00.000Z',
-      expiresAt: '2026-12-14T10:00:00.000Z',
-      bytes: 120,
-      fileCount: 2,
-    };
-    const resolved = { ...skill, forks: [], trashEntries: [trashEntry] };
+    const discarded = { ...trashEntry, id: 'trs_2', path: '.codex/skills/trip-log' };
+    const resolved = { ...skill, forks: [], trashEntries: [discarded] };
     const input = { brainId: BRAIN_ID, name: 'trip-log', keep: 'agents' };
     expect(await answering(resolved).resolveFork(input)).toStrictEqual(resolved);
     await expect(

@@ -252,6 +252,29 @@ describe.each(['document', 'folder'])('the trash size of a %s', (kind) => {
 });
 
 describe('the trash size of a folder', () => {
+  test('a requested delete receipt preserves the folder contents at deletion time', async () => {
+    await createPage(storedDocumentPath('trip/notes.md'));
+    await upload('trip', 'map.png', 300);
+    await projectHeads();
+    const result = await registry.delete({
+      scope: 'subtree',
+      path: 'trip',
+      attribution,
+      includeTrashEntry: true,
+    });
+    assert(result.ok);
+    await sweepHeads();
+    expect(result.trashEntry).toMatchObject({
+      id: result.trashEntryId,
+      kind: 'folder',
+      path: 'trip',
+      expiresAt: result.trashEntryExpiresAt,
+      bytes: sourceBytes + 300,
+      fileCount: 2,
+    });
+    expect(await registry.listTrash()).toMatchObject([{ id: result.trashEntryId, bytes: null }]);
+  });
+
   async function removeFolder() {
     now += 1;
     const removed = await registry.delete({ scope: 'subtree', path: 'trip', attribution });
