@@ -4,7 +4,7 @@
   "version": "0.0.0-unknown",
   "license": "GPL-3.0-or-later",
   "private": true,
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "pnpm run generate:code-pages && next dev --port 3010",
     "build": "next build",

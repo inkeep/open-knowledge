@@ -28,7 +28,7 @@ Issue authors are credited on the issue itself, which stays linked to the proble
 
 ## Development setup
 
-Install Node.js 24.24.0, pnpm 12.18.0 via Corepack, and Rust 1.99.0 via [rustup](https://rustup.rs). Native modules also need Python and the build tools for your platform.
+Install Node.js 24.24.0, pnpm 12.29.0 via Corepack, and Rust 1.99.0 via [rustup](https://rustup.rs). Native modules also need Python and the build tools for your platform.
 
 - **macOS** requires Xcode Command Line Tools, plus `pkg-config` and `xz` for the desktop package's native rebuild (for example `brew install pkg-config xz`).
 - **Linux** requires `make` and a C/C++ compiler. Building RPM packages also requires `rpmbuild` (install the `rpm` package on Debian or Ubuntu).

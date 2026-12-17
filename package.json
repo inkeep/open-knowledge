@@ -3,7 +3,7 @@
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24.2.0"
   },
