@@ -11,10 +11,6 @@ type DocumentsChangedListener = (
   scope?: { readonly dirs?: readonly string[] },
 ) => void;
 
-function PassThrough({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
-}
-
 class StubModel {
   private readonly items = new Map<string, { isExpanded: () => boolean }>();
 
@@ -183,11 +179,6 @@ vi.doMock('@/components/ui/button', async (importOriginal) => {
       </button>
     ),
   };
-});
-
-vi.doMock('@/components/ui/dialog', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
-  return { ...actual, Dialog: PassThrough };
 });
 
 vi.doMock('@/components/ui/skeleton', async (importOriginal) => {

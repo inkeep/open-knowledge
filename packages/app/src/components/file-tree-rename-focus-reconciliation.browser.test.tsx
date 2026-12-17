@@ -16,10 +16,6 @@ import {
 } from './file-tree-namespace.test-helper';
 import type { FileEntry } from './file-tree-utils';
 
-function PassThrough({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
-}
-
 const toastSuccessMock = vi.fn<(notice: Notice) => void>();
 const toastErrorMock = vi.fn<(notice: Notice) => void>();
 const addPageMock = vi.fn(() => {});
@@ -393,11 +389,6 @@ vi.doMock('@/components/ui/button', async (importOriginal) => {
       </button>
     ),
   };
-});
-
-vi.doMock('@/components/ui/dialog', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
-  return { ...actual, Dialog: PassThrough };
 });
 
 vi.doMock('@/components/ui/skeleton', async (importOriginal) => {

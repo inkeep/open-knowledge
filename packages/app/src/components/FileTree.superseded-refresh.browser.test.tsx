@@ -9,10 +9,6 @@ import { emitDocumentsChanged } from '@/lib/documents-events';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { serveFolderListings } from './file-tree-namespace.test-helper';
 
-function PassThrough({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
-}
-
 const documentsListingPlan: Array<() => BrainListing | Promise<BrainListing>> = [];
 let documentsCallCount = 0;
 let resolveTrailingDocuments: ((entries: unknown[]) => void) | null = null;
@@ -200,10 +196,6 @@ vi.doMock('@/components/ui/button', async (importOriginal) => {
       </button>
     ),
   };
-});
-vi.doMock('@/components/ui/dialog', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
-  return { ...actual, Dialog: PassThrough };
 });
 vi.doMock('@/components/ui/skeleton', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/skeleton')>();
