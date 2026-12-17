@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { readingOpenUnions } from '../public-api/response-union.ts';
 import {
   CommentMentionCandidatesResponseSchema,
   CommentMessageAnswerSchema,
@@ -168,6 +169,18 @@ describe('comment thread records', () => {
 
   test('a thread whose document has no current path names it by documentId alone', () => {
     expect(CommentThreadSchema.safeParse(thread({ path: null })).success).toBe(true);
+  });
+
+  test('readers preserve a discussion with a future passage but still validate current passages', () => {
+    const read = readingOpenUnions(CommentThreadAnswerSchema);
+    const passage = { kind: 'region', page: 3 };
+    const discussion = thread({ passage });
+    expect(read.parse(discussion)).toMatchObject({
+      messages: discussion.messages,
+      passage: { kind: 'unknown', raw: passage },
+    });
+    expect(read.safeParse(thread({ passage: { kind: 'current' } })).success).toBe(false);
+    expect(CommentThreadSchema.safeParse(discussion).success).toBe(false);
   });
 
   test('a thread carries the passage it discusses, or null when there is none to read', () => {

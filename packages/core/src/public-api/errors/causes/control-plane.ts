@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { ACCOUNT_NAME_MAX_LENGTH } from '../../../account-name.ts';
 import { WORKSPACE_DELETION_BRAIN_LIMIT } from '../../../public-api-values.ts';
 import { InvitationIdSchema } from '../../../resource-ids.ts';
-import { BrainPermissionSchema } from '../../brain-permissions.ts';
+import { RequiredBrainPermissionSchema } from '../../brain-permissions.ts';
 import { BrainReferenceSchema } from '../../brain-reference.ts';
 import { responseEnum } from '../../response-enum.ts';
 import { defineCause } from './define.ts';
@@ -71,9 +71,7 @@ export const CONTROL_PLANE_CAUSES = {
     summary:
       'The workspace is read-only because its plan or trial ended. A workspace Owner can subscribe in **Billing** to restore write access.',
     data: {
-      permission: BrainPermissionSchema.optional().meta({
-        description: 'Permission required for this operation, when a brain action was refused.',
-      }),
+      permission: RequiredBrainPermissionSchema,
       ...STRANDED_ASSET_FIELDS,
     },
     legacyReason: 'workspace_read_only',

@@ -1,8 +1,4 @@
-import {
-  classifyPublicApiError,
-  type PublicApiOutputs,
-  REASON,
-} from '@inkeep/openknowledge-core/public-api';
+import { classifyPublicApiError, REASON } from '@inkeep/openknowledge-core/public-api';
 import {
   checkoutKeepsTrial,
   knownPlanPriceInterval,
@@ -73,6 +69,7 @@ import {
   settingsScopeKey,
   workspaceReads,
 } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import {
   planOffersReadOptions,
   planReadOptions,
@@ -155,9 +152,6 @@ const READ_INTERVAL_MS = 2_000;
 const CONFIRM_CEILING_MS = 30_000;
 const READ_CEILING_MS = 60_000;
 
-type WorkspacePage = PublicApiOutputs['workspaces']['list'];
-type WorkspaceEntry = WorkspacePage['items'][number];
-type Workspace = PublicApiOutputs['workspaces']['get'];
 type BillingPrice = OfferedPrice;
 type StripeSession = 'checkout' | 'portal';
 type ReturnStatus = 'idle' | 'confirming' | 'confirmed' | 'slow' | 'failed';
@@ -372,9 +366,9 @@ function useBillingReturn(
     };
   }, [confirming, windowStart]);
   const windowOpen = confirming && closedWindow !== windowStart;
-  const subscribedWorkspace = (data: Workspace | undefined) =>
+  const subscribedWorkspace = (data: WorkspaceEntry | undefined) =>
     data !== undefined && isSubscribed(data) ? data : null;
-  const [confirmedWorkspace, setConfirmedWorkspace] = useState<Workspace | null>(null);
+  const [confirmedWorkspace, setConfirmedWorkspace] = useState<WorkspaceEntry | null>(null);
   const workspace = useQuery({
     ...workspaceReadOptions(host, scope),
     enabled: confirming && confirmedWorkspace === null,
@@ -384,7 +378,7 @@ function useBillingReturn(
   });
   const subscribed = subscribedWorkspace(workspace.data);
   const confirmed = confirmedWorkspace !== null || subscribed !== null;
-  const onConfirmed = useEffectEvent((answer: Workspace) => {
+  const onConfirmed = useEffectEvent((answer: WorkspaceEntry) => {
     announceConfirmed(answer, i18n.locale);
     const keys = settingsKeys(scope.accountId);
     for (const queryKey of workspaceReads(scope.accountId))

@@ -7,8 +7,9 @@ import {
   type PublicApiClient,
 } from '@inkeep/openknowledge-core/public-api';
 import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
-import { afterAll, assert, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { type FolderHostSandbox, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
+import type { LocalFolderHost } from './local-folder.ts';
 
 const SETTLED = { timeout: 20_000, interval: 100 };
 const PNG = `\x89PNG\r\n\x1a\n${'p'.repeat(52)}`;
@@ -27,6 +28,8 @@ const FILES = {
   'binned/old.md': '# Old\n',
   'binned/older.png': PNG,
   'binned/deeper/oldest.md': '# Oldest\n',
+  'links/days/day1.md': '# Day 1\n',
+  'links/departing.md': '# Departing\n',
   'kept/target.md': '# Target\n',
 };
 
@@ -76,6 +79,7 @@ function entryAt<Kind extends ListedFile['kind']>(
 
 describe('file actions by ID on a local folder host', () => {
   let sandbox: FolderHostSandbox;
+  let host: LocalFolderHost;
   let api: PublicApiClient;
   let url: string;
   let brainId: string;
@@ -91,7 +95,8 @@ describe('file actions by ID on a local folder host', () => {
   beforeAll(async () => {
     sandbox = await makeFolderHostSandbox(FILES);
     await symlink('kept/target.md', join(sandbox.folder, 'target-link.md'));
-    const host = await sandbox.start();
+    await symlink('day1.md', join(sandbox.folder, 'links/days/latest.md'));
+    host = await sandbox.start();
     url = host.url;
     brainId = host.localBrain.project.projectId;
     api = createPublicApiClient({
@@ -102,7 +107,7 @@ describe('file actions by ID on a local folder host', () => {
     listed = await vi.waitFor(async () => {
       const items = await listAll(api, brainId);
       expect(items.map((item) => item.path)).toEqual(
-        expect.arrayContaining([...Object.keys(FILES), 'target-link.md']),
+        expect.arrayContaining([...Object.keys(FILES), 'target-link.md', 'links/days/latest.md']),
       );
       return items;
     }, SETTLED);
@@ -317,6 +322,82 @@ describe('file actions by ID on a local folder host', () => {
 
     const again = await send('POST', 'folders', { path: 'made/here' });
     expect(again.status).toBe(409);
+  });
+
+  test('includeMoved reports the items and paths at the move, even when children or the folder move around it', async () => {
+    const folder = entryAt(listed, 'folder', 'links');
+    const link = entryAt(listed, 'symlink', 'links/days/latest.md');
+    const renamed = entryAt(listed, 'document', 'links/days/day1.md');
+    const departing = entryAt(listed, 'document', 'links/departing.md');
+    const { application } = host.runtime;
+    const rename = application.renameDocuments;
+    assert.isDefined(rename);
+    application.renameDocuments = vi.fn(rename).mockImplementationOnce(async (request) => {
+      await api.brains.documents.move({
+        params: { brainId, documentId: renamed.id },
+        body: { path: 'links/days/renamed.md' },
+      });
+      const result = await rename(request);
+      await api.brains.documents.move({
+        params: { brainId, documentId: departing.id },
+        body: { path: 'outside.md' },
+      });
+      await api.brains.folders.move({
+        params: { brainId, folderId: folder.id },
+        body: { path: 'elsewhere' },
+      });
+      return result;
+    });
+    onTestFinished(() => {
+      application.renameDocuments = rename;
+    });
+    const move = await api.brains.folders.move({
+      params: { brainId, folderId: folder.id },
+      query: { includeMoved: true },
+      body: { path: 'archive' },
+    });
+    const after = await listAll(api, brainId);
+    expect(entryAt(after, 'symlink', 'elsewhere/days/latest.md').id).toBe(link.id);
+    expect(entryAt(after, 'document', 'outside.md').id).toBe(departing.id);
+    expect(move.folder.path).toBe('archive');
+    expect(move.moved).toContainEqual({
+      fromPath: 'links/days/renamed.md',
+      file: expect.objectContaining({ id: renamed.id, path: 'archive/days/renamed.md' }),
+    });
+    expect(move.moved).toContainEqual({
+      fromPath: departing.path,
+      file: expect.objectContaining({ id: departing.id, path: 'archive/departing.md' }),
+    });
+    expect(move.moved).toContainEqual({
+      fromPath: link.path,
+      file: expect.objectContaining({
+        kind: 'symlink',
+        id: link.id,
+        path: 'archive/days/latest.md',
+      }),
+    });
+  });
+
+  test('a failed includeMoved listing still reports that the folder move committed', async () => {
+    const folder = await api.brains.folders.create({
+      params: { brainId },
+      body: { path: 'receipt' },
+    });
+    const listing = vi
+      .spyOn(host.localBrain.storage.namespaceRepository, 'listFiles')
+      .mockRejectedValueOnce(new Error('Listing unavailable'));
+    onTestFinished(() => listing.mockRestore());
+    const response = await send('POST', `folders/${folder.id}/move?includeMoved=true`, {
+      path: 'moved',
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: 'STORAGE_ERROR',
+      data: { committed: true },
+    });
+    expect(await api.brains.folders.get({ brainId, folderId: folder.id })).toMatchObject({
+      path: 'moved',
+    });
   });
 
   test('a folder moved by ID keeps every ID inside it, and includeMoved lists each folder, document and asset with its path before', async () => {

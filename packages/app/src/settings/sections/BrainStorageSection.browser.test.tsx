@@ -383,23 +383,29 @@ describe('brain capacity', () => {
     },
   );
 
-  test('a brain read that carries no usage shows no capacity figures and no error, and the largest files still list', async () => {
-    const h = mountStorage({ brain: REPORTED });
-    h.fake.replaceEveryAnswer('brains.get', {
+  test.each([
+    {
       kind: 'local',
       id: RESEARCH.brainId,
       name: 'Research',
       description: '',
       folder: '/brains/Research',
-    });
-    expect(await itemNames()).toContain('research/customer-notes.md');
-    await usageRead(h);
-    await vi.waitFor(() => {
-      expect(screen.queryByRole('region', { name: 'Brain capacity' })).toBeNull();
-      expect(screen.queryByRole('meter', { name: 'Used' })).toBeNull();
-    });
-    expect(screen.queryByText('unavailable')).toBeNull();
-  });
+    },
+    { kind: 'federated', id: RESEARCH.brainId, usage: { bytes: 1024 } },
+  ])(
+    'a $kind brain lists its largest files without showing Cloud capacity figures or an error',
+    async (brain) => {
+      const h = mountStorage({ brain: REPORTED });
+      h.fake.replaceEveryAnswer('brains.get', brain);
+      expect(await itemNames()).toContain('research/customer-notes.md');
+      await usageRead(h);
+      await vi.waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Brain capacity' })).toBeNull();
+        expect(screen.queryByRole('meter', { name: 'Used' })).toBeNull();
+      });
+      expect(screen.queryByText('unavailable')).toBeNull();
+    },
+  );
 });
 
 describe('workspace capacity', () => {

@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label} : {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label} : Éditeur"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label} : Éditeur. Tout le monde dans {workspace} peut modifier ce cerveau."
 
@@ -1077,6 +1081,9 @@ msgstr "{name} dépasse ses limites de stockage."
 
 msgid "{name} looks busy."
 msgstr "{name} a l'air très occupé."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "{name} pourra peut-être encore ouvrir ce fichier grâce à un accès que cette version d’OpenKnowledge ne reconnaît pas."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "{name} pourra peut-être encore ouvrir cette page grâce à un accès que cette version d’OpenKnowledge ne reconnaît pas."
@@ -7713,8 +7720,14 @@ msgstr "Ensemble de compétences invalide : {reasonText}"
 msgid "Invalid skill name."
 msgstr "Nom de compétence invalide."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "L’invitation a été créée, mais OpenKnowledge n’a pas pu confirmer l’envoi de l’e-mail."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "Invitation créée, mais OpenKnowledge n’a pas pu confirmer l’envoi de l’e-mail. Copiez le lien pour la partager."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "L’invitation a été créée, mais l’e-mail n’a pas été envoyé."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "Invitation créée, mais l’e-mail n’a pas été envoyé. Copiez le lien pour la partager."
@@ -11818,6 +11831,12 @@ msgstr "Rechargez la page pour vérifier s’il a été restauré."
 msgid "Reload the page to keep working with this brain."
 msgstr "Rechargez la page pour continuer à travailler avec ce cerveau."
 
+msgid "Reload the page to open this workspace."
+msgstr "Rechargez la page pour ouvrir cet espace de travail."
+
+msgid "Reload the page to see all sharing details."
+msgstr "Rechargez la page pour voir tous les détails du partage."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "Rechargez cet onglet pour le mettre à jour. Vos modifications sont enregistrées avant le rechargement."
 
@@ -11988,6 +12007,9 @@ msgstr "{name} retiré. Cette personne peut toujours ouvrir cette page, car tout
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name} retiré. Cette personne peut toujours ouvrir cette page, car tout le monde dans l’espace de travail le peut."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "L’accès direct de {name} à {fileName} a été supprimé"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "Accès direct de {name} retiré. Cette personne pourra peut-être encore ouvrir cette page."
@@ -17040,6 +17062,18 @@ msgstr "Mettez à jour OpenKnowledge pour continuer à envoyer des fichiers dans
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Mettez à jour OpenKnowledge pour continuer à travailler avec ce cerveau."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "Mettez à jour OpenKnowledge pour ouvrir cet espace de travail."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "Mettez à jour OpenKnowledge pour lire un avis de modification de fichier."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "Mettez à jour OpenKnowledge pour voir tous les détails du partage."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "Mettez à jour OpenKnowledge pour voir où vous pouvez créer un cerveau."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "Mettez à jour OpenKnowledge pour synchroniser ce cerveau avec un dossier local"

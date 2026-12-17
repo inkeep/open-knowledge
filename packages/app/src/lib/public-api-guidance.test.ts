@@ -3,7 +3,9 @@ import { i18n } from '@/lib/i18n';
 import {
   clientOutdatedGuidance,
   unknownGeneralAccessGuidance,
+  unknownSharingGuidance,
   unknownTeamGeneralAccessGuidance,
+  unknownWorkspaceGuidance,
 } from './public-api-guidance';
 
 afterEach(() => {
@@ -33,6 +35,18 @@ describe('guidance for a general access this version does not recognize', () => 
   });
 });
 
+test.each([
+  ['web', undefined, 'Reload the page'],
+  ['desktop', {}, 'Update OpenKnowledge'],
+] as const)(
+  'guides people on the %s when a workspace or grant is unfamiliar',
+  (_host, bridge, next) => {
+    vi.stubGlobal('window', { okDesktop: bridge });
+    expect(i18n._(unknownWorkspaceGuidance())).toBe(`${next} to open this workspace.`);
+    expect(i18n._(unknownSharingGuidance())).toBe(`${next} to see all sharing details.`);
+  },
+);
+
 describe('guidance for a refusal because this version is too old', () => {
   test.each([
     ['the web app', undefined, 'Reload the page to keep working with this brain.'],
@@ -47,5 +61,7 @@ test('self-managed guidance comes from the first frame', () => {
   vi.stubGlobal('window', { okDesktop: { config: { updateEligibility: 'self-managed' } } });
   expect(clientOutdatedGuidance()).toBe('Rebuild from newer source and reopen the app');
   expect(i18n._(unknownGeneralAccessGuidance())).toContain('Rebuild');
+  expect(i18n._(unknownWorkspaceGuidance())).toContain('Rebuild');
+  expect(i18n._(unknownSharingGuidance())).toContain('Rebuild');
   expect(i18n._(unknownTeamGeneralAccessGuidance())).toContain('Rebuild');
 });

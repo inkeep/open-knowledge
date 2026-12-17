@@ -118,6 +118,7 @@ export function deriveWorkspacesFact(
 }
 
 export type DoorwayDestination =
+  | { readonly kind: 'account-workspaces' }
   | { readonly kind: 'brain'; readonly workspace: string; readonly brain: string }
   | { readonly kind: 'home'; readonly workspace: string }
   | { readonly kind: 'workspace-settings'; readonly workspace: string; readonly section: string }
@@ -266,7 +267,7 @@ function enterTheBareAddress(
     case 'unread':
       return { kind: 'read-landing-workspace', accountId, workspaces };
     case 'no-workspace':
-      return { kind: 'setup' };
+      return workspaces.length === 0 ? { kind: 'setup' } : { kind: 'account-workspaces' };
     case 'this-computer':
       return landing;
     case 'unverified':
@@ -289,7 +290,7 @@ function followHomeLink(
     case 'unread':
       return { kind: 'read-landing-workspace', accountId, workspaces };
     case 'no-workspace':
-      return { kind: 'setup' };
+      return workspaces.length === 0 ? { kind: 'setup' } : { kind: 'account-workspaces' };
     case 'this-computer':
       return landing;
     case 'chosen':
@@ -421,6 +422,7 @@ export function deriveHomeDestination(link: HomeLink, facts: DoorwayFacts): Home
       return { kind: 'workspace', alias: step.workspace };
     case 'setup':
       return { kind: 'setup' };
+    case 'account-workspaces':
     case 'read-account':
     case 'read-workspaces':
     case 'read-landing-workspace':

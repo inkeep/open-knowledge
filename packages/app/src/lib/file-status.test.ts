@@ -49,6 +49,7 @@ test('an interrupted upload and a held file are red, working files spin and wait
     ['storage-full', 'storage-full', 'gray'],
     ['storage-quota', 'storage-quota', 'gray'],
     ['cloud-outdated', 'cloud-outdated', 'gray'],
+    ['unverified', 'unverified', 'gray'],
   ] as const) {
     expect(
       fileStatus({ daemon: { ...target, kind: 'status', status: { kind: 'leg-paused', cause } } }),

@@ -609,6 +609,28 @@ describe('Invite people to a workspace: Owners and Admins', () => {
     expect(created(h.fake)).toHaveLength(1);
   });
 
+  test('an unfamiliar invitation without a link reports failed delivery without resending', async () => {
+    const h = mountManaged();
+    const dialog = await openInvite(h);
+    await addPeople(h, dialog, 'dana@northwind.test');
+    h.fake.replaceEveryAnswer('workspaces.invitations.create', {
+      kind: 'group',
+      id: 'inv_dana',
+      emailDelivery: 'failed',
+    });
+    await h.user.click(within(dialog).getByRole('button', { name: 'Send 1 invite' }));
+    await vi.waitFor(() =>
+      expect(shownToasts()).toContainEqual(
+        expect.objectContaining({
+          type: 'warning',
+          title: "Invitation created, but the email didn't send.",
+        }),
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+    expect(created(h.fake)).toHaveLength(1);
+  });
+
   test('an invitation whose answer was lost says how to find out whether it went', async () => {
     const h = mountManaged();
     const dialog = await openInvite(h);

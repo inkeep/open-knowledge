@@ -5,7 +5,7 @@ import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
 import { VERSION_IF_MATCH_HEADER } from '../public-api/request-headers.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion } from '../public-api/response-union.ts';
 import {
   LocalSettingsThemeResourceSchema,
   LocalSettingsThemeUnusableSchema,
@@ -80,11 +80,12 @@ const DeletedTheme = SettingsThemeSchema.extend({
   description: 'The custom theme as it was before deletion.',
 });
 
-export const LocalSettingsThemeDeletedSchema = closedResponseUnion(
+export const LocalSettingsThemeDeletedSchema = responseUnion(
   z.discriminatedUnion('kind', [DeletedTheme, SettingsThemeUnusableSchema]),
   {
     id: 'LocalSettingsThemeDeleted',
-    description: 'The deleted theme, or its ID and the reason it could not be loaded.',
+    description:
+      'The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.',
   },
 );
 

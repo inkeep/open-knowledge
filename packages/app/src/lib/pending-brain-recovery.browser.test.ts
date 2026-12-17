@@ -815,6 +815,30 @@ describe('moving the writing into a Brain that is already ready', () => {
     },
   );
 
+  test.each(['alpha-1.md', undefined])(
+    'an unfamiliar import assigned %s keeps local writing until a read proves delivery, without a second write',
+    async (path) => {
+      writingWaitsForReadyBrain();
+      await storeCopy({ docName: 'alpha.md' });
+      const current = { content: 'Other writing' };
+      const { api, keys, lookups } = importClient(
+        () => Response.json({ kind: 'archive', path }, { status: 201 }),
+        {},
+        current,
+      );
+      const move = () => moveFailedWritingInto(ACCOUNT, FAILED_BRAIN, CARRIED_TO, api);
+      await expect(move()).rejects.toMatchObject({ name: 'PendingWritingPartlyMovedError' });
+      expect(await listPendingWriting(ACCOUNT, FAILED_BRAIN)).toHaveLength(1);
+
+      current.content = LAUNCH;
+      const assigned = path ?? 'alpha.md';
+      expect(await move()).toEqual([assigned]);
+      expect(keys).toHaveLength(1);
+      expect(lookups).toEqual([assigned, assigned]);
+      expect(await listPendingWriting(ACCOUNT, FAILED_BRAIN)).toEqual([]);
+    },
+  );
+
   test('a replayed import follows a numbered document to its current name', async () => {
     writingWaitsForReadyBrain();
     await storeCopy({ docName: 'alpha.md' });

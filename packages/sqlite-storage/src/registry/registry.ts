@@ -1807,7 +1807,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (request.scope === 'doc') return this.renameDocExclusive(request);
     if (isReservedDocName(request.from) || isReservedDocName(request.to))
       return { ok: false, reason: 'reserved-name' };
-    return this.renameSubtreeExclusive(request);
+    const result = await this.renameSubtreeExclusive(request);
+    if (result.ok && request.captureMovedFolder) await request.captureMovedFolder(request.from);
+    return result;
   }
 
   checkDocumentRename(from: DocumentPath, to: DocumentPath, replaceableSibling?: string) {

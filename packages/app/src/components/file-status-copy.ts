@@ -3,6 +3,7 @@ import type { MessageDescriptor } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
 import { assetHoldReasonCopy } from '@/lib/cloud-folder-stuck-copy';
 import type { FileStatus } from '@/lib/file-status';
+import { desktopUpdateGuidance } from '@/lib/public-api-guidance';
 
 export const WAITING_TO_UPLOAD_MESSAGE = msg`Waiting to upload`;
 
@@ -53,6 +54,11 @@ export function fileStatusCopy(
       };
     case 'cloud-outdated':
       return { title: WAITING_TO_UPLOAD_MESSAGE, sentence: t`The cloud needs an update first.` };
+    case 'unverified':
+      return {
+        title: WAITING_TO_UPLOAD_MESSAGE,
+        sentence: desktopUpdateGuidance(t`Update OpenKnowledge to keep uploading to this brain.`),
+      };
     case 'failed':
       return {
         title: msg({ message: "Couldn't sync {name}" }),

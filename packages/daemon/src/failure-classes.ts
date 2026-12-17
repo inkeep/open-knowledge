@@ -182,13 +182,15 @@ export class FolderSyncNotReadyError extends Error {
 
 export class FolderSyncOutcomeUnknownError extends Error {
   readonly beforeSend: boolean;
+  readonly stop: StopCause | undefined;
 
-  constructor(options: { readonly beforeSend?: boolean } = {}) {
+  constructor(options: { readonly beforeSend?: boolean; readonly stop?: StopCause } = {}) {
     super(
       'the cloud did not answer whether a change was applied; folder sync is checking before it continues',
     );
     this.name = 'FolderSyncOutcomeUnknownError';
     this.beforeSend = options.beforeSend ?? false;
+    this.stop = options.stop;
   }
 }
 

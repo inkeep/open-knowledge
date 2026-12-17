@@ -26,6 +26,7 @@ import {
   cloudBrainApiAddress,
   createPublicApiClient,
   onlyCloudBrain,
+  workspaceIdentity,
 } from '@inkeep/openknowledge-core/public-api';
 import {
   atomicWriteFileSync,
@@ -747,7 +748,9 @@ export function startHostSync(options: HostSyncOptions): HostSync {
           api.workspaces.list({ limit: 100 }, { signal }),
         ]);
         const { workspaceId } = onlyCloudBrain(brain);
-        const workspace = workspaces.items.find((item) => item.id === workspaceId);
+        const workspace = workspaces.items
+          .map(workspaceIdentity)
+          .find((item) => item?.id === workspaceId);
         if (workspace === undefined) throw new FolderWorkspaceUnavailableError();
         return { origin: address.origin, workspaceId: workspace.id, name: workspace.name };
       },

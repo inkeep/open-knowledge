@@ -105,6 +105,8 @@ export {
   ReplyToCommentThreadRequestSchema,
   type ServedCommentMessage,
   type ServedCommentThread,
+  type ServedCommentThreadPassage,
+  ServedCommentThreadPassageSchema,
   type StoredCommentMessage,
   type StoredCommentThread,
   type UpdateCommentThreadRequest,

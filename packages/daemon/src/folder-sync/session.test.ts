@@ -22,8 +22,8 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { IgnorePolicyUnavailableError } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { createAssetHttp } from '../asset-http.ts';
-import { pathFold, type RelPath } from '../asset-model.ts';
+import { createAssetHttp, type UploadGroupMember } from '../asset-http.ts';
+import { pathFold, type RelPath, sha256Bytes, wholeFileEtag } from '../asset-model.ts';
 import { BindingSafetyGate } from '../binding-safety/binding-safety-gate.ts';
 import { SafetyRefusedError } from '../binding-safety/safety-model.ts';
 import { contentHash } from '../content-hash.ts';
@@ -35,6 +35,7 @@ import {
   DocumentAdmissionRefused,
   FolderSyncNotReadyError,
   FolderSyncOperationFailedError,
+  FolderSyncOutcomeUnknownError,
   FolderSyncSnapshotBusyError,
 } from '../failure-classes.ts';
 import { createFolderScope, mayReadFile } from '../folder-scope.ts';
@@ -66,6 +67,7 @@ import { createRetiredBindingRecovery } from './retired-recovery.ts';
 import { serverItemKey } from './review-cloud.ts';
 import { reviewCheckFailureCode } from './review-failure.ts';
 import { FolderSyncSession } from './session.ts';
+import * as upload from './upload.ts';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>();
@@ -579,6 +581,39 @@ describe('the folder sync session on the final wire contract', () => {
     ]);
   });
 
+  test('an unfamiliar execution result pauses the batch with its operation still sent', async () => {
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/execute') ? Response.json({ kind: 'deferred' }) : undefined,
+    );
+    await expect(deleteOne()).rejects.toBeInstanceOf(FolderSyncOutcomeUnknownError);
+    expect(session.journal.unacknowledged()).toMatchObject([
+      { state: 'open', operations: [{ remote: 'sent' }] },
+    ]);
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(1);
+    expect(cloud.requests((seen) => /\/(seal|acknowledge)$/.test(seen.path))).toEqual([]);
+    expect(gate.causes('protocol-upgrade-required')).toHaveLength(1);
+  });
+
+  test.each(['batch', 'operation'])(
+    'an unfamiliar %s on registration holds the journal before execution',
+    async (kind) => {
+      const original = cloud.output.bind(cloud);
+      vi.spyOn(cloud, 'output').mockImplementation((batch) => {
+        const reply = original(batch);
+        return Object.assign(
+          reply,
+          kind === 'batch' ? { kind: 'future' } : { operations: [{ kind: 'future' }] },
+        );
+      });
+      await expect(deleteOne()).rejects.toBeInstanceOf(FolderSyncNotReadyError);
+      expect(session.journal.unacknowledged()).toMatchObject([
+        { operations: [{ remote: 'unsent' }] },
+      ]);
+      expect(cloud.requests((seen) => /\/(execute|seal|acknowledge)$/.test(seen.path))).toEqual([]);
+      expect(gate.causes('protocol-upgrade-required')).toHaveLength(1);
+    },
+  );
+
   test('a registration reply with a batch status the daemon does not know holds an update and keeps the batch without sending its operations', async () => {
     cloud.registeredStatus = 'archived';
     await expect(deleteOne()).rejects.toBeInstanceOf(FolderSyncNotReadyError);
@@ -714,6 +749,36 @@ describe('the folder sync session on the final wire contract', () => {
     for (const batch of cloud.batches.values()) batch.status = 'open';
     await expect(recovery.recover(retired, {})).resolves.toEqual({ kind: 'settled' });
     expect(sealRequests()).toHaveLength(1);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test('turning off sync after an unfamiliar acknowledgment waits for a terminal status before retrying', async () => {
+    const acknowledgments = () => cloud.requests((seen) => seen.path.endsWith('/acknowledge'));
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/acknowledge') ? Response.json({ kind: 'future' }) : undefined,
+    );
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    await session.stop();
+    const recovery = createRetiredBindingRecovery({ logger: silent, fetch: cloud.fetch });
+    const retired = {
+      projectUrl: BRAIN_URL,
+      folder: join(base, 'folder'),
+      principalId: null,
+      stateDir: base,
+      workspaceId: WORKSPACE,
+      retiredAt: Date.now(),
+      cause: 'turned-off' as const,
+    };
+    cloud.overrides.length = 0;
+    for (const status of ['archived', 'open']) {
+      for (const batch of cloud.batches.values()) batch.status = status;
+      await expect(recovery.recover(retired, {})).resolves.toEqual({ kind: 'pending' });
+      expect(acknowledgments()).toHaveLength(1);
+      expect(session.journal.unacknowledged()).toMatchObject([{ state: 'terminal' }]);
+    }
+    for (const batch of cloud.batches.values()) batch.status = 'completed';
+    await expect(recovery.recover(retired, {})).resolves.toEqual({ kind: 'settled' });
+    expect(acknowledgments()).toHaveLength(2);
     expect(session.journal.unacknowledged()).toEqual([]);
   });
 
@@ -1295,6 +1360,33 @@ describe('the folder sync session on the final wire contract', () => {
       expect(capabilityReads()).toBe(4);
     },
   );
+
+  test('an unfamiliar acknowledgment keeps its hold and reads the batch before any retry', async () => {
+    const acknowledgments = () => cloud.requests((seen) => seen.path.endsWith('/acknowledge'));
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/acknowledge') ? Response.json({ kind: 'future' }) : undefined,
+    );
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    expect(gate.has('protocol-upgrade-required')).toBe(true);
+    expect(session.journal.unacknowledged()).toMatchObject([{ state: 'terminal' }]);
+
+    cloud.overrides.push((seen) =>
+      seen.method === 'GET' && /\/batches\/[^/]+$/.test(seen.path)
+        ? Response.json({ kind: 'future' })
+        : undefined,
+    );
+    await expect(session.exclusive(async () => 'ran')).rejects.toBeInstanceOf(
+      FolderSyncNotReadyError,
+    );
+    expect(gate.has('protocol-upgrade-required')).toBe(true);
+    expect(acknowledgments()).toHaveLength(1);
+
+    cloud.overrides.length = 0;
+    await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(acknowledgments()).toHaveLength(2);
+    expect(session.journal.unacknowledged()).toEqual([]);
+    expect(gate.has('protocol-upgrade-required')).toBe(false);
+  });
 
   test('folder work stops resending a failing acknowledgement after three recovery attempts until the pause ends, then the batch acknowledges', async () => {
     vi.useFakeTimers();
@@ -2257,6 +2349,76 @@ describe('the folder sync session on the final wire contract', () => {
   });
 
   const sha256Of = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+
+  async function publishGroup(names: string[]) {
+    vi.spyOn(session.api, 'snapshot').mockResolvedValue({
+      entries: names.map((name, i) => absentAt(i, name)),
+      dependencies: [],
+    });
+    const assets = new FolderSyncAssets({
+      channel: 'desktop_daemon',
+      session,
+      assertAdmitted: admitPath,
+      serverUrl: BRAIN_URL,
+      fetch: transport.fetch,
+      logger: silent,
+    });
+    const members = names.map((name) => {
+      const localPath = join(gate.rootPath, name);
+      const bytes = Buffer.from(name);
+      writeFileSync(localPath, bytes);
+      return {
+        input: {
+          name,
+          size: bytes.length,
+          contentType: 'image/png',
+          sha256: sha256Bytes(bytes),
+          idempotencyKey: name,
+          target: { kind: 'mint', folder: '' },
+          localPath,
+        },
+        options: {},
+        readmit: async () => 'admitted',
+        resolve: vi.fn(),
+        reject(error) {
+          throw error;
+        },
+      } satisfies UploadGroupMember;
+    });
+    await assets.publishGroup(members);
+    return members.map(({ resolve }) => resolve);
+  }
+
+  test('an unfamiliar grouped upload answer pauses the file with the session instead of retrying', async () => {
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/uploads')
+        ? Response.json({ kind: 'existing_archive', requestId: null, pageUrl: null })
+        : undefined,
+    );
+    const [resolve] = await publishGroup(['image.png']);
+    expect(cloud.requests((seen) => seen.path.endsWith('/uploads'))).toHaveLength(1);
+    expect(holdDetail('protocol-upgrade-required')).toMatchObject({ cause: 'client-outdated' });
+    expect(resolve).toHaveBeenCalledExactlyOnceWith({ kind: 'unverified' });
+  });
+
+  test('an unfamiliar execute reply pauses the sent upload and leaves its sibling unattempted', async () => {
+    const stage = vi.spyOn(upload, 'uploadAssetBytes').mockImplementation(async (input) => {
+      const uploadId = randomUUID();
+      input.onCreated?.(uploadId, 1);
+      const etag = wholeFileEtag(sha256Bytes(Buffer.from(input.relPath)));
+      return { kind: 'uploaded', uploadId, parts: 1, etag };
+    });
+    onTestFinished(() => stage.mockRestore());
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/execute') ? Response.json({ kind: 'deferred' }) : undefined,
+    );
+
+    const [first, second] = await publishGroup(['one.png', 'two.png']);
+    expect(holdDetail('protocol-upgrade-required')).toMatchObject({ cause: 'batch-status' });
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(1);
+    expect(first).toHaveBeenCalledExactlyOnceWith({ kind: 'unverified' });
+    expect(second).toHaveBeenCalledExactlyOnceWith({ kind: 'not-attempted' });
+  });
 
   test('a page create the cloud refuses for a reason this version does not know is not created and holds an update', async () => {
     vi.spyOn(session.api, 'snapshot').mockImplementation(async (_id, subjects) => ({

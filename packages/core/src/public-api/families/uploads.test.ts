@@ -132,14 +132,58 @@ describe('the brains_uploads_create input', () => {
 const READ_BRAIN_ID = 'brn_01m7p56r9wf3jtg6dpvx1etd70';
 const ASSET_ID = 'ast_01jcx3r7m8e9fq2v5w6yz0abcd';
 
-function answering(body: unknown) {
+function answering(body: unknown, validation: 'full' | 'except-outputs' = 'full', status = 200) {
   return createPublicApiClient({
     connection: { connectionType: 'cli' },
-    validation: 'full',
+    validation,
     origin: 'https://cloud.test',
-    fetch: async () => Response.json(body),
+    fetch: async () => Response.json(body, { status }),
   });
 }
+
+test.each([200, 201])(
+  'decodes an unfamiliar %i import body without output validation',
+  async (status) => {
+    const raw = { kind: 'archive', path: 'notes.md' };
+    const api = answering(raw, 'except-outputs', status);
+    await expect(
+      api.brains.files.import({
+        brainId: READ_BRAIN_ID,
+        path: 'notes.md',
+        base64: 'aGk=',
+        idempotencyKey: '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a03',
+      }),
+    ).resolves.toMatchObject({ status, body: { kind: 'unknown', raw } });
+  },
+);
+
+test('full validation preserves future imports and existing matches but rejects incomplete known answers', async () => {
+  const raw = { kind: 'archive', id: 'archive-1' };
+  const request = {
+    brainId: READ_BRAIN_ID,
+    path: 'notes.md',
+    base64: 'aGk=',
+    idempotencyKey: '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a03',
+  };
+  await expect(answering(raw).brains.files.import(request)).resolves.toEqual({
+    status: 200,
+    body: { kind: 'unknown', raw },
+  });
+  await expect(answering({ kind: 'asset' }).brains.files.import(request)).rejects.toThrow();
+  const create = {
+    brainId: READ_BRAIN_ID,
+    size: 2,
+    target: { kind: 'new' as const, name: 'a.png' },
+  };
+  await expect(answering(raw).brains.uploads.create(create)).resolves.toEqual({
+    kind: 'unknown',
+    raw,
+  });
+  await expect(
+    answering({ kind: 'existing_asset' }).brains.uploads.create(create),
+  ).rejects.toThrow();
+  await expect(answering({ kind: 'upload' }).brains.uploads.create(create)).rejects.toThrow();
+});
 
 const complete = {
   kind: 'asset',

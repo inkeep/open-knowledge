@@ -4726,6 +4726,51 @@ describe('API pattern rules', () => {
       ).toEqual([]);
     });
 
+    it('allows an excluded kind list only on the fallback branch of an open reply', () => {
+      const fallback = object({ kind: { type: 'string', not: { enum: ['team'] } } });
+      const ref = { $ref: '#/components/schemas/UnknownWorkspace' };
+      const reply = {
+        'x-openknowledge-open-union': true,
+        oneOf: [object({ kind: kindConst('team') }), ref],
+      };
+      const list = { operationId: 'workspaces_list', responses: { '200': json(reply) } };
+      const schemas = { UnknownWorkspace: fallback };
+      expect(badKinds([list], schemas)).toEqual([]);
+      const nullable = { ...reply, oneOf: [ref, { type: 'null' }] };
+      expect(badKinds([{ ...list, responses: { '200': json(nullable) } }], schemas)).toEqual([
+        'test kind["UnknownWorkspace"]',
+      ]);
+      expect(
+        badKinds(
+          [
+            list,
+            {
+              operationId: 'workspaces_create',
+              requestBody: json(fallback),
+              responses: { '200': json(fallback) },
+            },
+          ],
+          schemas,
+        ),
+      ).toEqual([
+        'test kind["workspaces_create"]["requestBody/content/application~1json/schema"]',
+        'test kind["workspaces_create"]["responses/200/content/application~1json/schema"]',
+      ]);
+      expect(
+        badKinds(
+          [
+            list,
+            {
+              operationId: 'workspaces_create',
+              requestBody: json(ref),
+              responses: {},
+            },
+          ],
+          schemas,
+        ),
+      ).toEqual(['test kind["UnknownWorkspace"]']);
+    });
+
     it('report a kind that can hold several values in one schema, open or closed, or holds free text', () => {
       expect(
         badKinds(
@@ -4811,6 +4856,27 @@ describe('API pattern rules', () => {
       report(operations, schemas)
         .violations.filter(({ rule }) => rule === 'union-kind-discriminator')
         .map(({ location }) => location);
+
+    it('checks known kinds even when a disjoint fallback handles future kinds', () => {
+      const errors = (second: string, excluded: string[]) =>
+        badUnions([
+          post({
+            responses: {
+              '200': json({
+                'x-openknowledge-open-union': true,
+                oneOf: [
+                  variant(kindConst('document')),
+                  variant(kindConst(second)),
+                  variant({ type: 'string', not: { enum: excluded } }),
+                ],
+              }),
+            },
+          }),
+        ]);
+      expect(errors('asset', ['document', 'asset'])).toEqual([]);
+      expect(errors('document', ['document'])).toHaveLength(1);
+      expect(errors('asset', ['document'])).toHaveLength(1);
+    });
 
     it('pass object unions whose non-null branches each require a disjoint snake_case const or closed enum kind', () => {
       const target = {

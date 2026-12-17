@@ -30,6 +30,7 @@ import {
   joinsNotYetListed,
 } from '@/lib/invitations-for-you-actions';
 import { fileInvitationOpenMessage } from '@/lib/invitations-for-you-messages';
+import { unknownWorkspaceGuidance } from '@/lib/public-api-guidance';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { cn } from '@/lib/utils';
 import { initialWorkspaceUnreadCount } from '@/notifications/notification-queries';
@@ -441,7 +442,10 @@ function WorkspaceSwitcherList({
   );
   const unread = useQueries({
     queries: (workspaces ?? [])
-      .filter((workspace) => workspace.workspaceId !== current?.workspaceId)
+      .filter(
+        (workspace) =>
+          workspace.kind !== undefined && workspace.workspaceId !== current?.workspaceId,
+      )
       .map(({ workspaceId }) => ({
         ...unreadCount(workspaceId),
         ...initialCount,
@@ -565,6 +569,22 @@ function WorkspaceOptions({
             <Trans>Your workspaces</Trans>
           </DropdownMenuLabel>
           {workspaces.map((workspace) => {
+            if (workspace.kind === undefined)
+              return (
+                <DropdownMenuItem size="list" key={workspace.workspaceId} disabled>
+                  <WorkspaceAvatar
+                    seed={workspace.workspaceId}
+                    name={workspace.name}
+                    surface="popover"
+                  />
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <WorkspaceName workspace={workspace} wrapPlan />
+                    <span className="text-muted-foreground text-xs">
+                      {t(unknownWorkspaceGuidance())}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              );
             const isCurrent = workspace.workspaceId === current?.workspaceId;
             const showUnread = !isCurrent && hasUnread(unread, workspace);
             return (

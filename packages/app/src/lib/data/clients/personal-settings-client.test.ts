@@ -300,6 +300,22 @@ function withLaterField<Answer extends object>(answer: Answer): Answer {
 }
 
 test.each(['web', 'desktop'] as const)(
+  '%s confirms deletion for a future theme kind',
+  async (host) => {
+    const { client, endpoint } = clientOn(host);
+    const deleted = () => Response.json({ kind: 'archived' });
+    if (host === 'web') endpoint.answerCloud('me.settings.themes.delete', deleted);
+    else endpoint.answerLocal('me.settings.themes.delete', deleted);
+    await expect(
+      client.deleteTheme({
+        params: { themeId: 'saved-midnight' },
+        query: { ifMatch: '"current"' },
+      }),
+    ).resolves.toBeUndefined();
+  },
+);
+
+test.each(['web', 'desktop'] as const)(
   '%s reads theme answers that carry a field a later host added',
   async (host) => {
     const { client, endpoint } = clientOn(host);

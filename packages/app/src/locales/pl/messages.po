@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: Edytor"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: Edytor. Wszyscy w {workspace} mogą edytować ten mózg."
 
@@ -1077,6 +1081,9 @@ msgstr "{name} przekracza limity miejsca na dane."
 
 msgid "{name} looks busy."
 msgstr "{name}: pełne ręce roboty."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "{name} może nadal otwierać ten plik dzięki uprawnieniom, których ta wersja OpenKnowledge nie rozpoznaje."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "{name} może nadal mieć dostęp do tej strony dzięki dostępowi, którego ta wersja OpenKnowledge nie rozpoznaje."
@@ -7713,8 +7720,14 @@ msgstr "Nieprawidłowy pakiet umiejętności: {reasonText}"
 msgid "Invalid skill name."
 msgstr "Nieprawidłowa nazwa umiejętności."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "Utworzono zaproszenie, ale OpenKnowledge nie może potwierdzić wysłania e-maila."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "Zaproszenie utworzone, ale OpenKnowledge nie mógł potwierdzić wysłania e-maila. Skopiuj link, aby je udostępnić."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "Utworzono zaproszenie, ale nie udało się wysłać e-maila."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "Zaproszenie utworzone, ale e-mail nie został wysłany. Skopiuj link, aby je udostępnić."
@@ -11818,6 +11831,12 @@ msgstr "Odśwież stronę, aby sprawdzić, czy został przywrócony."
 msgid "Reload the page to keep working with this brain."
 msgstr "Wczytaj stronę ponownie, aby dalej pracować z tym mózgiem."
 
+msgid "Reload the page to open this workspace."
+msgstr "Wczytaj stronę ponownie, aby otworzyć ten obszar roboczy."
+
+msgid "Reload the page to see all sharing details."
+msgstr "Wczytaj stronę ponownie, aby zobaczyć wszystkie szczegóły udostępniania."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "Wczytaj tę kartę ponownie, aby ją zaktualizować. Twoje edycje zostaną zapisane przed ponownym wczytaniem."
 
@@ -11988,6 +12007,9 @@ msgstr "Usunięto {name}. Ta osoba nadal może otworzyć tę stronę, ponieważ 
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "Usunięto {name}. Ta osoba nadal może otworzyć tę stronę, ponieważ mogą to zrobić wszyscy w obszarze roboczym."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "Usunięto bezpośredni dostęp użytkownika {name} do pliku {fileName}"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "Usunięto bezpośredni dostęp: {name}. Ta osoba może nadal mieć dostęp do tej strony."
@@ -17040,6 +17062,18 @@ msgstr "Zaktualizuj OpenKnowledge, aby dalej wgrywać pliki do tego mózgu."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Zaktualizuj OpenKnowledge, aby dalej pracować z tym mózgiem."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "Zaktualizuj OpenKnowledge, aby otworzyć ten obszar roboczy."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "Zaktualizuj OpenKnowledge, aby przeczytać powiadomienie o zmianie pliku."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "Zaktualizuj OpenKnowledge, aby zobaczyć wszystkie szczegóły udostępniania."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "Zaktualizuj OpenKnowledge, aby sprawdzić, gdzie możesz utworzyć mózg."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "Zaktualizuj OpenKnowledge, aby synchronizować ten mózg z folderem lokalnym"

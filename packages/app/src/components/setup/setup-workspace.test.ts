@@ -25,6 +25,17 @@ function limit(kind: 'workspace' | 'email' | 'inviter'): Answer {
 }
 
 const ANSWERS = {
+  futureKind: () => Response.json({ kind: 'group' }, { status: 201 }),
+  futureOff: () => Response.json({ kind: 'group', emailDelivery: 'off' }, { status: 201 }),
+  futureFailed: () =>
+    Response.json(
+      {
+        kind: 'group',
+        emailDelivery: 'failed',
+        invitationUrl: 'https://cloud.example.test/invitations/i-1',
+      },
+      { status: 201 },
+    ),
   sent: (email) =>
     Response.json(
       {
@@ -111,6 +122,12 @@ afterEach(() => {
 describe('sending a batch of invitations', () => {
   test.each<[AnswerName, InviteOutcome]>([
     ['sent', { status: 'sent' }],
+    ['futureKind', { status: 'email-unconfirmed', invitationUrl: null }],
+    ['futureOff', { status: 'not-emailed', invitationUrl: null }],
+    [
+      'futureFailed',
+      { status: 'not-emailed', invitationUrl: 'https://cloud.example.test/invitations/i-1' },
+    ],
     ['emailLimit', { status: 'limit', limit: 'email', maximum: 10, retryAt: RETRY_AT }],
     ['alreadyInvited', { status: 'already-invited' }],
     ['alreadyMember', { status: 'already-member' }],

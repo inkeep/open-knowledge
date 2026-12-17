@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: 편집자"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: 편집자. {workspace}의 모든 사람이 이 브레인을 편집할 수 있습니다."
 
@@ -1077,6 +1081,9 @@ msgstr "{name}이(가) 저장 공간 한도를 초과했습니다."
 
 msgid "{name} looks busy."
 msgstr "{name}, 바빠 보여."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "이 버전의 OpenKnowledge가 인식하지 못하는 접근 권한을 통해 {name}님이 계속 이 파일을 열 수 있을 수도 있습니다."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "이 버전의 OpenKnowledge가 인식하지 못하는 접근 권한을 통해 {name}님이 계속 이 페이지를 열 수 있을 수도 있습니다."
@@ -7713,8 +7720,14 @@ msgstr "유효하지 않은 스킬 묶음: {reasonText}"
 msgid "Invalid skill name."
 msgstr "스킬 이름이 잘못되었습니다."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "초대를 만들었지만 OpenKnowledge에서 이메일 전송 여부를 확인할 수 없습니다."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "초대를 만들었지만 OpenKnowledge가 이메일 발송을 확인하지 못했습니다. 링크를 복사해 공유하세요."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "초대를 만들었지만 이메일이 전송되지 않았습니다."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "초대를 만들었지만 이메일을 보내지 못했습니다. 링크를 복사해 공유하세요."
@@ -11818,6 +11831,12 @@ msgstr "페이지를 새로고침하여 복원되었는지 확인하세요."
 msgid "Reload the page to keep working with this brain."
 msgstr "이 브레인에서 계속 작업하려면 페이지를 새로 고침하세요."
 
+msgid "Reload the page to open this workspace."
+msgstr "이 워크스페이스를 열려면 페이지를 새로 고침하세요."
+
+msgid "Reload the page to see all sharing details."
+msgstr "모든 공유 세부 정보를 보려면 페이지를 새로 고침하세요."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "이 탭을 새로 고쳐 최신 상태로 맞추세요. 새로 고치기 전에 편집 내용이 저장됩니다."
 
@@ -11988,6 +12007,9 @@ msgstr "{name}님을 제거했습니다. {workspace}의 모든 사람이 열 수
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name}님을 제거했습니다. 워크스페이스의 모든 사람이 열 수 있으므로 여전히 이 페이지를 열 수 있습니다."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "{fileName}에 대한 {name}님의 직접 접근 권한을 삭제했습니다"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "{name}님의 직접 접근 권한을 제거했습니다. 계속 이 페이지를 열 수 있을 수도 있습니다."
@@ -17040,6 +17062,18 @@ msgstr "이 브레인에 계속 업로드하려면 OpenKnowledge를 업데이트
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "이 브레인에서 계속 작업하려면 OpenKnowledge를 업데이트하세요."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "이 워크스페이스를 열려면 OpenKnowledge를 업데이트하세요."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "파일 변경 알림을 읽으려면 OpenKnowledge를 업데이트하세요."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "모든 공유 세부 정보를 보려면 OpenKnowledge를 업데이트하세요."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "어디에서 브레인을 만들 수 있는지 확인하려면 OpenKnowledge를 업데이트하세요."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "이 브레인을 로컬 폴더로 동기화하려면 OpenKnowledge를 업데이트하세요"

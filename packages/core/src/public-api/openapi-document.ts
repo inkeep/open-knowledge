@@ -58,6 +58,7 @@ import {
   TRACKING_PARAMETERS,
   withSessionHeaders,
 } from './request-headers.ts';
+import { OPEN_UNION_KEY } from './response-union.ts';
 import { TOOL_CATALOG, type ToolIdentity } from './tools/index.ts';
 
 const BRAIN_WRITES: ReadonlySet<string> = new Set(
@@ -144,6 +145,16 @@ export async function assemblePublicApiDocument(
         tags: group.tags.map((tag) => tag.name),
       })),
       components: {
+        schemas: {
+          UploadExisting: {
+            oneOf: [
+              { $ref: '#/components/schemas/UploadExistingAsset' },
+              { $ref: '#/components/schemas/UploadExistingDocument' },
+            ],
+            [OPEN_UNION_KEY]: true,
+            description: 'A matching file already exists. No upload is needed.',
+          },
+        },
         securitySchemes: {
           [PUBLIC_API_SECURITY_SCHEME]: {
             type: 'http',

@@ -2,14 +2,12 @@ import {
   blockedOnlyBy,
   can,
   readWorkspaceCapabilities,
-  type WorkspacePageSchema,
   whyNot,
 } from '@inkeep/openknowledge-core/public-api';
-import type { z } from 'zod';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 import { compareTimes } from '@/lib/time';
 
-type WorkspacePage = z.output<typeof WorkspacePageSchema>;
-type ApiWorkspace = WorkspacePage['items'][number];
+type ApiWorkspace = KnownWorkspace;
 
 export interface CatalogWorkspace {
   readonly workspaceId: string;

@@ -34,6 +34,7 @@ const EVERY_KEY_GENERATION_ENDED = {
 } as const satisfies UploadCallFailure & { readonly ok: false };
 
 function landedAnswer(uploadId: string, result: UploadCompleted['result']) {
+  if (result.kind === 'unknown') return result;
   if (result.kind === 'asset')
     return result.asset === null
       ? undefined

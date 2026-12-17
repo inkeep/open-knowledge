@@ -39,14 +39,15 @@ test('a changed list of shares restarts at page one and discards grants from the
         return Response.json({ code: 'CONFLICT', message: 'Shares changed.' }, { status: 409 });
       return cursors.length === 1
         ? Response.json({ items: [row], nextCursor: 'next' })
-        : Response.json({ items: [current], nextCursor: null });
+        : Response.json({ items: [current, { kind: 'group' }], nextCursor: null });
     },
   });
 
   const read = await new QueryClient().query(brainDocumentSharesReadOptions({ accountApi }, scope));
 
   expect(cursors).toEqual([null, 'next', null]);
-  expect(read.items).toEqual([current]);
+  expect(read.items).toEqual([current, { kind: 'unknown', raw: { kind: 'group' } }]);
+  expect(peopleWithSharedFiles(read.items)).toHaveLength(1);
 });
 
 test('lists each person’s shared files newest first when share times differ in precision', () => {

@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/base-dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import type { ServerReadOrder } from '@/lib/data/query-client';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { workspacePickablePeopleReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { settledWorkspaceHandovers, workspaceLeaveFailure } from '@/lib/data/workspace-actions';
@@ -32,7 +33,6 @@ import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { type OwnerCandidate, OwnerPicker } from './OwnerPicker';
 import { useWorkspaceLeave } from './WorkspaceLeaveConfirmation';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type Person = PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 
 function personLabel(person: Person): string {

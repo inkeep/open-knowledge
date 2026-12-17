@@ -18,6 +18,7 @@ import { endAccountSession } from '@/lib/data/resource';
 import {
   fileInvitationsForYouReadOptions,
   invitationsForYouReadOptions,
+  type KnownWorkspace,
   readPlanOffers,
 } from '@/lib/data/settings-reads';
 import {
@@ -383,7 +384,9 @@ function isOffline(): boolean {
 const OWNER_GRANT_POLL_MS = 2_000;
 const OWNER_GRANT_WAIT_MS = 30_000;
 
-type CreatedWorkspaceReceipt = PublicApiOutputs['workspaces']['create'];
+type CreatedWorkspaceReceipt = PublicApiOutputs['workspaces']['create'] & {
+  workspace: KnownWorkspace;
+};
 
 type OwnerGrant = 'ready' | 'not-ready' | 'signed-out';
 
@@ -397,6 +400,7 @@ async function readOwnerGrant(
       api.workspaces.get({ workspaceId }, { signal }),
       import('@inkeep/openknowledge-core/public-api'),
     ]);
+    if (workspace.kind !== 'team') return 'not-ready';
     return publicApi.can(
       publicApi.readWorkspaceCapabilities(workspace.capabilities),
       'manageCompanyDomains',
@@ -486,11 +490,16 @@ export async function createSetupWorkspace(
           ? { kind: 'team', name: input.teamName.trim() }
           : { kind: 'personal' },
     });
+    if (created.workspace.kind !== input.kind) return { ok: false, reason: 'unconfirmed' };
     return {
       ok: true,
       workspace: {
         ...created.workspace,
-        companyAccess: await approveCompanyAccess(api, created, companyAccessDomain),
+        companyAccess: await approveCompanyAccess(
+          api,
+          { ...created, workspace: created.workspace },
+          companyAccessDomain,
+        ),
       },
     };
   } catch (error) {
@@ -612,8 +621,8 @@ function isInvitationCreationLimit(limit: string): limit is InvitationCreationLi
 
 export type InviteOutcome =
   | { readonly status: 'sent' }
-  | { readonly status: 'not-emailed'; readonly invitationUrl: string }
-  | { readonly status: 'email-unconfirmed'; readonly invitationUrl: string }
+  | { readonly status: 'not-emailed'; readonly invitationUrl: string | null }
+  | { readonly status: 'email-unconfirmed'; readonly invitationUrl: string | null }
   | {
       readonly status: 'limit';
       readonly limit: InvitationCreationLimit;
@@ -748,16 +757,17 @@ export async function sendWorkspaceInvitations(
     }
     const offlineBeforeCall = isOffline();
     try {
-      const delivery = classifyInvitationEmail(
-        await api.workspaces.invitations.create({
-          workspaceId,
-          kind: 'workspace',
-          email,
-          role: 'member',
-          brains: [],
-        }),
-      );
-      results.push({ email, outcome: deliveredOutcome(delivery) });
+      const created = await api.workspaces.invitations.create({
+        workspaceId,
+        kind: 'workspace',
+        email,
+        role: 'member',
+        brains: [],
+      });
+      results.push({
+        email,
+        outcome: deliveredOutcome(classifyInvitationEmail(created)),
+      });
     } catch (error) {
       const { publicApi, failure, offline } = await classifyFailure(error, offlineBeforeCall);
       if (offline) return { results, offline: emails.slice(index) };

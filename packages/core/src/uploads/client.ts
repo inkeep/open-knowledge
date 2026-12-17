@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CLOUD_REQUEST_HEADER } from '../cloud-request-headers.ts';
 import { CLOUD_UPLOAD_REQUEST_MAX_BODY_BYTES } from '../constants/upload.ts';
 import { type FirstPartyLabel, firstPartyHeaders } from '../public-api/agent-headers.ts';
+import { readingOpenUnions } from '../public-api/response-union.ts';
 import { ClientOutdatedRefusalSchema } from '../public-api/schemas.ts';
 import {
   earlierUploadAnswerFilledIn,
@@ -286,7 +287,7 @@ async function settle<T>(
   const sent = await send(call, failure);
   if (!sent.ok) return sent;
   const { status, text } = sent;
-  const parsed = schema.safeParse(parsedJson(text));
+  const parsed = readingOpenUnions(schema).safeParse(parsedJson(text));
   return parsed.success
     ? { ok: true, status, value: parsed.data }
     : { ok: false, kind: 'unexpected', status, body: text.slice(0, 2048) };

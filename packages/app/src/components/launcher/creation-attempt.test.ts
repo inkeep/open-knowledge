@@ -50,7 +50,7 @@ function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
 
 function heldServer() {
   const create = Promise.withResolvers<{ id: string; alias: string }>();
-  const status = Promise.withResolvers<{ status: string }>();
+  const status = Promise.withResolvers<{ kind: 'cloud'; status: string }>();
   const signals: AbortSignal[] = [];
   const api = {
     brains: {
@@ -82,7 +82,7 @@ describe('a creation attempt', () => {
 
     server.create.resolve({ id: 'p', alias: 'roadmap' });
     await vi.waitFor(() => expect(now().kind).toBe('waiting'));
-    server.status.resolve({ status: 'ready' });
+    server.status.resolve({ kind: 'cloud', status: 'ready' });
 
     expect(await handle.settled).toEqual({ ok: true, alias: 'roadmap' });
     expect(now()).toEqual({ kind: 'idle' });

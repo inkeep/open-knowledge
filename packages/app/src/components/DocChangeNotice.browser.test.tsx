@@ -47,7 +47,10 @@ beforeAll(async () => {
   await import('@inkeep/openknowledge-core/local-api');
 });
 
-let serverNotices: DocNoticeListed[] = [];
+let serverNotices: (
+  | Exclude<DocNoticeListed, { kind: 'unknown' }>
+  | { kind: 'pending'; path: string; id: string }
+)[] = [];
 let dismissBodies: unknown[] = [];
 
 beforeEach(() => {
@@ -96,6 +99,57 @@ async function findNotice(): Promise<HTMLElement> {
 }
 
 describe('DocChangeNotice', () => {
+  test('opens a cached unfamiliar notice with an empty status region before announcing it', async () => {
+    serverNotices = [
+      bothKept('n-loaded', 'notes.md'),
+      { kind: 'pending', id: 'n-cached', path: 'plan.md' },
+      { kind: 'pending', id: 'n-next', path: 'draft.md' },
+    ];
+    const view = renderWithI18n(
+      <DocNoticesProvider>
+        <DocChangeNotice docName="notes.md" />
+      </DocNoticesProvider>,
+    );
+    await findNotice();
+    for (const docName of ['plan.md', 'draft.md', 'clear.md']) {
+      let initialText: string | null | undefined;
+      view.rerender(
+        <DocNoticesProvider>
+          <div
+            ref={(node) => {
+              if (node) initialText = within(node).getByRole('status').textContent;
+            }}
+          >
+            <DocChangeNotice docName={docName} />
+          </div>
+        </DocNoticesProvider>,
+      );
+      expect(initialText, docName).toBe('');
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe(
+          docName === 'clear.md' ? '' : 'Update OpenKnowledge to read a file change notice.',
+        ),
+      );
+    }
+  });
+
+  test('a future notice stays visible without a dismiss action beside a known notice', async () => {
+    serverNotices = [
+      bothKept('n-both', 'notes.md'),
+      { kind: 'pending', id: 'n-new', path: 'notes.md' },
+    ];
+    renderNotice('notes.md');
+    const status = screen.getByRole('status');
+    expect((await findNotice()).textContent).toContain('Both versions were kept');
+    await waitFor(() =>
+      expect(status.textContent).toContain('Update OpenKnowledge to read a file change notice.'),
+    );
+    const dismiss = screen.getByRole('button', { name: 'Dismiss notice' });
+    fireEvent.click(dismiss);
+    await waitFor(() => expect(dismissBodies).toEqual([{ id: 'n-both', path: 'notes.md' }]));
+    expect(screen.getByTestId('doc-change-notice-unknown')).toBeVisible();
+  });
+
   test('a both-kept merge shows a notice naming the file, with no choice between versions', async () => {
     serverNotices = [bothKept('n-both', 'notes.md')];
     renderNotice('notes.md');
@@ -198,7 +252,7 @@ describe('DocChangeNotice', () => {
 
   test('a backup whose side or reason this app does not know says only where the version went', async () => {
     const backup = '~/.openknowledge/edit-backups/discarded/notes.md/2026-10-21.md';
-    const cases: DocNoticeListed[] = [
+    const cases: typeof serverNotices = [
       { ...backedUp('n-unknown-side', 'notes.md', backup), side: 'both' },
       { ...backedUp('n-unknown-reason', 'notes.md', backup), reason: 'merge-timeout' },
     ];

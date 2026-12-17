@@ -35,6 +35,7 @@ export function deriveSavedCommentAnchor(state: SavedPassageState): DerivedComme
   switch (state.kind) {
     case 'listed':
     case 'read':
+      if (state.passage.kind === 'unknown') return { anchorState: 'unsupported', anchorText: null };
       if (state.passage.kind === 'current')
         return { anchorState: 'attached', anchorText: state.passage.text };
       return {

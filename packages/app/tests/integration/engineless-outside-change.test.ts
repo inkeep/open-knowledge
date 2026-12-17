@@ -118,7 +118,7 @@ async function noticesFor(s: TestServer, docName: string): Promise<DocNoticeList
   const res = await fetch(`${s.baseUrl}/v1/local/doc-notices`);
   if (!res.ok) throw new Error(`Listing notices answered ${res.status}: ${await res.text()}`);
   const { items } = DocNoticesSuccessSchema.parse(await res.json());
-  return items.filter((notice) => notice.path === docName);
+  return items.filter((notice) => notice.kind !== 'unknown' && notice.path === docName);
 }
 
 describe('an outside write to a file with no merge engine, under unsaved edits', () => {

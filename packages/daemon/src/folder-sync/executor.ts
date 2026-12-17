@@ -60,7 +60,7 @@ export type StopCause =
       readonly operationId: string;
       readonly reason: string;
     }
-  | { readonly kind: 'unknown'; readonly operationId: string }
+  | { readonly kind: 'unknown'; readonly operationId: string; readonly requiresUpgrade?: true }
   | { readonly kind: 'failed'; readonly operationId: string; readonly message: string }
   | {
       readonly kind: 'held';
@@ -139,6 +139,13 @@ export type RegistrationResult =
       readonly reason: 'malformed' | 'manifest-mismatch' | 'batch-status';
     };
 
+function hasUnknownResult(batch: FolderSyncBatch): boolean {
+  return (
+    batch.kind === 'unknown' ||
+    (batch.kind === 'detailed' && batch.operations.some((op) => op.kind === 'unknown'))
+  );
+}
+
 export type ExecutionResult =
   | { readonly kind: 'completed'; readonly batch: JournalBatch }
   | {
@@ -203,7 +210,9 @@ export interface FolderSyncExecutorDeps {
   readonly changed?: () => void;
   readonly onWriteEditAccess?: (batchKey: string, requiresEditAccess: boolean) => void;
   readonly registrationPending?: () => void;
-  readonly registrationBlocked?: (reason: 'malformed' | 'manifest-mismatch') => void;
+  readonly registrationBlocked?: (
+    reason: 'malformed' | 'manifest-mismatch' | 'batch-status',
+  ) => void;
   readonly batchStatusUnknown?: (batchKey: string) => void;
 }
 
@@ -270,7 +279,9 @@ export class FolderSyncExecutor {
   readonly #changed: () => void;
   readonly #onWriteEditAccess: FolderSyncExecutorDeps['onWriteEditAccess'];
   readonly #registrationPending: () => void;
-  readonly #registrationBlocked: (reason: 'malformed' | 'manifest-mismatch') => void;
+  readonly #registrationBlocked: (
+    reason: 'malformed' | 'manifest-mismatch' | 'batch-status',
+  ) => void;
   readonly #batchStatusUnknown: (batchKey: string) => void;
   readonly #unknownStatusLogged = new Set<string>();
 
@@ -390,7 +401,8 @@ export class FolderSyncExecutor {
           'a folder sync operation stopped the batch',
         );
         if (!batch.interrupted) countInterruptedBatch(batch.origin, stop.kind);
-        const sealed = await this.interrupt(batchKey);
+        const sealed =
+          stop.kind === 'unknown' && stop.requiresUpgrade ? false : await this.interrupt(batchKey);
         return { kind: 'stopped', batch: this.#read(batchKey), cause: stop, sealed };
       }
     } finally {
@@ -424,12 +436,16 @@ export class FolderSyncExecutor {
       return false;
     if (!(await this.#cleanupUploads(batch))) return false;
     try {
-      await this.#api.acknowledgeBatch(
+      const acknowledged = await this.#api.acknowledgeBatch(
         batch.identity,
         batch.batchId,
         batch.manifestHash,
         batch.summaryDigest,
       );
+      if (hasUnknownResult(acknowledged)) {
+        this.#batchStatusUnknown(batchKey);
+        return false;
+      }
     } catch (error) {
       if (error instanceof DaemonAuthenticationError) throw error;
       this.#log.warn(
@@ -491,13 +507,13 @@ export class FolderSyncExecutor {
     return (await this.#recordServerBatch(batchKey, server)) === 'terminal';
   }
 
-  async recheck(batchKey: string): Promise<'terminal' | 'open' | 'unknown'> {
-    const batch = this.#read(batchKey);
-    if (batch.batchId === null) return 'open';
-    return this.#recordServerBatch(
-      batchKey,
+  async recheckForRecovery(batch: JournalBatch): Promise<boolean> {
+    if (batch.batchId === null) return batch.state === 'intent';
+    const status = await this.#recordServerBatch(
+      batch.batchKey,
       await this.#api.getBatch(batch.identity, batch.batchId),
     );
+    return status === 'terminal' || (batch.state === 'open' && status === 'open');
   }
 
   async #registerJournaled(batch: JournalBatch): Promise<RegistrationResult> {
@@ -515,6 +531,10 @@ export class FolderSyncExecutor {
           operations.length <= FOLDER_SYNC_LIMITS.operationsPerBatch
             ? await this.#api.registerBatch(batch.identity, header, operations)
             : await this.#registerStaged(batch, header, operations);
+        if (server.kind === 'unknown') {
+          this.#registrationBlocked('batch-status');
+          return { kind: 'blocked', batch, reason: 'batch-status' };
+        }
         if (server.manifestHash !== batch.manifestHash)
           throw new RegistrationManifestMismatch(
             'the cloud registered a different folder sync manifest',
@@ -522,7 +542,7 @@ export class FolderSyncExecutor {
         this.#journal.markRegistered(batch.batchKey, server.id, server.sequence);
         this.#changed();
         if (
-          server.status !== 'open' &&
+          (server.status !== 'open' || hasUnknownResult(server)) &&
           (await this.#recordServerBatch(batch.batchKey, server)) !== 'terminal'
         ) {
           this.#log.error(
@@ -599,13 +619,15 @@ export class FolderSyncExecutor {
     if (staged.kind !== 'staging') return staged;
     const size = FOLDER_SYNC_LIMITS.operationsPerBatch;
     try {
-      for (let page = staged.pagesReceived; page * size < operations.length; page += 1)
-        await this.#api.putPage(
+      for (let page = staged.pagesReceived; page * size < operations.length; page += 1) {
+        const received = await this.#api.putPage(
           batch.identity,
           staged.id,
           page,
           operations.slice(page * size, (page + 1) * size),
         );
+        if (hasUnknownResult(received)) return received;
+      }
       return await this.#api.finalizeBatch(batch.identity, staged.id, batch.manifestHash);
     } catch (error) {
       const failure = failureOf(error);
@@ -780,6 +802,10 @@ export class FolderSyncExecutor {
         }
       }
       this.#onWriteEditAccess?.(batch.batchKey, false);
+      if (result.kind === 'unknown') {
+        this.#batchStatusUnknown(batch.batchKey);
+        return { kind: 'unknown', operationId, requiresUpgrade: true };
+      }
       if (result.kind === 'refused') {
         this.#journal.recordOutcome(batch.batchKey, operation.position, {
           state: 'refused',
@@ -842,6 +868,10 @@ export class FolderSyncExecutor {
         { batchKey: batch.batchKey, err: error },
         'the folder sync batch could not be read during recovery',
       );
+      return false;
+    }
+    if (server.kind === 'unknown' || hasUnknownResult(server)) {
+      this.#batchStatusUnknown(batch.batchKey);
       return false;
     }
     if (server.kind !== 'detailed' || server.status === 'open')
@@ -921,6 +951,10 @@ export class FolderSyncExecutor {
     batchKey: string,
     server: FolderSyncBatch,
   ): Promise<'terminal' | 'open' | 'unknown'> {
+    if (server.kind === 'unknown' || hasUnknownResult(server)) {
+      this.#batchStatusUnknown(batchKey);
+      return 'unknown';
+    }
     if (server.kind === 'compacted') {
       const batch = this.#read(batchKey);
       if (batch.operations.some((op) => op.remote === 'sent')) {
@@ -938,6 +972,7 @@ export class FolderSyncExecutor {
     if (server.kind === 'staging') return 'open';
     const batch = this.#read(batchKey);
     for (const outcome of server.operations) {
+      if (outcome.kind !== 'applied' && outcome.kind !== 'refused') continue;
       const operation = batch.operations.find((op) => op.operationId === outcome.operationId);
       if (operation === undefined) continue;
       if (outcome.kind === 'applied')
@@ -945,7 +980,7 @@ export class FolderSyncExecutor {
           state: 'applied',
           receipt: outcome.receipt,
         });
-      else if (outcome.kind === 'refused') {
+      else {
         this.#journal.recordOutcome(batchKey, operation.position, {
           state: 'refused',
           reason: outcome.reason,

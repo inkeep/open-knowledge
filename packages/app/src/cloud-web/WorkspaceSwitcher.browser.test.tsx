@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { queryClient } from '@/lib/data/query-client';
@@ -33,6 +33,31 @@ async function openSwitcher() {
   );
   await screen.findByRole('menuitem', { name: /Docs/ });
 }
+
+test('keeps personal and team workspaces usable beside an unfamiliar workspace', async () => {
+  const { shownAt } = renderCloudWebAt(
+    '/acme',
+    { workspaces: [ACME, { ...DOCS, kind: 'personal' }] },
+    undefined,
+    (fake) => {
+      fake.replaceEveryAnswer('workspaces.list', {
+        items: [
+          ...fake.workspaces,
+          { id: 'ws_lab', kind: 'enterprise', name: 'Design lab', alias: 'lab' },
+        ],
+        nextCursor: null,
+      });
+    },
+  );
+
+  await openSwitcher();
+  const lab = screen.getByRole('menuitem', { name: /Design lab/ });
+  expect(lab).toHaveAttribute('aria-disabled', 'true');
+  expect(within(lab).getByText('Reload the page to open this workspace.')).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: /Acme/ })).toBeVisible();
+  await userEvent.click(screen.getByRole('menuitem', { name: /Docs/ }));
+  await shownAt('/docs');
+});
 
 test('marks other workspaces unread on the closed switcher from the unread total less this workspace, and the open list asks each other workspace for its count', async () => {
   const { notifications } = openWorkspaceHome();

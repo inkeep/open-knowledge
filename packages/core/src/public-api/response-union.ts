@@ -146,6 +146,8 @@ const readingUnknownKinds = schemaRewriter({
   },
 });
 
+export function readingOpenUnions<T>(schema: z.ZodType<T>): z.ZodType<T>;
+export function readingOpenUnions(schema: AnySchema): AnySchema;
 export function readingOpenUnions(schema: AnySchema): AnySchema {
   return schema instanceof z.ZodType ? readingUnknownKinds(schema) : schema;
 }

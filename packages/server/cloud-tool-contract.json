@@ -3438,7 +3438,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -6397,7 +6397,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         }
       }
     },
@@ -8199,7 +8199,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -9458,7 +9458,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -12449,7 +12449,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "create": {
           "properties": {
@@ -13708,7 +13708,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "transfer": {
           "properties": {
@@ -15213,7 +15213,7 @@
                               "type": "object"
                             }
                           ],
-                          "x-openknowledge-closed-union": true
+                          "x-openknowledge-open-union": true
                         },
                         {
                           "type": "null"
@@ -15702,7 +15702,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -16319,7 +16319,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -16784,7 +16784,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -17401,7 +17401,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -34421,7 +34421,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -34675,7 +34675,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -34904,7 +34904,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -35780,7 +35780,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -36276,7 +36276,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -36530,7 +36530,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "add": {
           "properties": {
@@ -36759,7 +36759,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -37635,7 +37635,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "lookup_document": {
           "properties": {
@@ -47619,7 +47619,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "additionalProperties": true,
@@ -48164,7 +48164,7 @@
                               "type": "object"
                             }
                           ],
-                          "x-openknowledge-closed-union": true
+                          "x-openknowledge-open-union": true
                         },
                         {
                           "type": "null"
@@ -48774,7 +48774,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -49360,7 +49360,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -50098,7 +50098,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -54857,7 +54857,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -56300,7 +56300,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -57732,7 +57732,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               }
             },
             "required": [
@@ -59158,7 +59158,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -61177,7 +61177,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -62620,7 +62620,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "join": {
           "properties": {
@@ -64052,7 +64052,7 @@
                   "type": "object"
                 }
               ],
-              "x-openknowledge-closed-union": true
+              "x-openknowledge-open-union": true
             }
           },
           "required": [
@@ -65478,7 +65478,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "leave": {
           "properties": {

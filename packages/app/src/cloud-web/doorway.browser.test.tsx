@@ -209,6 +209,18 @@ describe('the bare address for a signed-in member', () => {
 });
 
 describe('the bare address for someone with nowhere in the app yet', () => {
+  test('shows the workspace list when every workspace needs a newer app', async () => {
+    installed = installSettingsApi({ workspaces: [] });
+    installed.replaceEveryAnswer('workspaces.list', {
+      items: [{ kind: 'enterprise', id: 'ws_lab', alias: 'lab', name: 'Design lab' }],
+      nextCursor: null,
+    });
+    const router = arriveAtTheBareAddress();
+    await landsAt(router, '/~/account/workspaces');
+    expect(await screen.findByText('Design lab')).toBeVisible();
+    expect(screen.getByText('Reload the page to open this workspace.')).toBeVisible();
+  });
+
   test('sends an account with no workspace to setup', async () => {
     installed = installSettingsApi({ workspaces: [] });
     const router = arriveAtTheBareAddress();

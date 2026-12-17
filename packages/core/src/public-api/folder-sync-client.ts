@@ -50,8 +50,8 @@ export function folderSyncTerminalSummary(
     return undefined;
   const operations: FolderSyncTerminalOutcome[] = [];
   for (const outcome of batch.operations) {
+    if (outcome.kind === 'pending' || outcome.kind === 'unknown') return undefined;
     const { operationId, operationHash } = outcome;
-    if (outcome.kind === 'pending') return undefined;
     if (outcome.kind === 'applied')
       operations.push({ operationId, operationHash, state: 'applied', receipt: outcome.receipt });
     else operations.push({ operationId, operationHash, state: 'refused', reason: outcome.reason });

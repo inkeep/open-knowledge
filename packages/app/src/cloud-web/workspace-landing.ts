@@ -118,7 +118,10 @@ export async function findLandingWorkspace(
   accountId: string,
   workspaces: readonly ShellWorkspace[],
 ): Promise<LandingWorkspace> {
-  const choice = deriveLandingWorkspace(workspaces, readLastWorkspace(accountId));
+  const choice = deriveLandingWorkspace(
+    workspaces.filter((workspace) => workspace.kind !== undefined),
+    readLastWorkspace(accountId),
+  );
   if (choice.kind !== 'compare-openings') return choice;
   return deriveLandingByOpenings(
     await Promise.all(

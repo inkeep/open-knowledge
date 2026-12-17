@@ -1446,14 +1446,14 @@ const RULES = [
     name: 'union-kind-discriminator',
     subject: 'union',
     expects:
-      'in a JSON request body or a `2xx` JSON reply, at any depth and through the `$ref`s it follows, carries a required `kind` field on every non-`null` branch, with pairwise disjoint closed string literal values (`const` or `enum`, never `x-extensible-enum`) in lowercase `snake_case`',
+      'in a JSON request body or a `2xx` JSON reply, at any depth and through the `$ref`s it follows, requires `kind` on every non-`null` branch. Known branches use disjoint lowercase `snake_case` literals. An open reply may have one fallback whose `kind` excludes all known values with `not.enum`',
     locations: undiscriminatedObjectUnions,
   },
   {
     name: 'kind-is-discriminator',
     subject: 'field',
     expects:
-      'named `kind`, in a JSON request body or a `2xx` JSON reply, at any depth and through the `$ref`s it follows, holds exactly one string literal (`const`, or an `enum` of one value, never `x-extensible-enum`), so a schema that can hold several kinds is an object union with one branch per kind, even when the branches have the same fields',
+      'named `kind`, in a JSON request body or a `2xx` JSON reply, at any depth and through the `$ref`s it follows, holds exactly one string literal (`const` or a single-value `enum`). Only the fallback branch of an open reply union may use `not.enum` to exclude known kinds',
     locations: kindFieldsOfSeveralKinds,
   },
   {
@@ -2569,6 +2569,16 @@ function replyEnumHolds(node: Schema): boolean {
   return !Array.isArray(node.enum) || closed;
 }
 
+function excludedKinds(kind: unknown): string[] | undefined {
+  if (!isSchema(kind) || kind.type !== 'string' || !isSchema(kind.not)) return undefined;
+  const values = kind.not.enum;
+  return Array.isArray(values) &&
+    values.length > 0 &&
+    values.every((value) => typeof value === 'string')
+    ? values
+    : undefined;
+}
+
 function walkReplyEnums(
   node: unknown,
   owner: string,
@@ -2585,6 +2595,7 @@ function walkReplyEnums(
     walkReplyEnums(schemas[target], target, '', schemas, report, seen);
   }
   for (const keyword of SUBSCHEMA_KEYWORDS) {
+    if (keyword === 'not' && field === 'properties/kind' && excludedKinds(node)) continue;
     const subschema = node[keyword];
     if (Array.isArray(subschema))
       subschema.forEach((branch: unknown, index) => {
@@ -3017,37 +3028,67 @@ function leafIsPureObject(leaf: UnionLeaf, schemas: Schemas): boolean {
   );
 }
 
-function unionHasKindDiscriminator(leaves: readonly UnionLeaf[], schemas: Schemas): boolean {
+function unionHasKindDiscriminator(
+  node: Schema,
+  leaves: readonly UnionLeaf[],
+  schemas: Schemas,
+): boolean {
   const seenValues = new Set<string>();
+  let excluded: string[] | undefined;
   for (const leaf of leaves) {
     if (!leafIsPureObject(leaf, schemas)) return false;
     const values = closedSnakeKindValues(leaf, schemas);
-    if (values === undefined) return false;
+    if (values === undefined) {
+      if (node[OPEN_UNION_KEY] !== true || excluded !== undefined) return false;
+      const { properties, required } = recordFields(leaf.schema, schemas);
+      excluded = excludedKinds(properties.kind);
+      if (!required.includes('kind') || !excluded) return false;
+      continue;
+    }
     for (const value of values) {
       if (seenValues.has(value)) return false;
       seenValues.add(value);
     }
   }
-  return true;
+  return excluded === undefined || [...seenValues].every((kind) => excluded.includes(kind));
 }
+
+type SchemaPosition = 'request' | 'reply' | 'openReplyBranch';
+type SchemaVisitor = (
+  node: Schema,
+  owner: string,
+  pointer: string,
+  position: SchemaPosition,
+) => void;
 
 function walkSchemaNodes(
   node: unknown,
   owner: string,
   pointer: string,
   schemas: Schemas,
-  visit: (node: Schema, owner: string, pointer: string) => void,
+  visit: SchemaVisitor,
   seenComponents: Set<string>,
   activeNodes: ReadonlySet<unknown>,
+  position: SchemaPosition = 'reply',
 ): void {
   if (!isSchema(node) || activeNodes.has(node)) return;
   const nextActive = new Set([...activeNodes, node]);
   const target = componentName(node);
-  if (target !== undefined && !seenComponents.has(target)) {
-    seenComponents.add(target);
-    walkSchemaNodes(schemas[target], target, '', schemas, visit, seenComponents, new Set());
+  if (target !== undefined && !seenComponents.has(`${position}:${target}`)) {
+    seenComponents.add(`${position}:${target}`);
+    walkSchemaNodes(
+      schemas[target],
+      target,
+      '',
+      schemas,
+      visit,
+      seenComponents,
+      new Set(),
+      position,
+    );
   }
-  visit(node, owner, pointer);
+  visit(node, owner, pointer, position);
+  const child = position === 'request' ? 'request' : 'reply';
   for (const [name, field] of Object.entries(propertiesOf(node)))
     walkSchemaNodes(
       field,
@@ -3057,17 +3098,30 @@ function walkSchemaNodes(
       visit,
       seenComponents,
       nextActive,
+      child,
     );
   const conditional = Object.hasOwn(node, CONDITION_KEYWORD) ? REPLY_CONDITIONAL_KEYWORDS : [];
-  for (const keyword of [...REPLY_IN_PLACE_KEYWORDS, ...conditional, ...REPLY_VALUE_KEYWORDS])
+  for (const keyword of [...REPLY_IN_PLACE_KEYWORDS, ...conditional, ...REPLY_VALUE_KEYWORDS]) {
+    const openBranch =
+      child === 'reply' &&
+      node[OPEN_UNION_KEY] === true &&
+      (keyword === 'oneOf' || keyword === 'anyOf') &&
+      objectUnionLeaves(node, schemas, [keyword]).length > 0;
     for (const [at, schema] of subschemasUnder(node, keyword, pointer))
-      walkSchemaNodes(schema, owner, at, schemas, visit, seenComponents, nextActive);
+      walkSchemaNodes(
+        schema,
+        owner,
+        at,
+        schemas,
+        visit,
+        seenComponents,
+        nextActive,
+        openBranch ? 'openReplyBranch' : child,
+      );
+  }
 }
 
-function walkBodyAndReplySchemas(
-  source: PatternSource,
-  visit: (node: Schema, owner: string, pointer: string) => void,
-): void {
+function walkBodyAndReplySchemas(source: PatternSource, visit: SchemaVisitor): void {
   const seenComponents = new Set<string>();
   for (const { path, method, operation } of operationsOf(source)) {
     const operationId = String(operation.operationId);
@@ -3089,7 +3143,16 @@ function walkBodyAndReplySchemas(
           JSON_REPLY_MEDIA,
           'schema',
         );
-        walkSchemaNodes(media.schema, owner, at, source.schemas, visit, seenComponents, new Set());
+        walkSchemaNodes(
+          media.schema,
+          owner,
+          at,
+          source.schemas,
+          visit,
+          seenComponents,
+          new Set(),
+          'request',
+        );
       }
     }
     for (const { owner, pointer, schema } of successJsonResponsesOf(
@@ -3107,10 +3170,14 @@ function locationOf(prefix: string, owner: string, pointer: string): string {
   return `${prefix}${segments.map(literalSegment).join('')}`;
 }
 
-function objectUnionLeaves(node: Schema, schemas: Schemas): UnionLeaf[][] {
+function objectUnionLeaves(
+  node: Schema,
+  schemas: Schemas,
+  keywords: readonly ('oneOf' | 'anyOf')[] = ['oneOf', 'anyOf'],
+): UnionLeaf[][] {
   const parentIsObject = hasObjectType(node, schemas);
   const unions: UnionLeaf[][] = [];
-  for (const keyword of ['oneOf', 'anyOf'] as const) {
+  for (const keyword of keywords) {
     const branches = node[keyword];
     if (!Array.isArray(branches)) continue;
     const nonNull = branches.filter((branch) => !isNullSchemaNode(branch, schemas));
@@ -3128,7 +3195,7 @@ function undiscriminatedObjectUnions(source: PatternSource): string[] {
   const { schemas } = source;
   walkBodyAndReplySchemas(source, (node, owner, pointer) => {
     for (const leaves of objectUnionLeaves(node, schemas))
-      if (!unionHasKindDiscriminator(leaves, schemas))
+      if (!unionHasKindDiscriminator(node, leaves, schemas))
         found.add(locationOf('union', owner, pointer));
   });
   return [...found];
@@ -3178,9 +3245,10 @@ function holdsOneLiteral(node: unknown, schemas: Schemas): boolean {
 
 function kindFieldsOfSeveralKinds(source: PatternSource): string[] {
   const found = new Set<string>();
-  walkBodyAndReplySchemas(source, (node, owner, pointer) => {
+  walkBodyAndReplySchemas(source, (node, owner, pointer, position) => {
     const properties = propertiesOf(node);
     if (!Object.hasOwn(properties, REFERENCE_KIND_FIELD)) return;
+    if (position === 'openReplyBranch' && excludedKinds(properties[REFERENCE_KIND_FIELD])) return;
     if (!holdsOneLiteral(properties[REFERENCE_KIND_FIELD], source.schemas))
       found.add(locationOf('kind', owner, pointer));
   });

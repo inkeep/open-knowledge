@@ -1,4 +1,3 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { BRAIN_ACCESS_BLOCKED_REASON } from '@inkeep/openknowledge-core/public-api-values';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
@@ -8,6 +7,7 @@ import { shellQueries } from '@/cloud-web/shell-data';
 import { ConfirmationDialog } from '@/components/confirmation/confirmation';
 import { renderEntityName, renderEntityNameList } from '@/components/entity-name';
 import { type ServerReadOrder, serverReadsLanded } from '@/lib/data/query-client';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import {
   settledWorkspaceHandovers,
@@ -18,8 +18,6 @@ import type { HandedOver, LeaveRefusalReason, SoleOwnedBrain } from '@/lib/data/
 import { namedMessage, type ProseMessage } from '@/lib/named-message';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { toast } from '@/lib/toast';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 export interface WorkspaceLeaveConfirmationProps {
   readonly host: SettingsWriteHost;

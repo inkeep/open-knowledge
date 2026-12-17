@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion } from '../public-api/response-union.ts';
 import { localEndpoint } from './admission.ts';
 
 export const LOCAL_CLOUD_RELEASE_PATH = '/v1/local/cloud-release';
 
-export const LocalCloudReleaseSchema = closedResponseUnion(
+export const LocalCloudReleaseSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -35,14 +35,15 @@ export const LocalCloudReleaseSchema = closedResponseUnion(
     z
       .object({
         kind: z
-          .literal('unknown')
+          .literal('unavailable')
           .meta({ description: 'The Cloud release record was unavailable.' }),
       })
       .meta({
-        id: 'LocalUnknownCloudRelease',
+        id: 'LocalUnavailableCloudRelease',
         description: 'The Cloud release record could not be read.',
       }),
   ]),
+  { id: 'LocalCloudRelease' },
 );
 
 export type LocalCloudRelease = z.infer<typeof LocalCloudReleaseSchema>;
@@ -54,7 +55,7 @@ export const getLocalCloudRelease = procedure(
     operationId: 'local_cloudRelease_get',
     summary: 'Check desktop app compatibility',
     description:
-      'Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unknown` means the release record is unavailable.',
+      'Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unavailable` means the release record is unavailable.',
     tags: ['Cloud release'],
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'read' },

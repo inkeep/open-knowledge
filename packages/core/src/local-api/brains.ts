@@ -5,7 +5,7 @@ import { causes } from '../public-api/errors/causes/index.ts';
 import { BadRequestDetailsSchema } from '../public-api/input-validation-issues.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../public-api/list-count.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion } from '../public-api/response-union.ts';
 import {
   CursorSchema,
   detailedInputHeaders,
@@ -30,7 +30,7 @@ export const LOCAL_BRAIN_UNAVAILABLE_REASONS = [
 
 export type LocalBrainUnavailableReason = (typeof LOCAL_BRAIN_UNAVAILABLE_REASONS)[number];
 
-export const LocalBrainAvailabilitySchema = closedResponseUnion(
+export const LocalBrainAvailabilitySchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -82,16 +82,19 @@ export const LocalBrainAvailabilitySchema = closedResponseUnion(
     z
       .object({
         kind: z
-          .literal('unknown')
+          .literal('unchecked')
           .meta({ description: 'The app could not confirm whether the brain can open.' }),
       })
       .meta({
-        id: 'LocalUnknownBrainAvailability',
+        id: 'LocalUncheckedBrainAvailability',
         description:
           'The app could not check the folder or read its local record in time. Availability is unknown.',
       }),
   ]),
-  { description: 'Whether the brain can be opened from this computer.' },
+  {
+    id: 'LocalBrainAvailability',
+    description: 'Whether the brain can be opened from this computer.',
+  },
 );
 
 export type LocalBrainAvailability = z.infer<typeof LocalBrainAvailabilitySchema>;
@@ -150,7 +153,7 @@ export const listLocalBrains = procedure(
     operationId: 'local_brains_list',
     summary: 'List local brains',
     description:
-      'Lists brains stored in folders on this computer, including those still importing. Excludes brains moved to the cloud. No sign-in is required.\n\nThe first page refreshes the list. Later pages can use results up to 30 seconds old. Restart from the first page to see changes. The event stream sends `brains` when a brain appears or disappears or its server starts or stops. An incomplete check returns `500`.',
+      'Lists local brains, including imports in progress, without sign-in. Excludes brains moved to Cloud.\n\nThe first page refreshes the list. Later pages may be 30 seconds old. The `brains` event signals arrivals, removals and server starts or stops. An incomplete folder check sets `availability.kind` to `unchecked`. A listing failure returns `500`.',
     tags: ['Brains'],
   },
   {

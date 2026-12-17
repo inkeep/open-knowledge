@@ -19,16 +19,15 @@ import {
   LOCAL_ENDPOINT_HOST,
   LOCAL_ME_SETTINGS_PATH,
   LOCAL_ME_SETTINGS_THEMES_PATH,
-  type LocalAccount,
   type LocalBrainDeleteConflictCode,
   type LocalBrainDeleted,
   LocalBrainDeleteQuerySchema,
   type LocalBrains,
   LocalBrainsQuerySchema,
-  type LocalCloudRelease,
   type LocalCloudSlideSourceQuery,
   LocalCloudSlideSourceQuerySchema,
   type LocalEndpointEventType,
+  type LocalEndpointHandlerOutputs,
   type LocalEndpointState,
   type LocalListedBrain,
   type LocalListOrder,
@@ -94,6 +93,8 @@ import {
 } from './me-settings.ts';
 import { isUploadPartRoute } from './upload-routes.ts';
 
+type LocalAccount = LocalEndpointHandlerOutputs['account']['get'];
+type LocalCloudRelease = LocalEndpointHandlerOutputs['cloudRelease']['get'];
 type LoginRegistrationAnswer = z.input<typeof StartAtLoginSchema>;
 
 export type LocalEndpointStartAtLoginChange =

@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: संपादक"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: संपादक। {workspace} में सभी इस ब्रेन को संपादित कर सकते हैं।"
 
@@ -1077,6 +1081,9 @@ msgstr "{name} संग्रहण सीमाओं से अधिक ह�
 
 msgid "{name} looks busy."
 msgstr "{name} में बहुत काम चल रहा है।"
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "ऐसी पहुँच के ज़रिए, जिसे OpenKnowledge का यह संस्करण नहीं पहचानता, {name} शायद अब भी यह फ़ाइल खोल पाएँगे।"
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "ऐसी पहुँच के ज़रिए, जिसे OpenKnowledge का यह संस्करण नहीं पहचानता, {name} शायद अब भी यह पेज खोल पाएँगे।"
@@ -7713,8 +7720,14 @@ msgstr "अमान्य कौशल बंडल: {reasonText}"
 msgid "Invalid skill name."
 msgstr "स्किल का नाम अमान्य है।"
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "निमंत्रण बन गया है, लेकिन OpenKnowledge पुष्टि नहीं कर सका कि ईमेल भेजा गया है या नहीं।"
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "आमंत्रण बनाया गया, लेकिन OpenKnowledge पुष्टि नहीं कर सका कि ईमेल भेजा गया। इसे साझा करने के लिए लिंक कॉपी करें।"
+
+msgid "Invitation created, but the email didn't send."
+msgstr "निमंत्रण बन गया है, लेकिन ईमेल नहीं भेजा जा सका।"
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "आमंत्रण बनाया गया, लेकिन ईमेल नहीं भेजा जा सका। इसे साझा करने के लिए लिंक कॉपी करें।"
@@ -11818,6 +11831,12 @@ msgstr "यह बहाल हुआ या नहीं, जाँचने �
 msgid "Reload the page to keep working with this brain."
 msgstr "इस ब्रेन के साथ काम जारी रखने के लिए पेज फिर से लोड करें।"
 
+msgid "Reload the page to open this workspace."
+msgstr "यह कार्यक्षेत्र खोलने के लिए पेज फिर से लोड करें।"
+
+msgid "Reload the page to see all sharing details."
+msgstr "साझा करने की पूरी जानकारी देखने के लिए पेज फिर से लोड करें।"
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "इसे अद्यतन करने के लिए यह टैब फिर से लोड करें। फिर से लोड होने से पहले आपके संपादन सहेजे जाते हैं।"
 
@@ -11988,6 +12007,9 @@ msgstr "{name} को हटाया गया। वे अब भी यह �
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name} को हटाया गया। वे अब भी यह पेज खोल सकते हैं, क्योंकि कार्यक्षेत्र में सभी खोल सकते हैं।"
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "{fileName} पर {name} की सीधी पहुँच हटा दी गई है"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "{name} की सीधी पहुँच हटा दी गई। वे शायद अब भी यह पेज खोल पाएँगे।"
@@ -17040,6 +17062,18 @@ msgstr "इस ब्रेन में अपलोड जारी रखन�
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "इस ब्रेन के साथ काम जारी रखने के लिए OpenKnowledge अपडेट करें।"
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "यह कार्यक्षेत्र खोलने के लिए OpenKnowledge अपडेट करें।"
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "फ़ाइल में बदलाव की सूचना पढ़ने के लिए OpenKnowledge अपडेट करें।"
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "साझा करने की पूरी जानकारी देखने के लिए OpenKnowledge अपडेट करें।"
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "आप कहाँ ब्रेन बना सकते हैं, यह देखने के लिए OpenKnowledge अपडेट करें।"
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "इस ब्रेन को किसी लोकल फ़ोल्डर से सिंक करने के लिए OpenKnowledge अपडेट करें"

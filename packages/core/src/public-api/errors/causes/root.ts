@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { BrainPermissionSchema } from '../../brain-permissions.ts';
+import { RequiredBrainPermissionSchema } from '../../brain-permissions.ts';
 import { StillMovingRefusalSchema } from '../../families/still-moving.ts';
 import { defineCause } from './define.ts';
 import { SKILL_MOVE_FIELDS } from './skill-move-fields.ts';
@@ -13,9 +13,7 @@ export const ROOT_CAUSES = {
     summary:
       'Your role does not allow this action. Ask someone who manages access to change your role.',
     data: {
-      permission: BrainPermissionSchema.optional().meta({
-        description: 'Permission required for this operation.',
-      }),
+      permission: RequiredBrainPermissionSchema,
       assetPath: AssetPathSchema.optional(),
       strandedDocs: StrandedDocsSchema.optional(),
     },

@@ -5,11 +5,11 @@ import type {
   CommentOperationResult,
   CommentsServiceFailure,
   CommentThreadCounts,
-  CommentThreadPassage,
   CommentThreadRef,
   CommentWriter,
   EditCommentMessageRequest,
   ListCommentThreadsRequest,
+  ServedCommentThreadPassage,
   StoredCommentMessage,
   StoredCommentThread,
   UpdateCommentThreadRequest,
@@ -99,7 +99,7 @@ export type CommentMessageDeletionProviderResult =
   | CommentsProviderFailure;
 
 export type CommentThreadPassagesResult =
-  | { readonly ok: true; readonly passages: ReadonlyMap<string, CommentThreadPassage> }
+  | { readonly ok: true; readonly passages: ReadonlyMap<string, ServedCommentThreadPassage> }
   | CommentsProviderFailure;
 
 export type ListCommentThreadsCommand = ListCommentThreadsRequest & {

@@ -1,10 +1,12 @@
 import type { NativeAccountHolder } from '@inkeep/openknowledge-core/cloud-auth';
 import { appVersionBelowFloor, readCloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
 import { cloudCheckedReleaseVersion } from '@inkeep/openknowledge-core/constants/product';
-import type { LocalCloudRelease } from '@inkeep/openknowledge-core/local-api';
+import type { LocalEndpointHandlerOutputs } from '@inkeep/openknowledge-core/local-api';
 import { createCloudForward, type ForwardAccount } from './forward.ts';
 import type { LocalEndpointCloud, LocalEndpointLogEvent } from './local-endpoint.ts';
 import { createCloudRelay, type RelayAccount } from './relay.ts';
+
+type LocalCloudRelease = LocalEndpointHandlerOutputs['cloudRelease']['get'];
 
 export type EndpointAccount = ForwardAccount &
   RelayAccount &
@@ -32,7 +34,7 @@ async function readReleaseVerdict(
         { event: 'local-endpoint.cloud-release-unread', reason: String(read.reason) },
         'the Cloud’s release record could not be read',
       );
-    return { kind: 'unknown' };
+    return { kind: 'unavailable' };
   }
   const { minAppVersion } = read.release;
   return minAppVersion !== null && appVersionBelowFloor(appVersion, minAppVersion)
@@ -89,7 +91,7 @@ export function localEndpointCloud(
     },
     cloudRelease: () => {
       if (appVersion === undefined) return Promise.resolve({ kind: 'current' });
-      if (simulatingOffline) return Promise.resolve({ kind: 'unknown' });
+      if (simulatingOffline) return Promise.resolve({ kind: 'unavailable' });
       if (releaseRead === undefined) {
         const reading = new AbortController();
         const verdict = readReleaseVerdict(cloudOrigin, appVersion, event, reading.signal).finally(

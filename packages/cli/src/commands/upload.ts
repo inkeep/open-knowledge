@@ -803,11 +803,16 @@ function readOnlyNote(path: string, size: number, shortfall: DocumentBytesShortf
   return `${name} ${reason}, so it is stored as a read-only asset. To edit it as a document, ${fix}, delete the asset, then upload it again.`;
 }
 
+function savedFile(io: CloudCliIo, json: boolean, raw: Readonly<Record<string, unknown>>): number {
+  io.out(json ? JSON.stringify(raw) : 'The file is saved. Update the CLI to see its details.');
+  return EXIT.ok;
+}
+
 function importedShortfall(
   imported: ImportedFile,
   bytes: Uint8Array,
 ): DocumentBytesShortfall | undefined {
-  if (imported.kind === 'document') return undefined;
+  if (imported.kind !== 'asset') return undefined;
   switch (knownStoredFileReason(imported.assetReason ?? undefined)) {
     case undefined:
       return documentBytesShortfall(bytes);
@@ -891,6 +896,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
     return importFailureExit(error, name, fail, sentTo === undefined ? 'read' : 'create');
   }
   const { body: imported, status } = answer;
+  if (imported.kind === 'unknown') return savedFile(io, markdown.json, imported.raw);
   if (status === 200) io.err(alreadyHeld(imported.path));
   const renamed = status === 201 && basename(imported.path) !== name;
   if (renamed)
@@ -1336,12 +1342,15 @@ async function uploadParsed(
     return EXIT.ok;
   };
   const landed = (result: UploadResult): number => {
+    if (result.kind === 'unknown') return savedFile(io, json, result.raw);
     if (result.kind === 'asset') return landedFile(result.asset, result.storedEtag, result.deduped);
     if (result.document === null) return gone();
     io.out(printed({ kind: 'document', document: result.document, deduped: result.deduped }, json));
     return EXIT.ok;
   };
   switch (outcome.kind) {
+    case 'unknown':
+      return savedFile(io, json, outcome.raw);
     case 'completed': {
       for (const detail of storageWarnings) io.err(`warning: ${detail}`);
       const { result } = outcome.completed;

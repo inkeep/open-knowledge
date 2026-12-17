@@ -32,6 +32,7 @@ import {
   preparePendingBrainWrite,
   readPendingBrains,
   recordUnappliedBrainWrite,
+  rememberSetupPageReceipt,
   takesPendingWriting,
   type WritingCarryTarget,
 } from './pending-brain-record';
@@ -332,12 +333,13 @@ async function importWritingPage(
   const request = JSON.stringify([brainId, copy.branch, path, digest]);
   const attempt = preparePendingBrainWrite(copy.accountId, fromBrainId, request);
   if (attempt === undefined) throw new PendingWritingMarkFailedError(brainId);
-  if (attempt.status === 'verify') {
-    const current = await api.brains.documents.content.lookup({ brainId, path });
-    if (current.document.path !== path || current.content !== markdown)
+  const verifyPath = async (assignedPath: string) => {
+    const current = await api.brains.documents.content.lookup({ brainId, path: assignedPath });
+    if (current.document.path !== assignedPath || current.content !== markdown)
       throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
-    return path;
-  }
+    return assignedPath;
+  };
+  if (attempt.status === 'verify') return verifyPath(attempt.verifyPath ?? path);
   const { body: imported } = await api.brains.files
     .import({
       brainId,
@@ -356,6 +358,14 @@ async function importWritingPage(
         );
       throw error;
     });
+  if (imported.kind === 'unknown') {
+    const assigned = imported.raw.path;
+    const verify = typeof assigned === 'string' && assigned.length > 0 ? assigned : path;
+    rememberSetupPageReceipt(copy.accountId, fromBrainId, request, attempt.idempotencyKey, {
+      verifyPath: verify,
+    });
+    return verifyPath(verify);
+  }
   if (imported.kind === 'document') {
     if (attempt.status === 'new') return imported.path;
     const current = await api.brains.documents.content.get({ brainId, documentId: imported.id });

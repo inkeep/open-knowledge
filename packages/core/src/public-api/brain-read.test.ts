@@ -42,11 +42,14 @@ describe('the brain kind', () => {
     expect(BrainSchema.parse(localRead).kind).toBe('local');
   });
 
-  it('refuses a kind the closed union does not declare', () => {
+  it('rejects undeclared brain kinds on the server', () => {
     expect(BrainSchema.safeParse({ ...cloudRead, kind: 'remote' }).success).toBe(false);
   });
 
-  it('narrows to a Cloud brain unless kind is local', () => {
+  it('accepts only a Cloud brain', () => {
+    expect(() => onlyCloudBrain({ kind: 'unknown', raw: { kind: 'remote' } })).toThrow(
+      'Unrecognized brain storage',
+    );
     expect(onlyCloudBrain(BrainSchema.parse(cloudRead)).workspaceId).toBe(identity.workspaceId);
     expect(() => onlyCloudBrain(BrainSchema.parse(localRead))).toThrow(
       'Brain local is kept on a computer, not in Cloud.',

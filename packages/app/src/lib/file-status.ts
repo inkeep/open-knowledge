@@ -29,6 +29,7 @@ const rank = {
   'storage-full': 2,
   'storage-quota': 2,
   'cloud-outdated': 2,
+  unverified: 2,
   'not-saved': 3,
 } as const satisfies Record<FileStatus['kind'], number>;
 

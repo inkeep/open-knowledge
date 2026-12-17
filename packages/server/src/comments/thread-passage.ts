@@ -5,7 +5,10 @@ import {
   normalizeBridge,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
-import type { CommentTarget, CommentThreadPassage } from '@inkeep/openknowledge-core/comments-api';
+import type {
+  CommentTarget,
+  ServedCommentThreadPassage,
+} from '@inkeep/openknowledge-core/comments-api';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
@@ -18,7 +21,7 @@ export interface CommentPassageThread {
 }
 
 interface ThreadPassages {
-  readonly passages: ReadonlyMap<string, CommentThreadPassage>;
+  readonly passages: ReadonlyMap<string, ServedCommentThreadPassage>;
   readonly searched: number;
 }
 
@@ -28,7 +31,7 @@ function commentThreadPassages(
 ): ThreadPassages {
   const marked = findCommentThreadRangesByThread(doc);
   let resolveQuote: ReturnType<typeof createAnchorReporter> | undefined;
-  const passages = new Map<string, CommentThreadPassage>();
+  const passages = new Map<string, ServedCommentThreadPassage>();
   let searched = 0;
   for (const { threadId, target } of threads) {
     if (target.kind !== 'text') continue;

@@ -184,6 +184,41 @@ describe('Shared files on brain People and access', () => {
     );
   });
 
+  test('shows an unfamiliar grant without offering to remove it as a person', async () => {
+    const { fake } = mount([]);
+    fake.replaceEveryAnswer('brains.documentShares.list', {
+      items: [{ kind: 'group' }],
+      nextCursor: null,
+    });
+    const table = await sharedFilesTable();
+    expect(within(table).getByText('Reload the page to see all sharing details.')).toBeVisible();
+    expect(within(table).queryByRole('button')).toBeNull();
+  });
+
+  test('an unfamiliar grant might still let someone open a file after a direct share is removed', async () => {
+    const file = share(RAVI, 'Plan', '2026-11-10T10:00:00.000Z');
+    const h = mount([file]);
+    h.fake.replaceEveryAnswer('brains.documentShares.list', {
+      items: [file, { kind: 'group', document: file.document }],
+      nextCursor: null,
+    });
+    await sharedFilesTable();
+    await h.user.click(
+      screen.getByRole('button', { name: 'More actions for Plan shared with Ravi Menon' }),
+    );
+    await h.user.click(await screen.findByRole('menuitem', { name: 'Stop sharing with Ravi' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveAccessibleDescription(
+      "Ravi Menon may still be able to open this file through access this version of OpenKnowledge doesn't recognize.",
+    );
+    await h.user.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
+    expect(
+      await screen.findByRole('dialog', {
+        name: "Removed Ravi Menon's direct access to Plan",
+      }),
+    ).toBeVisible();
+  });
+
   test('lists a file shared with a role this version does not know, with no role named', async () => {
     mount([
       { ...share(SAM, 'plan', '2026-11-01T10:00:00.000Z'), role: 'commenter' },

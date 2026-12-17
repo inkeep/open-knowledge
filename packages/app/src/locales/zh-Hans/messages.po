@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}：{fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}：编辑者"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}：编辑者。{workspace} 中的所有人都可以编辑此大脑。"
 
@@ -1077,6 +1081,9 @@ msgstr "{name} 已超出存储空间上限。"
 
 msgid "{name} looks busy."
 msgstr "{name} 看起来很忙。"
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "{name} 可能仍能通过此版本的 OpenKnowledge 无法识别的访问权限打开此文件。"
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "{name} 可能仍能通过此版本的 OpenKnowledge 无法识别的访问权限打开此页面。"
@@ -7713,8 +7720,14 @@ msgstr "无效的技能包：{reasonText}"
 msgid "Invalid skill name."
 msgstr "技能名称无效。"
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "已创建邀请，但 OpenKnowledge 无法确认邮件是否已发送。"
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "邀请已创建，但 OpenKnowledge 无法确认邮件是否已发送。请复制链接进行分享。"
+
+msgid "Invitation created, but the email didn't send."
+msgstr "已创建邀请，但邮件未能发送。"
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "邀请已创建，但邮件未能发送。请复制链接进行分享。"
@@ -11818,6 +11831,12 @@ msgstr "请重新加载页面，查看是否已恢复。"
 msgid "Reload the page to keep working with this brain."
 msgstr "请重新加载页面以继续使用这个大脑。"
 
+msgid "Reload the page to open this workspace."
+msgstr "请重新加载页面以打开此工作区。"
+
+msgid "Reload the page to see all sharing details."
+msgstr "请重新加载页面以查看所有共享详情。"
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "重新加载这个标签页即可更新到最新。重新加载前会先保存你的编辑。"
 
@@ -11988,6 +12007,9 @@ msgstr "已移除 {name}。对方仍可以打开此页面，因为 {workspace} �
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "已移除 {name}。对方仍可以打开此页面，因为工作区中的所有人都可以。"
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "已移除 {name} 对 {fileName} 的直接访问权限"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "已移除 {name} 的直接访问权限。对方可能仍能打开此页面。"
@@ -17040,6 +17062,18 @@ msgstr "更新 OpenKnowledge 以继续上传到此大脑。"
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "请更新 OpenKnowledge 以继续使用这个大脑。"
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "请更新 OpenKnowledge 以打开此工作区。"
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "请更新 OpenKnowledge 以查看文件变更通知。"
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "请更新 OpenKnowledge 以查看所有共享详情。"
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "请更新 OpenKnowledge，查看你可以在哪些工作区创建大脑。"
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "请更新 OpenKnowledge，以便将此大脑同步到本地文件夹"

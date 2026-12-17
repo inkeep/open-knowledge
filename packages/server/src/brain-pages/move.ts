@@ -64,6 +64,7 @@ interface MovePathInput {
   readonly documentCondition?: DocumentMutationCondition;
   readonly assertEtag?: (etag: string) => void;
   readonly assertFolder?: () => void;
+  readonly captureMovedFolder?: (fromPath: string) => Promise<void>;
   readonly kind?: 'file' | 'folder' | 'asset';
   readonly fromPath: string;
   readonly toPath: string;
@@ -204,6 +205,7 @@ export async function moveBrainPath(
       to,
       ...mutation,
       ...(input.assertFolder && { assertFolder: input.assertFolder }),
+      ...(input.captureMovedFolder && { captureMovedFolder: input.captureMovedFolder }),
     });
     if (!result.ok) throw docRenameRefusal(result, { toPath: input.toPath, to, source });
     return renamePathSuccess(application, result);

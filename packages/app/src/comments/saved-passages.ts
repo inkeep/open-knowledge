@@ -74,6 +74,7 @@ function newEntry(thread: CommentThread, key: string): PassageEntry {
 }
 
 function samePassage(a: CommentThreadPassage, b: CommentThreadPassage): boolean {
+  if (a.kind === 'unknown') return b.kind === 'unknown';
   if (a.kind === 'current') return b.kind === 'current' && a.text === b.text;
   return b.kind === 'lost' && a.reason === b.reason;
 }

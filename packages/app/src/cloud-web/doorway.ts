@@ -5,6 +5,7 @@ import { isDesktopPage } from '@/lib/brain-capabilities';
 import { hasAccountSessionEnded } from '@/lib/brain-session-ended';
 import { clients } from '@/lib/data/clients/installed-clients';
 import type { BillingCheckoutStart } from '@/settings/sections/billing-view';
+import { ACCOUNT_WORKSPACES_PATH } from './account-return';
 import { askThisComputerWhoIsSignedIn } from './desktop-window/this-computer-account';
 import { readThisComputerLanding } from './desktop-window/this-computer-landing';
 import {
@@ -104,6 +105,8 @@ async function followDestination(
         to: '/$workspace/~/settings/$',
         params: { workspace: destination.workspace, _splat: destination.section },
       });
+    case 'account-workspaces':
+      throw redirect({ to: ACCOUNT_WORKSPACES_PATH });
     case 'setup':
     case 'this-computer':
       if (servesThisComputer()) return landOnThisComputer();

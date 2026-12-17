@@ -1,5 +1,4 @@
 import { workspaceSettingsPathById } from '@inkeep/openknowledge-core/notifications-api';
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useRouter } from '@tanstack/react-router';
@@ -29,6 +28,7 @@ import {
   isBrainTransferTarget,
 } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { settingsPageOpener } from '@/lib/data/settings-write-notice';
 import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
@@ -119,8 +119,6 @@ import { WorkspaceGate } from './WorkspaceGate';
 import { WorkspaceSettingsSkeleton } from './WorkspaceSettingsSkeleton';
 import { WorkspaceSignedOutPage } from './WorkspaceSignedOutPage';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
-
 export function SettingsPage({
   arrivalPath,
   shownName,
@@ -194,7 +192,7 @@ const BRAIN_SCREEN_SECTIONS = {
       workspaceAlias={screen.workspace.alias}
       deleted={screen.toWorkspace}
       moved={screen.toBrain}
-      peopleLink={screen.workspace.kind === 'personal' ? null : screen.peopleLink}
+      peopleLink={screen.workspace.kind === 'team' ? screen.peopleLink : null}
       settingUp={screen.settingUp}
     />
   ),
@@ -209,7 +207,7 @@ const BRAIN_SCREEN_SECTIONS = {
     />
   ),
   [SETTINGS_PEOPLE_SECTION]: (screen) =>
-    !screen.peopleReadable ? (
+    !screen.peopleReadable || screen.workspace.kind === undefined ? (
       screen.toGeneral()
     ) : screen.workspace.kind === 'personal' ? (
       <BrainSharedFilesSection

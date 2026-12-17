@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: Penyunting"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: Penyunting. Semua orang di {workspace} dapat menyunting otak ini."
 
@@ -1077,6 +1081,9 @@ msgstr "{name} melebihi batas penyimpanan."
 
 msgid "{name} looks busy."
 msgstr "{name} kelihatan sibuk."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "{name} mungkin masih dapat membuka berkas ini melalui akses yang tidak dikenali oleh versi OpenKnowledge ini."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "{name} mungkin masih dapat membuka halaman ini melalui akses yang tidak dikenali oleh versi OpenKnowledge ini."
@@ -7713,8 +7720,14 @@ msgstr "Bundel keterampilan tidak valid: {reasonText}"
 msgid "Invalid skill name."
 msgstr "Nama keterampilan tidak valid."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "Undangan dibuat, tetapi OpenKnowledge tidak dapat memastikan apakah email sudah terkirim."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "Undangan dibuat, tetapi OpenKnowledge tidak dapat memastikan email terkirim. Salin tautan untuk membagikannya."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "Undangan dibuat, tetapi email tidak terkirim."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "Undangan dibuat, tetapi email tidak terkirim. Salin tautan untuk membagikannya."
@@ -11818,6 +11831,12 @@ msgstr "Muat ulang halaman untuk memeriksa apakah item sudah dipulihkan."
 msgid "Reload the page to keep working with this brain."
 msgstr "Muat ulang halaman agar bisa terus bekerja dengan otak ini."
 
+msgid "Reload the page to open this workspace."
+msgstr "Muat ulang halaman untuk membuka ruang kerja ini."
+
+msgid "Reload the page to see all sharing details."
+msgstr "Muat ulang halaman untuk melihat semua detail berbagi."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "Muat ulang tab ini untuk memperbaruinya. Suntingan Anda disimpan sebelum tab dimuat ulang."
 
@@ -11988,6 +12007,9 @@ msgstr "{name} dihapus. Mereka masih dapat membuka halaman ini, karena semua ora
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name} dihapus. Mereka masih dapat membuka halaman ini, karena semua orang di ruang kerja dapat membukanya."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "Akses langsung {name} ke {fileName} telah dihapus"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "Akses langsung {name} dihapus. Mereka mungkin masih dapat membuka halaman ini."
@@ -17040,6 +17062,18 @@ msgstr "Perbarui OpenKnowledge untuk terus mengunggah ke otak ini."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Perbarui OpenKnowledge agar bisa terus bekerja dengan otak ini."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "Perbarui OpenKnowledge untuk membuka ruang kerja ini."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "Perbarui OpenKnowledge untuk membaca pemberitahuan perubahan berkas."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "Perbarui OpenKnowledge untuk melihat semua detail berbagi."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "Perbarui OpenKnowledge untuk melihat di mana Anda dapat membuat otak."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "Perbarui OpenKnowledge untuk menyinkronkan otak ini ke folder lokal"

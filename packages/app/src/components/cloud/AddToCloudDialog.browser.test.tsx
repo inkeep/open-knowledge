@@ -785,6 +785,41 @@ test('a read-only workspace in the picker says it is read-only instead of sendin
   expect(screen.queryByTestId('add-to-cloud-no-creatable')).toBeNull();
 });
 
+test.for(['alone', 'with a workspace closed by role'])(
+  'an unfamiliar workspace %s calls for an update to check brain creation',
+  async (scenario) => {
+    runOnPlatform('darwin');
+    const bridge = pickerBridge([
+      {
+        workspaceId: 'ws-acme',
+        name: 'Acme',
+        alias: 'acme',
+        kind: null,
+        canCreate: false,
+        readOnly: false,
+      },
+      ...(scenario === 'alone'
+        ? []
+        : REVIEW_PREVIEW.workspaces.filter((workspace) => !workspace.canCreate)),
+    ]);
+    renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
+
+    const review = await screen.findByRole('button', { name: 'Review' });
+    const guidance = 'Update OpenKnowledge to see where you can create a brain.';
+    expect(await screen.findByText(guidance)).toBeVisible();
+    expect(review).toBeDisabled();
+    expect(review).toHaveAccessibleDescription(guidance);
+    expect(screen.getByTestId('add-to-cloud-workspaces')).toHaveAccessibleDescription(guidance);
+    const choice = await workspaceChoice('ws-acme');
+    expect(noteOf(choice)).toBe(guidance);
+    expect(screen.queryByText(/Ask a workspace admin/)).toBeNull();
+    if (scenario !== 'alone')
+      expect(noteOf(screen.getByTestId('add-to-cloud-workspace-ws-globex'))).toContain(
+        'Ask one of its admins',
+      );
+  },
+);
+
 test('a workspace closed by role still sends people to its admins beside a read-only one', async () => {
   const bridge = movePickerBridge([
     {

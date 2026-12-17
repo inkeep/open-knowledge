@@ -164,7 +164,10 @@ describe('an open document with unsaved typing whose file moves outside the app'
     writeFileSync(rig.file, '# Doc\n\nShared paragraph, edited outside.\n\nTail.\n');
     await recheckLocalFiles(rig.server);
     await pollUntil(
-      async () => ((await fetchDocNotices()) ?? []).some((notice) => notice.path === rig.docName),
+      async () =>
+        ((await fetchDocNotices()) ?? []).some(
+          (notice) => notice.kind !== 'unknown' && notice.path === rig.docName,
+        ),
       10_000,
       50,
       'the both-kept notice',
@@ -173,17 +176,22 @@ describe('an open document with unsaved typing whose file moves outside the app'
     renameSync(rig.file, rig.moved);
     await awaitMovedTo(rig.client, rig.movedName);
     await pollUntil(
-      async () => ((await fetchDocNotices()) ?? []).some((notice) => notice.path === rig.movedName),
+      async () =>
+        ((await fetchDocNotices()) ?? []).some(
+          (notice) => notice.kind !== 'unknown' && notice.path === rig.movedName,
+        ),
       10_000,
       50,
       'the notice at the new name',
     );
 
     const notices = (await fetchDocNotices()) ?? [];
-    expect(notices.filter((notice) => notice.path === rig.docName)).toEqual([]);
-    expect(notices.filter((notice) => notice.path === rig.movedName)).toEqual([
-      expect.objectContaining({ kind: 'both_kept', file: rig.movedName }),
-    ]);
+    expect(
+      notices.filter((notice) => notice.kind !== 'unknown' && notice.path === rig.docName),
+    ).toEqual([]);
+    expect(
+      notices.filter((notice) => notice.kind !== 'unknown' && notice.path === rig.movedName),
+    ).toEqual([expect.objectContaining({ kind: 'both_kept', file: rig.movedName })]);
   }, 60_000);
 });
 

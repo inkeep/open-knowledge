@@ -187,7 +187,10 @@ test("a workspace's alias is read from the page that lists it, without waiting o
       pages += 1;
       if (pages > 1) throw new TypeError('the next page is unreachable');
       return Response.json({
-        items: [workspaceItem('ws-other', []), workspaceItem('ws-target', [], 'target-slug')],
+        items: [
+          workspaceItem('ws-other', []),
+          { ...workspaceItem('ws-target', [], 'target-slug'), kind: 'organization' },
+        ],
         nextCursor: 'next',
       });
     },

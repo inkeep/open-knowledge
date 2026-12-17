@@ -55,6 +55,7 @@ test('project roles and action permissions are separate closed vocabularies', ()
     expect(BrainRoleSchema.parse(role)).toBe(role);
     expect(BrainPermissionSchema.safeParse(role).success).toBe(false);
   }
+  expect(BrainPermissionSchema.safeParse('can_archive').success).toBe(false);
   for (const permission of BrainPermissionSchema.options) {
     expect(BrainPermissionSchema.parse(permission)).toBe(permission);
     expect(BrainRoleSchema.safeParse(permission).success).toBe(false);

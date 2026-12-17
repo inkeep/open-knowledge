@@ -53,7 +53,7 @@ import { shellQueries } from './shell-data';
 import type { ShellWorkspace } from './shell-lists';
 import { type StorageRemedy, storageRemedy } from './storage-remedy';
 
-type WorkspaceRead = PublicApiOutputs['workspaces']['get'];
+type WorkspaceRead = Exclude<PublicApiOutputs['workspaces']['get'], { kind: 'unknown' }>;
 
 const PENDING_ROWS = ['first', 'second', 'third'] as const;
 

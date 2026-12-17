@@ -86,7 +86,7 @@ export function startAtLoginPsLine(
       : (START_AT_LOGIN_SYSTEM_TEXT[startAtLogin.system] ?? 'system could not be read');
   return [
     'Start at login',
-    `${startAtLoginLabel(startAtLogin.chosen, platform).toLowerCase()} · ${system}`,
+    `${(startAtLoginLabel(startAtLogin.chosen, platform) ?? 'Unknown').toLowerCase()} · ${system}`,
   ];
 }
 

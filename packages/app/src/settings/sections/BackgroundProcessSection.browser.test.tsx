@@ -342,6 +342,14 @@ test('a change waits for the process, and the control then shows its answer rath
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+test('a future login choice still offers the macOS approval action', async () => {
+  const calls = installHostBridge('running');
+  renderDevicePage(startupDevice({ chosen: 'minimized', system: 'needs_approval' }));
+  await expect.element(page.getByText('Unknown')).toBeVisible();
+  await page.getByRole('button', { name: 'Open System Settings' }).click();
+  await waitFor(() => expect(calls).toEqual(['open-login-items']));
+});
+
 test('a login start macOS holds for approval shows Off with no way to change it here, opens Login Items, and shows the choice once approved and the window is back', async () => {
   const calls = installHostBridge('running');
   const device = startupDevice({ chosen: 'app', system: 'needs_approval' });
@@ -561,6 +569,15 @@ test('a change answer that arrives after a newer read does not replace that read
   reply.resolve({ chosen: 'off', system: 'not_registered' });
   await expect.element(loginControl()).toBeEnabled();
   await expect.element(loginControl()).toHaveTextContent('Menu bar only');
+});
+
+test('an unfamiliar login choice stays unselected and unchanged', async () => {
+  installBridge();
+  const device = startupDevice({ chosen: 'minimized', system: 'not_registered' });
+  renderDevicePage(device);
+  await expect.element(page.getByText('Unknown')).toBeVisible();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(device.startAtLogin.asked).toEqual([]);
 });
 
 test('an answer whose system part could not be read shows Unknown with the note', async () => {

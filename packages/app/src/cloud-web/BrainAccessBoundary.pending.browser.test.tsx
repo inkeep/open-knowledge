@@ -171,6 +171,7 @@ test('when the Brain is ready, the permissions its setup answered for count for 
     const answeredReady = brainReady;
     if (answeredReady) await readyAnswer;
     return Response.json({
+      kind: 'cloud',
       id: brainId,
       workspaceId,
       name: 'Roadmap',

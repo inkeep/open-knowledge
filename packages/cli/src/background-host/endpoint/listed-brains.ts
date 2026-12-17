@@ -1,13 +1,16 @@
 import { basename } from 'node:path';
 import type {
-  LocalBrainAvailability,
   LocalBrainUnavailableReason,
+  LocalEndpointHandlerOutputs,
   LocalListedBrain,
 } from '@inkeep/openknowledge-core/local-api';
 import { epochMillisToIso } from '@inkeep/openknowledge-core/public-api';
 import type { LocalBrainEntry } from '@inkeep/openknowledge-local-brain';
 import type { FirstImportStatus } from '../../brain-checks/first-import.ts';
 import type { CheckedBrain } from '../../brain-checks/questions.ts';
+
+type LocalBrainAvailability =
+  LocalEndpointHandlerOutputs['brains']['list']['items'][number]['availability'];
 
 type DiscoveryReason = Extract<LocalBrainEntry, { readonly kind: 'unavailable' }>['reason'];
 
@@ -23,10 +26,10 @@ const AVAILABILITY_BY_REASON: Readonly<Record<DiscoveryReason, LocalBrainAvailab
   'not-yet-named': { kind: 'available' },
   'folder-missing': unavailable('folder-missing'),
   'folder-changed': unavailable('folder-missing'),
-  'folder-unreadable': { kind: 'unknown' },
-  'marker-unreadable': { kind: 'unknown' },
-  'database-busy': { kind: 'unknown' },
-  'not-answered': { kind: 'unknown' },
+  'folder-unreadable': { kind: 'unchecked' },
+  'marker-unreadable': { kind: 'unchecked' },
+  'database-busy': { kind: 'unchecked' },
+  'not-answered': { kind: 'unchecked' },
   'folder-newer-release': unavailable('newer-version'),
   'newer-schema': unavailable('newer-version'),
   'unreadable-database': unavailable('damaged'),

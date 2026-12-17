@@ -2,7 +2,9 @@ import {
   type BrainListingPageSchema,
   can,
   knownBrainAudience,
+  knownRows,
   readWorkspaceCapabilities,
+  type UnknownVariant,
   type WorkspacePageSchema,
   whyNot,
 } from '@inkeep/openknowledge-core/public-api';
@@ -18,7 +20,7 @@ import { type WorkspaceAccess, workspaceAccessOf } from '@/settings/sections/bil
 type WorkspacePage = z.output<typeof WorkspacePageSchema>;
 type BrainPage = z.output<typeof BrainListingPageSchema>;
 
-type WorkspaceEntry = WorkspacePage['items'][number];
+type WorkspaceEntry = Exclude<WorkspacePage['items'][number], UnknownVariant>;
 
 export function callerMembershipPending(
   capabilities: ReturnType<typeof readWorkspaceCapabilities>,
@@ -77,15 +79,33 @@ export interface ListedShellWorkspace {
   readonly entry: WorkspaceEntry;
 }
 
-export function shellWorkspaces(page: WorkspacePage): readonly ShellWorkspace[] {
-  return listedShellWorkspaces(page).map(({ shell }) => shell);
+export function shellWorkspaces(
+  page: WorkspacePage & { otherWorkspaces?: readonly UnknownVariant[] },
+): readonly ShellWorkspace[] {
+  const known = listedShellWorkspaces(page).map(({ shell }) => shell);
+  const others = page.otherWorkspaces ?? page.items.filter((entry) => entry.kind === 'unknown');
+  for (const { raw } of others) {
+    if (typeof raw.name !== 'string') continue;
+    known.push({
+      workspaceId: typeof raw.id === 'string' ? raw.id : raw.name,
+      name: raw.name,
+      alias: typeof raw.alias === 'string' ? raw.alias : '',
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+      canManageBilling: false,
+      canUpdate: false,
+      canManageMembers: false,
+      sharesName: false,
+    });
+  }
+  return known;
 }
 
 export function listedShellWorkspaces(page: WorkspacePage): readonly ListedShellWorkspace[] {
   const nameCounts = new Map<string, number>();
-  for (const workspace of page.items)
+  const items = knownRows(page.items);
+  for (const workspace of items)
     nameCounts.set(workspace.name, (nameCounts.get(workspace.name) ?? 0) + 1);
-  return page.items.map((workspace) => {
+  return items.map((workspace) => {
     const capabilities = readWorkspaceCapabilities(workspace.capabilities);
     return {
       entry: workspace,

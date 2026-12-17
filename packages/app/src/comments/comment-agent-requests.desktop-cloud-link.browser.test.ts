@@ -147,10 +147,13 @@ function showCloudBrainInDesktopWindow(): void {
     }),
   );
   endpoint.answerCloud('brains.get', () =>
-    Response.json({ projectId: BRAIN_ID, workspaceId: 'workspace', alias: 'docs' }),
+    Response.json({ kind: 'cloud', projectId: BRAIN_ID, workspaceId: 'workspace', alias: 'docs' }),
   );
   endpoint.answerCloud('workspaces.list', () =>
-    Response.json({ items: [{ id: 'workspace', alias: 'acme' }], nextCursor: null }),
+    Response.json({
+      items: [{ kind: 'team', id: 'workspace', alias: 'acme', name: 'Acme' }],
+      nextCursor: null,
+    }),
   );
   enterBrain({
     brain: {

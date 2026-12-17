@@ -70,7 +70,7 @@ const OPENED_LATER_BUT_UNKNOWN: LocalListedBrain = {
   lastOpenedAt: '2026-11-15T09:00:00.000Z',
   createdAt: null,
   folder: '/Volumes/Shared/Notes',
-  availability: { kind: 'unknown' },
+  availability: { kind: 'unchecked' },
 };
 
 const OPENED_LATER_BUT_UNAVAILABLE: LocalListedBrain = {

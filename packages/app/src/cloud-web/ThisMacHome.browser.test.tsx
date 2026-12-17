@@ -211,10 +211,12 @@ describe('the actions on Home with brains', () => {
     const brains = (
       [
         ['alpha', 'Alpha', { kind: 'available' }],
-        ['beta', 'Beta', { kind: 'unknown' }],
+        ['beta', 'Beta', { kind: 'unchecked' }],
         ['gamma', 'Gamma', { kind: 'setting_up' }],
         ['delta', 'Delta', { kind: 'setup_incomplete' }],
         ['echo', 'Echo', { kind: 'unavailable', reason: 'damaged' }],
+        ['foxtrot', 'Foxtrot', { kind: 'unknown', raw: { kind: 'unknown' } }],
+        ['golf', 'Golf', { kind: 'unknown', raw: { kind: 'archived' } }],
       ] as const satisfies readonly (readonly [string, string, LocalBrainAvailability])[]
     ).map(([brainId, name, availability], index) =>
       localBrain(brainId, name, { availability, lastOpenedAt: openedAgo((index + 1) * HOUR) }),
@@ -227,7 +229,7 @@ describe('the actions on Home with brains', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New file' });
     await userEvent.click(within(dialog).getByRole('combobox'));
     const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['Alpha', 'Beta']);
+    expect(options.map((option) => option.textContent)).toEqual(['Alpha', 'Beta', 'Foxtrot']);
     await userEvent.click(screen.getByRole('option', { name: 'Beta' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
 

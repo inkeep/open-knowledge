@@ -215,7 +215,14 @@ function sampleOf(field: unknown, schemas: Readonly<Record<string, unknown>> = {
     );
   if (field.type === 'boolean') return false;
   if (field.type === 'null') return null;
-  if (field.type === 'integer' || field.type === 'number') return 0;
+  if (field.type === 'integer' || field.type === 'number')
+    return typeof field.minimum === 'number' ? field.minimum : 0;
+  if (field.pattern === '^[^:.]+[.:][0-9]+$') return 'revision:1';
+  if (typeof field.pattern === 'string' && field.pattern.startsWith('^saved-'))
+    return 'saved-notes';
+  if (field.format === 'uuid') return 'a6cc36e2-99b5-4a5b-8acc-886b857d3a57';
+  if (field.pattern === '^sha256:[0-9a-f]{64}$') return `sha256:${'0'.repeat(64)}`;
+  if (typeof field.pattern === 'string' && field.pattern.startsWith('^"')) return '"revision"';
   if (field.format === 'date-time') return '2026-12-14T00:00:00.000Z';
   if (field.format === 'email') return 'later@example.com';
   if (field.format === 'uri') return 'https://example.com/later';
@@ -546,31 +553,54 @@ describe('the public OpenAPI document’s HTTP error codes', () => {
 });
 
 describe('the public OpenAPI document’s replies that carry warnings', () => {
+  it('publishes future matches on upload creation while keeping 201 for reservations', async () => {
+    const document = await buildPublicApiDocument();
+    const create = operationsOf(document).find(
+      (entry) => entry.operationId === 'brains_uploads_create',
+    );
+    expect(create?.responses?.['200']?.content?.['application/json']?.schema).toEqual({
+      $ref: '#/components/schemas/UploadExisting',
+    });
+    const existing = compiler(document)({ $ref: '#/components/schemas/UploadExisting' });
+    const fields = { requestId: null, pageUrl: null };
+    expect(existing({ ...fields, kind: 'upload' })).toBe(false);
+    expect(existing({ ...fields, kind: 'existing_video' })).toBe(true);
+    expect(document.components?.schemas?.UploadExisting).toMatchObject({
+      [OPEN_UNION_KEY]: true,
+      oneOf: ['UploadExistingAsset', 'UploadExistingDocument', 'UnknownUploadExisting'].map(
+        (model) => ({ $ref: `#/components/schemas/${model}` }),
+      ),
+    });
+    expect(create?.responses?.['201']?.content?.['application/json']?.schema).toEqual({
+      $ref: '#/components/schemas/UploadCreated',
+    });
+  });
+
   it('composes execution warnings with the applied and refused outcomes only', async () => {
     const document = await buildPublicApiDocument();
     expect(document.components?.schemas?.FolderSyncOperationResult).toEqual({
       description: expect.any(String),
-      'x-openknowledge-closed-union': true,
-      oneOf: ['FolderSyncAppliedOperationOutcome', 'FolderSyncRefusedOperationOutcome'].map(
-        (model) => ({ allOf: [{ $ref: `#/components/schemas/${model}` }, INLINE_WARNINGS] }),
-      ),
+      [OPEN_UNION_KEY]: true,
+      oneOf: [
+        ...['FolderSyncAppliedOperationOutcome', 'FolderSyncRefusedOperationOutcome'].map(
+          (model) => ({ allOf: [{ $ref: `#/components/schemas/${model}` }, INLINE_WARNINGS] }),
+        ),
+        { $ref: '#/components/schemas/UnknownFolderSyncOperationResult' },
+      ],
     });
   });
 
   it('composes optional warnings with both import branches', async () => {
     const document = await buildPublicApiDocument();
+    expect(document.components?.schemas?.ImportedFileItem).toMatchObject({
+      [OPEN_UNION_KEY]: true,
+      oneOf: ['Document', 'UploadedAsset', 'UnknownImportedFileItem'].map((model) => ({
+        $ref: `#/components/schemas/${model}`,
+      })),
+    });
     expect(document.components?.schemas?.ImportedFile).toEqual({
       description: expect.any(String),
-      allOf: [
-        {
-          'x-openknowledge-closed-union': true,
-          oneOf: [
-            { $ref: '#/components/schemas/Document' },
-            { $ref: '#/components/schemas/UploadedAsset' },
-          ],
-        },
-        INLINE_WARNINGS,
-      ],
+      allOf: [{ $ref: '#/components/schemas/ImportedFileItem' }, INLINE_WARNINGS],
     });
   });
 
@@ -624,6 +654,23 @@ describe('the public OpenAPI document after a later release', () => {
     expect(refused).toEqual([]);
   });
 
+  it('requires an ID for a later brain kind even when local and cloud IDs have different limits', async () => {
+    const brain = compiler(await buildPublicApiDocument())({ $ref: '#/components/schemas/Brain' });
+    const later = { kind: 'a_later_kind', name: 'Notes' };
+    expect(brain({ ...later, id: 'brain_1' })).toBe(true);
+    expect(brain(later)).toBe(false);
+  });
+
+  it.each([
+    ['DeletedSettingsTheme', buildPublicApiDocument],
+    ['LocalSettingsThemeDeleted', buildLocalApiDocument],
+  ] as const)('requires the deleted theme ID for a later kind of %s', async (name, build) => {
+    const accepts = compiler(await build())({ $ref: `#/components/schemas/${name}` });
+    const receipt = { kind: 'archived', createdAt: '2026-12-14T00:00:00.000Z' };
+    expect(accepts({ ...receipt, id: 'saved-notes' })).toBe(true);
+    expect(accepts(receipt)).toBe(false);
+  });
+
   it('requires the ID, path and creation time of a file of a later kind', async () => {
     const document = await buildPublicApiDocument();
     const file = compiler(document)({ $ref: '#/components/schemas/FileEntry' });
@@ -640,6 +687,8 @@ describe('the public OpenAPI document after a later release', () => {
   it('accepts in every open reply union a kind a later release adds, and holds a listed kind to its branch', async () => {
     const document = await buildPublicApiDocument();
     const schemas = document.components?.schemas ?? {};
+    expect(schemas.UnknownSearchItem?.required).not.toContain('id');
+    expect(schemas.UnknownBrain?.required).toContain('id');
     const compile = compiler(document);
     const unions = openUnionsIn(document);
     const refused: string[] = [];

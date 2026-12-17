@@ -1,4 +1,4 @@
-import type { LocalAccount } from '@inkeep/openknowledge-core/local-api';
+import type { LocalEndpointHandlerOutputs } from '@inkeep/openknowledge-core/local-api';
 import { onTestFinished } from 'vitest';
 import type { LocalEndpointDeviceSettings } from '../../../../cli/src/background-host/endpoint/device-settings.ts';
 import {
@@ -11,6 +11,8 @@ import {
   NO_SETTINGS_CALLS,
 } from '../../../../cli/src/background-host/endpoint/me-settings.test-helper.ts';
 import type { LocalEndpointMySettings } from '../../../../cli/src/background-host/endpoint/me-settings.ts';
+
+type LocalAccount = LocalEndpointHandlerOutputs['account']['get'];
 
 export const CLOUD_ORIGIN = 'https://cloud.example';
 

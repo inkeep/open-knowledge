@@ -8,7 +8,7 @@ import {
 import { AGENT_IDENTITY_HEADERS } from '../../agent-headers.ts';
 import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
-import { closedResponseEnum } from '../../response-enum.ts';
+import { responseEnum } from '../../response-enum.ts';
 import { carryingMeta } from '../../schema-meta.ts';
 import { detailedInputHeaders } from '../../schemas.ts';
 import { warningsField } from '../../warnings.ts';
@@ -80,7 +80,7 @@ export function refuseBadSkillBundle(
 }
 
 const SkillImportedSchema = BrainSkillMetadataSchema.extend({
-  outcome: closedResponseEnum(['created', 'replaced', 'linked', 'unchanged'], {
+  outcome: responseEnum(['created', 'replaced', 'linked', 'unchanged'], {
     description:
       '`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.',
   }),

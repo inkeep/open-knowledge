@@ -27,6 +27,7 @@ import {
   ScopeNotFoundSchema,
   type WorkspaceCapabilityAction,
   whyNot,
+  workspaceIdentity,
 } from '@inkeep/openknowledge-core/public-api';
 import { knownWorkspaceKind } from '@inkeep/openknowledge-core/public-api-values';
 import { ConvertProblemError, isConvertSignal } from './errors.ts';
@@ -84,6 +85,19 @@ export async function readConvertAccount(api: ConvertAccountApi): Promise<{
     limit: 100,
     sortOrder: 'asc' as const,
   })) {
+    if (workspace.kind === 'unknown') {
+      const identity = workspaceIdentity(workspace);
+      if (identity)
+        workspaces.push({
+          workspaceId: identity.id,
+          name: identity.name,
+          alias: identity.alias,
+          kind: null,
+          canCreate: false,
+          readOnly: false,
+        });
+      continue;
+    }
     const capabilities = readWorkspaceCapabilities(workspace.capabilities);
     workspaces.push({
       workspaceId: workspace.id,
@@ -218,7 +232,8 @@ async function workspaceBillingAccess(
   workspaceId: string,
 ): Promise<CloudConvertPlanLimitBilling> {
   for await (const workspace of paginate(api.client.workspaces.list, { limit: 100 }))
-    if (workspace.id === workspaceId) return billingAccessOf(api, workspace);
+    if (workspace.kind !== 'unknown' && workspace.id === workspaceId)
+      return billingAccessOf(api, workspace);
   return { access: 'none' };
 }
 

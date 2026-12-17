@@ -8,7 +8,6 @@ import { usePublishDocument } from '@/components/publish/PublishSite';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { brainCan } from '@/lib/brain-capabilities';
 import { queryClient } from '@/lib/data/query-client';
-import { everyoneInWorkspaceEdits } from '@/lib/data/raised-access';
 import { useResourceQuery } from '@/lib/data/resource';
 import {
   brainMembersReadOptions,
@@ -137,13 +136,8 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
     access: access.data,
     invitations: invitations.data,
   });
-  const personalWorkspace = page.generalAccessState === 'personal';
   const teamBrain = page.teamBrain;
-  const workspaceEdits =
-    workspace !== undefined &&
-    !personalWorkspace &&
-    teamBrain &&
-    everyoneInWorkspaceEdits('team', brainCapabilities);
+  const workspaceEdits = workspaceKind === 'team' && teamBrain && page.teamCanEdit;
   const brainMembers = useQuery(
     {
       ...brainMembersReadOptions(shareAccountClients, {

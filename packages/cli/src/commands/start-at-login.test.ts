@@ -2,7 +2,19 @@ import { ControlError } from '@inkeep/openknowledge-core/server';
 import { type Command, CommanderError } from 'commander';
 import { describe, expect, test } from 'vitest';
 import { COMMAND_EXIT, EXIT } from '../brain/generator/exit-codes.ts';
-import { startAtLoginCommand } from './start-at-login.ts';
+import { startAtLoginCommand, startAtLoginText } from './start-at-login.ts';
+
+test('a future login choice still reports pending macOS approval', () => {
+  expect(startAtLoginText({ chosen: 'minimized', system: 'needs_approval' }, 'darwin')).toContain(
+    'System Settings > General > Login Items & Extensions',
+  );
+});
+
+test('a future login choice never becomes a suggested command', () => {
+  expect(startAtLoginText({ chosen: 'minimized', system: 'not_registered' })).toBe(
+    'Start at login: Unknown.',
+  );
+});
 
 const UNANSWERED = 'Control socket did not answer.';
 

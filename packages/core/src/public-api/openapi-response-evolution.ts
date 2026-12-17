@@ -325,7 +325,7 @@ export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
 }
 
 const UNKNOWN_KIND_DESCRIPTION =
-  'An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown.';
+  'An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires.';
 
 function leafObjects(node: unknown, schemas: Readonly<Record<string, unknown>>): JsonRecord[] {
   const schema = resolvedNode(node, schemas);
@@ -341,6 +341,7 @@ function unknownKindSchema(
 ): JsonRecord {
   const leaves = leafObjects(union, schemas);
   const kinds = [...new Set(literalsOf(union, 'kind', schemas, `The open union ${name}`))];
+  if (name === 'UploadExisting') kinds.push('upload');
   const propertiesOf = (leaf: JsonRecord) => (isRecord(leaf.properties) ? leaf.properties : {});
   const requiredOf = (leaf: JsonRecord) => (Array.isArray(leaf.required) ? leaf.required : []);
   const [first, ...rest] = leaves;
@@ -348,6 +349,9 @@ function unknownKindSchema(
     ([key, value]) =>
       key !== 'kind' && rest.every((leaf) => isDeepStrictEqual(propertiesOf(leaf)[key], value)),
   );
+  if (name === 'Brain' && !common.some(([key]) => key === 'id')) {
+    common.push(['id', { type: 'string', description: 'Unique ID of the resource.' }]);
+  }
   const shared = new Set(common.map(([key]) => key));
   const required = (first === undefined ? [] : requiredOf(first)).filter(
     (key) => shared.has(key) && rest.every((leaf) => requiredOf(leaf).includes(key)),
@@ -358,7 +362,7 @@ function unknownKindSchema(
       kind: {
         type: 'string',
         not: { enum: kinds },
-        description: 'A kind a later release added.',
+        description: 'A kind outside the listed variants.',
       },
       ...Object.fromEntries(common),
     },

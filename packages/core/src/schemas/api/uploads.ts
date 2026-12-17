@@ -3,6 +3,7 @@ import { STORAGE_LIMIT_REACHED_MESSAGES } from '../../constants/cloud.ts';
 import { CLOUD_UPLOAD_MAX_CONCURRENT_PARTS } from '../../constants/upload.ts';
 import { isPublicApiAnswerObject } from '../../public-api/answer.ts';
 import { BrainAuthorizationRefusalSchema } from '../../public-api/brain-content-schemas.ts';
+import { RequiredBrainPermissionSchema } from '../../public-api/brain-permissions.ts';
 import { brainRefusalReasons, STORAGE_REFUSAL_REASONS } from '../../public-api/capabilities.ts';
 import { FolderSyncUploadAssociationSchema } from '../../public-api/folder-sync-ids.ts';
 import { storedAssetDigest } from '../../public-api/folder-sync-spellings.ts';
@@ -10,7 +11,7 @@ import { ListTotalCountSchema } from '../../public-api/list-count.ts';
 import { REFERENCE_WITHHELD } from '../../public-api/reference-withheld.ts';
 import { idFormsDescription } from '../../public-api/resource-id-descriptions.ts';
 import { closedResponseEnum, responseEnum } from '../../public-api/response-enum.ts';
-import { closedResponseUnion } from '../../public-api/response-union.ts';
+import { closedResponseUnion, responseUnion } from '../../public-api/response-union.ts';
 import { UserSchema } from '../../public-api/schemas.ts';
 import { warningsField } from '../../public-api/warnings.ts';
 import { RequestIdSchema, ResourceIdSchemas } from '../../resource-ids.ts';
@@ -179,11 +180,11 @@ const UploadDocumentResultSchema = z
     description: 'A completed upload that became a Markdown or text document.',
   });
 
-export const UploadResultSchema = closedResponseUnion(
+export const UploadResultSchema = responseUnion(
   z.discriminatedUnion('kind', [UploadAssetResultSchema, UploadDocumentResultSchema]),
   {
     id: 'UploadResult',
-    description: 'Asset or document created by the upload. Check `kind` for the type.',
+    description: 'File created by the upload. Check `kind` for the type.',
   },
 );
 export type UploadResult = z.infer<typeof UploadResultSchema>;
@@ -263,7 +264,7 @@ export const UploadSchema = z
     }),
     createdAt: z.iso.datetime().meta({ description: 'When the upload was created.' }),
     result: UploadResultSchema.nullable().meta({
-      description: 'Created asset or document once `status` is `complete`, or `null` beforehand.',
+      description: 'Created file once `status` is `complete`, or `null` beforehand.',
     }),
   })
   .loose()
@@ -603,7 +604,7 @@ export const UploadExistingDocumentSchema = z
 export type UploadExistingDocument = z.infer<typeof UploadExistingDocumentSchema>;
 export type UploadExistingDocumentReply = z.input<typeof UploadExistingDocumentSchema>;
 
-export const UploadCreateAnswerSchema = closedResponseUnion(
+export const UploadCreateAnswerSchema = responseUnion(
   z.discriminatedUnion('kind', [
     UploadCreatedSchema,
     UploadExistingAssetSchema,
@@ -868,7 +869,7 @@ export const FolderSyncStagingRefusalSchema = z
 export type FolderSyncStagingRefusal = z.infer<typeof FolderSyncStagingRefusalSchema>;
 
 export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
-  permission: BrainAuthorizationRefusalSchema.shape.permission,
+  permission: RequiredBrainPermissionSchema,
   retryable: BrainAuthorizationRefusalSchema.shape.retryable.optional().meta({
     description:
       'Whether the request can be retried. True only for `brain-action-stale` (`503`) among `brain-action-*` errors.',

@@ -1,15 +1,12 @@
-import {
-  readWorkspaceCapabilities,
-  type WorkspacePageSchema,
-} from '@inkeep/openknowledge-core/public-api';
+import { readWorkspaceCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
-import type { z } from 'zod';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 import { shellQueries } from './shell-data';
 import { callerMembershipPending } from './shell-lists';
 import { settingUpPollInterval, type WorkspaceBrainsWait } from './workspace-home-state';
 
-type ListedWorkspace = z.output<typeof WorkspacePageSchema>['items'][number];
+type ListedWorkspace = KnownWorkspace;
 
 export function resetReopeningBrainsForTests(): void {
   awaitedBrainLists.clear();

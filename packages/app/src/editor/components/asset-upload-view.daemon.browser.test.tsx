@@ -394,6 +394,33 @@ describe('once the cloud lists the upload', () => {
     },
   );
 
+  test.for([
+    ['vendor', 'Update OpenKnowledge to keep uploading to this brain.'],
+    ['self-managed', 'Rebuild from newer source and reopen the app'],
+  ] as const)(
+    'an unverified result stops the spinner on a %s build even while the listing says uploading',
+    async ([updateEligibility, guidance]) => {
+      Object.defineProperty(window.okDesktop?.config, 'updateEligibility', {
+        value: updateEligibility,
+      });
+      seedListing([[SHOT, 'uploading']]);
+      renderWithI18n(<BareImg src={`/${SHOT}`} />);
+      await placeholderIn('uploading');
+
+      host.emit({
+        kind: 'status',
+        root: 'folder',
+        relPath: SHOT,
+        status: { kind: 'leg-paused', cause: 'unverified' },
+      });
+      const shown = await placeholderIn('unverified');
+      expect(within(shown).getByText('Waiting to upload')).toBeVisible();
+      expect(shown).toHaveAccessibleDescription(guidance);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByRole('progressbar')).toBeNull();
+    },
+  );
+
   test('its uploading state wins over the daemon’s pre-create state', async () => {
     seedListing([[SHOT, 'uploading']]);
     seedStatus(SHOT, { kind: 'waiting-for-connection' });

@@ -1155,20 +1155,50 @@ describe('the leave dialog follows the workspace while it is open', () => {
 });
 
 describe('an unanswered leave from the Members page', () => {
-  test('that applied takes you to the next workspace, not to a lost-access notice', async () => {
+  test('cannot confirm departure when an unfamiliar workspace still has the same ID', async () => {
     installed = installShellApis({ workspaces: [ACME, DOCS] });
-    const router = openAddress('/acme/~/settings/members');
+    openAddress('/acme/~/settings/members');
     await chooseLeave(userEvent);
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-    installed.failNext('workspaces.leave', { answer: 'none', applied: true });
-
+    installed.failNext('workspaces.leave', { answer: 'none', applied: false });
+    installed.replaceEveryAnswer('workspaces.list', {
+      items: [{ id: ACME.workspaceId, kind: 'enterprise', name: 'Acme', alias: 'acme' }],
+      nextCursor: null,
+    });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/docs'));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
-    expect(screen.queryByText(/You no longer have access/)).toBeNull();
+    await within(dialog).findByText(
+      "It isn't clear whether you left this workspace. Reload the page to check.",
+    );
     expect(leaveRequests(installed)).toHaveLength(1);
   });
+
+  test.each([
+    { workspaces: [ACME, DOCS], landing: '/docs' },
+    { workspaces: [ACME], landing: '/~/account/workspaces' },
+  ])(
+    'that applied takes you to $landing beside an unfamiliar workspace',
+    async ({ workspaces, landing }) => {
+      installed = installShellApis({ workspaces });
+      const router = openAddress('/acme/~/settings/members');
+      await chooseLeave(userEvent);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+      installed.failNext('workspaces.leave', { answer: 'none', applied: true });
+      installed.replaceEveryAnswer('workspaces.list', {
+        items: [
+          ...installed.workspaces.filter(({ id }) => id !== ACME.workspaceId),
+          { id: 'ws_lab', kind: 'enterprise', name: 'Design lab', alias: 'lab' },
+        ],
+        nextCursor: null,
+      });
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe(landing));
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+      expect(screen.queryByText(/You no longer have access/)).toBeNull();
+      expect(leaveRequests(installed)).toHaveLength(1);
+    },
+  );
 });
 
 function recordedLeaveTimings() {

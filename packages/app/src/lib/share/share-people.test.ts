@@ -264,6 +264,23 @@ describe('shareRows', () => {
     ]);
   });
 
+  test('uses the document role for workspace access when the direct grant is Viewer', () => {
+    const rows = shareRows(
+      access('team', [
+        person('cy', { accessFrom: 'workspace', role: 'editor' }),
+        person('dana', { accessFrom: 'workspace', role: 'editor', direct: null }),
+        person('lee', { accessFrom: 'workspace', role: 'viewer' }),
+      ]),
+      [],
+      new Map([['dana', 'viewer']]),
+    );
+    expect(rows).toMatchObject([
+      { userId: 'dana', kind: 'inherited', raised: true },
+      { userId: 'cy', kind: 'added', raised: true },
+      { userId: 'lee', kind: 'added', raised: false },
+    ]);
+  });
+
   test('marks nothing when everyone in the workspace cannot edit, as in a read-only workspace', () => {
     const rows = shareRows(
       access('team', [

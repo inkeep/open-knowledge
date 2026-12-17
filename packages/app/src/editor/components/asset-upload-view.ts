@@ -68,6 +68,7 @@ export type AssetUploadView =
   | { readonly kind: 'storage-full' }
   | { readonly kind: 'storage-quota' }
   | { readonly kind: 'cloud-outdated' }
+  | { readonly kind: 'unverified' }
   | { readonly kind: 'retrying' }
   | {
       readonly kind: 'failed';
@@ -91,6 +92,7 @@ const PAUSED_VIEWS: Readonly<Record<CloudAssetUploadPauseCause, NotReadyAssetUpl
   'storage-quota': { kind: 'storage-quota' },
   'rate-limited': RETRYING,
   'cloud-outdated': { kind: 'cloud-outdated' },
+  unverified: { kind: 'unverified' },
 };
 
 function localProgress(job: CloudUploadJob): LocalUploadProgress | undefined {
@@ -150,6 +152,7 @@ function listedView(
   listingState: UploadListingState,
   daemonOwned: NotReadyAssetUploadView | undefined,
 ): NotReadyAssetUploadView {
+  if (daemonOwned?.kind === 'unverified') return daemonOwned;
   if (listingState === 'uploading') return UPLOADING;
   return daemonOwned?.kind === 'failed' ? daemonOwned : UNFINISHED;
 }

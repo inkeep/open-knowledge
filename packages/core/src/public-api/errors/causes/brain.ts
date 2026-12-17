@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { SlidePreviewDiagnosticSchema } from '../../../slide-preview-diagnostic.ts';
-import { BrainPermissionSchema } from '../../brain-permissions.ts';
+import { RequiredBrainPermissionSchema } from '../../brain-permissions.ts';
 import { CapacityNoticeSchema } from '../../families/capacity.ts';
 import { defineCause } from './define.ts';
 import {
@@ -8,10 +8,6 @@ import {
   STRANDED_ASSET_FIELDS,
   writeProgressFields,
 } from './write-progress.ts';
-
-const permission = BrainPermissionSchema.optional().meta({
-  description: 'Permission required for this operation.',
-});
 
 const capacity = CapacityNoticeSchema.optional().meta({
   description:
@@ -26,14 +22,14 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'Brain access changed while the request ran. Ask a brain Owner to confirm your access.',
-    data: { permission, ...STRANDED_ASSET_FIELDS },
+    data: { permission: RequiredBrainPermissionSchema, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'superseded',
   }),
   BRAIN_ACTION_STALE: defineCause('BRAIN_ACTION_STALE', {
     status: 503,
     retryable: true,
     summary: 'Current brain access could not be confirmed.',
-    data: { permission, ...STRANDED_ASSET_FIELDS },
+    data: { permission: RequiredBrainPermissionSchema, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'stale',
   }),
   DOCUMENT_SHARE_ONLY: defineCause('DOCUMENT_SHARE_ONLY', {
@@ -42,7 +38,7 @@ export const BRAIN_CAUSES = {
     capability: true,
     summary:
       'A document share gives view access only. A brain Owner can give a workspace member a role that allows editing, commenting and sharing.',
-    data: { permission, ...STRANDED_ASSET_FIELDS },
+    data: { permission: RequiredBrainPermissionSchema, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'permission',
   }),
   BRAIN_REOPENING: defineCause('BRAIN_REOPENING', {
@@ -50,7 +46,7 @@ export const BRAIN_CAUSES = {
     retryable: true,
     capability: true,
     summary: 'The brain is reopening.',
-    data: { permission, ...STRANDED_ASSET_FIELDS },
+    data: { permission: RequiredBrainPermissionSchema, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'permission',
   }),
   BRAIN_CREATION_FAILED: defineCause('BRAIN_CREATION_FAILED', {
@@ -58,7 +54,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     capability: true,
     summary: 'The brain could not finish setting up, so it cannot be changed.',
-    data: { permission, ...STRANDED_ASSET_FIELDS },
+    data: { permission: RequiredBrainPermissionSchema, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'permission',
   }),
   STORAGE_LIMIT_REACHED: defineCause('STORAGE_LIMIT_REACHED', {

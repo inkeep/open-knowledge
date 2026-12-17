@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: ایڈیٹر"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: ایڈیٹر۔ {workspace} میں سب اس دماغ میں ترمیم کر سکتے ہیں۔"
 
@@ -1077,6 +1081,9 @@ msgstr "{name} اسٹوریج کی حدوں سے تجاوز کر گئی ہے۔"
 
 msgid "{name} looks busy."
 msgstr "{name} میں بہت کام چل رہا ہے۔"
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "ایسی رسائی کے ذریعے، جسے OpenKnowledge کا یہ ورژن نہیں پہچانتا، {name} شاید اب بھی یہ فائل کھول سکیں۔"
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "ایسی رسائی کے ذریعے، جسے OpenKnowledge کا یہ ورژن نہیں پہچانتا، {name} شاید اب بھی یہ صفحہ کھول سکیں۔"
@@ -7713,8 +7720,14 @@ msgstr "غیر معتبر مہارت کا بنڈل: {reasonText}"
 msgid "Invalid skill name."
 msgstr "مہارت کا نام غلط ہے۔"
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "دعوت بن گئی ہے، لیکن OpenKnowledge تصدیق نہیں کر سکا کہ ای میل بھیجی گئی ہے یا نہیں۔"
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "دعوت نامہ بنا دیا گیا، لیکن OpenKnowledge تصدیق نہیں کر سکا کہ ای میل بھیجی گئی۔ اسے شیئر کرنے کے لیے لنک کاپی کریں۔"
+
+msgid "Invitation created, but the email didn't send."
+msgstr "دعوت بن گئی ہے، لیکن ای میل نہیں بھیجی جا سکی۔"
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "دعوت نامہ بنا دیا گیا، لیکن ای میل نہیں بھیجی جا سکی۔ اسے شیئر کرنے کے لیے لنک کاپی کریں۔"
@@ -11818,6 +11831,12 @@ msgstr "یہ بحال ہوا یا نہیں، جانچنے کے لیے صفحہ �
 msgid "Reload the page to keep working with this brain."
 msgstr "اس دماغ کے ساتھ کام جاری رکھنے کے لیے صفحہ دوبارہ لوڈ کریں۔"
 
+msgid "Reload the page to open this workspace."
+msgstr "یہ ورک اسپیس کھولنے کے لیے صفحہ دوبارہ لوڈ کریں۔"
+
+msgid "Reload the page to see all sharing details."
+msgstr "شیئرنگ کی تمام تفصیلات دیکھنے کے لیے صفحہ دوبارہ لوڈ کریں۔"
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "اسے تازہ کرنے کے لیے یہ ٹیب دوبارہ لوڈ کریں۔ دوبارہ لوڈ ہونے سے پہلے آپ کی ترامیم محفوظ ہو جاتی ہیں۔"
 
@@ -11988,6 +12007,9 @@ msgstr "{name} کو ہٹا دیا گیا۔ وہ اب بھی یہ صفحہ کھو
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name} کو ہٹا دیا گیا۔ وہ اب بھی یہ صفحہ کھول سکتے ہیں، کیونکہ ورک اسپیس میں سب کھول سکتے ہیں۔"
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "{fileName} تک {name} کی براہ راست رسائی ہٹا دی گئی ہے"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "{name} کی براہ راست رسائی ہٹا دی گئی۔ وہ شاید اب بھی یہ صفحہ کھول سکیں۔"
@@ -17040,6 +17062,18 @@ msgstr "اس دماغ میں اپ لوڈ جاری رکھنے کے لیے OpenKno
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "اس دماغ کے ساتھ کام جاری رکھنے کے لیے OpenKnowledge اپ ڈیٹ کریں۔"
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "یہ ورک اسپیس کھولنے کے لیے OpenKnowledge اپ ڈیٹ کریں۔"
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "فائل میں تبدیلی کا نوٹس پڑھنے کے لیے OpenKnowledge کو اپ ڈیٹ کریں۔"
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "شیئرنگ کی تمام تفصیلات دیکھنے کے لیے OpenKnowledge اپ ڈیٹ کریں۔"
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "یہ دیکھنے کے لیے کہ آپ کہاں دماغ بنا سکتے ہیں، OpenKnowledge اپ ڈیٹ کریں۔"
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "اس دماغ کو مقامی فولڈر سے مطابقت پذیر کرنے کے لیے OpenKnowledge اپ ڈیٹ کریں"

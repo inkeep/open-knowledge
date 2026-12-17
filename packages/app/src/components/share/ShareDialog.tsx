@@ -62,6 +62,7 @@ import { pageTitleOf } from '@/lib/listed-entry';
 import {
   clientOutdatedGuidance,
   unknownGeneralAccessGuidance,
+  unknownSharingGuidance,
   unknownTeamGeneralAccessGuidance,
 } from '@/lib/public-api-guidance';
 import { REASON_COPY } from '@/lib/reason-copy';
@@ -241,7 +242,7 @@ function ShareDialogViews({
       : null;
   const linkAudience = linkAudienceOf(
     model,
-    rows === null || model.selfId === null
+    rows === null || model.selfId === null || model.access.data?.otherGrants?.length
       ? null
       : rows.some((row) => row.kind === 'invited' || row.userId !== model.selfId),
   );
@@ -284,7 +285,9 @@ function ShareDialogViews({
         (current) =>
           new Map([
             ...current,
-            ...notEmailed.map(({ invitationId, delivery }) => [invitationId, delivery] as const),
+            ...notEmailed.flatMap(({ invitationId, delivery }) =>
+              invitationId === null ? [] : [[invitationId, delivery] as const],
+            ),
           ]),
       );
     const directName = new Map(
@@ -787,6 +790,7 @@ function AccessRows({
   model: ShareDocumentModel;
   onRemove: (row: RemovableShareRow) => void;
 }) {
+  const { t } = useLingui();
   const allFromBrain = rows.filter((row) => row.kind === 'inherited');
   const allDirect = rows.filter((row) => row.kind !== 'inherited');
   const directRoom =
@@ -794,17 +798,22 @@ function AccessRows({
   const direct = allDirect.slice(0, directRoom);
   const fromBrain =
     limit === undefined ? allFromBrain : allFromBrain.slice(0, limit - direct.length);
-  const workspaceName = model.workspaceName;
-  const raised = [...fromBrain, ...direct].some((row) => row.kind !== 'invited' && row.raised);
+  const workspaceName = model.workspaceEdits ? model.workspaceName : null;
+  const raisedViewer = [...fromBrain, ...direct].some(
+    (row) => row.kind !== 'invited' && row.raised && row.role === 'viewer',
+  );
   const ManageLink = use(ManagePeopleLinkContext);
   const manageLink =
     ManageLink === null ? null : <ManageLink onOpen={() => model.setOpen(false)} />;
   const note =
-    raised && workspaceName !== null ? (
+    raisedViewer && workspaceName !== null ? (
       <ViewerHasNoEffectNote workspaceName={workspaceName} marked className="pt-2" />
     ) : null;
   return (
     <div className="flex flex-col gap-5">
+      {model.access.data?.otherGrants?.length ? (
+        <p className="text-1sm text-muted-foreground">{t(unknownSharingGuidance())}</p>
+      ) : null}
       {fromBrain.length > 0 ? (
         <div className="flex flex-col">
           <SectionLabel action={model.workspaceKind === 'team' ? manageLink : null}>
@@ -878,7 +887,7 @@ function AccessRow({
       trailing={
         row.kind === 'inherited' ? (
           <span className="flex shrink-0 items-center gap-2 text-1sm text-muted-foreground">
-            {row.raised && model.workspaceName !== null ? (
+            {row.raised && model.workspaceEdits && model.workspaceName !== null ? (
               <RaisedMark workspaceName={model.workspaceName} />
             ) : null}
             {roleLabel(shownRole(row.role, row.raised))}
@@ -911,7 +920,9 @@ function NotEmailedInvitation({
       <p className="text-1sm text-muted-foreground">
         {t(invitationLinkMessage('created', delivery))}
       </p>
-      <InvitationLinkCopyButton email={email} invitationUrl={delivery.invitationUrl} />
+      {delivery.invitationUrl ? (
+        <InvitationLinkCopyButton email={email} invitationUrl={delivery.invitationUrl} />
+      ) : null}
     </div>
   );
 }
@@ -928,8 +939,19 @@ function ViewerMenu({
   const { t } = useLingui();
   const roleLabel = useBrainRoleLabel();
   const label = rowLabel(row);
-  const workspace = row.kind === 'added' && row.raised ? model.workspaceName : null;
-  const roleUnknown = workspace === null && row.role === null;
+  const raised = row.kind === 'added' && row.raised;
+  const roleUnknown = row.role === null;
+  const workspace = raised && !roleUnknown && model.workspaceEdits ? model.workspaceName : null;
+  function triggerLabel() {
+    if (workspace !== null)
+      return t({
+        message: `${label}: Editor. Everyone in ${workspace} can edit this brain.`,
+        context: 'access role',
+      });
+    if (raised) return t({ message: `${label}: Editor`, context: 'access role' });
+    if (roleUnknown) return t`Actions for ${label}`;
+    return t({ message: `${label}: Viewer`, context: 'access role' });
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -939,22 +961,13 @@ function ViewerMenu({
             variant="outline"
             size="sm"
             className="shrink-0 normal-case"
-            aria-label={
-              workspace === null
-                ? roleUnknown
-                  ? t`Actions for ${label}`
-                  : t({ message: `${label}: Viewer`, context: 'access role' })
-                : t({
-                    message: `${label}: Editor. Everyone in ${workspace} can edit this brain.`,
-                    context: 'access role',
-                  })
-            }
+            aria-label={triggerLabel()}
             data-share-access-row={rowKey(row)}
           />
         }
       >
         {workspace === null ? null : <RaisedMark workspaceName={workspace} />}
-        {workspace !== null ? roleLabel('editor') : roleUnknown ? null : roleLabel('viewer')}
+        {raised ? roleLabel('editor') : roleUnknown ? null : roleLabel('viewer')}
         <ChevronDown aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -965,7 +978,7 @@ function ViewerMenu({
         {roleUnknown ? null : (
           <>
             <DropdownMenuRadioGroup value="viewer">
-              <DropdownMenuRadioItem value="viewer" closeOnClick disabled={workspace !== null}>
+              <DropdownMenuRadioItem value="viewer" closeOnClick disabled={raised}>
                 {roleLabel('viewer')}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
@@ -1051,7 +1064,7 @@ function useRemovalCopy(row: RemovableShareRow, model: ShareDocumentModel) {
       tryAgain,
     };
   }
-  if (row.sourceUnrecognized)
+  if (row.sourceUnrecognized || model.access.data?.otherGrants?.length)
     return {
       title: renderLocalizedMessage(msg({ message: "Remove {name}'s access to this page?" }), {
         name: renderEntityName(name),
@@ -1270,7 +1283,13 @@ function GeneralAccessSection({
                     })}
               </span>
             }
-            trailing={model.teamCanEdit ? <Trans>Can edit</Trans> : <Trans>Can view</Trans>}
+            trailing={
+              model.workspaceKind === null ? null : model.teamCanEdit ? (
+                <Trans>Can edit</Trans>
+              ) : (
+                <Trans>Can view</Trans>
+              )
+            }
           />
           {model.generalAccessState === 'visible' && model.generalAccess === 'unrecognized' ? (
             <p

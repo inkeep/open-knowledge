@@ -1,13 +1,10 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { knownWorkspaceKind } from '@inkeep/openknowledge-core/public-api-values';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 import type { PlanOffers } from '@/lib/plan-offers';
 
 export type StorageRemedy = 'upgrade' | 'talk-to-sales' | 'none';
 
-type WorkspaceOnPlan = Pick<
-  PublicApiOutputs['workspaces']['list']['items'][number],
-  'kind' | 'plan'
->;
+type WorkspaceOnPlan = Pick<KnownWorkspace, 'kind' | 'plan'>;
 
 export function storageRemedy(
   workspace: WorkspaceOnPlan | undefined,

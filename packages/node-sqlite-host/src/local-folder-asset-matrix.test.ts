@@ -511,9 +511,9 @@ test('renaming a folder of assets moves them on disk, serves the new paths, rewr
 
   const renamed = await brain.moveFolder('fr', 'fr-renamed');
   const movedOf = (kind: 'document' | 'asset') =>
-    (renamed.moved ?? [])
-      .filter(({ file }) => file.kind === kind)
-      .map(({ fromPath, file }) => ({ fromPath, toPath: file.path }));
+    (renamed.moved ?? []).flatMap(({ fromPath, file }) =>
+      file.kind === kind ? [{ fromPath, toPath: file.path }] : [],
+    );
 
   expect(movedOf('document')).toEqual([{ fromPath: 'fr/inner.md', toPath: 'fr-renamed/inner.md' }]);
   expect(

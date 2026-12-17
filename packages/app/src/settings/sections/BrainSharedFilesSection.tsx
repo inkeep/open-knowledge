@@ -30,6 +30,7 @@ import type { SettingsLayerScope } from '@/lib/data/settings-keys';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { hashFromDocPath } from '@/lib/doc-hash';
 import { namedMessage } from '@/lib/named-message';
+import { unknownSharingGuidance } from '@/lib/public-api-guidance';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { shareFailureOf } from '@/lib/share/share-actions';
 import { toast } from '@/lib/toast';
@@ -78,11 +79,13 @@ export function BrainSharedFilesSection({
   readonly workspace: SharedFilesWorkspace;
   readonly fileLink: FileLink;
 }) {
+  const { t } = useLingui();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shares = useQuery(brainDocumentSharesReadOptions(host, scope));
   const [stopping, setStopping] = useState<StopRequest | null>(null);
   const pending = useIsMutating({ mutationKey: stopSharingOptions(host, scope).mutationKey }) > 0;
+  const hasOtherGrants = shares.data?.items.some((share) => share.kind === 'unknown');
   const people = shares.isSuccess ? peopleWithSharedFiles(shares.data.items) : null;
   const heading = <Trans>Shared files</Trans>;
   const context = { host, scope, fileLink, tagsGuests: workspace.kind === 'team' };
@@ -136,7 +139,7 @@ export function BrainSharedFilesSection({
               <SettingsTableSkeleton avatars />
             </div>
           )
-        ) : people.length === 0 ? (
+        ) : people.length === 0 && !hasOtherGrants ? (
           <SettingsEmpty
             icon={UsersIcon}
             title={<Trans>No shared files yet</Trans>}
@@ -153,6 +156,11 @@ export function BrainSharedFilesSection({
               </SettingsTableHead>
             </SettingsTableHeader>
             <TableBody {...focusHeadingOnRemoval}>
+              {hasOtherGrants ? (
+                <TableRow>
+                  <TableCell colSpan={2}>{t(unknownSharingGuidance())}</TableCell>
+                </TableRow>
+              ) : null}
               {people.map((entry) => (
                 <PersonSharedFiles
                   key={entry.person.user.id}
@@ -175,6 +183,7 @@ export function BrainSharedFilesSection({
             <StopSharingDialog
               context={context}
               shares={shares}
+              hasOtherGrants={hasOtherGrants === true}
               person={stopping.person}
               file={stopping.file}
               finalFocus={() => returnFocus(stopping)}
@@ -358,6 +367,7 @@ function SharedFileLink({
 function StopSharingDialog({
   context,
   shares,
+  hasOtherGrants,
   person,
   file,
   finalFocus,
@@ -365,6 +375,7 @@ function StopSharingDialog({
 }: {
   readonly context: SharedFilesContext;
   readonly shares: UseQueryResult<BrainDocumentShares>;
+  readonly hasOtherGrants: boolean;
   readonly person: PersonWithSharedFiles['person'];
   readonly file: SharedFile;
   readonly finalFocus: () => HTMLElement | null;
@@ -375,24 +386,24 @@ function StopSharingDialog({
   const fileName = file.name;
   const filePath = file.path;
   const stop = useMutation(stopSharingOptions(context.host, context.scope));
-  const description =
-    person.kind === 'guest'
-      ? renderLocalizedMessage(
-          msg({
-            message: "{name} won't be able to open this file.",
-          }),
-          { name: renderEntityName(name) },
-        )
-      : renderLocalizedMessage(
-          msg({
+  const description = renderLocalizedMessage(
+    hasOtherGrants
+      ? msg({
+          message:
+            "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize.",
+        })
+      : person.kind === 'guest'
+        ? msg({ message: "{name} won't be able to open this file." })
+        : msg({
             message: "{name} won't be able to open this file unless the brain gives them access.",
           }),
-          { name: renderEntityName(name) },
-        );
+    { name: renderEntityName(name) },
+  );
   const grantIsCurrent =
     shares.isSuccess &&
     shares.data.items.some(
       (share) =>
+        share.kind !== 'unknown' &&
         share.user.id === person.user.id &&
         share.document.id === file.documentId &&
         share.etag === file.grantEtag,
@@ -423,7 +434,9 @@ function StopSharingDialog({
         onSuccess: () => {
           toast.show({
             title: renderLocalizedMessage(
-              msg({ message: 'Stopped sharing {fileName} with {name}' }),
+              hasOtherGrants
+                ? msg({ message: "Removed {name}'s direct access to {fileName}" })
+                : msg({ message: 'Stopped sharing {fileName} with {name}' }),
               { fileName: renderEntityName(fileName), name: renderEntityName(name) },
             ),
             tone: 'success',

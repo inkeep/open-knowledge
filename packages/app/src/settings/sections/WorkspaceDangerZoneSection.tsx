@@ -1,4 +1,3 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
@@ -7,6 +6,7 @@ import { Confirmation } from '@/components/confirmation/confirmation';
 import { renderEntityName } from '@/components/entity-name';
 import { Button } from '@/components/ui/base-button';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { workspaceBrainsReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import {
@@ -24,8 +24,6 @@ import {
 } from '@/settings/kit/settings-action-row';
 import { SettingsSectionLayout } from '@/settings/kit/settings-section-layout';
 import { isSubscribed } from './billing-view';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 export interface WorkspaceDangerZoneProps {
   readonly host: SettingsWriteHost;

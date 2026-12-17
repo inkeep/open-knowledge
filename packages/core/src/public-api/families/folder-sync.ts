@@ -734,7 +734,7 @@ const ReportedOperationRefusalReasonSchema = responseEnum(FOLDER_SYNC_OPERATION_
 
 const CleanupStateSchema = responseEnum(['none', 'pending', 'complete'], {
   description:
-    'Post-change cleanup state: `none` (`pending` or `refused`), `pending` (change applied; repeat execute before acknowledging to finish cleanup), or `complete` (cleanup done).',
+    'For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.',
 });
 
 const AppliedOperationSchema = z
@@ -765,7 +765,7 @@ const RefusedOperationSchema = z
     description: 'A rejected operation. It cannot run again.',
   });
 
-const OperationOutcomeSchema = closedResponseUnion(
+const OperationOutcomeSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .strictObject({
@@ -802,7 +802,7 @@ const batchIdentityFields = {
 
 const FolderSyncBatchSchema = readingOwnIdFrom(
   'batchId',
-  closedResponseUnion(
+  responseUnion(
     z.discriminatedUnion('kind', [
       z
         .object({
@@ -2048,7 +2048,7 @@ const OperationContentSchema = z
     description: 'Document source or uploaded asset to write.',
   });
 
-const OperationResultSchema = closedResponseUnion(
+const OperationResultSchema = responseUnion(
   z.discriminatedUnion('kind', [
     carryingMeta(AppliedOperationSchema, AppliedOperationSchema.strip()),
     carryingMeta(RefusedOperationSchema, RefusedOperationSchema.strip()),

@@ -4773,6 +4773,88 @@ describe('AssetLane on the upload lifecycle', () => {
     expect(hex(rig.read('drop/big.bin'))).toBe(hex(BIG));
   });
 
+  test('an unverified create stays paused when the connection drops', async () => {
+    useFakeClock();
+    const rig = createRig();
+    rig.write('photo.png', bytes(81, 100));
+    rig.cloud.createUpload = async () => ({ kind: 'unverified' });
+
+    await rig.start();
+    await rig.settle();
+    await rig.schedule(() => rig.lane.tick(null));
+
+    expect(trail(rig)).toEqual(['photo.png settling', 'photo.png leg-paused unverified']);
+    expect(rig.custody.uploads(WS)).toHaveLength(1);
+  });
+
+  test.each(['online', 'offline'] as const)(
+    'an unverified upload leaves and returns with its file while %s',
+    async (connection) => {
+      useFakeClock();
+      const rig = partsRig();
+      const name = rel('photo.png');
+      const local = join(rig.folder, name);
+      const outside = join(dirname(rig.custodyPath), name);
+      rig.write(name, bytes(81, 100));
+      rig.cloud.completeUpload = async () => ({ kind: 'unverified' });
+      await rig.start();
+      await rig.settle();
+      expect(trail(rig).at(-1)).toBe('photo.png leg-paused unverified');
+      const scan = () => {
+        rig.lane.touch([name]);
+        return connection === 'offline' ? rig.schedule(() => rig.lane.tick(null)) : rig.tick();
+      };
+
+      renameSync(local, outside);
+      await scan();
+      expect(trail(rig).at(-1)).toBe('photo.png gone');
+      renameSync(outside, local);
+      await scan();
+      expect(trail(rig).at(-1)).toBe('photo.png leg-paused unverified');
+      expect(rig.tap.count('completeUpload')).toBe(1);
+    },
+  );
+
+  test('an unverified completion keeps the staged file without syncing or resending it', async () => {
+    useFakeClock();
+    let admitted = true;
+    const rig = partsRig({ mode: 'upload-only', assetAdmission: () => testAdmission(admitted) });
+    const content = bytes(82, 100);
+    rig.write('big.bin', content);
+    rig.cloud.completeUpload = async () => ({ kind: 'unverified' });
+
+    await rig.start();
+    await rig.settle();
+    await elapse(10 * 60_000);
+    await rig.settle();
+
+    expect(trail(rig).at(-1)).toBe('big.bin leg-paused unverified');
+    expect(rig.tap.count('completeUpload')).toBe(1);
+    expect(rig.tap.count('createUpload')).toBe(1);
+    expect(rig.custody.settlements(WS)).toEqual([]);
+    expect(rig.custody.uploads(WS)).toMatchObject([{ relPath: 'big.bin' }]);
+    expect(rig.read('big.bin')).toEqual(content);
+
+    await rig.lane.stop();
+    rig.cloud.uploadStatus = async () => ({ kind: 'unverified' });
+    const edited = bytes(83, 101);
+    rig.write('big.bin', edited);
+    rig.lane = rig.newLane();
+    const beforeRestart = trail(rig).length;
+    await rig.start();
+    await rig.settle();
+    expect(trail(rig).slice(beforeRestart).at(-1)).toBe('big.bin leg-paused unverified');
+    expect(rig.tap.count('uploadStatus')).toBe(1);
+    expect(rig.tap.count('endUpload')).toBe(0);
+    expect(rig.tap.count('createUpload')).toBe(1);
+    expect(rig.custody.uploads(WS)).toHaveLength(1);
+
+    admitted = false;
+    await rig.settle();
+    expect(rig.custody.uploads(WS)).toEqual([]);
+    expect(rig.read('big.bin')).toEqual(edited);
+  });
+
   test('a complete Cloud answers after a teammate trashed the finished file holds it as removed from the cloud, keeps it on disk and neither completes nor uploads it again', async () => {
     useFakeClock();
     const rig = partsRig();
@@ -9507,6 +9589,7 @@ describe('AssetLane drops deleted before their upload settled', () => {
     expect(uploadTrail(rig)).toEqual(['photo.png gone']);
     expect(rig.cloud.calls.filter((call) => !call.startsWith('part'))).toEqual([
       'create photo.png',
+      'status upload-1',
       'end upload-1',
     ]);
     expect(rig.cloud.pathsToSha()).toEqual({});

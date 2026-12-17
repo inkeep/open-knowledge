@@ -275,6 +275,7 @@ type ReplayedState =
   | 'incomplete'
   | 'uploading'
   | 'complete'
+  | 'complete-unknown'
   | 'complete-unread'
   | 'complete-trashed';
 
@@ -314,6 +315,15 @@ function replayingClient(
             status: 404,
           },
         };
+      if (state === 'complete-unknown')
+        return {
+          ok: true as const,
+          status: 200,
+          value: {
+            ...uploadAnswer(uploadId, 'complete'),
+            result: { kind: 'unknown' as const, raw: { kind: 'archive' } },
+          },
+        };
       if (state === 'complete-unread')
         return {
           ok: true as const,
@@ -348,6 +358,15 @@ const REQUEST: Parameters<UploadClient['create']>[0] = {
   size: 1,
   contentType: 'image/png',
 };
+
+test('a completed upload with an unfamiliar result keeps its key and is not completed again', async () => {
+  const { client, calls } = replayingClient(['complete-unknown']);
+  await expect(client.create(REQUEST, { idempotencyKey: 'key' })).resolves.toMatchObject({
+    ok: true,
+    value: { kind: 'unknown', raw: { kind: 'archive' } },
+  });
+  expect(calls).toEqual(['create', 'get']);
+});
 
 test('the same file sent again while its earlier upload is still uploading joins that upload', async () => {
   const { client, calls } = replayingClient(['uploading']);

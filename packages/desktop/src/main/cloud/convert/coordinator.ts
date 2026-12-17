@@ -735,6 +735,7 @@ export function createCloudConvertCoordinator(
     const workspace = await accountRequest(account, 'Checking workspace storage', (client) =>
       client.workspaces.get({ workspaceId: attempt.input.workspaceId, includeUsage: true }),
     );
+    if (workspace.kind === 'unknown') throw new Error('Unrecognized workspace type.');
     return workspace.usage;
   }
 
@@ -1555,8 +1556,10 @@ export function createCloudConvertCoordinator(
         await withRetry(
           attempt,
           async () => {
-            const brain = await accountRequest(account, 'Checking the cloud brain name', (client) =>
-              client.brains.get({ brainId: claimed.projectId }),
+            const brain = onlyCloudBrain(
+              await accountRequest(account, 'Checking the cloud brain name', (client) =>
+                client.brains.get({ brainId: claimed.projectId }),
+              ),
             );
             checkStop(attempt);
             if (brain.name === attempt.input.name && brain.description === attempt.description)

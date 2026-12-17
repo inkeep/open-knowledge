@@ -25,7 +25,6 @@ import type { ReactElement } from 'react';
 import { patchCachedReads } from '@/lib/data/cached-reads';
 import { settingsAccessReads } from '@/lib/data/settings-access';
 import {
-  OLDEST_WORKSPACES_FIRST,
   type SettingsLayerScope,
   type SettingsScope,
   settingsKeys,
@@ -33,7 +32,7 @@ import {
   signedInAccountKey,
   workspaceReads,
 } from '@/lib/data/settings-keys';
-import { readAllPages } from '@/lib/data/settings-reads';
+import { readAllPages, readWorkspaces } from '@/lib/data/settings-reads';
 import { holdsOtherWorkspaceRoles, memberWorkspaceRole } from '@/lib/data/workspace-role';
 import { folderSyncPausedMessage } from '@/lib/folder-sync-refusal';
 
@@ -273,20 +272,17 @@ export const accountProfileWrite: UnrevisionedSettingsWrite<
   store: (answer) => answer,
 };
 
-type WorkspacePage = { readonly items: Outputs['workspaces']['list']['items'] };
+type WorkspacePage = Awaited<ReturnType<typeof readWorkspaces>>;
 
 function storeWorkspaceUpdate(
   answer: Outputs['workspaces']['update'],
   current: WorkspacePage,
 ): WorkspacePage {
+  if (answer.kind === 'unknown') return current;
   return {
     ...current,
     items: current.items.map((entry) => (entry.id === answer.id ? { ...entry, ...answer } : entry)),
   };
-}
-
-function rereadWorkspaces(host: SettingsWriteClients): Promise<WorkspacePage> {
-  return readAllPages(paginate(host.accountApi.workspaces.list, OLDEST_WORKSPACES_FIRST));
 }
 
 export type WorkspaceDetailsIntent =
@@ -310,7 +306,7 @@ export const workspaceDetailsWrite: UnrevisionedSettingsWrite<
   resource: (scope) => settingsKeys(scope.accountId).workspaces(),
   hasResource: (page, scope) => page.items.some((entry) => entry.id === scope.workspaceId),
   staleReads: (scope) => workspaceReads(scope.accountId),
-  reread: rereadWorkspaces,
+  reread: (host) => readWorkspaces(host),
   settings: workspaceDetailLeaves,
   settingOf: (page, path, scope) => {
     const entry = page.items.find((candidate) => candidate.id === scope.workspaceId);

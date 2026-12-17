@@ -213,6 +213,7 @@ export function useChangeStartAtLogin(
         : { kind: 'unconfirmed' };
     }
     await queries.refetchQueries({ queryKey: START_AT_LOGIN_KEY });
+    if (answer.chosen !== chosen) return { kind: 'unconfirmed' };
     return { kind: 'changed', held: answer.system === 'needs_approval' };
   };
 }

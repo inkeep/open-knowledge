@@ -38,6 +38,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { InviteSeatNotice } from '@/components/workspace-plan/SeatBillingInfo';
 import { canShareBrain, sharesEveryBrain } from '@/lib/data/brain-sharing';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { workspaceBrainsReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import {
@@ -58,7 +59,6 @@ import { toast } from '@/lib/toast';
 import { emailDomain, isInvitableEmail } from '@/lib/validate-email';
 import { useInvitationFailure } from './invitation-failure';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 type PendingInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
 

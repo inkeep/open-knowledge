@@ -1718,8 +1718,11 @@ test('the host resolves brain workspace using exactly two public API reads and i
     });
     return Response.json(
       url.pathname.endsWith('/workspaces')
-        ? { items: [{ id: 'workspace-1', name: 'Team' }], nextCursor: null }
-        : { workspaceId: 'workspace-1' },
+        ? {
+            items: [{ kind: 'organization', id: 'workspace-1', alias: 'team', name: 'Team' }],
+            nextCursor: null,
+          }
+        : { kind: 'cloud', workspaceId: 'workspace-1' },
     );
   });
   onTestFinished(() => vi.unstubAllGlobals());
@@ -1754,7 +1757,7 @@ test('a workspace missing from the public API page is a bounded unavailable look
     Response.json(
       new URL(String(input)).pathname.endsWith('/workspaces')
         ? { items: [], nextCursor: null }
-        : { workspaceId: 'missing-workspace' },
+        : { kind: 'cloud', workspaceId: 'missing-workspace' },
     ),
   );
   onTestFinished(() => vi.unstubAllGlobals());
