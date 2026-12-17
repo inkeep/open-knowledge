@@ -9,6 +9,8 @@ import {
   type CloudFolderStuckNextStep,
   type CloudFolderStuckReason,
   carriedHoldCause,
+  cloudFolderAttachmentChangeRejected,
+  cloudFolderNewAttachmentRejected,
   isCloudFolderStuckReason,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
@@ -26,6 +28,18 @@ import { WAITING_CAUSE_LABELS } from '@/lib/waiting-cause-labels';
 
 function escalatedCopy(): string {
   return t`OpenKnowledge couldn't reconnect this file to its cloud copy`;
+}
+
+function rejectedFileNextStep(): string {
+  return t`Automatic retries stopped. Your file is kept. Edit it to try again, or report the problem.`;
+}
+
+function rejectedFileReason(): string {
+  return t`Couldn't sync this file`;
+}
+
+function heldRejectedFileCopy(): CloudFolderStuckRowCopy {
+  return { reason: rejectedFileReason(), nextStep: rejectedFileNextStep() };
 }
 
 const STUCK_REASON_COPY: Record<
@@ -123,6 +137,9 @@ export function cloudFolderStuckReasonCopy(
 export function cloudFolderStuckGroupReasonCopy(
   doc: Pick<CloudFolderStuckDoc, 'reason' | 'shape' | 'detail'>,
 ): string {
+  if (cloudFolderAttachmentChangeRejected(doc) || cloudFolderNewAttachmentRejected(doc)) {
+    return rejectedFileReason();
+  }
   const carried = carriedHoldCause(doc);
   return carried === null
     ? cloudFolderStuckReasonCopy(doc.reason, doc.shape)
@@ -205,6 +222,10 @@ function stuckRowNextStep(reason: string, canKeepAsFile = true): string | null {
 }
 
 export function cloudFolderStuckRowCopy(doc: StuckRowFacts): CloudFolderStuckRowCopy {
+  if (cloudFolderAttachmentChangeRejected(doc)) {
+    return { reason: rejectedFileReason(), nextStep: null };
+  }
+  if (cloudFolderNewAttachmentRejected(doc)) return heldRejectedFileCopy();
   const carried = carriedHoldCause(doc);
   if (carried !== null) {
     return {
@@ -246,6 +267,7 @@ export function assetHoldReasonCopy(
   root: CloudAssetRoot,
   limits: UploadLimits | undefined,
 ): string {
+  if (root === 'folder' && reason === 'cloud-rejected') return rejectedFileNextStep();
   if (root === 'staging' && reason === 'name-refused') {
     return t`The cloud won't accept this file's name. Remove it and add it again with a different name.`;
   }

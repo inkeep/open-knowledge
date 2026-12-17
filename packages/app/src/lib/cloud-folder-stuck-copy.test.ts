@@ -1,7 +1,7 @@
 import { carriedHoldDetail } from '@inkeep/openknowledge-core/desktop-bridge';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { i18n } from '@/lib/i18n';
-import { cloudFolderStuckRowCopy } from './cloud-folder-stuck-copy';
+import { assetHoldReasonCopy, cloudFolderStuckRowCopy } from './cloud-folder-stuck-copy';
 
 beforeAll(() => {
   i18n.activate('en');
@@ -87,5 +87,13 @@ describe('cloud folder hold carried over from the move', () => {
         detail: null,
       }),
     ).toEqual({ reason: 'You and the cloud both changed this file', nextStep: null });
+  });
+});
+
+describe('attachment hold sentence in the file status', () => {
+  test('a folder file the cloud rejected says retries stopped and the file is kept', () => {
+    expect(assetHoldReasonCopy('cloud-rejected', 'folder', undefined)).toBe(
+      'Automatic retries stopped. Your file is kept. Edit it to try again, or report the problem.',
+    );
   });
 });

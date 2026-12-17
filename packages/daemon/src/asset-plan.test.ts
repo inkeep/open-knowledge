@@ -134,6 +134,7 @@ function tick(overrides: Partial<AssetPlanInput>): AssetPlanInput {
     caseRenames: new Map(),
     diskSpellings: new Map(),
     settledAliases: new Map(),
+    renameRecovered: new Set(),
     principal: null,
     hostNames: 'posix',
     ...overrides,
@@ -3093,6 +3094,247 @@ describe('busy identities and document-held paths', () => {
     );
 
     expect(result.steps.map((step) => step.action.kind)).toEqual(['settle', 'mint']);
+  });
+});
+
+describe('a cloud-rejected replacement hold', () => {
+  const record = rec(A, 'a.png', SHA_A);
+  const settlement = settled(A, 'a.png', SHA_A, H1);
+  const rejected: AssetHold = {
+    subject: { kind: 'asset', assetId: A },
+    relPath: rel('a.png'),
+    reason: 'cloud-rejected',
+    fingerprint: { kind: 'record', sha256: SHA_A, path: rel('a.png') },
+    firstSeenMs: T - 1,
+  };
+  const released: PlannedStep = {
+    phase: 'bookkeeping',
+    action: { kind: 'release-hold', subject: { kind: 'asset', assetId: A } },
+  };
+
+  test('releases once the file is back to its synced bytes', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [rejected],
+          disk: disk(present('a.png', H1, known(SHA_A))),
+        }),
+      ),
+    ).toEqual(plan([released]));
+  });
+
+  test('keeps holding while the file still carries an edit, and sends nothing', () => {
+    const result = planAssetTick(
+      tick({
+        manifest: [record],
+        settlements: [settlement],
+        holds: [rejected],
+        disk: disk(present('a.png', H2, known(SHA_B))),
+      }),
+    );
+
+    expect(result.steps.map((step) => step.action.kind)).not.toContain('release-hold');
+    expect(result.steps.map((step) => step.action.kind)).not.toContain('replace');
+  });
+
+  test('keeps holding and keeps the cloud copy once the edited file has moved away', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [rejected],
+          disk: disk(absent('a.png', 2000)),
+        }),
+      ),
+    ).toEqual(EMPTY_PLAN);
+  });
+
+  test('releases and fetches the cloud copy once its synced baseline is forgotten', () => {
+    expect(
+      planAssetTick(
+        tick({ manifest: [record], holds: [rejected], disk: disk(absent('a.png', 0)) }),
+      ),
+    ).toEqual(
+      plan([
+        released,
+        {
+          phase: 'materialize',
+          action: { kind: 'materialize', record, occupant: null, cause: 'new' },
+        },
+      ]),
+    );
+  });
+});
+
+describe('a cloud-rejected rename hold', () => {
+  const record = rec(A, 'a.png', SHA_A);
+  const settlement = settled(A, 'a.png', SHA_A, H1);
+  const heldAt = (relPath: string): AssetHold => ({
+    subject: { kind: 'asset', assetId: A },
+    relPath: rel(relPath),
+    reason: 'cloud-rejected',
+    fingerprint: { kind: 'rename', sha256: SHA_A, path: rel('a.png') },
+    firstSeenMs: T - 1,
+  });
+  const released: PlannedStep = {
+    phase: 'bookkeeping',
+    action: { kind: 'release-hold', subject: { kind: 'asset', assetId: A } },
+  };
+  const replaceAt = (at: string): PlannedStep => ({
+    phase: 'upload',
+    action: {
+      kind: 'replace',
+      settlement,
+      record,
+      at: rel(at),
+      sha256: SHA_B,
+      byteLength: 12,
+      hints: H2,
+      ifMatch: etag(SHA_A),
+    },
+  });
+
+  test('sends no rename while the unchanged file stays at the rejected name', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('moved.png')],
+          disk: disk(absent('a.png', 2000), present('moved.png', H1, UNREAD)),
+        }),
+      ),
+    ).toEqual(EMPTY_PLAN);
+  });
+
+  test('releases and renames the cloud record once the file moves to another name', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('moved.png')],
+          disk: disk(absent('a.png', 2000), present('corrected.png', H1, UNREAD)),
+        }),
+      ),
+    ).toEqual(
+      plan([
+        released,
+        {
+          phase: 'rename',
+          action: { kind: 'rename-remote', settlement, record, to: rel('corrected.png') },
+        },
+      ]),
+    );
+  });
+
+  test('keeps a rejected case-only rename held while the new spelling is the directory entry', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('A.png')],
+          caseRenames: new Map([[pathFold('A.png'), A]]),
+          disk: disk(present('a.png', H1, UNREAD), present('A.png', H1, UNREAD)),
+        }),
+      ),
+    ).toEqual(EMPTY_PLAN);
+  });
+
+  test('releases a case-only rename once the old spelling is back, though the new one still resolves', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('A.png')],
+          renameRecovered: new Set([A]),
+          disk: disk(present('a.png', H1, UNREAD), present('A.png', H1, UNREAD)),
+        }),
+      ),
+    ).toEqual(plan([released]));
+  });
+
+  test('releases and renames to the new spelling once only the accent form of the name changed', () => {
+    const decomposed = 'café.png'.normalize('NFD');
+    const composed = 'café.png'.normalize('NFC');
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt(decomposed)],
+          disk: disk(absent('a.png', 2000), present(composed, H1, UNREAD)),
+        }),
+      ),
+    ).toEqual(
+      plan([
+        released,
+        {
+          phase: 'rename',
+          action: { kind: 'rename-remote', settlement, record, to: rel(composed) },
+        },
+      ]),
+    );
+  });
+
+  test('releases once the file is back at its synced name', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('moved.png')],
+          renameRecovered: new Set([A]),
+          disk: disk(present('a.png', H1, UNREAD), absent('moved.png', 2000)),
+        }),
+      ),
+    ).toEqual(plan([released]));
+  });
+
+  test('releases and sends the edit once an edited file is back at its synced name', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('moved.png')],
+          renameRecovered: new Set([A]),
+          disk: disk(present('a.png', H2, known(SHA_B)), absent('moved.png', 2000)),
+        }),
+      ),
+    ).toEqual(plan([released, replaceAt('a.png')]));
+  });
+
+  test('sends neither the rename nor the edit of a file edited under a rejected case-only name', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('A.png')],
+          caseRenames: new Map([[pathFold('A.png'), A]]),
+          disk: disk(present('a.png', H2, known(SHA_B)), present('A.png', H2, known(SHA_B))),
+        }),
+      ),
+    ).toEqual(EMPTY_PLAN);
+  });
+
+  test('keeps the hold and the cloud copy once the file is gone from the rejected name and seen nowhere else', () => {
+    expect(
+      planAssetTick(
+        tick({
+          manifest: [record],
+          settlements: [settlement],
+          holds: [heldAt('moved.png')],
+          disk: disk(absent('a.png', 2000), absent('moved.png', 2000)),
+        }),
+      ),
+    ).toEqual(EMPTY_PLAN);
   });
 });
 

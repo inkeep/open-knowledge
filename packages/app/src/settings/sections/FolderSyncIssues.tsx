@@ -6,6 +6,8 @@ import {
   type CloudFolderStuckDoc,
   type CloudFolderStuckReason,
   carriedHoldCause,
+  cloudFolderAttachmentChangeRejected,
+  cloudFolderNewAttachmentRejected,
   cloudFolderRecoveryIsAutomatic,
   cloudFolderStuckRetryingSlowly,
   cloudFolderStuckStopped,
@@ -270,6 +272,14 @@ const ESCALATED_ACTIONS: readonly StuckAction[] = ['repair', 'open-folder', 'det
 const STOPPED_ACTIONS: readonly StuckAction[] = ['open-folder', 'details', 'report'];
 
 const HELD_FILE_ACTIONS: readonly StuckAction[] = ['retry', 'remove', 'reveal', 'dismiss'];
+
+const HELD_REJECTED_FILE_ACTIONS: readonly StuckAction[] = [
+  'retry',
+  'remove',
+  'reveal',
+  'report',
+  'dismiss',
+];
 
 const STUCK_REASON_ACTIONS: Record<CloudFolderStuckReason, readonly StuckAction[]> = {
   conflict: ['resolve'],
@@ -559,9 +569,11 @@ function StuckRowActions({
   const actions = (
     doc.owner === 'system'
       ? STOPPED_ACTIONS
-      : held
-        ? HELD_FILE_ACTIONS
-        : stuckActions(doc.reason, automatic)
+      : cloudFolderNewAttachmentRejected(doc)
+        ? HELD_REJECTED_FILE_ACTIONS
+        : held && !cloudFolderAttachmentChangeRejected(doc)
+          ? HELD_FILE_ACTIONS
+          : stuckActions(doc.reason, automatic)
   ).filter((action) => offersAction(doc, action));
   const besidePrimary = actions.some((action) => STUCK_ACTION_IS_PRIMARY[action]);
   return (

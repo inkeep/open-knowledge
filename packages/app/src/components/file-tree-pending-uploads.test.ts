@@ -44,6 +44,50 @@ function stagedRowFor(relPath: string): { treePath: string; documents: readonly 
   return { treePath, documents: rows.documents };
 }
 
+function keptCopyStatus(relPath: string, cloudCopyKept: boolean): CloudAssetStatusEntry {
+  return {
+    kind: 'status',
+    relPath,
+    root: 'folder',
+    status: cloudCopyKept
+      ? { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true }
+      : { kind: 'held', reason: 'cloud-rejected' },
+  };
+}
+
+describe('a synced file whose change the cloud rejected', () => {
+  test.for([
+    [true, false],
+    [false, true],
+  ] as const)(
+    'keeps its one listed row marked, and that row reads as still uploading only without a kept cloud copy (kept %s)',
+    ([cloudCopyKept, stillUploading]) => {
+      const entry = keptCopyStatus(TEAMMATE_DIAGRAM.path, cloudCopyKept);
+      const statuses = new Map([[entry.relPath, entry]]);
+      const rows = withPendingUploadRows([TEAMMATE_DIAGRAM], statuses, new Set(), SIDEBAR);
+
+      expect(rows.documents).toEqual([TEAMMATE_DIAGRAM]);
+      expect(daemonUploadStatus(rows, statuses, TEAMMATE_DIAGRAM.path)).toBe(entry);
+      expect(stillUploadingTreePaths(rows, statuses, new Set()).has(TEAMMATE_DIAGRAM.path)).toBe(
+        stillUploading,
+      );
+    },
+  );
+
+  test('stored with a decomposed name on disk, marks the listed composed row and adds no second row', () => {
+    const composed = 'assets/caf\u00e9.png';
+    const decomposed = 'assets/cafe\u0301.png';
+    const listed: FileEntry = { ...TEAMMATE_DIAGRAM, path: composed };
+    const entry = keptCopyStatus(decomposed, true);
+    const statuses = new Map([[entry.relPath, entry]]);
+
+    const rows = withPendingUploadRows([listed], statuses, new Set(), SIDEBAR);
+
+    expect(rows.documents).toEqual([listed]);
+    expect(daemonUploadStatus(rows, statuses, composed)).toBe(entry);
+  });
+});
+
 describe('the row of a file whose upload just settled here', () => {
   test('gives way to the listed file once the listing has it, leaving one entry for that path', () => {
     const rows = withPendingUploadRows([TEAMMATE_DIAGRAM], new Map(), new Set(), SIDEBAR, {

@@ -84,6 +84,11 @@ describe('daemon file events reach only their own brain windows', () => {
         status: { kind: 'held', reason: 'cloud-removed-by-member' },
       },
       {
+        kind: 'upload-status',
+        relPath: 'c.png',
+        status: { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true },
+      },
+      {
         kind: 'upload-created',
         relPath: 'a.png',
         reservedPath: 'a-1.png',
@@ -104,6 +109,11 @@ describe('daemon file events reach only their own brain windows', () => {
         kind: 'status',
         relPath: 'b.png',
         status: { kind: 'held', reason: 'cloud-removed-by-member' },
+      },
+      {
+        kind: 'status',
+        relPath: 'c.png',
+        status: { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true },
       },
       {
         kind: 'created',

@@ -74,6 +74,7 @@ const HOLD_REASONS: Record<HoldReason, true> = {
   'too-large': true,
   'unsupported-file': true,
   'name-refused': true,
+  'cloud-rejected': true,
   'reserved-path': true,
   'cloud-copy-damaged': true,
   'cloud-redirected': true,
@@ -1234,6 +1235,13 @@ function parseFingerprint(json: string): Fingerprint {
           path: stringField(value.path) as RelPath,
           ...(value.etag === undefined ? {} : { etag: etagField(value.etag) }),
           ...failedCheckField(value.failedCheck),
+        };
+      case 'rename':
+        return {
+          kind: 'rename',
+          sha256: value.sha256 === null ? null : shaField(value.sha256),
+          path: stringField(value.path) as RelPath,
+          ...(value.etag === undefined ? {} : { etag: etagField(value.etag) }),
         };
       case 'uploader':
         return { kind: 'uploader' };

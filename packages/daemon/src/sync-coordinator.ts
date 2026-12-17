@@ -39,6 +39,8 @@ import type {
 import {
   cloudFolderRecoveryCause,
   isFolderSyncUnregisteredHold,
+  REJECTED_ATTACHMENT_CHANGE_DETAIL,
+  REJECTED_NEW_ATTACHMENT_DETAIL,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
   createMachineTransitionLog,
@@ -870,6 +872,16 @@ function documentRevision(row: Record<string, unknown>): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+export function assetHoldDetail(hold: Pick<AssetHold, 'reason' | 'subject'>): string | null {
+  if (hold.reason === 'name-refused') {
+    return hold.subject.kind === 'path' ? 'Rename the file or its folder to sync it.' : null;
+  }
+  if (hold.reason !== 'cloud-rejected') return null;
+  return hold.subject.kind === 'path'
+    ? REJECTED_NEW_ATTACHMENT_DETAIL
+    : REJECTED_ATTACHMENT_CHANGE_DETAIL;
 }
 
 export function restoredLimitBytes(
@@ -2501,7 +2513,7 @@ export class SyncCoordinator {
         relPath: hold.relPath,
         reason: hold.reason,
         owner: 'user',
-        detail: null,
+        detail: assetHoldDetail(hold),
         ...(hold.reason === 'too-large' ? { limitBytes: limits.maxSize } : {}),
         ...heldStuckFacts(hold.fingerprint),
         ...(hold.fingerprint.kind === 'churn' ? { attempts: hold.fingerprint.attempts } : {}),

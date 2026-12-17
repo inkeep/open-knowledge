@@ -13,6 +13,7 @@ import {
   type PublicApiClient,
   publicApiBrainAddress,
   publicApiRefusalRetryAfterMs,
+  publicApiRequestIssues,
   refusalBlockedOnlyBy,
   type UnknownVariant,
   WORKSPACE_READ_ONLY_REASON,
@@ -87,7 +88,8 @@ export type FolderSyncFailure =
     }
   | { readonly kind: 'unreachable'; readonly answered: boolean }
   | { readonly kind: 'malformed' }
-  | { readonly kind: 'invalid' };
+  | { readonly kind: 'invalid'; readonly field?: 'subjects.item.itemId' }
+  | { readonly kind: 'invalid'; readonly field: 'subjects.path'; readonly subject: number };
 
 const REFUSAL_BY_CAUSE = {
   FOLDER_SYNC_MANIFEST_INVALID: 'invalid_manifest',
@@ -129,11 +131,13 @@ function listedFor<Table extends Partial<Record<CauseCode, string>>>(
 }
 
 class FolderSyncCallError extends Error {
+  readonly operation: string;
   readonly failure: FolderSyncFailure;
 
   constructor(what: string, failure: FolderSyncFailure, options?: { cause?: unknown }) {
     super(`folder sync ${what} failed (${describeFailure(failure)})`, options);
     this.name = 'FolderSyncCallError';
+    this.operation = what;
     this.failure = failure;
   }
 }
@@ -159,6 +163,10 @@ function describeFailure(failure: FolderSyncFailure): string {
 
 export function failureOf(error: unknown): FolderSyncFailure | null {
   return error instanceof FolderSyncCallError ? error.failure : null;
+}
+
+export function failedOperationOf(error: unknown): string | null {
+  return error instanceof FolderSyncCallError ? error.operation : null;
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | null {
@@ -194,13 +202,23 @@ const EditAccessRefusalSchema = BrainAuthorizationRefusalSchema.pick({
 
 const NO_ANSWER: FolderSyncFailure = { kind: 'unreachable', answered: false };
 
+function invalidRequest(error: unknown): FolderSyncFailure {
+  for (const { field } of publicApiRequestIssues(error)) {
+    const path = /^subjects\.(\d+)\.path$/.exec(field);
+    if (path !== null) return { kind: 'invalid', field: 'subjects.path', subject: Number(path[1]) };
+    if (/^subjects\.\d+\.item\.itemId$/.test(field))
+      return { kind: 'invalid', field: 'subjects.item.itemId' };
+  }
+  return { kind: 'invalid' };
+}
+
 function classifyFolderSyncError(error: unknown, qualification?: 'edit-access'): FolderSyncFailure {
   const failure = classifyPublicApiError(error);
   if (failure.source === 'transport') return NO_ANSWER;
   if (failure.source === 'response') return { kind: 'malformed' };
   if (failure.source === 'unknown' || (failure.source === 'client' && failure.kind === 'internal'))
     return NO_ANSWER;
-  if (failure.source === 'client') return { kind: 'invalid' };
+  if (failure.source === 'client') return invalidRequest(error);
   const status = failure.status ?? 500;
   const retryAfterMs = publicApiRefusalRetryAfterMs(error, Date.now()) ?? null;
   if (failure.source === 'gateway') {
@@ -245,7 +263,7 @@ function classifyFolderSyncError(error: unknown, qualification?: 'edit-access'):
       retryAfterMs,
     };
   const reason = listedFor(REFUSAL_BY_CAUSE, cause) ?? null;
-  if (reason === null && status === 400) return { kind: 'invalid' };
+  if (reason === null && status === 400) return invalidRequest(error);
   if (reason === null && status === 429)
     return { kind: 'unavailable', cause: 'rate-limited', retryAfterMs };
   if (reason === null && status >= 500) return { kind: 'unavailable', cause: null, retryAfterMs };

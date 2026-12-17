@@ -396,7 +396,12 @@ export interface AssetLink {
   readonly notLinkedSinceMs?: number;
 }
 
-export type HoldReason = CloudFolderAssetHoldReason | 'permission' | 'path-refused' | 'name-clash';
+export type HoldReason =
+  | CloudFolderAssetHoldReason
+  | 'permission'
+  | 'path-refused'
+  | 'name-clash'
+  | 'cloud-rejected';
 
 export type HoldSubject =
   | { readonly kind: 'path'; readonly fold: PathFold }
@@ -416,6 +421,12 @@ export type Fingerprint =
       readonly etag?: CloudEtag;
       readonly path: RelPath;
       readonly failedCheck?: CloudCopyCheck;
+    }
+  | {
+      readonly kind: 'rename';
+      readonly sha256: Sha256Hex | null;
+      readonly etag?: CloudEtag;
+      readonly path: RelPath;
     }
   | { readonly kind: 'uploader' }
   | { readonly kind: 'churn'; readonly lastSyncedMs: number | null; readonly attempts: number };
@@ -458,6 +469,15 @@ export function recordFingerprint(record: AssetRecord, failedCheck?: CloudCopyCh
     path: record.path,
     ...(record.sha256 === null && record.etag !== undefined ? { etag: record.etag } : {}),
     ...(failedCheck === undefined ? {} : { failedCheck }),
+  };
+}
+
+export function renameFingerprint(record: AssetRecord): Fingerprint {
+  return {
+    kind: 'rename',
+    sha256: record.sha256,
+    path: record.path,
+    ...(record.sha256 === null && record.etag !== undefined ? { etag: record.etag } : {}),
   };
 }
 

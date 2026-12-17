@@ -6,6 +6,8 @@ import {
   type CloudFolderStuckDoc,
   type CloudFolderStuckReason,
   carriedHoldDetail,
+  REJECTED_ATTACHMENT_CHANGE_DETAIL,
+  REJECTED_NEW_ATTACHMENT_DETAIL,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { createBrowserHistory } from '@tanstack/react-router';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -1469,6 +1471,213 @@ describe('Folder sync settings: held files', () => {
       ).textContent,
     ).toBe('This file is too large to upload');
     expect((await screen.findByTestId('cloud-folder-badge')).dataset.phase).toBe('needs-attention');
+  });
+
+  test('a new file the cloud rejected says retries stopped and the file is kept, and offers Report problem', async () => {
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL })],
+      }),
+      { assetStatuses: [heldStatus(HELD_PATH, 'cloud-rejected')] },
+    );
+    renderFolderSync();
+
+    const row = await heldRowButtons();
+    expect(row.dataset.attention).toBe('true');
+    expect(within(row).getByTestId('cloud-folder-stuck-reason').textContent).toBe(
+      "Couldn't sync this file",
+    );
+    expect(within(row).getByTestId('cloud-folder-stuck-next-step').textContent).toBe(
+      'Automatic retries stopped. Your file is kept. Edit it to try again, or report the problem.',
+    );
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Retry', 'Remove', 'Show in folder', 'Report problem', 'Dismiss']);
+
+    await userEvent.click(within(row).getByTestId('cloud-folder-stuck-report'));
+    expect(takeReportBugPrefill()).toContain('cloud-rejected');
+  });
+
+  test('a folder of new files the cloud rejected names the stopped sync, not a lost cloud copy', async () => {
+    const other = 'media/other.png';
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [
+          heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL }),
+          heldFile({
+            incidentId: 'incident-other',
+            docName: other,
+            relPath: other,
+            reason: 'cloud-rejected',
+            detail: REJECTED_NEW_ATTACHMENT_DETAIL,
+          }),
+        ],
+      }),
+      {
+        assetStatuses: [
+          heldStatus(HELD_PATH, 'cloud-rejected'),
+          heldStatus(other, 'cloud-rejected'),
+        ],
+      },
+    );
+    renderFolderSync();
+    const list = await screen.findByTestId('cloud-folder-stuck');
+
+    await waitFor(() => {
+      expect(folderRow(list, 'media/').dataset.attention).toBe('true');
+    });
+    expect(
+      within(folderRow(list, 'media/')).getByTestId('cloud-folder-stuck-group-reason').textContent,
+    ).toBe("Couldn't sync this file");
+  });
+
+  test('a new file the cloud rejected keeps its explanation and recovery actions before upload statuses arrive', async () => {
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL })],
+      }),
+    );
+    renderFolderSync();
+
+    const row = await heldRowButtons();
+    expect(within(row).getByTestId('cloud-folder-stuck-reason').textContent).toBe(
+      "Couldn't sync this file",
+    );
+    expect(within(row).getByTestId('cloud-folder-stuck-next-step').textContent).toBe(
+      'Automatic retries stopped. Your file is kept. Edit it to try again, or report the problem.',
+    );
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Retry', 'Remove', 'Show in folder', 'Report problem', 'Dismiss']);
+  });
+
+  test('a folder of new files the cloud rejected names the stopped sync before upload statuses arrive', async () => {
+    const other = 'media/other.png';
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [
+          heldFile({ reason: 'cloud-rejected', detail: REJECTED_NEW_ATTACHMENT_DETAIL }),
+          heldFile({
+            incidentId: 'incident-other',
+            docName: other,
+            relPath: other,
+            reason: 'cloud-rejected',
+            detail: REJECTED_NEW_ATTACHMENT_DETAIL,
+          }),
+        ],
+      }),
+    );
+    renderFolderSync();
+    const list = await screen.findByTestId('cloud-folder-stuck');
+
+    expect(
+      within(folderRow(list, 'media/')).getByTestId('cloud-folder-stuck-group-reason').textContent,
+    ).toBe("Couldn't sync this file");
+  });
+
+  test('a synced attachment whose change the cloud rejected keeps its copy and actions when an upload status holds the same path', async () => {
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [heldFile({ reason: 'cloud-rejected', detail: REJECTED_ATTACHMENT_CHANGE_DETAIL })],
+      }),
+      {
+        assetStatuses: [
+          {
+            kind: 'status',
+            relPath: HELD_PATH,
+            root: 'folder',
+            status: { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true },
+          },
+        ],
+      },
+    );
+    renderFolderSync();
+
+    const row = await screen.findByTestId('cloud-folder-stuck-row');
+    await waitFor(() => {
+      expect(row.dataset.attention).toBe('true');
+    });
+    expect(within(row).getByTestId('cloud-folder-stuck-reason').textContent).toBe(
+      "Couldn't sync this file",
+    );
+    expect(within(row).queryByTestId('cloud-folder-stuck-next-step')).toBeNull();
+    expect(within(row).queryByTestId('cloud-folder-stuck-remove')).toBeNull();
+    expect(within(row).getByRole('button', { name: `Copy details for ${HELD_PATH}` })).toBeTruthy();
+    expect(within(row).getByTestId('cloud-folder-stuck-report')).toBeTruthy();
+  });
+
+  test('a synced attachment whose change the cloud rejected says sync stopped without asking for an edit, while a rejected page keeps its own copy', async () => {
+    const page = 'notes/plan.md';
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [
+          heldFile({ reason: 'cloud-rejected', detail: REJECTED_ATTACHMENT_CHANGE_DETAIL }),
+          stuckDoc({
+            incidentId: 'incident-page',
+            docName: page,
+            relPath: page,
+            reason: 'cloud-rejected',
+            shape: null,
+            detail: 'rejected by the project',
+          }),
+        ],
+      }),
+    );
+    renderFolderSync();
+
+    const rows = await screen.findAllByTestId('cloud-folder-stuck-row');
+    const rowOf = (relPath: string) => {
+      const row = rows.find((item) => item.dataset.doc === relPath);
+      if (row === undefined) throw new Error(`no row for ${relPath}`);
+      return row;
+    };
+    const attachment = rowOf(HELD_PATH);
+    expect(within(attachment).getByTestId('cloud-folder-stuck-reason').textContent).toBe(
+      "Couldn't sync this file",
+    );
+    expect(within(attachment).queryByTestId('cloud-folder-stuck-next-step')).toBeNull();
+    expect(
+      within(attachment).getByRole('button', { name: `Copy details for ${HELD_PATH}` }),
+    ).toBeTruthy();
+    expect(within(attachment).getByTestId('cloud-folder-stuck-report')).toBeTruthy();
+    expect(within(rowOf(page)).getByTestId('cloud-folder-stuck-reason').textContent).toBe(
+      "OpenKnowledge couldn't reconnect this file to its cloud copy",
+    );
+  });
+
+  test('a folder of synced attachments whose changes the cloud rejected names the stopped sync, not a lost cloud copy', async () => {
+    const other = 'media/other.png';
+    installDesktop(
+      folderState({
+        phase: 'needs-attention',
+        stuck: [
+          heldFile({ reason: 'cloud-rejected', detail: REJECTED_ATTACHMENT_CHANGE_DETAIL }),
+          heldFile({
+            incidentId: 'incident-other',
+            docName: other,
+            relPath: other,
+            reason: 'cloud-rejected',
+            detail: REJECTED_ATTACHMENT_CHANGE_DETAIL,
+          }),
+        ],
+      }),
+    );
+    renderFolderSync();
+    const list = await screen.findByTestId('cloud-folder-stuck');
+
+    expect(
+      within(folderRow(list, 'media/')).getByTestId('cloud-folder-stuck-group-reason').textContent,
+    ).toBe("Couldn't sync this file");
   });
 
   test('dismissing one held file leaves the other notices and the attention they need', async () => {

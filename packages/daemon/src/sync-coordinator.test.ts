@@ -15,7 +15,7 @@ import { statMtimeMs } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { AssetCustody } from './asset-custody.ts';
 import { AssetLane } from './asset-lane.ts';
-import { pathFold, type SyncMode, sha256Bytes } from './asset-model.ts';
+import { type AssetId, pathFold, type SyncMode, sha256Bytes } from './asset-model.ts';
 import { DETECTOR_POLICY } from './bulk-policy.ts';
 import { CustodyStore } from './custody-store.ts';
 import * as recoveryProvider from './document-recovery-provider.ts';
@@ -29,6 +29,7 @@ import * as changeFeed from './server-change-feed.ts';
 import { manualTime } from './settler-time.test-helper.ts';
 import {
   absenceConfirmed,
+  assetHoldDetail,
   DEFAULT_RECONCILE_INTERVAL_MS,
   healVisitOrder,
   inventoryStartIndex,
@@ -339,6 +340,15 @@ describe('coordinator asset admission composition', () => {
     await running.reconcileServerIndex();
     expect(spellingHolds()).toEqual([['private.png', 'permission']]);
     expect(new Uint8Array(readFileSync(path))).toEqual(data);
+  });
+});
+
+describe('assetHoldDetail', () => {
+  test('rename advice goes only to a local file whose name the cloud refuses, not to a cloud file this computer cannot name', () => {
+    const local = { kind: 'path', fold: pathFold('media/photo.png') } as const;
+    const cloud = { kind: 'asset', assetId: 'asset-1' as AssetId } as const;
+    expect(assetHoldDetail({ reason: 'name-refused', subject: local })).toMatch(/rename/i);
+    expect(assetHoldDetail({ reason: 'name-refused', subject: cloud })).toBeNull();
   });
 });
 
