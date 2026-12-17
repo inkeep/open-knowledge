@@ -330,6 +330,235 @@ describe('findFloorViolations', () => {
 });
 
 describe('collectViolations', () => {
+  it('refuses conflicting definitions of the default catalog', () => {
+    const inputs = {
+      workspaceConfig: {
+        catalog: { react: '^19.2.6' },
+        catalogs: { default: { react: '^18.0.0' } },
+      },
+      installed: [],
+      workspace: [{ name: 'app', dependencies: { react: 'catalog:' } }],
+    };
+    expect(() => collectViolations(new Map([['react', '19.2.5']]), inputs)).toThrow(
+      /catalog and catalogs\.default/,
+    );
+  });
+
+  it('refuses a recursive catalog entry instead of skipping its floor', () => {
+    const inputs = {
+      workspaceConfig: {
+        catalog: { react: 'catalog:editor' },
+        catalogs: { editor: { react: '^19.2.6' } },
+      },
+      installed: [],
+      workspace: [{ name: 'app', dependencies: { react: 'catalog:' } }],
+    };
+    expect(() => collectViolations(new Map([['react', '19.2.5']]), inputs)).toThrow(
+      /react@catalog:.*recursive/,
+    );
+  });
+
+  it.each(['catalog:', 'catalog:editor', 'catalog:missing'])(
+    'rejects an undefined workspace reference to %s even without an override',
+    (spec) => {
+      const inputs = {
+        workspaceConfig: { catalog: { other: '1.0.0' }, catalogs: { editor: {} } },
+        installed: [],
+        workspace: [{ name: 'app', dependencies: { react: spec } }],
+      };
+      expect(() => collectViolations(new Map(), inputs)).toThrow(`app dependencies: react@${spec}`);
+    },
+  );
+
+  it.each(['devDependencies', 'peerDependencies', 'optionalDependencies'])(
+    'checks the named catalog instead of the default for %s',
+    (field) => {
+      const inputs = {
+        workspaceConfig: {
+          catalog: { react: '^18.0.0' },
+          catalogs: { editor: { react: '~19.2.6' } },
+        },
+        installed: [],
+        workspace: [{ name: 'app', [field]: { react: 'catalog:editor' } }],
+      };
+      expect(collectViolations(new Map([['react', '19.2.5']]), inputs)).toEqual([
+        expect.objectContaining({ field, dep: 'react', range: '~19.2.6', floor: '19.2.6' }),
+      ]);
+      expect(collectViolations(new Map([['react', '19.2.6']]), inputs)).toEqual([]);
+    },
+  );
+
+  it('checks the default catalog floor for workspace dependencies only', () => {
+    const inputs = {
+      workspaceConfig: { catalog: { '@codemirror/state': '^6.7.2' } },
+      installed: [{ name: 'third-party', dependencies: { '@codemirror/state': 'catalog:' } }],
+      workspace: [{ name: 'app', dependencies: { '@codemirror/state': 'catalog:' } }],
+    };
+    expect(collectViolations(new Map([['@codemirror/state', '6.7.1']]), inputs)).toEqual([
+      {
+        dependant: 'app',
+        field: 'dependencies',
+        dep: '@codemirror/state',
+        range: '^6.7.2',
+        floor: '6.7.2',
+        pinned: '6.7.1',
+      },
+    ]);
+    expect(collectViolations(new Map([['@codemirror/state', '6.7.2']]), inputs)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'catalog:pins',
+      (pin) => `catalogs:\n  pins:\n    react: ${pin}\n  editor:\n    react: ^19.2.6\n`,
+    ],
+    ['catalog:', (pin) => `catalog:\n  react: ${pin}\ncatalogs:\n  editor:\n    react: ^19.2.6\n`],
+  ])(
+    'treats an override that references a catalog as the exact pin it resolves to (%s)',
+    (reference, catalogsFor) => {
+      const violationsWith = (pin) => {
+        const yamlText = `${catalogsFor(pin)}overrides:\n  react: '${reference}'\n`;
+        return collectViolations(parseExactOverrides(yamlText), {
+          installed: [
+            { name: 'third-party', version: '1.0.0', dependencies: { react: '^19.2.6' } },
+          ],
+          workspace: [{ name: 'app', dependencies: { react: 'catalog:editor' } }],
+          workspaceConfig: YAML.parse(yamlText),
+        });
+      };
+      expect(violationsWith('19.2.5')).toEqual([
+        expect.objectContaining({
+          dependant: 'app',
+          dep: 'react',
+          floor: '19.2.6',
+          pinned: '19.2.5',
+        }),
+        expect.objectContaining({
+          dependant: 'third-party@1.0.0',
+          dep: 'react',
+          floor: '19.2.6',
+          pinned: '19.2.5',
+        }),
+      ]);
+      expect(violationsWith('19.2.6')).toEqual([]);
+    },
+  );
+
+  it('resolves a dependency-typed catalog reference by the target package name', () => {
+    const violationsWith = (pin) => {
+      const yamlText = `catalogs:\n  pins:\n    react: ${pin}\noverrides:\n  "react:prod": "catalog:pins"\n`;
+      return collectViolations(parseExactOverrides(yamlText), {
+        installed: [{ name: 'third-party', version: '1.0.0', dependencies: { react: '^19.2.6' } }],
+        workspace: [],
+        workspaceConfig: YAML.parse(yamlText),
+      });
+    };
+    expect(violationsWith('19.2.5')).toEqual([
+      expect.objectContaining({ dependant: 'third-party@1.0.0', dep: 'react', pinned: '19.2.5' }),
+    ]);
+    expect(violationsWith('19.2.6')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a parent-scoped pin below the floor its parent declares',
+      "  'parent>child': 1.0.0\n",
+      [{ dependant: 'parent@2.0.0', pinned: '1.0.0' }],
+    ],
+    [
+      'a global pin on every edge except the parent a scoped pin overrides',
+      "  child: 1.0.0\n  'parent>child': 2.0.0\n",
+      [
+        { dependant: 'other@2.0.0', pinned: '1.0.0' },
+        { dependant: 'peer-host@2.0.0', pinned: '1.0.0' },
+      ],
+    ],
+    [
+      'a dependency-typed pin on every edge except the parent a scoped pin overrides',
+      "  'child:prod': 1.0.0\n  'parent>child': 2.0.0\n",
+      [{ dependant: 'other@2.0.0', pinned: '1.0.0' }],
+    ],
+    [
+      'a dependency-typed pin over a global pin on the edges of its type',
+      "  child: 2.0.0\n  'child:prod': 1.0.0\n",
+      [
+        { dependant: 'other@2.0.0', pinned: '1.0.0' },
+        { dependant: 'parent@2.0.0', pinned: '1.0.0' },
+      ],
+    ],
+    [
+      'a peer-typed pin only on peer edges',
+      "  'child:peer': 1.0.0\n",
+      [{ dependant: 'peer-host@2.0.0', pinned: '1.0.0' }],
+    ],
+    [
+      'a more specific typed range override shadowing a parent exact pin',
+      "  'peer-host>child': 1.0.0\n  'peer-host>child:peer': ^1.5.0\n",
+      [],
+    ],
+    [
+      'a more specific typed removal override shadowing a parent exact pin',
+      "  'peer-host>child': 1.0.0\n  'peer-host>child:peer': '-'\n",
+      [],
+    ],
+    [
+      'a parent-scoped range override shadowing a global typed exact pin',
+      "  'child:prod': 1.0.0\n  'parent>child': ^1.5.0\n",
+      [{ dependant: 'other@2.0.0', pinned: '1.0.0' }],
+    ],
+  ])('compares the floor on each edge against the pin pnpm applies: %s', (_, block, expected) => {
+    const yamlText = `overrides:\n${block}`;
+    const violations = collectViolations(parseExactOverrides(yamlText), {
+      installed: [
+        { name: 'parent', version: '2.0.0', dependencies: { child: '^1.5.0' } },
+        { name: 'other', version: '2.0.0', dependencies: { child: '^1.5.0' } },
+        { name: 'peer-host', version: '2.0.0', peerDependencies: { child: '^1.5.0' } },
+      ],
+      workspace: [],
+      workspaceConfig: YAML.parse(yamlText),
+    });
+    expect(violations).toEqual(
+      expected.map((v) => expect.objectContaining({ ...v, dep: 'child', floor: '1.5.0' })),
+    );
+  });
+
+  it('counts only override keys whose selectors it can compare', () => {
+    const parsed = parseExactOverrides(
+      [
+        'overrides:',
+        "  'parent>child': 1.0.0",
+        "  'child:peer': 1.0.0",
+        "  '@mui/*>react:peer': 18.0.0",
+        "  '@esbuild/*:optional': 0.25.0",
+        "  'top>middle>leaf': 1.0.0",
+        "  'top@1>leaf': 1.0.0",
+      ].join('\n'),
+    );
+    expect([...parsed.keys()]).toEqual(['parent>child', 'child:peer']);
+  });
+
+  it('keeps overrides declared after an unindented comment inside the overrides mapping', () => {
+    const yamlText = [
+      'catalogs:',
+      '  pins:',
+      '    react: 19.2.4',
+      'overrides:',
+      '# React peers',
+      "  'react-dom>react:peer': catalog:pins",
+      'patchedDependencies: {}',
+    ].join('\n');
+    const parsed = parseExactOverrides(yamlText);
+    expect(parsed.get('react-dom>react:peer')).toBe('19.2.4');
+    const violations = collectViolations(parsed, {
+      installed: [{ name: 'react-dom', version: '19.2.5', peerDependencies: { react: '^19.2.5' } }],
+      workspace: [],
+      workspaceConfig: YAML.parse(yamlText),
+    });
+    expect(violations).toEqual([
+      expect.objectContaining({ dependant: 'react-dom@19.2.5', dep: 'react', pinned: '19.2.4' }),
+    ]);
+  });
+
   it('gives the workspace bucket the wider field list and the installed bucket the narrower one', () => {
     const third = { name: 'third-party', version: '1.0.0', devDependencies: { pinned: '^2.0.0' } };
     const member = {
