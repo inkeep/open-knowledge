@@ -871,7 +871,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
     folder: '/Users/someone/wine',
   };
   const { calls, bound } = host(({ path }) =>
-    path.join('.') === 'brains.space.get' ? space : brain,
+    path.join('.') === 'brains.usage.get' ? space : brain,
   );
   const served: BrainHostBinding = {
     ...bound,
@@ -881,7 +881,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
         ...generatedToolProcedures(),
         'brains.get',
         'brains.update',
-        'brains.space.get',
+        'brains.usage.get',
       ]),
     },
   };
@@ -894,7 +894,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
   expect(op?.oneOf.map((branch) => branch.properties.kind.const)).toEqual([
     'get',
     'update',
-    'get_space',
+    'get_usage',
   ]);
 
   const read = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'get' } } });
@@ -902,7 +902,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
     name: 'brains',
     arguments: { op: { kind: 'update', name: 'Wine notes' } },
   });
-  const answered = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'get_space' } } });
+  const answered = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'get_usage' } } });
   const refused = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'create' } } });
 
   expect([read, renamed, answered].map(({ structuredContent }) => structuredContent)).toEqual([
@@ -914,11 +914,11 @@ test('a brain host offers brains with the ops it serves, and answers them from i
   expect(calls.map(({ path, input }) => ({ path, input }))).toEqual([
     { path: ['brains', 'get'], input: { brainId: 'project-1' } },
     { path: ['brains', 'update'], input: { brainId: 'project-1', name: 'Wine notes' } },
-    { path: ['brains', 'space', 'get'], input: { brainId: 'project-1' } },
+    { path: ['brains', 'usage', 'get'], input: { brainId: 'project-1' } },
   ]);
 });
 
-test('a brain host that does not serve get_space offers no brains tool', async () => {
+test('a brain host that does not serve get_usage offers no brains tool', async () => {
   const { bound } = host(() => ({}));
   expect((await (await client(bound, ['brains'])).listTools()).tools).toEqual([]);
 });

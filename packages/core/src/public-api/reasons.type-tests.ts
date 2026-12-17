@@ -114,7 +114,7 @@ export type StorageRefusalsCarryTheThreeStorageCauses = Expect<
   >
 >;
 
-// @ts-expect-error -- a full brain is not a capability reason; only the brain's space read reports it.
+// @ts-expect-error -- a full brain is not a capability reason; only the brain's usage read reports it.
 const _brainFullAsCapability = 'storage_full' satisfies CapabilityReason;
 void _brainFullAsCapability;
 

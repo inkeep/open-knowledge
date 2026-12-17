@@ -66,7 +66,6 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
   ['local_me_settings_themes_get', { scheme: {} }, { scheme: { author: null } }],
   ['local_me_settings_themes_create', { scheme: {} }, { scheme: { author: null } }],
   ['local_me_settings_themes_update', { scheme: {} }, { scheme: { author: null } }],
-  ['brains_space_get', { state: 'ok' }, { state: 'ok', resumeBelowBytes: null }],
   ['brains_server_get', {}, { uploadLimits: null, trashRetentionDays: null }],
   [
     'brains_search',

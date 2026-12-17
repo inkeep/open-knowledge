@@ -153,7 +153,7 @@ async function folderWindow({
         filesAnswer([documentItem('note.md', { size: 1, title: 'note' })]),
       );
       endpoint.answerCloud('brains.settings.get', () => ({ settings: {} }));
-      endpoint.answerCloud('brains.space.get', () => ({
+      endpoint.answerCloud('brains.usage.get', () => ({
         state: 'ok',
         usedBytes: 1,
         sampledAt: '2026-12-04T12:00:00Z',

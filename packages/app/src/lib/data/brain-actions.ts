@@ -34,12 +34,12 @@ import {
   workspaceReads,
 } from '@/lib/data/settings-keys';
 import {
-  type BrainSpaceItemKind,
-  type BrainSpaceItems,
-  brainSpaceItemsKey,
-  brainSpaceKey,
+  type BrainUsageItemKind,
+  type BrainUsageItems,
+  brainUsageDetailsKey,
+  brainUsageItemsKey,
   readBrainMembers,
-  readBrainSpaceItems,
+  readBrainUsageItems,
 } from '@/lib/data/settings-reads';
 import type { SettingsWriteClients } from '@/lib/data/settings-write';
 import { unpublishOutcomeOf } from '@/lib/publish/unpublish-outcome';
@@ -56,7 +56,7 @@ interface BrainActionReads {
   readonly members: () => Promise<readonly BrainMember[] | null>;
   readonly sitePage: (pageId: string) => Promise<SitePages['get'] | undefined>;
   readonly trash: () => Promise<BrainTrash>;
-  readonly spaceItems: (kind: BrainSpaceItemKind) => Promise<BrainSpaceItems>;
+  readonly usageItems: (kind: BrainUsageItemKind) => Promise<BrainUsageItems>;
 }
 
 export type BrainActionFailure =
@@ -430,16 +430,16 @@ export interface PathDeleteAction {
   readonly path: string;
 }
 
-const SPACE_ITEM_KIND = {
+const USAGE_ITEM_KIND = {
   file: 'documents',
   asset: 'assets',
-} as const satisfies Readonly<Record<PathDeleteAction['kind'], BrainSpaceItemKind>>;
+} as const satisfies Readonly<Record<PathDeleteAction['kind'], BrainUsageItemKind>>;
 
 async function itemListed(
   reads: BrainActionReads,
   { kind, id }: PathDeleteAction,
 ): Promise<boolean | 'unknown'> {
-  const { items, nextCursor } = await reads.spaceItems(SPACE_ITEM_KIND[kind]);
+  const { items, nextCursor } = await reads.usageItems(USAGE_ITEM_KIND[kind]);
   if (items.some((item) => item.id === id)) return true;
   return nextCursor === null ? false : 'unknown';
 }
@@ -484,7 +484,7 @@ export const pathTrash: BrainActionDefinition<PathDeleteAction, PathTrashAnswer>
       return 'unknown';
     return listed === false ? true : 'unknown';
   },
-  staleReads: (scope) => [brainSpaceKey(scope), brainTrashKey(scope)],
+  staleReads: (scope) => [brainUsageDetailsKey(scope), brainTrashKey(scope)],
   notFoundMayNameInput: true,
   refreshesOnFailure: true,
 };
@@ -502,13 +502,13 @@ export const pathDeleteForGood: BrainActionDefinition<PathDeleteAction> = {
     const listedAgain = await itemListed(reads, target);
     return listedAgain === 'unknown' ? listedAgain : !listedAgain;
   },
-  staleReads: (scope) => [brainSpaceKey(scope)],
+  staleReads: (scope) => [brainUsageDetailsKey(scope)],
   notFoundMayNameInput: true,
   refreshesOnFailure: true,
   storeLanded: (client, scope, { kind, id }) =>
-    patchCachedReads<BrainSpaceItems>(
+    patchCachedReads<BrainUsageItems>(
       client,
-      brainSpaceItemsKey(scope, SPACE_ITEM_KIND[kind]),
+      brainUsageItemsKey(scope, USAGE_ITEM_KIND[kind]),
       (read) => ({ ...read, items: read.items.filter((item) => item.id !== id) }),
     ),
 };
@@ -553,7 +553,7 @@ function actionReads(
     sitePage: (pageId) => readPageAfterUnpublish(host, scope, client, pageId),
     trash: () =>
       host.brainApi(scope).brains.trash.list({ brainId: scope.brainId, limit: PAGE_LIMIT_MAX }),
-    spaceItems: (kind) => readBrainSpaceItems(host, scope, kind),
+    usageItems: (kind) => readBrainUsageItems(host, scope, kind),
   };
 }
 

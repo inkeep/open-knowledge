@@ -188,13 +188,6 @@ import {
 } from './families/skills/imports.ts';
 import { skillRegistryContract } from './families/skills/registry.ts';
 import {
-  getBrainSpace,
-  getBrainSpaceAsset,
-  getBrainSpaceDocument,
-  listBrainSpaceAssets,
-  listBrainSpaceDocuments,
-} from './families/space.ts';
-import {
   deleteTrashEntry,
   emptyTrash,
   getTrashEntry,
@@ -212,6 +205,13 @@ import {
   readAssetById,
   refreshUploadDescriptors,
 } from './families/uploads.ts';
+import {
+  getBrainUsage,
+  getBrainUsageAsset,
+  getBrainUsageDocument,
+  listBrainUsageAssets,
+  listBrainUsageDocuments,
+} from './families/usage.ts';
 import { FOLDER_SYNC_ADMITTED_ROUTE_HEADERS } from './folder-sync-refusals.ts';
 import { BadRequestDetailsSchema, InputValidationIssuesSchema } from './input-validation-issues.ts';
 import { IncludeTotalCountSchema } from './list-count.ts';
@@ -3183,10 +3183,10 @@ type BrainsContract = {
     snapshots: { get: typeof getSiteSnapshot };
   };
   settings: { get: typeof getBrainSettings; update: typeof updateBrainSettings };
-  space: {
-    get: typeof getBrainSpace;
-    documents: { list: typeof listBrainSpaceDocuments; get: typeof getBrainSpaceDocument };
-    assets: { list: typeof listBrainSpaceAssets; get: typeof getBrainSpaceAsset };
+  usage: {
+    get: typeof getBrainUsage;
+    documents: { list: typeof listBrainUsageDocuments; get: typeof getBrainUsageDocument };
+    assets: { list: typeof listBrainUsageAssets; get: typeof getBrainUsageAsset };
   };
   bootstrap: { get: typeof getBrainBootstrap };
   server: { get: typeof getBrainServer; status: { get: typeof getBrainServerStatus } };
@@ -3274,10 +3274,10 @@ const brainsContract: BrainsContract = {
     snapshots: { get: getSiteSnapshot },
   },
   settings: { get: getBrainSettings, update: updateBrainSettings },
-  space: {
-    get: getBrainSpace,
-    documents: { list: listBrainSpaceDocuments, get: getBrainSpaceDocument },
-    assets: { list: listBrainSpaceAssets, get: getBrainSpaceAsset },
+  usage: {
+    get: getBrainUsage,
+    documents: { list: listBrainUsageDocuments, get: getBrainUsageDocument },
+    assets: { list: listBrainUsageAssets, get: getBrainUsageAsset },
   },
   bootstrap: { get: getBrainBootstrap },
   server: { get: getBrainServer, status: { get: getBrainServerStatus } },

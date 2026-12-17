@@ -2100,12 +2100,12 @@ describe('API pattern rules', () => {
           '/v1/found/{foundId}': {
             get: reading('found_get', { $ref: '#/components/schemas/Found' }),
           },
-          '/v1/space': {
-            get: reading('space_get', page({ items: { type: 'array', items: Loose } })),
+          '/v1/usage': {
+            get: reading('usage_get', page({ items: { type: 'array', items: Loose } })),
           },
-          '/v1/space/{itemId}': { get: reading('space_items_get', Loose) },
+          '/v1/usage/{itemId}': { get: reading('usage_items_get', Loose) },
         }),
-      ).toEqual(['get-has-list test space_items_get']);
+      ).toEqual(['get-has-list test usage_items_get']);
     });
 
     it('report a get whose record no list carries, or that publishes no reply schema', () => {

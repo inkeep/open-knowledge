@@ -116,7 +116,7 @@ const PROSE_TERMS = new Set([
   'document_unavailable',
   'file_unavailable',
   'first_charge',
-  'get_space',
+  'get_usage',
   'guest_lookups',
   'insufficient_role',
   'list_my_shared',
@@ -1461,7 +1461,7 @@ describe('public API OpenAPI snapshot', () => {
       'brains_documents_versions_restore',
       'brains_site_pages_list',
       'brains_site_pages_publish',
-      'brains_space_documents_get',
+      'brains_usage_documents_get',
       'workspaces_invitations_create',
       'workspaces_invitations_list',
     ]);

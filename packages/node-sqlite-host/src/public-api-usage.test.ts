@@ -28,7 +28,7 @@ beforeAll(async () => {
   expect(await rig.host.settleProjection(10_000)).toBe(true);
   await vi.waitFor(
     async () => {
-      const { breakdown } = await api.brains.space.get({
+      const { breakdown } = await api.brains.usage.get({
         brainId: 'local',
         includeBreakdown: true,
       });
@@ -52,11 +52,11 @@ afterAll(async () => {
   await rig?.close();
 });
 
-test('a plain space read carries no breakdown, and includeBreakdown splits the total into its parts', async () => {
-  const plain = await api.brains.space.get({ brainId: 'local' });
+test('a plain usage read carries no breakdown, and includeBreakdown splits the total into its parts', async () => {
+  const plain = await api.brains.usage.get({ brainId: 'local' });
   expect(plain).not.toHaveProperty('breakdown');
 
-  const measured = await api.brains.space.get({ brainId: 'local', includeBreakdown: true });
+  const measured = await api.brains.usage.get({ brainId: 'local', includeBreakdown: true });
   const { breakdown } = measured;
   if (breakdown === undefined) throw new Error('the breakdown is missing');
   expect(
@@ -70,8 +70,8 @@ async function documentIdOf(path: string): Promise<string> {
   return (await api.brains.documents.lookup({ brainId: 'local', path })).id;
 }
 
-test('the space lists name the documents and the uploaded files by ID, largest first, and each reads alone by its ID', async () => {
-  const documents = await api.brains.space.documents.list({ brainId: 'local' });
+test('the usage lists name the documents and the uploaded files by ID, largest first, and each reads alone by its ID', async () => {
+  const documents = await api.brains.usage.documents.list({ brainId: 'local' });
   expect(
     documents.items.map(
       ({ historyBytes: _historyBytes, createdAt: _createdAt, ...listed }) => listed,
@@ -92,11 +92,11 @@ test('the space lists name the documents and the uploaded files by ID, largest f
   for (const item of documents.items) expect(takenInSinceBoot(item.createdAt)).toBe(true);
 
   for (const item of documents.items)
-    expect(await api.brains.space.documents.get({ brainId: 'local', documentId: item.id })).toEqual(
+    expect(await api.brains.usage.documents.get({ brainId: 'local', documentId: item.id })).toEqual(
       item,
     );
   await expect(
-    api.brains.space.documents.get({
+    api.brains.usage.documents.get({
       brainId: 'local',
       documentId: 'doc_0123456789abcdefghjkmnpqrs',
     }),
@@ -120,7 +120,7 @@ test('the space lists name the documents and the uploaded files by ID, largest f
   expect(logoEntry.id).toMatch(ACCEPTED_RESOURCE_ID_PATTERNS.asset);
   expect(logoEntry.id.startsWith('path:')).toBe(false);
 
-  const assets = await api.brains.space.assets.list({ brainId: 'local' });
+  const assets = await api.brains.usage.assets.list({ brainId: 'local' });
   const [listedLogo] = assets.items;
   assert.isDefined(listedLogo);
   expect(takenInSinceBoot(listedLogo.createdAt)).toBe(true);
@@ -133,20 +133,20 @@ test('the space lists name the documents and the uploaded files by ID, largest f
     createdAt: listedLogo.createdAt,
   };
   expect(assets).toEqual({ items: [logo], nextCursor: null });
-  expect(await api.brains.space.assets.get({ brainId: 'local', assetId: logoEntry.id })).toEqual(
+  expect(await api.brains.usage.assets.get({ brainId: 'local', assetId: logoEntry.id })).toEqual(
     logo,
   );
 });
 
-test('a local server pages each space list with nextCursor, and answers 400 for a cursor from the other list or that is not a cursor', async () => {
+test('a local server pages each usage list with nextCursor, and answers 400 for a cursor from the other list or that is not a cursor', async () => {
   const brain = { brainId: 'local' };
-  const everything = await api.brains.space.documents.list(brain);
+  const everything = await api.brains.usage.documents.list(brain);
   expect(everything.nextCursor).toBeNull();
-  const first = await api.brains.space.documents.list({ ...brain, limit: 1 });
+  const first = await api.brains.usage.documents.list({ ...brain, limit: 1 });
   expect(first.items).toEqual(everything.items.slice(0, 1));
   const { nextCursor } = first;
   if (nextCursor === null) throw new Error('the first page has no nextCursor');
-  expect(await api.brains.space.documents.list({ ...brain, limit: 1, cursor: nextCursor })).toEqual(
+  expect(await api.brains.usage.documents.list({ ...brain, limit: 1, cursor: nextCursor })).toEqual(
     { items: everything.items.slice(1, 2), nextCursor: null },
   );
 
@@ -156,8 +156,8 @@ test('a local server pages each space list with nextCursor, and answers 400 for 
   ] as const)
     await expect(
       list === 'documents'
-        ? api.brains.space.documents.list({ ...brain, cursor })
-        : api.brains.space.assets.list({ ...brain, cursor }),
+        ? api.brains.usage.documents.list({ ...brain, cursor })
+        : api.brains.usage.assets.list({ ...brain, cursor }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
 });
 
@@ -175,7 +175,7 @@ test('each entry of a folder listing has a creation time from after the brain st
   for (const entry of knownRows(root.body.items))
     expect(takenInSinceBoot(entry.createdAt)).toBe(true);
 
-  const documents = await api.brains.space.documents.list({ brainId: 'local' });
+  const documents = await api.brains.usage.documents.list({ brainId: 'local' });
   const alpha = documents.items.find((item) => item.path === 'alpha.md');
   assert.isDefined(alpha);
   expect(knownRows(root.body.items).find((entry) => entry.path === 'alpha.md')?.createdAt).toBe(

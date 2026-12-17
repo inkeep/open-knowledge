@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { type BrainSpace, capacityNotice, capacityPercent } from './brain-capacity-notice';
+import { type BrainUsageDetails, capacityNotice, capacityPercent } from './brain-capacity-notice';
 
 const GB = 1_000_000_000;
 const STOP = 9.5 * GB;
 
-function space(state: BrainSpace['state'], usedBytes: number): BrainSpace {
+function space(state: BrainUsageDetails['state'], usedBytes: number): BrainUsageDetails {
   return {
     state,
     usedBytes,
@@ -33,7 +33,7 @@ describe('capacityNotice', () => {
     { refused: false, notice: null },
     { refused: true, notice: { kind: 'full' } },
   ])(
-    'with no answer from the space read, a storage refusal ($refused) decides',
+    'with no answer from the usage read, a storage refusal ($refused) decides',
     ({ refused, notice }) => {
       expect(capacityNotice(undefined, refused)).toEqual(notice);
     },

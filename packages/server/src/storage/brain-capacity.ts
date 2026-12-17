@@ -55,9 +55,9 @@ export interface BrainCapacitySnapshot {
   readonly sampledAt: number;
 }
 
-export type BrainSpace = PublicApiHandlerOutputs['brains']['space']['get'];
+export type BrainUsageDetails = PublicApiHandlerOutputs['brains']['usage']['get'];
 
-export type BrainSpaceState = BrainSpace['state'];
+export type BrainSpaceState = BrainUsageDetails['state'];
 
 const PUBLIC_SPACE_STATE = {
   ok: 'ok',
@@ -79,7 +79,7 @@ const RESUME_BELOW_BASIS_POINTS: Partial<Record<BrainCapacityState, number>> = {
 const bytesAt = (limitBytes: number, points: number): number =>
   Math.ceil((limitBytes * points) / 10_000);
 
-export function brainSpaceOf(snapshot: BrainCapacitySnapshot): BrainSpace {
+export function brainSpaceOf(snapshot: BrainCapacitySnapshot): BrainUsageDetails {
   const space = {
     state: PUBLIC_SPACE_STATE[snapshot.state],
     usedBytes: snapshot.bytes,

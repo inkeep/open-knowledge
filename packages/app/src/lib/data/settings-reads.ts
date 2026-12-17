@@ -673,68 +673,68 @@ export function brainSitePagesReadOptions(
   });
 }
 
-export type BrainSpaceItemKind = 'documents' | 'assets';
+export type BrainUsageItemKind = 'documents' | 'assets';
 
-export const BRAIN_SPACE_ITEMS_LIMIT = 50;
+export const BRAIN_USAGE_ITEMS_LIMIT = 50;
 
-export function brainSpaceKey(scope: SettingsLayerScope<'project'>) {
-  return [...settingsScopeKey(scope), 'ok-space'] as const;
+export function brainUsageDetailsKey(scope: SettingsLayerScope<'project'>) {
+  return [...settingsScopeKey(scope), 'ok-usage'] as const;
 }
 
-export function brainSpaceBreakdownOptions(
+export function brainUsageBreakdownOptions(
   clients: Pick<SettingsWriteClients, 'brainApi'>,
   scope: SettingsLayerScope<'project'>,
 ) {
   return queryOptions({
-    queryKey: [...brainSpaceKey(scope), 'breakdown'],
+    queryKey: [...brainUsageDetailsKey(scope), 'breakdown'],
     queryFn: ({ signal }) =>
       clients
         .brainApi(scope)
-        .brains.space.get({ brainId: scope.brainId, includeBreakdown: true }, { signal }),
+        .brains.usage.get({ brainId: scope.brainId, includeBreakdown: true }, { signal }),
     networkMode: 'offlineFirst',
     staleTime: 0,
     retry: retryTransientOnceWhileOnline,
   });
 }
 
-export type BrainSpaceItem = Pick<
-  PublicApiOutputs['brains']['space']['documents']['get'],
+export type BrainUsageItem = Pick<
+  PublicApiOutputs['brains']['usage']['documents']['get'],
   'id' | 'path' | 'bytes' | 'historyBytes'
 >;
 
-export interface BrainSpaceItems {
-  readonly items: readonly BrainSpaceItem[];
+export interface BrainUsageItems {
+  readonly items: readonly BrainUsageItem[];
   readonly nextCursor: string | null;
 }
 
-export function readBrainSpaceItems(
+export function readBrainUsageItems(
   clients: Pick<SettingsWriteClients, 'brainApi'>,
   scope: SettingsLayerScope<'project'>,
-  kind: BrainSpaceItemKind,
+  kind: BrainUsageItemKind,
   signal?: AbortSignal,
-): Promise<BrainSpaceItems> {
-  const { space } = clients.brainApi(scope).brains;
-  const input = { brainId: scope.brainId, limit: BRAIN_SPACE_ITEMS_LIMIT };
+): Promise<BrainUsageItems> {
+  const { usage } = clients.brainApi(scope).brains;
+  const input = { brainId: scope.brainId, limit: BRAIN_USAGE_ITEMS_LIMIT };
   return kind === 'documents'
-    ? space.documents.list(input, { signal })
-    : space.assets.list(input, { signal });
+    ? usage.documents.list(input, { signal })
+    : usage.assets.list(input, { signal });
 }
 
-export function brainSpaceItemsKey(
+export function brainUsageItemsKey(
   scope: SettingsLayerScope<'project'>,
-  kind: BrainSpaceItemKind,
+  kind: BrainUsageItemKind,
 ): QueryKey {
-  return [...brainSpaceKey(scope), 'items', kind];
+  return [...brainUsageDetailsKey(scope), 'items', kind];
 }
 
-export function brainSpaceItemsOptions(
+export function brainUsageItemsOptions(
   clients: Pick<SettingsWriteClients, 'brainApi'>,
   scope: SettingsLayerScope<'project'>,
-  kind: BrainSpaceItemKind,
+  kind: BrainUsageItemKind,
 ) {
   return queryOptions({
-    queryKey: brainSpaceItemsKey(scope, kind),
-    queryFn: ({ signal }) => readBrainSpaceItems(clients, scope, kind, signal),
+    queryKey: brainUsageItemsKey(scope, kind),
+    queryFn: ({ signal }) => readBrainUsageItems(clients, scope, kind, signal),
     networkMode: 'offlineFirst',
     staleTime: 0,
     retry: retryTransientOnceWhileOnline,

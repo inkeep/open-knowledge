@@ -1,5 +1,6 @@
 import {
   isBrainHostedOp,
+  isServableBrainHostedCall,
   isServableLocalOnlyCall,
 } from '@inkeep/openknowledge-server/brain-cloud-api-tools';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import { brainToolDefinitions } from '@inkeep/openknowledge-server/brain-tool-definitions';
 import { isLocalPathUpload } from './is-local-path-upload.ts';
+import { refusesToolInput } from './output.ts';
 import { backgroundProcessRestartAdvice, brainCliProduct } from './running-product.ts';
 
 export type CallRoute =
@@ -179,6 +181,7 @@ export function olderProcessAnswer(call: CallToRoute, result: CallToolResult): C
   const error = (result.structuredContent as { error?: { code?: unknown } } | undefined)?.error;
   const older =
     (error?.code === 'cloud-brain-required' && isBrainHostedOp(call.tool, call.arguments)) ||
-    (error?.code === 'invalid-arguments' && isServableLocalOnlyCall(call.tool, call.arguments));
+    (error?.code === 'invalid-arguments' && isServableLocalOnlyCall(call.tool, call.arguments)) ||
+    (refusesToolInput(result) && isServableBrainHostedCall(call.tool, call.arguments));
   return older ? toolError('server-outdated', olderProcess(), false) : result;
 }

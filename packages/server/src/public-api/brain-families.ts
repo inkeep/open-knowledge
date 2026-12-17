@@ -50,8 +50,8 @@ import { createLocalUploadsPublicApi } from './local-uploads.ts';
 import { createBrainNamespacePublicApi } from './namespace.ts';
 import { createBrainSearchPublicApi } from './search.ts';
 import { createBrainSkillsPublicApi } from './skills.ts';
-import { createBrainSpacePublicApi } from './space.ts';
 import { createBrainTrashPublicApi } from './trash.ts';
+import { createBrainUsagePublicApi } from './usage.ts';
 
 export interface BrainFamiliesSource {
   readonly application: BrainApplication;
@@ -203,7 +203,7 @@ export function createBrainPublicApiFamilies(
     ...(source.capacity === undefined || source.spaceReader === undefined
       ? {}
       : {
-          space: createBrainSpacePublicApi({
+          usage: createBrainUsagePublicApi({
             ...family,
             capacity: source.capacity,
             spaceReader: source.spaceReader,

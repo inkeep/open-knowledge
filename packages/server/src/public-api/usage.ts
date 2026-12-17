@@ -4,16 +4,16 @@ import type { ResolvedClient, ResolvedPrincipal } from '../identity/principal-re
 import { getLogger } from '../runtime-logger.ts';
 import {
   type BrainCapacityReader,
-  type BrainSpace,
   type BrainSpaceState,
+  type BrainUsageDetails,
   brainSpaceOf,
 } from '../storage/brain-capacity.ts';
 import {
-  type BrainSpaceAsset,
-  type BrainSpaceDocument,
   type BrainSpaceListPosition,
   type BrainSpaceListRequest,
   type BrainSpaceReader,
+  type BrainUsageAsset,
+  type BrainUsageDocument,
   breakdownOf,
   spaceListPositionOf,
 } from '../storage/brain-space-reader.ts';
@@ -23,7 +23,7 @@ import { type BrainFamilyOptions, brainFamily } from './family.ts';
 import { causeDetail } from './handler.ts';
 import { localV1Routes } from './local-v1-routes.ts';
 
-export interface BrainSpacePublicApiOptions extends BrainFamilyOptions {
+export interface BrainUsagePublicApiOptions extends BrainFamilyOptions {
   readonly capacity: BrainCapacityReader;
   readonly spaceReader: BrainSpaceReader;
 }
@@ -37,7 +37,7 @@ interface SpaceReadContext extends BrainRequestContext {
   >['getAuthorization'];
 }
 
-const log = getLogger('public-api.space');
+const log = getLogger('public-api.usage');
 
 async function logShownToEditor(
   context: SpaceReadContext,
@@ -70,7 +70,7 @@ async function logShownToEditor(
   );
 }
 
-async function measuredSpace(reader: BrainSpaceReader): Promise<BrainSpace> {
+async function measuredSpace(reader: BrainSpaceReader): Promise<BrainUsageDetails> {
   const measurement = await reader.measure();
   return { ...brainSpaceOf(measurement.capacity), breakdown: breakdownOf(measurement) };
 }
@@ -115,7 +115,7 @@ function spaceListCursorPosition(
   return undefined;
 }
 
-async function spaceListPage<Item extends BrainSpaceDocument | BrainSpaceAsset>(
+async function spaceListPage<Item extends BrainUsageDocument | BrainUsageAsset>(
   scope: SpaceListScope,
   input: { readonly cursor?: string; readonly limit: number; readonly includeTotalCount: boolean },
   refuseCursor: (message: string) => Error,
@@ -139,15 +139,15 @@ async function spaceListPage<Item extends BrainSpaceDocument | BrainSpaceAsset>(
   };
 }
 
-export function createBrainSpacePublicApi(options: BrainSpacePublicApiOptions) {
+export function createBrainUsagePublicApi(options: BrainUsagePublicApiOptions) {
   const family = brainFamily(options);
-  const os = implement(localV1Routes.space.contract).$context<BrainRequestContext>();
+  const os = implement(localV1Routes.usage.contract).$context<BrainRequestContext>();
   const api = os.use(family.authorized).use(family.owned);
   return family.serve(
     os.router({
       brains: {
-        space: {
-          get: api.brains.space.get.handler(async ({ context, input }) => {
+        usage: {
+          get: api.brains.usage.get.handler(async ({ context, input }) => {
             const space =
               input.includeBreakdown === true
                 ? await measuredSpace(options.spaceReader)
@@ -157,7 +157,7 @@ export function createBrainSpacePublicApi(options: BrainSpacePublicApiOptions) {
             return space;
           }),
           documents: {
-            list: api.brains.space.documents.list.handler(({ input, errors }) =>
+            list: api.brains.usage.documents.list.handler(({ input, errors }) =>
               spaceListPage(
                 { kind: 'documents', brainId: options.projectId },
                 input,
@@ -166,7 +166,7 @@ export function createBrainSpacePublicApi(options: BrainSpacePublicApiOptions) {
                 () => options.spaceReader.documentCount(),
               ),
             ),
-            get: api.brains.space.documents.get.handler(async ({ input, errors }) => {
+            get: api.brains.usage.documents.get.handler(async ({ input, errors }) => {
               const document = await options.spaceReader.document(input.documentId);
               if (document !== undefined) return document;
               throw errors.NOT_FOUND({
@@ -176,7 +176,7 @@ export function createBrainSpacePublicApi(options: BrainSpacePublicApiOptions) {
             }),
           },
           assets: {
-            list: api.brains.space.assets.list.handler(({ input, errors }) =>
+            list: api.brains.usage.assets.list.handler(({ input, errors }) =>
               spaceListPage(
                 { kind: 'assets', brainId: options.projectId },
                 input,
@@ -185,7 +185,7 @@ export function createBrainSpacePublicApi(options: BrainSpacePublicApiOptions) {
                 () => options.spaceReader.assetCount(),
               ),
             ),
-            get: api.brains.space.assets.get.handler(async ({ input, errors }) => {
+            get: api.brains.usage.assets.get.handler(async ({ input, errors }) => {
               const asset = await options.spaceReader.asset(input.assetId);
               if (asset !== undefined) return asset;
               throw errors.NOT_FOUND({

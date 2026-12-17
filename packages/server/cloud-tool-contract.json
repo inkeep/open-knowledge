@@ -6692,7 +6692,7 @@
                     "type": "boolean"
                   },
                   "kind": {
-                    "const": "get_space",
+                    "const": "get_usage",
                     "type": "string"
                   }
                 },
@@ -12357,7 +12357,7 @@
           ],
           "type": "object"
         },
-        "get_space": {
+        "get_usage": {
           "properties": {
             "breakdown": {
               "properties": {

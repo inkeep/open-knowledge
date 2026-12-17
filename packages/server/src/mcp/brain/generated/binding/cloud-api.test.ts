@@ -159,7 +159,7 @@ describe('federated API tools', () => {
       'create_local',
       'delete',
       'get',
-      'get_space',
+      'get_usage',
       'leave',
       'list',
       'preview_transfer',
@@ -1305,7 +1305,7 @@ describe('federated API tools', () => {
     });
     const otherOp = await client.callTool({
       name: 'brains',
-      arguments: { brain: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', op: { kind: 'get_space' } },
+      arguments: { brain: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', op: { kind: 'get_usage' } },
     });
 
     expect(byName.isError).toBe(true);
@@ -1378,7 +1378,7 @@ describe('federated API tools', () => {
 
     await client.callTool({
       name: 'brains',
-      arguments: { brain: 'acme/wine', op: { kind: 'get_space' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
     });
 
     expect(relayed).toHaveLength(1);
@@ -1417,7 +1417,7 @@ describe('federated API tools', () => {
     const client = await connect(local, 'modern', { identity });
 
     const hostedOps = [
-      { op: { kind: 'get_space' }, readOnly: true },
+      { op: { kind: 'get_usage' }, readOnly: true },
       { op: { kind: 'get' }, readOnly: true },
       { op: { kind: 'update', name: 'Wine notes' }, readOnly: false },
     ];
@@ -1458,11 +1458,11 @@ describe('federated API tools', () => {
 
     await client.callTool({
       name: 'brains',
-      arguments: { brain: 'acme/wine', op: { kind: 'get_space' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
     });
 
     expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
-      { path: ['brains', 'space', 'get'], input: { brainId: wine.id } },
+      { path: ['brains', 'usage', 'get'], input: { brainId: wine.id } },
     ]);
   });
 });

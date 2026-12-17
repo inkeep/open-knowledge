@@ -21,7 +21,7 @@ import {
   setBrowserBrainId,
   setControlPlaneLinks,
 } from '@/lib/brain-capabilities';
-import type { BrainSpace } from '@/lib/brain-capacity-notice';
+import type { BrainUsageDetails } from '@/lib/brain-capacity-notice';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import {
   clearDocRefusedForStorage,
@@ -84,7 +84,7 @@ function listedWorkspace(workspaceId: string, route: StorageRoute) {
 const control: {
   accountId: string;
   storage: Map<string, StorageRoute>;
-  space: BrainSpace | null;
+  space: BrainUsageDetails | null;
 } = {
   accountId: 'account-ada',
   storage: new Map<string, StorageRoute>(),
@@ -111,7 +111,7 @@ const notFound = () => envelopeResponse(publicApiErrorEnvelope('NOT_FOUND', 'Not
 function respond(input: RequestInfo | URL): Response | null {
   const address = input instanceof Request ? input.url : String(input);
   const path = new URL(address, window.location.origin).pathname;
-  if (path.endsWith(`/brains/${BRAIN_ID}/space`) && control.space !== null)
+  if (path.endsWith(`/brains/${BRAIN_ID}/usage`) && control.space !== null)
     return json(control.space);
   const read = /^\/v1\/workspaces\/([^/]+)$/.exec(path);
   if (read === null) return notFound();
@@ -190,7 +190,10 @@ function serve(body: WorkspaceUsage, workspaceId = WORKSPACE_ID): void {
   control.storage.set(workspaceId, { kind: 'answer', body });
 }
 
-function brainSpace(state: BrainSpace['state'], usedBytes: number): BrainSpace {
+function brainUsageDetails(
+  state: BrainUsageDetails['state'],
+  usedBytes: number,
+): BrainUsageDetails {
   return {
     state,
     usedBytes,
@@ -206,10 +209,10 @@ function editBrainAsEditor(): void {
   bindBrowserBrainPrincipal(brainPrincipalFor('editor'));
 }
 
-const spaceReads = () =>
+const usageReads = () =>
   fetchMock.mock.calls.filter(([input]) => {
     const address = input instanceof Request ? input.url : String(input);
-    return new URL(address, window.location.origin).pathname.endsWith('/space');
+    return /\/brains\/[^/]+\/usage$/.test(new URL(address, window.location.origin).pathname);
   }).length;
 
 let cloudWebMark: HTMLMetaElement | null = null;
@@ -466,41 +469,41 @@ describe('the over-limit banner in a cloud brain', () => {
 
   test('gives way while the brain is full and returns once the brain has room', async () => {
     serve(FILES_OVER);
-    control.space = brainSpace('full', 9_600_000_000);
+    control.space = brainUsageDetails('full', 9_600_000_000);
     openCloudBrain();
     editBrainAsEditor();
 
     renderBanner();
-    await waitFor(() => expect(spaceReads()).toBe(1));
+    await waitFor(() => expect(usageReads()).toBe(1));
     await settleAnsweredReads(1);
     await waitFor(() => expect(screen.queryByTestId('workspace-storage-banner')).toBeNull());
 
-    control.space = brainSpace('ok', 7_000_000_000);
+    control.space = brainUsageDetails('ok', 7_000_000_000);
     act(() => invalidateChannelResources(['capacity']));
 
     expect(await screen.findByTestId('workspace-storage-banner')).toBeTruthy();
-    expect(spaceReads()).toBe(2);
+    expect(usageReads()).toBe(2);
   });
 
   test('stays beside the warning while the brain is only near full', async () => {
     serve(FILES_OVER);
-    control.space = brainSpace('near_full', 8_500_000_000);
+    control.space = brainUsageDetails('near_full', 8_500_000_000);
     openCloudBrain();
     editBrainAsEditor();
 
     await openBanner();
-    await waitFor(() => expect(spaceReads()).toBe(1));
+    await waitFor(() => expect(usageReads()).toBe(1));
     await settleAnsweredReads(1);
 
     expect(screen.getByTestId('workspace-storage-banner')).toBeTruthy();
   });
 
-  test('gives way to the full banner a refused save raises when the space read failed, and returns once it clears', async () => {
+  test('gives way to the full banner a refused save raises when the usage read failed, and returns once it clears', async () => {
     serve(FILES_OVER);
     openCloudBrain();
     editBrainAsEditor();
     await openBanner();
-    await waitFor(() => expect(spaceReads()).toBe(1));
+    await waitFor(() => expect(usageReads()).toBe(1));
 
     act(() => markDocRefusedForStorage('notes.md'));
     await waitFor(() => expect(screen.queryByTestId('workspace-storage-banner')).toBeNull());
@@ -519,7 +522,7 @@ describe('the over-limit banner in a cloud brain', () => {
     await settleBannerToasts();
 
     expect(screen.getByTestId('workspace-storage-banner')).toBe(banner);
-    expect(spaceReads()).toBe(0);
+    expect(usageReads()).toBe(0);
   });
 });
 

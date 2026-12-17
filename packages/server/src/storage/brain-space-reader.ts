@@ -1,15 +1,15 @@
 import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import type { BrainCapacitySnapshot } from './brain-capacity.ts';
 
-export type BrainSpaceDocument = PublicApiOutputs['brains']['space']['documents']['get'];
+export type BrainUsageDocument = PublicApiOutputs['brains']['usage']['documents']['get'];
 
-export type BrainSpaceAsset = PublicApiOutputs['brains']['space']['assets']['get'];
+export type BrainUsageAsset = PublicApiOutputs['brains']['usage']['assets']['get'];
 
-export type BrainSpaceBreakdown = NonNullable<
-  PublicApiOutputs['brains']['space']['get']['breakdown']
+export type BrainUsageBreakdown = NonNullable<
+  PublicApiOutputs['brains']['usage']['get']['breakdown']
 >;
 
-export type BrainSpaceCountedBreakdown = Omit<BrainSpaceBreakdown, 'otherBytes'>;
+export type BrainSpaceCountedBreakdown = Omit<BrainUsageBreakdown, 'otherBytes'>;
 
 export interface BrainSpaceMeasurement {
   readonly capacity: BrainCapacitySnapshot;
@@ -27,22 +27,22 @@ export interface BrainSpaceListRequest {
 }
 
 export function spaceListPositionOf(
-  item: Pick<BrainSpaceDocument | BrainSpaceAsset, 'bytes' | 'historyBytes' | 'id'>,
+  item: Pick<BrainUsageDocument | BrainUsageAsset, 'bytes' | 'historyBytes' | 'id'>,
 ): BrainSpaceListPosition {
   return { keptBytes: item.bytes + item.historyBytes, id: item.id };
 }
 
 export interface BrainSpaceReader {
   measure(): Promise<BrainSpaceMeasurement>;
-  largestDocuments(request: BrainSpaceListRequest): Promise<BrainSpaceDocument[]>;
-  largestAssets(request: BrainSpaceListRequest): Promise<BrainSpaceAsset[]>;
+  largestDocuments(request: BrainSpaceListRequest): Promise<BrainUsageDocument[]>;
+  largestAssets(request: BrainSpaceListRequest): Promise<BrainUsageAsset[]>;
   documentCount(): Promise<number>;
   assetCount(): Promise<number>;
-  document(documentId: string): Promise<BrainSpaceDocument | undefined>;
-  asset(assetId: string): Promise<BrainSpaceAsset | undefined>;
+  document(documentId: string): Promise<BrainUsageDocument | undefined>;
+  asset(assetId: string): Promise<BrainUsageAsset | undefined>;
 }
 
-export function breakdownOf({ capacity, breakdown }: BrainSpaceMeasurement): BrainSpaceBreakdown {
+export function breakdownOf({ capacity, breakdown }: BrainSpaceMeasurement): BrainUsageBreakdown {
   const counted = breakdown.textBytes + breakdown.historyBytes + breakdown.trashBytes;
   return { ...breakdown, otherBytes: Math.max(0, capacity.bytes - counted) };
 }

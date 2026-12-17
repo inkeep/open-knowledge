@@ -1091,7 +1091,7 @@
       "outputSchema": null,
       "annotations": {}
     },
-    "cli brains get_space": {
+    "cli brains get_usage": {
       "inputSchema": {
         "properties": {
           "--args": {
@@ -15162,7 +15162,7 @@
                     "type": "boolean"
                   },
                   "kind": {
-                    "const": "get_space",
+                    "const": "get_usage",
                     "type": "string"
                   }
                 },
@@ -21989,7 +21989,7 @@
           ],
           "type": "object"
         },
-        "get_space": {
+        "get_usage": {
           "properties": {
             "breakdown": {
               "properties": {
@@ -53191,7 +53191,7 @@
                     "type": "boolean"
                   },
                   "kind": {
-                    "const": "get_space",
+                    "const": "get_usage",
                     "type": "string"
                   }
                 },
@@ -55298,7 +55298,7 @@
           ],
           "x-openknowledge-closed-union": true
         },
-        "get_space": {
+        "get_usage": {
           "properties": {
             "breakdown": {
               "properties": {
@@ -79933,14 +79933,14 @@
     "cli account update_my": "ab514594b33b6b7b",
     "cli account update_my_settings": "5cad418a4c71075f",
     "cli account update_my_theme": "4ce8444e51d3326f",
-    "cli brains": "4f9783a652dfcb15",
+    "cli brains": "22bec8f6b9ce7e5d",
     "cli brains bind_folder": "b429a60de7825411",
     "cli brains create": "24a30bc92f5b8cf6",
     "cli brains create_from_folder": "b0027b9d9bd14bd5",
     "cli brains create_local": "0b119f42e259a869",
     "cli brains delete": "be0519c7b083fb03",
     "cli brains get": "9418ffe0ab26ac44",
-    "cli brains get_space": "391195b9354f0217",
+    "cli brains get_usage": "391195b9354f0217",
     "cli brains leave": "9dd933a87a507ea7",
     "cli brains list": "baab41e14d8a5bfd",
     "cli brains preview_transfer": "6df5d7c5ef8960b9",
@@ -80091,7 +80091,7 @@
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
     "mcp account": "f77816709de5dba8",
-    "mcp brains": "e89ddfd45b948324",
+    "mcp brains": "ac057a205ae77862",
     "mcp bug_report": "60b521c1ef7a461e",
     "mcp comments": "e227b884d99ce669",
     "mcp exec": "d5664d9854969ef9",
@@ -80105,7 +80105,7 @@
     "mcp settings": "cf24bc1cff3836aa",
     "mcp share": "9159774c4f2dad14",
     "mcp shared_with_me": "a0e4eed6868e1a14",
-    "mcp single-brain brains": "4986e0f2349c5ca5",
+    "mcp single-brain brains": "c403c1281b65f573",
     "mcp skill_registry": "e9f12b888b4d30fd",
     "mcp skills": "b8a277656dbf04ba",
     "mcp trash": "80859527e0d70be2",
@@ -80155,7 +80155,7 @@
       "output": "196748e3850df09f"
     },
     "cli brains": {
-      "input": "c7e4c8c0af9f8420",
+      "input": "340eee315e1a9662",
       "output": "8e403a3d70d19b28"
     },
     "cli brains bind_folder": {
@@ -80182,8 +80182,8 @@
       "input": "8dadf5561d85e085",
       "output": "8e403a3d70d19b28"
     },
-    "cli brains get_space": {
-      "input": "8e60ddbe679da30f",
+    "cli brains get_usage": {
+      "input": "cc97c1625d7636cf",
       "output": "8e403a3d70d19b28"
     },
     "cli brains leave": {

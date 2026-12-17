@@ -16,7 +16,7 @@ export type CapacityNoticeState = OpenEnum<KnownCapacityNoticeState>;
 const CapacityNoticeStateSchema: z.ZodType<CapacityNoticeState, KnownCapacityNoticeState> =
   responseEnum(CAPACITY_NOTICE_STATES, {
     description:
-      'Storage status from `brains_space_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.',
+      'Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.',
   });
 
 export const CapacityNoticeSchema = z
@@ -38,7 +38,7 @@ export const CapacityNoticeSchema = z
   .meta({
     id: 'CapacityNotice',
     description:
-      'Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_space_get` or the `brains` tool’s `get_space` action.',
+      'Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action.',
   });
 
 export type CapacityNotice = z.infer<typeof CapacityNoticeSchema>;
