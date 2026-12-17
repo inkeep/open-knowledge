@@ -541,7 +541,8 @@ describe('metrics', () => {
   test('agent-presence without a broadcaster reports nobody present', async () => {
     const res = await call(buildApi(), '/v1/local/metrics/agent-presence');
 
-    expect(res).toMatchObject({ status: 200, body: { presence: {} } });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ presence: {} });
   });
 
   function effect(
