@@ -4,6 +4,12 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    tsdown:
+      specifier: ^0.22.14
+      version: 0.22.14
+
 overrides:
   '@electron/rebuild@4.2.0>node-gyp': 13.2.0
   app-builder-lib@26.16.1>@electron/asar: 4.3.4
@@ -958,7 +964,7 @@ importers:
         specifier: ^28.0.0
         version: 28.0.0
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta
@@ -1242,7 +1248,7 @@ importers:
         specifier: 3.2.1
         version: 3.2.1
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta
@@ -1309,7 +1315,7 @@ importers:
         specifier: ^8.18.1
         version: 8.18.2
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta
@@ -1495,7 +1501,7 @@ importers:
         specifier: ^24.7.0
         version: 24.13.3
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta
@@ -1778,7 +1784,7 @@ importers:
         specifier: ^28.0.0
         version: 28.0.0
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta
@@ -1843,7 +1849,7 @@ importers:
         specifier: ^13.2.0
         version: 13.2.0
       tsdown:
-        specifier: ^0.22.14
+        specifier: 'catalog:'
         version: 0.22.14(oxc-resolver@11.24.2)(tsx@4.23.0)(typescript@7.0.2)(unrun@0.2.39)
       tsrs:
         specifier: 0.20.1-ts7.1.0-beta

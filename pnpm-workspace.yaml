@@ -2,6 +2,9 @@ packages:
   - 'packages/*'
   - 'docs'
 
+catalog:
+  tsdown: ^0.22.14
+
 packageExtensions:
   '@puppeteer/browsers@^3.3.2':
     dependencies:
