@@ -123,7 +123,7 @@ export async function assemblePublicApiDocument(
     base: {
       info: {
         title: 'OpenKnowledge API',
-        version: '1.0.0-beta.1',
+        version: '1.0.0',
         description: PUBLIC_API_OVERVIEW,
       },
       servers: [{ url: '/' }],

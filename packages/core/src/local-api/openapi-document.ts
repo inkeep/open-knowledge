@@ -151,7 +151,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
     base: {
       info: {
         title: 'OpenKnowledge local API',
-        version: '1.0.0-beta.1',
+        version: '1.0.0',
         description: [
           'The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.',
           '## Folder sync',
