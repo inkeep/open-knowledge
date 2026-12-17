@@ -2,12 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { createMutationGate, type MutationGate } from '../mutation-gate.ts';
 import { localBrainAuthorizer } from './brain-authorization.ts';
 import { createBrainFileActionsPublicApi } from './file-actions.ts';
-import {
-  assertLocalCallSemantics,
-  assertServedWritesGated,
-  localCallSemantics,
-} from './local-call-semantics.ts';
-import { brainCallSemantics } from './local-host-composition.ts';
+import { assertServedWritesGated, localCallSemantics } from './local-call-semantics.ts';
+import { assertLocalHostComposition, brainCallSemantics } from './local-host-composition.ts';
 import { createBrainTrashPublicApi, type TrashOperations } from './trash.ts';
 import { withoutLocalCallSemantics } from './without-local-call-semantics.ts';
 
@@ -43,28 +39,22 @@ function semanticsOn(mutations: MutationGate) {
   });
 }
 
-describe('assertLocalCallSemantics', () => {
+describe('assertServedWritesGated', () => {
   test('admits local writes built on the server gate', () => {
     const serverGate = gate();
     expect(() =>
-      assertLocalCallSemantics(serverGate, trashApi(semanticsOn(serverGate))),
+      assertServedWritesGated(serverGate, trashApi(semanticsOn(serverGate))),
     ).not.toThrow();
   });
 
-  test('admits the writes the folder server refuses without changing anything', () => {
-    const fileActions = fileActionsApi();
-    expect([...fileActions.procedures.keys()]).toContain('brains.folders.create');
-    expect(() => assertLocalCallSemantics(gate(), fileActions)).not.toThrow();
-  });
-
   test('refuses local writes built without the middleware', () => {
-    expect(() => assertLocalCallSemantics(gate(), trashApi(withoutLocalCallSemantics))).toThrow(
+    expect(() => assertServedWritesGated(gate(), trashApi(withoutLocalCallSemantics))).toThrow(
       /served without localCallSemantics on this server's mutation gate/,
     );
   });
 
   test("refuses local writes built on another gate's middleware", () => {
-    expect(() => assertLocalCallSemantics(gate(), trashApi(semanticsOn(gate())))).toThrow(
+    expect(() => assertServedWritesGated(gate(), trashApi(semanticsOn(gate())))).toThrow(
       /served without localCallSemantics on this server's mutation gate/,
     );
   });
@@ -78,14 +68,26 @@ function fileActionsApi(semantics?: ReturnType<typeof brainCallSemantics>) {
   });
 }
 
-describe('assertServedWritesGated', () => {
-  test('refuses project writes built without the middleware, including the ones the folder server refuses', () => {
-    expect(() => assertLocalCallSemantics(gate(), fileActionsApi())).not.toThrow();
-    expect(() => assertServedWritesGated(gate(), fileActionsApi())).toThrow(
-      /"brains\.documents\.move" is served without localCallSemantics/,
-    );
-  });
+describe('assertLocalHostComposition', () => {
+  test.each(['project', 'account', 'local'])(
+    'refuses ungated file actions in the %s dispatcher',
+    (dispatcher) => {
+      const mutations = gate();
+      const empty = { procedures: new Map(), routeLabel: async () => undefined };
+      const actions = fileActionsApi();
+      expect(() =>
+        assertLocalHostComposition({
+          mutations,
+          project: dispatcher === 'project' ? actions : empty,
+          account: dispatcher === 'account' ? [actions] : [],
+          local: dispatcher === 'local' ? actions : empty,
+        }),
+      ).toThrow(/"brains\.documents\.move" is served without localCallSemantics/);
+    },
+  );
+});
 
+describe('brainCallSemantics', () => {
   test('admits brain writes built on the host gate', () => {
     const hostGate = gate();
     expect(() =>

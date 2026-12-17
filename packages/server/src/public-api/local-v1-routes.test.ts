@@ -1,13 +1,7 @@
 import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { BRAIN_PUBLIC_API_FAMILIES } from '@inkeep/openknowledge-core/public-api/brain-routes';
 import { describe, expect, test } from 'vitest';
-import {
-  LOCAL_V1_NOT_SERVED,
-  LOCAL_V1_REFUSED,
-  localV1RefusedProcedures,
-  localV1Routes,
-  localV1ServedProcedures,
-} from './local-v1-routes.ts';
+import { LOCAL_V1_NOT_SERVED, localV1Routes, localV1ServedProcedures } from './local-v1-routes.ts';
 
 type ContractRouter = Parameters<typeof listPublicApiProcedures>[0];
 
@@ -59,27 +53,6 @@ function classificationFaults(contract: ContractRouter): string[] {
     .sort();
 }
 
-const REFUSED_WRITES = [
-  'brains.assets.delete',
-  'brains.assets.duplicate',
-  'brains.assets.move',
-  'brains.documents.content.findReplace',
-  'brains.documents.content.frontmatter.patch',
-  'brains.documents.content.write',
-  'brains.documents.create',
-  'brains.documents.delete',
-  'brains.documents.duplicate',
-  'brains.documents.move',
-  'brains.documents.undo',
-  'brains.documents.versions.restore',
-  'brains.files.import',
-  'brains.folders.create',
-  'brains.folders.delete',
-  'brains.folders.duplicate',
-  'brains.folders.move',
-  'brains.symlinks.delete',
-];
-
 describe('localV1Routes classification', () => {
   test('every local brain server serves the brain read and rename', () => {
     const always = localV1ServedProcedures(new Set());
@@ -89,13 +62,6 @@ describe('localV1Routes classification', () => {
 
   test('classifies every brain-family procedure and the me families a local server serves exactly once', () => {
     expect(classificationFaults(publicApiContract)).toEqual([]);
-  });
-
-  test('names as refused the content writes, each of which a slice serves', () => {
-    const always = localV1ServedProcedures(new Set());
-    expect([...localV1RefusedProcedures()].sort()).toEqual(REFUSED_WRITES);
-    expect(REFUSED_WRITES.filter((procedure) => !always.has(procedure as never))).toEqual([]);
-    expect(Object.keys(LOCAL_V1_REFUSED).sort()).toEqual(REFUSED_WRITES);
   });
 
   test('reports a contract procedure no slice or not-served entry claims', () => {

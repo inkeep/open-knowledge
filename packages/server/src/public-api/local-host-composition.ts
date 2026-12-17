@@ -3,7 +3,6 @@ import type { MutationGate } from '../mutation-gate.ts';
 import type { PublicApiServedProcedures } from './handler.ts';
 import type { PublicApiRouteLabels } from './host.ts';
 import {
-  assertLocalCallSemantics,
   assertServedWritesGated,
   type LocalCallSemantics,
   type LocalCallSemanticsOptions,
@@ -75,6 +74,5 @@ export function assertLocalHostComposition(options: {
   readonly local: PublicApiServedProcedures;
 }): void {
   localV1Service(options.project, ...options.account);
-  assertServedWritesGated(options.mutations, options.project);
-  assertLocalCallSemantics(options.mutations, ...options.account, options.local);
+  assertServedWritesGated(options.mutations, options.project, ...options.account, options.local);
 }

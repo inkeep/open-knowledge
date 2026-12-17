@@ -247,29 +247,6 @@ export const LOCAL_V1_NOT_SERVED = {
   'brains.folderSync.batches': `The folder server runs no folder sync operations; ${BRAIN_HOSTS} these procedures`,
 } as const satisfies Readonly<Record<string, string>>;
 
-const CHANGES_FILES_DIRECTLY = `The folder server routes this write but changes content only through its files and answers 503 not_supported; ${BRAIN_HOSTS} it`;
-
-export const LOCAL_V1_REFUSED = {
-  'brains.documents.create': CHANGES_FILES_DIRECTLY,
-  'brains.files.import': CHANGES_FILES_DIRECTLY,
-  'brains.documents.undo': CHANGES_FILES_DIRECTLY,
-  'brains.documents.content.write': CHANGES_FILES_DIRECTLY,
-  'brains.documents.content.findReplace': CHANGES_FILES_DIRECTLY,
-  'brains.documents.content.frontmatter.patch': CHANGES_FILES_DIRECTLY,
-  'brains.documents.versions.restore': CHANGES_FILES_DIRECTLY,
-  'brains.documents.move': CHANGES_FILES_DIRECTLY,
-  'brains.documents.duplicate': CHANGES_FILES_DIRECTLY,
-  'brains.documents.delete': CHANGES_FILES_DIRECTLY,
-  'brains.folders.create': CHANGES_FILES_DIRECTLY,
-  'brains.folders.move': CHANGES_FILES_DIRECTLY,
-  'brains.folders.duplicate': CHANGES_FILES_DIRECTLY,
-  'brains.folders.delete': CHANGES_FILES_DIRECTLY,
-  'brains.assets.move': CHANGES_FILES_DIRECTLY,
-  'brains.assets.duplicate': CHANGES_FILES_DIRECTLY,
-  'brains.assets.delete': CHANGES_FILES_DIRECTLY,
-  'brains.symlinks.delete': CHANGES_FILES_DIRECTLY,
-} as const satisfies Readonly<Partial<Record<PublicApiProcedurePath, string>>>;
-
 type ProcedurePaths<R, Prefix extends string = ''> = {
   [K in keyof R & string]: '~orpc' extends keyof R[K]
     ? `${Prefix}${K}`
@@ -316,10 +293,6 @@ export function localV1ServedProcedures(
       .map(({ path }) => path.join('.'))
       .filter(isPublicApiProcedurePath),
   );
-}
-
-export function localV1RefusedProcedures(): ReadonlySet<PublicApiProcedurePath> {
-  return new Set(Object.keys(LOCAL_V1_REFUSED) as (keyof typeof LOCAL_V1_REFUSED)[]);
 }
 
 export interface LocalV1Service {

@@ -331,6 +331,7 @@ export const GUIDES = {
       name: 'Local server',
       description: [
         'Run `openknowledge start` or open the desktop app to start a local server for one brain. Use `local` as the `brainId`. You don’t need an access token.',
+        `You can create and edit documents in a local folder through \`/v1\`. On success, ${operationLabel('brains_documents_create')} returns \`201\` and ${operationLabel('brains_documents_content_write')} returns \`200\`.`,
         '### Local limitations',
         [
           '- Account and workspace management require the cloud.',

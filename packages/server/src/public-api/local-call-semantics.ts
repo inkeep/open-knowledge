@@ -11,7 +11,6 @@ import {
   ServerMutationShuttingDownError,
 } from '../server-content-policy.ts';
 import { type PublicApiServedProcedures, withoutRetryAfter, withRetryAfter } from './handler.ts';
-import { LOCAL_V1_REFUSED } from './local-v1-routes.ts';
 
 export type RequestPrincipalScope = <T>(
   headers: Readonly<Record<string, string | string[] | undefined>>,
@@ -109,30 +108,14 @@ function localCallRefusal(
   return `Local procedure "${name}" is served without localCallSemantics on this server's mutation gate; build it from an implementer that uses the localCallSemantics middleware made with that gate`;
 }
 
-function assertGated(
-  gate: MutationGate,
-  served: readonly PublicApiServedProcedures[],
-  exempt: (name: string) => boolean,
-): void {
-  for (const { procedures } of served) {
-    for (const [name, procedure] of procedures) {
-      if (exempt(name)) continue;
-      const refusal = localCallRefusal(name, procedure, gate);
-      if (refusal !== undefined) throw new Error(refusal);
-    }
-  }
-}
-
-export function assertLocalCallSemantics(
-  gate: MutationGate,
-  ...served: readonly PublicApiServedProcedures[]
-): void {
-  assertGated(gate, served, (name) => Object.hasOwn(LOCAL_V1_REFUSED, name));
-}
-
 export function assertServedWritesGated(
   gate: MutationGate,
   ...served: readonly PublicApiServedProcedures[]
 ): void {
-  assertGated(gate, served, () => false);
+  for (const { procedures } of served) {
+    for (const [name, procedure] of procedures) {
+      const refusal = localCallRefusal(name, procedure, gate);
+      if (refusal !== undefined) throw new Error(refusal);
+    }
+  }
 }
