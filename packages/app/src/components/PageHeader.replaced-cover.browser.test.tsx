@@ -1,29 +1,36 @@
-import { HocuspocusProvider } from '@hocuspocus/provider';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { ListedAssetReplaceStub } from './listed-asset-replace.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import {
+  expectSameAssetRequest,
+  type ListedAssetReplaceStub,
+  REPLACE_MODES,
+  stubListedAssetReplace,
+} from './listed-asset-replace.test-helper';
+import { PageHeader } from './PageHeader';
+import { PageListProvider } from './PageListContext';
 
 vi.mock(
   '@/lib/brain-listing',
   async () => (await import('@/components/listed-asset-replace.test-helper')).brainListingFake,
 );
 
-const { PageHeader } = await import('./PageHeader');
-const { PageListProvider } = await import('./PageListContext');
-const { expectSameAssetRequest, REPLACE_MODES, stubListedAssetReplace } = await import(
-  './listed-asset-replace.test-helper'
-);
-
 const COVER = 'assets/cover.png';
 const ICON = 'assets/icon.png';
-const providers: HocuspocusProvider[] = [];
+const closeProviders: (() => void)[] = [];
 
 function pageWithCoverAndIcon(): HocuspocusProvider {
-  const provider = new HocuspocusProvider({
-    url: 'ws://localhost:1/collab',
-    name: `replaced-cover-${providers.length}`,
+  const websocketProvider = new HocuspocusProviderWebsocket({
+    url: 'ws://127.0.0.1:1/collab',
+    autoConnect: false,
   });
-  providers.push(provider);
+  const provider = new HocuspocusProvider({ websocketProvider, name: 'replaced-cover' });
+  closeProviders.push(() => {
+    provider.destroy();
+    provider.document.destroy();
+    websocketProvider.destroy();
+  });
   provider.document.transact(() => {
     provider.document
       .getText('source')
@@ -65,7 +72,7 @@ describe.each(REPLACE_MODES)(
     afterEach(() => {
       cleanup();
       stub.uninstall();
-      for (const provider of providers.splice(0)) provider.destroy();
+      for (const close of closeProviders.splice(0)) close();
     });
 
     test.each(HEADER_IMAGES)(

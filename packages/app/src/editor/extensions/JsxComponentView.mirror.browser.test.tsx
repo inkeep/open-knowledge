@@ -1,20 +1,20 @@
 import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 
-vi.doMock('@/lib/collaboration-session-context', () => ({
-  useCollaborationSession: () => null,
-}));
+import { CollaborationSessionContext } from '@/lib/collaboration-session-context';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { JsxComponentView } from './JsxComponentView';
 
-vi.doMock('@/components/PageListContext', async (importOriginal) => {
+vi.mock(import('@/components/PageListContext'), async (importOriginal) => {
   const { pageListDouble } = await import('@/components/page-list-double.test-helper');
   const listed = pageListDouble({
     pages: createTargetNamespace('document', ['pricing.md', '42.md']),
   });
   return {
-    ...(await importOriginal<typeof import('@/components/PageListContext')>()),
+    ...(await importOriginal()),
     useOptionalPageList: () => listed,
   };
 });
@@ -63,17 +63,20 @@ function mirrorNodeProps(authored: Record<string, string | number>): NodeViewPro
   } as unknown as NodeViewProps;
 }
 
-async function mountMirror(authored: Record<string, string | number>) {
-  const { JsxComponentView } = await import('./JsxComponentView.tsx');
-  return render(<JsxComponentView {...mirrorNodeProps(authored)} />);
+function mountMirror(authored: Record<string, string | number>) {
+  return renderWithI18n(
+    <CollaborationSessionContext value={null}>
+      <JsxComponentView {...mirrorNodeProps(authored)} />
+    </CollaborationSessionContext>,
+  );
 }
 
 describe('a Mirror block in the editor', () => {
   test.each([
     ['name', { src: 'pricing', name: 'plans' }],
     ['the older anchor spelling', { src: 'pricing', anchor: 'plans' }],
-  ])('written with %s, points at its source block', async (_spelling, authored) => {
-    const { container } = await mountMirror(authored);
+  ])('written with %s, points at its source block', (_spelling, authored) => {
+    const { container } = mountMirror(authored);
 
     expect(
       screen.getByRole('link', { name: 'Open source doc: pricing' }).getAttribute('href'),
@@ -84,24 +87,24 @@ describe('a Mirror block in the editor', () => {
     expect(wrapper?.hasAttribute('data-needs-config')).toBe(false);
   });
 
-  test('written with a numeric name, links to the source with that name as text', async () => {
-    await mountMirror({ src: 'pricing', name: 7 });
+  test('written with a numeric name, links to the source with that name as text', () => {
+    mountMirror({ src: 'pricing', name: 7 });
 
     expect(
       screen.getByRole('link', { name: 'Open source doc: pricing' }).getAttribute('href'),
     ).toBe('#/pricing.md#source:7');
   });
 
-  test('written with a numeric src, links to the document with that src as text', async () => {
-    await mountMirror({ src: 42, name: 'plans' });
+  test('written with a numeric src, links to the document with that src as text', () => {
+    mountMirror({ src: 42, name: 'plans' });
 
     expect(screen.getByRole('link', { name: 'Open source doc: 42' }).getAttribute('href')).toBe(
       '#/42.md#source:plans',
     );
   });
 
-  test('without a name, asks to be set up', async () => {
-    const { container } = await mountMirror({ src: 'pricing' });
+  test('without a name, asks to be set up', () => {
+    const { container } = mountMirror({ src: 'pricing' });
 
     expect(container.querySelector('[data-jsx-component]')?.getAttribute('data-needs-config')).toBe(
       'true',

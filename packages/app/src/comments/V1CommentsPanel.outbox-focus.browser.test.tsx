@@ -1,12 +1,15 @@
-import 'fake-indexeddb/auto';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { Editor } from '@tiptap/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { brainKey, DeviceBrainIdSchema } from '@inkeep/openknowledge-core/names';
+import { act, cleanup } from '@testing-library/react';
+import { Editor } from '@tiptap/react';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { sharedExtensions } from '@/editor/extensions/shared';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import type { CommentsSnapshot } from './v1-store';
 
 const fixture = vi.hoisted(() => ({
-  scope: { backendId: '', brainKey: '', principalId: 'me', branch: 'main' },
+  scope: null as Parameters<typeof openCommentDraftSession>[0] | null,
 }));
 
 const snapshot: CommentsSnapshot = {
@@ -27,18 +30,6 @@ vi.mock('./v1-store', () => ({
   useCommentsListLiveness: () => 'live',
   useDeletedCommentThreadIds: () => [],
 }));
-vi.mock('./v1-client', () => ({
-  deleteCommentMessage: vi.fn(),
-  editCommentMessage: vi.fn(),
-  replyToCommentThread: vi.fn(),
-}));
-vi.mock('./v1-lifecycle', () => ({
-  deleteAnchoredCommentThread: vi.fn(),
-  deriveCommentThreadAnchorStates: () => [],
-  reattachCommentThread: vi.fn(),
-  releasePendingCommentAnchor: vi.fn(),
-  setCommentThreadStatus: vi.fn(),
-}));
 
 import {
   enqueueCommentOperation,
@@ -55,14 +46,14 @@ afterEach(() => {
 });
 
 test('removing the last queued comment in the comments panel moves focus to Undo, then to the panel once the undo window closes', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-  fixture.scope = {
+  const scope = {
     backendId: crypto.randomUUID(),
-    brainKey: crypto.randomUUID(),
+    brainKey: brainKey({ host: 'device', brainId: DeviceBrainIdSchema.parse(crypto.randomUUID()) }),
     principalId: 'me',
     branch: 'main',
   };
-  const session = await openCommentDraftSession(fixture.scope);
+  fixture.scope = scope;
+  const session = await openCommentDraftSession(scope);
   const draft = await saveCommentDraft(
     session,
     {
@@ -89,35 +80,36 @@ test('removing the last queued comment in the comments panel moves focus to Undo
     lastStatus: 404,
   }));
 
+  const editor = new Editor({
+    element: document.createElement('div'),
+    extensions: sharedExtensions,
+    content: '<p>Discussion.</p>',
+  });
+  onTestFinished(() => editor.destroy());
+
   render(
     <TooltipProvider>
-      <V1CommentsPanel
-        docId="doc-1"
-        editor={{ on: () => {}, off: () => {} } as unknown as Editor}
-        principalId="me"
-      />
+      <V1CommentsPanel docId="doc-1" editor={editor} principalId="me" />
     </TooltipProvider>,
   );
 
-  const card = await screen.findByTestId(`comment-outbox-${operationId}`);
-  const remove = within(card).getByRole('button', { name: 'Remove' });
-  remove.focus();
-  fireEvent.click(remove);
+  const card = page.getByTestId(`comment-outbox-${operationId}`);
+  await expect.element(card).toBeVisible();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await card.getByRole('button', { name: 'Remove' }).click();
 
-  await waitFor(() => expect(screen.queryByTestId(`comment-outbox-${operationId}`)).toBeNull());
+  await expect.element(card).not.toBeInTheDocument();
   expect(await listCommentOutbox(session)).toEqual([]);
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      within(screen.getByTestId(`comment-outbox-removed-${operationId}`)).getByRole('button', {
-        name: 'Undo',
-      }),
-    ),
-  );
+  await expect
+    .element(
+      page
+        .getByTestId(`comment-outbox-removed-${operationId}`)
+        .getByRole('button', { name: 'Undo' }),
+    )
+    .toHaveFocus();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_000);
   });
 
-  await waitFor(() =>
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Comments' })),
-  );
+  await expect.element(page.getByRole('region', { name: 'Comments' })).toHaveFocus();
 });

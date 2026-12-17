@@ -1,5 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { userEvent } from 'vitest/browser';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
 const requested: string[] = [];
 const refusals = { remaining: 0 };
@@ -8,7 +11,10 @@ vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'pdf.worker.mjs' },
   getDocument: (source: { url?: string }) => {
     requested.push(source.url ?? 'data');
-    const page = { getViewport: () => ({ width: 100, height: 100 }) };
+    const page = {
+      getViewport: () => ({ width: 100, height: 100 }),
+      render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+    };
     const refused = refusals.remaining > 0;
     if (refused) refusals.remaining -= 1;
     return {
@@ -31,17 +37,17 @@ vi.mock('pdfjs-dist', () => ({
   },
 }));
 
-const { PdfViewer } = await import('./Pdf.tsx');
+const { PdfViewer } = await import('./Pdf');
+await import('pdfjs-dist');
 
 const URL_OF_PDF = '/v1/brains/p1/assets/download?path=report.pdf';
-const originalFetch = globalThis.fetch;
 const probed: string[] = [];
 
 function linkAnswers(body: string, contentType = 'text/plain'): void {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     probed.push(String(input));
     return new Response(body, { status: 403, headers: { 'content-type': contentType } });
-  }) as typeof fetch;
+  });
 }
 
 beforeEach(() => {
@@ -50,7 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  globalThis.fetch = originalFetch;
+  vi.unstubAllGlobals();
   requested.length = 0;
   probed.length = 0;
   refusals.remaining = 0;
@@ -81,7 +87,7 @@ describe('a PDF whose signed link was refused', () => {
     );
     expect(container.textContent).not.toContain('403');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(container.querySelector('canvas.ok-pdf-page')).not.toBeNull());
     expect(container.textContent).not.toContain('Failed to load PDF');
   });
