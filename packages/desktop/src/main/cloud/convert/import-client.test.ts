@@ -4,49 +4,44 @@ import { CloudImportHttpError, createCloudImportClient } from './import-client.t
 const BRAIN_ID = 'brn_0123456789abcdef0123456789abcdef';
 const IMPORT_ID = '6f1c9f7e-3b52-4d2a-9c6e-1f2a3b4c5d6e';
 
-function problemResponse(
+function errorResponse(
   status: number,
   code: string,
-  extensions: Record<string, unknown> = {},
+  data?: Record<string, unknown>,
   headers: Record<string, string> = {},
 ): Response {
   return Response.json(
     {
-      type: `urn:openknowledge:error:${code}`,
-      title: 'Refused.',
-      status,
-      detail: 'Current project permission could not be confirmed.',
-      ...extensions,
+      code,
+      message: 'Current project permission could not be confirmed.',
+      ...(data === undefined ? {} : { data }),
     },
-    { status, headers: { 'content-type': 'application/problem+json', ...headers } },
+    { status, headers },
   );
 }
 
 test.each([
-  ['credential', 401, false],
-  ['permission', 403, false],
-  ['superseded', 403, false],
-  ['stale', 503, true],
-] as const)(
-  'import client retains %s refusal and retryability',
-  async (reason, status, retryable) => {
-    const code = `brain-action-${reason}`;
-    const client = createCloudImportClient({
-      projectUrl: `https://cloud.test/brains/${BRAIN_ID}`,
-      brainId: BRAIN_ID,
-      token: async () => 'token',
-      fetch: async () => problemResponse(status, code, { retryable, permission: 'can_edit' }),
-    });
-    const result = client.register(IMPORT_ID, {});
-    await expect(result).rejects.toBeInstanceOf(CloudImportHttpError);
-    await expect(result).rejects.toMatchObject({
-      code,
-      message: 'Current project permission could not be confirmed.',
-      retryable,
-      status,
-    });
-  },
-);
+  [401, 'UNAUTHORIZED', { type: 'urn:openknowledge:error:connection-unauthorized' }],
+  [403, 'INSUFFICIENT_ROLE', { permission: 'can_edit' }],
+  [403, 'BRAIN_ACTION_SUPERSEDED', { permission: 'can_edit' }],
+  [503, 'BRAIN_ACTION_STALE', { permission: 'can_edit' }],
+] as const)('a %i %s refusal keeps its code, message and data', async (status, code, data) => {
+  const client = createCloudImportClient({
+    projectUrl: `https://cloud.test/brains/${BRAIN_ID}`,
+    brainId: BRAIN_ID,
+    token: async () => 'token',
+    fetch: async () => errorResponse(status, code, data),
+  });
+  const result = client.register(IMPORT_ID, {});
+  await expect(result).rejects.toBeInstanceOf(CloudImportHttpError);
+  await expect(result).rejects.toMatchObject({
+    status,
+    code,
+    message: 'Current project permission could not be confirmed.',
+    data,
+    retryAfterMs: undefined,
+  });
+});
 
 test.each([
   ['5', 5000],
@@ -58,7 +53,7 @@ test.each([
     brainId: BRAIN_ID,
     token: async () => 'token',
     fetch: async () =>
-      problemResponse(503, 'brain-action-stale', { retryable: true }, { 'retry-after': header }),
+      errorResponse(503, 'BRAIN_ACTION_STALE', undefined, { 'retry-after': header }),
   });
   await expect(client.register(IMPORT_ID, {})).rejects.toMatchObject({ retryAfterMs });
 });
@@ -108,13 +103,14 @@ test('an out-of-order refusal carries the batch number the Cloud expects next', 
     projectUrl: `https://cloud.example/brains/${BRAIN_ID}`,
     brainId: BRAIN_ID,
     token: async () => 'token',
-    fetch: async () => problemResponse(409, 'out-of-order', { expectedBatchNumber: 3 }),
+    fetch: async () =>
+      errorResponse(409, 'IMPORT_BATCH_OUT_OF_ORDER', { expectedBatchNumber: 3, batches: 6 }),
   });
   const refused = client.batch(IMPORT_ID, 5, '{}');
   await expect(refused).rejects.toMatchObject({
     status: 409,
-    code: 'out-of-order',
-    body: expect.objectContaining({ expectedBatchNumber: 3 }),
+    code: 'IMPORT_BATCH_OUT_OF_ORDER',
+    data: { expectedBatchNumber: 3, batches: 6 },
   });
 });
 

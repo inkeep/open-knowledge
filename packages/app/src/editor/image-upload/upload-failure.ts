@@ -80,6 +80,18 @@ export function uploadCredentialMessage(): string {
   return t`Your cloud sign-in expired or changed to a different account. Try again and sign in with the same account.`;
 }
 
+function uploadTookTooLongMessage(): string {
+  return t`The upload took too long to finish. Try again.`;
+}
+
+function brainUnavailableMessage(): string {
+  return t`Your access was removed or this brain is no longer available. Ask a workspace administrator if you think this is a mistake.`;
+}
+
+function folderSyncRefusedMessage(): string {
+  return t`Folder sync stopped accepting this file. Try again.`;
+}
+
 export function uploadFolderCollisionMessage(): string {
   return t`A file already uses the name of a folder this upload needs. Rename that file and try again.`;
 }
@@ -108,8 +120,7 @@ const UPLOAD_PROBLEM_COPY = {
   'urn:openknowledge:error:content-mismatch': () => t`The file changed while uploading. Try again.`,
   'urn:openknowledge:error:part-size-mismatch': () =>
     t`Part of this file arrived with the wrong size. Try adding it again.`,
-  'urn:openknowledge:error:membership-unavailable': () =>
-    t`Your access was removed or this brain is no longer available. Ask a workspace administrator if you think this is a mistake.`,
+  'urn:openknowledge:error:membership-unavailable': brainUnavailableMessage,
   'urn:openknowledge:error:forbidden': () =>
     t`Only the person who started this upload can change it.`,
   'urn:openknowledge:error:upload-not-found': (problem) =>
@@ -142,7 +153,19 @@ const UPLOAD_PROBLEM_COPY = {
       ? openingWriteGuidance()
       : t`This brain is busy with other requests. Try again in a moment.`,
   'urn:openknowledge:error:sync-not-active': () => folderSyncPausedReason(),
-  'urn:openknowledge:error:api-timeout': () => t`The upload took too long to finish. Try again.`,
+  'urn:openknowledge:error:request-timeout': uploadTookTooLongMessage,
+  'urn:openknowledge:error:api-timeout': uploadTookTooLongMessage,
+  'urn:openknowledge:error:payload-too-large': fileTooLargeMessage,
+  'urn:openknowledge:error:brain-importing': () =>
+    t`This brain is still being set up from an import. Try again in a moment.`,
+  'urn:openknowledge:error:principal-mismatch': uploadCredentialMessage,
+  'urn:openknowledge:error:upgrade-required': () =>
+    t`Update OpenKnowledge to keep uploading to this brain.`,
+  'urn:openknowledge:error:folder-sync-binding-not-current': folderSyncRefusedMessage,
+  'urn:openknowledge:error:folder-sync-operation-required': folderSyncRefusedMessage,
+  'urn:openknowledge:error:unknown-brain': brainUnavailableMessage,
+  'urn:openknowledge:error:api-unavailable': () =>
+    t`The server is unavailable right now. Try again in a moment.`,
   'urn:openknowledge:error:storage-full': () => t`There is no storage space left for this upload.`,
   'urn:openknowledge:error:storage-quota-exceeded': storageQuotaExceededMessage,
   'urn:openknowledge:error:storage-limit-reached': () =>

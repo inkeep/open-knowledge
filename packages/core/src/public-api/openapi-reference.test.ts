@@ -22,13 +22,6 @@ const CODE_CATCH_ALL = {
   description: 'An error this operation does not list.',
 };
 
-const TYPE_CATCH_ALL = {
-  allOf: [
-    { $ref: '#/components/schemas/Problem' },
-    { not: { required: ['type'], properties: { type: { enum: ['urn:x:too-large'] } } } },
-  ],
-};
-
 const UNLISTED_STATUS_TEXT =
   'An error at a status this operation does not list, such as one a later release added. Handle it by its HTTP status and retry only after `Retry-After`.';
 
@@ -69,17 +62,6 @@ function publishedFixture(): Json {
             '200': json(ref('Account')),
             '404': json({ oneOf: [ref('NotFound'), ref('Gone'), CODE_CATCH_ALL] }),
             '410': json({ oneOf: [ref('Gone'), CODE_CATCH_ALL] }),
-            '413': {
-              description: 'Too large',
-              content: {
-                'application/problem+json': {
-                  schema: {
-                    anyOf: [ref('TooLarge'), TYPE_CATCH_ALL],
-                    description: 'Check `type` for the cause.',
-                  },
-                },
-              },
-            },
             '4XX': unlistedStatus('ErrorBody'),
             '5XX': { $ref: '#/components/responses/Unlisted' },
           },
@@ -129,13 +111,11 @@ function publishedFixture(): Json {
           description: 'An unlisted error.',
           additionalProperties: false,
         },
-        Problem: { type: 'object', properties: { type: { type: 'string' } } },
         NotFound: { type: 'object', properties: { code: { const: 'NOT_FOUND' } } },
         Gone: { type: 'object', properties: { code: { const: 'GONE' } } },
-        TooLarge: { type: 'object', properties: { type: { const: 'urn:x:too-large' } } },
         Unused: { type: 'string' },
       },
-      responses: { Unlisted: unlistedStatus('Problem') },
+      responses: { Unlisted: unlistedStatus('ErrorBody') },
     },
   };
 }
@@ -180,10 +160,6 @@ describe('the API reference view of a published document', () => {
   test('a union left with one branch becomes that branch and keeps its own description', () => {
     const view = viewOf(publishedFixture());
     expect(errorSchema(view, '/v1/me', '410')).toEqual(ref('Gone'));
-    expect(errorSchema(view, '/v1/me', '413', 'application/problem+json')).toEqual({
-      ...ref('TooLarge'),
-      description: 'Check `type` for the cause.',
-    });
   });
 
   test('keeps an allOf that is not exactly a component followed by listed exclusions', () => {
@@ -247,7 +223,6 @@ describe('the API reference view of a published document', () => {
       '200',
       '404',
       '410',
-      '413',
     ]);
     expect(at(view, 'paths', '/v1/brains/{brainId}', 'get', 'responses', '4XX')).toEqual(
       json(ref('NotFound'), 'A listed range'),
@@ -255,14 +230,13 @@ describe('the API reference view of a published document', () => {
     expect(at(view, 'components', 'responses')).toEqual({});
   });
 
-  test('keeps ErrorBody and Problem as the models the guide links, and adds no UnlistedError', () => {
+  test('keeps ErrorBody as the model the guide links, and adds no UnlistedError', () => {
     const view = viewOf(publishedFixture());
     const schemas = at(view, 'components', 'schemas') as Json;
     expect(schemas.ErrorBody).toEqual({
       ...(at(publishedFixture(), 'components', 'schemas', 'ErrorBody') as Json),
       'x-tags': ['Error models'],
     });
-    expect(schemas).toHaveProperty('Problem');
     expect(schemas).not.toHaveProperty('UnlistedError');
   });
 
@@ -282,7 +256,6 @@ describe('the API reference view of a published document', () => {
     expect(tagOf('BrainId')).toEqual(['Brain models']);
     expect(tagOf('Shared')).toEqual(['Brain models']);
     expect(tagOf('NotFound')).toEqual(['Error models']);
-    expect(tagOf('Problem')).toEqual(['Error models']);
     expect(tagOf('Unused')).toEqual(['Shared models']);
     expect(at(view, 'x-tagGroups')).toEqual([
       ...(at(publishedFixture(), 'x-tagGroups') as unknown[]),
@@ -307,7 +280,6 @@ describe('the API reference view of a published document', () => {
     expect(description.startsWith('Errors guide.\n\n### Unlisted errors\n\n')).toBe(true);
     expect([...description.matchAll(/\]\((#[^)]+)\)/g)].map(([, anchor]) => anchor)).toEqual([
       '#tag/error-models/models/ErrorBody',
-      '#tag/error-models/models/Problem',
     ]);
     expect(at(view, 'info', 'description')).toBe(`Overview.\n\n${MACHINE_DOCUMENT_NOTE}`);
   });
@@ -397,7 +369,6 @@ describe('the API reference view of a published document', () => {
 
 const CATCH_ALL_DESCRIPTIONS: ReadonlySet<unknown> = new Set([
   'An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema.',
-  'A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema.',
 ]);
 
 function isDescribedCatchAll(node: unknown): boolean {
@@ -556,11 +527,7 @@ describe('the API reference view of the published /v1 document', () => {
     const contractOperations = operationsById(contract);
     const imports = [...contractOperations.keys()].filter((id) => id.startsWith('brains_imports_'));
     expect(imports).toHaveLength(5);
-    for (const model of [
-      'FileTransferImportRegister',
-      'FileTransferImportReceipt',
-      'ImportProblem',
-    ])
+    for (const model of ['FileTransferImportRegister', 'FileTransferImportReceipt'])
       expect(at(contract, 'components', 'schemas', model)).toBeDefined();
     const create = contractOperations.get('brains_create') as Json;
     const body = ['requestBody', 'content', 'application/json', 'schema', 'properties'];
@@ -694,9 +661,8 @@ describe('the API reference view of the published /v1 document', () => {
     expect(at(published, 'components', 'responses')).not.toHaveProperty('Status4XX');
   });
 
-  test('keeps ErrorBody and Problem and adds no UnlistedError', () => {
+  test('keeps ErrorBody and adds no UnlistedError', () => {
     expect(schemas).toHaveProperty('ErrorBody');
-    expect(schemas).toHaveProperty('Problem');
     expect(schemas).not.toHaveProperty('UnlistedError');
   });
 
@@ -745,7 +711,7 @@ describe('the API reference view of the published /v1 document', () => {
   test('links the errors guide to the unlisted models, under the tag that shows each one', () => {
     const guide = (view.tags as Json[]).find(({ name }) => name === 'Errors and limits');
     const links = [...String(guide?.description).matchAll(/\(#tag\/([a-z-]+)\/models\/(\w+)\)/g)];
-    expect(links.map(([, , model]) => model)).toEqual(['ErrorBody', 'Problem']);
+    expect(links.map(([, , model]) => model)).toEqual(['ErrorBody']);
     for (const [, slug, model = ''] of links)
       expect(String(schemas[model]?.['x-tags']).toLowerCase().replaceAll(' ', '-'), model).toBe(
         slug,
@@ -758,6 +724,5 @@ describe('the API reference view of the published /v1 document', () => {
     for (const [model, schema] of Object.entries(schemas))
       expect(group?.tags, model).toContain((schema['x-tags'] as string[])[0]);
     expect(schemas.ErrorBody?.['x-tags']).toEqual(['Error models']);
-    expect(schemas.Problem?.['x-tags']).toEqual(['Error models']);
   });
 });

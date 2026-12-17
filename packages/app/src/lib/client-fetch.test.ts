@@ -738,8 +738,8 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
   test('a transfer refusal other than 401 leaves the project session alone', async () => {
     const onBrainUnauthorized = onBrainWatchingSession(() =>
       Response.json(
-        { type: 'about:blank', status: 409, title: 'Upload not open' },
-        { status: 409, headers: { 'content-type': 'application/problem+json' } },
+        { code: 'UPLOAD_STATE_CONFLICT', message: 'Upload not open', data: { state: 'complete' } },
+        { status: 409 },
       ),
     );
     await publicApiFetch('project')(`${UPLOAD}/parts/1`, {
@@ -791,14 +791,19 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
     expect(await response.json()).toEqual(body);
   });
 
-  const transferProblem = (status: number, type: string) => () =>
+  const transferRefusal = (code: string, data?: Record<string, unknown>) => () =>
     Response.json(
-      { type: `urn:openknowledge:error:${type}`, title: type, status },
-      { status, headers: { 'content-type': 'application/problem+json' } },
+      { code, message: code, ...(data === undefined ? {} : { data }) },
+      { status: 404 },
     );
 
-  test('a not-found problem on a part transfer asks for the brain access to be checked again', async () => {
-    const onBrainAccessRefused = onBrainWatchingAccess(transferProblem(404, 'not-found'));
+  const missingBrain = transferRefusal('NOT_FOUND', {
+    resource: 'brain',
+    type: 'urn:openknowledge:error:unknown-brain',
+  });
+
+  test('a missing brain on a part transfer asks for the brain access to be checked again', async () => {
+    const onBrainAccessRefused = onBrainWatchingAccess(missingBrain);
     await publicApiFetch('project')(`${UPLOAD}/parts/1`, {
       method: 'PUT',
       body: Uint8Array.of(1),
@@ -806,8 +811,8 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
     expect(onBrainAccessRefused).toHaveBeenCalledOnce();
   });
 
-  test('a not-found problem on the usage read asks for the brain access to be checked again', async () => {
-    const onBrainAccessRefused = onBrainWatchingAccess(transferProblem(404, 'not-found'));
+  test('a missing brain on the usage read asks for the brain access to be checked again', async () => {
+    const onBrainAccessRefused = onBrainWatchingAccess(missingBrain);
     await publicApiFetch('project')(
       `http://localhost:5173${PROJECT}/v1/brains/${BRAIN_ID}/uploads/usage`,
       {},
@@ -815,8 +820,22 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
     expect(onBrainAccessRefused).toHaveBeenCalledOnce();
   });
 
-  test('an unknown upload on a part transfer leaves the brain access alone', async () => {
-    const onBrainAccessRefused = onBrainWatchingAccess(transferProblem(404, 'upload-not-found'));
+  test.each([
+    ['an unknown upload', transferRefusal('UPLOAD_NOT_FOUND', { uploadEnd: 'expired' })],
+    [
+      'a missing route',
+      transferRefusal('NOT_FOUND', { type: 'urn:openknowledge:error:not-found' }),
+    ],
+    [
+      'a missing brain served as problem+json',
+      () =>
+        Response.json(
+          { type: 'urn:openknowledge:error:not-found', title: 'not-found', status: 404 },
+          { status: 404, headers: { 'content-type': 'application/problem+json' } },
+        ),
+    ],
+  ])('%s on a part transfer leaves the brain access alone', async (_name, answer) => {
+    const onBrainAccessRefused = onBrainWatchingAccess(answer);
     await publicApiFetch('project')(`${UPLOAD}/parts/1`, {
       method: 'PUT',
       body: Uint8Array.of(1),
@@ -824,8 +843,8 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
     expect(onBrainAccessRefused).not.toHaveBeenCalled();
   });
 
-  test('a not-found problem on another public API route leaves the brain access alone', async () => {
-    const onBrainAccessRefused = onBrainWatchingAccess(transferProblem(404, 'not-found'));
+  test('a missing brain on another public API route leaves the brain access alone', async () => {
+    const onBrainAccessRefused = onBrainWatchingAccess(missingBrain);
     await publicApiFetch('project')(UPLOAD, { method: 'DELETE' });
     expect(onBrainAccessRefused).not.toHaveBeenCalled();
   });

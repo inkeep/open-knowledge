@@ -96,7 +96,8 @@ describe('an upload problem answered on a /v1 operation', () => {
   test.for([
     ['precondition-required', 428, 'precondition-required'],
     ['internal', 500, 'internal'],
-    ['api-timeout', 408, 'request-timeout'],
+    ['request-timeout', 408, 'request-timeout'],
+    ['api-timeout', 504, 'api-timeout'],
     ['asset-precondition-failed', 412, 'precondition-failed'],
     ['membership-unavailable', 401, 'connection-unauthorized'],
     ['brain-busy', 429, 'brain-busy'],
@@ -113,14 +114,17 @@ describe('a /v1 upload error read back as its upload problem', () => {
     ).toEqual({ type: urn('upload-not-found'), reason: 'expired', retryAfterSeconds: 3 });
   });
 
-  test('reads a missing asset as asset-not-found and a missing brain as no upload problem', () => {
+  test('reads a missing asset, document or brain as its own upload problem', () => {
     expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'asset' })).toEqual({
       type: urn('asset-not-found'),
     });
     expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'document' })).toEqual({
       type: urn('document-not-found'),
     });
-    expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'brain' })).toBeUndefined();
+    expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'brain' })).toEqual({
+      type: urn('unknown-brain'),
+    });
+    expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'import' })).toBeUndefined();
   });
 
   test('reads a refused brain permission as brain-action-permission with its reasons', () => {
@@ -138,8 +142,57 @@ describe('a /v1 upload error read back as its upload problem', () => {
   });
 
   test('leaves a code outside the upload vocabulary unread', () => {
-    expect(uploadProblemOfAnswer('PAYLOAD_TOO_LARGE', {})).toBeUndefined();
-    expect(uploadProblemOfAnswer('SERVICE_UNAVAILABLE', {})).toBeUndefined();
+    expect(uploadProblemOfAnswer('A_LATER_CODE', {})).toBeUndefined();
+    expect(uploadProblemOfAnswer('IMPORT_NOT_ACTIVE', undefined)).toBeUndefined();
+  });
+
+  test.for([
+    ['REQUEST_TIMEOUT', undefined, { type: urn('request-timeout') }],
+    ['GATEWAY_TIMEOUT', { type: urn('api-timeout') }, { type: urn('api-timeout') }],
+    [
+      'PAYLOAD_TOO_LARGE',
+      { type: urn('payload-too-large'), committed: false },
+      { type: urn('payload-too-large'), committed: false },
+    ],
+    ['BRAIN_IMPORTING', undefined, { type: urn('brain-importing') }],
+    ['PRINCIPAL_MISMATCH', undefined, { type: urn('principal-mismatch') }],
+    [
+      'UPGRADE_REQUIRED',
+      { reason: 'upgrade_required', folderSyncRefusal: 'binding_not_found', committed: false },
+      { type: urn('upgrade-required'), folderSyncRefusal: 'binding_not_found', committed: false },
+    ],
+    [
+      'FOLDER_SYNC_BINDING_NOT_CURRENT',
+      { folderSyncRefusal: 'binding_revoked', committed: false },
+      {
+        type: urn('folder-sync-binding-not-current'),
+        folderSyncRefusal: 'binding_revoked',
+        committed: false,
+      },
+    ],
+    [
+      'FOLDER_SYNC_OPERATION_REQUIRED',
+      { folderSyncRefusal: 'operation_required', committed: false },
+      {
+        type: urn('folder-sync-operation-required'),
+        folderSyncRefusal: 'operation_required',
+        committed: false,
+      },
+    ],
+    ['SERVICE_UNAVAILABLE', { type: urn('api-unavailable') }, { type: urn('api-unavailable') }],
+    ['SERVICE_UNAVAILABLE', { type: urn('brain-open-failed') }, { type: urn('brain-open-failed') }],
+    ['SERVICE_UNAVAILABLE', undefined, { type: urn('api-unavailable') }],
+    [
+      'UNAUTHORIZED',
+      { type: urn('connection-unauthorized'), partTokenReason: 'expired' },
+      {
+        type: 'urn:openknowledge:error:brain-action-credential',
+        partTokenReason: 'expired',
+        retryable: false,
+      },
+    ],
+  ] as const)('reads %s with %o as %o', ([code, data, problem]) => {
+    expect(uploadProblemOfAnswer(code, data)).toEqual(problem);
   });
 });
 

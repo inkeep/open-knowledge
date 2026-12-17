@@ -185,11 +185,11 @@ test('a skill inside the folder that the brain leaves out is refused', async () 
   const opened = await editExternal(host, join(folder, 'ignored', 'handy'));
 
   expect(opened.status).toBe(400);
-  const body = await opened.json();
-  expect(body).toMatchObject({
+  expect(opened.headers.get('content-type')).toBe('application/json');
+  expect(opened.headers.has('retry-after')).toBe(false);
+  expect(await opened.json()).toEqual({
     code: 'EXCLUDED_FROM_BRAIN',
     message:
       "This skill is inside the brain, but the brain's ignore rules leave its SKILL.md out, so it can only be previewed. To edit it here, remove it from .gitignore.",
   });
-  expect(body).not.toHaveProperty('data.detail');
 }, 60_000);

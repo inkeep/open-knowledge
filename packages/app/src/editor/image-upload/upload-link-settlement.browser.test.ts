@@ -268,22 +268,18 @@ async function dropAt(editor: Editor, site: DropSite, name = DROPPED): Promise<v
   await vi.waitFor(() => expect(linksIn(editor)).toHaveLength(linksBefore + 1));
 }
 
-function problem(status: number, body: Record<string, unknown>): Response {
-  return new Response(JSON.stringify({ ...body, status }), {
-    status,
-    headers: { 'content-type': 'application/problem+json' },
-  });
-}
-
 const secretRefusal = () =>
-  problem(409, {
-    type: 'urn:openknowledge:error:asset-name-refused',
-    title: 'The file name cannot be used in the destination folder.',
-    nameReason: 'secret_path',
-  });
+  Response.json(
+    {
+      code: 'ASSET_NAME_REFUSED',
+      message: 'The file name cannot be used in the destination folder.',
+      data: { nameReason: 'secret_path' },
+    },
+    { status: 409 },
+  );
 
 const uploadGone = () =>
-  problem(404, { type: 'urn:openknowledge:error:upload-not-found', title: 'Upload not found' });
+  Response.json({ code: 'UPLOAD_NOT_FOUND', message: 'Upload not found' }, { status: 404 });
 
 interface Cloud {
   readonly fetch: UploadFetch;

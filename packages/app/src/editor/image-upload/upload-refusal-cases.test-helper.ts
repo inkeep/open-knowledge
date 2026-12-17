@@ -108,21 +108,13 @@ export const UPLOAD_REFUSAL_CASES: readonly UploadRefusalCase[] = [
 ];
 
 export function refusalResponse(refusal: UploadRefusalCase): Response {
-  if (refusal.answersAt === 'create') {
-    const { title, ...problem } = refusal.problem;
-    const { code, data } = uploadProblemAnswer(problem);
-    return Response.json(
-      { code, message: title, ...(data === undefined ? {} : { data }) },
-      { status: uploadProblemStatus(problem.type) },
-    );
-  }
-  return new Response(JSON.stringify({ ...refusal.problem, status: refusal.status }), {
-    status: refusal.status,
-    headers: {
-      'content-type': 'application/problem+json',
-      ...(refusal.status === 429 ? { 'retry-after': '1' } : {}),
-    },
-  });
+  const { title, ...problem } = refusal.problem;
+  const { code, data } = uploadProblemAnswer(problem);
+  const status = uploadProblemStatus(problem.type);
+  return Response.json(
+    { code, message: title, ...(data === undefined ? {} : { data }) },
+    { status, ...(status === 429 ? { headers: { 'retry-after': '1' } } : {}) },
+  );
 }
 
 const BYTE_SIZE = /\d[\d.,]*\s?(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\b/;

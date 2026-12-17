@@ -98,12 +98,11 @@ describe('a saved PDF', () => {
     globalThis.fetch = (async () =>
       new Response(
         JSON.stringify({
-          status: 409,
-          type: 'urn:openknowledge:error:asset-not-ready',
-          title: 'Not ready.',
-          state: 'uploading',
+          code: 'ASSET_NOT_READY',
+          message: 'Not ready.',
+          data: { state: 'uploading' },
         }),
-        { status: 409, headers: { 'content-type': 'application/problem+json' } },
+        { status: 409, headers: { 'content-type': 'application/json' } },
       )) as typeof fetch;
     const { container } = render(
       <PdfViewer url={URL_OF_PDF} title="report.pdf" fileName="report.pdf" />,

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ProblemType } from '@inkeep/openknowledge-core';
+import { type ErrorAnswer, errorAnswer } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { ERROR_NAMES } from '@inkeep/openknowledge-core/public-api/errors/names';
 import { ifMatchSatisfied } from '../asset-conditional.ts';
 import {
@@ -6,13 +8,17 @@ import {
   type AssetServeOutcome,
   serveAssetBytes,
 } from '../asset-serve-layer.ts';
-import { isContentScopeRefusal } from '../content-scope-refusal.ts';
+import {
+  isContentScopeRefusal,
+  isLinkEscape,
+  SYMLINK_ESCAPE_REFUSAL,
+} from '../content-scope-refusal.ts';
 import { errnoCodeOf } from '../fs-errno.ts';
 import { isClientPathErrno } from '../fs-safety.ts';
 import type { PinoLogger } from '../logger.ts';
 import { assetDispositionHeader } from '../services/asset-classification.ts';
 import type { AssetService } from '../services/assets.ts';
-import { errorResponse } from './error-response.ts';
+import { writeErrorAnswer } from './error-answer-writer.ts';
 
 export interface AssetRouteDeps {
   assetService: AssetService;
@@ -27,20 +33,62 @@ export type ServableAsset = Extract<
 
 export type AssetContentDisposition = (asset: ServableAsset) => string;
 
+interface AssetServeAnswer {
+  readonly type: ProblemType;
+  readonly title: string;
+  readonly answer: (detail: string | undefined) => ErrorAnswer;
+}
+
+function withDetail(title: string, detail: string | undefined): string {
+  return detail === undefined ? title : `${title} ${detail}`;
+}
+
 const ASSET_SERVE_ERRORS = {
-  'not-found': [404, 'urn:openknowledge:error:asset-not-found', 'Asset not found.'],
-  'precondition-failed': [
-    412,
-    'urn:openknowledge:error:precondition-failed',
-    ERROR_NAMES['precondition-failed'],
-  ],
-  'out-of-scope': [
-    403,
-    'urn:openknowledge:error:path-escape',
-    'Path is outside this server’s content scope.',
-  ],
-  'storage-error': [500, 'urn:openknowledge:error:internal', 'Internal server error.'],
-} as const;
+  'not-found': {
+    type: 'urn:openknowledge:error:asset-not-found',
+    title: 'Asset not found.',
+    answer: (detail) =>
+      errorAnswer('NOT_FOUND', {
+        data: { type: 'asset-not-found', resource: 'asset' },
+        message: withDetail('Asset not found.', detail),
+      }),
+  },
+  'precondition-failed': {
+    type: 'urn:openknowledge:error:precondition-failed',
+    title: ERROR_NAMES['precondition-failed'],
+    answer: (detail) =>
+      errorAnswer('PRECONDITION_FAILED', {
+        data: { type: 'precondition-failed' },
+        message: withDetail(ERROR_NAMES['precondition-failed'], detail),
+      }),
+  },
+  'out-of-scope': {
+    type: 'urn:openknowledge:error:path-escape',
+    title: 'Path is outside this server’s content scope.',
+    answer: (detail) =>
+      errorAnswer('OUTSIDE_BRAIN', {
+        message: withDetail('Path is outside this server’s content scope.', detail),
+      }),
+  },
+  'link-escape': {
+    type: 'urn:openknowledge:error:path-escape',
+    title: SYMLINK_ESCAPE_REFUSAL,
+    answer: () =>
+      errorAnswer('BAD_REQUEST', {
+        data: { type: 'path-escape' },
+        message: SYMLINK_ESCAPE_REFUSAL,
+      }),
+  },
+  'storage-error': {
+    type: 'urn:openknowledge:error:internal',
+    title: 'Internal server error.',
+    answer: (detail) =>
+      errorAnswer('INTERNAL_SERVER_ERROR', {
+        data: { type: 'internal' },
+        message: withDetail('Internal server error.', detail),
+      }),
+  },
+} as const satisfies Readonly<Record<string, AssetServeAnswer>>;
 
 type AssetServeError = keyof typeof ASSET_SERVE_ERRORS;
 
@@ -69,8 +117,12 @@ export function answerAssetServeError(
   handler: string,
   explained: { readonly cause?: unknown; readonly detail?: string } = {},
 ): void {
-  const [status, type, title] = ASSET_SERVE_ERRORS[reason];
-  errorResponse(res, status, type, title, { handler, ...explained });
+  const { type, title, answer } = ASSET_SERVE_ERRORS[reason];
+  writeErrorAnswer(res, answer(explained.detail), { handler, type, title, ...explained });
+}
+
+function faultOf(cause: unknown): AssetServeError {
+  return isLinkEscape(cause) ? 'link-escape' : 'storage-error';
 }
 
 function isOrdinaryMiss(cause: unknown): boolean {
@@ -104,7 +156,9 @@ export async function serveAssetAtPath(
         return;
       }
       if (resolution.cause !== undefined && !isOrdinaryMiss(resolution.cause)) {
-        answerAssetServeError(res, 'storage-error', handler, { cause: resolution.cause });
+        answerAssetServeError(res, faultOf(resolution.cause), handler, {
+          cause: resolution.cause,
+        });
         return;
       }
       answerAssetServeError(res, UNRESOLVED_ANSWERS[resolution.reason], handler);
@@ -132,9 +186,10 @@ export async function serveAssetAtPath(
     });
     if (!outcome.ok) answerAssetServeError(res, REFUSED_READ_ANSWERS[outcome.reason], handler);
   } catch (e) {
-    errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Internal server error.', {
-      handler,
-      cause: e,
-    });
+    if (isContentScopeRefusal(e)) {
+      answerAssetServeError(res, 'out-of-scope', handler, { detail: e.message });
+      return;
+    }
+    answerAssetServeError(res, faultOf(e), handler, { cause: e });
   }
 }

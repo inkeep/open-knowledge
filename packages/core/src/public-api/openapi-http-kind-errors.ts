@@ -51,7 +51,10 @@ const DATA_MODELS: Readonly<Record<string, DataModel>> = {
   PAYLOAD_TOO_LARGE: {
     name: 'SizeLimit',
     description: 'Which size limit refused the request. Byte counts are included when measured.',
-    fields: { committed: 'Always `false`: the request made no changes.' },
+    fields: {
+      committed: 'Always `false`: the request made no changes.',
+      maxBytes: 'The size limit in bytes that the request exceeded.',
+    },
   },
 };
 

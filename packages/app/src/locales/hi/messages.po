@@ -6868,6 +6868,9 @@ msgstr "फ़ोल्डर सिंक फिर से शुरू हो 
 msgid "Folder sync stopped"
 msgstr "फ़ोल्डर सिंक रुक गया"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "फ़ोल्डर सिंक ने यह फ़ाइल लेना बंद कर दिया। फिर से कोशिश करें।"
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "फ़ोल्डर सिंक अचानक रुक गया"
 
@@ -14904,6 +14907,9 @@ msgstr "सर्वर यह पेज नहीं खोल सका।"
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "सर्वर अभी भी बंद हो रहा है और इस ब्रेन को सहेज रहा है। इसके पूरा होने तक प्रतीक्षा करें, फिर इसे दोबारा पुनः आरंभ करें।"
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "सर्वर अभी उपलब्ध नहीं है। थोड़ी देर में फिर से कोशिश करें।"
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "सर्वर ने जवाब दिया लेकिन server.lock में अभी कोई पोर्ट नहीं है"
 
@@ -15305,6 +15311,9 @@ msgstr "यह ब्रेन OpenKnowledge का एक पुराना �
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "यह ब्रेन अभी पुनर्स्थापित हो रहा है। यह जल्द ही तैयार हो जाएगा।"
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "यह ब्रेन अभी एक इम्पोर्ट से सेट अप हो रहा है। थोड़ी देर में फिर से कोशिश करें।"
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "यह ब्रेन अभी सेट अप हो रहा है। उसके तैयार होने पर फिर कोशिश करें।"
@@ -16915,6 +16924,9 @@ msgstr "सिंक करते रहने के लिए OpenKnowledge �
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "इस फ़ोल्डर को सिंक करते रहने के लिए OpenKnowledge अपडेट करें"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "इस ब्रेन में अपलोड जारी रखने के लिए OpenKnowledge अपडेट करें।"
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "इस ब्रेन के साथ काम जारी रखने के लिए OpenKnowledge अपडेट करें।"

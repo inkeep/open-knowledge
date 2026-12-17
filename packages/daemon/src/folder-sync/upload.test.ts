@@ -586,19 +586,8 @@ describe('folder sync upload refusals', () => {
   }
 
   function problem(type: UploadLifecycleProblemType, fields: Record<string, unknown> = {}) {
-    return (stage: 'create' | 'part', headers: HeadersInit = {}) => {
+    return (_stage: 'create' | 'part', headers: HeadersInit = {}) => {
       const status = uploadProblemStatus(type);
-      if (stage === 'part')
-        return Response.json(
-          { type, title: type, status, ...fields },
-          {
-            status,
-            headers: {
-              ...Object.fromEntries(new Headers(headers)),
-              'content-type': 'application/problem+json',
-            },
-          },
-        );
       const { code, data } = uploadProblemAnswer({ type, ...fields });
       return Response.json(
         { defined: true, code, message: type, ...(data === undefined ? {} : { data }) },
@@ -675,20 +664,11 @@ describe('folder sync upload refusals', () => {
       ).toEqual({ kind: 'refused', refusal: { kind: 'not-uploader' } });
       expect(
         (
-          await answeredAt(stage, (at) =>
-            at === 'part'
-              ? Response.json(
-                  {
-                    type: 'urn:openknowledge:error:brain-action-permission',
-                    title: 'no longer an editor',
-                    status: 403,
-                  },
-                  { status: 403, headers: { 'content-type': 'application/problem+json' } },
-                )
-              : Response.json(
-                  { defined: true, code: 'INSUFFICIENT_ROLE', message: 'no longer an editor' },
-                  { status: 403 },
-                ),
+          await answeredAt(stage, () =>
+            Response.json(
+              { defined: true, code: 'INSUFFICIENT_ROLE', message: 'no longer an editor' },
+              { status: 403 },
+            ),
           )
         ).result,
       ).toEqual({ kind: 'refused', refusal: { kind: 'lost-access' } });
@@ -714,6 +694,35 @@ describe('folder sync upload refusals', () => {
       kind: 'transient',
     });
   });
+
+  test.each([
+    [
+      'FOLDER_SYNC_BINDING_NOT_CURRENT',
+      { folderSyncRefusal: 'stale_incarnation' },
+      'stale-incarnation',
+    ],
+    [
+      'FOLDER_SYNC_OPERATION_REQUIRED',
+      { folderSyncRefusal: 'operation_required' },
+      'operation-required',
+    ],
+    [
+      'UPGRADE_REQUIRED',
+      { reason: 'upgrade_required', folderSyncRefusal: 'protocol_unsupported' },
+      'protocol-unsupported',
+    ],
+  ] as const)(
+    'a part refused with %s is an identity refusal naming its cause',
+    async (code, data, cause) => {
+      const { result } = await answeredAt('part', () =>
+        Response.json(
+          { code, message: 'refused', data: { ...data, committed: false } },
+          { status: 409 },
+        ),
+      );
+      expect(result).toEqual({ kind: 'identity-refused', cause });
+    },
+  );
 
   test('each staging refusal reacts exactly once: an unsupported brain holds an update, a binding the cloud no longer accepts registers again, and the rest only stop the batch', () => {
     for (const refusal of STAGING_REFUSALS) {

@@ -1,7 +1,7 @@
 import { type OpenAPIDocument, OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { PRODUCTION_CLOUD_ORIGIN } from '../constants/origins.ts';
-import { assetDownloadOpenApi } from './asset-download-openapi.ts';
+import { ASSET_DOWNLOAD_ERRORS, assetDownloadOpenApi } from './asset-download-openapi.ts';
 import { BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
 import { cloudStartupOpenApi } from './cloud-startup-openapi.ts';
 import { publicApiContract } from './contract.ts';
@@ -13,7 +13,11 @@ import {
 } from './credential-policy.ts';
 import { headerParameter, isPublishedProcedure } from './define.ts';
 import { ERROR_STATUSES } from './errors/causes/index.ts';
-import { fileTransferOpenApi, fileTransferTag } from './file-transfer-openapi.ts';
+import {
+  FILE_TRANSFER_ERRORS,
+  fileTransferOpenApi,
+  fileTransferTag,
+} from './file-transfer-openapi.ts';
 import { guardRefusalsOf, isAssetDownloadOperation } from './guard-refusals.ts';
 import { operationTagGroup } from './naming-convention.ts';
 import {
@@ -41,7 +45,6 @@ import { composeHttpKindErrors } from './openapi-http-kind-errors.ts';
 import {
   acceptUnknownKinds,
   acceptUnlistedErrors,
-  acceptUnlistedProblems,
   acceptUnlistedStatuses,
   closeErrorEnvelopes,
   composeOutputTwins,
@@ -195,6 +198,8 @@ export async function assemblePublicApiDocument(
     schemas,
   );
   const guardMeanings = publishGuardRefusals(paths, schemas, [
+    ...FILE_TRANSFER_ERRORS,
+    ...ASSET_DOWNLOAD_ERRORS,
     ...guardRefusalsOf('cloud'),
     ...guardRefusalsOf('local')
       .filter(({ beforeRouting }) => beforeRouting === true)
@@ -230,7 +235,6 @@ export async function assemblePublicApiDocument(
   stripRedundantFormatPatterns(schemas);
   addDocumentExamples(paths, PUBLIC_API_OPERATION_EXAMPLES);
   acceptUnlistedErrors(paths, schemas);
-  acceptUnlistedProblems(paths, schemas);
   acceptUnlistedStatuses(paths);
   openResponseObjects(paths, schemas);
   acceptUnknownKinds(paths, schemas);
@@ -253,10 +257,6 @@ interface ListedResponse {
   readonly content?: Readonly<
     Record<string, { readonly schema?: Readonly<Record<string, unknown>> } | undefined>
   >;
-  readonly 'x-openknowledge-problem-types'?: {
-    readonly handler: string[];
-    readonly guard: string[];
-  };
 }
 
 export function guardedOperationAnswers(
@@ -276,15 +276,12 @@ export function guardedOperationAnswers(
           Object.entries((operation.responses ?? {}) as Record<string, ListedResponse>)
             .filter(([status]) => /^[45]\d\d$/.test(status) && status !== '405')
             .map(([status, response]) => {
-              const problems = response['x-openknowledge-problem-types'];
               const listed = response.content?.['application/json']?.schema;
               const schema = listed === undefined ? undefined : (componentOf(listed) ?? listed);
               const branches = (schema?.oneOf ?? schema?.anyOf ?? []) as unknown[];
-              const answers = [
-                ...branches.flatMap((branch) => literalsIn(branch, 'code', schemas) ?? []),
-                ...(problems?.handler ?? []),
-                ...(problems?.guard ?? []),
-              ];
+              const answers = branches.flatMap(
+                (branch) => literalsIn(branch, 'code', schemas) ?? [],
+              );
               return [status, [...new Set(answers.map(String))].toSorted()];
             }),
         ),

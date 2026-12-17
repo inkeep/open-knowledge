@@ -177,13 +177,15 @@ export function brainAccessCause(
       };
     case 'permission': {
       const code = permissionCause(reasons);
+      if (code === 'STORAGE_LIMIT_REACHED') return { code, message, data: undefined };
+      const carriedPermission = code === 'BRAIN_SETTING_UP' ? undefined : permission;
       return {
         code,
         message,
         data:
-          code === 'STORAGE_LIMIT_REACHED' || (permission === undefined && reasons === undefined)
+          carriedPermission === undefined && reasons === undefined
             ? undefined
-            : { ...permission, ...(reasons === undefined ? {} : { reasons }) },
+            : { ...carriedPermission, ...(reasons === undefined ? {} : { reasons }) },
       };
     }
   }

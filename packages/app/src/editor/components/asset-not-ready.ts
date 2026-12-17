@@ -1,4 +1,13 @@
-import { type UploadListingState, UploadProblemSchema } from '@inkeep/openknowledge-core/uploads';
+import {
+  type UploadListingState,
+  UploadListingStateSchema,
+} from '@inkeep/openknowledge-core/uploads';
+import * as z from 'zod';
+
+const AssetNotReadySchema = z.object({
+  code: z.literal('ASSET_NOT_READY'),
+  data: z.object({ state: UploadListingStateSchema.optional() }).optional(),
+});
 
 export async function assetNotReadyState(
   response: Pick<Response, 'status' | 'text'>,
@@ -10,8 +19,7 @@ export async function assetNotReadyState(
   } catch {
     return undefined;
   }
-  const problem = UploadProblemSchema.safeParse(body);
-  if (!problem.success || problem.data.type !== 'urn:openknowledge:error:asset-not-ready')
-    return undefined;
-  return problem.data.state === 'incomplete' ? 'incomplete' : 'uploading';
+  const refusal = AssetNotReadySchema.safeParse(body);
+  if (!refusal.success) return undefined;
+  return refusal.data.data?.state === 'incomplete' ? 'incomplete' : 'uploading';
 }

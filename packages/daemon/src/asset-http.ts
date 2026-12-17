@@ -3,17 +3,12 @@ import {
   ASSET_DELIVERY_HEADER,
   assetHrefAt,
   CLOUD_UPLOAD_MAX_ASSET_BYTES,
-  type ProblemType,
   RemoveAssetLinksSuccessSchema,
   RewriteAssetLinksSuccessSchema,
   retryAfterMs,
 } from '@inkeep/openknowledge-core';
 import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
-import {
-  CLOUD_AUTH_ERROR,
-  CLOUD_REQUEST_HEADER,
-  CLOUD_RESPONSE_HEADER,
-} from '@inkeep/openknowledge-core/cloud-request-headers';
+import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import {
   AssetLinkRemovalProgressSchema,
   AssetLinkRewriteProgressSchema,
@@ -76,8 +71,6 @@ const TRANSFER_GRACE_SECONDS = 12;
 const THROTTLE_DEFAULT_MS = 30_000;
 const THROTTLE_FLOOR_MS = 1_000;
 const THROTTLE_CEILING_MS = 15 * 60_000;
-
-const ASSET_NOT_FOUND_PROBLEM = 'urn:openknowledge:error:asset-not-found' satisfies ProblemType;
 
 type Transient = {
   readonly kind: 'transient';
@@ -582,6 +575,7 @@ function createNameRefusal(problem: {
 interface RefusalAnswer {
   readonly problem: string | null;
   readonly code: string | null;
+  readonly resource: string | null;
 }
 
 interface UnexpectedAnswer {
@@ -590,14 +584,22 @@ interface UnexpectedAnswer {
   readonly requestId?: string | null;
 }
 
+const RefusalAnswerSchema = z.object({
+  code: z.string().nullable().catch(null),
+  data: z
+    .object({
+      type: z.string().nullable().catch(null),
+      resource: z.string().nullable().catch(null),
+    })
+    .catch({ type: null, resource: null }),
+});
+
 async function refusalAnswer(response: Response): Promise<RefusalAnswer> {
   const body: unknown = await response.json().catch(() => null);
-  if (typeof body !== 'object' || body === null) return { problem: null, code: null };
-  const { type, code } = body as Record<string, unknown>;
-  return {
-    problem: typeof type === 'string' ? type : null,
-    code: typeof code === 'string' ? code : null,
-  };
+  const parsed = RefusalAnswerSchema.safeParse(body);
+  if (!parsed.success) return { problem: null, code: null, resource: null };
+  const { code, data } = parsed.data;
+  return { problem: data.type, code, resource: data.resource };
 }
 
 const LinkEditStopSchema = z.object({
@@ -670,7 +672,16 @@ export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:rate-limited': 'backoff',
   'urn:openknowledge:error:brain-busy': 'backoff',
   'urn:openknowledge:error:sync-not-active': 'operation',
+  'urn:openknowledge:error:request-timeout': 'backoff',
   'urn:openknowledge:error:api-timeout': 'operation',
+  'urn:openknowledge:error:payload-too-large': 'operation',
+  'urn:openknowledge:error:brain-importing': 'backoff',
+  'urn:openknowledge:error:principal-mismatch': 'principal-mismatch',
+  'urn:openknowledge:error:upgrade-required': 'operation',
+  'urn:openknowledge:error:folder-sync-binding-not-current': 'operation',
+  'urn:openknowledge:error:folder-sync-operation-required': 'operation',
+  'urn:openknowledge:error:unknown-brain': 'operation',
+  'urn:openknowledge:error:api-unavailable': 'backoff',
   'urn:openknowledge:error:storage-full': 'operation',
   'urn:openknowledge:error:storage-quota-exceeded': 'operation',
   'urn:openknowledge:error:storage-limit-reached': 'operation',
@@ -679,7 +690,7 @@ export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:brain-open-failed': 'operation',
 } satisfies Record<
   UploadProblemType,
-  'retry-auth' | 'lost-access' | 'not-uploader' | 'backoff' | 'operation'
+  'retry-auth' | 'lost-access' | 'not-uploader' | 'principal-mismatch' | 'backoff' | 'operation'
 >;
 
 function currentEtagOf(failure: ProblemFailure): CloudEtag | null {
@@ -697,16 +708,11 @@ export function createAssetHttp(
   const { channel, apiTimeoutMs } = options;
   const apiTimeoutSignal = () => AbortSignal.timeout(apiTimeoutMs ?? HTTP_TIMEOUT_MS);
   const retryAfterBySignal = new WeakMap<AbortSignal, string | null>();
-  const authErrorBySignal = new WeakMap<AbortSignal, string | null>();
   const uploadFetch: FetchLike = async (input, init) => {
     const response = await fetchImpl(input, init);
     const signal = init?.signal;
-    if (signal !== undefined && signal !== null) {
-      if (response.status === 429)
-        retryAfterBySignal.set(signal, response.headers.get('retry-after'));
-      if (response.status === 409)
-        authErrorBySignal.set(signal, response.headers.get(CLOUD_RESPONSE_HEADER.authError));
-    }
+    if (signal !== undefined && signal !== null && response.status === 429)
+      retryAfterBySignal.set(signal, response.headers.get('retry-after'));
     return response;
   };
   const brainId = publicApiBrainAddress(base).projectId;
@@ -727,27 +733,20 @@ export function createAssetHttp(
         ),
     });
 
-  function uploadAccessRefusal(
-    failure: UploadCallFailure,
-    signal: AbortSignal,
-  ): UploadAccessRefusal | Transient | null {
-    if (failure.kind === 'problem') {
-      switch (UPLOAD_FAILURE_HANDLING[failure.problem.type]) {
-        case 'retry-auth':
-          return TRANSIENT;
-        case 'lost-access':
-          return { kind: 'lost-access' };
-        case 'not-uploader':
-          return NOT_UPLOADER;
-        default:
-          return null;
-      }
+  function uploadAccessRefusal(failure: UploadCallFailure): UploadAccessRefusal | Transient | null {
+    if (failure.kind !== 'problem') return null;
+    switch (UPLOAD_FAILURE_HANDLING[failure.problem.type]) {
+      case 'retry-auth':
+        return TRANSIENT;
+      case 'lost-access':
+        return { kind: 'lost-access' };
+      case 'not-uploader':
+        return NOT_UPLOADER;
+      case 'principal-mismatch':
+        return PRINCIPAL_MISMATCH;
+      default:
+        return null;
     }
-    return failure.kind === 'unexpected' &&
-      failure.status === 409 &&
-      authErrorBySignal.get(signal) === CLOUD_AUTH_ERROR.principalMismatch
-      ? PRINCIPAL_MISMATCH
-      : null;
   }
 
   function bounded(callerSignal: AbortSignal | undefined, timeout: AbortSignal): AbortSignal {
@@ -812,7 +811,7 @@ export function createAssetHttp(
       return transientFailure(op, result.error);
     }
     if (result.kind === 'unserved') return unserved(op);
-    const refusal = uploadAccessRefusal(result, signal);
+    const refusal = uploadAccessRefusal(result);
     if (refusal !== null) {
       log.warn(
         {
@@ -1006,7 +1005,7 @@ export function createAssetHttp(
             if (response.status === 404) {
               const answer = await refusalAnswer(response);
               signal?.throwIfAborted();
-              return answer.problem === ASSET_NOT_FOUND_PROBLEM
+              return answer.code === 'NOT_FOUND' && answer.resource === 'asset'
                 ? { kind: 'gone' }
                 : unexpected('fetch', response.status, {
                     ...answer,
@@ -1014,7 +1013,10 @@ export function createAssetHttp(
                   });
             }
             const retryAfter = response.headers.get('retry-after');
-            if (response.status === 429 || (response.status === 503 && retryAfter !== null)) {
+            if (
+              response.status === 429 ||
+              ((response.status === 409 || response.status === 503) && retryAfter !== null)
+            ) {
               const retryAfterMs = parseRetryAfter(retryAfter, Date.now());
               log.info(
                 { event: 'asset.http.backoff', op: 'fetch', status: response.status, retryAfterMs },

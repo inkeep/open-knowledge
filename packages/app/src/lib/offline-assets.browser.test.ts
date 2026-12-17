@@ -64,6 +64,16 @@ const HIDDEN_BRAIN_REFUSAL = publicApiErrorEnvelope('NOT_FOUND', 'Project not fo
   resource: 'brain',
 }).body;
 const ROUTE_MISS = publicApiErrorEnvelope('NOT_FOUND', PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE).body;
+const ASSET_MISS = JSON.stringify({
+  code: 'NOT_FOUND',
+  message: 'Asset not found.',
+  data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
+});
+const ASSET_NOT_READY = JSON.stringify({
+  code: 'ASSET_NOT_READY',
+  message: 'The upload has not finished.',
+  data: { state: 'uploading' },
+});
 const realFetch = window.fetch;
 let uninstall: (() => void) | null = null;
 let shown: HTMLElement;
@@ -357,10 +367,10 @@ describe('saved project assets', () => {
     {
       answer: 'a missing-version 404',
       status: 404,
-      body: 'answer',
-      type: 'application/problem+json',
+      body: ASSET_MISS,
+      type: 'application/json',
     },
-    { answer: '409', status: 409, body: 'answer', type: 'application/problem+json' },
+    { answer: '409', status: 409, body: ASSET_NOT_READY, type: 'application/json' },
     {
       answer: 'a /v1 JSON 404 naming no brain',
       status: 404,
@@ -485,15 +495,7 @@ describe('saved project assets', () => {
   });
 
   test.each([
-    {
-      miss: 'misses the file',
-      body: JSON.stringify({
-        type: 'urn:openknowledge:error:asset-not-found',
-        title: 'Asset not found.',
-        status: 404,
-      }),
-      type: 'application/problem+json',
-    },
+    { miss: 'misses the file', body: ASSET_MISS, type: JSON_MEDIA_TYPE },
     { miss: 'misses the route', body: ROUTE_MISS, type: JSON_MEDIA_TYPE },
   ])(
     'a file save refused with the hidden-brain 404 asks for an access recheck, a save that $miss does not',
@@ -849,8 +851,8 @@ describe('saved project assets', () => {
     {
       answer: 'a missing-version 404',
       status: 404,
-      body: 'answer',
-      type: 'application/problem+json',
+      body: ASSET_MISS,
+      type: 'application/json',
     },
   ])(
     'an image whose source the server answers with $answer is not masked by the saved copy and asks for no access recheck',

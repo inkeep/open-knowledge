@@ -608,7 +608,10 @@ function preflight(
             status: answered.statusCode,
             headers: Object.fromEntries(
               Object.entries(answered.headers).filter(
-                ([name]) => name.startsWith('access-control-') || name === 'allow',
+                ([name]) =>
+                  name.startsWith('access-control-') ||
+                  name === 'allow' ||
+                  (name === 'content-type' && path.includes('/assets/')),
               ),
             ),
           }),

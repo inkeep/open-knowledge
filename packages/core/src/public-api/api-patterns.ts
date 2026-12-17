@@ -181,6 +181,11 @@ const RECORD_BRANCH_KEYWORDS = ['allOf', 'anyOf', 'oneOf', 'prefixItems'];
 const ALL_OF_KEYWORD = 'allOf';
 const JSON_REPLY_MEDIA = 'application/json';
 const SUCCESS_STATUS = /^2(?:\d\d|XX)$/;
+const ERROR_BODY_FIELDS: readonly string[] = ['code', 'message', 'data'];
+const ERROR_BODY_REQUIRED: readonly string[] = ['code', 'message'];
+const PLAIN_TEXT_MEDIA = 'text/plain';
+const METHOD_NOT_ALLOWED_STATUS = '405';
+const HEAD_METHOD = 'head';
 const INTERNAL_REPLY_FIELDS = [
   'deliveries',
   'deliveryId',
@@ -1247,7 +1252,8 @@ interface DocumentRule {
     | 'input'
     | 'schema'
     | 'header'
-    | 'extension';
+    | 'extension'
+    | 'errorReply';
   readonly expects: string;
   readonly locations: (source: PatternSource) => readonly (string | ReachedFinding)[];
 }
@@ -1505,6 +1511,13 @@ const RULES = [
       'that a published document carries is named `x-openknowledge` or `x-openknowledge-<name>` in kebab case, such as `x-openknowledge-closed-enum`, unless another tool defines it, as `OUTSIDE_TOOL_EXTENSIONS` lists, such as `x-extensible-enum`, `x-stability-level` or `x-tagGroups`',
     locations: unprefixedExtensions,
   },
+  {
+    name: 'error-reply-body',
+    subject: 'errorReply',
+    expects:
+      'that a published document declares with a body, at `4XX`, `5XX` or a single `4xx` or `5xx` status, is `application/json` and nothing else, and its schema is the `/v1` error body: an object whose fields are `code`, `message` and optionally `data`, requiring `code` and `message`, such as the `ErrorBody` component, a schema whose `allOf` includes one, or a union whose every branch is one, through `$ref`s to components. No error reply is `application/problem+json`. A reply with no body, such as a `416`, the replies of a `HEAD` operation, and a `405` sent only as `text/plain` are outside the rule',
+    locations: errorRepliesOffTheErrorBody,
+  },
 ] as const satisfies readonly (OperationRule | DocumentRule)[];
 
 const SUBJECTS = {
@@ -1526,6 +1539,7 @@ const SUBJECTS = {
   schema: 'Every schema',
   header: 'Every header',
   extension: 'Every specification extension',
+  errorReply: 'Every error reply',
 } as const;
 
 interface OperationKind {
@@ -2292,6 +2306,117 @@ function unprefixedExtensions(source: PatternSource): string[] {
   return [...extensionKeys(source)]
     .filter((key) => !VENDOR_EXTENSION.test(key) && !OUTSIDE_TOOL_EXTENSIONS.has(key))
     .map((key) => `extension:${key}`);
+}
+
+function isStringSchema(
+  node: unknown,
+  schemas: Schemas,
+  seen: ReadonlySet<string> = new Set(),
+): boolean {
+  if (!isSchema(node)) return false;
+  const name = componentName(node);
+  if (name !== undefined)
+    return !seen.has(name) && isStringSchema(schemas[name], schemas, new Set([...seen, name]));
+  if (node.type !== undefined && !hasExactly(typesOf(node), 'string')) return false;
+  if ('const' in node) return typeof node.const === 'string';
+  if (Array.isArray(node.enum))
+    return node.enum.length > 0 && node.enum.every((value) => typeof value === 'string');
+  return node.type !== undefined && hasExactly(typesOf(node), 'string');
+}
+
+function hasErrorBodyFields(schema: Schema, schemas: Schemas, seen: ReadonlySet<string>): boolean {
+  if (!hasExactly(typesOf(schema), 'object')) return false;
+  const properties = propertiesOf(schema);
+  const fields = Object.keys(properties);
+  const required = requiredOf(schema);
+  return (
+    ERROR_BODY_REQUIRED.every(
+      (field) =>
+        fields.includes(field) &&
+        required.includes(field) &&
+        isStringSchema(properties[field], schemas, seen),
+    ) && fields.every((field) => ERROR_BODY_FIELDS.includes(field))
+  );
+}
+
+function isCompatibleErrorBodyMember(
+  node: unknown,
+  schemas: Schemas,
+  seen: ReadonlySet<string>,
+): boolean {
+  if (!isSchema(node)) return false;
+  const name = componentName(node);
+  if (name !== undefined)
+    return (
+      !seen.has(name) &&
+      isCompatibleErrorBodyMember(schemas[name], schemas, new Set([...seen, name]))
+    );
+  if (node.type !== undefined && !hasExactly(typesOf(node), 'object')) return false;
+  const properties = propertiesOf(node);
+  if (!Object.keys(properties).every((field) => ERROR_BODY_FIELDS.includes(field))) return false;
+  if (
+    !requiredOf(node).every(
+      (field) => typeof field === 'string' && ERROR_BODY_FIELDS.includes(field),
+    )
+  )
+    return false;
+  if (
+    ERROR_BODY_REQUIRED.some(
+      (field) =>
+        Object.hasOwn(properties, field) && !isStringSchema(properties[field], schemas, seen),
+    )
+  )
+    return false;
+  if (
+    Array.isArray(node.allOf) &&
+    !node.allOf.every((member) => isCompatibleErrorBodyMember(member, schemas, seen))
+  )
+    return false;
+  return true;
+}
+
+function isErrorBody(
+  node: unknown,
+  schemas: Schemas,
+  seen: ReadonlySet<string> = new Set(),
+): boolean {
+  if (!isSchema(node)) return false;
+  const name = componentName(node);
+  if (name !== undefined)
+    return !seen.has(name) && isErrorBody(schemas[name], schemas, new Set([...seen, name]));
+  if (hasErrorBodyFields(node, schemas, seen)) return true;
+  if (
+    Array.isArray(node.allOf) &&
+    node.allOf.some((member) => isErrorBody(member, schemas, seen)) &&
+    node.allOf.every((member) => isCompatibleErrorBodyMember(member, schemas, seen))
+  )
+    return true;
+  const branches = [node.anyOf, node.oneOf].find(Array.isArray);
+  return (
+    branches !== undefined &&
+    branches.length > 0 &&
+    branches.every((branch: unknown) => isErrorBody(branch, schemas, seen))
+  );
+}
+
+function errorRepliesOffTheErrorBody(source: PatternSource): string[] {
+  const found: string[] = [];
+  for (const { method, operation } of operationsOf(source)) {
+    if (method === HEAD_METHOD) continue;
+    for (const [status, response] of Object.entries(responsesOf(operation))) {
+      if (!ERROR_STATUS.test(status) || !isSchema(response) || !isSchema(response.content))
+        continue;
+      const media = Object.keys(response.content);
+      if (media.length === 0) continue;
+      if (status === METHOD_NOT_ALLOWED_STATUS && media.every((type) => type === PLAIN_TEXT_MEDIA))
+        continue;
+      const json = response.content[JSON_REPLY_MEDIA];
+      if (media.length === 1 && isSchema(json) && isErrorBody(json.schema, source.schemas))
+        continue;
+      found.push(`${String(operation.operationId)} ${status}`);
+    }
+  }
+  return found.sort();
 }
 
 function pointerPath(parent: string, ...names: readonly string[]): string {

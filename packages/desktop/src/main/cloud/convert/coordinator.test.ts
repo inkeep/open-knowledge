@@ -219,22 +219,16 @@ function rateLimitResponse(retryAfterSeconds: number): Response {
   );
 }
 
-function importProblem(
+function importRefusal(
   status: number,
   code: string,
-  detail: string,
-  extensions: Record<string, unknown> = {},
+  message: string,
+  data?: Record<string, unknown>,
   headers: Record<string, string> = {},
 ): Response {
-  return new Response(
-    JSON.stringify({
-      type: `urn:openknowledge:error:${code}`,
-      title: 'Refused.',
-      status,
-      detail,
-      ...extensions,
-    }),
-    { status, headers: { 'content-type': 'application/problem+json', ...headers } },
+  return Response.json(
+    { code, message, ...(data === undefined ? {} : { data }) },
+    { status, headers },
   );
 }
 
@@ -499,7 +493,10 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer import-api-token');
     const route = IMPORT_ROUTE.exec(path);
-    if (route === null) return importProblem(404, 'not-found', 'No import route has this path');
+    if (route === null)
+      return importRefusal(404, 'NOT_FOUND', 'No import route has this path', {
+        type: 'urn:openknowledge:error:not-found',
+      });
     const [, , batchSegment, step] = route;
     if (batchSegment !== undefined && method === 'PUT') {
       const batchNumber = Number(batchSegment);
@@ -507,8 +504,9 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       await options.batchDelay?.();
       if (options.outOfOrderOnce && !outOfOrderSent && batchNumber === 2) {
         outOfOrderSent = true;
-        return importProblem(409, 'out-of-order', 'Batches must arrive in order', {
+        return importRefusal(409, 'IMPORT_BATCH_OUT_OF_ORDER', 'Batches must arrive in order', {
           expectedBatchNumber: 3,
+          batches: 3,
         });
       }
       batches.push(batchNumber);
@@ -518,14 +516,16 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       const relPath = parsed.searchParams.get('path');
       const sha256 = new Headers(init.headers).get('openknowledge-sha256');
       if (relPath === null || sha256 === null)
-        return importProblem(400, 'invalid-request', 'The path query parameter is required');
+        return importRefusal(400, 'BAD_REQUEST', 'The path query parameter is required', {
+          type: 'urn:openknowledge:error:invalid-request',
+        });
       const answer = await options.assetGate?.({ relPath, sha256 });
       return answer ?? json({ path: 'images/diagram.png', sha256: 'd'.repeat(64), deduped: false });
     }
     if (step === 'seal' && method === 'POST') {
       expect(body.expectedDigest).toBe(RECEIPT.digest);
       if (options.sealMismatch)
-        return importProblem(409, 'receipt-mismatch', 'mismatch', {
+        return importRefusal(409, 'IMPORT_RECEIPT_MISMATCH', 'mismatch', {
           receipt: { ...RECEIPT, digest: 'f'.repeat(64), documents: [RECEIPT.documents[0]] },
         });
       importSealed = true;
@@ -545,9 +545,12 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
     if (step === undefined && batchSegment === undefined && method === 'DELETE') {
       await options.abortDelay?.();
       if (options.importSealed === true)
-        return importProblem(409, 'already-sealed', "This brain's import is already sealed");
+        return importRefusal(409, 'IMPORT_ALREADY_SEALED', "This brain's import is already sealed");
       if (!importing)
-        return importProblem(404, 'import-not-found', 'This brain holds no import with this ID');
+        return importRefusal(404, 'NOT_FOUND', 'This brain holds no import with this ID', {
+          resource: 'import',
+          type: 'urn:openknowledge:error:import-not-found',
+        });
       importing = false;
       return json({ status: 'canceled', nextBatchNumber: 1 });
     }
@@ -1005,16 +1008,20 @@ describe('cloud convert coordinator', () => {
   );
 
   test.each([
-    ['insufficient-role', 403, false, 'brain-action-permission', 0],
-    ['document-share-only', 403, false, 'brain-action-permission', 0],
-    ['workspace-read-only', 409, false, 'workspace-read-only', 0],
-    ['brain-action-superseded', 403, false, 'brain-action-superseded', 0],
-    ['brain-action-stale', 503, true, 'brain-action-stale', 4],
-    ['storage-error', 503, false, 'cloud-unavailable', 0],
-    ['storage-error', 503, undefined, 'cloud-unavailable', 4],
+    ['INSUFFICIENT_ROLE', 403, false, 'brain-action-permission', 0],
+    ['DOCUMENT_SHARE_ONLY', 403, false, 'brain-action-permission', 0],
+    ['WORKSPACE_READ_ONLY', 409, false, 'workspace-read-only', 0],
+    ['BRAIN_ACTION_SUPERSEDED', 403, false, 'brain-action-superseded', 0],
+    ['BRAIN_ACTION_STALE', 503, true, 'brain-action-stale', 4],
+    ['BRAIN_REOPENING', 409, true, 'unexpected', 4],
+    ['REQUEST_TIMEOUT', 408, true, 'unexpected', 4],
+    ['STORAGE_ERROR', 503, false, 'cloud-unavailable', 0],
+    ['STORAGE_ERROR', 503, true, 'cloud-unavailable', 4],
+    ['STORAGE_FULL', 507, false, 'cloud-unavailable', 0],
+    ['INTERNAL_SERVER_ERROR', 500, false, 'cloud-unavailable', 0],
   ] as const)(
-    'import %s honors retryable=%s and retains brain guidance',
-    async (code, status, retryable, problem, retries) => {
+    'import %s (%i) retries only with Retry-After=%s and retains brain guidance',
+    async (code, status, retryAfter, problem, retries) => {
       const rig = createRig();
       const fetch = rig.deps.fetch;
       let attempts = 0;
@@ -1028,12 +1035,12 @@ describe('cloud convert coordinator', () => {
           route[3] === undefined
         ) {
           attempts++;
-          return importProblem(
+          return importRefusal(
             status,
             code,
             'Ask a project Owner for access.',
-            retryable === undefined ? {} : { retryable },
-            { 'retry-after': '5' },
+            undefined,
+            retryAfter ? { 'retry-after': '5' } : {},
           );
         }
         return fetch(url, init);
@@ -1978,9 +1985,7 @@ describe('cloud convert coordinator', () => {
   });
 
   const assetStorageLimitReached = async () =>
-    importProblem(507, 'storage-limit-reached', 'The workspace is over its asset storage limit.', {
-      retryable: false,
-    });
+    importRefusal(507, 'STORAGE_LIMIT_REACHED', 'The workspace is over its asset storage limit.');
 
   test('an attachment refused for the asset storage limit after the check cancels the import without sealing, then names the limit the workspace has now', async () => {
     const rig = createRig({
@@ -2029,13 +2034,10 @@ describe('cloud convert coordinator', () => {
         assetStorage: { used: 0, limit: null },
       },
       assetGate: async () =>
-        importProblem(
+        importRefusal(
           507,
-          'storage-limit-reached',
+          'STORAGE_LIMIT_REACHED',
           'The workspace is over its asset storage limit.',
-          {
-            retryable: false,
-          },
         ),
     });
     await rig.coordinator.start(rig.event, INPUT);
@@ -2051,11 +2053,10 @@ describe('cloud convert coordinator', () => {
   test('an attachment refused because the brain attachments would pass their total cancels the import without sealing and reports the brain attachment limit', async () => {
     const rig = createRig({
       assetGate: async () =>
-        importProblem(
+        importRefusal(
           507,
-          'storage-full',
+          'STORAGE_FULL',
           'This 3-byte attachment would take the brain past the 2 bytes its attachments can use.',
-          { retryable: false },
         ),
     });
     await rig.coordinator.start(rig.event, INPUT);
@@ -2073,8 +2074,7 @@ describe('cloud convert coordinator', () => {
       "This import does not fit in the brain's storage space. Cancel it, then register a smaller import on this brain or import into another brain.";
     const rig = createRig({
       assetGate: async () =>
-        importProblem(507, 'storage-full', full, {
-          retryable: false,
+        importRefusal(507, 'STORAGE_FULL', full, {
           capacity: {
             state: 'full',
             usedBytes: 16_000_000,
@@ -2095,9 +2095,7 @@ describe('cloud convert coordinator', () => {
   test('an import refused at register because the workspace is over a storage limit reports the plan limit', async () => {
     const rig = createRig({
       registerRefusal: () =>
-        importProblem(507, 'storage-limit-reached', 'The workspace is over its storage limit.', {
-          retryable: false,
-        }),
+        importRefusal(507, 'STORAGE_LIMIT_REACHED', 'The workspace is over its storage limit.'),
     });
     await rig.coordinator.start(rig.event, INPUT);
     expect(await rig.settle()).toMatchObject({
@@ -3901,19 +3899,75 @@ describe('cloud convert coordinator', () => {
   test('recovery keeps the cloud brain and its record when the open import cannot be cancelled', async () => {
     const rig = createRig({ markedBy: 'interrupted' });
     const fetch = rig.deps.fetch;
-    const busy = vi
-      .spyOn(rig.deps, 'fetch')
-      .mockImplementation((url, init) =>
-        init.method === 'DELETE' && new URL(url).pathname.startsWith(IMPORTS_PATH)
-          ? Promise.resolve(importProblem(503, 'unavailable', 'Cloud is busy'))
-          : fetch(url, init),
-      );
+    const busy = vi.spyOn(rig.deps, 'fetch').mockImplementation((url, init) =>
+      init.method === 'DELETE' && new URL(url).pathname.startsWith(IMPORTS_PATH)
+        ? Promise.resolve(
+            importRefusal(503, 'SERVICE_UNAVAILABLE', 'Cloud is busy', {
+              type: 'urn:openknowledge:error:api-unavailable',
+            }),
+          )
+        : fetch(url, init),
+    );
     onTestFinished(() => busy.mockRestore());
     rig.deps.journal.upsert(INTERRUPTED);
     await rig.coordinator.recover();
     expect(rig.calls).toEqual(['host:read-conversion', 'host:clear']);
     expect(rig.cloud.deleted).toBe(false);
     expect(rig.deps.journal.list()).toEqual([INTERRUPTED]);
+  });
+
+  test('recovery retries a 503 STORAGE_ERROR with Retry-After when cancelling an open import', async () => {
+    const rig = createRig({ markedBy: 'interrupted' });
+    const fetch = rig.deps.fetch;
+    let deletes = 0;
+    const transient = vi.spyOn(rig.deps, 'fetch').mockImplementation((url, init) => {
+      if (init.method === 'DELETE' && new URL(url).pathname.startsWith(IMPORTS_PATH)) {
+        deletes += 1;
+        if (deletes === 1)
+          return Promise.resolve(
+            Response.json(
+              { code: 'STORAGE_ERROR', message: 'Uploaded attachments could not be removed' },
+              { status: 503, headers: { 'retry-after': '1' } },
+            ),
+          );
+      }
+      return fetch(url, init);
+    });
+    onTestFinished(() => transient.mockRestore());
+    rig.deps.journal.upsert(INTERRUPTED);
+    await rig.coordinator.recover();
+    expect(deletes).toBe(2);
+    expect(rig.cloud.deleted).toBe(true);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('register retries 409 IMPORT_CLEANUP_PENDING with Retry-After and completes the move', async () => {
+    const rig = createRig();
+    const fetch = rig.deps.fetch;
+    let registers = 0;
+    const cleanupPending = vi.spyOn(rig.deps, 'fetch').mockImplementation((url, init) => {
+      const path = new URL(url).pathname;
+      if (
+        init.method === 'PUT' &&
+        path.startsWith(IMPORTS_PATH) &&
+        !path.includes('/batches/') &&
+        !path.endsWith('/asset')
+      ) {
+        registers += 1;
+        if (registers === 1)
+          return Promise.resolve(
+            Response.json(
+              { code: 'IMPORT_CLEANUP_PENDING', message: 'Previous import cleanup is running.' },
+              { status: 409, headers: { 'retry-after': '1' } },
+            ),
+          );
+      }
+      return fetch(url, init);
+    });
+    onTestFinished(() => cleanupPending.mockRestore());
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready' });
+    expect(registers).toBe(2);
   });
 
   test('recovery restores the folder without waiting on the cloud', async () => {
@@ -3987,13 +4041,15 @@ describe('cloud convert coordinator', () => {
   test('a failed move whose import cannot be cancelled keeps its record while the cloud refuses to delete its brain', async () => {
     const rig = createRig({ sealMismatch: true, deleteStatus: 409 });
     const fetch = rig.deps.fetch;
-    const busy = vi
-      .spyOn(rig.deps, 'fetch')
-      .mockImplementation((url, init) =>
-        init.method === 'DELETE' && new URL(url).pathname.startsWith(IMPORTS_PATH)
-          ? Promise.resolve(importProblem(503, 'unavailable', 'Cloud is busy'))
-          : fetch(url, init),
-      );
+    const busy = vi.spyOn(rig.deps, 'fetch').mockImplementation((url, init) =>
+      init.method === 'DELETE' && new URL(url).pathname.startsWith(IMPORTS_PATH)
+        ? Promise.resolve(
+            importRefusal(503, 'SERVICE_UNAVAILABLE', 'Cloud is busy', {
+              type: 'urn:openknowledge:error:api-unavailable',
+            }),
+          )
+        : fetch(url, init),
+    );
     onTestFinished(() => busy.mockRestore());
     await rig.coordinator.start(rig.event, INPUT);
     expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'receipt-mismatch' });
@@ -4066,24 +4122,25 @@ function exportedAttachment(
 }
 
 function rateLimited(): Response {
-  return importProblem(
+  return importRefusal(
     429,
-    'rate-limited',
+    'TOO_MANY_REQUESTS',
     'Too many attachments are uploading; retry shortly',
-    {},
+    { type: 'urn:openknowledge:error:rate-limited' },
     { 'retry-after': '1' },
   );
 }
 
 function slotExpired(): Response {
-  return importProblem(408, 'api-timeout', 'The asset body did not arrive in time', {
-    retryable: true,
+  return importRefusal(408, 'REQUEST_TIMEOUT', 'The asset body did not arrive in time', undefined, {
+    'retry-after': '5',
   });
 }
 
 function pathTaken(path: string): Response {
-  return importProblem(409, 'asset-path-taken', 'Another attachment already uses this path', {
-    path,
+  return importRefusal(409, 'ASSET_NAME_REFUSED', 'Another attachment already uses this path', {
+    nameReason: 'name_taken',
+    clashesWith: path,
   });
 }
 
@@ -4401,7 +4458,7 @@ describe('attachments moving to the cloud', () => {
     const inFlightArrived = Promise.withResolvers<void>();
     const inFlightAnswer = Promise.withResolvers<Response>();
     const contentMismatch = () =>
-      importProblem(422, 'content-mismatch', 'The asset bytes do not match openknowledge-sha256');
+      importRefusal(400, 'CONTENT_MISMATCH', 'The asset bytes do not match openknowledge-sha256');
     onTestFinished(() => inFlightAnswer.resolve(contentMismatch()));
     const rig = createRig({
       exported: { ...EXPORTED, attachments: [inFlight, refused] },
@@ -4452,9 +4509,7 @@ describe('attachments moving to the cloud', () => {
           return answer;
         }
         await inFlightArrived.promise;
-        return importProblem(507, 'storage-limit-reached', 'The workspace is over its limit.', {
-          retryable: false,
-        });
+        return importRefusal(507, 'STORAGE_LIMIT_REACHED', 'The workspace is over its limit.');
       },
       abortDelay: async () => {
         cancelledWhileUploading ||= uploading;
@@ -4707,9 +4762,9 @@ describe('convert error classification and receipts', () => {
       classifyConvertError(
         new CloudImportHttpError(
           422,
-          'format-version',
+          'IMPORT_VERSION_INCOMPATIBLE',
           'This import is in format version 1, but OpenKnowledge Cloud reads format version 2. Update OpenKnowledge and try again.',
-          null,
+          { incompatibility: 'format_version' },
         ),
       ),
     ).toEqual({

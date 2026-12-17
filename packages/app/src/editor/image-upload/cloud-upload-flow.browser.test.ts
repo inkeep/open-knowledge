@@ -310,23 +310,12 @@ test('cancel removes the uploader’s own link and discards the upload', async (
   editor.destroy();
 });
 
-const SECRET_REFUSAL = {
-  type: 'urn:openknowledge:error:asset-name-refused',
-  title: 'The file name cannot be used in the destination folder.',
-  nameReason: 'secret_path',
-} as const;
-
-function secretRefusalAt(stage: 'part' | 'complete'): Response {
-  if (stage === 'part')
-    return new Response(JSON.stringify({ ...SECRET_REFUSAL, status: 409 }), {
-      status: 409,
-      headers: { 'content-type': 'application/problem+json' },
-    });
+function secretRefusal(): Response {
   return Response.json(
     {
       code: 'ASSET_NAME_REFUSED',
-      message: SECRET_REFUSAL.title,
-      data: { nameReason: SECRET_REFUSAL.nameReason },
+      message: 'The file name cannot be used in the destination folder.',
+      data: { nameReason: 'secret_path' },
     },
     { status: 409 },
   );
@@ -367,7 +356,7 @@ test.each(['part', 'complete'] as const)(
         }
         if ((stage === 'part' && isPart) || (stage === 'complete' && isComplete)) {
           cloud.log.push(uploadRoute(input, init));
-          return secretRefusalAt(stage);
+          return secretRefusal();
         }
         return created.fetch(input, init);
       },

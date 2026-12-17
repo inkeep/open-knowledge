@@ -311,6 +311,12 @@
       "types": "./dist/public-api-guard-refusals.d.mts",
       "default": "./dist/public-api-guard-refusals.mjs"
     },
+    "./public-api/error-answer": {
+      "@inkeep/source": "./src/public-api/error-answer.ts",
+      "development": "./src/public-api/error-answer.ts",
+      "types": "./dist/public-api-error-answer.d.mts",
+      "default": "./dist/public-api-error-answer.mjs"
+    },
     "./public-api/import-records": {
       "@inkeep/source": "./src/public-api/import-records.ts",
       "development": "./src/public-api/import-records.ts",

@@ -129,6 +129,7 @@ import * as publicApiRoutesSubpath from '@inkeep/openknowledge-core/public-api/b
 import * as publicApiCapabilitiesSubpath from '@inkeep/openknowledge-core/public-api/capabilities';
 import * as publicApiDocumentAccessSubpath from '@inkeep/openknowledge-core/public-api/document-access';
 import * as publicApiDocumentPermissionsSubpath from '@inkeep/openknowledge-core/public-api/document-permissions';
+import * as publicApiErrorAnswerSubpath from '@inkeep/openknowledge-core/public-api/error-answer';
 import * as publicApiErrorCausesSubpath from '@inkeep/openknowledge-core/public-api/errors/causes';
 import * as publicApiErrorNamesSubpath from '@inkeep/openknowledge-core/public-api/errors/names';
 import * as publicApiFileEntrySubpath from '@inkeep/openknowledge-core/public-api/file-entry';
@@ -309,6 +310,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './public-api/file-entry': publicApiFileEntrySubpath,
   './public-api/file-transfer-routes': publicApiFileTransferRoutesSubpath,
   './public-api/guard-refusals': publicApiGuardRefusalsSubpath,
+  './public-api/error-answer': publicApiErrorAnswerSubpath,
   './public-api/import-records': publicApiImportRecordsSubpath,
   './public-api/errors/causes': publicApiErrorCausesSubpath,
   './public-api/errors/names': publicApiErrorNamesSubpath,
@@ -515,6 +517,7 @@ describe('per-module core subpaths', () => {
         './public-api/file-entry',
         './public-api/file-transfer-routes',
         './public-api/guard-refusals',
+        './public-api/error-answer',
         './public-api/import-records',
         './public-api/errors/causes',
         './public-api/errors/names',

@@ -17,6 +17,7 @@ import {
   assetDownloadRoute,
   brainApiMountOf,
 } from '@inkeep/openknowledge-core/public-api/brain-routes';
+import { errorAnswer } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { namedContentDisposition } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { BRAIN_NOT_FOUND_MESSAGE } from '../public-api/brain-ownership.ts';
 import { publicApiErrorEnvelope } from '../public-api/handler.ts';
@@ -29,7 +30,7 @@ import {
   answerAssetServeError,
   serveAssetAtPath,
 } from './asset-route.ts';
-import { errorResponse } from './error-response.ts';
+import { writeErrorAnswer } from './error-answer-writer.ts';
 import { parseQuery } from './handler-utils.ts';
 
 export const ASSET_DOWNLOAD_HANDLER = 'asset-download';
@@ -66,7 +67,7 @@ function downloadDisposition(params: URLSearchParams): AssetContentDisposition |
   };
 }
 
-function refuseForeignBrain(res: ServerResponse): void {
+export function refuseForeignBrain(res: ServerResponse): void {
   const refusal = publicApiErrorEnvelope('NOT_FOUND', BRAIN_NOT_FOUND_MESSAGE, undefined, {
     resource: 'brain',
   });
@@ -81,10 +82,12 @@ export function createAssetDownloadHandler(
     stampApiRoute(req, res, assetDownloadPath(download.route.form));
     const params = parseQuery(req);
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      errorResponse(res, 405, 'urn:openknowledge:error:method-not-allowed', 'Method not allowed.', {
-        handler: ASSET_DOWNLOAD_HANDLER,
-        extraHeaders: { Allow: ASSET_DOWNLOAD_ALLOW },
+      res.writeHead(405, {
+        Allow: ASSET_DOWNLOAD_ALLOW,
+        'Cache-Control': 'no-store',
+        'Content-Type': 'text/plain; charset=utf-8',
       });
+      res.end('Method not allowed');
       return;
     }
     if (!deps.ownsBrain(download.brainId)) {
@@ -92,11 +95,19 @@ export function createAssetDownloadHandler(
       return;
     }
     if (refusesConnectionType((name) => req.headers[name]?.toString())) {
-      errorResponse(res, 400, 'urn:openknowledge:error:invalid-request', UNKNOWN_TYPE, {
-        handler: ASSET_DOWNLOAD_HANDLER,
-        detail: UNKNOWN_TYPE_DETAIL,
-        extensions: { field: CONNECTION_TYPE_HEADER },
-      });
+      writeErrorAnswer(
+        res,
+        errorAnswer('AGENT_HEADER_INVALID', {
+          data: { field: CONNECTION_TYPE_HEADER },
+          message: `${UNKNOWN_TYPE} ${UNKNOWN_TYPE_DETAIL}`,
+        }),
+        {
+          handler: ASSET_DOWNLOAD_HANDLER,
+          type: 'urn:openknowledge:error:agent-header-invalid',
+          title: UNKNOWN_TYPE,
+          detail: UNKNOWN_TYPE_DETAIL,
+        },
+      );
       return;
     }
     const { route } = download;

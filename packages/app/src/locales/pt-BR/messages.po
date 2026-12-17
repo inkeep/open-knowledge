@@ -6868,6 +6868,9 @@ msgstr "A sincronização de pasta foi iniciada de novo"
 msgid "Folder sync stopped"
 msgstr "Sincronização de pasta parada"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "A sincronização de pasta parou de aceitar este arquivo. Tente de novo."
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "A sincronização de pasta parou inesperadamente"
 
@@ -14904,6 +14907,9 @@ msgstr "O servidor não conseguiu abrir esta página."
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "O servidor ainda está sendo encerrado e salvando este cérebro. Aguarde até que ele termine e reinicie-o novamente."
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "O servidor está indisponível no momento. Tente novamente em instantes."
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "o servidor respondeu, mas o server.lock ainda não tem porta"
 
@@ -15305,6 +15311,9 @@ msgstr "Este cérebro está rodando uma versão mais antiga do OpenKnowledge. At
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "Este cérebro ainda está sendo restaurado. Ele estará pronto em breve."
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "Este cérebro ainda está sendo configurado a partir de uma importação. Tente de novo em instantes."
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "Este cérebro ainda está sendo configurado. Tente de novo quando ele estiver pronto."
@@ -16915,6 +16924,9 @@ msgstr "Atualize o OpenKnowledge para continuar sincronizando"
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "Atualize o OpenKnowledge para continuar sincronizando esta pasta"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "Atualize o OpenKnowledge para continuar enviando arquivos para este cérebro."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Atualize o OpenKnowledge para continuar trabalhando com este cérebro."

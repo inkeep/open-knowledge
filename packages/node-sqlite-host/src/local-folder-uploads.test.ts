@@ -1036,7 +1036,8 @@ test('If-Match checks the received part and preserves it on failure', async () =
   const refused = await put(FLIPPED_PNG, `"sha256-${await sha256Hex(PNG)}"`);
   expect(refused.status).toBe(412);
   expect(await refused.json()).toMatchObject({
-    type: 'urn:openknowledge:error:precondition-failed',
+    code: 'PRECONDITION_FAILED',
+    data: { type: 'urn:openknowledge:error:asset-precondition-failed' },
   });
   expect(await client.complete(uploadId)).toMatchObject({ ok: true });
   expect(await readFile(join(folder, 'media', 'conditional.png'))).toEqual(PNG);
@@ -1060,9 +1061,10 @@ test('a part needs its length, a lowercase digest and a known connection type be
     duplex: 'half',
   } as RequestInit);
   expect(unsized.status).toBe(400);
+  expect(unsized.headers.get('content-type')).toBe('application/json');
   expect(await unsized.json()).toMatchObject({
-    type: 'urn:openknowledge:error:invalid-request',
-    field: 'content-length',
+    code: 'BAD_REQUEST',
+    data: { type: 'urn:openknowledge:error:invalid-request', field: 'content-length' },
   });
   for (const headers of [undefined, { 'openknowledge-sha256': sha256.toUpperCase() }]) {
     const undigested = await put({
@@ -1071,8 +1073,8 @@ test('a part needs its length, a lowercase digest and a known connection type be
     });
     expect(undigested.status).toBe(400);
     expect(await undigested.json()).toMatchObject({
-      type: 'urn:openknowledge:error:invalid-request',
-      field: 'openknowledge-sha256',
+      code: 'BAD_REQUEST',
+      data: { type: 'urn:openknowledge:error:invalid-request', field: 'openknowledge-sha256' },
     });
   }
   const mistyped = await put({
@@ -1081,8 +1083,11 @@ test('a part needs its length, a lowercase digest and a known connection type be
   });
   expect(mistyped.status).toBe(400);
   expect(await mistyped.json()).toMatchObject({
-    type: 'urn:openknowledge:error:invalid-request',
-    field: 'openknowledge-connection-type',
+    code: 'BAD_REQUEST',
+    data: {
+      type: 'urn:openknowledge:error:invalid-request',
+      field: 'openknowledge-connection-type',
+    },
   });
   expect(await stagedFiles(host)).toEqual([]);
 
@@ -1141,9 +1146,34 @@ test('a part address that does not decode is answered and the host keeps serving
   });
   expect(unknownUpload.status).toBe(404);
   expect(unknownUpload.headers.get('cache-control')).toBe('no-store');
-  expect(await unknownUpload.json()).toMatchObject({
-    type: 'urn:openknowledge:error:upload-not-found',
-    title: UPLOAD_PROBLEM_TITLES['urn:openknowledge:error:upload-not-found'],
+  expect(unknownUpload.headers.get('retry-after')).toBeNull();
+  expect(await unknownUpload.json()).toEqual({
+    code: 'UPLOAD_NOT_FOUND',
+    message: UPLOAD_PROBLEM_TITLES['urn:openknowledge:error:upload-not-found'],
+  });
+  expect(
+    completedAssetResult(await uploadOverV1(host.url, PNG, { name: 'after.png' })).asset.path,
+  ).toBe('media/after.png');
+});
+
+test('a part for a brain this server does not hold answers NOT_FOUND for the brain, not a missing upload', async () => {
+  const { host } = await bootFolder();
+  const uploadId = await startedUpload(host, 'elsewhere.png');
+  const elsewhere = await fetch(
+    `${host.url}/v1/brains/${generateResourceId('brain')}/uploads/${uploadId}/parts/1`,
+    {
+      method: 'PUT',
+      headers: {
+        'openknowledge-sha256': await sha256Hex(PNG),
+        'openknowledge-connection-type': 'cli',
+      },
+      body: Uint8Array.from(PNG),
+    },
+  );
+  expect(elsewhere.status).toBe(404);
+  expect(await elsewhere.json()).toMatchObject({
+    code: 'NOT_FOUND',
+    data: { resource: 'brain' },
   });
   expect(
     completedAssetResult(await uploadOverV1(host.url, PNG, { name: 'after.png' })).asset.path,

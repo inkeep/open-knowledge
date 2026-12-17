@@ -3,29 +3,9 @@ import {
   FOLDER_SYNC_IDENTITY_REQUIRED_MEANING,
   FOLDER_SYNC_REFUSAL_REACTIONS,
   type FolderSyncAdmissionRefusal,
-  folderSyncRefusalClass,
   folderSyncWireName,
-  OPERATION_REFUSAL_PROBLEM_TYPES,
 } from '@inkeep/openknowledge-core/public-api';
-import { problem } from '../http/problem.ts';
 import type { FolderSyncAdmission } from './admission.ts';
-
-const FOLDER_SYNC_REFUSAL_STATUS = 409;
-
-function folderSyncRefusalData(refusal: FolderSyncAdmissionRefusal) {
-  const reason = folderSyncWireName(folderSyncRefusalClass(refusal));
-  return { reason, folderSyncRefusal: folderSyncWireName(refusal), committed: false as const };
-}
-
-export function folderSyncRefusalProblem(refusal: FolderSyncAdmissionRefusal): Response {
-  const { reason, ...extensions } = folderSyncRefusalData(refusal);
-  return problem(
-    FOLDER_SYNC_REFUSAL_STATUS,
-    `urn:openknowledge:error:${OPERATION_REFUSAL_PROBLEM_TYPES[reason]}`,
-    FOLDER_SYNC_REFUSAL_REACTIONS[reason],
-    { extensions: reason === 'upgrade_required' ? { reason, ...extensions } : extensions },
-  );
-}
 
 export function folderSyncRefusalError(refusal: FolderSyncAdmissionRefusal) {
   switch (refusal) {

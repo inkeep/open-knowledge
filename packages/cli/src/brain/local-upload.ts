@@ -48,6 +48,7 @@ import {
   createUploadClient,
   internalNameReason,
   isChangedWhileSent,
+  isRetryableUploadFailure,
   landedFileName,
   NewUploadTargetSchema,
   type RunUploadOutcome,
@@ -97,7 +98,6 @@ import {
   numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
-  uploadFailureRetryable,
   uploadForbiddenMessage,
 } from './upload-failure-code.ts';
 import {
@@ -595,7 +595,7 @@ function signInRefused(status: number, code: ErrorName, retryable: boolean): Cal
 
 function failureResult(failure: UploadCallFailure, fileName: string): CallToolResult {
   const code = uploadFailureCode(failure);
-  const retryable = uploadFailureRetryable(failure);
+  const retryable = isRetryableUploadFailure(failure);
   switch (failure.kind) {
     case 'problem': {
       const { type } = failure.problem;

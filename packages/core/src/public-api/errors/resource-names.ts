@@ -5,6 +5,7 @@ const MISSING_RESOURCE_ERROR_NAMES = {
   asset: 'asset-not-found',
   brain: 'unknown-brain',
   version: 'version-not-found',
+  import: 'import-not-found',
   binding: 'folder-sync-binding-not-current',
   batch: 'batch-not-found',
   operation: 'operation-not-found',

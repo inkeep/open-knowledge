@@ -388,6 +388,7 @@ export {
   brainPublicApiBoundary,
 } from './http/brain-http-boundary.ts';
 export { SHELL_BUNDLE_PREFIXES } from './http/content-dispatch.ts';
+export { type ErrorAnswerRecord, writeErrorAnswer } from './http/error-answer-writer.ts';
 export {
   type ApiProblemRecordOptions,
   errorResponse,

@@ -517,58 +517,6 @@ it('keeps runtime inputs strict where requests share open response models', asyn
   expect(compile(schemas.DocumentCommentTarget)(target)).toBe(true);
 });
 
-describe('the public OpenAPI document’s problem details', () => {
-  it('describes every problem body with Problem, or with UploadProblem or ImportProblem composed on it', async () => {
-    const document = await buildPublicApiDocument();
-    const schemas = document.components?.schemas ?? {};
-    const referenced = new Set(
-      errorMedia(document, 'application/problem+json').flatMap(([, schema]) =>
-        [...JSON.stringify(schema).matchAll(/"#\/components\/schemas\/(\w+)"/g)].map(
-          ([, name]) => name,
-        ),
-      ),
-    );
-    expect([...referenced].toSorted()).toEqual(['ImportProblem', 'Problem', 'UploadProblem']);
-    for (const family of ['ImportProblem', 'UploadProblem'])
-      expect(schemas[family], family).toMatchObject({
-        allOf: [{ $ref: '#/components/schemas/Problem' }, { type: 'object' }],
-      });
-    expect(
-      Object.keys(schemas).filter(
-        (name) =>
-          /Problem/.test(name) && !['ImportProblem', 'Problem', 'UploadProblem'].includes(name),
-      ),
-    ).toEqual(['SettingsFileProblem']);
-  });
-
-  it('holds a type the handler lists to its family’s fields, and a type only a guard lists to Problem’s', async () => {
-    const document = await buildPublicApiDocument();
-    const compile = compiler(document);
-    const part = operationsOf(document).find(
-      ({ operationId }) => operationId === 'brains_uploads_parts_update',
-    );
-    const problemAt = (status: string) => {
-      const schema = part?.responses?.[status]?.content?.['application/problem+json']?.schema;
-      if (schema === undefined)
-        throw new Error(`brains_uploads_parts_update has no ${status} problem`);
-      return compile(schema);
-    };
-    const mismatch = {
-      type: 'urn:openknowledge:error:content-mismatch',
-      title: 'Content mismatch',
-      status: 400,
-    };
-    const tooLarge = {
-      type: 'urn:openknowledge:error:payload-too-large',
-      title: 'Too large',
-      status: 413,
-    };
-    expect(problemAt('400')({ ...mismatch, capScope: 'brain' })).toBe(true);
-    expect(problemAt('400')({ ...mismatch, capScope: 5 })).toBe(false);
-    expect(problemAt('413')({ ...tooLarge, capScope: 5 })).toBe(true);
-  });
-});
-
 describe('the public OpenAPI document’s HTTP error codes', () => {
   it('narrow NOT_FOUND per operation to the resources it can miss, keep `data` required where it was and accept details that carry only the type', async () => {
     const document = await buildPublicApiDocument();
@@ -674,45 +622,6 @@ describe('the public OpenAPI document after a later release', () => {
     );
     expect(examples.filter(([where]) => / [45]\d\d /.test(where)).length).toBeGreaterThan(0);
     expect(refused).toEqual([]);
-  });
-
-  it('accepts on every problem details response a type the operation does not list yet, and holds a listed type to its own branch', async () => {
-    const document = await buildPublicApiDocument();
-    const schemas = document.components?.schemas ?? {};
-    const compile = compiler(document);
-    const checked = errorMedia(document, 'application/problem+json');
-    const refused: string[] = [];
-    const differing: string[] = [];
-    let comparedTypes = 0;
-    for (const [where, schema] of checked) {
-      const status = Number(where.split(' ').pop());
-      const union = compile(schema);
-      if (!union({ type: 'urn:openknowledge:error:a-later-problem', title: 'Refused', status }))
-        refused.push(where);
-      const listed = listedBranches(schema, schemas);
-      const own = compile({ anyOf: listed });
-      for (const type of listed.flatMap((branch) => literalsOf(branch, 'type', schemas))) {
-        const answer = { type, title: 'Refused', status };
-        comparedTypes += 1;
-        if (union(answer) !== own(answer)) differing.push(`${where} ${type}`);
-      }
-    }
-    for (const { operationId, responses = {} } of operationsOf(document)) {
-      const problems = Object.values(responses).some(
-        (response) => response.content?.['application/problem+json'] !== undefined,
-      );
-      const status = ['418', '422', '502', '507'].find((code) => !(code in responses));
-      if (!problems || status === undefined) continue;
-      const schema =
-        responses[`${status.charAt(0)}XX`]?.content?.['application/problem+json']?.schema;
-      const later = { type: 'urn:openknowledge:error:a-later-problem', title: 'Refused' };
-      if (schema === undefined || !compile(schema)({ ...later, status: Number(status) }))
-        refused.push(`${operationId} ${status}`);
-    }
-    expect(checked.length).toBeGreaterThan(50);
-    expect(comparedTypes).toBeGreaterThan(checked.length);
-    expect(refused).toEqual([]);
-    expect(differing).toEqual([]);
   });
 
   it('requires the ID, path and creation time of a file of a later kind', async () => {

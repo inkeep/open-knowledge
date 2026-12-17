@@ -1,17 +1,16 @@
-import type { Server } from 'node:http';
+import type { Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { brainPublicApiRoute } from '@inkeep/openknowledge-core';
 import { GUARD_REFUSALS } from '@inkeep/openknowledge-core/public-api';
+import { errorAnswer } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
+import { stampedRequestId, writeErrorAnswer } from '@inkeep/openknowledge-server';
 import {
   fetchRequestId,
   isPublicApiPath,
   REQUEST_ID_HEADER,
 } from '@inkeep/openknowledge-server/public-api-boundary';
-import {
-  type PublicApiErrorEnvelope,
-  publicApiErrorEnvelope,
-} from '@inkeep/openknowledge-server/public-api-handler';
+import type { PublicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 
 export const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -111,15 +110,25 @@ export function isBrainApiRead(method: string, path: string): boolean {
 
 export function serverStoppingAnswer(requestId: string): PublicApiErrorEnvelope {
   const refusal = GUARD_REFUSALS['server-stopping'];
-  const envelope = publicApiErrorEnvelope(
-    refusal.code,
-    'The server is shutting down.',
-    { headers: { [REQUEST_ID_HEADER]: requestId } },
-    { type: problemType(refusal.problem) },
+  return errorAnswer('SERVICE_UNAVAILABLE', {
+    data: { type: refusal.problem },
+    message: 'The server is shutting down.',
+    headers: { [REQUEST_ID_HEADER]: requestId },
+    retryAfterSeconds: null,
+  });
+}
+
+export function answerServerStopping(response: ServerResponse, handler: string): void {
+  const answer = serverStoppingAnswer(stampedRequestId(response.req));
+  writeErrorAnswer(
+    response,
+    { ...answer, headers: { ...answer.headers, connection: 'close' } },
+    {
+      handler,
+      type: problemType(GUARD_REFUSALS['server-stopping'].problem),
+      title: 'The server is shutting down.',
+    },
   );
-  const headers = new Headers(envelope.headers);
-  headers.delete('retry-after');
-  return { ...envelope, headers: Object.fromEntries(headers) };
 }
 
 export function brainStoppingResponse(request: Request): Response {

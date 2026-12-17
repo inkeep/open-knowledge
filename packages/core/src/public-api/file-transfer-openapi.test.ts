@@ -1,11 +1,13 @@
+import type { OpenAPIV3_1 } from '@orpc/openapi';
 import { describe, expect, test } from 'vitest';
 import publishedJson from '../../openapi/public-api.v1.json' with { type: 'json' };
 import {
   CLOUD_UPLOAD_PART_BYTES,
   CLOUD_UPLOAD_SINGLE_PART_MAX_BYTES,
 } from '../constants/upload.ts';
+import { ASSET_DOWNLOAD_ROUTES, assetDownloadPath } from './brain-routes.ts';
 import { publicApiContract } from './contract.ts';
-import { ERROR_STATUSES } from './errors/causes/index.ts';
+import { ERROR_STATUSES, isCauseCode } from './errors/causes/index.ts';
 import { fileTransferGuides, fileTransferOpenApi } from './file-transfer-openapi.ts';
 import {
   FILE_TRANSFER_IMPORT_ROUTES,
@@ -19,6 +21,8 @@ import {
   namingViolations,
   type OperationEffect,
 } from './naming-convention.ts';
+import { assemblePublicApiDocument, guardedOperationAnswers } from './openapi-document.ts';
+import { errorCodeComponentName } from './openapi-document-builders.ts';
 import { listPublicApiProcedures } from './procedures.ts';
 
 const MIB = 1024 * 1024;
@@ -53,34 +57,30 @@ describe('the file-transfer guides state the size limits the server enforces', (
   });
 });
 
+const assembled = await assemblePublicApiDocument('served');
+
+function assembledOperation(path: string, method: string) {
+  const item = assembled.paths?.[path] as Record<string, OpenAPIV3_1.OperationObject> | undefined;
+  const found = item?.[method];
+  if (found === undefined) throw new Error(`Missing ${method} ${path}`);
+  return found;
+}
+
+function assembledResponse(path: string, method: string, status: string) {
+  const found = assembledOperation(path, method).responses?.[status];
+  if (found === undefined || '$ref' in found) throw new Error(`Missing inline ${status} response`);
+  return found;
+}
+
 test.each([
   ['/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}', 'put'],
   [FILE_TRANSFER_IMPORT_ROUTES.register.path, 'put'],
 ] as const)('%s declares only possible refusal headers', (path, method) => {
-  const responses = fileTransferOpenApi.paths[path]?.[method]?.responses;
-  if (!responses) throw new Error(`Missing ${method} ${path}`);
-  const response = (status: string) => {
-    const found = responses[status];
-    if (!found || '$ref' in found) throw new Error(`Missing inline ${status} response`);
-    return found;
-  };
+  const response = (status: string) => assembledResponse(path, method, status);
   expect(response('403').headers).toBeUndefined();
   expect(Object.keys(response('401').headers ?? {})).toEqual(['WWW-Authenticate']);
   expect(Object.keys(response('503').headers ?? {})).toEqual(['Retry-After']);
-  expect(response('503').headers?.['Retry-After']).toMatchObject({
-    description: expect.stringContaining('Wait this many seconds'),
-  });
-  expect(response('503').description).toContain('brain-action-stale');
-  if (path.endsWith('/parts/{partNumber}')) {
-    expect(response('400').headers).toBeUndefined();
-    expect(response('404').description).toBe(
-      'Possible error names include upload-not-found, not-found. `Retry-After` may accompany `upload-not-found`.',
-    );
-  } else {
-    expect(response('409').description).toContain(
-      '`Retry-After` may accompany `brain-reopening`, `brain-setting-up`.',
-    );
-  }
+  if (path.endsWith('/parts/{partNumber}')) expect(response('400').headers).toBeUndefined();
 });
 
 describe('the published names of the upload usage and part operations and the import operations', () => {
@@ -167,21 +167,6 @@ test('FILE_TRANSFER_OPERATIONS names every documented file-transfer operation by
 });
 
 describe('the import refusals', () => {
-  test('every import operation answers its refusals as problems, never as plain JSON', () => {
-    for (const route of Object.values(FILE_TRANSFER_IMPORT_ROUTES)) {
-      const responses = fileTransferOpenApi.paths[route.path]?.[route.method]?.responses ?? {};
-      const refusals = Object.entries(responses).filter(
-        ([status]) => status !== 'default' && status !== '405' && Number(status) >= 400,
-      );
-      expect(refusals.length, `${route.method} ${route.path}`).toBeGreaterThan(0);
-      for (const [status, refused] of refusals)
-        expect(
-          Object.keys(('content' in refused ? refused.content : undefined) ?? {}),
-          `${route.method} ${route.path} ${status}`,
-        ).toEqual(['application/problem+json']);
-    }
-  });
-
   test('the register and batch requests refer to the published manifest and batch models, which stay closed like the requests', () => {
     const { schemas } = publishedJson.components;
     expect(schemas.FileTransferImportRegister.properties.manifest).toEqual({
@@ -205,6 +190,50 @@ describe('the import refusals', () => {
   });
 });
 
+const TRANSFERS_AND_DOWNLOADS = [
+  ...FILE_TRANSFER_OPERATIONS,
+  ...(Object.keys(ASSET_DOWNLOAD_ROUTES) as (keyof typeof ASSET_DOWNLOAD_ROUTES)[]).map((form) => ({
+    operationId: ASSET_DOWNLOAD_ROUTES[form].operationId,
+    method: 'get',
+    path: assetDownloadPath(form),
+  })),
+];
+
+describe('the error answers of the file transfers and downloads', () => {
+  test.each(TRANSFERS_AND_DOWNLOADS)(
+    '$operationId answers every listed error as a /v1 JSON error body',
+    ({ operationId, method, path }) => {
+      const responses = Object.entries(assembledOperation(path, method).responses ?? {}).filter(
+        ([status]) => /^[45]/.test(status),
+      );
+      expect(responses.length).toBeGreaterThan(0);
+      for (const [status, response] of responses) {
+        const media = Object.keys(('content' in response ? response.content : undefined) ?? {});
+        expect(media, `${operationId} ${status}`).toEqual(
+          status === '405' || status === '416' ? [] : ['application/json'],
+        );
+      }
+    },
+  );
+
+  test.each(TRANSFERS_AND_DOWNLOADS)(
+    '$operationId gives data.type to its HTTP-kind errors and none to its causes',
+    ({ operationId }) => {
+      const schemas = (assembled.components?.schemas ?? {}) as Record<
+        string,
+        { readonly properties?: Record<string, { readonly properties?: object; $ref?: string }> }
+      >;
+      const answers = guardedOperationAnswers(assembled)[operationId] ?? {};
+      const causes = Object.values(answers).flat().filter(isCauseCode);
+      expect(causes.length).toBeGreaterThan(0);
+      for (const code of causes) {
+        const data = schemas[errorCodeComponentName(code)]?.properties?.data;
+        expect(Object.keys(data?.properties ?? {}), code).not.toContain('type');
+      }
+    },
+  );
+});
+
 describe('the refusals made before a file-transfer handler runs', () => {
   const transfers = FILE_TRANSFER_OPERATIONS.map((transfer) => {
     const operation = fileTransferOpenApi.paths[transfer.path]?.[transfer.method];
@@ -218,7 +247,7 @@ describe('the refusals made before a file-transfer handler runs', () => {
 
   test.each(transfers)(
     '$transfer.operationId documents the wildcard and the absence of a transfer ETag',
-    ({ operation }) => {
+    ({ transfer, operation }) => {
       const conditions = operation.parameters?.filter(
         (parameter) => 'name' in parameter && parameter.name === 'If-Match',
       );
@@ -229,16 +258,15 @@ describe('the refusals made before a file-transfer handler runs', () => {
           description: expect.stringMatching(/`\*`.*ETag.*412/),
         },
       ]);
-      expect(operation.responses?.['412']).toMatchObject({
-        content: { 'application/problem+json': expect.anything() },
-        'x-openknowledge-problem-types': { handler: ['precondition-failed'], guard: [] },
-      });
+      expect(guardedOperationAnswers(assembled)[transfer.operationId]?.['412']).toContain(
+        'PRECONDITION_FAILED',
+      );
     },
   );
 
   test.each(transfers)(
-    '$transfer.operationId lists every guard refusal in front of it as a problem under its status',
-    ({ transfer, operation }) => {
+    '$transfer.operationId lists every guard refusal in front of it by code under its status',
+    ({ transfer }) => {
       const fronting = guardRefusalsOf('cloud').filter((refusal) =>
         refusal.appliesTo({
           operationId: transfer.operationId,
@@ -248,23 +276,13 @@ describe('the refusals made before a file-transfer handler runs', () => {
         }),
       );
       expect(fronting.length).toBeGreaterThan(0);
+      const answers = guardedOperationAnswers(assembled)[transfer.operationId] ?? {};
       for (const refusal of fronting) {
         const status = String(ERROR_STATUSES[refusal.code]);
-        const response = operation.responses?.[status] as
-          | {
-              readonly content?: Record<string, unknown>;
-              readonly headers?: Record<string, unknown>;
-              readonly 'x-openknowledge-problem-types'?: { readonly guard: readonly string[] };
-            }
-          | undefined;
-        expect(Object.keys(response?.content ?? {}), `${status} ${refusal.problem}`).toEqual([
-          'application/problem+json',
-        ]);
-        expect(response?.['x-openknowledge-problem-types']?.guard, status).toContain(
-          refusal.problem,
-        );
+        expect(answers[status], status).toContain(refusal.code);
+        const response = assembledResponse(transfer.path, transfer.method, status);
         for (const header of Object.keys(refusal.headers))
-          expect(Object.keys(response?.headers ?? {}), `${status} ${header}`).toContain(header);
+          expect(Object.keys(response.headers ?? {}), `${status} ${header}`).toContain(header);
       }
     },
   );

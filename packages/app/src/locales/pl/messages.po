@@ -6868,6 +6868,9 @@ msgstr "Synchronizacja folderu uruchomiła się ponownie"
 msgid "Folder sync stopped"
 msgstr "Synchronizacja folderu zatrzymana"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "Synchronizacja folderu przestała przyjmować ten plik. Spróbuj ponownie."
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "Synchronizacja folderu nieoczekiwanie się zatrzymała"
 
@@ -14904,6 +14907,9 @@ msgstr "Serwer nie mógł otworzyć tej strony."
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "Serwer nadal się zamyka i zapisuje ten mózg. Poczekaj, aż skończy, a potem uruchom go ponownie."
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "Serwer jest teraz niedostępny. Spróbuj ponownie za chwilę."
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "serwer odpowiedział, ale server.lock nie ma jeszcze portu"
 
@@ -15305,6 +15311,9 @@ msgstr "Ten mózg uruchamia starszą wersję OpenKnowledge. Dopóki nie zostanie
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "Ten mózg jest jeszcze przywracany. Wkrótce będzie gotowy."
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "Ten mózg jest jeszcze konfigurowany z importu. Spróbuj ponownie za chwilę."
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "Ten mózg jest jeszcze konfigurowany. Spróbuj ponownie, gdy będzie gotowy."
@@ -16915,6 +16924,9 @@ msgstr "Zaktualizuj OpenKnowledge, aby dalej synchronizować"
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "Zaktualizuj OpenKnowledge, aby dalej synchronizować ten folder"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "Zaktualizuj OpenKnowledge, aby dalej wgrywać pliki do tego mózgu."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Zaktualizuj OpenKnowledge, aby dalej pracować z tym mózgiem."

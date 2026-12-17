@@ -1,9 +1,6 @@
 import { assetTextViewOf } from '@inkeep/openknowledge-core/asset-type';
-import {
-  ASSET_TEXT_MAX_BYTES,
-  ProblemDetailsSchema,
-  type ProblemType,
-} from '@inkeep/openknowledge-core/schemas/api';
+import { isPublicApiAnswerObject } from '@inkeep/openknowledge-core/public-api';
+import { ASSET_TEXT_MAX_BYTES } from '@inkeep/openknowledge-core/schemas/api';
 import { assetHref, versionedAssetHref } from '@inkeep/openknowledge-core/utils/asset-href';
 import { type AssetLinkTarget, readAssetLink, shownCloudBrainOnDesktop } from '@/lib/asset-link';
 import { localPageServer } from '@/lib/brain-scope';
@@ -53,8 +50,6 @@ async function bytesWithin(response: Response, limit: number): Promise<Uint8Arra
 
 const EXPIRED_LINK_ANSWERS: ReadonlySet<string> = new Set(['expired', 'lifetime-exceeded']);
 
-const PATH_ESCAPE_PROBLEM = 'urn:openknowledge:error:path-escape' satisfies ProblemType;
-
 type ForbiddenRefusal = Extract<AssetTextRefusal, 'link_expired' | 'out_of_scope'>;
 
 export async function forbiddenRefusal(response: Response): Promise<ForbiddenRefusal | undefined> {
@@ -64,15 +59,15 @@ export async function forbiddenRefusal(response: Response): Promise<ForbiddenRef
   }
   const answer = await response.text().catch(() => '');
   if (EXPIRED_LINK_ANSWERS.has(answer.trim())) return 'link_expired';
-  return problemTypeOf(answer) === PATH_ESCAPE_PROBLEM ? 'out_of_scope' : undefined;
+  return namesOutsideBrain(answer) ? 'out_of_scope' : undefined;
 }
 
-function problemTypeOf(answer: string): string | undefined {
+function namesOutsideBrain(answer: string): boolean {
   try {
-    const problem = ProblemDetailsSchema.safeParse(JSON.parse(answer));
-    return problem.success ? problem.data.type : undefined;
+    const body: unknown = JSON.parse(answer);
+    return isPublicApiAnswerObject(body) && body.code === 'OUTSIDE_BRAIN';
   } catch {
-    return undefined;
+    return false;
   }
 }
 

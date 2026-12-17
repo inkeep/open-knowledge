@@ -300,8 +300,19 @@ function isCloudUnavailable(err: unknown): boolean {
   return status !== null && (status >= 500 || status === 429);
 }
 
+const IMPORT_REFUSAL_PROBLEMS: ReadonlyMap<string, CloudConvertProblem> = new Map([
+  ['BRAIN_ACTION_SUPERSEDED', 'brain-action-superseded'],
+  ['BRAIN_ACTION_STALE', 'brain-action-stale'],
+  ['INSUFFICIENT_ROLE', 'brain-action-permission'],
+  ['DOCUMENT_SHARE_ONLY', 'brain-action-permission'],
+  ['WORKSPACE_READ_ONLY', 'workspace-read-only'],
+  ['IMPORT_RECEIPT_MISMATCH', 'receipt-mismatch'],
+  ['STORAGE_LIMIT_REACHED', 'plan-limit'],
+  ['IMPORT_VERSION_INCOMPATIBLE', 'schema-mismatch'],
+]);
+
 function isTransient(err: unknown): boolean {
-  if (err instanceof CloudImportHttpError && err.retryable !== undefined) return err.retryable;
+  if (err instanceof CloudImportHttpError) return err.retryAfterMs !== undefined;
   if (err instanceof ConvertAccountRequestError) return err.transient;
   const status = httpStatusOf(err);
   if (status !== null) return status >= 500 || status === 429;
@@ -312,8 +323,8 @@ function isTransient(err: unknown): boolean {
 
 function isRateLimited(
   err: unknown,
-): err is CloudImportHttpError & { readonly code: 'rate-limited' } {
-  return err instanceof CloudImportHttpError && err.code === 'rate-limited';
+): err is CloudImportHttpError & { readonly code: 'TOO_MANY_REQUESTS' } {
+  return err instanceof CloudImportHttpError && err.code === 'TOO_MANY_REQUESTS';
 }
 
 function isRetryableRename(err: unknown): boolean {
@@ -344,26 +355,8 @@ export function classifyConvertError(err: unknown): {
       message: err.message,
     };
   if (err instanceof CloudImportHttpError) {
-    if (err.code === 'brain-action-superseded' || err.code === 'brain-action-stale')
-      return { problem: err.code, message: err.message };
-    if (
-      err.code === 'brain-action-permission' ||
-      err.code === 'insufficient-role' ||
-      err.code === 'document-share-only'
-    )
-      return { problem: 'brain-action-permission', message: err.message };
-    if (err.code === 'workspace-read-only')
-      return { problem: 'workspace-read-only', message: err.message };
-    if (err.code === 'receipt-mismatch')
-      return { problem: 'receipt-mismatch', message: err.message };
-    if (err.code === 'storage-limit-reached')
-      return { problem: 'plan-limit', message: err.message };
-    if (
-      err.code === 'source-schema-newer' ||
-      err.code === 'source-schema-older' ||
-      err.code === 'format-version'
-    )
-      return { problem: 'schema-mismatch', message: err.message };
+    const problem = err.code === null ? undefined : IMPORT_REFUSAL_PROBLEMS.get(err.code);
+    if (problem !== undefined) return { problem, message: err.message };
     if (err.status === 401) return { problem: 'sign-in-required', message: err.message };
     if (err.status === 403) return { problem: 'permission-denied', message: err.message };
     if (isCloudUnavailable(err)) return { problem: 'cloud-unavailable', message: err.message };
@@ -773,9 +766,9 @@ export function createCloudConvertCoordinator(
     err: unknown,
   ): Promise<unknown> {
     if (!(err instanceof CloudImportHttpError)) return err;
-    if (err.code === 'storage-full' && err.body?.capacity === undefined)
+    if (err.code === 'STORAGE_FULL' && err.data.capacity === undefined)
       return new ConvertProblemError('brain-attachment-limit', err.message, { cause: err });
-    if (err.code !== 'storage-limit-reached') return err;
+    if (err.code !== 'STORAGE_LIMIT_REACHED') return err;
     await abortImport(attempt);
     const maximum = await currentAssetStorageLimit(attempt, account);
     if (maximum === null) return err;
@@ -819,10 +812,10 @@ export function createCloudConvertCoordinator(
           .nextBatchNumber;
       } catch (err) {
         const expectedBatchNumber =
-          err instanceof CloudImportHttpError ? err.body?.expectedBatchNumber : undefined;
+          err instanceof CloudImportHttpError ? err.data.expectedBatchNumber : undefined;
         if (
           err instanceof CloudImportHttpError &&
-          err.code === 'out-of-order' &&
+          err.code === 'IMPORT_BATCH_OUT_OF_ORDER' &&
           typeof expectedBatchNumber === 'number' &&
           expectedBatchNumber !== sending
         ) {
@@ -912,8 +905,8 @@ export function createCloudConvertCoordinator(
       sealed = await withRetry(attempt, () => client.seal(attempt.id, expected.digest));
     } catch (err) {
       send(attempt, { kind: 'seal-refused' });
-      if (err instanceof CloudImportHttpError && err.code === 'receipt-mismatch') {
-        const actual = err.body?.receipt as ConvertReceipt | undefined;
+      if (err instanceof CloudImportHttpError && err.code === 'IMPORT_RECEIPT_MISMATCH') {
+        const actual = err.data.receipt as ConvertReceipt | undefined;
         const differences = actual ? compareConvertReceipts(expected, actual) : [];
         deps.logger.warn(
           { attemptId: attempt.id, differences: differences.slice(0, 20) },
@@ -1182,17 +1175,28 @@ export function createCloudConvertCoordinator(
       token: async () => (await deps.apiTokenForProject(entry.projectUrl)).accessToken,
       fetch: deps.fetch,
     });
-    try {
-      await client.cancel(entry.attemptId);
-      return 'not-sealed';
-    } catch (err) {
-      if (err instanceof CloudImportHttpError && err.code === 'already-sealed') return 'sealed';
-      if (
-        err instanceof CloudImportHttpError &&
-        (err.code === 'import-not-found' || err.code === 'not-importing')
-      )
+    for (let index = 0; ; index++) {
+      try {
+        await client.cancel(entry.attemptId);
         return 'not-sealed';
-      throw err;
+      } catch (err) {
+        if (err instanceof CloudImportHttpError && err.code === 'IMPORT_ALREADY_SEALED')
+          return 'sealed';
+        if (
+          err instanceof CloudImportHttpError &&
+          (err.code === 'IMPORT_NOT_ACTIVE' ||
+            (err.code === 'NOT_FOUND' && err.data.resource === 'import'))
+        )
+          return 'not-sealed';
+        const delay = RETRY_DELAYS_MS[index];
+        if (delay === undefined || !isTransient(err) || disposed) throw err;
+        const retryAfter = err instanceof CloudImportHttpError ? err.retryAfterMs : undefined;
+        deps.logger.warn(
+          { attemptId: entry.attemptId, retry: index + 1, err: errorMessage(err) },
+          'cloud.convert.recovery-cancel-retry',
+        );
+        await deps.sleep(Math.max(delay, retryAfter ?? 0));
+      }
     }
   }
 

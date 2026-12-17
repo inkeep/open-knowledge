@@ -13,7 +13,6 @@ import {
   createBrainAssetInventory,
   createMutationGate,
   createReadOnlyWhileExtension,
-  errorResponse,
   type LocalAssets,
   type LocalBrainIdentity,
   LossCaptureRing,
@@ -74,6 +73,7 @@ import { listenNodeBrain } from './listener.ts';
 import { localOriginRules } from './local-admission.ts';
 import { type NativeBindingOptions, nativeBindingFor } from './native-binding.ts';
 import {
+  answerServerStopping,
   boundShutdown,
   brainStoppingResponse,
   isBrainApiRead,
@@ -590,13 +590,7 @@ export async function composeNodeBrain(
                 const handler = assets.handlerFor(request);
                 if (handler === undefined) return false;
                 if (closePromise) {
-                  errorResponse(
-                    response,
-                    503,
-                    'urn:openknowledge:error:concurrent-operation',
-                    'The server is shutting down.',
-                    { handler, extraHeaders: { connection: 'close' } },
-                  );
+                  answerServerStopping(response, handler);
                   return true;
                 }
                 const pending = assets.handle(request, response);

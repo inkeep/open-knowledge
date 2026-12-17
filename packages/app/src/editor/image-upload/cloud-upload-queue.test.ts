@@ -56,12 +56,6 @@ function fileOf(name: string, size: number): File {
   return new File([assetBytes('jpeg', size)], name, { type: 'image/jpeg' });
 }
 
-const problem = (status: number, type: string, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify({ type, title: 'refused', status }), {
-    status,
-    headers: { 'content-type': 'application/problem+json', ...headers },
-  });
-
 interface Script {
   create?: (body: unknown, attempt: number) => Response | Promise<Response | undefined> | undefined;
   part?: (partNumber: number) => Response | Promise<Response | undefined> | undefined;
@@ -85,7 +79,7 @@ interface FakeCloud {
   unreachable: boolean;
 }
 
-const UPLOAD_GONE = 'urn:openknowledge:error:upload-not-found';
+const UPLOAD_GONE = 'urn:openknowledge:error:upload-not-found' as const;
 
 const COMPLETED_NAME = 'clip.png';
 
@@ -167,12 +161,12 @@ function fakeCloud(script: Script = {}): FakeCloud {
       }
       const part = new RegExp(`^${TEST_UPLOADS}/(u\\d+)/parts/(\\d+)$`).exec(url.pathname);
       if (init.method === 'PUT' && part) {
-        if (cloud.ended.has(part[1] ?? '')) return problem(404, UPLOAD_GONE);
+        if (cloud.ended.has(part[1] ?? '')) return uploadRefusal(UPLOAD_GONE);
         const scripted = await script.part?.(Number(part[2]));
         if (scripted) return scripted;
         const bytes = new Uint8Array(init.body as Uint8Array);
         if (new Headers(init.headers).get('openknowledge-sha256') !== sha(bytes))
-          return problem(400, 'urn:openknowledge:error:content-mismatch');
+          return uploadRefusal('urn:openknowledge:error:content-mismatch');
         received.get(part[1] ?? '')?.set(Number(part[2]), bytes);
         return Response.json({ partNumber: Number(part[2]), size: bytes.byteLength });
       }
@@ -632,7 +626,7 @@ describe('createCloudUploadQueue', () => {
 
   test('a Markdown file larger than one import takes is sent to the upload API as a file', async () => {
     const cloud = fakeCloud({
-      create: () => problem(400, 'urn:openknowledge:error:file-too-large'),
+      create: () => uploadRefusal('urn:openknowledge:error:file-too-large'),
     });
     const imported: string[] = [];
     const queue = queueOver(cloud, {
@@ -836,7 +830,7 @@ describe('createCloudUploadQueue', () => {
     const cloud = fakeCloud({
       part: () =>
         ++refusals <= 12
-          ? problem(429, 'urn:openknowledge:error:rate-limited', { 'retry-after': '1' })
+          ? uploadRefusal('urn:openknowledge:error:rate-limited', { retryAfterSeconds: 1 })
           : undefined,
     });
     const result = await queueOver(cloud).enqueue(fileOf('busy.jpg', 4), {
@@ -855,7 +849,7 @@ describe('createCloudUploadQueue', () => {
     const cloud = fakeCloud({
       part: () =>
         ++refusals <= 2
-          ? problem(429, 'urn:openknowledge:error:rate-limited', { 'retry-after': '1' })
+          ? uploadRefusal('urn:openknowledge:error:rate-limited', { retryAfterSeconds: 1 })
           : undefined,
     });
     const waits: PromiseWithResolvers<void>[] = [];
@@ -882,7 +876,7 @@ describe('createCloudUploadQueue', () => {
 
   test('a part the cloud refuses for want of a free slot for longer than the wait budget ends the upload, saying the cloud stayed busy', async () => {
     const cloud = fakeCloud({
-      part: () => problem(429, 'urn:openknowledge:error:rate-limited', { 'retry-after': '1' }),
+      part: () => uploadRefusal('urn:openknowledge:error:rate-limited', { retryAfterSeconds: 1 }),
     });
     const result = await queueOver(cloud).enqueue(fileOf('busy.jpg', 4), {
       parentDocName: 'docs/a.md',
@@ -1489,7 +1483,7 @@ describe('createCloudUploadQueue', () => {
 
   test('a refusal after create ends the upload as didn’t-finish and reports the translated copy', async () => {
     const cloud = fakeCloud({
-      part: () => problem(415, 'urn:openknowledge:error:unsupported-asset-type'),
+      part: () => uploadRefusal('urn:openknowledge:error:unsupported-asset-type'),
     });
     const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), {
       parentDocName: 'docs/a.md',
@@ -1611,7 +1605,7 @@ describe('createCloudUploadQueue', () => {
 
     test('is discarded when refused after create, so no unfinished entry stays behind', async () => {
       const cloud = fakeCloud({
-        part: () => problem(415, 'urn:openknowledge:error:unsupported-asset-type'),
+        part: () => uploadRefusal('urn:openknowledge:error:unsupported-asset-type'),
       });
       const result = await queueOver(cloud).enqueue(fileOf('a.jpg', 4), requestTarget).settled;
       expect(result).toMatchObject({ kind: 'failed' });
@@ -1832,7 +1826,7 @@ describe('a tab that loses its connection', () => {
     const cloud = fakeCloud({
       part: () =>
         ++refusals <= 6
-          ? problem(429, 'urn:openknowledge:error:rate-limited', { 'retry-after': '1' })
+          ? uploadRefusal('urn:openknowledge:error:rate-limited', { retryAfterSeconds: 1 })
           : undefined,
     });
     const connectivity = fakeConnectivity();
@@ -2291,7 +2285,7 @@ describe('a tab that loses its connection', () => {
 describe('a settled job leaves the queue once nothing reads it', () => {
   test('a failed upload leaves the queue once its caller has the answer', async () => {
     const cloud = fakeCloud({
-      create: () => problem(409, 'urn:openknowledge:error:asset-name-refused'),
+      create: () => uploadRefusal('urn:openknowledge:error:asset-name-refused'),
     });
     const queue = queueOver(cloud);
 
@@ -2328,7 +2322,7 @@ describe('a settled job leaves the queue once nothing reads it', () => {
         return undefined;
       },
       part: () =>
-        creates === 2 ? problem(409, 'urn:openknowledge:error:asset-name-refused') : undefined,
+        creates === 2 ? uploadRefusal('urn:openknowledge:error:asset-name-refused') : undefined,
       path: () => 'docs/clip.png',
     });
     const queue = queueOver(cloud);

@@ -310,6 +310,24 @@ export {
   effectiveBrainAccess,
 } from './public-api/effective-brain-access.ts';
 export {
+  type AnsweredRetry,
+  applyErrorPolicyHeaders,
+  type EncodedPublicApiErrorCode,
+  type EncodePublicApiErrorInput,
+  type ErrorAnswer,
+  type ErrorAnswerCode,
+  type ErrorAnswerInput,
+  encodePublicApiError,
+  errorAnswer,
+  errorAnswerResponse,
+  type HttpKindErrorCode,
+  type HttpKindErrorData,
+  isPublicApiRetryGuidedStatus,
+  PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS,
+  retryAfterOfAnswer,
+  type TransportErrorCode,
+} from './public-api/error-answer.ts';
+export {
   PUBLIC_API_COMMON_ERROR_STATUSES,
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_ERROR_STATUS_MAP,

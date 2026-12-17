@@ -20,8 +20,11 @@ type HttpKindCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'PRECONDITION_FAILED'
+  | 'PAYLOAD_TOO_LARGE'
   | 'TOO_MANY_REQUESTS'
-  | 'INTERNAL_SERVER_ERROR';
+  | 'INTERNAL_SERVER_ERROR'
+  | 'SERVICE_UNAVAILABLE'
+  | 'GATEWAY_TIMEOUT';
 
 const UPLOAD_CAUSES = {
   ...ROOT_CAUSES,
@@ -57,26 +60,37 @@ export const UPLOAD_PROBLEM_CODES = {
   'urn:openknowledge:error:rate-limited': 'TOO_MANY_REQUESTS',
   'urn:openknowledge:error:brain-busy': 'BRAIN_BUSY',
   'urn:openknowledge:error:sync-not-active': 'SYNC_NOT_ACTIVE',
-  'urn:openknowledge:error:api-timeout': 'REQUEST_TIMEOUT',
+  'urn:openknowledge:error:request-timeout': 'REQUEST_TIMEOUT',
+  'urn:openknowledge:error:api-timeout': 'GATEWAY_TIMEOUT',
+  'urn:openknowledge:error:payload-too-large': 'PAYLOAD_TOO_LARGE',
+  'urn:openknowledge:error:brain-importing': 'BRAIN_IMPORTING',
+  'urn:openknowledge:error:principal-mismatch': 'PRINCIPAL_MISMATCH',
+  'urn:openknowledge:error:upgrade-required': 'UPGRADE_REQUIRED',
+  'urn:openknowledge:error:folder-sync-binding-not-current': 'FOLDER_SYNC_BINDING_NOT_CURRENT',
+  'urn:openknowledge:error:folder-sync-operation-required': 'FOLDER_SYNC_OPERATION_REQUIRED',
+  'urn:openknowledge:error:unknown-brain': 'NOT_FOUND',
+  'urn:openknowledge:error:api-unavailable': 'SERVICE_UNAVAILABLE',
   'urn:openknowledge:error:storage-full': 'STORAGE_FULL',
   'urn:openknowledge:error:storage-quota-exceeded': 'STORAGE_QUOTA_EXCEEDED',
   'urn:openknowledge:error:storage-limit-reached': 'STORAGE_LIMIT_REACHED',
   'urn:openknowledge:error:storage-error': 'STORAGE_ERROR',
   'urn:openknowledge:error:internal': 'INTERNAL_SERVER_ERROR',
   'urn:openknowledge:error:brain-open-failed': 'SERVICE_UNAVAILABLE',
-} as const satisfies Record<UploadLifecycleProblemType, UploadAnswerCode | 'SERVICE_UNAVAILABLE'>;
+} as const satisfies Record<UploadLifecycleProblemType, UploadAnswerCode>;
 
 export type UploadProblemCode = (typeof UPLOAD_PROBLEM_CODES)[UploadLifecycleProblemType];
 
 const HTTP_KIND_FIELDS = {
   BAD_REQUEST: ['field', 'folderSyncStagingRefusal'],
-  UNAUTHORIZED: [],
+  UNAUTHORIZED: ['partTokenReason'],
   FORBIDDEN: [],
   NOT_FOUND: [],
   PRECONDITION_FAILED: ['etag'],
+  PAYLOAD_TOO_LARGE: [],
   TOO_MANY_REQUESTS: ['capScope', 'agentHolds'],
   INTERNAL_SERVER_ERROR: [],
   SERVICE_UNAVAILABLE: [],
+  GATEWAY_TIMEOUT: [],
 } as const satisfies Record<
   Exclude<UploadProblemCode, UploadCauseCode>,
   readonly (keyof UploadErrorData)[]
@@ -88,9 +102,11 @@ const HTTP_KIND_NAMES = {
   FORBIDDEN: 'forbidden',
   NOT_FOUND: 'not-found',
   PRECONDITION_FAILED: 'precondition-failed',
+  PAYLOAD_TOO_LARGE: 'payload-too-large',
   TOO_MANY_REQUESTS: 'rate-limited',
   INTERNAL_SERVER_ERROR: 'internal',
   SERVICE_UNAVAILABLE: 'api-unavailable',
+  GATEWAY_TIMEOUT: 'api-timeout',
 } as const satisfies Record<Exclude<UploadProblemCode, UploadCauseCode>, ErrorName>;
 
 const FIELD_ON_WIRE: Readonly<Partial<Record<string, keyof UploadErrorData>>> = {
@@ -148,6 +164,7 @@ export function uploadProblemAnswer(problem: UploadProblemFields): UploadProblem
   const fields: Record<string, unknown> = {};
   if (problem.type === 'urn:openknowledge:error:asset-not-found') fields.resource = 'asset';
   if (problem.type === 'urn:openknowledge:error:document-not-found') fields.resource = 'document';
+  if (problem.type === 'urn:openknowledge:error:unknown-brain') fields.resource = 'brain';
   for (const field of isHttpKind(code) ? HTTP_KIND_FIELDS[code] : causeFields(code)) {
     const value = wire[FIELD_ON_WIRE[field] ?? field];
     if (value !== undefined && !(field === 'reasons' && onlyRepeatsCode(code, value)))
@@ -166,6 +183,18 @@ export const UPLOAD_PROBLEM_NAMES: readonly ErrorName[] = [
 ];
 
 const PERMISSION_TYPE = 'urn:openknowledge:error:brain-action-permission';
+
+const TYPE_BY_MISSING_RESOURCE: Readonly<Record<string, UploadProblemType>> = {
+  asset: 'urn:openknowledge:error:asset-not-found',
+  document: 'urn:openknowledge:error:document-not-found',
+  brain: 'urn:openknowledge:error:unknown-brain',
+};
+
+const UNAVAILABLE_TYPES: ReadonlySet<string> = new Set<UploadProblemType>([
+  'urn:openknowledge:error:brain-open-failed',
+  'urn:openknowledge:error:brain-busy',
+  'urn:openknowledge:error:api-unavailable',
+]);
 
 const UPLOAD_TYPE_BY_CODE: ReadonlyMap<string, UploadProblemType> = new Map<
   string,
@@ -190,17 +219,27 @@ export function uploadProblemOfAnswer(
   code: string,
   data: unknown,
 ): (Record<string, unknown> & { readonly type: UploadProblemType }) | undefined {
-  const { uploadEnd, resource, ...fields } = isRecord(data) ? data : {};
+  const { uploadEnd, resource, reason, ...fields } = isRecord(data) ? data : {};
   if (code === 'NOT_FOUND') {
-    if (resource === 'asset') return { ...fields, type: 'urn:openknowledge:error:asset-not-found' };
-    if (resource === 'document')
-      return { ...fields, type: 'urn:openknowledge:error:document-not-found' };
-    return undefined;
+    const type =
+      typeof resource === 'string' && Object.hasOwn(TYPE_BY_MISSING_RESOURCE, resource)
+        ? TYPE_BY_MISSING_RESOURCE[resource]
+        : undefined;
+    return type === undefined ? undefined : { ...fields, type };
   }
+  if (code === 'SERVICE_UNAVAILABLE')
+    return {
+      ...fields,
+      type:
+        typeof fields.type === 'string' && UNAVAILABLE_TYPES.has(fields.type)
+          ? (fields.type as UploadProblemType)
+          : 'urn:openknowledge:error:api-unavailable',
+    };
   const type = UPLOAD_TYPE_BY_CODE.get(code);
   if (type === undefined) return undefined;
   return {
     ...fields,
+    ...(reason === undefined || code === 'UPGRADE_REQUIRED' ? {} : { reason }),
     ...(uploadEnd === undefined ? {} : { reason: uploadEnd }),
     ...(type === 'urn:openknowledge:error:brain-action-stale' ? { retryable: true } : {}),
     ...(type === PERMISSION_TYPE ? { retryable: isRetryableCause(code) } : {}),

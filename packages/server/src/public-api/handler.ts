@@ -21,6 +21,11 @@ import {
   replyWarnings,
   unsupportedSortOf,
 } from '@inkeep/openknowledge-core/public-api';
+import {
+  type AnsweredRetry,
+  applyErrorPolicyHeaders,
+  encodePublicApiError,
+} from '@inkeep/openknowledge-core/public-api/error-answer';
 import { DOCUMENT_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/schemas/api';
 import { SKILL_INLINE_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
 import { boundedCauseCode } from '@inkeep/openknowledge-core/util/cause-code';
@@ -61,9 +66,7 @@ import { type BrainCapacityReader, readCapacityNotice } from '../storage/brain-c
 import {
   inboundRequestId,
   isPublicApiFailureStatus,
-  isPublicApiRetryGuidedStatus,
   isValidRequestId,
-  PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS,
   PUBLIC_API_ERROR_STATUS,
   type PublicApiErrorCode,
   publicApiCodeForStatus,
@@ -690,34 +693,13 @@ function maskedBody(code: string) {
   return envelopeBody(registered, canonicalMessage(registered));
 }
 
-interface AnsweredRetry {
-  readonly status: number;
-  readonly causeRetry: Retryability | undefined;
-}
-
-function retryAfterOfAnswer(
-  answered: AnsweredRetry,
-  guidance: string | null | undefined,
-): string | undefined {
-  if (guidance === null) return undefined;
-  if (answered.causeRetry === 'varies') return guidance;
-  const guided = answered.causeRetry ?? isPublicApiRetryGuidedStatus(answered.status);
-  return guided ? (guidance ?? PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS) : undefined;
-}
-
 function applyPolicyHeaders(
   headers: Headers,
   answered: AnsweredRetry,
   init: PublicApiResponseInit | undefined,
   guidance?: string | null,
 ): Headers {
-  for (const [name, value] of new Headers(init?.headers)) headers.set(name, value);
-  if (!headers.has('cache-control')) headers.set('cache-control', 'no-store');
-  headers.set('x-content-type-options', 'nosniff');
-  const retryAfter = retryAfterOfAnswer(answered, guidance);
-  if (retryAfter !== undefined && !headers.has('retry-after'))
-    headers.set('retry-after', retryAfter);
-  return headers;
+  return applyErrorPolicyHeaders(headers, answered, init?.headers, guidance);
 }
 
 export function publicApiErrorEnvelope(
@@ -726,17 +708,12 @@ export function publicApiErrorEnvelope(
   init?: PublicApiResponseInit,
   data?: PublicApiErrorData,
 ): PublicApiErrorEnvelope {
-  const status = statusOf(code);
-  const headers = applyPolicyHeaders(
-    new Headers({ 'content-type': JSON_MEDIA_TYPE }),
-    { status, causeRetry: causeOf(code)?.retryable },
-    init,
-  );
-  return {
-    status,
-    headers: Object.fromEntries(headers),
-    body: JSON.stringify(envelopeBody(code, message, data)),
-  };
+  const payload = envelopeBody(code, message, data);
+  return encodePublicApiError(code, {
+    message: payload.message,
+    data: payload.data,
+    headers: init?.headers,
+  });
 }
 
 function envelopeResponse(envelope: PublicApiErrorEnvelope): Response {

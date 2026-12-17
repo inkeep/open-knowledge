@@ -31,6 +31,7 @@ import { PUBLIC_API_ERROR_CODES } from './error-codes.ts';
 import { ERROR_STATUSES, isCauseCode } from './errors/causes/index.ts';
 import { fileTransferOpenApi, fileTransferTag } from './file-transfer-openapi.ts';
 import { FILE_TRANSFER_OPERATIONS as FILE_TRANSFER_ROUTES } from './file-transfer-routes.ts';
+import { GUARD_REFUSALS } from './guard-refusals.ts';
 import { GUARDED_OPERATION_ANSWERS } from './guarded-answers.generated.ts';
 import type { OperationEffect } from './naming-convention.ts';
 import {
@@ -108,6 +109,7 @@ const PROSE_TERMS = new Set([
   'agentName',
   'appMajor',
   'billing_not_configured',
+  'brain_busy',
   'brain_creation_failed',
   'brain_reopening',
   'build_failed',
@@ -126,6 +128,9 @@ const PROSE_TERMS = new Set([
   'no_named_role',
   'node_modules',
   'page_refused',
+  'part_busy',
+  'part_interrupted',
+  'parts_reset',
   'past_due',
   'publish_unavailable',
   'read_only',
@@ -1329,6 +1334,58 @@ describe('public API OpenAPI snapshot', () => {
       if (!validate(refusal)) refused[operationId] = validate.errors;
     }
     expect(listed).toBeGreaterThan(0);
+    expect(refused).toEqual({});
+  });
+
+  it('accepts a missing-brain NOT_FOUND on every brain operation, including asset downloads and imports', async () => {
+    const document = await buildPublicApiDocument();
+    const base = 'https://openknowledge.invalid/public-api.v1.json';
+    const ajv = new Ajv2020({ strict: false });
+    addFormats.default(ajv);
+    ajv.addFormat('starts_with', /^urn:openknowledge:error:/);
+    ajv.addSchema({ $id: base, components: document.components });
+    const refusal = {
+      code: 'NOT_FOUND',
+      message: 'Project not found',
+      data: { resource: 'brain', type: 'urn:openknowledge:error:not-found' },
+    };
+    const refused: Record<string, unknown> = {};
+    const checked = new Set<string>();
+    for (const [path, item] of Object.entries(document.paths ?? {})) {
+      for (const [method, value] of Object.entries(item ?? {})) {
+        if (typeof value !== 'object' || value === null || !('operationId' in value)) continue;
+        const operation = value as {
+          operationId: string;
+          responses: Record<string, { content?: Record<string, { schema: unknown }> }>;
+        };
+        if (
+          !GUARD_REFUSALS['brain-not-found'].appliesTo({
+            operationId: operation.operationId,
+            method: method.toUpperCase(),
+            path,
+            effect: undefined,
+          })
+        )
+          continue;
+        checked.add(operation.operationId);
+        const schema = operation.responses['404']?.content?.['application/json']?.schema;
+        const validate = ajv.compile(
+          JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', `"${base}#/components/`)),
+        );
+        if (!validate(refusal)) refused[operation.operationId] = validate.errors;
+      }
+    }
+    for (const operationId of [
+      'brains_assets_path_download',
+      'brains_assets_download',
+      'brains_assets_versions_download',
+      'brains_imports_register',
+      'brains_imports_delete',
+      'brains_imports_batches_update',
+      'brains_imports_asset_update',
+      'brains_imports_seal',
+    ])
+      expect(checked).toContain(operationId);
     expect(refused).toEqual({});
   });
 

@@ -141,7 +141,22 @@ const UPLOAD_TOOL_MESSAGES: Readonly<Record<BrainUploadProblemType, string>> = {
     'This brain is busy with other requests, so nothing was done.',
   'urn:openknowledge:error:sync-not-active':
     'Folder sync is paused, so nothing was saved. Tell the user what the detail says.',
-  'urn:openknowledge:error:api-timeout': 'The upload did not finish in time.',
+  'urn:openknowledge:error:request-timeout': 'The file did not arrive in time.',
+  'urn:openknowledge:error:api-timeout': 'The server did not answer in time.',
+  'urn:openknowledge:error:payload-too-large': 'The request was larger than the server accepts.',
+  'urn:openknowledge:error:brain-importing':
+    'The move from the desktop app to the cloud is incomplete, so nothing was saved.',
+  'urn:openknowledge:error:principal-mismatch':
+    'The upload expected a different account than the one signed in, so nothing was saved.',
+  'urn:openknowledge:error:upgrade-required':
+    'This app is too old to keep syncing this folder. Update it; nothing was saved.',
+  'urn:openknowledge:error:folder-sync-binding-not-current':
+    'The synced folder is no longer bound to this brain, so nothing was saved.',
+  'urn:openknowledge:error:folder-sync-operation-required':
+    'This folder sync upload needs its registered operation, so nothing was saved.',
+  'urn:openknowledge:error:unknown-brain': 'The brain does not exist or you cannot reach it.',
+  'urn:openknowledge:error:api-unavailable':
+    'The server is unavailable right now, so nothing was saved.',
   'urn:openknowledge:error:storage-full': 'The brain storage is full.',
   'urn:openknowledge:error:storage-quota-exceeded': storageQuotaExceededMessage(undefined, 'file'),
   'urn:openknowledge:error:storage-limit-reached': STORAGE_LIMIT_REACHED_MESSAGES.assetStorage,

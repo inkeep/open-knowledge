@@ -681,7 +681,16 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:rate-limited',
   'urn:openknowledge:error:brain-busy',
   'urn:openknowledge:error:sync-not-active',
+  'urn:openknowledge:error:request-timeout',
   'urn:openknowledge:error:api-timeout',
+  'urn:openknowledge:error:payload-too-large',
+  'urn:openknowledge:error:brain-importing',
+  'urn:openknowledge:error:principal-mismatch',
+  'urn:openknowledge:error:upgrade-required',
+  'urn:openknowledge:error:folder-sync-binding-not-current',
+  'urn:openknowledge:error:folder-sync-operation-required',
+  'urn:openknowledge:error:unknown-brain',
+  'urn:openknowledge:error:api-unavailable',
   'urn:openknowledge:error:storage-full',
   'urn:openknowledge:error:storage-quota-exceeded',
   'urn:openknowledge:error:storage-limit-reached',
@@ -730,7 +739,20 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
   'urn:openknowledge:error:rate-limited': 'Too many open uploads. Retry shortly.',
   'urn:openknowledge:error:brain-busy': 'This brain is busy with other requests. Nothing was done.',
   'urn:openknowledge:error:sync-not-active': 'Folder sync is paused.',
-  'urn:openknowledge:error:api-timeout': 'The part did not arrive within its deadline.',
+  'urn:openknowledge:error:request-timeout': 'The part did not arrive within its deadline.',
+  'urn:openknowledge:error:api-timeout': 'The server did not answer in time.',
+  'urn:openknowledge:error:payload-too-large': 'The request is larger than the server accepts.',
+  'urn:openknowledge:error:brain-importing':
+    'The move from the desktop app to the cloud is incomplete.',
+  'urn:openknowledge:error:principal-mismatch':
+    'The request expected a different account than the one signed in.',
+  'urn:openknowledge:error:upgrade-required': 'Update the app to keep syncing this folder.',
+  'urn:openknowledge:error:folder-sync-binding-not-current':
+    'The synced folder is no longer the current binding.',
+  'urn:openknowledge:error:folder-sync-operation-required':
+    'This folder sync upload needs its registered operation.',
+  'urn:openknowledge:error:unknown-brain': 'The brain does not exist or you cannot reach it.',
+  'urn:openknowledge:error:api-unavailable': 'The server is unavailable right now.',
   'urn:openknowledge:error:storage-full': 'Storage is full.',
   'urn:openknowledge:error:storage-quota-exceeded':
     'This upload would take the brain past its storage limit.',
@@ -743,7 +765,6 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
 const PERMISSION_PROBLEM_TYPE = 'urn:openknowledge:error:brain-action-permission';
 
 const UPLOAD_PROBLEM_TYPE_OF_WIRE_TYPE: ReadonlyMap<string, UploadProblemType> = new Map([
-  ['urn:openknowledge:error:request-timeout', 'urn:openknowledge:error:api-timeout'],
   ['urn:openknowledge:error:internal-server-error', 'urn:openknowledge:error:internal'],
   [
     'urn:openknowledge:error:precondition-failed',
@@ -803,7 +824,7 @@ const UPLOAD_CONCURRENCY_REASONS = [
 export const UploadConcurrencyReasonSchema = z.enum(UPLOAD_CONCURRENCY_REASONS);
 export type UploadConcurrencyReason = z.infer<typeof UploadConcurrencyReasonSchema>;
 
-const UPLOAD_PART_TOKEN_REASONS = [
+export const UPLOAD_PART_TOKEN_REASONS = [
   'expired',
   'superseded',
   'upload_ended',
@@ -906,8 +927,7 @@ export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
   }),
   folderSyncStagingRefusal: FolderSyncStagingRefusalSchema.optional(),
 }).meta({
-  description:
-    'Upload error in `application/problem+json` format. Optional fields depend on the error type.',
+  description: 'Upload error. Optional fields depend on the error type.',
 });
 export type UploadProblem = z.infer<typeof UploadProblemSchema>;
 

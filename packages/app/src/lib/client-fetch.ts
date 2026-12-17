@@ -76,20 +76,23 @@ const plainTextBrainRefusal: ResponseVerdict = (response) =>
 
 const BRAIN_NOT_FOUND_PROBLEM = 'urn:openknowledge:error:not-found';
 
+function mediaTypeOf(response: Response): string | undefined {
+  return response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+}
+
+const TransferBrainNotFoundSchema = z.object({
+  code: z.literal('NOT_FOUND'),
+  data: z.object({ resource: z.literal('brain') }),
+});
+
 const fileTransferBrainRefusal: ResponseVerdict = async (response) => {
   if (plainTextBrainRefusal(response)) return true;
-  if (
-    response.status !== 404 ||
-    !response.headers.get('content-type')?.startsWith('application/problem+json')
-  )
-    return false;
-  const problem: unknown = await response
+  if (response.status !== 404 || mediaTypeOf(response) !== 'application/json') return false;
+  const body: unknown = await response
     .clone()
     .json()
     .catch(() => undefined);
-  return typeof problem === 'object' && problem !== null && 'type' in problem
-    ? problem.type === BRAIN_NOT_FOUND_PROBLEM
-    : false;
+  return TransferBrainNotFoundSchema.safeParse(body).success;
 };
 
 const BootstrapNotFoundSchema = z.object({
@@ -100,8 +103,7 @@ const BootstrapNotFoundSchema = z.object({
 
 const bootstrapBrainRefusal: ResponseVerdict = async (response) => {
   if (response.status !== 404 || response.redirected) return false;
-  const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-  if (type !== 'application/json') return false;
+  if (mediaTypeOf(response) !== 'application/json') return false;
   let body: unknown;
   try {
     body = await response.clone().json();

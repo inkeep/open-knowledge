@@ -318,7 +318,7 @@ export type {
   FolderSyncStagedUpload,
   FolderSyncUploadReference,
 } from './folder-sync/operations.ts';
-export { folderSyncRefusalError, folderSyncRefusalProblem } from './folder-sync/refusal.ts';
+export { folderSyncRefusalError } from './folder-sync/refusal.ts';
 export {
   type FolderSyncUploadStagingRefusal,
   type FolderSyncUploadStagingRequest,

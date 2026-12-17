@@ -64,13 +64,22 @@ const rateLimitedCloud = () =>
   });
 
 const unavailableCloud = () =>
-  lifecycleCloud({ refuseCreate: () => new Response('unavailable', { status: 503 }) });
+  lifecycleCloud({
+    refuseCreate: () =>
+      new Response('unavailable', { status: 503, headers: { 'retry-after': '5' } }),
+  });
 
 const pngNamed = (name: string) => new File([assetBytes('png')], name, { type: 'image/png' });
 
 const busyImporter: CloudMarkdownImporter = {
   attachmentFolderPath: async () => './',
-  importDocument: async () => ({ ok: false, kind: 'unexpected', status: 503, body: 'busy' }),
+  importDocument: async () => ({
+    ok: false,
+    kind: 'unexpected',
+    status: 503,
+    body: 'busy',
+    retryAfterMs: 5000,
+  }),
 };
 
 function heldSidebarUpload(cloudFetch: typeof fetch, file: File, markdown?: CloudMarkdownImporter) {
@@ -243,7 +252,7 @@ test('a file this tab is sending keeps its progress while a refused part waits t
   const cloud = lifecycleCloud();
   const partRefusingFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) =>
     (init.method ?? 'GET') === 'PUT'
-      ? new Response('unavailable', { status: 503 })
+      ? new Response('unavailable', { status: 503, headers: { 'retry-after': '5' } })
       : cloud.fetch(input, init)) as typeof fetch;
   const queue = heldSidebarUpload(partRefusingFetch, pngNamed('sending.png'));
 

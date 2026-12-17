@@ -6868,6 +6868,9 @@ msgstr "ফোল্ডার সিঙ্ক আবার শুরু হয�
 msgid "Folder sync stopped"
 msgstr "ফোল্ডার সিঙ্ক বন্ধ হয়ে গেছে"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "ফোল্ডার সিঙ্ক এই ফাইলটি নেওয়া বন্ধ করেছে। আবার চেষ্টা করুন।"
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "ফোল্ডার সিঙ্ক অপ্রত্যাশিতভাবে বন্ধ হয়ে গেছে"
 
@@ -14904,6 +14907,9 @@ msgstr "সার্ভার এই পৃষ্ঠাটি খুলতে �
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "সার্ভারটি এখনও বন্ধ হচ্ছে এবং এই ব্রেইনটি সংরক্ষণ করছে। এটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন, তারপর আবার পুনরায় চালু করুন।"
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "সার্ভার এখন অনুপলব্ধ। একটু পরে আবার চেষ্টা করুন।"
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "সার্ভার সাড়া দিয়েছে কিন্তু server.lock-এ এখনো কোনো পোর্ট নেই"
 
@@ -15305,6 +15311,9 @@ msgstr "এই ব্রেইনটি OpenKnowledge-এর একটি পু
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "এই ব্রেইনটি এখনও পুনরুদ্ধার হচ্ছে। এটি শীঘ্রই তৈরি হবে।"
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "এই ব্রেইনটি এখনও একটি ইমপোর্ট থেকে সেট আপ হচ্ছে। একটু পরে আবার চেষ্টা করুন।"
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "এই ব্রেইনটি এখনও সেট আপ হচ্ছে। এটি তৈরি হলে আবার চেষ্টা করুন।"
@@ -16915,6 +16924,9 @@ msgstr "সিঙ্ক চালিয়ে যেতে OpenKnowledge আপ�
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "এই ফোল্ডারটি সিঙ্ক করা চালিয়ে যেতে OpenKnowledge আপডেট করুন"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "এই ব্রেইনে আপলোড চালিয়ে যেতে OpenKnowledge আপডেট করুন।"
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "এই ব্রেইনে কাজ চালিয়ে যেতে OpenKnowledge আপডেট করুন।"

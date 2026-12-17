@@ -100,11 +100,11 @@ describe('a PDF whose signed link was refused', () => {
   test('a 403 that is not an expired link says access was refused, never that the link expired, and is not fetched again', async () => {
     linkAnswers(
       JSON.stringify({
-        status: 403,
-        type: 'urn:openknowledge:error:forbidden',
-        title: 'Forbidden',
+        code: 'FORBIDDEN',
+        message: 'Forbidden',
+        data: { type: 'urn:openknowledge:error:forbidden' },
       }),
-      'application/problem+json',
+      'application/json',
     );
     refusals.remaining = 2;
     const { container } = render(
