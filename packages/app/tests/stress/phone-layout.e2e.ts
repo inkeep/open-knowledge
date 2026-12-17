@@ -532,7 +532,7 @@ test('a tap on a property grip moves the property up or down without a drag', as
     {
       name: 'Tapped order page',
       markdown:
-        '---\ntitle: Tapped order page\nstatus: draft\nowner: Dima\n---\n\n# Tapped order\n',
+        '---\ntitle: Tapped order page\nstatus: draft\nowner: Alex\n---\n\n# Tapped order\n',
     },
   ]);
   await openDoc(page, 'Tapped order page');
@@ -584,7 +584,7 @@ test('on a skill page a tap on a property grip moves the property and name keeps
   const skillFile = join(folder, 'SKILL.md');
   writeFileSync(
     skillFile,
-    '---\ndescription: Checks a tap move.\nname: tapped-order-skill\nlicense: MIT\nowner: Dima\n---\n\n# Tapped order skill\n',
+    '---\ndescription: Checks a tap move.\nname: tapped-order-skill\nlicense: MIT\nowner: Alex\n---\n\n# Tapped order skill\n',
   );
   await page.goto('/#/__skills__/.agents/skills/tapped-order-skill/SKILL.md');
   const order = () => propertyOrder(page, ['description', 'license', 'owner']);
@@ -594,7 +594,7 @@ test('on a skill page a tap on a property grip moves the property and name keeps
   await expect.poll(order).toEqual(['license', 'description', 'owner']);
   await expect
     .poll(() => readFileSync(skillFile, 'utf8'), { timeout: 15_000 })
-    .toMatch(/^---\nlicense: MIT\nname: tapped-order-skill\ndescription: .*\nowner: Dima\n---/);
+    .toMatch(/^---\nlicense: MIT\nname: tapped-order-skill\ndescription: .*\nowner: Alex\n---/);
 });
 
 async function shownWidth(target: Locator): Promise<number> {
@@ -638,7 +638,7 @@ test('on a skill page the values line up', async ({ page, api, workerServer }) =
   await withCleanup(async () => {
     writeFileSync(
       join(folder, 'SKILL.md'),
-      '---\nname: lined-up-skill\ndescription: Checks the value column.\nlicense: MIT\nowner: Dima\n---\n\n# Lined up skill\n',
+      '---\nname: lined-up-skill\ndescription: Checks the value column.\nlicense: MIT\nowner: Alex\n---\n\n# Lined up skill\n',
     );
     await page.goto('/#/__skills__/.agents/skills/lined-up-skill/SKILL.md');
     const panel = page.getByTestId('property-panel');
@@ -799,7 +799,7 @@ test('words in a wide table stay whole', async ({ page, api }) => {
       markdown: [
         '| Feature | Owner | Status | Finished | Description |',
         '| --- | --- | --- | --- | --- |',
-        '| Search | Dima | Planned | Tomorrow | Documentation |',
+        '| Search | Alex | Planned | Tomorrow | Documentation |',
         '',
       ].join('\n'),
     },

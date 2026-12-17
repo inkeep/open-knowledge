@@ -237,14 +237,14 @@ describe('resolveNavigationTarget', () => {
 
   test('resolves a bare-name target to a same-basename file in a subfolder', () => {
     const resolved = resolveNavigationTarget('analysis', {
-      pages: listedPages('andrew-data/project-x/analysis.md'),
-      pagesByBasename: new Map([['analysis', 'andrew-data/project-x/analysis.md']]),
+      pages: listedPages('team-data/project-x/analysis.md'),
+      pagesByBasename: new Map([['analysis', 'team-data/project-x/analysis.md']]),
     });
 
     expect(resolved).toEqual({
       kind: 'doc',
-      target: 'andrew-data/project-x/analysis.md',
-      docName: 'andrew-data/project-x/analysis.md',
+      target: 'team-data/project-x/analysis.md',
+      docName: 'team-data/project-x/analysis.md',
     });
   });
 

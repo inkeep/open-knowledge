@@ -147,9 +147,6 @@ function captureSchema(): {
     }
     marks[markName] = {
       attrs,
-      // `excludes: undefined` means "exclude marks of the same type" — PM
-      // canonicalizes this to the mark's own name. `''` means "coexist with
-      // everything" (Code mark's deliberate widening per CLAUDE.md STOP).
       excludes: typeof spec.excludes === 'string' ? spec.excludes : markName,
       group: spec.group ?? '',
       inclusive: spec.inclusive !== false,

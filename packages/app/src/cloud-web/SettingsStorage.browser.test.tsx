@@ -60,7 +60,7 @@ const CREATOR_LIMITS = { documentStorage: 2 * GB, assetStorage: 10 * GB };
 const PAID_LIMITS = { documentStorage: 10 * GB, assetStorage: 50 * GB };
 
 const MIA = { userId: 'usr_mia', name: 'Mia Park', image: null };
-const SHEILA = { userId: 'usr_sheila', name: 'Sheila Marsh', image: null };
+const SHELBY = { userId: 'usr_shelby', name: 'Shelby Woods', image: null };
 const ANA = { userId: 'usr_ana', name: 'Ana Ruiz', image: null };
 const BO = { userId: 'usr_bo', name: 'Bo Chen', image: null };
 
@@ -711,12 +711,12 @@ describe('Settings > Storage rows', () => {
     await wideViewport();
     mountStorage({
       brains: [
-        brain('b000000d-0000-4000-8000-000000000000', 'Short', { text: MB }, ownedBy(SHEILA)),
+        brain('b000000d-0000-4000-8000-000000000000', 'Short', { text: MB }, ownedBy(SHELBY)),
       ],
     });
 
     const list = await screen.findByRole('list', { name: 'Storage by brain' });
-    const name = within(list).getByText('Sheila Marsh', ON_SCREEN);
+    const name = within(list).getByText('Shelby Woods', ON_SCREEN);
     expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
   });
 
@@ -747,13 +747,13 @@ describe('Settings > Storage rows', () => {
   test('a brain with one owner names them in the row, with no count', async () => {
     mountStorage({
       brains: [
-        brain('b000000d-0000-4000-8000-000000000000', 'Short', { text: MB }, ownedBy(SHEILA)),
+        brain('b000000d-0000-4000-8000-000000000000', 'Short', { text: MB }, ownedBy(SHELBY)),
       ],
     });
 
     const list = await screen.findByRole('list', { name: 'Storage by brain' });
-    const row = rowOwnedBy(list, 'Owned by Sheila Marsh');
-    expect(visibleText(row)).toContain('Sheila Marsh');
+    const row = rowOwnedBy(list, 'Owned by Shelby Woods');
+    expect(visibleText(row)).toContain('Shelby Woods');
     expect(visibleText(row)).not.toMatch(/\+\d/);
     expect(row.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1);
   });

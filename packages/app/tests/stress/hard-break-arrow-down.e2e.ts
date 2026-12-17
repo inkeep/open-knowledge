@@ -27,10 +27,10 @@ Line after the tag is longer.
 
 | Topic | Decision | Owner |
 | - | - | - |
-| Short row | Keep as is. | Dima |
-| Naming consistency | ${CELL_LINES.join('<br>')} | Dima |
-| Leading break | <br>After the leading break. | Dima |
-| Last row | Nothing to do. | Dima |
+| Short row | Keep as is. | Alex |
+| Naming consistency | ${CELL_LINES.join('<br>')} | Alex |
+| Leading break | <br>After the leading break. | Alex |
+| Last row | Nothing to do. | Alex |
 
 Trailing paragraph after the table.
 `;

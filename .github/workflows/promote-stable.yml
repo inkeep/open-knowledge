@@ -197,7 +197,6 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
         with:
-          # Public client ID for inkeep-internal-ci (non-secret; supersedes the deprecated app-id input).
           client-id: Iv23liNt1mrrdgVKHn8K
           private-key: ${{ secrets.INTERNAL_CI_APP_PRIVATE_KEY }}
 

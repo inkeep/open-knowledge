@@ -15,7 +15,7 @@ const SOURCE_EDIT_ORIGIN = { source: 'connection' as const, context: { origin: '
 
 const sha = (n: number) => (Math.imul(n + 1, 2654435761) >>> 0).toString(16).padStart(8, '0');
 const commitRow = (n: number, author: string) =>
-  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | [\`${sha(n)}\`](https://github.com/inkeep/agents-private/commit/${sha(n)}) Fix tracker regression ${n} ([#${5000 + n}](https://github.com/inkeep/agents-private/pull/${5000 + n})) | Web UI | ${author} |`;
+  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | [\`${sha(n)}\`](https://github.com/acme/example-project/commit/${sha(n)}) Fix tracker regression ${n} ([#${5000 + n}](https://github.com/acme/example-project/pull/${5000 + n})) | Web UI | ${author} |`;
 
 interface TrackerEdits {
   readonly authors?: Record<number, string>;
@@ -43,7 +43,7 @@ function tracker({ authors = {}, cards = {} }: TrackerEdits = {}): string {
     '',
     '| Date | Commit | Area | Author |',
     '| - | - | - | - |',
-    ...Array.from({ length: 120 }, (_, i) => commitRow(400 - i, authors[i] ?? 'Andrew')),
+    ...Array.from({ length: 120 }, (_, i) => commitRow(400 - i, authors[i] ?? 'Alex')),
     '',
     '</details>',
     '',

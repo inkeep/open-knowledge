@@ -207,7 +207,7 @@ describe('the chat a write names', () => {
 });
 
 describe('presence groups agents the way history groups contributors', () => {
-  const omar = 'usr_7km2xp9qa4ls';
+  const alex = 'usr_7km2xp9qa4ls';
   const robert = 'usr_q9rt2mwx8lpz';
 
   function hostedRequest(
@@ -225,7 +225,7 @@ describe('presence groups agents the way history groups contributors', () => {
     const resolved = resolveActor({ principalId, client, headers });
     if (resolved.kind !== 'actor') throw new Error(resolved.detail);
     return {
-      ...brainCaller(principalId, headers, 'Omar', client, 'mcp', 'brain-1'),
+      ...brainCaller(principalId, headers, 'Alex', client, 'mcp', 'brain-1'),
       writer: resolved.actor,
     };
   }
@@ -246,8 +246,8 @@ describe('presence groups agents the way history groups contributors', () => {
       .actor?.name;
 
   test("one person's agent signed in on two machines with no session ID is one avatar, as history credits one contributor", () => {
-    const laptop = hostedRequest(omar, 'sign-in-laptop');
-    const desktop = hostedRequest(omar, 'sign-in-desktop');
+    const laptop = hostedRequest(alex, 'sign-in-laptop');
+    const desktop = hostedRequest(alex, 'sign-in-desktop');
 
     expect(historyContributor(laptop.writer)).toBe(historyContributor(desktop.writer));
     expect(callerPresenceKey(laptop)).toBe(callerPresenceKey(desktop));
@@ -256,17 +256,17 @@ describe('presence groups agents the way history groups contributors', () => {
   test.each([
     {
       case: 'two sign-ins with no session ID',
-      a: hostedRequest(omar, 'sign-in-1'),
-      b: hostedRequest(omar, 'sign-in-2'),
+      a: hostedRequest(alex, 'sign-in-1'),
+      b: hostedRequest(alex, 'sign-in-2'),
       together: true,
     },
     {
       case: 'one session ID under two agent names',
-      a: hostedRequest(omar, 'sign-in-1', {
+      a: hostedRequest(alex, 'sign-in-1', {
         'openknowledge-session-id': 'chat-1',
         'openknowledge-session-name': 'Claude Code',
       }),
-      b: hostedRequest(omar, 'sign-in-2', {
+      b: hostedRequest(alex, 'sign-in-2', {
         'openknowledge-session-id': 'chat-1',
         'openknowledge-session-name': 'Claude',
       }),
@@ -274,20 +274,20 @@ describe('presence groups agents the way history groups contributors', () => {
     },
     {
       case: 'two session IDs',
-      a: hostedRequest(omar, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' }),
-      b: hostedRequest(omar, 'sign-in-1', { 'openknowledge-session-id': 'chat-2' }),
+      a: hostedRequest(alex, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' }),
+      b: hostedRequest(alex, 'sign-in-1', { 'openknowledge-session-id': 'chat-2' }),
       together: false,
     },
     {
       case: 'two people sending one session ID',
-      a: hostedRequest(omar, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' }),
+      a: hostedRequest(alex, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' }),
       b: hostedRequest(robert, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' }),
       together: false,
     },
     {
       case: 'two agents with no session ID',
-      a: hostedRequest(omar, 'sign-in-1', {}, 'Claude Code'),
-      b: hostedRequest(omar, 'sign-in-1', {}, 'Codex'),
+      a: hostedRequest(alex, 'sign-in-1', {}, 'Claude Code'),
+      b: hostedRequest(alex, 'sign-in-1', {}, 'Codex'),
       together: false,
     },
   ])('$case: presence and history agree whether it is one agent', ({ a, b, together }) => {
@@ -296,7 +296,7 @@ describe('presence groups agents the way history groups contributors', () => {
   });
 
   test('a session name the request sends names the agent, as history names it, over the MCP client name', () => {
-    const request = hostedRequest(omar, 'sign-in-1', {
+    const request = hostedRequest(alex, 'sign-in-1', {
       'openknowledge-session-name': 'claude-code',
     });
 
@@ -305,7 +305,7 @@ describe('presence groups agents the way history groups contributors', () => {
   });
 
   test('with no session name the agent is named by its MCP client, as history names it', () => {
-    const request = hostedRequest(omar, 'sign-in-1', {}, 'Codex');
+    const request = hostedRequest(alex, 'sign-in-1', {}, 'Codex');
 
     expect(historyAgentName(request.writer)).toBe('Codex');
     expect(callerSessionIdentity(request, undefined).clientName).toBe('Codex');
@@ -313,7 +313,7 @@ describe('presence groups agents the way history groups contributors', () => {
 
   test("a write's flash, presence and avatar color share the avatar key", () => {
     const { writer, calls } = recordingWriter();
-    const request = hostedRequest(omar, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' });
+    const request = hostedRequest(alex, 'sign-in-1', { 'openknowledge-session-id': 'chat-1' });
 
     callerWritePresence(writer, request, undefined).writing('notes/plan');
 

@@ -53,7 +53,7 @@ beforeEach(() => {
       lastStatus: null,
       threadId: null,
       displayDraft: {
-        body: 'Hi Dima and Plan',
+        body: 'Hi Alex and Plan',
         mentions: [
           { userId: 'usr_7km2xp9qa4ls', start: 3, end: 7 },
           { kind: 'file', target: 'notes/plan', start: 12, end: 16 },

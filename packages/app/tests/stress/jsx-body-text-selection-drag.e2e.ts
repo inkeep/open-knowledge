@@ -4,14 +4,14 @@ import { type ApiHelpers, expect, selectText, test, waitForActiveEditor } from '
 
 const CALLOUT_MARKDOWN = `> [!question] Should the closing tag work on the next line?
 > **Why it's open:** A pasted block should work when the closing tag follows the last sentence on the next line without a blank line in between.
-> **Who decides:** Dima.
+> **Who decides:** Alex.
 
 after
 `;
 
 const FOOTNOTE_CALLOUT_MARKDOWN = `> [!question] Should the closing tag work on the next line?
 > **Why it's open:** A pasted block should work when the closing tag follows the last sentence on the next line without a blank line in between.[^1]
-> **Who decides:** Dima.[^1][^2]
+> **Who decides:** Alex.[^1][^2]
 
 after
 
@@ -266,8 +266,8 @@ test('dragging selected callout text starts a text drag, not a callout drag', as
   api,
 }) => {
   await openCallout(page, api);
-  await selectText(page, 'Dima');
-  const from = await selectionCenter(page, 'Dima');
+  await selectText(page, 'Alex');
+  const from = await selectionCenter(page, 'Alex');
   const to = await afterParagraphEnd(page);
 
   await dragSelection(page, from, to);

@@ -5,14 +5,14 @@ import { type ApiHelpers, expect, test, waitForActiveProviderSynced } from './_h
 const UNCHECKED = `- [ ] Deep linking
   - [ ] within the app
     - [ ] links to another brain
-      - [ ] assigned to Dima
+      - [ ] assigned to Alex
   - from Slack
     - [ ] app already installed
 - [ ] Offline
 `;
 
 const INITIALLY_CHECKED = ['links to another brain'];
-const WITHIN_THE_APP_BRANCH = ['within the app', 'links to another brain', 'assigned to Dima'];
+const WITHIN_THE_APP_BRANCH = ['within the app', 'links to another brain', 'assigned to Alex'];
 const DEEP_LINKING_BRANCH = ['Deep linking', ...WITHIN_THE_APP_BRANCH, 'app already installed'];
 const TASK_COUNT = 6;
 
@@ -83,7 +83,7 @@ test('a nested task item passes its new state down its own branch only', async (
   await expectChecked(editor, [sibling]);
 
   await thirdLevel.click();
-  await expectChecked(editor, ['links to another brain', 'assigned to Dima', sibling]);
+  await expectChecked(editor, ['links to another brain', 'assigned to Alex', sibling]);
 });
 
 test('each click is its own undo step', async ({ page, api }) => {

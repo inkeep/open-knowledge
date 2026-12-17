@@ -56,7 +56,7 @@ describe.skipIf(process.platform === 'win32')(
   () => {
     test('a file the brain always skips is ignored as built-in without consulting git', async () => {
       const brain = scratchBrain();
-      const threads = brain.file('.frizz/threads/t1/sequence.md');
+      const worktreeFile = brain.file('.worktrees/feature/docs/sequence.md');
       const dependency = brain.file('node_modules/pkg/readme.md');
       const served = brain.file('notes/idea.md');
       const git = unansweringGitOnPath(brain.root);
@@ -65,7 +65,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(git.invocations()).not.toEqual([]);
       const consultedForServed = git.invocations().length;
 
-      await expect(judgeBrainFile(brain.folder, threads)).resolves.toEqual({
+      await expect(judgeBrainFile(brain.folder, worktreeFile)).resolves.toEqual({
         kind: 'ignored',
         by: 'built-in',
       });

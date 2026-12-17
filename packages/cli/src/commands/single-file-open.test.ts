@@ -361,7 +361,7 @@ describe.skipIf(process.platform === 'win32')(
     });
 
     test.each([
-      ['.frizz/threads/t1/sequence.md', "OpenKnowledge's own rules skip this file"],
+      ['.worktrees/feature/docs/sequence.md', "OpenKnowledge's own rules skip this file"],
       ['node_modules/pkg/readme.md', "OpenKnowledge's own rules skip this file"],
       ['drafts/plan.md', 'A Git ignore rule matches this file'],
     ])('%s is refused with the reason and opens nothing', async (relative, reason) => {

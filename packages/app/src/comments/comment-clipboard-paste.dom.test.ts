@@ -5,8 +5,8 @@ import {
 } from './comment-clipboard-paste';
 
 const USER_ID = 'usr_mu72zqskkdfx';
-const MEMBERS = new Map([[USER_ID, 'Sheila Marsh']]);
-const DOC_HTML = `<p>An LLM generates <strong>likely</strong> text. <span data-user-id="${USER_ID}" data-user-mention="">Sheila Marsh</span></p>\n<p>It can be wrong.</p>`;
+const MEMBERS = new Map([[USER_ID, 'Shelby Woods']]);
+const DOC_HTML = `<p>An LLM generates <strong>likely</strong> text. <span data-user-id="${USER_ID}" data-user-mention="">Shelby Woods</span></p>\n<p>It can be wrong.</p>`;
 
 const person = (text: string) => ({
   type: 'text',
@@ -20,32 +20,32 @@ describe('commentContentFromClipboardHtml', () => {
       { type: 'text', text: 'An LLM generates ' },
       { type: 'text', text: 'likely' },
       { type: 'text', text: ' text. ' },
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
       { type: 'hardBreak' },
       { type: 'text', text: 'It can be wrong.' },
     ]);
   });
 
   test('a mention copied from another comment is recognized too', () => {
-    const html = `<p>ping <span data-comment-person="${USER_ID}">Sheila</span></p>`;
+    const html = `<p>ping <span data-comment-person="${USER_ID}">Shelby</span></p>`;
 
     expect(commentContentFromClipboardHtml(html, MEMBERS)).toEqual([
       { type: 'text', text: 'ping ' },
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
     ]);
   });
 
   test('someone who is not a member of this project pastes as their name only', () => {
     expect(commentContentFromClipboardHtml(DOC_HTML, new Map())).toContainEqual({
       type: 'text',
-      text: 'Sheila Marsh',
+      text: 'Shelby Woods',
     });
   });
 
   test('a private thread pastes mentions as plain names', () => {
     const content = commentContentFromClipboardHtml(DOC_HTML, null) ?? [];
 
-    expect(content).toContainEqual({ type: 'text', text: 'Sheila Marsh' });
+    expect(content).toContainEqual({ type: 'text', text: 'Shelby Woods' });
     expect(JSON.stringify(content)).not.toContain('commentPerson');
   });
 
@@ -56,10 +56,10 @@ describe('commentContentFromClipboardHtml', () => {
   });
 
   test('an unmarked mention inside HTML copied from an OK editor is recognized', () => {
-    const html = `<p data-pm-slice="1 1 []"><span data-user-id="${USER_ID}">Sheila Marsh</span> nheokod</p>`;
+    const html = `<p data-pm-slice="1 1 []"><span data-user-id="${USER_ID}">Shelby Woods</span> nheokod</p>`;
 
     expect(commentContentFromClipboardHtml(html, MEMBERS)).toEqual([
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
       { type: 'text', text: ' nheokod' },
     ]);
   });
@@ -74,7 +74,7 @@ describe('commentContentFromPlainText', () => {
   test('a pasted token of a project member becomes a comment mention with the member name', () => {
     expect(commentContentFromPlainText(`ask <@${USER_ID}> about it`, MEMBERS)).toEqual([
       { type: 'text', text: 'ask ' },
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
       { type: 'text', text: ' about it' },
     ]);
   });
@@ -84,7 +84,7 @@ describe('commentContentFromPlainText', () => {
       { type: 'text', text: 'first' },
       { type: 'hardBreak' },
       { type: 'hardBreak' },
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
       { type: 'hardBreak' },
       { type: 'text', text: 'last' },
     ]);
@@ -99,7 +99,7 @@ describe('commentContentFromPlainText', () => {
 
   test('a member token next to an unknown one converts only the member', () => {
     expect(commentContentFromPlainText(`<@${USER_ID}> and <@usr_q9rt2mwx8lpz>`, MEMBERS)).toEqual([
-      person('Sheila Marsh'),
+      person('Shelby Woods'),
       { type: 'text', text: ' and <@usr_q9rt2mwx8lpz>' },
     ]);
   });

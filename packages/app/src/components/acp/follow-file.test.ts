@@ -515,44 +515,44 @@ describe('decideFollowNavigation', () => {
   });
 
   test('first follow of a turn navigates and records the target', () => {
-    expect(decideFollowNavigation('serafin', 'sheila-show-and-tell', initial)).toEqual({
-      navigateTo: 'serafin',
-      state: { lastFollowed: 'serafin', yielded: false, reArmed: false },
+    expect(decideFollowNavigation('sprint-notes', 'demo-outline', initial)).toEqual({
+      navigateTo: 'sprint-notes',
+      state: { lastFollowed: 'sprint-notes', yielded: false, reArmed: false },
     });
   });
 
   test('same target again → no re-navigation', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
-    expect(decideFollowNavigation('serafin', 'serafin', state)).toEqual({
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: false, reArmed: false };
+    expect(decideFollowNavigation('sprint-notes', 'sprint-notes', state)).toEqual({
       navigateTo: null,
       state,
     });
   });
 
   test('agent moves to a new file while the reader stayed on track → follows along', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
-    expect(decideFollowNavigation('orbit/plan', 'serafin', state)).toEqual({
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: false, reArmed: false };
+    expect(decideFollowNavigation('orbit/plan', 'sprint-notes', state)).toEqual({
       navigateTo: 'orbit/plan',
       state: { lastFollowed: 'orbit/plan', yielded: false, reArmed: false },
     });
   });
 
   test('reader navigated off-track → yields, and stays yielded for later targets', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
-    const first = decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', state);
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: false, reArmed: false };
+    const first = decideFollowNavigation('orbit/plan', 'demo-outline', state);
     expect(first).toEqual({
       navigateTo: null,
-      state: { lastFollowed: 'serafin', yielded: true, reArmed: false },
+      state: { lastFollowed: 'sprint-notes', yielded: true, reArmed: false },
     });
-    const second = decideFollowNavigation('orbit/deep', 'sheila-show-and-tell', first.state);
+    const second = decideFollowNavigation('orbit/deep', 'demo-outline', first.state);
     expect(second).toEqual({
       navigateTo: null,
-      state: { lastFollowed: 'serafin', yielded: true, reArmed: false },
+      state: { lastFollowed: 'sprint-notes', yielded: true, reArmed: false },
     });
   });
 
   test('the user navigating to the exact new target is not treated as off-track', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: false, reArmed: false };
     const decision = decideFollowNavigation('orbit/plan', 'orbit/plan', state);
     expect(decision).toEqual({
       navigateTo: null,
@@ -564,14 +564,14 @@ describe('decideFollowNavigation', () => {
   });
 
   test('an unknown current doc (null hash) on first follow still navigates', () => {
-    expect(decideFollowNavigation('serafin', null, initial)).toEqual({
-      navigateTo: 'serafin',
-      state: { lastFollowed: 'serafin', yielded: false, reArmed: false },
+    expect(decideFollowNavigation('sprint-notes', null, initial)).toEqual({
+      navigateTo: 'sprint-notes',
+      state: { lastFollowed: 'sprint-notes', yielded: false, reArmed: false },
     });
   });
 
   test('a null current hash after a prior follow still follows the next target', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: false, reArmed: false };
     const decision = decideFollowNavigation('orbit/plan', null, state);
     expect(decision).toEqual({
       navigateTo: 'orbit/plan',
@@ -580,7 +580,7 @@ describe('decideFollowNavigation', () => {
   });
 
   test('a null current hash while yielded stays yielded (unknown hash does not un-latch)', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: true, reArmed: false };
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: true, reArmed: false };
     expect(decideFollowNavigation('orbit/plan', null, state)).toEqual({
       navigateTo: null,
       state,
@@ -588,7 +588,7 @@ describe('decideFollowNavigation', () => {
   });
 
   test('user opening the agent target while yielded does not clear the yield latch', () => {
-    const state: FollowNavState = { lastFollowed: 'serafin', yielded: true, reArmed: false };
+    const state: FollowNavState = { lastFollowed: 'sprint-notes', yielded: true, reArmed: false };
     expect(decideFollowNavigation('orbit/plan', 'orbit/plan', state)).toEqual({
       navigateTo: null,
       state,
@@ -596,23 +596,23 @@ describe('decideFollowNavigation', () => {
   });
 
   test('re-armed state (fresh cold turn) follows a new target from a parked reader', () => {
-    expect(decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', initial)).toEqual({
+    expect(decideFollowNavigation('orbit/plan', 'demo-outline', initial)).toEqual({
       navigateTo: 'orbit/plan',
       state: { lastFollowed: 'orbit/plan', yielded: false, reArmed: false },
     });
   });
 
   test('turn boundary re-arm dedupes the stale followTarget (no yank to yesterday`s work)', () => {
-    const yielded: FollowNavState = { lastFollowed: 'serafin', yielded: true, reArmed: false };
+    const yielded: FollowNavState = { lastFollowed: 'sprint-notes', yielded: true, reArmed: false };
     const rearmed: FollowNavState = { ...yielded, yielded: false, reArmed: true };
-    const staleTick = decideFollowNavigation('serafin', 'sheila-show-and-tell', rearmed);
+    const staleTick = decideFollowNavigation('sprint-notes', 'demo-outline', rearmed);
     expect(staleTick).toEqual({ navigateTo: null, state: rearmed });
-    const fresh = decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', staleTick.state);
+    const fresh = decideFollowNavigation('orbit/plan', 'demo-outline', staleTick.state);
     expect(fresh).toEqual({
       navigateTo: 'orbit/plan',
       state: { lastFollowed: 'orbit/plan', yielded: false, reArmed: false },
     });
-    const later = decideFollowNavigation('orbit/deep', 'sheila-show-and-tell', fresh.state);
+    const later = decideFollowNavigation('orbit/deep', 'demo-outline', fresh.state);
     expect(later).toEqual({
       navigateTo: null,
       state: { lastFollowed: 'orbit/plan', yielded: true, reArmed: false },

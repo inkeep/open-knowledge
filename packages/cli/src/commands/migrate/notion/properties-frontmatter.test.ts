@@ -9,7 +9,7 @@ describe('propertiesToFrontmatter', () => {
       '# What are the perils of building today',
       '',
       'Status: Todo',
-      'Owner: Omar Nasser',
+      'Owner: Alex Rivera',
       'Priority: Medium',
       '',
       '## Task description',
@@ -22,7 +22,7 @@ describe('propertiesToFrontmatter', () => {
       [
         '---',
         'Status: Todo',
-        'Owner: Omar Nasser',
+        'Owner: Alex Rivera',
         'Priority: Medium',
         '---',
         '',

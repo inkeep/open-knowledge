@@ -96,16 +96,16 @@ describe('resolveTargetNavigationIntent', () => {
   test('routes a bare-name target through the basename index when present (URL-hash parity with chip click)', () => {
     expect(
       resolveTargetNavigationIntent('analysis', {
-        pages: new Set(['andrew-data/project-x/analysis']),
-        pagesByBasename: new Map([['analysis', 'andrew-data/project-x/analysis']]),
+        pages: new Set(['team-data/project-x/analysis']),
+        pagesByBasename: new Map([['analysis', 'team-data/project-x/analysis']]),
       }),
     ).toEqual({
       resolvedTarget: {
         kind: 'doc',
-        target: 'andrew-data/project-x/analysis',
-        docName: 'andrew-data/project-x/analysis',
+        target: 'team-data/project-x/analysis',
+        docName: 'team-data/project-x/analysis',
       },
-      hashDocName: 'andrew-data/project-x/analysis',
+      hashDocName: 'team-data/project-x/analysis',
       hash: null,
       displayState: 'doc',
     });

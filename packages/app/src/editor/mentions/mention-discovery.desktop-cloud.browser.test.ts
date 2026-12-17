@@ -10,10 +10,10 @@ import { installClients } from '@/lib/data/clients/installed-clients';
 import { createLocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import { __resetMentionDirectoryForTests, loadMentionPeople } from './mention-discovery';
 
-const sheila = {
+const shelby = {
   userId: 'usr_7km2xp9qa4ls',
-  displayName: 'Sheila',
-  email: 'sheila@example.com',
+  displayName: 'Shelby',
+  email: 'shelby@example.com',
   mentionToken: '<@usr_7km2xp9qa4ls>',
 };
 
@@ -49,7 +49,7 @@ test('a desktop window showing a Cloud brain persists people under the brain and
       backgroundHost: { status: async () => null, onStatus: () => () => undefined },
     }),
   );
-  endpoint.answerCloud('brains.members.list', () => brainMemberPage([sheila]));
+  endpoint.answerCloud('brains.members.list', () => brainMemberPage([shelby]));
   enterBrain({
     brain: {
       host: 'cloud',
@@ -71,11 +71,11 @@ test('a desktop window showing a Cloud brain persists people under the brain and
   });
 
   const key = `ok@https%3A%2F%2Fok.example.com/a/ada/b/${BRAIN_ID}:cache-v1:mention-people:4`;
-  expect(await loadMentionPeople()).toEqual([sheila]);
+  expect(await loadMentionPeople()).toEqual([shelby]);
   expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toMatchObject({
     value: {
-      candidates: [sheila],
-      people: [{ userId: sheila.userId, displayName: sheila.displayName, removed: false }],
+      candidates: [shelby],
+      people: [{ userId: shelby.userId, displayName: shelby.displayName, removed: false }],
     },
   });
 });

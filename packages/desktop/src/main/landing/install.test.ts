@@ -745,13 +745,13 @@ describe('a file handed to the app that its brain ignores', () => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-landing-install-')));
     mkdirSync(join(root, '.openknowledge'));
     writeFileSync(join(root, '.openknowledge', 'config.yml'), 'validation:\n  links: off\n');
-    const threads = join(root, '.frizz', 'threads', 't1');
-    mkdirSync(threads, { recursive: true });
-    writeFileSync(join(root, '.frizz', '.gitignore'), '*\n');
-    const file = join(threads, 'sequence.md');
+    const worktreeDocs = join(root, '.worktrees', 'feature', 'docs');
+    mkdirSync(worktreeDocs, { recursive: true });
+    writeFileSync(join(root, '.worktrees', '.gitignore'), '*\n');
+    const file = join(worktreeDocs, 'sequence.md');
     writeFileSync(file, '# Sequence\n');
     const r = installRig({
-      owners: { [threads]: Promise.resolve({ kind: 'untied', asked: threads }) },
+      owners: { [worktreeDocs]: Promise.resolve({ kind: 'untied', asked: worktreeDocs }) },
     });
     r.landing.routeLink({ kind: 'file', path: file });
     await vi.waitFor(() => expect(r.verdicts).toHaveLength(1));

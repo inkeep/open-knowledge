@@ -108,12 +108,12 @@ describe('brainCatalogCue', () => {
     const cue =
       brainCatalogCue(
         [
-          { name: 'eng-kbs', description: "Engineering's specs and reports" },
+          { name: 'team-docs', description: "Engineering's specs and reports" },
           { name: 'support', description: '  ' },
         ],
         1000,
       ) ?? '';
-    expect(cue).toContain(`- "eng-kbs": Engineering's specs and reports`);
+    expect(cue).toContain(`- "team-docs": Engineering's specs and reports`);
     expect(cue).toMatch(/- "support"$/m);
     expect(cue).not.toContain('"support":');
   });

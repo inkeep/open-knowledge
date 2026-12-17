@@ -27,10 +27,10 @@ const BRAIN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_BRAIN = '6fa459ea-ee8a-4ca4-894e-db77e160355e';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const sheila = {
+const shelby = {
   userId: 'usr_7km2xp9qa4ls',
-  displayName: 'Sheila',
-  email: 'sheila@example.com',
+  displayName: 'Shelby',
+  email: 'shelby@example.com',
   mentionToken: '<@usr_7km2xp9qa4ls>',
 };
 
@@ -48,7 +48,7 @@ function persistedPeople(savedAt: number): string {
   return JSON.stringify({
     savedAt,
     expiresAt: savedAt + 7 * DAY_MS,
-    value: { candidates: [sheila], people: named([sheila]) },
+    value: { candidates: [shelby], people: named([shelby]) },
   });
 }
 
@@ -96,7 +96,7 @@ beforeEach(() => {
     vi.fn(async (url: URL | string) => {
       const { pathname } = new URL(String(url), window.location.href);
       if (!pathname.endsWith('/members')) throw new Error(`unexpected request to ${pathname}`);
-      return Response.json(brainMemberPage([sheila]));
+      return Response.json(brainMemberPage([shelby]));
     }),
   );
   setCommentsAvailable(true);
@@ -116,11 +116,11 @@ afterEach(() => {
 test("a Cloud brain's people are kept under that brain and its account", async () => {
   showCloudBrain('usr_1');
 
-  expect(await loadMentionPeople()).toEqual([sheila]);
+  expect(await loadMentionPeople()).toEqual([shelby]);
 
   expect(Object.keys(localStorage)).toEqual([peopleName('usr_1', BRAIN)]);
   expect(JSON.parse(localStorage.getItem(peopleName('usr_1', BRAIN)) ?? 'null')).toMatchObject({
-    value: { candidates: [sheila], people: named([sheila]) },
+    value: { candidates: [shelby], people: named([shelby]) },
   });
 });
 
@@ -138,7 +138,7 @@ test('persisted people stay with their brain and their account, apart from an ac
   showCloudBrain('usr_12');
   expect(getCachedMentionPeople()).toEqual([]);
   showCloudBrain('usr_1');
-  expect(getCachedMentionPeople()).toEqual([sheila]);
+  expect(getCachedMentionPeople()).toEqual([shelby]);
 });
 
 test("loading people removes another account's copy of this brain and lists other brains left past the maximum age", async () => {

@@ -31,9 +31,7 @@ describe('contributorKindOf', () => {
   });
 
   test('a human, an unnamed member or an imported writer label falls back to a person', () => {
-    expect(contributorKindOf(credit(person('principal-7f3a', 'Serafin Garcia'), null))).toBe(
-      'person',
-    );
+    expect(contributorKindOf(credit(person('principal-7f3a', 'Alex Rivera'), null))).toBe('person');
     expect(contributorKindOf(credit(person('usr_x', ''), null))).toBe('person');
     expect(contributorKindOf(credit(null, 'Git author (imported)'))).toBe('person');
   });

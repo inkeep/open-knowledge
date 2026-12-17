@@ -774,7 +774,7 @@ describe('menu items', () => {
 });
 
 describe('state, dot and accessible label', () => {
-  test('every state maps to one of Andrew’s tones', () => {
+  test('every state maps to one of the four status tones', () => {
     const expected: Record<MenuState, ReturnType<typeof menuGlyph>> = {
       quiet: 'none',
       offline: 'gray',

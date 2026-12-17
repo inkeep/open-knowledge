@@ -632,25 +632,25 @@ function heldPeopleResponse() {
 }
 
 test('after a reload a persisted name shows at once and follows a rename when the list revalidates', async () => {
-  reloadWithPersistedName('Sheila Lee');
+  reloadWithPersistedName('Shelby Lee');
   const { fetchMock, release } = heldPeopleResponse();
   const host = mount();
   const mention = () => host.querySelector('[data-user-mention]');
-  expect(mention()?.textContent).toBe('Sheila Lee');
+  expect(mention()?.textContent).toBe('Shelby Lee');
   expect(mention()?.getAttribute('data-unavailable')).toBe('false');
 
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-  release([{ userId, displayName: 'Sheila Renamed' }]);
-  await vi.waitFor(() => expect(mention()?.textContent).toBe('Sheila Renamed'));
+  release([{ userId, displayName: 'Shelby Renamed' }]);
+  await vi.waitFor(() => expect(mention()?.textContent).toBe('Shelby Renamed'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 test('after a reload a persisted person removed from the brain becomes unavailable once the list revalidates', async () => {
-  reloadWithPersistedName('Sheila Lee');
+  reloadWithPersistedName('Shelby Lee');
   const { fetchMock, release } = heldPeopleResponse();
   const host = mount();
   const mention = () => host.querySelector('[data-user-mention]');
-  expect(mention()?.textContent).toBe('Sheila Lee');
+  expect(mention()?.textContent).toBe('Shelby Lee');
 
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   release([]);

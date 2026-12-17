@@ -102,16 +102,16 @@ test('the brains tool carries each brain description, and search carries names o
   const tools = await listTools({
     projectIndex: async () => [
       {
-        name: 'eng-kbs',
-        qualifiedName: 'inkeep/eng-kbs',
+        name: 'team-docs',
+        qualifiedName: 'acme/team-docs',
         description: 'Engineering specs and reports',
       },
-      { name: 'support', qualifiedName: 'inkeep/support' },
+      { name: 'support', qualifiedName: 'acme/support' },
     ],
   });
-  expect(describe(tools, 'brains')).toContain('- "eng-kbs": Engineering specs and reports');
+  expect(describe(tools, 'brains')).toContain('- "team-docs": Engineering specs and reports');
   expect(describe(tools, 'brains')).toMatch(/- "support"$/m);
-  expect(describe(tools, 'search')).toContain('"eng-kbs", "support".');
+  expect(describe(tools, 'search')).toContain('"support", "team-docs".');
   expect(describe(tools, 'search')).not.toContain('Engineering specs');
 });
 

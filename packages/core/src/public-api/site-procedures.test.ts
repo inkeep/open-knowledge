@@ -30,7 +30,7 @@ const PAGES = {
       liveSourceHash: 'a'.repeat(64),
       lastSnapshotId: 'n1',
       publishedAt: PUBLISHED_AT,
-      publishedBy: { userId: 'user-dima', name: 'Dima', image: null, email: 'dima@example.test' },
+      publishedBy: { userId: 'user-alex', name: 'Alex', image: null, email: 'alex@example.test' },
       unpublishedAt: null,
       createdAt: PUBLISHED_AT,
     },

@@ -53,7 +53,6 @@ describe('folder scope', () => {
     expect(scope.refusal('.env', 'file')).toBe('ignored');
     expect(scope.isDirExcluded('node_modules')).toBe(true);
     expect(scope.isDirExcluded('.git')).toBe(true);
-    expect(scope.isDirExcluded('.frizz')).toBe(true);
     expect(scope.isDirExcluded('.worktrees')).toBe(true);
   });
 

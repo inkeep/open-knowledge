@@ -67,9 +67,6 @@ for (const [name, markType] of Object.entries(schema.marks)) {
   }
   marks[name] = {
     attrs,
-    // `excludes: undefined` means "exclude marks of the same type" — PM
-    // canonicalizes this to the mark's own name. `''` means "coexist with
-    // everything" (Code mark's deliberate widening per CLAUDE.md STOP).
     excludes: typeof markType.spec.excludes === 'string' ? markType.spec.excludes : name,
     group: markType.spec.group ?? '',
     inclusive: markType.spec.inclusive !== false,

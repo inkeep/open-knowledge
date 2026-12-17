@@ -19,10 +19,10 @@ vi.doMock('@lingui/react/macro', () => ({
   }),
 }));
 
-const sheila = {
+const shelby = {
   userId: 'usr_7km2xp9qa4ls',
-  displayName: 'Sheila',
-  email: 'sheila@example.com',
+  displayName: 'Shelby',
+  email: 'shelby@example.com',
   mentionToken: '<@usr_7km2xp9qa4ls>',
 };
 const listCandidates = vi.fn<() => Promise<CommentsResult<readonly CommentMentionCandidate[]>>>();
@@ -70,7 +70,7 @@ vi.doMock('../editor/extensions/wiki-link-suggestion', () => ({
 
 beforeEach(() => {
   localStorage.clear();
-  listCandidates.mockImplementation(async () => ({ ok: true, value: [sheila] }));
+  listCandidates.mockImplementation(async () => ({ ok: true, value: [shelby] }));
   answerPeopleRequests();
   setBrowserBrainId('project-a');
   setCommentsAvailable(true);
@@ -119,13 +119,13 @@ test('selecting a person records their ID and editing the tag removes its link',
   const field = screen.getByRole('textbox', { name: 'Comment' });
   paragraph(field).textContent = 'Hi @She';
   fireEvent.input(field);
-  fireEvent.click(await screen.findByRole('option', { name: 'Mention Sheila' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Mention Shelby' }));
 
-  expect(field.textContent).toBe('Hi Sheila');
-  expect(field.querySelector('[data-comment-person]')?.textContent).toBe('Sheila');
+  expect(field.textContent).toBe('Hi Shelby');
+  expect(field.querySelector('[data-comment-person]')?.textContent).toBe('Shelby');
   expect(current.mentions).toEqual([{ userId: 'usr_7km2xp9qa4ls', start: 3, end: 9 }]);
 
-  paragraph(field).textContent = 'Hi Sheilxa';
+  paragraph(field).textContent = 'Hi Shelbxy';
   fireEvent.input(field);
   await waitFor(() => expect(current.mentions).toEqual([]));
 });
@@ -203,13 +203,13 @@ test('IME Enter does not select a mention or submit', async () => {
   const field = screen.getByRole('textbox', { name: 'Comment' });
   paragraph(field).textContent = '@She';
   fireEvent.input(field);
-  await screen.findByRole('option', { name: 'Mention Sheila' });
+  await screen.findByRole('option', { name: 'Mention Shelby' });
   field.focus();
   fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
   expect(field.textContent).toBe('@She');
   expect(submit).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('option', { name: 'Mention Sheila' }));
-  expect(field.textContent).toBe('Sheila');
+  fireEvent.click(screen.getByRole('option', { name: 'Mention Shelby' }));
+  expect(field.textContent).toBe('Shelby');
   expect(submit).not.toHaveBeenCalled();
 });
 
@@ -223,7 +223,7 @@ function pasteHtml(field: HTMLElement, html: string, plain: string): void {
 }
 
 const COPIED_MENTION_HTML =
-  '<p>ask <span data-user-id="usr_7km2xp9qa4ls" data-user-mention="">Sheila Marsh</span> about it</p>';
+  '<p>ask <span data-user-id="usr_7km2xp9qa4ls" data-user-mention="">Shelby Woods</span> about it</p>';
 
 async function renderCommentInput() {
   const { CommentMentionInput } = await import('./CommentMentionInput');
@@ -262,16 +262,16 @@ async function renderCommentInput() {
 test('pasting a copied mention of a member creates a comment mention', async () => {
   const { field, drafts } = await renderCommentInput();
 
-  pasteHtml(field, COPIED_MENTION_HTML, 'ask Sheila Marsh about it');
+  pasteHtml(field, COPIED_MENTION_HTML, 'ask Shelby Woods about it');
 
   await waitFor(() =>
     expect(drafts.at(-1)).toEqual({
-      body: 'ask Sheila about it',
+      body: 'ask Shelby about it',
       mentions: [{ userId: 'usr_7km2xp9qa4ls', start: 4, end: 10 }],
     }),
   );
   expect(field.querySelector('[data-comment-person="usr_7km2xp9qa4ls"]')?.textContent).toBe(
-    'Sheila',
+    'Shelby',
   );
 });
 
@@ -279,10 +279,10 @@ test('pasting a copied mention into a comment switched to private keeps only the
   const { field, drafts, makePrivate } = await renderCommentInput();
   makePrivate();
 
-  pasteHtml(field, COPIED_MENTION_HTML, 'ask Sheila Marsh about it');
+  pasteHtml(field, COPIED_MENTION_HTML, 'ask Shelby Woods about it');
 
   await waitFor(() =>
-    expect(drafts.at(-1)).toEqual({ body: 'ask Sheila Marsh about it', mentions: [] }),
+    expect(drafts.at(-1)).toEqual({ body: 'ask Shelby Woods about it', mentions: [] }),
   );
   expect(field.querySelector('[data-comment-person]')).toBeNull();
 });
@@ -294,7 +294,7 @@ test('pasting plain text with a member token creates a comment mention', async (
 
   await waitFor(() =>
     expect(drafts.at(-1)).toEqual({
-      body: 'ask Sheila about it',
+      body: 'ask Shelby about it',
       mentions: [{ userId: 'usr_7km2xp9qa4ls', start: 4, end: 10 }],
     }),
   );
@@ -342,7 +342,7 @@ test('opens with the people already known for this project while they revalidate
   render(<PeopleHarness CommentMentionInput={CommentMentionInput} />);
   await typeQuery('Hi @She');
 
-  expect(screen.getByRole('option', { name: 'Mention Sheila' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Mention Shelby' })).toBeTruthy();
   expect(screen.queryByText('Loading...')).toBeNull();
   expect(listCandidates).toHaveBeenCalledTimes(2);
 });
@@ -361,10 +361,10 @@ test('explains missing people after a failed load and loads them on Retry', asyn
   await typeQuery('Hi @She');
 
   expect(await screen.findByText('Unable to load mentions')).toBeTruthy();
-  expect(screen.queryByRole('option', { name: 'Mention Sheila' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'Mention Shelby' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-  expect(await screen.findByRole('option', { name: 'Mention Sheila' })).toBeTruthy();
+  expect(await screen.findByRole('option', { name: 'Mention Shelby' })).toBeTruthy();
   expect(screen.queryByRole('status')).toBeNull();
   expect(listCandidates).toHaveBeenCalledTimes(3);
 });
@@ -388,7 +388,7 @@ test('keeps showing known people when a revalidation fails', async () => {
   await typeQuery('Hi @She');
 
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Mention Sheila' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Mention Shelby' })).toBeTruthy();
 });
 
 test('reads files from the project file list instead of fetching them per keystroke', async () => {
@@ -465,7 +465,7 @@ test('after a reload the composer shows the persisted people at once and then re
   expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual({
     savedAt: expect.any(Number),
     expiresAt: expect.any(Number),
-    value: { candidates: [sheila], people: named([sheila]), peopleComplete: false },
+    value: { candidates: [shelby], people: named([shelby]), peopleComplete: false },
   });
 
   await reloadPage();
@@ -481,16 +481,16 @@ test('after a reload the composer shows the persisted people at once and then re
   render(<PeopleHarness CommentMentionInput={CommentMentionInput} />);
   await typeQuery('Hi @');
 
-  expect(screen.getByRole('option', { name: 'Mention Sheila' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Mention Shelby' })).toBeTruthy();
   expect(screen.queryByText('Loading...')).toBeNull();
   expect(listCandidates).toHaveBeenCalledTimes(2);
 
-  await act(async () => release({ ok: true, value: [sheila, priya] }));
+  await act(async () => release({ ok: true, value: [shelby, priya] }));
   expect(await screen.findByRole('option', { name: 'Mention Priya' })).toBeTruthy();
   expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual({
     savedAt: now + 10 * 60_000,
     expiresAt: now + 10 * 60_000 + 7 * DAY_MS,
-    value: { candidates: [sheila, priya], people: named([sheila, priya]), peopleComplete: false },
+    value: { candidates: [shelby, priya], people: named([shelby, priya]), peopleComplete: false },
   });
 });
 
@@ -512,26 +512,26 @@ test('a reload during an outage still offers the persisted people', async () => 
   await typeQuery('Hi @She');
 
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Mention Sheila' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Mention Shelby' })).toBeTruthy();
 });
 
 test('a persisted list older than seven days is not shown and is removed', async () => {
   const { CommentMentionInput } = await import('./CommentMentionInput');
   const key = signInAs('ada');
-  localStorage.setItem(key, persistedPeople(Date.now() - 8 * DAY_MS, [sheila]));
+  localStorage.setItem(key, persistedPeople(Date.now() - 8 * DAY_MS, [shelby]));
   listCandidates.mockImplementation(() => new Promise(() => {}));
   render(<PeopleHarness CommentMentionInput={CommentMentionInput} />);
   await typeQuery('Hi @She');
 
   expect(screen.getByText('Loading...')).toBeTruthy();
-  expect(screen.queryByRole('option', { name: 'Mention Sheila' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'Mention Shelby' })).toBeNull();
   expect(localStorage.getItem(key)).toBeNull();
 });
 
 test.each([
   ['text that is not JSON', 'not json'],
   ['a person without a name', persistedPeople(Date.now(), [{ userId: 'x' }])],
-  ['a list in place of the record', JSON.stringify([sheila])],
+  ['a list in place of the record', JSON.stringify([shelby])],
 ])('persisted people holding %s are ignored and removed', async (_label, raw) => {
   const { CommentMentionInput } = await import('./CommentMentionInput');
   const key = signInAs('ada');
@@ -561,7 +561,7 @@ test('a reload within a minute of the last save still revalidates the persisted 
   const { CommentMentionInput } = await import('./CommentMentionInput');
   const { loadMentionPeople } = await import('../editor/mentions/mention-discovery');
   signInAs('ada');
-  listCandidates.mockImplementation(async () => ({ ok: true, value: [sheila, priya] }));
+  listCandidates.mockImplementation(async () => ({ ok: true, value: [shelby, priya] }));
   await loadMentionPeople();
 
   await reloadPage();
@@ -570,7 +570,7 @@ test('a reload within a minute of the last save still revalidates the persisted 
   render(<PeopleHarness CommentMentionInput={CommentMentionInput} />);
   await typeQuery('Hi @');
 
-  await waitFor(() => expect(screen.queryByRole('option', { name: 'Mention Sheila' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('option', { name: 'Mention Shelby' })).toBeNull());
   expect(screen.getByRole('option', { name: 'Mention Priya' })).toBeTruthy();
   expect(listCandidates).toHaveBeenCalledTimes(2);
 });
@@ -580,12 +580,12 @@ test('reading the persisted people starts no people request', async () => {
     '../editor/mentions/mention-discovery'
   );
   const key = signInAs('ada');
-  localStorage.setItem(key, persistedPeople(Date.now() - 60_000, [sheila], named([sheila])));
+  localStorage.setItem(key, persistedPeople(Date.now() - 60_000, [shelby], named([shelby])));
 
-  expect(getCachedMentionPeople()).toEqual([sheila]);
-  expect(getCachedMentionPerson(sheila.userId)).toEqual({
-    userId: sheila.userId,
-    displayName: 'Sheila',
+  expect(getCachedMentionPeople()).toEqual([shelby]);
+  expect(getCachedMentionPerson(shelby.userId)).toEqual({
+    userId: shelby.userId,
+    displayName: 'Shelby',
     removed: false,
   });
   expect(cachedMentionPeopleFresh()).toBe(false);
@@ -597,7 +597,7 @@ test('reading the persisted people starts no people request', async () => {
 test('a private composer starts no people request when a list is persisted', async () => {
   const { CommentMentionInput } = await import('./CommentMentionInput');
   const key = signInAs('ada');
-  localStorage.setItem(key, persistedPeople(Date.now() - 60_000, [sheila]));
+  localStorage.setItem(key, persistedPeople(Date.now() - 60_000, [shelby]));
 
   render(
     <CommentMentionInput

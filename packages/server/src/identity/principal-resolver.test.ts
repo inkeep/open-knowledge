@@ -5,7 +5,7 @@ import {
   localPinResolver,
 } from './principal-resolver.ts';
 
-const MACHINE = { id: 'principal-machine-omar', display_name: 'omar' };
+const MACHINE = { id: 'principal-machine-alex', display_name: 'alex' };
 
 const local = localPinResolver(() => MACHINE);
 const directory = directoryResolver((t) => (t === 'alice-token' ? 'principal-alice' : null));

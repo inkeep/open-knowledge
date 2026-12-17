@@ -64,10 +64,7 @@ Exit codes:
   4   the workspace-root markers are missing, or all N perf:profile runs failed
   5   no result files found for the scenario
 
-Not a replacement for the CI-based baseline-capture protocol — see
-packages/app/tests/stress/perf-baseline-update.md §"Local prod-fidelity dry-run",
-which lives in Inkeep's internal tree and is absent from the open-source
-repository. Runner hardware differs; local medians are directional signal only.
+Use CI measurements for the baseline. Local medians are estimates.
 EOF
 }
 
@@ -292,8 +289,4 @@ else
   fi
 fi
 echo ""
-echo "[perf-prod] NOTE: For the canonical baseline capture, follow the CI-based"
-echo "[perf-prod]       protocol in packages/app/tests/stress/perf-baseline-update.md"
-echo "[perf-prod]       (Inkeep-internal; absent from the open-source repository)."
-echo "[perf-prod]       Local medians are directional signal, not the authority."
-
+echo "[perf-prod] NOTE: Use CI measurements for the baseline. Local medians are estimates."

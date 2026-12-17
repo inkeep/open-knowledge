@@ -129,7 +129,7 @@ function agentRequest(agentIds: readonly string[]): {
       passage: null,
       messages: [
         message(threadId, `${threadId}-message-1`, 'Dana', 'This is out of date.'),
-        message(threadId, requestMessageId, 'Sheila', `${mentions} tighten this`),
+        message(threadId, requestMessageId, 'Shelby', `${mentions} tighten this`),
       ],
     },
   };
@@ -195,7 +195,7 @@ test('in a desktop window showing a Cloud brain, each agent a posted comment ask
   expect(codex?.docName).toBe('pricing/plans.md');
   expect(codex?.prompt).toBe(
     [
-      'Sheila asked you in a comment on "plans" (https://cloud.example/acme/docs/~/pricing/plans.md):',
+      'Shelby asked you in a comment on "plans" (https://cloud.example/acme/docs/~/pricing/plans.md):',
       '',
       '> Claude Agent tighten this',
       '',

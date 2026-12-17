@@ -21,8 +21,8 @@ import { PresenceBar } from './PresenceBar';
 import type { AgentParticipant } from './participant-model';
 
 const roster = new Map([
-  ['usr_omar', 'Omar'],
-  ['usr_sheila', 'Sheila'],
+  ['usr_alex', 'Alex'],
+  ['usr_shelby', 'Shelby'],
 ]);
 
 vi.mock('@/hooks/use-mention-name', () => ({
@@ -132,10 +132,10 @@ function showPresence(participants: readonly AgentParticipant[]) {
 }
 
 test("names each agent's owner in history's wording", () => {
-  showPresence([agent('agent-omar-codex', 'usr_omar'), agent('agent-sheila-codex', 'usr_sheila')]);
+  showPresence([agent('agent-alex-codex', 'usr_alex'), agent('agent-shelby-codex', 'usr_shelby')]);
 
-  expect(screen.getByRole('button', { name: "Follow Omar's Codex" })).toBeTruthy();
-  expect(screen.getByRole('button', { name: "Follow Sheila's Codex" })).toBeTruthy();
+  expect(screen.getByRole('button', { name: "Follow Alex's Codex" })).toBeTruthy();
+  expect(screen.getByRole('button', { name: "Follow Shelby's Codex" })).toBeTruthy();
 });
 
 test('keeps the agent name alone when its owner is not a known member', () => {
@@ -147,56 +147,56 @@ test('keeps the agent name alone when its owner is not a known member', () => {
 test("the follow pill names the followed agent's owner, as its avatar does", () => {
   publishAgentFollow({
     target: {
-      agentId: 'agent-omar-codex',
+      agentId: 'agent-alex-codex',
       name: 'Codex',
       color: '#10a37f',
       currentDoc: 'roadmap',
-      principalId: 'usr_omar',
+      principalId: 'usr_alex',
     },
     stop: () => {},
   });
 
   renderWithI18n(<FollowFrame />);
 
-  expect(screen.getByRole('button', { name: "Stop following Omar's Codex" })).toBeTruthy();
-  expect(screen.getByRole('status').textContent).toBe("Following Omar's Codex");
+  expect(screen.getByRole('button', { name: "Stop following Alex's Codex" })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe("Following Alex's Codex");
 });
 
 test("a follow an agent's edit starts names the agent's owner in the pill", async () => {
-  showFollowing([agent('agent-omar-codex', 'usr_omar')]);
+  showFollowing([agent('agent-alex-codex', 'usr_alex')]);
 
-  act(() => followAgentEdit('agent-omar-codex'));
+  act(() => followAgentEdit('agent-alex-codex'));
 
-  await expect.poll(followStatus).toBe("Following Omar's Codex");
-  expect(pillLabel()).toBe("Stop following Omar's Codex");
+  await expect.poll(followStatus).toBe("Following Alex's Codex");
+  expect(pillLabel()).toBe("Stop following Alex's Codex");
 });
 
 test('following your own agent from its avatar names you as its owner in the pill', async () => {
-  signedInAs('usr_sheila');
-  showFollowing([agent('agent-writer-sheila', 'usr_sheila', { threadId: 'thread-9' })]);
+  signedInAs('usr_shelby');
+  showFollowing([agent('agent-writer-shelby', 'usr_shelby', { threadId: 'thread-9' })]);
 
-  await userEvent.click(screen.getByRole('button', { name: "Follow Sheila's Codex" }));
+  await userEvent.click(screen.getByRole('button', { name: "Follow Shelby's Codex" }));
 
-  await expect.poll(followStatus).toBe("Following Sheila's Codex");
+  await expect.poll(followStatus).toBe("Following Shelby's Codex");
 });
 
 test("the pill shows the owner's name as a name", async () => {
-  showFollowing([agent('agent-omar-codex', 'usr_omar')]);
+  showFollowing([agent('agent-alex-codex', 'usr_alex')]);
 
-  act(() => followAgentEdit('agent-omar-codex'));
+  act(() => followAgentEdit('agent-alex-codex'));
 
-  await expect.poll(followStatus).toBe("Following Omar's Codex");
+  await expect.poll(followStatus).toBe("Following Alex's Codex");
   const names = [...document.querySelectorAll('[data-follow-pill] [data-slot="entity-name"]')].map(
     (name) => name.textContent,
   );
-  expect(names).toEqual(['Omar', 'Codex']);
+  expect(names).toEqual(['Alex', 'Codex']);
 });
 
 test('the pill names an unnamed agent of a known owner as its avatar does, in another language', async () => {
   await dynamicActivate('es');
   onTestFinished(() => dynamicActivate(FALLBACK_LOCALE));
-  const unnamed = agent('agent-omar-unnamed', 'usr_omar', { displayName: '', icon: 'unlisted' });
-  const label = messageText(agentPresenceLabel(unnamed.presence, 'Omar'));
+  const unnamed = agent('agent-alex-unnamed', 'usr_alex', { displayName: '', icon: 'unlisted' });
+  const label = messageText(agentPresenceLabel(unnamed.presence, 'Alex'));
   showFollowing([unnamed]);
 
   await userEvent.click(screen.getByRole('button', { name: /^Seguir a / }));

@@ -27,7 +27,7 @@ function tracker(authors: Record<number, string> = {}): string {
     ...Array.from(
       { length: 40 },
       (_, i) =>
-        `| 2026-10-0${1 + (i % 9)} | Fix tracker regression ${i} | ${authors[i] ?? 'Andrew'} |`,
+        `| 2026-10-0${1 + (i % 9)} | Fix tracker regression ${i} | ${authors[i] ?? 'Alex'} |`,
     ),
     '',
     '</details>',

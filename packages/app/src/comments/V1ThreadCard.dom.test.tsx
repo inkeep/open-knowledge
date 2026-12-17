@@ -119,7 +119,7 @@ function thread(overrides: Partial<CommentThread> = {}): CommentThread {
         documentId: 'doc-1',
         id: 'message-reply',
         threadId: 'thread-1',
-        createdBy: { userId: 'principal-other', name: 'Sheila', image: null, email: '' },
+        createdBy: { userId: 'principal-other', name: 'Shelby', image: null, email: '' },
         actor: null,
         resolvedDocuments: [],
         resolvedMentions: [],
@@ -333,7 +333,7 @@ describe('SQLite comment thread card', () => {
       documentId: 'doc-1',
       id: 'message-agent',
       threadId: 'thread-1',
-      createdBy: { userId: 'principal-sheila', name: 'Sheila', image: null, email: '' },
+      createdBy: { userId: 'principal-shelby', name: 'Shelby', image: null, email: '' },
       actor: { name: 'Agent' },
       resolvedDocuments: [],
       resolvedMentions: [],
@@ -345,7 +345,7 @@ describe('SQLite comment thread card', () => {
       thread: thread({ messages: [root, reply] }),
     });
 
-    expect(screen.getByText(exactTextContent("Sheila's agent"))).toBeTruthy();
+    expect(screen.getByText(exactTextContent("Shelby's agent"))).toBeTruthy();
     expect(screen.getByText('I updated the draft.')).toBeTruthy();
     expect(view.container.querySelector('svg.lucide-sparkles')).toBeTruthy();
   });
@@ -567,7 +567,7 @@ describe('agent mentions', () => {
           documentId: 'doc-1',
           id: 'message-mine',
           threadId: 'thread-1',
-          createdBy: { userId: 'principal-me', name: 'Sheila', image: null, email: '' },
+          createdBy: { userId: 'principal-me', name: 'Shelby', image: null, email: '' },
           actor: null,
           resolvedDocuments: [],
           resolvedMentions: [],
@@ -612,7 +612,7 @@ describe('agent mentions', () => {
     onTestFinished(() => cloudPage.remove());
     renderCard({ thread: agentRequestThread() });
 
-    expect(agentChips()).toEqual(["codex-acp:Sheila's Codex", "codex-acp:Dana's Codex"]);
+    expect(agentChips()).toEqual(["codex-acp:Shelby's Codex", "codex-acp:Dana's Codex"]);
   });
 
   test('editing a request keeps the agent it asked', async () => {
@@ -696,7 +696,7 @@ describe('agent status lines', () => {
           documentId: 'doc-1',
           id: 'message-request',
           threadId: 'thread-1',
-          createdBy: { userId: 'principal-me', name: 'Sheila', image: null, email: '' },
+          createdBy: { userId: 'principal-me', name: 'Shelby', image: null, email: '' },
           actor: null,
           resolvedDocuments: [],
           resolvedMentions: [],
@@ -882,7 +882,7 @@ describe('agent status lines', () => {
     renderCard({ thread: requestThread() });
 
     await waitFor(() =>
-      expect(statusLines()).toEqual(['Codex · Ready', "Sheila's Claude · Needs approval"]),
+      expect(statusLines()).toEqual(['Codex · Ready', "Shelby's Claude · Needs approval"]),
     );
     expect(screen.queryByRole('button', { name: 'Open chat with Codex' })).toBeNull();
   });
@@ -899,7 +899,7 @@ describe('agent status lines', () => {
 
     renderCard({ thread: requestThread(), onRetryAgentRequest });
     await waitFor(() =>
-      expect(statusLines()).toEqual(['Codex · Working', "Sheila's Claude · Stopped"]),
+      expect(statusLines()).toEqual(['Codex · Working', "Shelby's Claude · Stopped"]),
     );
     expect(retries()).toBe(0);
     cleanup();

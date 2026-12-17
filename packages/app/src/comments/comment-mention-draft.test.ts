@@ -74,7 +74,7 @@ test('in a Cloud brain, an agent mention reads as the local agent’s name only 
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'principal-sheila', name: 'Sheila', image: null, email: '' },
+    createdBy: { userId: 'principal-shelby', name: 'Shelby', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],
@@ -91,19 +91,19 @@ test('in a Cloud brain, an agent mention reads as the local agent’s name only 
   expect(serializeCommentDraft(local.body, local.mentions)).toBe(request.body);
 
   expect(draftFromCommentMessage(request, [{ id: 'claude-acp', name: 'Claude' }]).body).toBe(
-    "Sheila's Codex tighten this",
+    "Shelby's Codex tighten this",
   );
   expect(
     draftFromCommentMessage({
       ...request,
-      createdBy: { userId: 'principal-sheila', name: ' ', image: null, email: '' },
+      createdBy: { userId: 'principal-shelby', name: ' ', image: null, email: '' },
     }).body,
-  ).toBe("principal-sheila's Codex tighten this");
+  ).toBe("principal-shelby's Codex tighten this");
   expect(draftFromCommentMessage({ ...request, actor: { name: 'Agent' } }).body).toBe(
-    "Sheila's Codex tighten this",
+    "Shelby's Codex tighten this",
   );
   expect(draftFromCommentMessage({ ...request, actor: { name: 'Claude' } }).body).toBe(
-    "Sheila's Codex tighten this",
+    "Shelby's Codex tighten this",
   );
   expect(
     draftFromCommentMessage({ ...request, createdBy: null, actor: { name: 'Agent' } }).body,

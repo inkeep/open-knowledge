@@ -1,20 +1,20 @@
 ---
-title: Edmonds — Bottomfish Opener, May 1 2026
-description: Opening day for bottomfish in Marine Areas 10 & 9 — fished the Edmonds ferry dock area for lingcod, landed 4 flounder (1 small, 3 medium) instead. Mostly sandy bottom except in front of the ferry and around the pilings.
-tags: [ fishing-log, trip, edmonds, saltwater, bottomfish, lingcod, flounder ]
+title: Lantern Harbor — Practice survey
+description: A fictional observation log for a training exercise.
+tags: [ training, survey, lantern-harbor, saltwater, observations, rays, flounder ]
 ---
-# Edmonds — 2026-05-01
+# Lantern Harbor — 2030-01-02
 
-> [!NOTE] Trip summary
-> Bottomfish **opening day** in Marine Areas 10 & 9. Fished the Edmonds ferry dock area hoping for **lingcod** — instead landed **4 flounder** (1 small, 3 medium). Right structure, wrong target.
+> [!NOTE] Survey summary
+> On the **second practice day**, the crew counted **flatfish** in the simulated harbor.
 
 ## Where & When
 
-- **Date:** 2026-05-01 (bottomfish opener, MA 10 & 9)
-- **Water:** Edmonds, around the ferry dock area (Puget Sound). Edmonds sits near the MA 9 / MA 10 boundary.
+- **Date:** 2030-01-02 (training day)
+- **Water:** Lantern Harbor, inside the east marker.
 - **Type:** saltwater
 - **Time on water:** \{start}–\{end} — *not recorded*
-- **Logged by:** Andrew
+- **Logged by:** Alex
 
 ## Conditions
 
@@ -25,8 +25,8 @@ tags: [ fishing-log, trip, edmonds, saltwater, bottomfish, lingcod, flounder ]
 
 ## Target & Method
 
-- **Target species:** Lingcod
-- **Technique:** Bottom fi but notishing
+- **Target species:** Rays
+- **Technique:** Visual survey
 - **Gear:** \{rod / reel / line} — *not recorded*
 - **Bait / lures / jigs:** \{what you threw} — *not recorded*
 
@@ -34,26 +34,26 @@ tags: [ fishing-log, trip, edmonds, saltwater, bottomfish, lingcod, flounder ]
 
 | Species | Count | Size | Kept / Released | Notes |
 | --- | --- | --- | --- | --- |
-| Flounder | 4 | 1 small, 3 medium | \{K/R} | The small one was rigged as live bait (see below) |
-| Lingcod | 0 | — | — | The target species; none landed |
+| Flounder | 4 | 2 small, 2 large | \{K/R} | Observed through the viewing window |
+| Rays | 0 | — | — | None in the sample |
 
-### Live-bait experiment
+### Viewing experiment
 
-- Took the **small flounder** and rigged it as **live bait on a circle-hook rig**, hooked **through the gills**.
-- **Terminal rig:** sliding-weight (Carolina-style) rig with a **3 oz** sinker attached via a **rubber band** — the rubber band lets the weight break away if it snags the structure, and the sliding setup lets a fish take line without feeling the weight before the circle hook sets.
-- Idea: drop a live flatfish down near the hard structure to tempt a lingcod — lings readily eat flounder, so it's a natural bait there.
-- {Result of the live-bait drop — any follow / hookup? — *not recorded*}
+- Compared the **first count** and the **second count** through **two windows**.
+- **Viewing angle:** repeated the count with a **wide lens** and a **narrow lens**.
+- Idea: use different angles to distinguish shadows from animals.
+- {Result of the second count — any change? — *not recorded*}
 
 ## Bottom & Structure
 
-- **Substrate:** **Mostly sandy** across the area.
-- **Hard structure:** The exceptions were the area **directly in front of the ferry** and **around the ferry pilings** — the bits of harder/structured bottom in an otherwise sandy zone.
-- **Read:** Lingcod relate to rock and hard structure, so the ferry frontage and pilings are the spots most worth working for them. The surrounding sand is classic flatfish ground — which lines up with the flounder that came over the rail.
+- **Substrate:** **Pale gravel** under the window.
+- **Hard structure:** The simulated basin has a **low wall** and a **tiled step**.
+- **Read:** Shadows from the wall make the far corner harder to survey.
 
 ## What Worked / What Didn't
 
-- Flounder were active and willing over the sandy bottom — 4 landed.
-- Lingcod were the goal but didn't show; may need to fish tighter to the hard structure (pilings, ferry frontage) — the live-flounder-on-a-circle-hook approach is a good tool to keep trying there.
+- Four flounder were visible through the east window.
+- The second window needs a clearer view of the step.
 
 ## Notes for Next Time
 

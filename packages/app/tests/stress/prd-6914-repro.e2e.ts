@@ -45,6 +45,7 @@ test('PRD-6914: reporter doc — valid table renders without error chrome; passi
   await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   const before = await awaitSourceQuiescence(page);
+  expect(before).toBe(REPRO_DOC);
   expect(before).toContain('| Flounder | 4 |');
   expect(before).toContain('## Notes for Next Time');
 

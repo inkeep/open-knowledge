@@ -28,7 +28,7 @@ Follow the [changelog authoring and review policy](../AGENTS.md) when writing re
 | A new feature, however large | `patch` | `minor` |
 | A fix, polish or internal change | `patch` | `patch` |
 
-The Versioning policy in `RELEASES.md` (in the OpenKnowledge maintainers' repository) is canonical: it lists the public API (`/v1` operations at `beta` or `stable`, CLI commands, MCP tool schemas including `exec`, the editing format and the collab socket protocol) and what counts as breaking it. `patch` is the default. A break needs the `minor` changeset, because the first Cloud release of a new minor refuses every older Cloud app. In the maintainers' CI, `check:v1-compat` fails a `/v1`, editing format or protocol break without one; `cloud-contract:check` fails a Cloud tool break without one on a change that lands on `main`.
+The public API includes `/v1` operations at `beta` or `stable`, CLI commands, MCP tool schemas including `exec`, the editing format and the collaboration socket protocol. Use `patch` by default. Before 1.0, a breaking change requires `minor` because the first Cloud release of a new minor refuses older Cloud apps.
 
 **Why:** under standard semver, going from `0.X.Y` to `1.0.0` is a once-in-a-product-lifetime decision. Until OK explicitly takes a major (decided by the team, not by an individual changeset), every change lands as `minor` or `patch` per the rule above. This lets us ship breaking changes without prematurely advertising a 1.0 stability promise.
 
@@ -36,7 +36,7 @@ The Versioning policy in `RELEASES.md` (in the OpenKnowledge maintainers' reposi
 
 When `1.0.0` does eventually ship, this convention will be retired and standard semver resumes: a breaking change is then `major`.
 
-> Authoring tip: run `pnpm changeset` from anywhere under `public/openknowledge/` — the CLI walks up to find this folder. Don't hand-create files; the tool's interactive flow asks for bump types in order and writes a well-formed frontmatter block. Per the convention above, only pick `minor` or `patch`.
+> Run `pnpm changeset` from the OpenKnowledge workspace root and choose `minor` or `patch`.
 
 ## Breaking changesets are named `breaking-*.md`
 

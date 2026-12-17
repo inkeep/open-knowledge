@@ -11,7 +11,7 @@ describe('STATUS_GLYPH', () => {
       expect(path).toMatch(SWIFT_PARSER_COMMANDS);
   });
 
-  it('has exactly Andrew’s four tones and none of the old badges', () => {
+  it('has exactly the four status tones and none of the old badges', () => {
     expect([...STATUS_GLYPH_STATES]).toEqual(['none', 'gray', 'green', 'red']);
     expect(Object.keys(STATUS_GLYPH)).not.toContain('badges');
   });

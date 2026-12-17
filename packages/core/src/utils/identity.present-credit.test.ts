@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { type User, type WriterCredit, WriterCreditSchema } from '../public-api/schemas.ts';
 import { type AttributedWrite, presentCredit, type StoredCredit, writeGroupKey } from './identity';
 
-const omar: User = { userId: 'usr_omar', name: 'Omar', image: null, email: 'omar@example.com' };
-const people: Record<string, User> = { usr_omar: omar };
+const alex: User = { userId: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
+const people: Record<string, User> = { usr_alex: alex };
 const personOf = (userId: string) => people[userId];
 const clientNameOf = (clientId: string) => (clientId === 'client_chatgpt' ? 'ChatGPT' : undefined);
 
@@ -11,7 +11,7 @@ function write(fields: Partial<AttributedWrite>): StoredCredit {
   return {
     kind: 'attributed',
     write: {
-      principalId: 'usr_omar',
+      principalId: 'usr_alex',
       actorClientId: null,
       actorConnectionType: null,
       actorSessionName: null,
@@ -20,9 +20,9 @@ function write(fields: Partial<AttributedWrite>): StoredCredit {
   };
 }
 
-const direct: WriterCredit = { createdBy: omar, actor: null };
+const direct: WriterCredit = { createdBy: alex, actor: null };
 const service: WriterCredit = { createdBy: null, actor: { name: 'OpenKnowledge' } };
-const via = (name: string): WriterCredit => ({ createdBy: omar, actor: { name } });
+const via = (name: string): WriterCredit => ({ createdBy: alex, actor: { name } });
 
 describe('presentCredit', () => {
   test.for<{ case: string; stored: StoredCredit; expected: WriterCredit }>([
@@ -189,7 +189,7 @@ describe('writeGroupKey', () => {
   test('two apps shown under one name stay two writers', () => {
     const keyOf = (actorSessionName: string) =>
       writeGroupKey({
-        principalId: 'usr_omar',
+        principalId: 'usr_alex',
         actorClientId: null,
         actorConnectionType: 'cloud_mcp',
         actorSessionId: null,
