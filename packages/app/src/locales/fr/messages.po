@@ -5881,6 +5881,9 @@ msgstr "par ex. L'éditeur s'est figé après avoir collé un grand tableau"
 msgid "Each {open} needs a matching {close}."
 msgstr "Chaque {open} doit avoir un {close} correspondant."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "Chaque cerveau peut contenir jusqu’à {limit} de pages, d’historique et d’autres données du cerveau, et jusqu’à {uploadLimit} de fichiers envoyés. Ces limites sont distinctes de l’abonnement de {0} et ne peuvent pas être augmentées."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "Chaque cerveau peut contenir jusqu’à {limit}. Cette limite est distincte de l’abonnement de {0} et ne peut pas être augmentée."
 
@@ -17169,6 +17172,9 @@ msgstr "Envois arrêtés"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Des envois, des commentaires, de nouvelles pages ou un signalement de bug ne sont pas terminés dans cette fenêtre. Partir maintenant peut les interrompre."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Fichiers envoyés, avec leurs versions précédentes et les fichiers supprimés pas encore effacés"
 
 msgid "Uppercase first"
 msgstr "Majuscules d’abord"

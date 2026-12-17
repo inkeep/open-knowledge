@@ -122,23 +122,16 @@ describe('a Cloud call from a desktop window', () => {
 
   test('a Cloud brain’s call goes to the endpoint’s origin at the brain’s own path, with its capability and the brain’s account, and carries no credentials', async () => {
     const { endpoint, clients } = desktop();
-    endpoint.answerCloud('brains.usage.get', () => ({
-      state: 'ok',
-      usedBytes: 0,
-      sampledAt: '2026-11-16T09:00:00.000Z',
-      stopBytes: null,
-      warnAtBytes: null,
-      resumeBelowBytes: null,
-    }));
+    endpoint.answerCloud('brains.settings.get', () => ({ settings: {} }));
 
     await expect(
-      clients.cloudBrain(BRAIN).api.brains.usage.get({ brainId: brainIdOnWire(BRAIN) }),
-    ).resolves.toMatchObject({ state: 'ok' });
+      clients.cloudBrain(BRAIN).api.brains.settings.get({ brainId: brainIdOnWire(BRAIN) }),
+    ).resolves.toMatchObject({ settings: {} });
 
     expect(endpoint.requests.map(sentTo)).toEqual([
       {
         origin: endpoint.address?.origin,
-        path: `/v1/brains/${BRAIN.brainId}/usage`,
+        path: `/v1/brains/${BRAIN.brainId}/settings`,
         capability: endpoint.address?.capability,
         account: ACCOUNT.accountId,
         credentials: 'omit',

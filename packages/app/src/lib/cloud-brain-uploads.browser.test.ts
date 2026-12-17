@@ -1,7 +1,7 @@
 import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { LOCAL_ENDPOINT_CAPABILITY_HEADER } from '@inkeep/openknowledge-core/local-api';
 import { type CloudServer, parseCloudBrainId } from '@inkeep/openknowledge-core/names';
-import { type StorageUsage, sha256Hex } from '@inkeep/openknowledge-core/uploads';
+import { sha256Hex } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import {
   completedUploadAnswer,
@@ -20,14 +20,8 @@ import {
   createLocalEndpointStandIn,
   type LocalEndpointStandIn,
 } from './data/clients/local-endpoint-stand-in.test-helper';
-import { createQueryClient } from './data/query-client';
-import { brainStorageUsageOptions } from './data/settings-reads';
 import { installDesktopCloudHost } from './desktop-cloud-host.test-helper';
-import {
-  __resetStorageUsageForTests,
-  getStorageUsage,
-  recordCreateStorageWarning,
-} from './storage-usage-store';
+import { __resetStorageUsageForTests } from './storage-usage-store';
 
 const CLOUD_SERVER = 'https://cloud.example' as CloudServer;
 const ACCOUNT_ID = 'usr_ada';
@@ -167,52 +161,5 @@ describe('an upload from a desktop window on a Cloud brain', () => {
     expect(sentTo(endpoint)).not.toContain(
       `POST /v1/brains/${BRAIN_ID}/uploads/${UPLOAD_ID}/complete`,
     );
-  });
-});
-
-describe('the storage figure in a desktop window', () => {
-  const scope = {
-    layer: 'project',
-    accountId: ACCOUNT_ID,
-    workspaceId: WORKSPACE_ID,
-    brainId: BRAIN_ID,
-    brainPath: '/acme/notes',
-  } as const;
-  const usageAt = (usedBytes: number): StorageUsage => ({
-    usedBytes,
-    reservedBytes: 0,
-    limitBytes: 10_000,
-    warnAtBytes: 8_000,
-  });
-
-  test('is read on the published usage route through the endpoint, with no credentials', async () => {
-    const endpoint = showCloudBrainInDesktopWindow();
-    endpoint.answerUpload('usage', () => usageAt(4_000));
-
-    await expect(createQueryClient().query(brainStorageUsageOptions(scope))).resolves.toEqual(
-      usageAt(4_000),
-    );
-
-    expect(sentTo(endpoint)).toEqual([`GET /v1/brains/${BRAIN_ID}/uploads/usage`]);
-    expect(endpoint.requests[0]?.credentials).toBe('omit');
-  });
-
-  test('re-arms the upload warning when it reads the brain back under the line', async () => {
-    const endpoint = showCloudBrainInDesktopWindow();
-    endpoint.answerUpload('usage', () => usageAt(4_000));
-    const nearLimit = (detail: string) => [{ code: 'storage_near_limit', detail }];
-    expect(recordCreateStorageWarning(nearLimit('first'))).toEqual({
-      kind: 'warn',
-      detail: 'first',
-    });
-    expect(recordCreateStorageWarning(nearLimit('second'))).toEqual({ kind: 'quiet' });
-
-    await createQueryClient().query(brainStorageUsageOptions(scope));
-
-    expect(getStorageUsage()).toEqual(usageAt(4_000));
-    expect(recordCreateStorageWarning(nearLimit('third'))).toEqual({
-      kind: 'warn',
-      detail: 'third',
-    });
   });
 });

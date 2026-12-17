@@ -102,14 +102,6 @@ function installWindow(
       platform: options.platform ?? 'darwin',
     },
   });
-  endpoint.answerCloud('brains.usage.get', () => ({
-    state: 'ok',
-    usedBytes: 0,
-    sampledAt: MODIFIED,
-    stopBytes: null,
-    warnAtBytes: null,
-    resumeBelowBytes: null,
-  }));
   const answerListing = async (request: Request) => {
     const body = request.method === 'GET' ? undefined : await request.text();
     const listing =

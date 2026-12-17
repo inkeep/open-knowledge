@@ -5881,6 +5881,9 @@ msgstr "e.g. The editor froze after I pasted a large table"
 msgid "Each {open} needs a matching {close}."
 msgstr "Each {open} needs a matching {close}."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 
@@ -17169,6 +17172,9 @@ msgstr "Uploads stopped"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Uploads, with earlier versions and deleted uploads not yet erased"
 
 msgid "Uppercase first"
 msgstr "Uppercase first"

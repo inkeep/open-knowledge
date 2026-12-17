@@ -26,8 +26,8 @@ import {
   setBrowserBrainId,
   VIEW_ONLY_ACCESS,
 } from '@/lib/brain-capabilities';
-import type { BrainUsageDetails } from '@/lib/brain-capacity-notice';
 import {
+  brainAnswerFor,
   brainPrincipalFor,
   brainPrincipalInReadOnlyWorkspace,
 } from '@/lib/brain-role-principal.test-helper';
@@ -37,6 +37,7 @@ import {
   markDocRefusedForStorage,
   resetBrainStorageStoreForTests,
 } from '@/lib/brain-storage-store';
+import { brainUsageAt } from '@/lib/brain-usage.test-helper';
 import { queryClient } from '@/lib/data/query-client';
 import { invalidateChannelResources } from '@/lib/data/resource';
 import { bindSystemChannel, type SystemChannelBinding } from '@/lib/system-channel-liveness';
@@ -60,9 +61,9 @@ const WARNING = 'project-capacity-warning-banner';
 const FULL = 'project-capacity-full-banner';
 const METER = 'project-capacity-meter';
 
-type SpaceRoute =
-  | { readonly kind: 'answer'; readonly body: BrainUsageDetails }
-  | { readonly kind: 'fail' };
+type BrainRead = ReturnType<typeof brainRead>;
+
+type SpaceRoute = { readonly kind: 'answer'; readonly body: BrainRead } | { readonly kind: 'fail' };
 
 const control: { space: SpaceRoute } = { space: { kind: 'fail' } };
 const fetchMock = vi.fn<typeof fetch>();
@@ -70,18 +71,14 @@ let runnerUrl: string;
 let systemChannel: SystemChannelBinding | null = null;
 let cloudWebMark: HTMLMetaElement | null = null;
 
-function space(state: BrainUsageDetails['state'], usedBytes: number): BrainUsageDetails {
+function brainRead(databaseBytes: number) {
   return {
-    state,
-    usedBytes,
-    sampledAt: '2026-11-08T12:00:00.000Z',
-    stopBytes: 9.5 * GB,
-    warnAtBytes: 8.5 * GB,
-    resumeBelowBytes: state === 'ok' ? null : 8 * GB,
+    ...brainAnswerFor(BRAIN_ID, brainPrincipalFor('editor')),
+    usage: brainUsageAt({ databaseStorage: databaseBytes }),
   };
 }
 
-function serve(body: BrainUsageDetails): void {
+function serve(body: BrainRead): void {
   control.space = { kind: 'answer', body };
 }
 
@@ -91,18 +88,24 @@ function pathOf(input: RequestInfo | URL): string {
 }
 
 async function answer(input: RequestInfo | URL): Promise<Response> {
-  if (!pathOf(input).endsWith(`/brains/${BRAIN_ID}/usage`))
+  if (!pathOf(input).endsWith(`/brains/${BRAIN_ID}`))
     return Response.json({ code: 'NOT_FOUND', message: 'No route' }, { status: 404 });
   if (control.space.kind === 'fail')
     return Response.json(
-      { code: 'INTERNAL_SERVER_ERROR', message: 'Usage read failed' },
+      { code: 'INTERNAL_SERVER_ERROR', message: 'Brain read failed' },
       { status: 500 },
     );
   return Response.json(control.space.body);
 }
 
 const usageReads = () =>
-  fetchMock.mock.calls.filter(([input]) => /\/brains\/[^/]+\/usage$/.test(pathOf(input))).length;
+  fetchMock.mock.calls.filter(([input]) => {
+    const address = new URL(input instanceof Request ? input.url : String(input), location.origin);
+    return (
+      /\/brains\/[^/]+$/.test(address.pathname) &&
+      address.searchParams.get('includeUsage') === 'true'
+    );
+  }).length;
 
 async function settleReads(reads: number): Promise<void> {
   await waitFor(() => expect(usageReads()).toBe(reads));
@@ -216,7 +219,7 @@ describe('who sees the capacity banner', () => {
   test.each(['owner', 'editor'] as const)(
     'an %s sees the warning with the percent used',
     async (role) => {
-      serve(space('near_full', 8.5 * GB));
+      serve(brainRead(8.5 * GB));
       openBrainAs(role);
 
       renderBanner();
@@ -231,7 +234,7 @@ describe('who sees the capacity banner', () => {
   );
 
   test('a viewer makes no usage read and sees nothing', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('viewer');
 
     renderBanner();
@@ -245,7 +248,7 @@ describe('who sees the capacity banner', () => {
   });
 
   test('an editor in a read-only workspace makes no usage read and sees nothing', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openCloudBrainWith(BRAIN_ID, brainPrincipalInReadOnlyWorkspace('editor'));
 
     renderBanner();
@@ -259,7 +262,7 @@ describe('who sees the capacity banner', () => {
   });
 
   test('a file guest whose entry access is view-only makes no usage read and sees nothing', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openCloudBrainWith(BRAIN_ID, null);
     setBrowserBrainEntryAccess(VIEW_ONLY_ACCESS);
 
@@ -271,7 +274,7 @@ describe('who sees the capacity banner', () => {
   });
 
   test('a local brain makes no usage read', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     setBrowserBrainId(BRAIN_ID);
     bindBrowserBrainPrincipal(brainPrincipalFor('owner'));
 
@@ -285,7 +288,7 @@ describe('who sees the capacity banner', () => {
 
 describe('the full banner', () => {
   test('tells the editor how to recover', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('editor');
 
     renderBanner();
@@ -298,7 +301,7 @@ describe('the full banner', () => {
   });
 
   test('stays hidden once dismissed until the window reloads', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('editor');
     const page = (mode: 'visible' | 'hidden') => (
       <Activity mode={mode}>
@@ -327,17 +330,17 @@ describe('the full banner', () => {
   });
 
   test('comes back after a dismissal once the brain has room and fills again', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('editor');
     renderBanner();
     const banner = await screen.findByTestId(FULL);
     await userEvent.click(closeToastButton(banner));
     await waitFor(() => expect(screen.queryByTestId(FULL)).toBeNull());
 
-    serve(space('ok', 7 * GB));
+    serve(brainRead(7 * GB));
     signalCapacity();
     await settleReads(2);
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     signalCapacity();
 
     expect(await screen.findByTestId(FULL)).toBeTruthy();
@@ -355,16 +358,17 @@ describe('the full banner', () => {
     expect(await screen.findByTestId(FULL)).toBeTruthy();
   });
 
-  test('a refused save does not override an answer that the brain has room', async () => {
-    serve(space('ok', 2 * GB));
+  test('shows after a save is refused for storage while usage, which can lag, says there is room', async () => {
+    serve(brainRead(2 * GB));
     openBrainAs('editor');
 
     renderBanner();
     await settleReads(1);
-    act(() => markDocRefusedForStorage('notes.md'));
-    await settleBannerToasts();
-
     expect(screen.queryByTestId(FULL)).toBeNull();
+
+    act(() => markDocRefusedForStorage('notes.md'));
+
+    expect(await screen.findByTestId(FULL)).toBeTruthy();
   });
 });
 
@@ -410,8 +414,8 @@ async function mountBrainPage(leaveToWorkspace: Promise<void> = Promise.resolve(
 
 describe('opening the trash', () => {
   test.each([
-    { state: 'near_full', testId: WARNING, body: space('near_full', 8.5 * GB) },
-    { state: 'full', testId: FULL, body: space('full', 9.6 * GB) },
+    { state: 'near_full', testId: WARNING, body: brainRead(8.5 * GB) },
+    { state: 'full', testId: FULL, body: brainRead(9.6 * GB) },
   ])(
     'on the Cloud web app, the $state banner opens the brain’s Trash settings over the brain, and Back closes them',
     async ({ testId, body }) => {
@@ -438,7 +442,7 @@ describe('opening the trash', () => {
 
 describe('opening the trash while the person leaves the brain', () => {
   test('keeps the person on their way to a place with no loading screen', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('editor');
     const leave = Promise.withResolvers<void>();
     const { router } = await mountBrainPage(leave.promise);
@@ -464,14 +468,14 @@ describe('opening the trash while the person leaves the brain', () => {
 
 describe('dismissing the warning', () => {
   test('keeps it hidden after the window reopens while the brain stays near full', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await dismissWarning();
     expect(dismissals()).toHaveLength(1);
 
     reopenWindow();
-    serve(space('near_full', 9 * GB));
+    serve(brainRead(9 * GB));
     renderBanner();
     await settleReads(1);
 
@@ -479,10 +483,10 @@ describe('dismissing the warning', () => {
   });
 
   test.each([
-    { between: 'full', body: space('full', 9.6 * GB), full: true },
-    { between: 'below the warning', body: space('ok', 7 * GB), full: false },
+    { between: 'full', body: brainRead(9.6 * GB), full: true },
+    { between: 'below the warning', body: brainRead(7 * GB), full: false },
   ])('brings it back once the brain goes $between and near full again', async ({ body, full }) => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await dismissWarning();
@@ -494,14 +498,14 @@ describe('dismissing the warning', () => {
     expect(screen.queryByTestId(FULL) !== null).toBe(full);
     expect(dismissals()).toHaveLength(0);
 
-    serve(space('near_full', 9 * GB));
+    serve(brainRead(9 * GB));
     signalCapacity();
 
     expect((await screen.findByTestId(WARNING)).textContent).toContain('This brain is 94% full.');
   });
 
   test('hides it in another tab of the same browser as soon as one tab dismisses it', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await dismissWarning();
@@ -523,7 +527,7 @@ describe('dismissing the warning', () => {
   });
 
   test('holds only for the brain that dismissed it', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await dismissWarning();
@@ -532,8 +536,8 @@ describe('dismissing the warning', () => {
     const other = '98765432-9876-4876-8876-987654321098';
     openCloudBrainAs(other, 'editor');
     fetchMock.mockImplementation(async (input) =>
-      pathOf(input).endsWith(`/brains/${other}/usage`)
-        ? Response.json(space('near_full', 8.5 * GB))
+      pathOf(input).endsWith(`/brains/${other}`)
+        ? Response.json(brainRead(8.5 * GB))
         : answer(input),
     );
     renderBanner();
@@ -544,12 +548,12 @@ describe('dismissing the warning', () => {
 
 describe('keeping the banner current', () => {
   test('a capacity signal re-reads usage once and updates the banner, and other signals do not', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await screen.findByTestId(WARNING);
 
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     act(() => invalidateChannelResources(['files', 'graph']));
     await settleQueries();
     expect(usageReads()).toBe(1);
@@ -564,11 +568,11 @@ describe('keeping the banner current', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     systemChannel = bindSystemChannel(() => true);
     systemChannel.live();
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner();
     await screen.findByTestId(WARNING);
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
 
     vi.setSystemTime(Date.now() + MINUTE);
     act(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
@@ -586,7 +590,7 @@ describe('keeping the banner current', () => {
 
 describe('the sidebar storage meter', () => {
   test('shows how full a near-full brain is, with no way to dismiss it', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
 
     renderWithI18n(<BrainCapacityMeter />);
@@ -599,7 +603,7 @@ describe('the sidebar storage meter', () => {
   });
 
   test('says a full brain is not saving', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('editor');
 
     renderWithI18n(<BrainCapacityMeter />);
@@ -610,7 +614,7 @@ describe('the sidebar storage meter', () => {
   });
 
   test('stays after the banner is dismissed and goes once the brain is below the warning', async () => {
-    serve(space('near_full', 8.5 * GB));
+    serve(brainRead(8.5 * GB));
     openBrainAs('editor');
     renderBanner(
       <>
@@ -621,7 +625,7 @@ describe('the sidebar storage meter', () => {
     await dismissWarning();
     expect(screen.getByTestId(METER)).toBeTruthy();
 
-    serve(space('ok', 7 * GB));
+    serve(brainRead(7 * GB));
     signalCapacity();
     await settleReads(2);
 
@@ -629,7 +633,7 @@ describe('the sidebar storage meter', () => {
   });
 
   test('a viewer sees no meter', async () => {
-    serve(space('full', 9.6 * GB));
+    serve(brainRead(9.6 * GB));
     openBrainAs('viewer');
 
     renderWithI18n(<BrainCapacityMeter />);

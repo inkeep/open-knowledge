@@ -1,4 +1,3 @@
-import { PUBLIC_API_CLIENT_TIMEOUT_MS } from '@inkeep/openknowledge-core/public-api';
 import {
   focusManager,
   MutationObserver,
@@ -18,7 +17,6 @@ import {
 import type { SettingsLayerScope } from './settings-keys';
 import {
   brainReadOptions,
-  brainStorageUsageOptions,
   workspaceBrainsReadOptions,
   workspaceListReadOptions,
   workspaceUsageReadOptions,
@@ -74,31 +72,6 @@ function setUp(brainRole: SettingsApiBrainSeed['role'] = 'editor') {
 function requestsOf(fake: SettingsApiFake, operation: SettingsApiOperation): number {
   return fake.requests.filter((request) => request.operation === operation).length;
 }
-
-describe('the brain storage usage read', () => {
-  test('ends in error when the server never answers within the public API deadline', async () => {
-    const deadline = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
-    const { fake, queries } = setUp();
-    const held = fake.hold('uploads.usage', { phase: 'request' });
-    const options = brainStorageUsageOptions(BRAIN_SCOPE);
-
-    const outcome = queries.query(options).then(
-      () => 'answered',
-      () => 'failed',
-    );
-    const request = await held.reached;
-    expect(timeout).toHaveBeenCalledWith(PUBLIC_API_CLIENT_TIMEOUT_MS);
-    expect(queries.getQueryState(options.queryKey)?.status).toBe('pending');
-
-    deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
-
-    await vi.waitFor(() => expect(queries.getQueryState(options.queryKey)?.status).toBe('error'));
-    expect(await outcome).toBe('failed');
-    expect(request.init.signal?.aborted).toBe(true);
-    held.release();
-  });
-});
 
 function watchFocusRefreshes(queries: QueryClient) {
   focusManager.setFocused(true);

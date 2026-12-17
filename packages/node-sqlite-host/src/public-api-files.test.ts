@@ -55,6 +55,12 @@ async function listAll(api: PublicApiClient, brainId: string, query: ListQuery =
 
 const pathsOf = (items: readonly FileEntry[]) => knownRows(items).map((item) => item.path);
 
+function withoutListingFields(row: ListedFile): ListedFile {
+  if (!('historyBytes' in row)) return row;
+  const { historyBytes: _historyBytes, ...item } = row;
+  return item;
+}
+
 function entryAt(items: readonly ListedFile[], path: string): ListedFile {
   const found = items.find((item) => item.path === path);
   if (found === undefined) throw new Error(`nothing listed at ${path}`);
@@ -355,7 +361,10 @@ describe('/files on a local folder host', () => {
   test('each single read answers the same item as its /files row', async () => {
     const apple = entryAt(root, 'apple.md');
     expect(apple).toMatchObject({ kind: 'document', brainId });
-    expect(await api.brains.documents.get({ brainId, documentId: apple.id })).toEqual(apple);
+    expect(apple).toMatchObject({ historyBytes: expect.any(Number) });
+    expect(await api.brains.documents.get({ brainId, documentId: apple.id })).toEqual(
+      withoutListingFields(apple),
+    );
     const guides = entryAt(root, 'guides');
     expect(guides).toMatchObject({ kind: 'folder', hasChildren: true });
     expect(entryAt(root, 'empty')).toMatchObject({ kind: 'folder', hasChildren: false });

@@ -1,4 +1,4 @@
-import type { MeasureRecord, StorageMeasureId } from '@inkeep/openknowledge-core/public-api';
+import type { MeasureRecord, PlanStorageMeasureId } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { shellQueries } from '@/cloud-web/shell-data';
@@ -26,7 +26,7 @@ export function WorkspaceStorageSentence({ reading }: { reading: WorkspaceStorag
     const amounts = {
       documentStorage: t`${used} of ${allowed} of documents`,
       assetStorage: t`${used} of ${allowed} of assets`,
-    } satisfies MeasureRecord<StorageMeasureId, string>;
+    } satisfies MeasureRecord<PlanStorageMeasureId, string>;
     return amounts[limit];
   };
   const named = (reading.status === 'over' ? reading.over : reading.near).map(amount);

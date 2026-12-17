@@ -1,4 +1,3 @@
-import { parseCloudBrainId } from '@inkeep/openknowledge-core/names';
 import {
   type BrainAudience,
   classifyPublicApiError,
@@ -7,24 +6,17 @@ import {
   onlyCloudBrain,
   PAGE_LIMIT_DEFAULT,
   PAGE_LIMIT_MAX,
-  PUBLIC_API_CLIENT_TIMEOUT_MS,
   type PublicApiOutputs,
   paginate,
 } from '@inkeep/openknowledge-core/public-api';
+import type { FileKind } from '@inkeep/openknowledge-core/schemas/api';
 import { readSettingsAnswer, type SettingsList } from '@inkeep/openknowledge-core/settings';
-import {
-  brainUploadsUrl,
-  createUploadClient,
-  type StorageUsage,
-} from '@inkeep/openknowledge-core/uploads';
 import {
   type DefaultError,
   infiniteQueryOptions,
   type QueryKey,
   queryOptions,
 } from '@tanstack/react-query';
-import { APP_CONNECTION_TYPE } from '@/lib/client-version';
-import { cloudBrainUploadDestination, uploadClientTo } from '@/lib/cloud-brain-uploads';
 import {
   FILE_INVITATIONS_FOR_YOU_LIMIT,
   INVITATIONS_FOR_YOU_LIMIT,
@@ -32,12 +24,10 @@ import {
   isWorkspaceInvitationForYou,
 } from '@/lib/invitations-for-you';
 import { type PlanOffers, planOffers } from '@/lib/plan-offers';
-import { publicApiFetch } from '@/lib/public-api-client';
 import { warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
-import { setStorageUsage } from '@/lib/storage-usage-store';
+import { noteRetainedAssetUsage } from '@/lib/storage-usage-store';
 import { noteBrainStatusChanges } from './brain-status-telemetry';
-import { configuredClients } from './clients/installed-clients';
 import { walkEveryPage } from './page-walk';
 import { isReopeningBrain, withoutReopeningBrains } from './reopening-brains';
 import { retryTransientOnceWhileOnline } from './resource-error';
@@ -51,10 +41,6 @@ import {
 } from './settings-keys';
 import type { SettingsWriteClients } from './settings-write';
 import { pickablePeoplePage } from './workspace-people';
-
-class StorageUsageUnavailable extends Error {
-  override name = 'StorageUsageUnavailable';
-}
 
 type AccountClients = Pick<SettingsWriteClients, 'accountApi'>;
 
@@ -140,6 +126,7 @@ export function workspaceUsageReadOptions(
         { workspaceId: scope.workspaceId, includeUsage: true },
         { signal },
       ),
+    meta: { channels: ['capacity'] },
     networkMode: 'offlineFirst',
     retry: retryTransientOnceWhileOnline,
   });
@@ -490,7 +477,12 @@ export function brainUsageReadOptions(
     queryFn: ({ signal }) =>
       clients.accountApi.brains
         .get({ brainId: scope.brainId, includeUsage: true }, { signal })
-        .then((brain) => onlyCloudBrain(brain)),
+        .then((brain) => {
+          if (brain.kind === 'local') return null;
+          noteRetainedAssetUsage(brain.usage?.retainedAssetStorage);
+          return brain.usage ?? null;
+        }),
+    meta: { channels: ['capacity'] },
     networkMode: 'offlineFirst',
     retry: retryTransientOnceWhileOnline,
   });
@@ -620,44 +612,6 @@ export function brainTransferPreviewReadOptions(
   });
 }
 
-function inDesktopWindow(): boolean {
-  return typeof window !== 'undefined' && window.okDesktop !== undefined;
-}
-
-function storageUsageClient(scope: SettingsLayerScope<'project'>) {
-  if (!inDesktopWindow())
-    return createUploadClient({
-      connection: { connectionType: APP_CONNECTION_TYPE },
-      fetch: publicApiFetch('project'),
-      uploadsUrl: () => brainUploadsUrl(scope.brainPath, scope.brainId),
-    });
-  const brainId = parseCloudBrainId(scope.brainId);
-  if (brainId === undefined) throw new StorageUsageUnavailable();
-  const destination = cloudBrainUploadDestination({
-    host: 'cloud',
-    account: { server: configuredClients().cloudServer, accountId: scope.accountId },
-    workspaceId: scope.workspaceId,
-    brainId,
-  });
-  return uploadClientTo(() => destination);
-}
-
-export function brainStorageUsageOptions(scope: SettingsLayerScope<'project'>) {
-  return queryOptions({
-    queryKey: [...settingsScopeKey(scope), 'ok-storage-usage'],
-    queryFn: async ({ signal }): Promise<StorageUsage> => {
-      const result = await storageUsageClient(scope).usage({
-        signal: AbortSignal.any([signal, AbortSignal.timeout(PUBLIC_API_CLIENT_TIMEOUT_MS)]),
-      });
-      if (!result.ok) throw new StorageUsageUnavailable();
-      if (inDesktopWindow()) setStorageUsage(result.value);
-      return result.value;
-    },
-    networkMode: 'offlineFirst',
-    retry: false,
-  });
-}
-
 export function brainSitePagesReadOptions(
   clients: AccountClients,
   scope: SettingsLayerScope<'project'>,
@@ -676,68 +630,85 @@ export function brainSitePagesReadOptions(
   });
 }
 
-export type BrainUsageItemKind = 'documents' | 'assets';
+export type LargestFileKind = 'documents' | 'assets';
 
-export const BRAIN_USAGE_ITEMS_LIMIT = 50;
+export const LARGEST_FILES_LIMIT = 50;
 
-export function brainUsageDetailsKey(scope: SettingsLayerScope<'project'>) {
-  return [...settingsScopeKey(scope), 'ok-usage'] as const;
+const LISTED_KIND = {
+  documents: 'document',
+  assets: 'asset',
+} as const satisfies Readonly<Record<LargestFileKind, FileKind>>;
+
+export interface LargestFile {
+  readonly id: string;
+  readonly path: string;
+  readonly size: number;
+  readonly historyBytes: number;
 }
 
-export function brainUsageBreakdownOptions(
-  clients: Pick<SettingsWriteClients, 'brainApi'>,
-  scope: SettingsLayerScope<'project'>,
-) {
-  return queryOptions({
-    queryKey: [...brainUsageDetailsKey(scope), 'breakdown'],
-    queryFn: ({ signal }) =>
-      clients
-        .brainApi(scope)
-        .brains.usage.get({ brainId: scope.brainId, includeBreakdown: true }, { signal }),
-    networkMode: 'offlineFirst',
-    staleTime: 0,
-    retry: retryTransientOnceWhileOnline,
-  });
-}
-
-export type BrainUsageItem = Pick<
-  PublicApiOutputs['brains']['usage']['documents']['get'],
-  'id' | 'path' | 'bytes' | 'historyBytes'
->;
-
-export interface BrainUsageItems {
-  readonly items: readonly BrainUsageItem[];
+export interface LargestFiles {
+  readonly items: readonly LargestFile[];
   readonly nextCursor: string | null;
 }
 
-export function readBrainUsageItems(
-  clients: Pick<SettingsWriteClients, 'brainApi'>,
-  scope: SettingsLayerScope<'project'>,
-  kind: BrainUsageItemKind,
-  signal?: AbortSignal,
-): Promise<BrainUsageItems> {
-  const { usage } = clients.brainApi(scope).brains;
-  const input = { brainId: scope.brainId, limit: BRAIN_USAGE_ITEMS_LIMIT };
-  return kind === 'documents'
-    ? usage.documents.list(input, { signal })
-    : usage.assets.list(input, { signal });
+export function largestFilesKey(scope: SettingsLayerScope<'project'>) {
+  return [...settingsScopeKey(scope), 'ok-largest-files'] as const;
 }
 
-export function brainUsageItemsKey(
+export function largestFilesOfKindKey(
   scope: SettingsLayerScope<'project'>,
-  kind: BrainUsageItemKind,
+  kind: LargestFileKind,
 ): QueryKey {
-  return [...brainUsageDetailsKey(scope), 'items', kind];
+  return [...largestFilesKey(scope), kind];
 }
 
-export function brainUsageItemsOptions(
+export async function readLargestFiles(
   clients: Pick<SettingsWriteClients, 'brainApi'>,
   scope: SettingsLayerScope<'project'>,
-  kind: BrainUsageItemKind,
+  kind: LargestFileKind,
+  signal?: AbortSignal,
+): Promise<LargestFiles> {
+  const items: LargestFile[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const answer = await clients.brainApi(scope).brains.files.list(
+      {
+        params: { brainId: scope.brainId },
+        query: {
+          kind: [LISTED_KIND[kind]],
+          recursive: true,
+          sortBy: 'sizeWithHistory',
+          sortOrder: 'desc',
+          limit: LARGEST_FILES_LIMIT,
+          ...(cursor ? { cursor } : {}),
+        },
+        headers: {},
+      },
+      { signal },
+    );
+    if (answer.status !== 200)
+      throw new Error('The file list answered a read that sent no ETag with 304.');
+    for (const item of answer.body.items)
+      if (item.kind === 'document' || (item.kind === 'asset' && item.status === 'complete'))
+        items.push({
+          id: item.id,
+          path: item.path,
+          size: item.size,
+          historyBytes: item.historyBytes,
+        });
+    cursor = answer.body.nextCursor;
+  } while (items.length < LARGEST_FILES_LIMIT && cursor);
+  return { items, nextCursor: cursor ?? null };
+}
+
+export function largestFilesOptions(
+  clients: Pick<SettingsWriteClients, 'brainApi'>,
+  scope: SettingsLayerScope<'project'>,
+  kind: LargestFileKind,
 ) {
   return queryOptions({
-    queryKey: brainUsageItemsKey(scope, kind),
-    queryFn: ({ signal }) => readBrainUsageItems(clients, scope, kind, signal),
+    queryKey: largestFilesOfKindKey(scope, kind),
+    queryFn: ({ signal }) => readLargestFiles(clients, scope, kind, signal),
     networkMode: 'offlineFirst',
     staleTime: 0,
     retry: retryTransientOnceWhileOnline,

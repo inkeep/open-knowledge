@@ -202,13 +202,6 @@ import {
   readAssetById,
   refreshUploadDescriptors,
 } from './families/uploads.ts';
-import {
-  getBrainUsage,
-  getBrainUsageAsset,
-  getBrainUsageDocument,
-  listBrainUsageAssets,
-  listBrainUsageDocuments,
-} from './families/usage.ts';
 import { FOLDER_SYNC_ADMITTED_ROUTE_HEADERS } from './folder-sync-refusals.ts';
 import { BadRequestDetailsSchema, InputValidationIssuesSchema } from './input-validation-issues.ts';
 import { IncludeTotalCountSchema } from './list-count.ts';
@@ -1067,7 +1060,7 @@ export const listBrains = procedure(
     workspaceScopedListInput.extend({
       includeUsage: booleanQuery.optional().meta({
         description:
-          'Includes the latest `documentStorage` and `assetStorage` counts for each brain. The response always lists Owners. For workspace totals and limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.',
+          'Includes each brain’s latest storage `usage`: `documentStorage` and `assetStorage`, and the brain’s own limits and totals (`databaseStorage`, `retainedAssetStorage`, `historyStorage`, `trashStorage`). The response always lists Owners. For workspace totals and plan limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.',
       }),
       ...BRAIN_LIST_SORT.shape,
     }),
@@ -1076,7 +1069,7 @@ export const listBrains = procedure(
   .output(BrainPageSchema);
 
 const BRAIN_READ_INCLUDE_USAGE =
-  'Includes the latest `documentStorage` and `assetStorage` counts unless creation `failed`. For workspace totals and limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.';
+  'Includes the brain’s storage `usage` unless creation `failed`: the plan measures and the brain’s own limits and totals. For workspace totals and plan limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.';
 
 const ProjectReadIncludeUsageSchema = booleanQuery
   .optional()
@@ -1109,7 +1102,7 @@ export const getBrain = procedure(
     effect: 'read',
     mcp: {
       summary:
-        "Get a brain's ID, workspace, name, alias and status, with your permitted actions in it",
+        "Get a brain's ID, workspace, name, alias and status, with your permitted actions in it. Set includeUsage for its storage and limits",
     },
   },
 )
@@ -3168,11 +3161,6 @@ type BrainsContract = {
     snapshots: { get: typeof getSiteSnapshot };
   };
   settings: { get: typeof getBrainSettings; update: typeof updateBrainSettings };
-  usage: {
-    get: typeof getBrainUsage;
-    documents: { list: typeof listBrainUsageDocuments; get: typeof getBrainUsageDocument };
-    assets: { list: typeof listBrainUsageAssets; get: typeof getBrainUsageAsset };
-  };
   bootstrap: { get: typeof getBrainBootstrap };
   server: { get: typeof getBrainServer; status: { get: typeof getBrainServerStatus } };
   comments: typeof brainCommentsContract;
@@ -3259,11 +3247,6 @@ const brainsContract: BrainsContract = {
     snapshots: { get: getSiteSnapshot },
   },
   settings: { get: getBrainSettings, update: updateBrainSettings },
-  usage: {
-    get: getBrainUsage,
-    documents: { list: listBrainUsageDocuments, get: getBrainUsageDocument },
-    assets: { list: listBrainUsageAssets, get: getBrainUsageAsset },
-  },
   bootstrap: { get: getBrainBootstrap },
   server: { get: getBrainServer, status: { get: getBrainServerStatus } },
   comments: brainCommentsContract,

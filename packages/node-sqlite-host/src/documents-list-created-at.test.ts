@@ -47,13 +47,6 @@ function takenInSinceBoot(createdAt: string | null | undefined): boolean {
   );
 }
 
-async function spaceTimeOf(path: string): Promise<string> {
-  const documents = await api.brains.usage.documents.list({ brainId: 'local' });
-  const listed = documents.items.find((item) => item.path === path);
-  assert.isDefined(listed, `${path} is in the usage list`);
-  return listed.createdAt;
-}
-
 async function listedFiles(client: PublicApiClient): Promise<ListedFile[]> {
   const answer = await client.brains.files.list({
     params: { brainId: 'local' },
@@ -74,8 +67,6 @@ test('the recursive listing answers, for every folder, document and asset, when 
     'notes/plan',
   ]);
   for (const entry of items) expect(takenInSinceBoot(entry.createdAt)).toBe(true);
-  expect(byPath.get('alpha')?.createdAt).toBe(await spaceTimeOf('alpha.md'));
-  expect(byPath.get('notes/plan')?.createdAt).toBe(await spaceTimeOf('notes/plan.md'));
 });
 
 test('the listing answers, for a linked page, file and folder, the time the brain took in each link', async () => {

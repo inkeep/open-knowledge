@@ -1,11 +1,9 @@
 import {
-  BRAIN_MEASURE_IDS,
-  type BrainMeasureId,
   type ListedBrain,
   type MeasureRecord,
+  PLAN_STORAGE_MEASURE_IDS,
+  type PlanStorageMeasureId,
   type PublicApiOutputs,
-  STORAGE_MEASURE_IDS,
-  type StorageMeasureId,
 } from '@inkeep/openknowledge-core/public-api';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -59,11 +57,11 @@ type WorkspaceRead = PublicApiOutputs['workspaces']['get'];
 
 const PENDING_ROWS = ['first', 'second', 'third'] as const;
 
-type StorageSort = 'total' | BrainMeasureId;
+type StorageSort = 'total' | PlanStorageMeasureId;
 
-const STORAGE_SORTS: readonly StorageSort[] = ['total', ...BRAIN_MEASURE_IDS];
+const STORAGE_SORTS: readonly StorageSort[] = ['total', ...PLAN_STORAGE_MEASURE_IDS];
 
-function usedBytes(row: ListedBrain, measure: BrainMeasureId): number {
+function usedBytes(row: ListedBrain, measure: PlanStorageMeasureId): number {
   return row.usage?.[measure].used ?? 0;
 }
 
@@ -162,7 +160,7 @@ function rowAmounts(row: ListedBrain) {
   const sizes = {
     documentStorage: bytes(usedBytes(row, 'documentStorage')),
     assetStorage: bytes(usedBytes(row, 'assetStorage')),
-  } satisfies MeasureRecord<BrainMeasureId, string>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, string>;
   const textSize = sizes.documentStorage;
   const assetSize = sizes.assetStorage;
   return (
@@ -297,7 +295,7 @@ function StorageSortSelect({
   const measureLabels = {
     documentStorage: t`Documents`,
     assetStorage: t`Assets`,
-  } satisfies MeasureRecord<BrainMeasureId, string>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, string>;
   const label = (choice: StorageSort) =>
     choice === 'total' ? t`Largest first` : measureLabels[choice];
   return (
@@ -487,7 +485,7 @@ export function SettingsStorage({
   const meters = {
     documentStorage: { label: t`Documents`, description: t`Pages and other editable files` },
     assetStorage: { label: t`Assets`, description: t`Images, videos, PDFs and other uploads` },
-  } satisfies MeasureRecord<StorageMeasureId, { label: string; description: string }>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, { label: string; description: string }>;
   return (
     <SettingsSectionStack>
       <SettingsSectionLayout
@@ -501,7 +499,7 @@ export function SettingsStorage({
         }
       >
         <SettingsActionGroup>
-          {STORAGE_MEASURE_IDS.map((measure) => (
+          {PLAN_STORAGE_MEASURE_IDS.map((measure) => (
             <SettingsStorageMeterRow
               key={measure}
               label={meters[measure].label}

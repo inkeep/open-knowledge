@@ -5881,6 +5881,9 @@ msgstr "যেমন একটি বড় টেবিল পেস্ট ক�
 msgid "Each {open} needs a matching {close}."
 msgstr "প্রতিটি {open}-এর জন্য একটি মিলে যাওয়া {close} দরকার।"
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "প্রতিটি ব্রেইনে সর্বোচ্চ {limit} পর্যন্ত পেজ, ইতিহাস ও ব্রেইনের অন্যান্য ডেটা এবং সর্বোচ্চ {uploadLimit} পর্যন্ত আপলোড রাখা যায়। এই সীমাগুলো {0}-এর প্ল্যান থেকে আলাদা এবং বাড়ানো যায় না।"
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "প্রতিটি ব্রেইনে সর্বোচ্চ {limit} রাখা যায়। এই সীমা {0}-এর প্ল্যান থেকে আলাদা এবং বাড়ানো যায় না।"
 
@@ -17169,6 +17172,9 @@ msgstr "আপলোড থামানো হয়েছে"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "এই উইন্ডোর আপলোড, মন্তব্য, নতুন পৃষ্ঠা বা বাগ রিপোর্ট এখনও শেষ হয়নি। এখন চলে গেলে সেগুলো বাধাগ্রস্ত হতে পারে।"
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "আপলোড, আগের সংস্করণ এবং এখনও মুছে না ফেলা মুছে দেওয়া আপলোডসহ"
 
 msgid "Uppercase first"
 msgstr "আগে বড় হাতের অক্ষর"

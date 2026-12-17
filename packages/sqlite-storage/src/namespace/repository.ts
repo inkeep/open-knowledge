@@ -10,10 +10,13 @@ import {
   type StoredFileReference,
   type StoredFileRow,
   type StoredFileTree,
+  type StoredListedFileLeaf,
+  type StoredListedFileRow,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb, BrainTransaction } from '../db/contract.ts';
 import type { AssetDigestKind } from '../db/schema.ts';
 import { ROOT_PARENT_SENTINEL } from '../db/schema.ts';
+import { EFFECTIVE_KEY } from '../doclog/erase-assets.ts';
 import { assetEtagOf } from '../registry/asset-records.ts';
 
 export interface NamespaceSymlinkResolver {
@@ -38,6 +41,7 @@ interface DocSqlRow {
   readonly executable: number | boolean;
   readonly created_at: number;
   readonly content_modified_at: number;
+  readonly history_bytes: number;
 }
 
 interface AssetSqlRow {
@@ -53,6 +57,10 @@ interface AssetSqlRow {
   readonly executable: number | boolean;
   readonly created_at: number;
   readonly content_modified_at: number;
+}
+
+interface ListedAssetSqlRow extends AssetSqlRow {
+  readonly history_bytes: number;
 }
 
 interface UploadSqlRow {
@@ -80,9 +88,19 @@ const FOLDER_COLUMNS = `n.folder_id, n.parent_folder_id, n.name, n.created_at, n
 const FOLDER_JOIN = 'LEFT JOIN directory_revisions r ON r.parent_folder_key = n.folder_id';
 const FOLDER_FROM = `folders n ${FOLDER_JOIN}`;
 const DOC_COLUMNS = `doc_id, parent_folder_id, name, executable, created_at,
-  content_modified_at`;
+  content_modified_at,
+  COALESCE((SELECT s.live_bytes FROM doc_log_state s
+    WHERE s.doc_id = docs.doc_id AND s.epoch = docs.current_epoch), 0)
+  + COALESCE((SELECT SUM(k.total_bytes) FROM doc_keyframes k
+    WHERE k.doc_id = docs.doc_id AND k.epoch = docs.current_epoch), 0) AS history_bytes`;
 const ASSET_COLUMNS = `asset_id, parent_folder_id, name, ext, sha256, digest_kind, part_size,
   byte_length, content_type, executable, created_at, content_modified_at`;
+const LISTED_ASSET_COLUMNS = `${ASSET_COLUMNS},
+  COALESCE((SELECT SUM(o.byte_length) FROM stored_objects o
+    WHERE o.brain_id = assets.brain_id AND o.stored_key IN (
+      SELECT v.stored_key FROM asset_versions v
+        WHERE v.asset_id = assets.asset_id AND v.stored_key <> ${EFFECTIVE_KEY('assets')})), 0)
+    AS history_bytes`;
 const UPLOAD_COLUMNS = `asset_id, parent_folder_id, name, declared_ext AS ext, state, declared_size,
   created_at, last_progress_at`;
 const HELD_UPLOAD = `state IN ('uploading', 'unfinished') AND replace_expected_etag IS NULL
@@ -102,7 +120,31 @@ function splitLeaf(path: string): { readonly parent: string; readonly leaf: stri
 
 type StoredBlobLeaf = Extract<StoredFileLeaf, { readonly kind: 'asset' }>;
 
+type StoredListedBlobLeaf = Extract<StoredListedFileLeaf, { readonly kind: 'asset' }>;
+
 type FolderPathOf = (folderId: string | null) => string | undefined;
+
+function assetLeafOf(row: AssetSqlRow): StoredBlobLeaf {
+  return {
+    kind: 'asset',
+    state: 'complete',
+    id: row.asset_id,
+    parentFolderId: row.parent_folder_id,
+    name: row.name,
+    size: Number(row.byte_length),
+    assetClass: row.ext,
+    contentType: row.content_type,
+    sha256: row.digest_kind === 'sha256' ? row.sha256 : null,
+    etag: assetEtagOf({
+      sha256: row.sha256,
+      digestKind: row.digest_kind,
+      partSize: row.part_size === null ? null : Number(row.part_size),
+    }),
+    executable: Boolean(row.executable),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.content_modified_at),
+  };
+}
 
 function selectRows<Row, Leaf extends StoredFileLeaf>(
   tx: BrainTransaction,
@@ -168,16 +210,15 @@ export class SqliteNamespaceRepository {
   }
 
   async listFiles(input: FileListingScope): Promise<StoredFileListing> {
-    const { children, materialize, folderId, folderPath, folderRevision } =
-      await this.listFileTree(input);
-    const rows: StoredFileRow[] = [];
+    const { children, folderId, folderPath, folderRevision } = await this.listFileTree(input);
+    const rows: StoredListedFileRow[] = [];
     const stack = [{ id: folderId, path: folderPath }];
     while (stack.length > 0) {
       const { id, path } = stack[stack.length - 1];
       stack.pop();
       for (const leaf of children.get(id) ?? []) {
         const fullPath = joinPath(path, leaf.name);
-        rows.push(materialize(leaf, fullPath));
+        rows.push(this.#materialize(leaf, fullPath));
         if (input.recursive && leaf.kind === 'folder') stack.push({ id: leaf.id, path: fullPath });
       }
     }
@@ -209,8 +250,8 @@ export class SqliteNamespaceRepository {
           : `${alias}brain_id = ? AND coalesce(${alias}parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
          AND ${alias}parent_folder_id IS ?`;
       const live = `${scope()} AND deleted_at IS NULL`;
-      const children = new Map<string | null, StoredFileLeaf[]>();
-      const add = (leaves: StoredFileLeaf[]) => {
+      const children = new Map<string | null, StoredListedFileLeaf[]>();
+      const add = (leaves: StoredListedFileLeaf[]) => {
         for (const leaf of leaves) {
           const siblings = children.get(leaf.parentFolderId);
           if (siblings === undefined) children.set(leaf.parentFolderId, [leaf]);
@@ -219,7 +260,7 @@ export class SqliteNamespaceRepository {
       };
       add(this.#folderRows(tx, `${scope('n.')} AND n.deleted_at IS NULL`, params, input.recursive));
       add(this.#docRows(tx, live, params, input.recursive));
-      add(this.#assetRows(tx, live, params, input.recursive));
+      add(this.#listedAssetRows(tx, live, params, input.recursive));
       add(this.#uploadRows(tx, `${scope()} AND ${HELD_UPLOAD}`, params, input.recursive));
       add(this.#symlinkRows(tx, live, params, input.recursive));
       return {
@@ -299,6 +340,8 @@ export class SqliteNamespaceRepository {
     return reached?.kind === 'asset' ? this.fileById('asset', reached.id) : undefined;
   }
 
+  #materialize(leaf: StoredListedFileLeaf, path: string): StoredListedFileRow;
+  #materialize(leaf: StoredFileLeaf, path: string): StoredFileRow;
   #materialize(leaf: StoredFileLeaf, path: string): StoredFileRow {
     const { name: _name, ...row } = leaf;
     if (row.kind === 'document') return { ...row, path: storedDocumentPath(path) };
@@ -340,8 +383,8 @@ export class SqliteNamespaceRepository {
     where: string,
     params: readonly unknown[],
     recursive = false,
-  ): StoredFileLeaf[] {
-    return selectRows<DocSqlRow, StoredFileLeaf>(
+  ): StoredListedFileLeaf[] {
+    return selectRows<DocSqlRow, StoredListedFileLeaf>(
       tx,
       `${DOC_COLUMNS} FROM docs${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
       params,
@@ -355,6 +398,7 @@ export class SqliteNamespaceRepository {
           executable: Boolean(row.executable),
           createdAt: Number(row.created_at),
           updatedAt: Number(row.content_modified_at),
+          historyBytes: Number(row.history_bytes),
         };
       },
     );
@@ -371,25 +415,22 @@ export class SqliteNamespaceRepository {
       `${ASSET_COLUMNS} FROM assets${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
       params,
       recursive ? 'rowid' : 'name_fold',
-      (row) => ({
-        kind: 'asset',
-        state: 'complete',
-        id: row.asset_id,
-        parentFolderId: row.parent_folder_id,
-        name: row.name,
-        size: Number(row.byte_length),
-        assetClass: row.ext,
-        contentType: row.content_type,
-        sha256: row.digest_kind === 'sha256' ? row.sha256 : null,
-        etag: assetEtagOf({
-          sha256: row.sha256,
-          digestKind: row.digest_kind,
-          partSize: row.part_size === null ? null : Number(row.part_size),
-        }),
-        executable: Boolean(row.executable),
-        createdAt: Number(row.created_at),
-        updatedAt: Number(row.content_modified_at),
-      }),
+      assetLeafOf,
+    );
+  }
+
+  #listedAssetRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+    recursive: boolean,
+  ): StoredListedBlobLeaf[] {
+    return selectRows<ListedAssetSqlRow, StoredListedBlobLeaf>(
+      tx,
+      `${LISTED_ASSET_COLUMNS} FROM assets${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
+      params,
+      recursive ? 'rowid' : 'name_fold',
+      (row) => ({ ...assetLeafOf(row), historyBytes: Number(row.history_bytes) }),
     );
   }
 
@@ -398,8 +439,8 @@ export class SqliteNamespaceRepository {
     where: string,
     params: readonly unknown[],
     recursive = false,
-  ): StoredBlobLeaf[] {
-    return selectRows<UploadSqlRow, StoredBlobLeaf>(
+  ): StoredListedBlobLeaf[] {
+    return selectRows<UploadSqlRow, StoredListedBlobLeaf>(
       tx,
       `${UPLOAD_COLUMNS} FROM uploads WHERE ${where}`,
       params,
@@ -414,6 +455,7 @@ export class SqliteNamespaceRepository {
         assetClass: row.ext,
         createdAt: Number(row.created_at),
         updatedAt: Number(row.last_progress_at),
+        historyBytes: 0,
       }),
     );
   }
@@ -423,8 +465,8 @@ export class SqliteNamespaceRepository {
     where: string,
     params: readonly unknown[],
     recursive = false,
-  ): StoredFileLeaf[] {
-    return selectRows<SymlinkSqlRow, StoredFileLeaf>(
+  ): Extract<StoredFileLeaf, { readonly kind: 'symlink' }>[] {
+    return selectRows<SymlinkSqlRow, Extract<StoredFileLeaf, { readonly kind: 'symlink' }>>(
       tx,
       `${SYMLINK_COLUMNS} FROM symlinks${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
       params,

@@ -23,7 +23,13 @@ import { BrainApiIdSchema, memberReadPermission } from './shared.ts';
 
 export const FILE_LIST_MAX_LIMIT = 5000;
 export const FILE_LIST_DEFAULT_LIMIT = 50;
-export const FILE_SORT_FIELDS = ['name', 'extension', 'updatedAt', 'size'] as const;
+export const FILE_SORT_FIELDS = [
+  'name',
+  'extension',
+  'updatedAt',
+  'size',
+  'sizeWithHistory',
+] as const;
 export const FILE_SORT_ORDERS = ['asc', 'desc'] as const;
 export const FILE_GROUPS = ['none', 'folders', 'files'] as const;
 export const FILE_NAME_ORDERS = ['natural', 'upper', 'lower', 'unicode'] as const;
@@ -121,7 +127,8 @@ export const listFiles = procedure(
             'Include all subfolders and their contents. By default, only direct children are listed.',
         }),
         sortBy: z.enum(FILE_SORT_FIELDS).default('name').meta({
-          description: 'Primary sort field. The default `name` includes the extension.',
+          description:
+            'Primary sort field. The default `name` includes the extension. `sizeWithHistory` sorts by `size` plus `historyBytes`; unfinished uploads sort by their declared `size`. Folders and symlinks sort after files for `size` and `sizeWithHistory`.',
         }),
         sortOrder: z.enum(FILE_SORT_ORDERS).default('asc').meta({
           description: 'Sort direction within each group.',

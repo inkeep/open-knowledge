@@ -5,8 +5,6 @@ import { type FirstPartyLabel, firstPartyHeaders } from '../public-api/agent-hea
 import { ClientOutdatedRefusalSchema } from '../public-api/schemas.ts';
 import {
   earlierUploadAnswerFilledIn,
-  type StorageUsage,
-  StorageUsageSchema,
   type Upload,
   type UploadChannel,
   type UploadCompleted,
@@ -111,7 +109,6 @@ export interface UploadClient {
   complete(uploadId: string, options?: CallOptions): Promise<UploadCallResult<UploadCompleted>>;
   end(uploadId: string, options?: UploadEndOptions): Promise<UploadCallResult<Upload>>;
   delete(uploadId: string, options?: UploadDeleteOptions): Promise<UploadCallResult<Upload>>;
-  usage(options?: CallOptions): Promise<UploadCallResult<StorageUsage>>;
 }
 
 export interface UploadListQuery {
@@ -337,7 +334,7 @@ function uploadsResourceUrl(options: UploadClientOptions, uploadId?: string, suf
   return `${options.uploadsUrl()}${uploadId === undefined ? '' : `/${encodeURIComponent(uploadId)}`}${suffix}`;
 }
 
-function byteOperations(options: UploadClientOptions): Pick<UploadClient, 'putPart' | 'usage'> {
+function byteOperations(options: UploadClientOptions): Pick<UploadClient, 'putPart'> {
   const headers = headed(options);
   return {
     putPart: (uploadId, partNumber, bytes, partOptions) =>
@@ -353,17 +350,6 @@ function byteOperations(options: UploadClientOptions): Pick<UploadClient, 'putPa
             ...signalOf(partOptions),
           }),
         UploadPartResponseSchema,
-        publicApiFailure,
-      ),
-    usage: (usageOptions = {}) =>
-      settle(
-        async () =>
-          options.fetch(uploadsResourceUrl(options, undefined, '/usage'), {
-            method: 'GET',
-            headers: await headers({}),
-            ...signalOf(usageOptions),
-          }),
-        StorageUsageSchema,
         publicApiFailure,
       ),
   };

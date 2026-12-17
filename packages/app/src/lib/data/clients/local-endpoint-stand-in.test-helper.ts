@@ -22,7 +22,6 @@ import {
 } from '@inkeep/openknowledge-core/local-api';
 import {
   FILE_TRANSFER_UPLOAD_PART,
-  FILE_TRANSFER_UPLOAD_USAGE,
   listPublicApiProcedures,
   PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
   type PublicApiClient,
@@ -36,7 +35,7 @@ import {
   DEVICE_SETTINGS,
 } from '@inkeep/openknowledge-core/settings';
 import { deriveSavedThemeName } from '@inkeep/openknowledge-core/theme/theme-plugins';
-import type { StorageUsage, UploadPartResponse } from '@inkeep/openknowledge-core/uploads';
+import type { UploadPartResponse } from '@inkeep/openknowledge-core/uploads';
 import {
   type LocalSettingsThemeResource,
   type SettingsTheme,
@@ -77,7 +76,6 @@ export type LocalEndpointOperation = OperationPath<LocalEndpointClient>;
 export type CloudOperation = OperationPath<PublicApiClient>;
 
 export interface UploadRouteAnswers {
-  readonly usage: StorageUsage;
   readonly part: UploadPartResponse;
 }
 
@@ -190,7 +188,6 @@ function routeOf(surface: 'local' | 'cloud', { path, route }: PublicApiProcedure
 }
 
 const UPLOAD_ROUTES = {
-  usage: FILE_TRANSFER_UPLOAD_USAGE,
   part: FILE_TRANSFER_UPLOAD_PART,
 } as const satisfies Record<keyof UploadRouteAnswers, { method: string; path: string }>;
 
@@ -216,7 +213,6 @@ function routeFor(method: string, pathname: string): StandInRoute | undefined {
   endpointRoutes ??= [
     ...listPublicApiProcedures(localEndpointContract).map((p) => routeOf('local', p)),
     ...listPublicApiProcedures(publicApiContract).map((p) => routeOf('cloud', p)),
-    uploadRouteOf('usage'),
     uploadRouteOf('part'),
   ];
   const segments = pathname.split('/');

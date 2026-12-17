@@ -110,19 +110,19 @@ describe('the federated stdio entry', () => {
     const { projects: brains } = forwardingBrains();
     let listed: { tools: unknown[] } | undefined;
     const item = { id: 'doc_1', kind: 'document', path: 'a.md', title: 'A' };
-    const usage = {
-      state: 'ok',
-      usedBytes: 12,
-      sampledAt: '2026-11-24T00:00:00.000Z',
-      stopBytes: null,
-      warnAtBytes: null,
-      resumeBelowBytes: null,
+    const brain = {
+      kind: 'local',
+      id: 'beer',
+      name: 'Beer',
+      alias: 'beer',
+      description: '',
+      folder: '/brains/beer',
     };
     const earlier: Record<string, Record<string, unknown>> = {
       search: { items: [item] },
-      brains: usage,
+      brains: brain,
     };
-    const filled = [{ items: [{ ...item, snippet: null }] }, usage];
+    const filled = [{ items: [{ ...item, snippet: null }] }, brain];
     const relay = {
       call: async ({ tool }: { tool: string }) => ({
         content: [{ type: 'text' as const, text: JSON.stringify(earlier[tool]) }],
@@ -138,7 +138,7 @@ describe('the federated stdio entry', () => {
       (
         await client.callTool({
           name: 'brains',
-          arguments: { brain: 'beer', op: { kind: 'get_usage' } },
+          arguments: { brain: 'beer', op: { kind: 'get' } },
         })
       ).structuredContent,
     ];

@@ -97,7 +97,7 @@ interface OpenApiOperation {
   };
 }
 
-const FILE_TRANSFER_OPERATIONS = 7;
+const FILE_TRANSFER_OPERATIONS = 6;
 const ASSET_DOWNLOAD_OPERATIONS = 3;
 
 const SNAPSHOT = fileURLToPath(new URL('../../openapi/public-api.v1.json', import.meta.url));
@@ -118,7 +118,6 @@ const PROSE_TERMS = new Set([
   'document_unavailable',
   'file_unavailable',
   'first_charge',
-  'get_usage',
   'guest_lookups',
   'insufficient_role',
   'list_my_shared',
@@ -221,7 +220,6 @@ const TYPED_NOT_FOUND_OPERATIONS: readonly string[] = [
   'brains_imports_batches_submit',
   'brains_imports_asset_upload',
   'brains_imports_seal',
-  'brains_uploads_usage_get',
   'brains_uploads_parts_upload',
 ];
 
@@ -1485,7 +1483,17 @@ describe('public API OpenAPI snapshot', () => {
   it.each([
     ['PersonalWorkspace', ['documentStorage', 'assetStorage', 'brainCount']],
     ['TeamWorkspace', ['documentStorage', 'assetStorage', 'brainCount']],
-    ['CloudBrain', ['documentStorage', 'assetStorage']],
+    [
+      'CloudBrain',
+      [
+        'documentStorage',
+        'assetStorage',
+        'databaseStorage',
+        'retainedAssetStorage',
+        'historyStorage',
+        'trashStorage',
+      ],
+    ],
   ] as const)(
     'publishes %s usage keyed by measure ID, accepting measures it does not list',
     async (component, measures) => {
@@ -1650,7 +1658,6 @@ describe('public API OpenAPI snapshot', () => {
       'brains_documents_versions_restore',
       'brains_site_pages_list',
       'brains_site_pages_publish',
-      'brains_usage_documents_get',
       'workspaces_invitations_create',
       'workspaces_invitations_list',
     ]);

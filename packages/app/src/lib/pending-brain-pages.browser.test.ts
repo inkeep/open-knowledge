@@ -464,6 +464,7 @@ test('when setup finishes, the file tree keeps the pages written during setup un
           title: path,
           documentType: 'markdown',
           size: 0,
+          historyBytes: 0,
           version: 'e.1',
           executable: false,
         })),

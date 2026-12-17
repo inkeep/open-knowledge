@@ -5881,6 +5881,9 @@ msgstr "예: 큰 표를 붙여넣은 후 편집기가 멈춤"
 msgid "Each {open} needs a matching {close}."
 msgstr "각 {open}에는 짝이 되는 {close}가 필요합니다."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "각 브레인은 페이지, 기록 및 기타 브레인 데이터를 최대 {limit}까지, 업로드한 파일을 최대 {uploadLimit}까지 담을 수 있습니다. 이 한도는 {0}의 요금제와 별개이며 늘릴 수 없습니다."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "각 브레인은 최대 {limit}까지 담을 수 있습니다. 이 한도는 {0}의 요금제와 별개이며 늘릴 수 없습니다."
 
@@ -17169,6 +17172,9 @@ msgstr "업로드 중지됨"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "이 창의 업로드, 댓글, 새 페이지 또는 버그 신고가 아직 끝나지 않았습니다. 지금 나가면 중단될 수 있습니다."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "업로드한 파일, 이전 버전과 아직 완전히 지워지지 않은 삭제된 업로드 포함"
 
 msgid "Uppercase first"
 msgstr "대문자 먼저"

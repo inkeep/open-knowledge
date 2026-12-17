@@ -536,11 +536,7 @@ describe('the API reference view of the published /v1 document', () => {
     for (const document of [published, view]) {
       const operations = operationsById(document);
       for (const id of imports) expect(operations.has(id), id).toBe(false);
-      for (const id of [
-        'brains_files_import',
-        'brains_uploads_usage_get',
-        'brains_uploads_parts_upload',
-      ])
+      for (const id of ['brains_files_import', 'brains_uploads_parts_upload'])
         expect(operations.has(id), id).toBe(true);
       expect(
         Object.keys(document.paths as Json).filter((path) => path.includes('/imports/')),

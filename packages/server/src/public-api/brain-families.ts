@@ -16,7 +16,6 @@ import type { WebsiteSkillTransport } from '../skills-marketplace/acquire.ts';
 import type { StudioSkillProvenanceHost } from '../skills-served/studio-provenance.ts';
 import type { LocalSkillHost, StudioSkillStoreFor } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
-import type { BrainSpaceReader } from '../storage/brain-space-reader.ts';
 import type { FolderSyncStore } from '../storage/folder-sync-store.ts';
 import type { CatalogTrash, NamespaceRepository } from '../storage/providers.ts';
 import { createBrainAssetLinksPublicApi } from './asset-links.ts';
@@ -52,7 +51,6 @@ import { createBrainNamespacePublicApi } from './namespace.ts';
 import { createBrainSearchPublicApi } from './search.ts';
 import { createBrainSkillsPublicApi } from './skills.ts';
 import { createBrainTrashPublicApi } from './trash.ts';
-import { createBrainUsagePublicApi } from './usage.ts';
 
 export interface BrainFamiliesSource {
   readonly application: BrainApplication;
@@ -61,7 +59,6 @@ export interface BrainFamiliesSource {
   readonly serverStatus: () => Promise<ServedBrainServerStatus>;
   readonly namespace?: NamespaceRepository;
   readonly capacity?: BrainCapacityReader;
-  readonly spaceReader?: BrainSpaceReader;
   readonly fileItems?: FileItemOptions;
   readonly listingRevision?: ReadListingRevision;
   readonly documentItem?: DocumentItemReader;
@@ -203,15 +200,6 @@ export function createBrainPublicApiFamilies(
     ...(source.settings === undefined
       ? {}
       : { settings: createBrainSettingsPublicApi({ ...family, settings: source.settings }) }),
-    ...(source.capacity === undefined || source.spaceReader === undefined
-      ? {}
-      : {
-          usage: createBrainUsagePublicApi({
-            ...family,
-            capacity: source.capacity,
-            spaceReader: source.spaceReader,
-          }),
-        }),
     bootstrap: createBrainBootstrapPublicApi({
       ...family,
       bootstrap:

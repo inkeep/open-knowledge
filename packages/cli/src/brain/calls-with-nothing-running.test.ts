@@ -330,12 +330,12 @@ const ROWS: readonly Row[] = [
   },
   {
     caller: 'AI tool',
-    call: 'brains get_usage on a local brain by its qualified name',
+    call: 'brains get on a local brain by its qualified name',
     signed: {},
     path: 'direct',
     account: 'none: the local brain',
     run: async (at) =>
-      (await agent(at)).call('brains', { brain: 'this-device/notes', op: { kind: 'get_usage' } }),
+      (await agent(at)).call('brains', { brain: 'this-device/notes', op: { kind: 'get' } }),
     check: ranHere,
   },
   {
@@ -559,11 +559,11 @@ const ROWS: readonly Row[] = [
   },
   {
     caller: 'terminal',
-    call: 'brains get_usage on a local brain whose server is not running',
+    call: 'brains get on a local brain whose server is not running',
     signed: {},
     path: 'process',
     account: 'none: the local brain',
-    run: (at) => terminal(at, 'this-device/notes')('brains', { op: { kind: 'get_usage' } }),
+    run: (at) => terminal(at, 'this-device/notes')('brains', { op: { kind: 'get' } }),
     check: startedNothing,
   },
   {
@@ -866,7 +866,7 @@ const forwarded = (tool: string, args: Record<string, unknown>): ForwardedToolCa
 
 test.each([
   { call: 'exec', run: forwarded('exec', { command: 'ls' }) },
-  { call: 'brains get_usage', run: forwarded('brains', { op: { kind: 'get_usage' } }) },
+  { call: 'brains get', run: forwarded('brains', { op: { kind: 'get' } }) },
   { call: 'members', run: forwarded('members', { op: { kind: 'list' } }) },
 ])(
   'with the background process running and nothing signed in, $call on a brain name that is nowhere opens no sign-in and answers like the direct path',

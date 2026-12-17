@@ -2013,7 +2013,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         ? {}
         : { namespace: storage.namespaceRepository }),
       ...(storage.capacity === undefined ? {} : { capacity: storage.capacity }),
-      ...(storage.spaceReader === undefined ? {} : { spaceReader: storage.spaceReader }),
       ...(skillStores === undefined ? {} : { skillStores }),
       ...(options.localSkills === undefined ? {} : { localSkills: options.localSkills }),
       ...(skillProvenance === undefined ? {} : { skillProvenance }),

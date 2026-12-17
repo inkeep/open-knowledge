@@ -100,7 +100,12 @@ async function kindTheTreeOpensWith(item: AssetItem): Promise<InlineAssetMediaKi
     connection: { connectionType: 'cli' },
     validation: 'full',
     origin: 'https://brain.example',
-    fetch: async () => Response.json({ items: [item], nextCursor: null, folderRevision: '1' }),
+    fetch: async () =>
+      Response.json({
+        items: [{ ...item, historyBytes: 0 }],
+        nextCursor: null,
+        folderRevision: '1',
+      }),
   });
   const result = await createNamespaceListingSource(
     async () => client,

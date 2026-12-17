@@ -1528,12 +1528,12 @@ test('with the background app answering, account and brain API commands and host
       readOnly: true,
     });
     const hosted = [];
-    for (const kind of ['get_usage', 'get'])
+    for (const op of [{ kind: 'get', includeUsage: true }, { kind: 'get' }])
       hosted.push(
         await dispatch({
           ...call(),
           tool: 'brains',
-          arguments: { brain: 'acme/notes', op: { kind } },
+          arguments: { brain: 'acme/notes', op },
           readOnly: true,
         }),
       );
@@ -1556,7 +1556,7 @@ test('with the background app answering, account and brain API commands and host
       },
       {
         name: 'brains',
-        arguments: { brain: 'acme/notes', op: { kind: 'get_usage' } },
+        arguments: { brain: 'acme/notes', op: { kind: 'get', includeUsage: true } },
         authorization: `Bearer ${TOKEN}`,
       },
       {

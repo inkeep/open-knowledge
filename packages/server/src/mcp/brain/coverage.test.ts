@@ -77,10 +77,6 @@ test('the contract host coverage and the catalog host class agree', () => {
     'brains_server_status_get',
     'brains_tags_documents_list',
     'brains_tags_list',
-    'brains_usage_assets_get',
-    'brains_usage_assets_list',
-    'brains_usage_documents_get',
-    'brains_usage_documents_list',
   ]);
   const catalogued = new Map(
     Object.entries(UNEXPOSED_OPERATIONS).map(([id, entry]) => [id, entry.hosts]),
@@ -266,7 +262,6 @@ test('keeps MCP-exposed procedures representable, unique and free of binary inpu
     'brains.brains_previewTransfer',
     'brains.brains_transfer',
     'brains.brains_update',
-    'brains.brains_usage_get',
     'bug_report.me_bugReports_create',
     'comments.brains_comments_create',
     'comments.brains_comments_delete',

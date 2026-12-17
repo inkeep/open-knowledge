@@ -726,15 +726,6 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
     expect(onBrainUnauthorized).toHaveBeenCalledExactlyOnceWith(PROJECT);
   });
 
-  test('a plain-text 401 on the usage read ends the project session', async () => {
-    const onBrainUnauthorized = onBrainWatchingSession(plainCookieRefusal);
-    await publicApiFetch('project')(
-      `http://localhost:5173${PROJECT}/v1/brains/${BRAIN_ID}/uploads/usage`,
-      {},
-    );
-    expect(onBrainUnauthorized).toHaveBeenCalledExactlyOnceWith(PROJECT);
-  });
-
   test('a transfer refusal other than 401 leaves the project session alone', async () => {
     const onBrainUnauthorized = onBrainWatchingSession(() =>
       Response.json(
@@ -808,15 +799,6 @@ describe('installClientFetchWrapper carries upload lifecycle requests intact', (
       method: 'PUT',
       body: Uint8Array.of(1),
     });
-    expect(onBrainAccessRefused).toHaveBeenCalledOnce();
-  });
-
-  test('a missing brain on the usage read asks for the brain access to be checked again', async () => {
-    const onBrainAccessRefused = onBrainWatchingAccess(missingBrain);
-    await publicApiFetch('project')(
-      `http://localhost:5173${PROJECT}/v1/brains/${BRAIN_ID}/uploads/usage`,
-      {},
-    );
     expect(onBrainAccessRefused).toHaveBeenCalledOnce();
   });
 

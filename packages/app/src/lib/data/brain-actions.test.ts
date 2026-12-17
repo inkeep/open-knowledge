@@ -269,7 +269,7 @@ test('an incomplete trash entry cannot confirm permanent deletion after a lost a
     sitePage: async () => {
       throw new Error('Unexpected site page read');
     },
-    usageItems: async () => ({ items: [], nextCursor: null }),
+    largestFiles: async () => ({ items: [], nextCursor: null }),
     trash: async () => ({
       items: [{ kind: 'unknown' as const, raw: { kind: 'bundle' } }],
       nextCursor: null,
@@ -293,7 +293,7 @@ test('an unfamiliar trash entry holding the deleted file keeps a lost permanent 
     sitePage: async () => {
       throw new Error('Unexpected site page read');
     },
-    usageItems: async () => ({ items: [], nextCursor: null }),
+    largestFiles: async () => ({ items: [], nextCursor: null }),
     trash: async () => ({
       items: [
         {

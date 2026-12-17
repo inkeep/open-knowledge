@@ -7,7 +7,6 @@ import {
 } from './brain-capacity.ts';
 
 const SAMPLED_AT_MS = 1_700_000_000_000;
-const SAMPLED_AT = '2023-11-14T22:13:20.000Z';
 
 function snapshot(
   state: BrainCapacitySnapshot['state'],
@@ -25,9 +24,7 @@ describe('brainSpaceOf under the default 10 GB limit', () => {
       expect(brainSpaceOf(snapshot(state, 7_100_000_000, limit))).toStrictEqual({
         state: 'ok',
         usedBytes: 7_100_000_000,
-        sampledAt: SAMPLED_AT,
         stopBytes: 9_500_000_000,
-        warnAtBytes: 8_500_000_000,
         resumeBelowBytes: null,
       });
     }
@@ -37,9 +34,7 @@ describe('brainSpaceOf under the default 10 GB limit', () => {
     expect(brainSpaceOf(snapshot('critical', 8_600_000_000, limit))).toStrictEqual({
       state: 'near_full',
       usedBytes: 8_600_000_000,
-      sampledAt: SAMPLED_AT,
       stopBytes: 9_500_000_000,
-      warnAtBytes: 8_500_000_000,
       resumeBelowBytes: 8_200_000_000,
     });
   });
@@ -48,9 +43,7 @@ describe('brainSpaceOf under the default 10 GB limit', () => {
     expect(brainSpaceOf(snapshot('exhausted', 9_300_000_000, limit))).toStrictEqual({
       state: 'full',
       usedBytes: 9_300_000_000,
-      sampledAt: SAMPLED_AT,
       stopBytes: 9_500_000_000,
-      warnAtBytes: 8_500_000_000,
       resumeBelowBytes: 9_200_000_000,
     });
   });
@@ -63,9 +56,7 @@ describe('brainSpaceOf under a lowered limit', () => {
     expect(brainSpaceOf(snapshot('critical', 3_500_000, limit))).toStrictEqual({
       state: 'near_full',
       usedBytes: 3_500_000,
-      sampledAt: SAMPLED_AT,
       stopBytes: 3_800_001,
-      warnAtBytes: 3_400_001,
       resumeBelowBytes: 3_280_001,
     });
     expect(brainSpaceOf(snapshot('exhausted', 3_900_000, limit))).toMatchObject({
@@ -153,8 +144,6 @@ test('a brain with no limit answers ok with null limit fields', () => {
   ).toStrictEqual({
     state: 'ok',
     usedBytes: 123_904,
-    sampledAt: SAMPLED_AT,
-    warnAtBytes: null,
     stopBytes: null,
     resumeBelowBytes: null,
   });

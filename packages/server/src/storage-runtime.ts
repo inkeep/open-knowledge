@@ -92,7 +92,6 @@ export {
 export { flashAgentWrite } from './storage/agent-write-flash.ts';
 export * from './storage/asset-naming-policy.ts';
 export * from './storage/brain-capacity.ts';
-export * from './storage/brain-space-reader.ts';
 export {
   appliedUpdateStateGrowthBound,
   MAX_DOCUMENT_STATE_BYTES,

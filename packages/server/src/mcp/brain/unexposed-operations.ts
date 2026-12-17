@@ -36,19 +36,6 @@ const ADMIN: UnexposedOperation = {
   reason: 'administrative; kept out of the agent tool set',
 };
 
-const USAGE_ITEMS_LIST: UnexposedOperation = {
-  ...appOnly(
-    'the app reads it to show which documents and uploaded files fill a brain; agents read get_usage and ask the user to free space in the app',
-  ),
-  hosts: 'all-hosts',
-};
-const USAGE_ITEM_GET: UnexposedOperation = {
-  ...appOnly(
-    'it reads one item of a list the app shows to say which documents and uploaded files fill a brain; agents read get_usage and ask the user to free space in the app',
-  ),
-  hosts: 'all-hosts',
-};
-
 const FOLDER_SYNC = appOnly(
   'the folder sync daemon registers, seals and acknowledges its own operation batches',
 );
@@ -96,10 +83,6 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   workspaces_delete: ADMIN,
   workspaces_companyDomains_list: ADMIN,
   workspaces_companyDomains_get: ADMIN,
-  brains_usage_documents_list: USAGE_ITEMS_LIST,
-  brains_usage_documents_get: USAGE_ITEM_GET,
-  brains_usage_assets_list: USAGE_ITEMS_LIST,
-  brains_usage_assets_get: USAGE_ITEM_GET,
   workspaces_billing_openCheckout: BILLING,
   workspaces_billing_openPortal: BILLING,
   workspaces_trial_get: appOnly(

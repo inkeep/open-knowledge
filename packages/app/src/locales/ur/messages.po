@@ -5881,6 +5881,9 @@ msgstr "مثلاً بڑا ٹیبل چسپاں کرنے کے بعد ایڈیٹر 
 msgid "Each {open} needs a matching {close}."
 msgstr "ہر {open} کے لیے مماثل {close} ضروری ہے۔"
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "ہر دماغ میں زیادہ سے زیادہ {limit} تک صفحات، تاریخ اور دماغ کا دیگر ڈیٹا، اور زیادہ سے زیادہ {uploadLimit} تک اپ لوڈز آ سکتے ہیں۔ یہ حدیں {0} کے پلان سے الگ ہیں اور بڑھائی نہیں جا سکتیں۔"
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "ہر دماغ میں زیادہ سے زیادہ {limit} آ سکتا ہے۔ یہ حد {0} کے پلان سے الگ ہے اور بڑھائی نہیں جا سکتی۔"
 
@@ -17169,6 +17172,9 @@ msgstr "اپ لوڈ روک دیے گئے"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "اس ونڈو میں اپ لوڈ، تبصرے، نئے صفحات یا بگ رپورٹ ابھی مکمل نہیں ہوئے۔ ابھی جانے سے یہ رک سکتے ہیں۔"
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "اپ لوڈز، پچھلے ورژنز اور ان حذف شدہ اپ لوڈز سمیت جو ابھی مٹائے نہیں گئے"
 
 msgid "Uppercase first"
 msgstr "پہلے بڑے حروف"

@@ -1,4 +1,10 @@
 import {
+  CAPACITY_THRESHOLDS,
+  DO_SQLITE_LIMIT_BYTES,
+  thresholdOf,
+} from '@inkeep/openknowledge-core/cloud-constants';
+import { USAGE_MEASURES } from '@inkeep/openknowledge-core/public-api';
+import {
   type BrainCapacitySnapshot,
   type BrainCapacityState,
   BrainStorageFullError,
@@ -6,12 +12,7 @@ import {
   isBrainStorageFullError,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { describe, expect, test } from 'vitest';
-import {
-  createCapacityTracker,
-  DO_SQLITE_LIMIT_BYTES,
-  nextCapacityState,
-  unboundedCapacity,
-} from './capacity.ts';
+import { createCapacityTracker, nextCapacityState, unboundedCapacity } from './capacity.ts';
 
 describe('nextCapacityState', () => {
   test.each([
@@ -196,8 +197,9 @@ describe('the published space points match the enforced transitions', () => {
 
   test('near_full and full start at warnAtBytes and stopBytes and end below resumeBelowBytes', () => {
     for (const limit of spreadOfLimits()) {
-      const { stopBytes, warnAtBytes } = spaceAt(limit, 0, 'ok');
-      if (stopBytes === null || warnAtBytes === null) {
+      const { stopBytes } = spaceAt(limit, 0, 'ok');
+      const warnAtBytes = thresholdOf(limit, CAPACITY_THRESHOLDS.critical);
+      if (stopBytes === null) {
         throw new Error(`no points for limit ${limit}`);
       }
       const nearFullResume = spaceAt(limit, warnAtBytes, 'critical').resumeBelowBytes;
@@ -227,6 +229,23 @@ describe('the published space points match the enforced transitions', () => {
         belowFullResume: 'near_full',
       });
     }
+  });
+});
+
+test('the databaseStorage measure is near and over where the default tracker turns near full and full', () => {
+  const { limit, nearFrom } = USAGE_MEASURES.databaseStorage.brainLimit;
+  const stateAt = (bytes: number, initialState: BrainCapacityState) =>
+    createCapacityTracker({ readSize: () => bytes, initialState }).snapshot().state;
+  expect({
+    belowNear: stateAt(nearFrom - 1, 'ok'),
+    atNear: stateAt(nearFrom, 'ok'),
+    belowLimit: stateAt(limit - 1, 'critical'),
+    atLimit: stateAt(limit, 'critical'),
+  }).toEqual({
+    belowNear: 'warn',
+    atNear: 'critical',
+    belowLimit: 'critical',
+    atLimit: 'exhausted',
   });
 });
 

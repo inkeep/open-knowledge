@@ -4,11 +4,7 @@ import { z } from 'zod';
 import { CLIENT_CONNECTION_TYPES } from '../client-version.ts';
 import { ImportAttemptIdSchema, ResourceIdSchemas } from '../resource-ids.ts';
 import { type ProblemType, problemType } from '../schemas/api/_envelope.ts';
-import {
-  StorageUsageSchema,
-  UPLOAD_PART_TOKEN_REASONS,
-  UploadPartResponseSchema,
-} from '../schemas/api/uploads.ts';
+import { UPLOAD_PART_TOKEN_REASONS, UploadPartResponseSchema } from '../schemas/api/uploads.ts';
 import { CONNECTION_TYPE_PARAMETER } from './agent-headers.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
 import { BRAIN_ACCESS_CAUSE_CODES } from './errors/causes/brain.ts';
@@ -20,7 +16,6 @@ import {
   FILE_TRANSFER_IMPORT_ROUTES,
   FILE_TRANSFER_OPERATIONS,
   FILE_TRANSFER_UPLOAD_PART,
-  FILE_TRANSFER_UPLOAD_USAGE,
   type FileTransferOperation,
 } from './file-transfer-routes.ts';
 import { FOLDER_SYNC_IDENTITY_HEADER } from './folder-sync-refusals.ts';
@@ -48,10 +43,6 @@ import {
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { responseEnum } from './response-enum.ts';
 
-const memberPermission = {
-  requires: brainRelationAction('can_view'),
-  text: '`can_view` on the brain.',
-} satisfies PublicApiPermission;
 const editingUploaderPermission = {
   requires: {
     kind: 'upload-uploader',
@@ -270,7 +261,6 @@ const IMPORT_ATTEMPT_ERRORS = [
 const TRANSFER_ERRORS: Readonly<
   Record<FileTransferOperation['operationId'], readonly TransferError[]>
 > = {
-  brains_uploads_usage_get: [...uploadAccessErrors(memberPermission), UPLOAD_IF_MATCH_FAILED],
   brains_uploads_parts_upload: [
     ...uploadAccessErrors({
       ...editingUploaderPermission,
@@ -364,7 +354,6 @@ export const FILE_TRANSFER_ERRORS: readonly ListedError[] = Object.entries(TRANS
 
 const schemas = {
   FileTransferUploadPart: UploadPartResponseSchema,
-  FileTransferStorageUsage: StorageUsageSchema,
   FileTransferImportManifest: ImportManifestSchema,
   FileTransferImportBatch: ImportBatchSchema,
   FileTransferImportRegister: z
@@ -587,10 +576,10 @@ export const fileTransferTag = {
   description: [
     'Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits and retry rules](#tag/errors-and-limits) and use the standard error format. The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
     [
-      '- **Uploads.** Check storage at `/v1/brains/{brainId}/uploads/usage`. Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.',
-      '- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/usage`. This form does not accept the token from a part request.',
+      '- **Uploads.** Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.',
+      '- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/{uploadId}/parts/{partNumber}`. This form does not accept the token from a part request.',
       '- **Authentication.** Use your [access token](#tag/authentication). For part uploads by brain ID, you can also use the upload’s part token. The same [origin restrictions](#tag/errors-and-limits) apply to both.',
-      '- **Permissions.** Reading usage requires `can_view`. Only the uploader can send parts and needs `can_edit`.',
+      '- **Permissions.** Only the uploader can send parts and needs `can_edit`.',
       '- **Success.** Uploading a part returns `200`, including on retries.',
     ].join('\n'),
   ].join('\n\n'),
@@ -625,18 +614,6 @@ export const fileTransferOpenApi: {
   };
 } = {
   paths: {
-    [FILE_TRANSFER_UPLOAD_USAGE.path]: {
-      [FILE_TRANSFER_UPLOAD_USAGE.method]: operation(
-        'brains_uploads_usage_get',
-        'Get brain asset storage',
-        'Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `STORAGE_QUOTA_EXCEEDED`. Unlike `stopBytes` in `brains_usage_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_usage_get`.',
-        memberPermission,
-        {
-          parameters: [brain, ifMatch('current storage usage for this brain')],
-          responses: { 200: response('FileTransferStorageUsage', 'Current storage figures.') },
-        },
-      ),
-    },
     [FILE_TRANSFER_UPLOAD_PART.path]: {
       [FILE_TRANSFER_UPLOAD_PART.method]: operation(
         'brains_uploads_parts_upload',

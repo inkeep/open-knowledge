@@ -18,6 +18,13 @@ const BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 
 const PLANS_ID = '6e2d9b4a-1c3f-4a7e-8b5d-0f9c2e7a1d36';
 
+const UNREPORTED_BRAIN_ONLY = {
+  databaseStorage: { unit: 'bytes', used: 0, limit: 9_500_000_000, status: 'within' },
+  retainedAssetStorage: { unit: 'bytes', used: 0, limit: 100_000_000_000, status: 'within' },
+  historyStorage: { unit: 'bytes', used: 0, limit: null, status: 'within' },
+  trashStorage: { unit: 'bytes', used: 0, limit: null, status: 'within' },
+};
+
 const ACME_AND_BETA = {
   workspaces: [
     { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' },
@@ -810,6 +817,7 @@ describe('usage reads in the settings API fake', () => {
         usage: {
           documentStorage: { unit: 'bytes', used: 0, limit: null, status: 'within' },
           assetStorage: { unit: 'bytes', used: 0, limit: null, status: 'within' },
+          ...UNREPORTED_BRAIN_ONLY,
         },
       },
       {
@@ -818,6 +826,7 @@ describe('usage reads in the settings API fake', () => {
         usage: {
           documentStorage: { unit: 'bytes', used: 1_200, limit: null, status: 'within' },
           assetStorage: { unit: 'bytes', used: 3_400, limit: null, status: 'within' },
+          ...UNREPORTED_BRAIN_ONLY,
         },
       },
     ]);
@@ -881,6 +890,7 @@ describe('usage reads in the settings API fake', () => {
     const counted = {
       documentStorage: { unit: 'bytes', used: 1_500, limit: null, status: 'within' },
       assetStorage: { unit: 'bytes', used: 0, limit: null, status: 'within' },
+      ...UNREPORTED_BRAIN_ONLY,
     };
     expect([plain.usage, byId.usage, byAlias.usage]).toEqual([undefined, counted, counted]);
   });

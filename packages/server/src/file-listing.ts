@@ -29,6 +29,7 @@ import type {
   FileKind,
   FolderItem,
   KnownFileEntry,
+  KnownFileListEntry,
   KnownFilePage,
   KnownFileReference,
   StoredFileReason,
@@ -41,10 +42,10 @@ import {
   DirectoryNotFoundError,
   type FileListingScope,
   type NamespaceRepository,
-  type StoredFileLeaf,
   type StoredFileReference,
   type StoredFileRow,
   type StoredFileTree,
+  type StoredListedFileLeaf,
 } from './storage/providers.ts';
 
 export interface DownloadLink {
@@ -56,8 +57,10 @@ type WithoutBrain<T> = T extends unknown ? Omit<T, 'brainId'> : never;
 
 export type ListedFileEntry = WithoutBrain<KnownFileEntry>;
 
+export type FileListItem = WithoutBrain<KnownFileListEntry>;
+
 type ListedFilePage = Omit<KnownFilePage, 'items'> & {
-  readonly items: ListedFileEntry[];
+  readonly items: FileListItem[];
 };
 
 type FileEntry = ListedFileEntry;
@@ -299,7 +302,7 @@ interface NameKey {
 }
 
 interface IndexedFile {
-  readonly row: StoredFileLeaf;
+  readonly row: StoredListedFileLeaf;
   readonly parent: IndexedFile | null;
   readonly key: NameKey;
   pathRank: number;
@@ -326,7 +329,7 @@ function indexOf(listed: StoredFileTree): FileIndex {
   let bytes = 2 * (listed.folderPath.length + (listed.folderId?.length ?? 0));
   function edgesOf(parent: IndexedFile | null) {
     const edges: Edge[] = [];
-    function add(row: StoredFileLeaf) {
+    function add(row: StoredListedFileLeaf) {
       const { name } = row;
       let key = names.get(name);
       if (key === undefined) {
@@ -443,11 +446,30 @@ function groupRank(key: IndexedFile, group: FileGroup): number {
   return (key.row.kind === 'folder') === (group === 'folders') ? 0 : 1;
 }
 
+function sortsBySize(query: FileListingQuery): boolean {
+  return query.sortBy === 'size' || query.sortBy === 'sizeWithHistory';
+}
+
 function primaryOf(file: IndexedFile, query: FileListingQuery, value: number | undefined) {
   if (query.sortBy === 'extension') return file.key.extension;
-  if (query.sortBy === 'size' && file.row.kind !== 'document' && file.row.kind !== 'asset')
+  if (sortsBySize(query) && file.row.kind !== 'document' && file.row.kind !== 'asset')
     return undefined;
   return value;
+}
+
+function historyBytesOf(leaf: StoredListedFileLeaf): number {
+  if (leaf.kind === 'folder' || leaf.kind === 'symlink')
+    throw new Error(`No history was read for ${leaf.name}`);
+  return leaf.historyBytes;
+}
+
+function sortedSizeOf(leaf: StoredListedFileLeaf, size: number, query: FileListingQuery): number {
+  return query.sortBy === 'sizeWithHistory' ? size + historyBytesOf(leaf) : size;
+}
+
+function listedItemOf(leaf: StoredListedFileLeaf, item: FileEntry): FileListItem {
+  if (item.kind === 'folder' || item.kind === 'symlink') return item;
+  return { ...item, historyBytes: historyBytesOf(leaf) };
 }
 
 function compareFileOrder(
@@ -461,7 +483,7 @@ function compareFileOrder(
   if (grouped !== 0) return grouped;
   const x = primaryOf(left, order, a);
   const y = primaryOf(right, order, b);
-  if (order.sortBy === 'size') {
+  if (sortsBySize(order)) {
     const unsized = Number(x === undefined) - Number(y === undefined);
     if (unsized !== 0) return unsized;
   }
@@ -493,7 +515,7 @@ async function buildListing(
   const kinds = query.kinds === undefined ? undefined : new Set(query.kinds);
   const selected: number[] = [];
   const values =
-    query.sortBy === 'size' || query.sortBy === 'updatedAt'
+    sortsBySize(query) || query.sortBy === 'updatedAt'
       ? new Float64Array(index.files.length)
       : undefined;
   const held = hold ? new Map<number, HeldEntry>() : undefined;
@@ -510,7 +532,10 @@ async function buildListing(
     for (const [i, { path: _path, ...item }] of items.entries()) {
       const ordinal = documents[i];
       if (values !== undefined)
-        values[ordinal] = query.sortBy === 'size' ? item.size : Date.parse(item.updatedAt);
+        values[ordinal] =
+          query.sortBy === 'updatedAt'
+            ? Date.parse(item.updatedAt)
+            : sortedSizeOf(index.files[ordinal].row, item.size, query);
       held?.set(ordinal, item);
     }
     documents.length = 0;
@@ -542,7 +567,7 @@ async function buildListing(
         row.kind === 'asset' && row.state === 'uploading'
           ? (view?.uploadTimes.get(row.id) ?? row.updatedAt)
           : row.updatedAt;
-    } else if (row.kind === 'asset') values[ordinal] = row.size;
+    } else if (row.kind === 'asset') values[ordinal] = sortedSizeOf(row, row.size, query);
   }
   if (documents.length > 0) await readStats();
   if (held !== undefined && symlinks.length > 0) {
@@ -590,12 +615,18 @@ async function pageOf(
       const value = values[ordinals[i]];
       if (query.sortBy === 'updatedAt') items[i] = { ...item, updatedAt: epochMillisToIso(value) };
       else if (item.kind === 'document' || item.kind === 'asset')
-        items[i] = { ...item, size: value };
+        items[i] = {
+          ...item,
+          size:
+            query.sortBy === 'sizeWithHistory'
+              ? value - historyBytesOf(index.files[ordinals[i]].row)
+              : value,
+        };
     }
   }
   const end = offset + items.length;
   return {
-    items,
+    items: items.map((item, i) => listedItemOf(index.files[ordinals[i]].row, item)),
     nextCursor: end < order.length ? next(end) : null,
     ...(query.includeTotalCount ? { totalCount: order.length } : {}),
     folderRevision: query.recursive ? null : String(index.folderRevision),
@@ -755,8 +786,7 @@ export function createFileListing(options: FileListingOptions): FileListing {
       )
         return { kind: 'unchanged', etag };
       const offset = cursor?.offset ?? 0;
-      const wholeListing =
-        query.recursive || query.sortBy === 'size' || query.sortBy === 'updatedAt';
+      const wholeListing = query.recursive || sortsBySize(query) || query.sortBy === 'updatedAt';
 
       if (wholeListing && view !== undefined) {
         const revision = view.value;

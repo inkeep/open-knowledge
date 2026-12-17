@@ -1,4 +1,4 @@
-import { STORAGE_MEASURE_IDS } from '@inkeep/openknowledge-core/public-api';
+import { PLAN_STORAGE_MEASURE_IDS } from '@inkeep/openknowledge-core/public-api';
 import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -176,7 +176,7 @@ export function WorkspaceOnboardingCard({
   const stored =
     usage === undefined
       ? null
-      : STORAGE_MEASURE_IDS.reduce((sum, measure) => sum + usage[measure].used, 0);
+      : PLAN_STORAGE_MEASURE_IDS.reduce((sum, measure) => sum + usage[measure].used, 0);
   const brainOpen = isOpenBrainIn(useShownBrain(), place);
   useRecordSeen(store, {
     brain: (brains?.items.length ?? 0) > 0 || (usage?.brainCount.used ?? 0) > 0,

@@ -3,6 +3,7 @@ import type {
   AssetItem,
   DocumentItem,
   FileEntry,
+  FileListEntry,
   FilePage,
   FileReference,
   FolderItem,
@@ -147,8 +148,12 @@ export function folderReference(path: string): FileReference {
   return { kind: 'folder', folderId: idOf('folder', path) };
 }
 
+function listedEntryOf(item: FileEntry): FileListEntry {
+  return item.kind === 'document' || item.kind === 'asset' ? { historyBytes: 0, ...item } : item;
+}
+
 export function filePage(items: readonly FileEntry[], nextCursor: string | null = null): FilePage {
-  return { items: [...items], nextCursor, folderRevision: null };
+  return { items: items.map(listedEntryOf), nextCursor, folderRevision: null };
 }
 
 export function filePageAnswer(

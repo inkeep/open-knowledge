@@ -1,51 +1,50 @@
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
-import type {
-  BrainMeasureId,
-  BrainUsage,
-  PublicApiOutputs,
-} from '@inkeep/openknowledge-core/public-api';
+import type { BrainMeasureId, BrainUsage } from '@inkeep/openknowledge-core/public-api';
 import type { I18n, MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
-import type { BrainUsageItem, BrainUsageItemKind } from '@/lib/data/settings-reads';
+import type { LargestFile, LargestFileKind } from '@/lib/data/settings-reads';
 import { hashFromAssetPath, hashFromDocPath } from '@/lib/doc-hash';
 import type { SettingsMeterSegment } from '@/settings/kit/settings-stacked-meter-row';
 import type { StorageAmount } from '@/settings/kit/settings-storage-meter-row';
 
-type BrainUsageBreakdown = NonNullable<PublicApiOutputs['brains']['usage']['get']['breakdown']>;
+type DatabasePartMeasureId = Extract<
+  BrainMeasureId,
+  'documentStorage' | 'historyStorage' | 'trashStorage'
+>;
 
 export const SPACE_SEGMENTS = [
   {
     key: 'files',
-    field: 'textBytes',
+    measure: 'documentStorage',
     label: msg`Documents`,
     description: msg`Pages and other editable files`,
     color: 'bg-primary',
   },
   {
     key: 'history',
-    field: 'historyBytes',
+    measure: 'historyStorage',
     label: msg`History`,
     description: msg`Earlier versions of files`,
     color: 'bg-primary/40',
   },
   {
     key: 'trash',
-    field: 'trashBytes',
+    measure: 'trashStorage',
     label: msg`Trash`,
     description: msg`Deleted files and their history`,
     color: 'bg-muted-foreground/70',
   },
   {
     key: 'other',
-    field: 'otherBytes',
+    measure: null,
     label: msg`Other`,
     description: msg`Comments, links, search and other brain data`,
     color: 'bg-muted-foreground/45',
   },
 ] as const satisfies readonly {
   readonly key: string;
-  readonly field: keyof BrainUsageBreakdown;
+  readonly measure: DatabasePartMeasureId | null;
   readonly label: MessageDescriptor;
   readonly description: MessageDescriptor;
   readonly color: string;
@@ -61,8 +60,16 @@ export interface SpaceSegment {
   readonly bytes: number;
 }
 
-export function spaceSegments(breakdown: BrainUsageBreakdown): readonly SpaceSegment[] {
-  return SPACE_SEGMENTS.map(({ field, ...segment }) => ({ ...segment, bytes: breakdown[field] }));
+export function spaceSegments(usage: BrainUsage): readonly SpaceSegment[] {
+  const counted = SPACE_SEGMENTS.reduce(
+    (sum, { measure }) => sum + (measure === null ? 0 : usage[measure].used),
+    0,
+  );
+  const other = Math.max(usage.databaseStorage.used - counted, 0);
+  return SPACE_SEGMENTS.map(({ measure, ...segment }) => ({
+    ...segment,
+    bytes: measure === null ? other : usage[measure].used,
+  }));
 }
 
 export interface StorageItemRow {
@@ -76,7 +83,7 @@ export interface StorageItemRow {
 const PATH_KIND = {
   documents: 'file',
   assets: 'asset',
-} as const satisfies Readonly<Record<BrainUsageItemKind, 'file' | 'asset'>>;
+} as const satisfies Readonly<Record<LargestFileKind, 'file' | 'asset'>>;
 
 function titleOf(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -85,13 +92,13 @@ function titleOf(path: string): string {
 }
 
 export function storageItemRows(
-  kind: BrainUsageItemKind,
-  items: readonly BrainUsageItem[],
+  kind: LargestFileKind,
+  items: readonly LargestFile[],
 ): readonly StorageItemRow[] {
-  return items.map(({ id, path, bytes, historyBytes }) => ({
+  return items.map(({ id, path, size, historyBytes }) => ({
     path,
     title: titleOf(path),
-    bytes: bytes + historyBytes,
+    bytes: size + historyBytes,
     target: { kind: PATH_KIND[kind], id, path },
     hash:
       kind === 'documents'

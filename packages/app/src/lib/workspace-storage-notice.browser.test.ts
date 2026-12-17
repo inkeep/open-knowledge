@@ -27,9 +27,8 @@ const GB = 1_000_000_000;
 function over(accountId: string, workspaceId: string): WorkspaceStorageOver {
   const reading = workspaceStorageReading(accountId, {
     workspaceId,
-    status: 'over',
-    documentStorage: { usedBytes: 3 * GB, limitBytes: 2 * GB },
-    assetStorage: { usedBytes: GB, limitBytes: 10 * GB },
+    documentStorage: { usedBytes: 3 * GB, limitBytes: 2 * GB, status: 'over' },
+    assetStorage: { usedBytes: GB, limitBytes: 10 * GB, status: 'within' },
   });
   if (reading.status !== 'over') throw new Error('the fixture reading is not over its limits');
   return reading;
@@ -38,9 +37,8 @@ function over(accountId: string, workspaceId: string): WorkspaceStorageOver {
 function within(accountId: string, workspaceId: string): WorkspaceStorageReading {
   return workspaceStorageReading(accountId, {
     workspaceId,
-    status: 'within',
-    documentStorage: { usedBytes: GB, limitBytes: 2 * GB },
-    assetStorage: { usedBytes: GB, limitBytes: 10 * GB },
+    documentStorage: { usedBytes: GB, limitBytes: 2 * GB, status: 'within' },
+    assetStorage: { usedBytes: GB, limitBytes: 10 * GB, status: 'within' },
   });
 }
 

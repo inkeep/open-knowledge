@@ -2,8 +2,10 @@ import {
   BRAIN_FULL_AGENT_MESSAGE,
   BRAIN_STORAGE_FULL_REASON,
   brainNearFullAgentMessage,
+  CAPACITY_THRESHOLDS,
   STORAGE_LIMIT_REACHED_MESSAGES,
   STORAGE_LIMIT_REACHED_REASON,
+  thresholdOf,
 } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   type BrainLimitedAction,
@@ -11,7 +13,6 @@ import {
   brainActionLimitReached,
   type CapacityNoticeAnswer,
   type EntitlementLimitName,
-  type PublicApiHandlerOutputs,
   WITHIN_EVERY_LIMIT,
 } from '@inkeep/openknowledge-core/public-api';
 import { classifyOperationError } from '../operation-error-kind.ts';
@@ -27,13 +28,6 @@ export type BrainCapacityState = (typeof BRAIN_CAPACITY_STATES)[number];
 export interface BrainCapacityReader {
   snapshot(): BrainCapacitySnapshot;
 }
-
-export const CAPACITY_THRESHOLDS = {
-  warn: 0.7,
-  critical: 0.85,
-  exhausted: 0.95,
-  hysteresis: 0.03,
-} as const;
 
 export type BrainGrowthKind =
   | 'collab-edit'
@@ -55,9 +49,14 @@ export interface BrainCapacitySnapshot {
   readonly sampledAt: number;
 }
 
-export type BrainUsageDetails = PublicApiHandlerOutputs['brains']['usage']['get'];
+export type BrainSpaceState = 'ok' | CapacityNoticeAnswer['state'];
 
-export type BrainSpaceState = BrainUsageDetails['state'];
+export interface BrainSpace {
+  readonly state: BrainSpaceState;
+  readonly usedBytes: number;
+  readonly stopBytes: number | null;
+  readonly resumeBelowBytes: number | null;
+}
 
 const PUBLIC_SPACE_STATE = {
   ok: 'ok',
@@ -66,34 +65,24 @@ const PUBLIC_SPACE_STATE = {
   exhausted: 'full',
 } as const satisfies Record<BrainCapacityState, BrainSpaceState>;
 
-const basisPoints = (fraction: number): number => Math.round(fraction * 10_000);
-
-const STOP_BASIS_POINTS = basisPoints(CAPACITY_THRESHOLDS.exhausted);
-const WARN_AT_BASIS_POINTS = basisPoints(CAPACITY_THRESHOLDS.critical);
-
-const RESUME_BELOW_BASIS_POINTS: Partial<Record<BrainCapacityState, number>> = {
-  critical: basisPoints(CAPACITY_THRESHOLDS.critical - CAPACITY_THRESHOLDS.hysteresis),
-  exhausted: basisPoints(CAPACITY_THRESHOLDS.exhausted - CAPACITY_THRESHOLDS.hysteresis),
+const RESUME_BELOW_FRACTION: Partial<Record<BrainCapacityState, number>> = {
+  critical: CAPACITY_THRESHOLDS.critical - CAPACITY_THRESHOLDS.hysteresis,
+  exhausted: CAPACITY_THRESHOLDS.exhausted - CAPACITY_THRESHOLDS.hysteresis,
 };
 
-const bytesAt = (limitBytes: number, points: number): number =>
-  Math.ceil((limitBytes * points) / 10_000);
-
-export function brainSpaceOf(snapshot: BrainCapacitySnapshot): BrainUsageDetails {
+export function brainSpaceOf(snapshot: BrainCapacitySnapshot): BrainSpace {
   const space = {
     state: PUBLIC_SPACE_STATE[snapshot.state],
     usedBytes: snapshot.bytes,
-    sampledAt: new Date(snapshot.sampledAt).toISOString(),
   };
   if (!Number.isFinite(snapshot.limitBytes))
-    return { ...space, stopBytes: null, warnAtBytes: null, resumeBelowBytes: null };
-  const resumePoints = RESUME_BELOW_BASIS_POINTS[snapshot.state];
+    return { ...space, stopBytes: null, resumeBelowBytes: null };
+  const resumeFraction = RESUME_BELOW_FRACTION[snapshot.state];
   return {
     ...space,
-    stopBytes: bytesAt(snapshot.limitBytes, STOP_BASIS_POINTS),
-    warnAtBytes: bytesAt(snapshot.limitBytes, WARN_AT_BASIS_POINTS),
+    stopBytes: thresholdOf(snapshot.limitBytes, CAPACITY_THRESHOLDS.exhausted),
     resumeBelowBytes:
-      resumePoints === undefined ? null : bytesAt(snapshot.limitBytes, resumePoints),
+      resumeFraction === undefined ? null : thresholdOf(snapshot.limitBytes, resumeFraction),
   };
 }
 

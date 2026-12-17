@@ -854,14 +854,6 @@ test('an unexpected server failure reaches the agent as internal with the refere
 });
 
 test('a brain host offers brains with the ops it serves, and answers them from its own /v1', async () => {
-  const space = {
-    state: 'ok',
-    usedBytes: 12,
-    sampledAt: '2026-11-24T00:00:00.000Z',
-    warnAtBytes: null,
-    stopBytes: null,
-    resumeBelowBytes: null,
-  };
   const brain = {
     kind: 'local',
     id: 'project-1',
@@ -870,9 +862,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
     description: '',
     folder: '/Users/someone/wine',
   };
-  const { calls, bound } = host(({ path }) =>
-    path.join('.') === 'brains.usage.get' ? space : brain,
-  );
+  const { calls, bound } = host(() => brain);
   const served: BrainHostBinding = {
     ...bound,
     binding: {
@@ -881,7 +871,7 @@ test('a brain host offers brains with the ops it serves, and answers them from i
         ...generatedToolProcedures(),
         'brains.get',
         'brains.update',
-        'brains.usage.get',
+        'brains.settings.get',
       ]),
     },
   };
@@ -891,34 +881,24 @@ test('a brain host offers brains with the ops it serves, and answers them from i
     | { readonly oneOf: readonly { readonly properties: { readonly kind: { const: string } } }[] }
     | undefined;
   expect(tools.map(({ name }) => name)).toEqual(['brains']);
-  expect(op?.oneOf.map((branch) => branch.properties.kind.const)).toEqual([
-    'get',
-    'update',
-    'get_usage',
-  ]);
+  expect(op?.oneOf.map((branch) => branch.properties.kind.const)).toEqual(['get', 'update']);
 
   const read = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'get' } } });
   const renamed = await mcp.callTool({
     name: 'brains',
     arguments: { op: { kind: 'update', name: 'Wine notes' } },
   });
-  const answered = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'get_usage' } } });
   const refused = await mcp.callTool({ name: 'brains', arguments: { op: { kind: 'create' } } });
 
-  expect([read, renamed, answered].map(({ structuredContent }) => structuredContent)).toEqual([
-    brain,
-    brain,
-    space,
-  ]);
+  expect([read, renamed].map(({ structuredContent }) => structuredContent)).toEqual([brain, brain]);
   expect(refused.isError).toBe(true);
   expect(calls.map(({ path, input }) => ({ path, input }))).toEqual([
     { path: ['brains', 'get'], input: { brainId: 'project-1' } },
     { path: ['brains', 'update'], input: { brainId: 'project-1', name: 'Wine notes' } },
-    { path: ['brains', 'usage', 'get'], input: { brainId: 'project-1' } },
   ]);
 });
 
-test('a brain host that does not serve get_usage offers no brains tool', async () => {
+test('a brain host that serves no brains op offers no brains tool', async () => {
   const { bound } = host(() => ({}));
   expect((await (await client(bound, ['brains'])).listTools()).tools).toEqual([]);
 });

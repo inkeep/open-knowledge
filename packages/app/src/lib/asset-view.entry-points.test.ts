@@ -55,7 +55,7 @@ async function listedItemOf(file: StoredFile) {
     false,
   );
   if (item?.kind !== 'asset') throw new Error(`the listing has no asset ${file.path}`);
-  return { ...item, brainId: FIXTURE_BRAIN_ID };
+  return { ...item, brainId: FIXTURE_BRAIN_ID, historyBytes: 0 };
 }
 
 async function kindTheNamespaceListingGives(

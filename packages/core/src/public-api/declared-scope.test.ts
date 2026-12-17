@@ -241,7 +241,7 @@ describe('a route declares its scope through its required permission', () => {
       from: 'brainId',
       check: { kind: 'membership' },
     });
-    expect(scopeOf('brains_usage_documents_get')).toEqual(scopeOf('brains_get'));
+    expect(scopeOf('brains_files_list')).toEqual(scopeOf('brains_get'));
     expect(scopeOf('workspaces_brains_get')).toEqual(scopeOf('brains_get'));
     expect(scopeOf('brains_members_list')).toEqual({
       kind: 'brain',

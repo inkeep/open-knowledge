@@ -52,7 +52,6 @@ test('bootstrap, public APIs, settings, uploads, assets and the socket use the s
   await expect(brain.api.brains.settings.get({ brainId })).rejects.toMatchObject({
     code: 'FORBIDDEN',
   });
-  await cloudUploadClient.usage();
   await cloudUploadClient.create({
     target: { kind: 'new', name: 'photo.png', parentDocumentPath: 'shared.md' },
     size: 100,
@@ -62,10 +61,6 @@ test('bootstrap, public APIs, settings, uploads, assets and the socket use the s
     { path: `/brains/${rawBrainId}/v1/brains/${rawBrainId}/bootstrap`, principal: 'account-a' },
     { path: `/brains/${rawBrainId}/v1/brains/${rawBrainId}/server`, principal: 'account-a' },
     { path: `/brains/${rawBrainId}/v1/brains/${rawBrainId}/settings`, principal: 'account-a' },
-    {
-      path: `/brains/${rawBrainId}/v1/brains/${rawBrainId}/uploads/usage`,
-      principal: 'account-a',
-    },
     { path: `/brains/${rawBrainId}/v1/brains/${rawBrainId}/uploads`, principal: 'account-a' },
   ]);
   expect(new URL(defaultCollabWsUrl()).pathname).toBe(`/brains/${rawBrainId}/collab`);

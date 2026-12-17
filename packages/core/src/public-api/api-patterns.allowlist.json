@@ -69,7 +69,7 @@
   },
   "public brains_documents_get": {
     "rules": ["get-has-list"],
-    "reason": "Returns a `Document`. The files list includes documents in a `FileEntry` union. Remove this exception when the checker can match a single read to a variant of that union."
+    "reason": "Returns a `Document`. The files list includes documents in a `FileListEntry` union. Remove this exception when the checker can match a single read to a variant of that union."
   },
   "public brains_documents_versions_get": {
     "rules": ["get-has-id", "get-has-list"],
@@ -81,7 +81,7 @@
   },
   "public brains_files_list": {
     "rules": ["list-sort", "list-has-get"],
-    "reason": "Lists `FileEntry`, a `oneOf` of `Document`, `Asset`, `Folder` and `Symlink`, which the checker reports rather than evaluates. Each kind has its single read answering exactly its row: `brains_documents_get`, `brains_assets_get`, `brains_folders_get` and `brains_symlinks_get`. It also takes `group` and `nameOrder` beside `sortBy` and `sortOrder`, orders by a natural file-name default rather than a `defaultOrder` field, and binds its cursor to a listing snapshot with its own refusals, so it cannot follow `list-sort` yet; listed under `list-sort` when `brains_files_list` and that rule met in one tree."
+    "reason": "Lists `FileListEntry`, a `oneOf` of `FileListDocument`, `FileListAsset`, `Folder` and `Symlink`, which the checker reports rather than evaluates. Each kind has its single read answering its row: `brains_documents_get`, `brains_assets_get`, `brains_folders_get` and `brains_symlinks_get`, and a listed document or asset adds only `historyBytes`. It also takes `group` and `nameOrder` beside `sortBy` and `sortOrder`, orders by a natural file-name default rather than a `defaultOrder` field, and binds its cursor to a listing snapshot with its own refusals, so it cannot follow `list-sort` yet; listed under `list-sort` when `brains_files_list` and that rule met in one tree."
   },
   "public brains_folderSync_batches_get": {
     "rules": ["get-has-list"],
@@ -89,7 +89,7 @@
   },
   "public brains_folders_get": {
     "rules": ["get-has-list"],
-    "reason": "Answers `Folder`, the same object `brains_files_list` lists for a folder. `brains_files_list` lists every kind as the `FileEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
+    "reason": "Answers `Folder`, the same object `brains_files_list` lists for a folder. `brains_files_list` lists every kind as the `FileListEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
   },
   "public brains_get": {
     "rules": ["get-has-list"],
@@ -125,7 +125,7 @@
   },
   "public brains_symlinks_get": {
     "rules": ["get-has-list"],
-    "reason": "Answers `Symlink`, the same object `brains_files_list` lists for a link. `brains_files_list` lists every kind as the `FileEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
+    "reason": "Answers `Symlink`, the same object `brains_files_list` lists for a link. `brains_files_list` lists every kind as the `FileListEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
   },
   "public brains_tags_documents_list": {
     "rules": ["list-has-get", "list-created-at"],
@@ -366,6 +366,10 @@
   "public union[\"FileEntry\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`FileEntry` is an open union. Besides one branch per listed kind it has `UnknownFileEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
+  "public union[\"FileListEntry\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`FileListEntry` is an open union. Besides one branch per listed kind it has `UnknownFileEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
   },
   "public union[\"FileReference\"]": {
     "rules": ["union-kind-discriminator"],

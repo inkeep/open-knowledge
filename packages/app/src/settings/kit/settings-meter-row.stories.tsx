@@ -1,3 +1,9 @@
+import {
+  BRAIN_MEASURE_IDS,
+  type BrainMeasureId,
+  type MeasureRecord,
+  mapMeasures,
+} from '@inkeep/openknowledge-core/public-api';
 import { useLingui } from '@lingui/react/macro';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
@@ -12,12 +18,19 @@ const GB = 1_000_000_000;
 
 const MB = 1_000_000;
 
-const BREAKDOWN = {
-  textBytes: 182 * MB,
-  historyBytes: 96 * MB,
-  trashBytes: 41 * MB,
-  otherBytes: 23 * MB,
+const BRAIN_USED: Partial<MeasureRecord<BrainMeasureId, number>> = {
+  databaseStorage: 342 * MB,
+  documentStorage: 182 * MB,
+  historyStorage: 96 * MB,
+  trashStorage: 41 * MB,
 };
+
+const BRAIN_USAGE = mapMeasures(BRAIN_MEASURE_IDS, (id) => ({
+  unit: 'bytes',
+  used: BRAIN_USED[id] ?? 0,
+  limit: null,
+  status: 'within',
+}));
 
 const BRAIN_LIMIT = GB;
 
@@ -53,7 +66,7 @@ function PlanLimits({
 
 function BrainCapacity() {
   const { t, i18n } = useLingui();
-  const segments = spaceSegments(BREAKDOWN);
+  const segments = spaceSegments(BRAIN_USAGE);
   const used = formatLocalizedDecimalByteSize(
     segments.reduce((sum, segment) => sum + segment.bytes, 0),
   );

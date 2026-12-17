@@ -184,10 +184,40 @@ export type FileEntry = z.infer<typeof FileEntrySchema>;
 export type ListedFile = Exclude<FileEntry, UnknownVariant>;
 export type KnownFileEntry = z.input<typeof FileEntrySchema>;
 
+const historyBytesField = {
+  historyBytes: z.number().int().nonnegative().meta({
+    description:
+      'Bytes the brain keeps beyond the current file: a document’s edit history or an asset’s earlier versions. Only file listings carry it; `0` for an upload in progress.',
+  }),
+};
+
+const FileListDocumentSchema = DocumentSchema.extend(historyBytesField).meta({
+  id: 'FileListDocument',
+  description: 'Document as `brains_files_list` lists it: `Document` plus `historyBytes`.',
+});
+
+const FileListAssetSchema = AssetSchema.extend(historyBytesField).meta({
+  id: 'FileListAsset',
+  description: 'Asset as `brains_files_list` lists it: `Asset` plus `historyBytes`.',
+});
+
+const fileListEntries = [FileListDocumentSchema, FileListAssetSchema, FolderSchema] as const;
+
+export const FileListEntrySchema = responseUnion(
+  z.discriminatedUnion('kind', [...fileListEntries, SymlinkSchema]),
+  {
+    id: 'FileListEntry',
+    description:
+      'Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint, and documents and assets add `historyBytes`.',
+  },
+);
+export type FileListEntry = z.infer<typeof FileListEntrySchema>;
+export type KnownFileListEntry = z.input<typeof FileListEntrySchema>;
+
 export const FilePageSchema = z
   .strictObject({
     items: z
-      .array(FileEntrySchema)
+      .array(FileListEntrySchema)
       .meta({ description: 'Entries on this page, in the requested order.' }),
     nextCursor: z.string().nullable().meta({
       description:

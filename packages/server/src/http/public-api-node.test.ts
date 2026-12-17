@@ -40,10 +40,8 @@ import { createLocalOpenedBrainsApi } from '../public-api/opened-brains.ts';
 import { createBrainSearchPublicApi } from '../public-api/search.ts';
 import { memorySettingsStore } from '../public-api/settings-store-contract.test-helper.ts';
 import { createBrainTrashPublicApi } from '../public-api/trash.ts';
-import { createBrainUsagePublicApi } from '../public-api/usage.ts';
 import { withoutLocalCallSemantics } from '../public-api/without-local-call-semantics.ts';
 import { createSkillRegistryApi } from '../skill-registry-api.ts';
-import type { BrainCapacitySnapshot } from '../storage/brain-capacity.ts';
 import { rawRequest } from '../synthetic-http.test-helper.ts';
 import { createPublicApiNodeHandler } from './public-api-node.ts';
 
@@ -231,13 +229,6 @@ describe('createPublicApiNodeHandler route labels', () => {
     acceptLocalAlias: true,
     authorize: localBrainAuthorizer('local'),
   };
-  const unboundedSnapshot: BrainCapacitySnapshot = {
-    bytes: 0,
-    limitBytes: Number.POSITIVE_INFINITY,
-    ratio: 0,
-    state: 'ok',
-    sampledAt: 0,
-  };
 
   function servedLocally(dir: string, log: unknown) {
     const linkGraph = createBrainLinkGraphPublicApi({
@@ -289,22 +280,6 @@ describe('createPublicApiNodeHandler route labels', () => {
             settings: {
               read: async () => ({ service: brainSettings, canChange: false }),
               change: async () => brainSettings,
-            },
-          }),
-          usage: createBrainUsagePublicApi({
-            ...project,
-            capacity: { snapshot: () => unboundedSnapshot },
-            spaceReader: {
-              measure: async () => ({
-                capacity: unboundedSnapshot,
-                breakdown: { textBytes: 0, historyBytes: 0, trashBytes: 0 },
-              }),
-              largestDocuments: async () => [],
-              largestAssets: async () => [],
-              documentCount: async () => 0,
-              assetCount: async () => 0,
-              document: async () => undefined,
-              asset: async () => undefined,
             },
           }),
           server: createBrainServerPublicApi({

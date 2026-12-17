@@ -1,7 +1,7 @@
 import {
   type MeasureRecord,
-  STORAGE_MEASURE_IDS,
-  type StorageMeasureId,
+  PLAN_STORAGE_MEASURE_IDS,
+  type PlanStorageMeasureId,
 } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
@@ -35,12 +35,12 @@ export function BillingStorageUsage({
   const labels = {
     documentStorage: t`Documents`,
     assetStorage: t`Assets`,
-  } satisfies MeasureRecord<StorageMeasureId, string>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, string>;
   const totals = usage.data === undefined ? undefined : workspaceUsageAnswer(usage.data);
   const lines =
     totals === undefined
       ? []
-      : STORAGE_MEASURE_IDS.flatMap((measure) => {
+      : PLAN_STORAGE_MEASURE_IDS.flatMap((measure) => {
           const value = totals[measure];
           return value === undefined ? [] : [{ label: labels[measure], text: amount(value) }];
         });

@@ -17,7 +17,6 @@ import type { BoundFolderIdentity } from '../folder-sync/admission.ts';
 import type { WriterActor } from '../identity/resolve-actor.ts';
 import type { PairedWriteOrigin } from '../server-observers.ts';
 import type { BrainCapacityReader } from './brain-capacity.ts';
-import type { BrainSpaceReader } from './brain-space-reader.ts';
 import type { DocId } from './doc-id.ts';
 import type { FolderSyncStore } from './folder-sync-store.ts';
 
@@ -1752,8 +1751,19 @@ export type StoredFileRow =
   | StoredUploadRow
   | StoredSymlinkRow;
 
+export interface StoredFileHistory {
+  readonly historyBytes: number;
+}
+
+export type StoredListedFileRow =
+  | StoredFolderRow
+  | (StoredDocumentRow & StoredFileHistory)
+  | (StoredAssetRow & StoredFileHistory)
+  | (StoredUploadRow & StoredFileHistory)
+  | StoredSymlinkRow;
+
 export interface StoredFileListing {
-  readonly rows: readonly StoredFileRow[];
+  readonly rows: readonly StoredListedFileRow[];
   readonly folderId: string | null;
   readonly folderPath: string;
   readonly folderRevision: number;
@@ -1765,13 +1775,15 @@ type FileLeaf<Row> = Row extends StoredFileRow
 
 export type StoredFileLeaf = FileLeaf<StoredFileRow>;
 
+export type StoredListedFileLeaf = FileLeaf<StoredListedFileRow>;
+
 export interface FileListingScope {
   readonly folder: { readonly id: string } | { readonly path: string } | null;
   readonly recursive: boolean;
 }
 
 export interface StoredFileTree extends Omit<StoredFileListing, 'rows'> {
-  readonly children: ReadonlyMap<string | null, readonly StoredFileLeaf[]>;
+  readonly children: ReadonlyMap<string | null, readonly StoredListedFileLeaf[]>;
   materialize(leaf: StoredFileLeaf, path: string): StoredFileRow;
 }
 
@@ -1808,5 +1820,4 @@ export interface StorageProviders {
   readonly namespaceRepository?: NamespaceRepository;
   readonly folderSync?: FolderSyncStore;
   readonly capacity?: BrainCapacityReader;
-  readonly spaceReader?: BrainSpaceReader;
 }

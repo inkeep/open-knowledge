@@ -1048,11 +1048,11 @@ test('every recursive page matches full path byte order at root, by ID and throu
     namespace: repository,
     revision: createListingRevisionReader(() => 'r'),
   });
-  const all = await fileItemsOf(
-    options,
-    (await repository.listFiles({ folder: null, recursive: true })).rows,
-    false,
-  );
+  const listed = (await repository.listFiles({ folder: null, recursive: true })).rows;
+  const all = (await fileItemsOf(options, listed, false)).map((item, i) => {
+    const row = listed[i];
+    return 'historyBytes' in row ? { ...item, historyBytes: row.historyBytes } : item;
+  });
   expect(all.filter((item) => item.path === 'tree/a')).toHaveLength(2);
   expect(all.map((item) => item.path)).toContain('imported/nested');
   for (const folder of [null, { id: tree }, { path: 'shortcut' }]) {

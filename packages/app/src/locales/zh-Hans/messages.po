@@ -5881,6 +5881,9 @@ msgstr "例如：粘贴一个很大的表格后编辑器卡住了"
 msgid "Each {open} needs a matching {close}."
 msgstr "每个 {open} 都需要一个对应的 {close}。"
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "每个大脑最多可容纳 {limit} 的页面、历史和其他大脑数据，以及最多 {uploadLimit} 的上传文件。这些限制独立于 {0} 的套餐，且无法提高。"
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "每个大脑最多可容纳 {limit}。此限制独立于 {0} 的套餐，且无法提高。"
 
@@ -17169,6 +17172,9 @@ msgstr "上传已停止"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "此窗口中的上传、评论、新页面或问题报告尚未完成。现在离开可能会中断它们。"
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "上传的文件，包括早期版本和尚未清除的已删除文件"
 
 msgid "Uppercase first"
 msgstr "大写优先"

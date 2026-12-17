@@ -5883,6 +5883,9 @@ msgstr "Например, редактор завис после вставки 
 msgid "Each {open} needs a matching {close}."
 msgstr "Каждому {open} должен соответствовать {close}."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "В каждом мозге можно хранить до {limit} страниц, истории и других данных мозга и до {uploadLimit} загрузок. Эти лимиты не зависят от тарифа рабочего пространства {0}, и увеличить их нельзя."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "В каждом мозге можно хранить до {limit}. Этот лимит не зависит от тарифа рабочего пространства {0}, и увеличить его нельзя."
 
@@ -17171,6 +17174,9 @@ msgstr "Загрузки остановлены"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Загрузки, комментарии, новые страницы или отчёт об ошибке в этом окне ещё не завершены. Если уйти сейчас, они могут прерваться."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Загрузки, включая прошлые версии и удалённые загрузки, которые ещё не стёрты"
 
 msgid "Uppercase first"
 msgstr "Сначала прописные"

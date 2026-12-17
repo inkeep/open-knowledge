@@ -223,11 +223,6 @@ test.each(['immediate', 'held'])(
           editorOpenByteLimit: null,
         }));
         endpoint.answerCloud('brains.files.list', filesAnswer([]));
-        endpoint.answerCloud('brains.usage.get', () => ({
-          state: 'ok',
-          usedBytes: 0,
-          sampledAt: '2026-01-01T00:00:00.000Z',
-        }));
         vi.stubGlobal('WebSocket', endpoint.inputs.relaySocket);
         endpoint.answerRelay((relay) => relay.join());
         answerAsAnEmptyCloudBrain(endpoint);

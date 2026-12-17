@@ -18,6 +18,7 @@ const base = {
   mediaKind: 'image',
   executable: false,
   assetReason: null,
+  historyBytes: 0,
 } as const;
 const unstored = { sha256: null, etag: null, contentType: null } as const;
 

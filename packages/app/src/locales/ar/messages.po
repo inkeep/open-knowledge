@@ -5881,6 +5881,9 @@ msgstr "مثال: تجمّد المحرر بعد لصق جدول كبير"
 msgid "Each {open} needs a matching {close}."
 msgstr "كل {open} يحتاج إلى {close} مطابق."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "يمكن لكل دماغ أن يستوعب حتى {limit} من الصفحات والسجل وبيانات الدماغ الأخرى، وحتى {uploadLimit} من الملفات المرفوعة. هذان الحدان منفصلان عن خطة {0} ولا يمكن رفعهما."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "يمكن لكل دماغ أن يستوعب حتى {limit}. هذا الحد منفصل عن خطة {0} ولا يمكن رفعه."
 
@@ -17169,6 +17172,9 @@ msgstr "تم إيقاف الرفع"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "لم تكتمل عمليات رفع أو تعليقات أو صفحات جديدة أو بلاغ عن علة في هذه النافذة. قد تؤدي المغادرة الآن إلى مقاطعتها."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "الملفات المرفوعة، مع الإصدارات السابقة والملفات المحذوفة التي لم تُمسح بعد"
 
 msgid "Uppercase first"
 msgstr "الأحرف الكبيرة أولًا"

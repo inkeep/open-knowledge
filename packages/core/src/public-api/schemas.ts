@@ -1587,7 +1587,7 @@ export const CloudBrainSchema = BrainFieldsSchema.extend({
   usage: BrainUsageSchema.optional().meta({
     'x-openknowledge-omitted-when': 'not_supported',
     description:
-      'Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_usage_get` for document storage and `brains_uploads_usage_get` for asset storage. Failed creations omit usage.',
+      'Storage counts the brain reports about hourly and soon after a deletion or capacity change. `databaseStorage` and `retainedAssetStorage` carry the brain’s limits; other measures have `limit` `null`, since plan limits are on the workspace. `0` can mean not measured.',
   }),
 }).meta({
   id: 'CloudBrain',
