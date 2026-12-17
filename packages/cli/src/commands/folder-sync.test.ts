@@ -7,6 +7,7 @@ import {
   FOLDER_SYNC_NOT_RUNNING,
   FOLDER_SYNC_NOT_RUNNING_APP_ACCOUNT,
 } from '../background-host/sync/folder-sync-running.ts';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import {
   cloudFolderSyncCommands,
   type FolderSyncBinding,
@@ -495,6 +496,19 @@ describe('folder-sync brain resolution', () => {
     expect(result.code).toBe(0);
     expect(json(result.out)).toMatchObject({ brainUrl: URL_B, folder: FOLDER_B });
     expect(host.calls).toContainEqual({ method: 'safetyStatus', args: [URL_B] });
+  });
+
+  test('a dormant working folder cannot select a sync target on either server', async () => {
+    ossInstall('https://cloud.example');
+    const other = 'https://other.example/brains/aaaa';
+    for (const folders of [two, two.slice(0, 1)]) {
+      const host = fakeHost({ folders });
+      const result = await run(['status', '--json'], host, () => other);
+      expect(result.code).toBe(64);
+      expect(json(result.out)).toMatchObject({ error: { code: 'brain-required' } });
+      expect(result.out).not.toContain('other.example');
+      expect(host.calls).toEqual([]);
+    }
   });
 
   test('the only synced folder is used, a brain id selects among several', async () => {

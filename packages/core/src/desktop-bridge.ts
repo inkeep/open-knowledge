@@ -292,7 +292,8 @@ export interface OkDesktopConfig {
   readonly capabilities: Pick<OkBrainCapabilities, 'localFs'>;
   readonly cloudProject: OkCloudBrainRef | null;
   readonly mcpLauncher?: 'standard' | 'cloud';
-  readonly cloudServer: CloudServer;
+  readonly cloudServer: CloudServer | null;
+  readonly updateEligibility: 'vendor' | 'self-managed';
   readonly homeDirectory?: string;
 }
 
@@ -2786,7 +2787,7 @@ export interface OkAboutInfo {
   readonly version: string;
   readonly releasesUrl: string;
   readonly releaseNotesUrl: string;
-  readonly updateChecks: 'available' | 'unavailable';
+  readonly updateChecks: 'available' | 'unavailable' | 'not-applicable';
 }
 
 export type OkThemeSource = 'system' | 'light' | 'dark';

@@ -11,7 +11,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -323,7 +323,7 @@ describe('openknowledge ui tombstone', () => {
   }, 30_000);
 });
 
-function runCliSource(args: readonly string[], channel: 'stable' | 'beta' | 'cloud') {
+function runCliSource(args: readonly string[], channel: 'stable' | 'beta' | 'cloud' | 'oss') {
   return traceCliSpawn('runCliSource', args[0], {
     cmd: [
       'node',
@@ -337,7 +337,13 @@ function runCliSource(args: readonly string[], channel: 'stable' | 'beta' | 'clo
       `,
     ],
     cwd: CLI_PACKAGE_ROOT,
-    env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1', OPENKNOWLEDGE_CHANNEL: channel },
+    env: {
+      ...process.env,
+      ...ISOLATED_HOME_ENV,
+      NO_COLOR: '1',
+      OPENKNOWLEDGE_CHANNEL: channel,
+      ...(channel === 'oss' ? { OK_CLOUD_ORIGIN: '' } : {}),
+    },
     timeout: 25_000,
   });
 }
@@ -360,6 +366,12 @@ describe('opening a file beside an option the file launcher does not know', () =
 });
 
 describe('CLI names the running channel command', () => {
+  test('the OSS device command refuses the legacy port proxy before opening it', async () => {
+    const result = await runCliSource(['mcp', '--port', 'not-a-port'], 'oss');
+    expect(result.exitCode).toBe(69);
+    expect(result.stderr.toString()).toContain('OK_CLOUD_ORIGIN');
+    expect(result.stdout.toString()).toBe('');
+  }, 30000);
   test('Stable --help keeps its program name and examples', async () => {
     const result = await runCliSource(['--help'], 'stable');
     const stdout = result.stdout.toString();
@@ -599,6 +611,16 @@ describe('a relative --cwd', () => {
 });
 
 describe('Cloud CLI keeps its brain files out of the folder', () => {
+  function stoppedHostInventory() {
+    if (process.platform !== 'darwin' && process.platform !== 'linux') return {};
+    const bin = mkdtempSync(join(ISOLATED_HOME, 'stopped-host-'));
+    writeFileSync(join(bin, 'ps'), "#!/bin/sh\necho 'PID COMMAND'\n", { mode: 0o755 });
+    writeFileSync(join(bin, 'lsof'), "#!/bin/sh\necho 'COMMAND PID USER FD TYPE'\n", {
+      mode: 0o755,
+    });
+    return { PATH: [bin, process.env.PATH].join(delimiter) };
+  }
+
   function runIn(
     dir: string,
     args: readonly ['init' | 'uninstall' | 'start', ...string[]],
@@ -606,21 +628,15 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
     site = 'runIn',
   ) {
     return traceCliSpawn(site, args[0], {
-      cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        '-e',
-        `
-        const entry = process.cwd() + '/src/cli.ts';
-        process.chdir(${JSON.stringify(dir)});
-        process.argv = [process.execPath, entry, ...${JSON.stringify(args)}];
-        await import((await import('node:url')).pathToFileURL(entry).href);
-        `,
-      ],
-      cwd: CLI_PACKAGE_ROOT,
-      env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1', OPENKNOWLEDGE_CHANNEL: channel },
+      cmd: [process.execPath, join(CLI_PACKAGE_ROOT, 'dist', 'cli.mjs'), ...args],
+      cwd: dir,
+      env: {
+        ...process.env,
+        ...ISOLATED_HOME_ENV,
+        ...(args[0] === 'uninstall' ? stoppedHostInventory() : {}),
+        NO_COLOR: '1',
+        OPENKNOWLEDGE_CHANNEL: channel,
+      },
       timeout: 25_000,
     });
   }
@@ -725,6 +741,13 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
         'after start',
       );
       expect(afterPlan.exitCode, afterPlan.stderr.toString()).toBe(0);
+      expect(JSON.parse(afterPlan.stdout.toString())).toMatchObject({
+        scope: 'uninstall',
+        mode: 'dry-run',
+        planned: expect.arrayContaining([expect.objectContaining({ kind: 'git-exclude' })]),
+        attachedClients: [],
+      });
+      expect(readdirSync(dir, { recursive: true }).sort()).toEqual(before);
     },
     90_000,
   );

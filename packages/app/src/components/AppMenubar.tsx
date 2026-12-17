@@ -590,16 +590,17 @@ export function AppMenubar({ className }: AppMenubarProps) {
         <MenubarItem onClick={() => dispatch({ kind: 'menu-action', action: 'send-feedback' })}>
           {t`Send feedback…`}
         </MenubarItem>
-        {snapshot?.canCheckForUpdates === true && (
-          <>
-            <MenubarSeparator />
-            <MenubarItem
-              onClick={() => dispatch({ kind: 'command', command: 'check-for-updates' })}
-            >
-              {t`Check for updates…`}
-            </MenubarItem>
-          </>
-        )}
+        {bridge.config?.updateEligibility !== 'self-managed' &&
+          snapshot?.canCheckForUpdates === true && (
+            <>
+              <MenubarSeparator />
+              <MenubarItem
+                onClick={() => dispatch({ kind: 'command', command: 'check-for-updates' })}
+              >
+                {t`Check for updates…`}
+              </MenubarItem>
+            </>
+          )}
         <MenubarSeparator />
         <MenubarItem onClick={() => dispatch({ kind: 'role', role: 'about' })}>
           {aboutAppLabel(bridge.platform, t)}

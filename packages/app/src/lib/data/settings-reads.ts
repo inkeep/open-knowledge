@@ -37,7 +37,7 @@ import { warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
 import { setStorageUsage } from '@/lib/storage-usage-store';
 import { noteBrainStatusChanges } from './brain-status-telemetry';
-import { clients } from './clients/installed-clients';
+import { configuredClients } from './clients/installed-clients';
 import { walkEveryPage } from './page-walk';
 import { isReopeningBrain, withoutReopeningBrains } from './reopening-brains';
 import { retryTransientOnceWhileOnline } from './resource-error';
@@ -632,7 +632,7 @@ function storageUsageClient(scope: SettingsLayerScope<'project'>) {
   if (brainId === undefined) throw new StorageUsageUnavailable();
   const destination = cloudBrainUploadDestination({
     host: 'cloud',
-    account: { server: clients().cloudServer, accountId: scope.accountId },
+    account: { server: configuredClients().cloudServer, accountId: scope.accountId },
     workspaceId: scope.workspaceId,
     brainId,
   });

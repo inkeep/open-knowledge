@@ -7,8 +7,9 @@ import {
   PUBLIC_API_ERROR_STATUS_MAP,
   publicApiContract,
 } from '@inkeep/openknowledge-core/public-api';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { apiCallFailed } from '../../../../server/src/mcp/brain/federated/relay.ts';
+import { ossInstall } from '../oss-install.test-helper.ts';
 import { printBrainResult } from '../output.ts';
 import { EXIT, exitForStatus } from './exit-codes.ts';
 import { operationFailure } from './failure.ts';
@@ -312,10 +313,7 @@ test('a client version refusal exits 78 with upgrade advice and no suggestion th
 });
 
 test('in OSS, a version refusal advises a source rebuild and other Cloud failures keep their own guidance', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
+  ossInstall('https://cloud.test');
   const data = { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' };
   const refusal = await apiError(
     reply(409, { code: 'CONFLICT', message: 'Update OpenKnowledge', data }),
@@ -325,7 +323,7 @@ test('in OSS, a version refusal advises a source rebuild and other Cloud failure
     code: 'client-outdated',
     exit: 78,
     message:
-      'OpenKnowledge Cloud requires a newer version of OpenKnowledge, so nothing ran. Rebuild OpenKnowledge-OSS from source to update it.',
+      'OpenKnowledge Cloud requires a newer version of OpenKnowledge, so nothing ran. Rebuild from newer source and reopen the app.',
   });
   const unreachable = await apiError(thrown(new TypeError('fetch failed')), 'me_invitations_get');
   expect(operationFailure(unreachable, { effect: 'read' }).message).toContain(

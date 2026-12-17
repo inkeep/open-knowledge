@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { onTestFinished } from 'vitest';
 import { switchBrainScope } from '@/lib/brain-scope';
 import { hasAccountSessionEnded } from '@/lib/brain-session-ended';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { personalSettingsClient } from '@/lib/data/clients/personal-settings-client';
 import { queryClient } from '@/lib/data/query-client';
 import { installSettingsApi, SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
@@ -16,8 +16,11 @@ export function openShell(brainPath: string | null) {
   switchBrainScope({ brainPath });
   const fake = installSettingsApi();
   onTestFinished(() => fake.uninstall());
-  const person = { server: clients().cloudServer, accountId: SETTINGS_API_ACCOUNT.id };
-  const connection = personalSettingsClient(clients(), person, handleShellAccountAnswer);
+  const person = {
+    server: configuredClients().cloudServer,
+    accountId: SETTINGS_API_ACCOUNT.id,
+  };
+  const connection = personalSettingsClient(configuredClients(), person, handleShellAccountAnswer);
   if (connection === null) throw new Error('The shell test needs a personal settings client');
   const settingsRead = personalSettingsKey({ person, client: connection });
   return {

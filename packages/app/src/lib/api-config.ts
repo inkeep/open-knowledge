@@ -35,7 +35,7 @@ import { reportBrainAccountChanged, reportPageAccountChanged } from './brain-ses
 import { getCollaborationLifecycle } from './collaboration-lifecycle';
 import { getCollaborationLiveness } from './collaboration-liveness-runtime';
 import { createConnectivityRetry } from './connectivity-retry';
-import { clients } from './data/clients/installed-clients';
+import { configuredClients } from './data/clients/installed-clients';
 import { takeEarlyBrainConfig } from './early-brain-data';
 import { setServedSingleFile } from './local-single-file-host';
 import { readOfflineBootstrap, saveOfflineBootstrap } from './offline-bootstrap';
@@ -181,7 +181,7 @@ function pendingBrainConfig({
   return {
     projectId: brainId,
     projectName: brainName.trim() === '' ? undefined : brainName,
-    collabUrl: cloudCollaborationAddress(clients().cloudServer, brainId),
+    collabUrl: cloudCollaborationAddress(configuredClients().cloudServer, brainId),
     previewUrl: null,
     port: 0,
     singleFile: false,

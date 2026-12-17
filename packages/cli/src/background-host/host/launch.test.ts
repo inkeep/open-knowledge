@@ -297,6 +297,44 @@ test.skipIf(process.platform === 'win32')(
   },
 );
 
+test.skipIf(process.platform === 'win32')(
+  'on a Mac, an OpenKnowledge-OSS call admitted to a device server asks the launcher to start a device server',
+  async () => {
+    const { cliEntry, home } = installedApp(false);
+    const stand = standInLauncher(home, 0);
+    vi.resetModules();
+    const { launchBackgroundHost } = await import('./launch.ts');
+    const launched = launchBackgroundHost({
+      cliEntry,
+      trigger: 'cli',
+      env: {
+        OPENKNOWLEDGE_CHANNEL: 'oss',
+        OK_DESKTOP_HOST_DEVICE: '1',
+        OK_CLOUD_ORIGIN: '',
+        HOME: home,
+      },
+      accountHome: home,
+      platform: 'darwin',
+      uid: 501,
+      desktopSession: () => true,
+      updateInstalling: () => false,
+      launcher: stand.launcher,
+    });
+    if (launched.refused !== undefined) throw new Error(launched.refused);
+    const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+    await vi.waitFor(
+      () =>
+        expect(launchCheckpoints(paths.logPath).map((stamp) => stamp.phase)).toContain(
+          'host-open-finish',
+        ),
+      { timeout: 10_000 },
+    );
+    expect(stand.args()).toEqual(
+      expect.arrayContaining(['OK_DESKTOP_HOST_DEVICE=1', 'OK_CLOUD_ORIGIN=']),
+    );
+  },
+);
+
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   "on a Mac, a start whose log can't be opened still asks the launcher, without pointing the process's error output at that log",
   async () => {

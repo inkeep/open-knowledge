@@ -374,6 +374,8 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
     case 'update-required':
       return window.okDesktop === undefined ? (
         <AppUpdateRequiredMessage desktop={false} />
+      ) : window.okDesktop.config?.updateEligibility === 'self-managed' ? (
+        <Trans>Rebuild from newer source and reopen the app</Trans>
       ) : (
         <Trans>Update to keep working.</Trans>
       );

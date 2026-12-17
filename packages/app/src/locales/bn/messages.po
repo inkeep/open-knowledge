@@ -2440,6 +2440,9 @@ msgstr "এজেন্ট প্রতিলিপি"
 msgid "Agents"
 msgstr "এজেন্ট"
 
+msgid "Agents can access brains on this computer"
+msgstr "এজেন্টরা এই কম্পিউটারের ব্রেইনগুলো অ্যাক্সেস করতে পারে"
+
 msgid "Agents connected over MCP don't get this skill: {reasonText}"
 msgstr "MCP-এর মাধ্যমে সংযুক্ত এজেন্টরা এই স্কিলটি পায় না: {reasonText}"
 
@@ -4082,6 +4085,9 @@ msgstr "সংযোগ ত্রুটি — আবার চেষ্টা �
 
 msgid "Connection lost"
 msgstr "সংযোগ বিচ্ছিন্ন হয়েছে"
+
+msgid "Connection mode"
+msgstr "সংযোগ মোড"
 
 msgid "Contemplating…"
 msgstr "ভাবা হচ্ছে…"
@@ -8467,6 +8473,9 @@ msgstr "লোড হচ্ছে…"
 msgid "Local and Cloud brains"
 msgstr "স্থানীয় ও ক্লাউড ব্রেইন"
 
+msgid "Local brains only"
+msgstr "শুধু স্থানীয় ব্রেইন"
+
 msgid "Local brains record server logs, timing traces and a lost-edit guard log that contains no page text. The app also keeps a recording for each brain you open, which a bug report includes only when you tick Detailed diagnostics. Turning this off stops new recordings and deletes that recording, but a report you choose to send can still include earlier files."
 msgstr "স্থানীয় ব্রেইনে সার্ভারের লগ, সময়ের ট্রেস এবং সম্পাদনা হারানো ঠেকানোর একটি লগ রাখা হয়। শেষের লগটিতে পৃষ্ঠার কোনো লেখা থাকে না। আপনি যে প্রতিটি ব্রেইন খোলেন, অ্যাপ তার জন্য একটি রেকর্ডিংও রাখে, যা বাগ রিপোর্টে কেবল তখনই যুক্ত হয় যখন আপনি বিস্তারিত নির্ণয় টিক দেন। এটি বন্ধ করলে নতুন রেকর্ডিং বন্ধ হয় এবং সেই রেকর্ডিং মুছে যায়। তবে আপনি কোনো প্রতিবেদন পাঠাতে চাইলে তাতে আগের ফাইলগুলি অন্তর্ভুক্ত থাকতে পারে।"
 
@@ -10332,6 +10341,9 @@ msgstr "লিংক খুলুন"
 msgid "Open link in a new tab or window"
 msgstr "লিংক নতুন ট্যাবে বা উইন্ডোতে খুলুন"
 
+msgid "Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS."
+msgstr "আগের ডেটা সরাতে একবার OpenKnowledge Stable খুলুন, তারপর আবার OpenKnowledge-OSS খুলুন।"
+
 msgid "Open original"
 msgstr "মূল ছবি খুলুন"
 
@@ -11421,6 +11433,9 @@ msgstr "এটি ইনস্টল করতে এখনই প্রস্�
 msgid "Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it."
 msgstr "এটি ইনস্টল করতে প্রস্থান করে আবার চালু করুন। ইনস্টল অনুমোদন করতে আপনার পাসওয়ার্ড চাওয়া হবে। আবার চালু না করে প্রস্থান করলে এটি ইনস্টল হয় না।"
 
+msgid "Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN."
+msgstr "মেনু বার বা সিস্টেম ট্রের আইকনসহ OpenKnowledge-OSS পুরোপুরি বন্ধ করুন। তারপর OK_CLOUD_ORIGIN-এর কাঙ্ক্ষিত মান দিয়ে আবার খুলুন।"
+
 msgid "Quit OpenKnowledge?"
 msgstr "OpenKnowledge থেকে প্রস্থান করবেন?"
 
@@ -11534,6 +11549,9 @@ msgstr "প্রস্তুত। {waitingFilesAtReady, plural, one {#টি �
 
 msgid "Reasons before acting"
 msgstr "কাজ করার আগে ভেবে নেয়"
+
+msgid "Rebuild from newer source and reopen the app"
+msgstr "নতুন সোর্স কোড থেকে আবার বিল্ড করে অ্যাপটি খুলুন"
 
 msgid "Rebuilt this brain from its folder"
 msgstr "এই ব্রেইনটি এর ফোল্ডার থেকে আবার তৈরি করা হয়েছে"
@@ -12830,6 +12848,9 @@ msgstr "সেশন"
 
 msgid "Set draft aside"
 msgstr "খসড়া আলাদা করে রাখুন"
+
+msgid "Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud"
+msgstr "Cloud-এ সংযোগ করতে OK_CLOUD_ORIGIN সেট করুন, তারপর মেনু বার বা সিস্টেম ট্রের আইকনসহ OpenKnowledge-OSS পুরোপুরি বন্ধ করে অ্যাপটি আবার খুলুন"
 
 msgid "Set up a workspace"
 msgstr "একটি ওয়ার্কস্পেস সেট আপ করুন"
@@ -16128,6 +16149,9 @@ msgstr "এই সংস্করণে একটি সংরক্ষিত �
 
 msgid "This version can't save to the cloud anymore"
 msgstr "এই সংস্করণ আর ক্লাউডে সংরক্ষণ করতে পারে না"
+
+msgid "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app."
+msgstr "এই সংস্করণ আর ক্লাউডে সংরক্ষণ করতে পারে না। নতুন সোর্স কোড থেকে আবার বিল্ড করে অ্যাপটি খুলুন।"
 
 msgid "This version can't save to the cloud anymore. Update to keep working."
 msgstr "এই সংস্করণ আর ক্লাউডে সংরক্ষণ করতে পারে না। কাজ চালিয়ে যেতে আপডেট করুন।"

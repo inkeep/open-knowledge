@@ -91,3 +91,10 @@ describe('desktopProtocolScheme', () => {
     );
   });
 });
+
+test('an unpackaged OSS build isolates its channel even in a vendor shell', () => {
+  const env = { OPENKNOWLEDGE_CHANNEL: 'stable' };
+  applyUnpackagedDevChannel(env, false, 'oss');
+  expect(resolveDesktopProductName(env, UNPACKAGED_ELECTRON)).toBe('oss');
+  expect(desktopProtocolScheme(false, 'oss', env)).toBe('openknowledge-oss');
+});

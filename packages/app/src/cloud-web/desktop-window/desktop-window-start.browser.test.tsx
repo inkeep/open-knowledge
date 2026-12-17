@@ -106,6 +106,32 @@ test.each([
   },
 );
 
+test('device startup reaches the local home without a session or Cloud request', async () => {
+  const read = vi.fn(() => ({ kind: 'signed_out' as const, cloudOrigin: DESKTOP_CLOUD_SERVER }));
+  const desktop = await openDesktopWindow({
+    windowKind: 'main',
+    beforeStart: () => {
+      if (!window.okDesktop) throw new Error('Missing bridge');
+      Object.assign(window.okDesktop.config, {
+        cloudServer: null,
+        updateEligibility: 'self-managed',
+      });
+    },
+    prepare: (endpoint) => {
+      endpoint.answerLocal('account.get', read);
+      endpoint.answerLocal('brains.list', () => ({
+        items: [OPENED_LATER_BUT_UNAVAILABLE],
+        nextCursor: null,
+      }));
+    },
+  });
+  await desktop.shownAt('/this-device/');
+  expect((await screen.findAllByText(OPENED_LATER_BUT_UNAVAILABLE.name)).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  expect(cloudCallsThrough(desktop.endpoint)).toEqual([]);
+});
+
 test("a signed-out main window with no start target and no ready local brain lands on This Mac's Home, asking the Cloud nothing", async () => {
   const window = await openDesktopWindow({
     windowKind: 'main',

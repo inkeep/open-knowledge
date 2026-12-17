@@ -719,7 +719,7 @@ async function connectAtProtocol(
   });
   const hello = controlHelloSchema.safeParse(greeting);
   const identity = gatewayIdentitySchema.safeParse(greeting);
-  if (!hello.success || hello.data.protocol !== protocol) {
+  if (!hello.success || hello.data.protocol < protocol) {
     socket.destroy();
     throw new ControlError('failed', 'Malformed hello.');
   }
@@ -991,6 +991,7 @@ export type LiveGatewayState =
   | { readonly kind: 'stopping'; readonly pid: number }
   | { readonly kind: 'blocked' }
   | { readonly kind: 'older'; readonly pid: number }
+  | { readonly kind: 'too-new'; readonly pid: number; readonly version?: number }
   | { readonly kind: 'none' };
 
 export async function inspectLiveGateway<Verdict>(
@@ -1004,6 +1005,8 @@ export async function inspectLiveGateway<Verdict>(
   const record = inspectGatewayRecord(paths, expected !== undefined);
   if (record.kind === 'read-failure' && expected)
     return unverified(new GatewayConflictError(new Error(record.message)));
+  if (record.kind === 'too-new')
+    return { kind: 'too-new', pid: record.pid, version: record.version };
   if (record.kind !== 'host') return expected && record.kind !== 'none' ? conflict : none;
   const listed = record.discovery;
   let owner: GatewayOwnerState;
@@ -1015,6 +1018,9 @@ export async function inspectLiveGateway<Verdict>(
   }
   if (owner.kind === 'stopping') return owner;
   if (owner.kind === 'none') return none;
+  if (owner.kind === 'too-new') return { kind: 'too-new', pid: listed.pid };
+  if (owner.kind === 'unverified' && owner.olderProtocol === true)
+    return { kind: 'older', pid: owner.pid };
   if (owner.kind === 'owner') {
     owner.control.close();
     const token = readGatewayToken(paths.tokenPath);
@@ -1034,8 +1040,6 @@ export async function inspectLiveGateway<Verdict>(
       !['control-unanswered', 'control-failure', 'unsafe-control-socket'].includes(owner.category))
   )
     return conflict;
-  if (owner.kind === 'unverified' && owner.olderProtocol === true)
-    return { kind: 'older', pid: owner.pid };
   if (listed.draining) return none;
   const token = readGatewayToken(paths.tokenPath);
   if (!token || !isProcessAlive(listed.pid)) return expected ? conflict : none;

@@ -72,9 +72,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
   }
 
   private var hostSend: HostControl.Send? {
-    socket.map { socket in
-      { kind, params, done in socket.send(kind: kind, params: params, completion: done) }
-    }
+    guard let socket, !socket.hello.isEmpty else { return nil }
+    return { kind, params, done in socket.send(kind: kind, params: params, completion: done) }
   }
 
   private func rebuildMenu() {
@@ -212,7 +211,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
       adopt(connected)
       return
     }
-    if let owner = LaunchRequests.launchHeld(by: HostState.gatewayOwnerObservation(paths)) {
+    let observed = HostState.gatewayOwnerObservation(paths)
+    if paths.oss && observed.owner != .none {
+      store.refusal = observed.owner
+      render()
+      return awaitRefusedOwner(trigger: trigger)
+    }
+    if let owner = LaunchRequests.launchHeld(by: observed) {
       NSLog("%@", "OpenKnowledge menu bar: process \(owner) is still stopping; starting one for \(trigger) once it has exited")
       return awaitOwnerExit(trigger: trigger)
     }
@@ -228,6 +233,30 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
       timer.invalidate()
       guard let trigger = self.launchRequests.ownerExited(waiting: trigger) else { return self.scheduleReconnect() }
       self.connect(trigger: trigger)
+    }
+  }
+
+  private func awaitRefusedOwner(trigger: String) {
+    reconnectTimer?.invalidate()
+    reconnectTimer = repeating(every: 5) { [weak self] timer in
+      guard let self else { return timer.invalidate() }
+      if let connected = try? ControlSocket(path: self.paths.controlSocketPath) {
+        timer.invalidate()
+        return self.adopt(connected)
+      }
+      switch self.launchRequests.refusedOwnerStep(HostState.gatewayOwnerObservation(self.paths), waiting: trigger) {
+      case .keepWaiting:
+        self.render()
+      case .connect(let next):
+        timer.invalidate()
+        self.store.refusal = nil
+        self.connect(trigger: next)
+      case .reconnect:
+        timer.invalidate()
+        self.store.refusal = nil
+        self.render()
+        self.scheduleReconnect()
+      }
     }
   }
 
@@ -274,7 +303,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
       NSLog("%@", "OpenKnowledge menu bar: host launch for \(trigger) refused: \(launchRequests.breaker.limit) launches in the last \(Int(launchRequests.breaker.window)) seconds; Restart in the menu clears the limit")
       return
     }
-    let environment = config.hostEnvironment(ProcessInfo.processInfo.environment)
+    let environment = config.hostEnvironment(ProcessInfo.processInfo.environment, adopted: launchRequests.adoptedService)
     let paths = paths
     HostControl.requestLaunch(paths, trigger: trigger)
     let startup = startup
@@ -304,11 +333,14 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
   private func adopt(_ connected: ControlSocket) {
     if let previous = socket, previous !== connected { previous.close() }
     socket = connected
-    launchRequests.connected()
-    connected.onEvent = { [weak self] topic, body in self?.handle(topic: topic, body: body) }
-    connected.onAsk = { [weak self] kind, params in self?.answer(kind: kind, params: params) }
     connected.onClose = { [weak self] in self?.lost(connected) }
-    connected.greet(client: "tray", version: config.version, holding: true) { [weak self] result in
+    let expected = launchRequests.adoptedService ?? config.service
+    connected.greet(client: "tray", version: config.version, holding: true, accepts: { [config, paths] hello in
+      guard paths.oss else { return hello["slot"] as? String != "oss" }
+      guard let id = config.ossBuildId else { return false }
+      return Wire.acceptsOSS(hello, buildId: id, expected: expected)
+        && HostState.matchesOSS(paths, hello: hello)
+    }) { [weak self] result in
       if case .failure(let error) = result {
         let failure = ControlSocket.GreetFailure(error)
         switch failure {
@@ -325,9 +357,17 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
         }
         return
       }
-      DispatchQueue.main.async { self?.store.refusal = nil }
-      connected.send(kind: "subscribe", params: ["topics": ["folders", "menu"]])
-      DispatchQueue.main.async { self?.refresh.connected() }
+      guard case .success(let hello) = result else { return }
+      let service = OSSService(hello: hello)
+      DispatchQueue.main.async {
+        guard let self, self.socket === connected else { return }
+        self.launchRequests.connected(to: self.paths.oss ? service : nil)
+        self.store.refusal = nil
+        connected.onEvent = { [weak self] topic, body in self?.handle(topic: topic, body: body) }
+        connected.onAsk = { [weak self] kind, params in self?.answer(kind: kind, params: params) }
+        connected.send(kind: "subscribe", params: ["topics": service == .device ? ["menu"] : ["folders", "menu"]])
+        self.refresh.connected()
+      }
     }
   }
 

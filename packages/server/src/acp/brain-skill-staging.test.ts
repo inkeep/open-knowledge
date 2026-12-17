@@ -65,6 +65,21 @@ const SMALL_BUNDLE = {
 };
 
 describe('stageBrainSkill', () => {
+  test('stages static OSS discovery next to the vendor copy', async () => {
+    const localDir = tmp();
+    const sourceDir = join(import.meta.dirname, '../../assets/skills/discovery');
+    const vendor = await stageBrainSkill({ localDir, sourceDir, product, log });
+    const before = readFileSync(join(vendor, BRAIN_SKILL_ENTRY), 'utf8');
+    const oss = await stageBrainSkill({
+      localDir,
+      sourceDir,
+      product: DESKTOP_PRODUCTS.oss,
+      log,
+    });
+    expect(oss).toBe(join(localDir, 'agent-skill', 'openknowledge-oss'));
+    expect(readFileSync(join(oss, BRAIN_SKILL_ENTRY), 'utf8')).toContain('openknowledge-oss MCP');
+    expect(readFileSync(join(vendor, BRAIN_SKILL_ENTRY), 'utf8')).toBe(before);
+  });
   test('stages the bundle under <localDir>/agent-skill/openknowledge', async () => {
     const localDir = tmp();
     const source = writeBundle(tmp(), SMALL_BUNDLE);

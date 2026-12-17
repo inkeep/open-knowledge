@@ -21,6 +21,27 @@ test('retired deinit leaves the home of an earlier release untouched before comm
   }
 });
 
+test('OSS refuses a pending Stable migration without moving the old home', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ok-retired-command-'));
+  const code = process.exitCode;
+  try {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const old = join(home, '.open-knowledge');
+    mkdirSync(old);
+    const lines: string[] = [];
+    expect(await settleRetiredHomesAtStart(['host'], (line) => lines.push(line))).toBe(false);
+    expect(lines.join(' ')).toMatch(/open .*Stable.*once/i);
+    expect(existsSync(old)).toBe(true);
+    expect(existsSync(join(home, '.openknowledge'))).toBe(false);
+  } finally {
+    process.exitCode = code;
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 const empty = { holders: [], homes: [], setAside: [], folders: [] } as const;
 
 test('a move is reported on stderr and lets the command run', () => {

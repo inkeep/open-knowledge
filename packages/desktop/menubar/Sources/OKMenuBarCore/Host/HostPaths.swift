@@ -14,9 +14,11 @@ public struct HostPaths: Equatable, Sendable {
     self.retiredUserHomeDirName = retiredUserHomeDirName
   }
 
+  public var oss: Bool { userHomeDirName == ".openknowledge-oss" }
+
   public var stateRoot: String {
     let current = (home as NSString).appendingPathComponent(userHomeDirName)
-    guard let retiredUserHomeDirName, !FileManager.default.fileExists(atPath: current) else { return current }
+    guard !oss, let retiredUserHomeDirName, !FileManager.default.fileExists(atPath: current) else { return current }
     let retired = (home as NSString).appendingPathComponent(retiredUserHomeDirName)
     return FileManager.default.fileExists(atPath: retired) ? retired : current
   }

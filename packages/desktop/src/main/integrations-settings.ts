@@ -271,15 +271,27 @@ export function registerIntegrationsSettings(
   async function refreshMarkerEditors(): Promise<void> {
     const marker = readMcpStatusMarker(home, fs);
     if (marker === null) return;
-    const installed = (await computeEditorStatuses())
-      .filter((e) => e.state === 'installed')
-      .map((e) => e.id);
-    const next: McpStatusMarker = {
-      configured: true,
-      configuredAt: marker.configured === true ? marker.configuredAt : nowDate().toISOString(),
-      editors: installed,
-      ...(marker.firstRunVersion === undefined ? {} : { firstRunVersion: marker.firstRunVersion }),
-    };
+    const statuses = await computeEditorStatuses();
+    const installed = statuses
+      .filter(
+        (editor) =>
+          editor.state === 'installed' ||
+          (editor.state === 'unmanageable' &&
+            marker.configured &&
+            marker.editors.includes(editor.id)),
+      )
+      .map((editor) => editor.id);
+    const stamp =
+      marker.firstRunVersion === undefined ? {} : { firstRunVersion: marker.firstRunVersion };
+    const next: McpStatusMarker =
+      installed.length === 0
+        ? { configured: false, skippedAt: nowDate().toISOString(), ...stamp }
+        : {
+            configured: true,
+            configuredAt: marker.configured ? marker.configuredAt : nowDate().toISOString(),
+            editors: installed,
+            ...stamp,
+          };
     try {
       writeMcpStatusMarker(home, next, fs);
     } catch (err) {
@@ -421,7 +433,14 @@ export function registerIntegrationsSettings(
           snapshot: { probes: EMPTY_PROBE_SNAPSHOT, detection: EMPTY_DETECTION_SNAPSHOT },
         };
       }
-      return applyBatch(event, request);
+      const result = await applyBatch(event, request);
+      if (
+        result.report.actions.some(
+          (action) => action.piece === 'mcp' && action.scope === 'user' && !action.errorId,
+        )
+      )
+        await refreshMarkerEditors();
+      return result;
     });
     mutationChain = run.catch(() => {});
     return run;

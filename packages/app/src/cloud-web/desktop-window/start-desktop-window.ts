@@ -86,14 +86,16 @@ export async function startDesktopWindowPage(
   const windowKind = shellWindowKindOf(bridge);
   installDesktopWindowClients(bridge, transport);
   installDesktopLocalDiagnosticRecorder();
-  readSessionAgainOnSignals(
-    queryClient,
-    windowKind === 'lone-file' ? undefined : loadAgainWhenSignedInAgain,
-  );
+  const configured = clients().kind === 'configured';
+  if (configured)
+    readSessionAgainOnSignals(
+      queryClient,
+      windowKind === 'lone-file' ? undefined : loadAgainWhenSignedInAgain,
+    );
   installLeavingKeyGate();
-  keepPageWhenAccountSessionEnds(recheckShellAccountSession);
+  if (configured) keepPageWhenAccountSessionEnds(recheckShellAccountSession);
   const targets = windowKind === 'lone-file' ? null : receiveWindowTargets();
-  const accountReady = askThisComputerWhoIsSignedIn();
+  const accountReady = configured ? askThisComputerWhoIsSignedIn() : undefined;
   await Promise.all([openStartTarget(windowKind, history, accountReady), accountReady]);
   return createDesktopWindowRouter(bridge, windowKind, history, targets);
 }

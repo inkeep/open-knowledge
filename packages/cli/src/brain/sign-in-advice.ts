@@ -21,7 +21,7 @@ export function cliLoginAdvice(args = ''): string {
 
 export function terminalSignInAdvice(
   product = brainCliProductName(),
-  installKind = hostKindFor(import.meta.filename),
+  installKind = hostKindFor(process.argv[1] ?? import.meta.filename),
   cliEntry = import.meta.filename,
   cliVersion = pkg.version,
 ) {

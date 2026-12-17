@@ -5,6 +5,7 @@ import {
   findCloudFolderBinding,
   localBrainsFolder,
   readFederatedMcpPointer,
+  selectedCloudServer,
 } from '@inkeep/openknowledge-core/brain-discovery';
 import type { ErrorName } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -53,9 +54,10 @@ import {
 } from './connection-errors.ts';
 import { deviceGatewayUnavailable } from './device-settings-route.ts';
 import { downloadFilesRead, saveReadFile } from './files-read.ts';
+import { bindingOnServer } from './folder-binding.ts';
 import type { BrainGatewayRoute } from './gateway-route.ts';
 import { type AgentEnvironment, resolveAgentIdentity } from './identity.ts';
-import { brainCliProduct, brainCliProductName } from './running-product.ts';
+import { brainCliProduct, brainCliProductName, DEVICE_ADVICE } from './running-product.ts';
 import { object } from './schema.ts';
 import { notSignedIn } from './sign-in-advice.ts';
 
@@ -159,11 +161,18 @@ function withoutImplicitDefault(result: CallToolResult): CallToolResult {
   });
 }
 
+function startupBinding(cwd: string, stateRoot: string, env: AgentEnvironment) {
+  const server = selectedCloudServer(env);
+  if (server === null) return undefined;
+  const binding = findCloudFolderBinding(cwd, stateRoot);
+  return binding && bindingOnServer(binding.projectUrl, server) ? binding : undefined;
+}
+
 export async function hasBrainPin(options: BrainRoutingOptions): Promise<boolean> {
   const env = options.env ?? process.env;
   if (pinnedEnv(env).project || pinnedEnv(env).projectId || retiredPinError(env)) return true;
   const stateRoot = dirname(localBrainsRoot(options));
-  if (findCloudFolderBinding(options.startupCwd, stateRoot) !== undefined) return true;
+  if (startupBinding(options.startupCwd, stateRoot, env) !== undefined) return true;
   const { discoverLocalBrains } = await import('@inkeep/openknowledge-local-brain');
   const cwd = realpathOrSelf(options.startupCwd);
   return discoverLocalBrains({ stateRoot }).some((entry) => {
@@ -199,21 +208,24 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
   const home = options.home ?? homedir();
   const brainsRoot = () => localBrainsRoot(options, home);
   const env = options.env ?? process.env;
-  const cloud = createAppCloudBrains({
-    home,
-    env,
-    fetch: options.fetch,
-    tokenTimeoutMs: options.tokenTimeoutMs,
-    cliAuth: options.cliAuth,
-    openSignIn: options.openSignIn,
-    onListed: async (catalog) => {
-      const { refreshDiscoverySkill, skillRefreshLog } = await import(
-        '../integrations/discovery-skill-index.ts'
-      );
-      const channel = brainCliProductName();
-      refreshDiscoverySkill(home, skillRefreshLog(home, channel), catalog, channel);
-    },
-  });
+  const device = selectedCloudServer(env) === null;
+  const cloud = device
+    ? undefined
+    : createAppCloudBrains({
+        home,
+        env,
+        fetch: options.fetch,
+        tokenTimeoutMs: options.tokenTimeoutMs,
+        cliAuth: options.cliAuth,
+        openSignIn: options.openSignIn,
+        onListed: async (catalog) => {
+          const { refreshDiscoverySkill, skillRefreshLog } = await import(
+            '../integrations/discovery-skill-index.ts'
+          );
+          const channel = brainCliProductName();
+          refreshDiscoverySkill(home, skillRefreshLog(home, channel), catalog, channel);
+        },
+      });
   const stateRoot = dirname(brainsRoot());
   let opened: Promise<LocalBrains> | undefined;
   const openedFolders = () =>
@@ -245,7 +257,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
   const fromId = async (id: string) => {
     const folder = await (await openedFolders()).pinnedFor(undefined, id);
     if (folder) return folder;
-    return cloud.configured() ? cloud.bound(id) : undefined;
+    return cloud?.configured() ? cloud.bound(id) : undefined;
   };
   const required = (): BrainResolution<FederatedBrain> => ({
     ok: false,
@@ -263,12 +275,18 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
   const brains: FederatedBrains = {
     selectorError,
     get unknownProjectHint() {
-      return cloud.configured() ? undefined : notSignedIn();
+      return !cloud ? DEVICE_ADVICE : cloud.configured() ? undefined : notSignedIn();
     },
     async qualified(selector) {
       const invalid = selectorError(selector);
       if (invalid) return { ok: false, error: invalid };
-      if (!namesLocalBrain(selector)) return { ok: true, project: cloud.qualified(selector) };
+      if (!namesLocalBrain(selector))
+        return cloud
+          ? { ok: true, project: cloud.qualified(selector) }
+          : {
+              ok: false,
+              error: { code: 'cloud-unavailable', message: DEVICE_ADVICE, retryable: false },
+            };
       const folder = await (await openedFolders()).pinnedFor(selector);
       return folder ? { ok: true, project: folder } : resolveBrain(selector, []);
     },
@@ -279,7 +297,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
     async list(listOptions) {
       const [folders, remote] = await Promise.all([
         openedFolders().then((folders) => folders.list()),
-        cloud.configured() ? cloud.list(listOptions) : [],
+        cloud?.configured() ? cloud.list(listOptions) : [],
       ]);
       return [...folders, ...remote];
     },
@@ -292,7 +310,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
       }
       const retired = retiredPinError(env);
       if (retired) return { ok: false, error: retired };
-      const binding = findCloudFolderBinding(options.startupCwd, stateRoot);
+      const binding = startupBinding(options.startupCwd, stateRoot, env);
       const folder = await (await openedFolders()).startupContextFor(options.startupCwd);
       if (
         folder !== undefined &&
@@ -301,7 +319,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
       )
         return { ok: true, project: folder.brain };
       if (!binding) return required();
-      const brain = await cloud.bound(binding.projectId);
+      const brain = await cloud?.bound(binding.projectId);
       return brain ? { ok: true, project: { ...brain, folder: binding.folder } } : missingPin();
     },
     async current() {
@@ -311,7 +329,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
     async call(target, requested) {
       const call = options.prepareForward ? await options.prepareForward(requested) : requested;
       options.beforeForward?.(call);
-      if (cloud.owns(target)) return cloud.call(target, call);
+      if (cloud?.owns(target)) return cloud.call(target, call);
       if (isCloudApiCall(call.tool, call.arguments))
         return toolError(
           'cloud-brain-required',
@@ -325,18 +343,19 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
   };
   return Object.assign(brains, {
     opens: async (brain: FederatedBrain) => {
-      if (cloud.owns(brain)) return true;
+      if (cloud?.owns(brain)) return true;
       if (options.startFolder) return true;
       return (await openedFolders()).hasLiveHost(brain.id);
     },
     openTarget: async (brain: FederatedBrain) => {
-      if (cloud.owns(brain)) return cloud.openTarget(brain);
+      if (cloud?.owns(brain)) return cloud.openTarget(brain);
       return brain.folder === undefined ? undefined : { target: brain.folder };
     },
-    isCloudBrain: (brain: FederatedBrain) => cloud.owns(brain),
+    isCloudBrain: (brain: FederatedBrain) => cloud?.owns(brain) ?? false,
     async callAccount(requested: ForwardedToolCall) {
       const call = options.prepareForward ? await options.prepareForward(requested) : requested;
       options.beforeForward?.(call);
+      if (!cloud) return toolError('cloud-unavailable', DEVICE_ADVICE, false);
       const result = await cloud.call(undefined, call);
       if (call.tool === 'read_asset') cloudFileResults.add(result);
       return result;
@@ -362,7 +381,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
         return unresolved(error.detail.message);
       }
       if (!resolved.ok) return unresolved(resolved.error.message);
-      if (!cloud.owns(resolved.project)) return result;
+      if (!cloud?.owns(resolved.project)) return result;
       return cloud.saveFilesRead(resolved.project, result, signal);
     },
     async saveReadFile(
@@ -390,7 +409,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
           },
           version,
         );
-      if (cloudFileResults.has(result))
+      if (cloud && cloudFileResults.has(result))
         return cloud.saveReadFile(undefined, result, file, signal, version);
       let resolved: BrainResolution<FederatedBrain>;
       try {
@@ -400,7 +419,7 @@ export function createBrainRouting(options: BrainRoutingOptions): FederatedBrain
         return unresolved(error.detail.message);
       }
       if (!resolved.ok) return unresolved(resolved.error.message);
-      if (!cloud.owns(resolved.project)) return result;
+      if (!cloud?.owns(resolved.project)) return result;
       return cloud.saveReadFile(resolved.project, result, file, signal, version);
     },
   });
@@ -525,6 +544,19 @@ type Reached =
   | { readonly kind: 'direct' }
   | { readonly kind: 'answered'; readonly result: CallToolResult };
 
+export function gatewayStartToolError(
+  started: Extract<GatewayStart, { kind: 'failed' }>,
+  deviceSettings: boolean,
+  env?: AgentEnvironment,
+): CallToolResult {
+  if (started.code === 'blocked') return blockedConnectionError(env);
+  if (started.code === 'older') return toolError('server-outdated', started.cause);
+  const retryable = started.code !== 'refused';
+  return deviceSettings
+    ? deviceGatewayUnavailable(started.cause, retryable)
+    : toolError('gateway-unavailable', started.cause, retryable);
+}
+
 export function createBrainDispatcher(
   options: BrainRoutingOptions & {
     readonly brain?: string;
@@ -535,6 +567,7 @@ export function createBrainDispatcher(
   const brains = createBrainRouting(options);
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();
+  const selected = selectedCloudServer(env);
   const identity = resolveAgentIdentity(env, 'cli');
   const pins = pinnedEnv(env);
   const pinnedBrain = options.brain ?? (pins.project || undefined);
@@ -573,14 +606,7 @@ export function createBrainDispatcher(
   const startFailed = (
     call: ForwardedToolCall,
     started: Extract<GatewayStart, { kind: 'failed' }>,
-  ): CallToolResult => {
-    if (started.code === 'blocked') return blockedConnectionError();
-    if (started.code === 'older') return toolError('server-outdated', started.cause);
-    const retryable = started.code !== 'refused';
-    return settingsOnThisComputer(call)
-      ? deviceGatewayUnavailable(started.cause, retryable)
-      : toolError('gateway-unavailable', started.cause, retryable);
-  };
+  ): CallToolResult => gatewayStartToolError(started, settingsOnThisComputer(call), env);
   const throughProcess = async (
     call: ForwardedToolCall,
     route: BrainGatewayRoute,
@@ -594,6 +620,12 @@ export function createBrainDispatcher(
         return { kind: 'answered', result: startFailed(call, error.refusal) };
       }
       if (live) return { kind: 'process', gateway: live };
+      if (selected !== undefined) {
+        const started = await route.start();
+        return started.kind === 'live'
+          ? { kind: 'process', gateway: started.gateway }
+          : { kind: 'answered', result: startFailed(call, started) };
+      }
       const decided = await routeOf(call);
       if (decided.kind === 'direct') return { kind: 'direct' };
       if (decided.kind === 'refused')
@@ -624,7 +656,7 @@ export function createBrainDispatcher(
       if (cloudApiCall(call) || (await hostedOnCloudBrain(call))) return undefined;
       const answered = await send(reached.gateway);
       if (answered !== undefined) return answered;
-      if (attempt === 2 && (await routeOf(call)).kind !== 'direct')
+      if (attempt === 2 && (selected !== undefined || (await routeOf(call)).kind !== 'direct'))
         return startFailed(call, {
           kind: 'failed',
           code: 'not-started',
@@ -634,6 +666,15 @@ export function createBrainDispatcher(
     return undefined;
   };
   const answer = async (call: ForwardedToolCall): Promise<CallToolResult> => {
+    const selector = selectorOf(call) ?? pinnedBrain;
+    if (
+      selected === null &&
+      !settingsOnThisComputer(call) &&
+      (cloudApiCall(call) ||
+        isAccountApiTool(call.tool, call.arguments) ||
+        (selector?.includes('/') && !namesLocalBrain(selector)))
+    )
+      return toolError('cloud-unavailable', DEVICE_ADVICE, false);
     const strayPaging = listsBrains(call) ? unscopedPagingError(call.arguments) : undefined;
     if (strayPaging) return toolResult({ error: strayPaging });
     if (options.gateway) {

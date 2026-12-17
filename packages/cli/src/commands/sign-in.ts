@@ -82,14 +82,18 @@ type AppAccount =
 async function appAccount(
   home: string,
   start: GatewayClient['start'] | undefined,
+  env: NodeJS.ProcessEnv,
 ): Promise<AppAccount> {
-  const [{ readFederatedMcpPointer }, { requestAppAccount }, { appStatusRemedy }] =
-    await Promise.all([
-      import('@inkeep/openknowledge-core/brain-discovery'),
-      import('@inkeep/openknowledge-core/cloud-token-client'),
-      import('../brain/cloud.ts'),
-    ]);
-  const pointer = readFederatedMcpPointer(home);
+  const [
+    { readFederatedMcpPointer, selectedCloudServer },
+    { requestAppAccount },
+    { appStatusRemedy },
+  ] = await Promise.all([
+    import('@inkeep/openknowledge-core/brain-discovery'),
+    import('@inkeep/openknowledge-core/cloud-token-client'),
+    import('../brain/cloud.ts'),
+  ]);
+  const pointer = readFederatedMcpPointer(home, selectedCloudServer(env));
   if (pointer === undefined) return { kind: 'none' };
   let answer = await requestAppAccount(home, pointer.resource);
   let acquiredApp = false;
@@ -121,8 +125,9 @@ export function cloudSignInCommands(
   compatibility: (format: OutputFormat, signIn: SignInReport) => Promise<number>,
   start?: GatewayClient['start'],
   advice?: ReturnType<typeof terminalSignInAdvice>,
+  env: NodeJS.ProcessEnv = process.env,
 ): Command[] {
-  const auth = async () => (await import('./cli-auth.ts')).createCliCloudAuth(home);
+  const auth = async () => (await import('./cli-auth.ts')).createCliCloudAuth(home, { env });
   const login = new Command('login')
     .description('Sign this CLI in to OpenKnowledge Cloud while the app is not signed in')
     .option(
@@ -131,7 +136,7 @@ export function cloudSignInCommands(
     )
     .action(({ server }: { server?: string }) =>
       cloudCommandAction(io, async () => {
-        const app = await appAccount(home ?? homedir(), start);
+        const app = await appAccount(home ?? homedir(), start, env);
         if (app.kind === 'account') {
           io.err(`error: ${appSignedInRefusal(app.email)}\n`);
           return EXIT.refused;
@@ -152,11 +157,11 @@ export function cloudSignInCommands(
               URL.parse(server)?.origin !== ISOLATED_PROFILE.cloudOrigin)
           )
             throw new Error('This app is built for a different server.');
-          const previous = readCliCloudPointer(home);
+          const previous = readCliCloudPointer(home, env);
           const selected =
             ISOLATED_PROFILE?.cloudOrigin ??
             server ??
-            (process.env.OK_CLOUD_ORIGIN?.trim() || undefined) ??
+            (env.OK_CLOUD_ORIGIN?.trim() || undefined) ??
             (previous ? new URL(previous.resource).origin : undefined) ??
             DEFAULT_CLOUD_SERVER_URL;
           if (!(await (await auth()).login(selected, controller.signal)))
@@ -207,7 +212,7 @@ export function cloudSignInCommands(
             return { unreadable: cloudCommandError(error).message };
           },
         );
-        const app = await appAccount(home ?? homedir(), start);
+        const app = await appAccount(home ?? homedir(), start, env);
         if (app.kind !== 'none' && app.started) io.err(`${startedToAnswer()}\n`);
         let signIn: SignInReport;
         if (app.kind === 'account')

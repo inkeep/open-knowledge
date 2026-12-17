@@ -35,6 +35,11 @@ import {
 import { moveRetiredKeysAtPath } from '../commands/mcp-config-key-move.ts';
 import { removeOwnMcpEntry } from '../commands/mcp-config-removal.ts';
 import { readExistingMcpEntry, writeUserMcpConfigs } from '../commands/mcp-config-write.ts';
+import {
+  expectedOssLauncher,
+  ossBundle,
+  useOssWrapper,
+} from '../commands/oss-wrapper.test-helper.ts';
 import { ensurePiBridge, probePiBridgeState } from '../commands/pi-acp-bridge.ts';
 import { cloudSkillDir } from './cloud-skill-roots.ts';
 import { refreshDiscoverySkillIndex } from './discovery-skill-index.ts';
@@ -281,47 +286,17 @@ describe('an artifact two agents share', () => {
   });
 });
 
-function ossBundle(appDir: string) {
-  const base = join(root, appDir, 'OpenKnowledge-OSS.app', 'Contents');
-  const bin = join(base, process.platform === 'darwin' ? 'Resources' : 'resources', 'cli', 'bin');
-  mkdirSync(bin, { recursive: true });
-  const wrapper = join(bin, process.platform === 'win32' ? 'openknowledge-oss.cmd' : 'ok.sh');
-  writeFileSync(wrapper, '', { mode: 0o755 });
-  const execPath =
-    process.platform === 'darwin'
-      ? join(base, 'MacOS', 'OpenKnowledge-OSS')
-      : join(base, process.platform === 'win32' ? 'OpenKnowledge-OSS.exe' : 'openknowledge-oss');
-  return { wrapper, execPath };
-}
-
 function ossEntry(wrapper: string, editor?: string) {
-  const launch =
-    process.platform === 'win32'
-      ? {
-          command: 'powershell',
-          args: [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            `& '${wrapper}' mcp; exit $LASTEXITCODE`,
-          ],
-        }
-      : { command: wrapper, args: ['mcp'] };
+  const launch = expectedOssLauncher(wrapper);
   return editor === 'opencode'
     ? { type: 'local', enabled: true, command: [launch.command, ...launch.args] }
     : launch;
 }
 
 function useOss(onTestFinished: (cleanup: () => void) => void) {
-  const { wrapper, execPath } = ossBundle('Apps with spaces');
-  const original = process.execPath;
-  onTestFinished(() => {
-    process.execPath = original;
-    vi.unstubAllEnvs();
-  });
-  process.execPath = execPath;
+  onTestFinished(() => vi.unstubAllEnvs());
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
-  return wrapper;
+  return useOssWrapper(root);
 }
 
 describe('a user-global MCP artifact', () => {
@@ -452,6 +427,32 @@ describe('a user-global MCP artifact', () => {
   });
 
   it.for(['claude', 'opencode'] as const)(
+    'keeps a missing foreign $0 command under the OSS key on reconnect and removal',
+    async (editor, { onTestFinished }) => {
+      useOss(onTestFinished);
+      const home = join(root, 'home');
+      vi.stubEnv('APPDATA', join(home, 'AppData', 'Roaming'));
+      vi.stubEnv('XDG_CONFIG_HOME', join(home, 'config'));
+      const target = userMcpTarget(editor);
+      const path = target.configPath('', home);
+      mkdirSync(dirname(path), { recursive: true });
+      if (editor === 'claude') mkdirSync(join(home, '.claude'), { recursive: true });
+      const foreign = join(root, 'other', process.platform === 'win32' ? 'other.cmd' : 'ok.sh');
+      const entry = ossEntry(foreign, editor);
+      const key = editor === 'claude' ? 'mcpServers' : 'mcp';
+      const bytes = JSON.stringify({ [key]: { 'openknowledge-oss': entry } });
+      writeFileSync(path, bytes);
+      expect(readExistingMcpEntry(target, '', home)).toEqual(entry);
+      expect(existsSync(foreign)).toBe(false);
+      const [result] = await writeUserMcpConfigs({ home, editors: [editor], replaceEntry: true });
+      expect.soft(result?.action).toBe('failed');
+      expect.soft(readFileSync(path, 'utf8')).toBe(bytes);
+      expect(removeOwnMcpEntry(target, '', home)).toEqual({ kind: 'left-foreign' });
+      expect(readFileSync(path, 'utf8')).toBe(bytes);
+    },
+  );
+
+  it.for(['claude', 'opencode'] as const)(
     'reclaims a $0 OSS entry only once the wrapper it records is gone',
     async (editor, { onTestFinished }) => {
       const earlier = useOss(onTestFinished);
@@ -468,7 +469,7 @@ describe('a user-global MCP artifact', () => {
       expect((await install())?.action).toBe('written');
       const recorded = read();
 
-      const current = ossBundle('Applications');
+      const current = ossBundle(root, 'Applications');
       process.execPath = current.execPath;
       const sideBySide = readFileSync(path, 'utf8');
       const satisfierId = `${editor}/mcp/user/config-entry` as SatisfierId;
@@ -680,14 +681,19 @@ describe('the user-global discovery bundle', () => {
       expect(actionFor(await run([{ satisfierId: id, desired: 'present' }]), id)?.action).toBe(
         'written',
       );
+      const initial = readFileSync(file, 'utf8');
+      expect(parseFrontmatterRecord(initial)?.name).toBe(source);
       expect(
         refreshDiscoverySkillIndex({
           home,
           catalog: { kind: 'complete', account: 'test', projects: [{ name: 'orchard' }] },
         }),
-      ).toEqual([{ path: file, action: 'updated' }]);
+      ).toEqual([{ path: file, action: owner === 'oss' ? 'unchanged' : 'updated' }]);
       const before = readFileSync(file, 'utf8');
-      expect(before).toContain('orchard');
+      if (owner === 'oss') {
+        expect(before).toBe(initial);
+        expect(before).not.toContain('orchard');
+      } else expect(before).toContain('orchard');
       expect(await stateOf(id)).toBe('satisfied');
       symlinkSync(join(skills, source), join(skills, alias), 'junction');
       vi.stubEnv('OPENKNOWLEDGE_CHANNEL', other);
@@ -727,7 +733,19 @@ describe('the user-global discovery bundle', () => {
         expect(userSkillPresentAnywhere(home)).toBe(true);
         const text = readFileSync(file(channel), 'utf8');
         expect(parseFrontmatterRecord(text)?.name).toBe(names[channel]);
-        expect(text).toContain(names[channel] + ' --brain');
+        if (channel === 'stable') expect(text).toContain('openknowledge --brain');
+        else {
+          expect(text).toContain('openknowledge-oss MCP');
+          expect(text).not.toMatch(/ --brain|openknowledge-cloud|openknowledge-account/);
+          for (const catalog of [
+            { kind: 'complete', account: 'other', projects: [{ name: 'orchard' }] },
+            { kind: 'incomplete', account: 'other' },
+            { kind: 'signed-out' },
+          ] as const) {
+            refreshDiscoverySkillIndex({ home, channel, catalog });
+            expect(readFileSync(file(channel), 'utf8')).toBe(text);
+          }
+        }
       }
       const other = readFileSync(file(second), 'utf8');
       expect(
@@ -736,8 +754,8 @@ describe('the user-global discovery bundle', () => {
           channel: first,
           catalog: { kind: 'complete', account: 'test', projects: [{ name: 'orchard' }] },
         }),
-      ).toEqual([{ path: file(first), action: 'updated' }]);
-      expect(readFileSync(file(first), 'utf8')).toContain('orchard');
+      ).toEqual([{ path: file(first), action: first === 'oss' ? 'unchanged' : 'updated' }]);
+      expect(readFileSync(file(first), 'utf8').includes('orchard')).toBe(first === 'stable');
       expect(readFileSync(file(second), 'utf8')).toBe(other);
       vi.stubEnv('OPENKNOWLEDGE_CHANNEL', first);
       expect(actionFor(await run([{ satisfierId, desired: 'absent' }]), satisfierId)?.action).toBe(

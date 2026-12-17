@@ -19,9 +19,13 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLI_NAME, currentCliCommandName, currentDesktopProduct } from '@inkeep/openknowledge-core';
-import { exportReleaseVersion } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  exportReleaseVersion,
+  selectedCloudServer,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import { loggerFactory, trustSystemCertificates } from '@inkeep/openknowledge-server';
 import { Command } from 'commander';
+import { DEVICE_ADVICE } from './brain/running-product.ts';
 import { resolveBrainAnchor } from './brain-anchor.ts';
 import { getCliLogger, initCliLogger, logCliPhase } from './cli-logger.ts';
 import { delegateToBrainCli, helpTopic, isRootHelpRequest } from './commands/brain-delegate.ts';
@@ -58,10 +62,11 @@ import { earlyHandshakeAnswers, WorkingDirectoryError } from './working-director
 
 exportReleaseVersion(process.env, fileURLToPath(import.meta.url));
 
+const product = currentDesktopProduct();
 const program = new Command();
 
 program
-  .name(currentDesktopProduct().cliCommandName)
+  .name(product.cliCommandName)
   .description('Local-first knowledge base with CRDT collaboration')
   .usage('[options] [file | command]')
   .version(buildVersionNotice(PACKAGE_VERSION));
@@ -89,6 +94,15 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   }
 
   const actionName = actionCommand.name();
+  if (
+    (actionName === 'mcp-proxy' ||
+      actionName === 'folder-sync' ||
+      (actionName === 'mcp' && actionCommand.opts<{ port?: string }>().port !== undefined)) &&
+    selectedCloudServer() === null
+  ) {
+    process.stderr.write(DEVICE_ADVICE + '\n');
+    process.exit(69);
+  }
   if (actionName === 'mcp' || actionName === 'mcp-proxy') {
     loggerFactory.configure({ pinoConfig: { consoleDestination: 2 } });
   }
@@ -162,7 +176,7 @@ program.addCommand(
   { hidden: true },
 );
 
-program.addCommand(uninstallCommand());
+program.addCommand(uninstallCommand(product));
 
 program.addCommand(diagnoseCommand());
 

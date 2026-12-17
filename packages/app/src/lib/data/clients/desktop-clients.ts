@@ -43,7 +43,9 @@ import type {
   CloudClients,
   CloudFetch,
   CloudTransport,
+  ConfiguredClients,
   DeviceBrainRef,
+  DeviceClients,
   LocalBrainClients,
   ReadAgainSignal,
   ReadAgainSignals,
@@ -84,7 +86,7 @@ export type LocalEndpointEventSocketClass = new (
 ) => LocalEndpointEventSocket;
 
 export interface DesktopClientsInputs {
-  readonly cloudServer: CloudServer;
+  readonly cloudServer: CloudServer | null;
   readonly endpoint: LocalEndpointSource;
   readonly fetch: LocalEndpointFetch;
   readonly WebSocket: LocalEndpointEventSocketClass;
@@ -271,6 +273,13 @@ function eventStream(
   };
 }
 
+export function createDesktopClients(
+  inputs: DesktopClientsInputs & { readonly cloudServer: CloudServer },
+): ConfiguredClients & { readonly thisComputer: ThisComputerClients };
+export function createDesktopClients(
+  inputs: DesktopClientsInputs & { readonly cloudServer: null },
+): DeviceClients;
+export function createDesktopClients(inputs: DesktopClientsInputs): DesktopClients;
 export function createDesktopClients({
   cloudServer,
   endpoint,
@@ -280,45 +289,6 @@ export function createDesktopClients({
   relaySocket = globalThis.WebSocket,
 }: DesktopClientsInputs): DesktopClients {
   const sending: EndpointSending = { source: endpoint, send };
-  const cloudClients = (scope: 'account' | 'project', account: CloudAccountRef): CloudClients => {
-    const named = { [CLOUD_REQUEST_HEADER.expectedPrincipalId]: account.accountId };
-    const transport: CloudTransport = {
-      origin: account.server,
-      fetch: publicApiFetch(scope, undefined, undefined, endpointFetch(sending, named, false)),
-    };
-    return {
-      api: createPublicApiClient({
-        connection: { connectionType: APP_CONNECTION_TYPE },
-        validation: 'full',
-        ...transport,
-      }),
-      closingPage: createPublicApiClient({
-        connection: { connectionType: APP_CONNECTION_TYPE },
-        validation: 'full',
-        origin: account.server,
-        fetch: publicApiFetch(scope, undefined, undefined, endpointFetch(sending, named, true)),
-      }),
-      transport,
-    };
-  };
-  const accounts = new Map<AccountKey, CloudClients>();
-  const accountClients = (account: CloudAccountRef): CloudClients => {
-    const key = accountKey(account);
-    const known = accounts.get(key);
-    if (known !== undefined) return known;
-    const clients = cloudClients('account', account);
-    accounts.set(key, clients);
-    return clients;
-  };
-  const cloudBrains = new Map<string, CloudClients>();
-  const cloudBrainClients = (brain: CloudBrainRef): CloudClients => {
-    const key = JSON.stringify([accountKey(brain.account), brain.brainId]);
-    const known = cloudBrains.get(key);
-    if (known !== undefined) return known;
-    const clients = cloudClients('project', brain.account);
-    cloudBrains.set(key, clients);
-    return clients;
-  };
   const localBrains = new Map<BrainKey, LocalBrainClients>();
   const localBrainClients = (brain: DeviceBrainRef): LocalBrainClients => {
     const key = brainKey(identityOf(brain));
@@ -376,6 +346,47 @@ export function createDesktopClients({
     },
     relayedCollaborationSocket: relayedCollaborationSocket(endpoint, relaySocket),
   };
+  if (cloudServer === null) return { kind: 'device', cloudServer, thisComputer, signals };
+  const cloudClients = (scope: 'account' | 'project', account: CloudAccountRef): CloudClients => {
+    if (account.server !== cloudServer) throw new Error('This account belongs to another server.');
+    const named = { [CLOUD_REQUEST_HEADER.expectedPrincipalId]: account.accountId };
+    const transport: CloudTransport = {
+      origin: account.server,
+      fetch: publicApiFetch(scope, undefined, undefined, endpointFetch(sending, named, false)),
+    };
+    return {
+      api: createPublicApiClient({
+        connection: { connectionType: APP_CONNECTION_TYPE },
+        validation: 'full',
+        ...transport,
+      }),
+      closingPage: createPublicApiClient({
+        connection: { connectionType: APP_CONNECTION_TYPE },
+        validation: 'full',
+        origin: account.server,
+        fetch: publicApiFetch(scope, undefined, undefined, endpointFetch(sending, named, true)),
+      }),
+      transport,
+    };
+  };
+  const accounts = new Map<AccountKey, CloudClients>();
+  const accountClients = (account: CloudAccountRef): CloudClients => {
+    const key = accountKey(account);
+    const known = accounts.get(key);
+    if (known !== undefined) return known;
+    const clients = cloudClients('account', account);
+    accounts.set(key, clients);
+    return clients;
+  };
+  const cloudBrains = new Map<string, CloudClients>();
+  const cloudBrainClients = (brain: CloudBrainRef): CloudClients => {
+    const key = JSON.stringify([accountKey(brain.account), brain.brainId]);
+    const known = cloudBrains.get(key);
+    if (known !== undefined) return known;
+    const clients = cloudClients('project', brain.account);
+    cloudBrains.set(key, clients);
+    return clients;
+  };
   const session: SessionReader = {
     async read(signal) {
       const account = await thisComputer.api.account.get(undefined, { signal });
@@ -385,6 +396,7 @@ export function createDesktopClients({
     },
   };
   return {
+    kind: 'configured',
     cloudServer,
     account: accountClients,
     cloudBrain: cloudBrainClients,

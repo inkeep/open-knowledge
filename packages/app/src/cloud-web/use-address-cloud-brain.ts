@@ -3,7 +3,7 @@ import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { answeredCloudBrain } from './brain-entry-state';
 import { usePresentedBrainAccessAt } from './file-access';
-import { shellQueries } from './shell-data';
+import { shellQueries, skippedAccountQuery } from './shell-data';
 import { type ShellBrain, type ShellWorkspace, shellBrains, shellWorkspaces } from './shell-lists';
 import { shellBrainPath } from './shell-paths';
 import type { ShellPlace } from './shell-place-state';
@@ -30,11 +30,18 @@ export function useAddressCloudBrain(
       ? shellBrainPath(workspaceAlias, brainAlias)
       : null,
   );
-  const answered = access === null ? null : answeredCloudBrain(access, clients().cloudServer);
-  const queries = shellQueries(answered?.brain.account.accountId ?? '');
-  const workspaces = useQuery({ ...queries.workspaces(), enabled: answered !== null });
+  const current = clients();
+  const answered =
+    access === null || current.kind === 'device'
+      ? null
+      : answeredCloudBrain(access, current.cloudServer);
+  const queries = answered === null ? null : shellQueries(answered.brain.account.accountId);
+  const workspaces = useQuery({
+    ...(queries?.workspaces() ?? skippedAccountQuery),
+    enabled: answered !== null,
+  });
   const brains = useQuery({
-    ...queries.brains(answered?.brain.workspaceId ?? ''),
+    ...(queries?.brains(answered?.brain.workspaceId ?? '') ?? skippedAccountQuery),
     enabled: answered !== null,
   });
   if (access === null) return { kind: 'unanswered' };

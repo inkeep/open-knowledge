@@ -2,7 +2,7 @@ import { parseCloudBrainId } from '@inkeep/openknowledge-core/names';
 import type { BrainCapabilityList } from '@inkeep/openknowledge-core/public-api';
 import type { ReactNode } from 'react';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { cloudBrainSettingsPlace } from '@/settings/root/cloud-brain-settings-place';
 import { DeviceBrainSettingsHost } from '@/settings/root/DeviceBrainSettingsHost';
 import { SettingsRoot } from '@/settings/root/settings-root';
@@ -13,7 +13,7 @@ function cloudBrain(access: BrainAccessClassification): CloudBrainRef | null {
   const subject = accessSubject(access);
   const brainId = subject === null ? undefined : parseCloudBrainId(subject.brainId);
   if (subject === null || brainId === undefined) return null;
-  const { cloudServer: server } = clients();
+  const { cloudServer: server } = configuredClients();
   return {
     host: 'cloud',
     account: { server, accountId: subject.principalId },

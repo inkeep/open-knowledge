@@ -196,6 +196,7 @@ export function personalSettingsClient(
   account: CloudAccountRef | null,
   observeAccountAnswer: (response: Response) => void,
 ): PersonalSettingsClient | null {
+  if (connections.kind === 'device') return connections.thisComputer.personalSettings;
   if (connections.thisComputer !== null) return connections.thisComputer.personalSettings;
   if (account === null) return null;
   const { transport } = connections.account(account);

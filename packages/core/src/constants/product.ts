@@ -17,7 +17,7 @@ export const PACKAGED_DESKTOP_PRODUCT_NAMES = ['stable', 'beta', 'cloud'] as con
 export type PackagedDesktopProductName = (typeof PACKAGED_DESKTOP_PRODUCT_NAMES)[number];
 
 export const INSTALLED_DESKTOP_PRODUCT_NAMES = [...PACKAGED_DESKTOP_PRODUCT_NAMES, 'oss'] as const;
-type InstalledDesktopProductName = (typeof INSTALLED_DESKTOP_PRODUCT_NAMES)[number];
+export type InstalledDesktopProductName = (typeof INSTALLED_DESKTOP_PRODUCT_NAMES)[number];
 
 export const DEV_CHANNEL = 'dev';
 export type DesktopProductName = InstalledDesktopProductName | typeof DEV_CHANNEL;

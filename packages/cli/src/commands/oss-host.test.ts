@@ -4,11 +4,15 @@ import { join, resolve } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { cloudOriginSchema, compile } from '@inkeep/openknowledge-core/desktop-build';
 import {
+  answerGatewayOwnerProof,
   backgroundHostPaths,
+  CONTROL_PROTOCOL_VERSION,
   ControlError,
+  ensureGatewayToken,
   ensurePrivateRunDir,
   folderBindingsRegistryPath,
   GATEWAY_DISCOVERY_VERSION,
+  GATEWAY_OWNER_PROOF_PATH,
   readGatewayToken,
   serveControlSocket,
 } from '@inkeep/openknowledge-core/server';
@@ -17,12 +21,12 @@ import { testHomeEnvironment } from '../../../../test-support/test-home-environm
 import { runBackgroundHost } from '../background-host/host/run-host.ts';
 import { readRegistry } from '../background-host/sync/sync.ts';
 import { createHostHome } from '../background-host/testing/host-process.test-helper.ts';
-import * as install from '../brain/cli-install-kind.ts';
 import * as routing from '../brain/routing.ts';
+import { DEVICE_ADVICE } from '../brain/running-product.ts';
 import { inProcessHost } from '../brain-checks/brain-checks.test-helper.ts';
 import { runBrainCli } from '../brain-cli.ts';
 import * as folderSyncWatch from './folder-sync-watch.ts';
-import { loadFolderSyncControl, loadHostControl } from './host-control.ts';
+import { controlTarget, loadFolderSyncControl, loadHostControl } from './host-control.ts';
 import { runRemoval } from './removal-plan.ts';
 import { stopBackgroundHostForRemoval } from './stop-background-host-for-removal.ts';
 
@@ -40,6 +44,13 @@ function ossInstall() {
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
   const resources = join(home, 'resources');
   const cli = join(resources, 'cli');
+  const previous = process.argv;
+  onTestFinished(() => {
+    process.argv = previous;
+  });
+  process.argv = [process.execPath, join(cli, 'dist', 'cli.mjs')];
+  vi.stubEnv('OK_CLOUD_ORIGIN', undefined);
+  vi.stubEnv('OK_DESKTOP_HOST_DEVICE', undefined);
   mkdirSync(resources);
   writeFileSync(join(resources, 'app.asar'), 'app');
   const manifest = (buildId: string) => {
@@ -56,7 +67,7 @@ function ossInstall() {
   const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
   const folder = join(home, 'Notes');
   mkdirSync(folder);
-  return { home, resources, cli, manifest, paths, folder };
+  return { home, cli, manifest, paths, folder };
 }
 
 async function ossHost(signal: AbortSignal) {
@@ -125,12 +136,9 @@ async function ossHost(signal: AbortSignal) {
 
 function ossControl() {
   const fixture = ossInstall();
-  const { paths, resources, folder } = fixture;
+  const { paths, folder } = fixture;
   ensurePrivateRunDir(paths);
-  const root = vi.spyOn(install, 'packagedAppRoot').mockReturnValue(resources);
-  onTestFinished(() => {
-    root.mockRestore();
-  });
+  ensureGatewayToken(paths);
   const serve = async (buildId: string, server?: string, bound = true) => {
     const port = 24821;
     const requests: string[] = [];
@@ -165,6 +173,14 @@ function ossControl() {
           requests.push('folder-sync-hold');
           return { running: true };
         },
+        'folder-sync-running': () => {
+          requests.push('folder-sync-running');
+          return { running: false };
+        },
+        folder: () => {
+          requests.push('folder');
+          return { value: null };
+        },
       },
     });
     onTestFinished(async () => {
@@ -188,6 +204,54 @@ function ossControl() {
   };
   return { ...fixture, serve };
 }
+
+test('OSS controls use a device restart pin only when explicitly requested', () => {
+  vi.stubEnv('OK_DESKTOP_HOST_DEVICE', '1');
+  const { home } = ossInstall();
+  const expectation = (env: NodeJS.ProcessEnv) => controlTarget(home, '1', env).options.expectation;
+  expect.soft(expectation(process.env)).toMatchObject({ slot: 'oss', explicitOrigin: undefined });
+
+  vi.stubEnv('OK_DESKTOP_HOST_DEVICE', '1');
+  expect(expectation(process.env)).toMatchObject({ slot: 'oss', explicitOrigin: null });
+  const child = createHostHome();
+  onTestFinished(child.remove);
+  expect.soft(child.env.OK_DESKTOP_HOST_DEVICE).toBeUndefined();
+  const { env } = inProcessHost(home);
+  expect.soft(expectation(env)).toMatchObject({ slot: 'oss', explicitOrigin: undefined });
+  const retry = { ...env, OK_DESKTOP_HOST_DEVICE: '1' };
+  expect(expectation(retry)).toMatchObject({ slot: 'oss', explicitOrigin: null });
+  expect(() => expectation({ ...retry, OK_CLOUD_ORIGIN: origin })).toThrow(
+    'A device host cannot select a Cloud server.',
+  );
+});
+
+test('checkout controls require the serving manifest and retain the requested OSS service', async () => {
+  const { home, paths } = ossInstall();
+  const main = join(home, 'packages', 'desktop', 'out', 'main');
+  mkdirSync(main, { recursive: true });
+  process.argv = [process.execPath, join(home, 'packages', 'cli', 'dist', 'cli.mjs')];
+  const buildId = 'c'.repeat(64);
+  const manifest = join(main, 'desktop-build.json');
+  const write = (command: 'serve' | 'build') => {
+    const build = compile('self', {
+      command,
+      purpose: 'local',
+      buildId,
+      sourceVersion: '0.0.0-unknown',
+    });
+    if (build.kind !== 'checked') throw new Error(build.message);
+    writeFileSync(manifest, build.bytes);
+  };
+  write('serve');
+  const env = { OK_CLOUD_ORIGIN: origin };
+  expect(controlTarget(home, '1', env)).toMatchObject({
+    paths: { discoveryPath: paths.discoveryPath },
+    options: { expectation: { slot: 'oss', buildId, explicitOrigin: origin } },
+  });
+  expect(await stopBackgroundHostForRemoval(home, undefined, env)).toEqual({ kind: 'not-running' });
+  write('build');
+  expect(() => controlTarget(home, '1', env)).toThrow(/different installation/);
+});
 
 function uninstallHost(home: string, env: NodeJS.ProcessEnv) {
   return runRemoval(
@@ -257,12 +321,19 @@ test('OSS ps reports unreadable discovery without starting or changing the host'
   const before = readFileSync(paths.discoveryPath);
   try {
     writeFileSync(paths.discoveryPath, '{');
-    const result = await run(['ps', '--json']);
-    expect(result.code, result.err).toBe(69);
-    expect(JSON.parse(result.out).error).toMatchObject({
-      code: 'discovery-unreadable',
-      message: expect.stringContaining(paths.discoveryPath),
-    });
+    for (const flag of ['--json', '--format=json']) {
+      const result = await run(['ps', flag]);
+      expect(result.code, result.err).toBe(69);
+      expect(result.err).toBe('');
+      expect(JSON.parse(result.out).error).toMatchObject({
+        code: 'discovery-unreadable',
+        message: expect.stringContaining(paths.discoveryPath),
+      });
+    }
+    const plain = await run(['ps']);
+    expect(plain.code).toBe(69);
+    expect(plain.out).toBe('');
+    expect(plain.err).toContain(paths.discoveryPath);
     expect(readFileSync(paths.discoveryPath, 'utf8')).toBe('{');
   } finally {
     writeFileSync(paths.discoveryPath, before);
@@ -441,6 +512,7 @@ test.for([
     for (const args of [['folder-sync', 'off'], ['rotate-token']]) {
       const result = await run([...args, '--format', 'json'], override);
       expect.soft(result.code, result.err).toBe(69);
+      expect(result.err).toBe('');
       expect.soft(JSON.parse(result.out).error).toMatchObject({
         code: 'host-unverified',
         message: expect.stringContaining('OK_CLOUD_ORIGIN'),
@@ -499,4 +571,308 @@ test('OSS prints credentials for the current gateway in JSON and text', async ({
   const current = await run(['rotate-token', '--format', 'json']);
   expect(current.code, current.err).toBe(0);
   expect((await call(successor.url, JSON.parse(current.out).token)).status).toBe(200);
+});
+
+function unresolvedRun(home: string) {
+  let out = '';
+  let err = '';
+  return {
+    run: async (args: string[]) => {
+      out = '';
+      err = '';
+      const code = await runBrainCli(args, {
+        home,
+        cwd: home,
+        installKind: 'cli',
+        gateway: true,
+        admission: 'unresolved',
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss' },
+        io: {
+          out: (text) => {
+            out += text;
+          },
+          err: (text) => {
+            err += text;
+          },
+        },
+      });
+      return { code, out, err };
+    },
+  };
+}
+
+test.for([
+  { form: 'folder-sync', args: ['folder-sync', 'off', '--format', 'json'] },
+  { form: 'status', args: ['status', '--json'] },
+  {
+    form: 'brains by name',
+    args: ['brains', 'sync_folder', '--op.folder', 'Notes', '--format', 'json'],
+  },
+  {
+    form: 'brains --args',
+    args: [
+      'brains',
+      '--args',
+      JSON.stringify({ op: { kind: 'bind_folder', folder: 'Notes' } }),
+      '--format',
+      'json',
+    ],
+  },
+])(
+  'an unresolved OSS $form command that reaches a verified device host answers that Cloud is unavailable',
+  async ({ args }) => {
+    const { home, serve } = ossControl();
+    const host = await serve('a'.repeat(64));
+    const result = await unresolvedRun(home).run(args);
+    expect.soft(result.code, result.err).toBe(69);
+    expect.soft(result.out + result.err).toContain('cloud-unavailable');
+    expect.soft(result.out + result.err).toContain(DEVICE_ADVICE);
+    expect(host.requests).toEqual([]);
+  },
+);
+
+test('an unresolved OSS folder-sync command that reaches a verified Cloud host adopts its origin for folder lookup and control', async () => {
+  const { home, paths, folder, serve } = ossControl();
+  mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
+  writeFileSync(
+    folderBindingsRegistryPath(paths.dataDir),
+    JSON.stringify({
+      version: 1,
+      imported: true,
+      carried: true,
+      bindings: [{ projectUrl, folder, principalId: null }],
+      retired: [],
+    }),
+  );
+  const host = await serve('a'.repeat(64), origin, true);
+  let out = '';
+  let err = '';
+  const code = await runBrainCli(['folder-sync', 'off', '--format', 'json'], {
+    home,
+    cwd: folder,
+    installKind: 'cli',
+    gateway: true,
+    admission: 'unresolved',
+    env: { OPENKNOWLEDGE_CHANNEL: 'oss' },
+    io: {
+      out: (text) => {
+        out += text;
+      },
+      err: (text) => {
+        err += text;
+      },
+    },
+  });
+  expect.soft(code, err).toBe(0);
+  expect.soft(out + err).not.toContain('cloud-unavailable');
+  expect.soft(out + err).not.toContain('brain-required');
+  expect.soft(host.requests).toContain('folder-states');
+  expect(JSON.parse(out)).toMatchObject({ brainUrl: projectUrl, sync: 'off' });
+});
+
+test('an unresolved OSS version command adopts a verified Cloud host instead of falling back to device advice', async () => {
+  const { home, serve } = ossControl();
+  const localCloud = 'http://127.0.0.1:1';
+  await serve('a'.repeat(64), localCloud);
+  const result = await unresolvedRun(home).run(['version', '--json']);
+  expect.soft(result.code, result.err).toBe(0);
+  const parsed = JSON.parse(result.out);
+  expect.soft(parsed.cloud.origin).toBe(localCloud);
+  expect(parsed.message).not.toBe(DEVICE_ADVICE);
+});
+
+test('an unresolved OSS status command refuses an unavailable host instead of falling through', async () => {
+  const { home, paths } = ossControl();
+  writeFileSync(paths.discoveryPath, '{', { mode: 0o600 });
+  const result = await unresolvedRun(home).run(['status', '--json']);
+  expect.soft(result.code, result.err).toBe(69);
+  expect(JSON.parse(result.out).error).toMatchObject({
+    code: 'host-unverified',
+    message: expect.stringContaining(paths.discoveryPath),
+  });
+});
+
+test('an unresolved OSS folder-sync reconnect refuses a draining host without starting a replacement wait', async () => {
+  const { home, paths, serve } = ossControl();
+  await serve('a'.repeat(64), origin);
+  const current = JSON.parse(readFileSync(paths.discoveryPath, 'utf8'));
+  writeFileSync(paths.discoveryPath, JSON.stringify({ ...current, draining: true }), {
+    mode: 0o600,
+  });
+  const result = await unresolvedRun(home).run([
+    'folder-sync',
+    'reconnect',
+    '--brain',
+    projectUrl,
+    '--format',
+    'json',
+  ]);
+  expect.soft(result.code, result.err).toBe(69);
+  expect(JSON.parse(result.out).error).toMatchObject({
+    code: 'host-stopping',
+    message: expect.stringContaining('is stopping.'),
+  });
+});
+
+test('an unresolved OSS folder-sync command refuses a host that restarts on another service after verification', async () => {
+  const { home, paths, folder } = ossControl();
+  const port = 24821;
+  const requests: string[] = [];
+  let handshakes = 0;
+  const control = await serveControlSocket(paths, {
+    hello: () => {
+      handshakes += 1;
+      return {
+        host: 'app',
+        version: '0.0.0-unknown',
+        pid: process.pid,
+        port,
+        slot: 'oss',
+        instance: 'current',
+        service:
+          handshakes === 1
+            ? { kind: 'configured', server: cloudOriginSchema.parse(origin) }
+            : { kind: 'device' },
+        buildId: 'a'.repeat(64),
+      };
+    },
+    handlers: {
+      'folder-states': () => {
+        requests.push('folder-states');
+        return [{ folder, projectUrl }];
+      },
+    },
+  });
+  onTestFinished(async () => {
+    if (control.server.listening) await control.close();
+  });
+  writeFileSync(
+    paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+      pid: process.pid,
+      port,
+      url: `http://127.0.0.1:${port}`,
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: paths.tokenPath,
+      controlSocket: paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  const result = await unresolvedRun(home).run(['folder-sync', 'off', '--format', 'json']);
+  expect.soft(result.code, result.err).toBe(69);
+  expect.soft(JSON.parse(result.out).error.code).toBe('host-unverified');
+  expect(requests).toEqual([]);
+});
+
+test('an unresolved OSS command accepts a host verified over HTTP owner proof when its control socket is unavailable', async () => {
+  const { createServer } = await import('node:http');
+  const { home, paths } = ossControl();
+  const token = readGatewayToken(paths.tokenPath);
+  if (!token) throw new Error('Missing gateway token');
+  const localCloud = 'http://127.0.0.1:1';
+  const server = createServer((req, res) => {
+    if (!req.url?.startsWith(GATEWAY_OWNER_PROOF_PATH)) {
+      res.writeHead(404).end();
+      return;
+    }
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') {
+      res.writeHead(500).end();
+      return;
+    }
+    const proof = answerGatewayOwnerProof(req.url, {
+      token,
+      pid: process.pid,
+      port: addr.port,
+      protocol: CONTROL_PROTOCOL_VERSION,
+      slot: 'oss',
+      buildId: 'a'.repeat(64),
+      instance: 'current',
+      service: { kind: 'configured', server: cloudOriginSchema.parse(localCloud) },
+    });
+    res.writeHead(proof ? 200 : 400, { 'content-type': 'application/json' }).end(proof ?? '');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') throw new Error('Missing bound address');
+  writeFileSync(
+    paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+      pid: process.pid,
+      port: addr.port,
+      url: `http://127.0.0.1:${addr.port}`,
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: paths.tokenPath,
+      controlSocket: paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  const result = await unresolvedRun(home).run(['version', '--json']);
+  expect.soft(result.code, result.err).toBe(0);
+  const parsed = JSON.parse(result.out);
+  expect.soft(parsed.cloud.origin).toBe(localCloud);
+  expect(parsed.message).not.toBe(DEVICE_ADVICE);
+});
+
+test('an unresolved OSS upload --json refusal includes retryable and a retired OK_PROJECT pin rejects before host resolution', async () => {
+  const { home, paths } = ossControl();
+  writeFileSync(paths.discoveryPath, '{', { mode: 0o600 });
+  const uploadResult = await unresolvedRun(home).run(['upload', 'note.md', '--json']);
+  expect.soft(uploadResult.code, uploadResult.err).toBe(69);
+  expect.soft(JSON.parse(uploadResult.out).error).toMatchObject({
+    code: 'host-unverified',
+    retryable: false,
+  });
+  let out = '';
+  let err = '';
+  const code = await runBrainCli(['exec', '--json', 'ls'], {
+    home,
+    cwd: home,
+    installKind: 'cli',
+    gateway: true,
+    admission: 'unresolved',
+    env: { OPENKNOWLEDGE_CHANNEL: 'oss', OK_PROJECT: 'alpha' },
+    io: {
+      out: (text) => {
+        out += text;
+      },
+      err: (text) => {
+        err += text;
+      },
+    },
+  });
+  expect.soft(code, err).toBe(64);
+  expect(JSON.parse(out)).toMatchObject({
+    error: { code: 'invalid-brain' },
+  });
+});
+
+test('an unresolved OSS upload --json reports retryable true while draining and status reports host-too-new for a newer discovery format', async () => {
+  const { home, paths, serve } = ossControl();
+  await serve('a'.repeat(64), origin);
+  const current = JSON.parse(readFileSync(paths.discoveryPath, 'utf8'));
+  writeFileSync(paths.discoveryPath, JSON.stringify({ ...current, draining: true }), {
+    mode: 0o600,
+  });
+  const draining = await unresolvedRun(home).run(['upload', 'note.md', '--json']);
+  expect.soft(draining.code, draining.err).toBe(69);
+  expect.soft(JSON.parse(draining.out).error).toMatchObject({
+    code: 'host-stopping',
+    retryable: true,
+  });
+  writeFileSync(
+    paths.discoveryPath,
+    JSON.stringify({ ...current, discoveryVersion: GATEWAY_DISCOVERY_VERSION + 1 }),
+    { mode: 0o600 },
+  );
+  const newer = await unresolvedRun(home).run(['status', '--json']);
+  expect.soft(newer.code, newer.err).toBe(69);
+  expect(JSON.parse(newer.out).error).toMatchObject({
+    code: 'host-too-new',
+  });
 });

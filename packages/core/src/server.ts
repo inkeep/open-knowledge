@@ -19,6 +19,7 @@ export {
   AppChatsRequestSchema,
   type AppWindowEntry,
   AppWindowsRequestSchema,
+  acceptsGatewayService,
   accountSettingsCopyPath,
   admitLocalEndpointRequest,
   admitLocalEndpointUpgrade,
@@ -258,6 +259,7 @@ export {
   ProcessHoldsSchema,
   type ProcessLifetime,
   ProcessLifetimeSchema,
+  pinnedHostExpectation,
   QUIT_REQUEST,
   QUIT_SOURCES,
   QUIT_WINDOWS_ANSWERS,
@@ -393,7 +395,11 @@ export {
   openKnowledgeUserHomeDir,
   uploadsRoot,
 } from './constants/openknowledge-user-home.ts';
-export { ossGatewayExpectation, readDesktopBuild } from './desktop-install.ts';
+export {
+  ossGatewayExpectation,
+  readDesktopBuild,
+  readOssServeBuild,
+} from './desktop-install.ts';
 export {
   type FederatedMcpPointer,
   readFederatedMcpPointer,

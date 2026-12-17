@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { initializeLocalDesktopDev, localDesktopIsolation } from './local-dev.ts';
+import {
+  initializeLocalDesktopDev,
+  initializeOssCheckout,
+  localDesktopIsolation,
+} from './local-dev.ts';
 
 const roots: string[] = [];
 function fixture() {
@@ -23,6 +27,39 @@ afterEach(() => {
 });
 
 describe('local desktop bootstrap', () => {
+  test('self serve has an Electron profile of its own and requires the checkout CLI', () => {
+    const { app, profile } = fixture();
+    const root = join(profile, 'checkout');
+    const main = join(root, 'packages', 'desktop', 'out', 'main');
+    const checkout = join(root, 'packages', 'cli');
+    const paths = new Map<string, string>();
+    const desktop = {
+      ...app,
+      getPath: () => profile,
+      setPath: (key: string, value: string) => paths.set(key, value),
+    };
+    expect(initializeOssCheckout(desktop, main)).toMatch(/CLI/);
+    expect(paths.size).toBe(0);
+    for (const filename of ['dist/cli.mjs', 'project/openknowledge.mjs']) {
+      const path = join(checkout, filename);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, '');
+    }
+    expect(initializeOssCheckout(desktop, main)).toBeUndefined();
+    expect(paths.get('userData')).toContain('OpenKnowledge-OSS');
+    expect(paths.get('sessionData')).toContain('OpenKnowledge-OSS');
+    expect(paths.has('home')).toBe(false);
+    expect(paths.has('appData')).toBe(false);
+  });
+
+  test('OSS can use an explicit local dev profile without a Cloud origin', () => {
+    const { app, profile, env } = fixture();
+    delete env.OK_CLOUD_ORIGIN;
+    expect(initializeLocalDesktopDev(app, 'oss', env)).toBeUndefined();
+    expect(app.setPath).toHaveBeenCalledWith('userData', join(profile, 'oss', 'OpenKnowledge-OSS'));
+    expect(initializeLocalDesktopDev(app, 'cloud', env)).toMatch(/OK_CLOUD_ORIGIN/);
+  });
+
   test('isolates Electron storage and disables system integration and update overrides', () => {
     const { profile, env, app } = fixture();
     expect(initializeLocalDesktopDev(app, 'cloud', env)).toBeUndefined();

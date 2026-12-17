@@ -514,3 +514,20 @@ describe('this computer’s clients', () => {
     });
   });
 });
+
+test('device clients read brains without constructing a session or account client', async () => {
+  const endpoint = createLocalEndpointStandIn();
+  endpoint.answerLocal('brains.list', () => ({ items: [LISTED_BRAIN], nextCursor: null }));
+  const local = createDesktopClients({ cloudServer: null, ...endpoint.inputs });
+  expect(local.kind).toBe('device');
+  expect('account' in local || 'session' in local || 'cloudBrain' in local).toBe(false);
+  expect(await local.thisComputer.api.brains.list({})).toMatchObject({ items: [LISTED_BRAIN] });
+  expect(endpoint.requests).toHaveLength(1);
+});
+test('a configured desktop rejects another server before forwarding the request', () => {
+  const { clients, endpoint } = desktop();
+  const other = { ...ACCOUNT, server: 'https://other.example' as CloudServer };
+  expect(() => clients.account(other)).toThrow();
+  expect(() => clients.cloudBrain({ ...BRAIN, account: other })).toThrow();
+  expect(endpoint.requests).toEqual([]);
+});

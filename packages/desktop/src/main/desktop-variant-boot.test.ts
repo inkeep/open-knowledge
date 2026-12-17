@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   DESKTOP_PRODUCTS,
-  PACKAGED_DESKTOP_PRODUCT_NAMES,
-  type PackagedDesktopProductName,
+  INSTALLED_DESKTOP_PRODUCT_NAMES,
+  type InstalledDesktopProductName,
 } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { VariantBootObservation } from './desktop-variant-boot.test-helper.ts';
@@ -58,9 +58,9 @@ describe('packaged desktop variant main-process bootstrap', () => {
     rmSync(compileCache, { recursive: true, force: true });
   });
 
-  test.for(PACKAGED_DESKTOP_PRODUCT_NAMES)(
+  test.for(INSTALLED_DESKTOP_PRODUCT_NAMES)(
     '%s starts its background host and installs shell windows and landing without crashing',
-    async (variant: PackagedDesktopProductName, { signal, onTestFailed, onTestFinished }) => {
+    async (variant: InstalledDesktopProductName, { signal, onTestFailed, onTestFinished }) => {
       const home = mkdtempSync(join(tmpdir(), `ok-variant-boot-${variant}-`));
       const lifetime = new AbortController();
       let stdout = '';

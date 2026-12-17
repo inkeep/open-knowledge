@@ -10,7 +10,7 @@ import { type ReactElement, useId, useState, useSyncExternalStore } from 'react'
 import { Tooltip, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { getBrainScopeSignal, subscribeBrainScope } from '@/lib/brain-scope';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { clients, configuredClients } from '@/lib/data/clients/installed-clients';
 import { queryClient } from '@/lib/data/query-client';
 import { accountRoot } from '@/lib/data/query-roots';
 import { isPagePath } from '@/lib/listed-entry';
@@ -66,7 +66,7 @@ function linkedPagePreviewOptions({
     networkMode: 'offlineFirst',
     retry: false,
     queryFn: async ({ signal }) => {
-      const transport = clients().account(account).transport;
+      const transport = configuredClients().account(account).transport;
       const api = createPublicApiClient({
         connection: { connectionType: APP_CONNECTION_TYPE },
         validation: 'full',
@@ -133,6 +133,7 @@ export function CloudPagePreview({ href, children }: { href: string; children?: 
   const accountId = useActivePageAccountId();
   if (accountId === null) return children ?? null;
   const server = clients().cloudServer;
+  if (server === null) return children ?? null;
   const target = cloudPageLinkTarget(href, server);
   if (target === null) return children ?? null;
   const preview = (

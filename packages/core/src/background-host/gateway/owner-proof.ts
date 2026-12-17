@@ -22,15 +22,15 @@ export type GatewayIdentity = Readonly<z.infer<typeof gatewayIdentitySchema>>;
 export interface GatewayExpectation {
   readonly slot: 'oss';
   readonly buildId: string;
-  readonly explicitOrigin?: string | undefined;
+  readonly explicitOrigin?: string | null | undefined;
 }
 export function desktopGatewayExpectation(
   build: DesktopBuild,
-  origin: string | undefined,
+  origin: string | null | undefined,
 ): GatewayExpectation | undefined {
   if (build.slot !== 'oss') return undefined;
   const value = origin?.trim();
-  const explicitOrigin = value ? parseCloudServer(value) : undefined;
+  const explicitOrigin = origin === null ? null : value ? parseCloudServer(value) : undefined;
   if (value && !explicitOrigin) throw new Error('OK_CLOUD_ORIGIN must be an HTTP or HTTPS URL.');
   return {
     slot: build.slot,
@@ -46,14 +46,21 @@ export function acceptsGatewayService(
   return (
     owner.slot === expected.slot &&
     (expected.explicitOrigin === undefined ||
-      (owner.service.kind === 'configured' && owner.service.server === expected.explicitOrigin))
+      (owner.service.kind === 'device' ? null : owner.service.server) === expected.explicitOrigin)
   );
+}
+export function pinnedHostExpectation(
+  expectation: GatewayExpectation | undefined,
+  service: GatewayIdentity['service'] | undefined,
+): GatewayExpectation | undefined {
+  if (!expectation || expectation.explicitOrigin !== undefined || !service) return expectation;
+  return { ...expectation, explicitOrigin: service.kind === 'configured' ? service.server : null };
 }
 export function gatewayBearer(token: string, owner: GatewayIdentity | undefined) {
   return owner?.slot === 'oss' ? token + '.' + owner.instance : token;
 }
 export const GATEWAY_CONFLICT =
-  'The running OpenKnowledge-OSS process belongs to a different build or server, or could not be verified. Quit it and reopen OpenKnowledge-OSS with the intended OK_CLOUD_ORIGIN.';
+  'The running OpenKnowledge-OSS process belongs to a different build or server, or could not be verified. Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN.';
 export class GatewayConflictError extends Error {
   constructor(cause?: Error) {
     super(GATEWAY_CONFLICT, cause ? { cause } : undefined);

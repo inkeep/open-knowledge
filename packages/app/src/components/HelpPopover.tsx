@@ -169,7 +169,13 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
   const whatsNewHref = about?.releasesUrl ?? WHATS_NEW_HREF;
 
   useEffect(() => {
-    if (!popoverOpen || !bridge || resourcesOnly) return;
+    if (
+      !popoverOpen ||
+      !bridge ||
+      resourcesOnly ||
+      bridge.config?.updateEligibility === 'self-managed'
+    )
+      return;
     let cancelled = false;
     bridge.state
       .query()

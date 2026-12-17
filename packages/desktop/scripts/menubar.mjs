@@ -67,6 +67,7 @@ export function menuBarInfoPlist({
 }
 
 export function launcherInfoPlist({
+  channel,
   productName,
   appId,
   userHomeDirName,
@@ -83,6 +84,7 @@ export function launcherInfoPlist({
       CFBundleShortVersionString: version,
       CFBundleVersion: version,
       LSMinimumSystemVersion: '13.0',
+      ...(channel ? { OKChannel: channel } : {}),
       OKMenuBarAppName: `${menuBarName(productName)}.app`,
       OKUserHomeDirName: userHomeDirName,
       ...(retiredUserHomeDirName ? { OKRetiredUserHomeDirName: retiredUserHomeDirName } : {}),
@@ -156,7 +158,14 @@ export async function buildMenuBarApp({
   );
   writeFileSync(
     join(launcher, 'Contents', 'Info.plist'),
-    launcherInfoPlist({ productName, appId, userHomeDirName, retiredUserHomeDirName, version }),
+    launcherInfoPlist({
+      channel,
+      productName,
+      appId,
+      userHomeDirName,
+      retiredUserHomeDirName,
+      version,
+    }),
   );
 
   placeExecutable(swiftProduct('OKLoginItemTool', arch), tool);

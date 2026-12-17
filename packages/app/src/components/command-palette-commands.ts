@@ -394,6 +394,7 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
 const STATE_AVAILABILITY: Readonly<
   Partial<Record<string, (ctx: PaletteCommandContext) => boolean>>
 > = {
+  'check-for-updates': (ctx) => ctx.bridge?.config?.updateEligibility !== 'self-managed',
   'move-chat-history-left': (ctx) => ctx.chatHistorySide === 'right',
   'move-chat-history-right': (ctx) => ctx.chatHistorySide === 'left',
   settings: (ctx) => ctx.openSettings !== null,

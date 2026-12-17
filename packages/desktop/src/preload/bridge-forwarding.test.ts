@@ -35,7 +35,8 @@ import {
   createAssetWriter,
   uploadNowHandoff,
 } from '../main/cloud/asset-write.ts';
-import { type CloudIpcDeps, registerCloudIpc } from '../main/cloud/ipc.ts';
+import { cloudIpcTestDeps } from '../main/cloud/ipc.test-helper.ts';
+import { registerCloudIpc } from '../main/cloud/ipc.ts';
 import { createSyncedFileActions } from '../main/cloud/synced-file-actions.ts';
 import { createSyncedItemResolver } from '../main/cloud/synced-item-resolver.ts';
 import { withMcpServerNameArg } from '../main/mcp-server-name-arg.ts';
@@ -280,7 +281,12 @@ beforeEach(() => {
 const processArgv = process.argv;
 const windowCloudServer = parseCloudServer('https://openknowledge.example.test');
 if (windowCloudServer === undefined) throw new Error('The test Cloud server does not parse.');
-const originalArgv = [...processArgv, cloudServerArg(windowCloudServer), windowKindArg('main')];
+const originalArgv = [
+  ...processArgv,
+  cloudServerArg(windowCloudServer),
+  '--ok-update-eligibility=vendor',
+  windowKindArg('main'),
+];
 
 beforeEach(() => {
   process.argv = originalArgv;
@@ -320,7 +326,7 @@ describe('preload argv config', () => {
     expect(receive).toHaveBeenLastCalledWith(live);
   });
   it('names a Cloud window by the address core derives for its brain, which deep links to that window must match', async () => {
-    const origin = 'https://app.openknowledge.com';
+    const origin = windowCloudServer;
     const id = '11111111-2222-4333-8444-555555555555';
     process.argv = [
       ...originalArgv.filter((arg) => !arg.startsWith('--ok-project-kind=')),
@@ -414,6 +420,26 @@ describe('preload argv config', () => {
     expect(bridge.config.cloudServer).toBe(windowCloudServer);
   });
 
+  it('exposes device and self-managed mode on the initial config', async () => {
+    process.argv = [
+      ...processArgv,
+      windowKindArg('main'),
+      '--ok-cloud-device=1',
+      '--ok-update-eligibility=self-managed',
+    ];
+    const bridge = await loadBridge();
+    expect(bridge.config).toMatchObject({ cloudServer: null, updateEligibility: 'self-managed' });
+  });
+  it.each([
+    ['--ok-cloud-device=1'],
+    [cloudServerArg(windowCloudServer)],
+    ['--ok-update-eligibility=vendor'],
+    ['--ok-update-eligibility=other'],
+  ])('refuses an additional policy argument %s', async (arg) => {
+    process.argv = [...originalArgv, arg];
+    const bridge = await loadBridge();
+    expect(() => bridge.config).toThrow();
+  });
   it('refuses to give a window its config when main sent no Cloud server', async () => {
     process.argv = originalArgv.filter((arg) => !arg.startsWith('--ok-cloud-server='));
 
@@ -1983,10 +2009,10 @@ describe("preload synced reveal and open reaching main's dispatch handler", () =
           relPath,
         ),
     });
-    const teardown = registerCloudIpc({ cloudWindowSpec: () => null }, {
-      folderBindings: { onState: () => () => {} },
-      syncedFiles,
-    } as unknown as CloudIpcDeps);
+    const teardown = registerCloudIpc(
+      { cloudWindowSpec: () => null },
+      cloudIpcTestDeps(windowCloudServer, { syncedFiles }),
+    );
     onTestFinished(() => {
       teardown();
       invokeMock.mockReset();
@@ -2713,10 +2739,10 @@ describe('preload background-host window actions reaching the app main process',
     });
     await host.attach();
     const bridge = await loadBridge();
-    const teardown = registerCloudIpc({ cloudWindowSpec: () => null }, {
-      folderBindings: { onState: () => () => {} },
-      backgroundHost: host,
-    } as unknown as CloudIpcDeps);
+    const teardown = registerCloudIpc(
+      { cloudWindowSpec: () => null },
+      cloudIpcTestDeps(windowCloudServer, { backgroundHost: host }),
+    );
     onTestFinished(() => {
       teardown();
       invokeMock.mockReset();

@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   type CloudListReach,
   type CreateLocalBrainReply,
@@ -20,6 +21,7 @@ import {
   type ForwardedToolCall,
   resolveBrain,
 } from '@inkeep/openknowledge-server/brain-mcp';
+import { bindingOnServer } from '../../brain/folder-binding.ts';
 import {
   detectEarlierVersionSignal,
   earlierVersionMigrationNotice,
@@ -95,6 +97,7 @@ export type CloudSnapshot = CloudReachState & {
 
 export interface FederatedLocalBrainsOptions {
   readonly startupCwd?: string;
+  readonly selectedServer?: string | null;
   readonly pinned?: string;
   readonly pinnedId?: string;
   readonly stateRoot?: string;
@@ -152,6 +155,8 @@ function cloudAppAway(selector: string): BrainRefusal {
 export function createFederatedLocalBrains(
   options: FederatedLocalBrainsOptions,
 ): FederatedBrains & { close(): Promise<void>; cloudUnchecked(error: ToolError): boolean } {
+  const selectedServer =
+    options.selectedServer === undefined ? selectedCloudServer() : options.selectedServer;
   const stateRoot =
     options.stateRoot ??
     localStateRoot(process.env, (message) => process.stderr.write(`[mcp] ${message}\n`));
@@ -181,8 +186,11 @@ export function createFederatedLocalBrains(
         : Promise.resolve().then(() => startingPlaceAt(cwd, options.stateRoot))
     ).then(
       (place) => {
-        lastPlace = place;
-        return place;
+        if (place?.synced && !bindingOnServer(place.synced.projectUrl, selectedServer)) {
+          const { synced: _dormant, ...local } = place;
+          lastPlace = local;
+        } else lastPlace = place;
+        return lastPlace;
       },
       () => undefined,
     );

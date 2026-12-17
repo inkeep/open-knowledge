@@ -13,7 +13,7 @@ import {
   isClientOutdatedRefusal,
 } from './generator/exit-codes.ts';
 import { clientOutdatedGuidance } from './generator/failure.ts';
-import { brainCliProduct } from './running-product.ts';
+import { brainCliProduct, cliUpdateEligibility } from './running-product.ts';
 import { object } from './schema.ts';
 
 export interface BrainIo {
@@ -432,7 +432,9 @@ export function printBrainResult(
   }
   const outdated = isClientOutdatedRefusal(answer);
   const body =
-    outdated && object(answer.error) && answer.error.status !== undefined
+    outdated &&
+    object(answer.error) &&
+    (answer.error.status !== undefined || cliUpdateEligibility() === 'self-managed')
       ? {
           ...answer,
           error: {

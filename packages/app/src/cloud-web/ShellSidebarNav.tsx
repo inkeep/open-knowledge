@@ -82,7 +82,7 @@ export function ShellSidebarNav({
   const deviceChecklist = thisComputer?.current === true ? <ThisDeviceOnboardingCard /> : null;
   return (
     <ShellSidebar aria-label={t`Workspace`}>
-      {accountEnded ? (
+      {accountEnded || window.okDesktop?.config?.cloudServer === null ? (
         thisComputer === undefined ? (
           <ShellSignedOutNotice />
         ) : (

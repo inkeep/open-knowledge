@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import {
   agentConnectionType,
   CONNECTION_TYPE_HEADER,
@@ -16,6 +16,7 @@ import type {
   GatewayStart,
   LiveGateway,
 } from '../background-host/host/gateway-client.ts';
+import { envForGatewayExpectation, ossBuildFor, ossHostOrigin } from './cli-install-kind.ts';
 import { blockedConnection, blockedConnectionError } from './connection-errors.ts';
 import { deviceRequestInterrupted } from './device-settings-route.ts';
 import { brainCliProductName } from './running-product.ts';
@@ -36,7 +37,9 @@ export interface BrainGatewayRoute {
 }
 
 function mainCliEntry(brainEntry: string): string {
-  return resolve(dirname(brainEntry), '..', 'dist', 'cli.mjs');
+  return basename(brainEntry) === 'cli.mjs' && basename(dirname(brainEntry)) === 'dist'
+    ? brainEntry
+    : resolve(dirname(brainEntry), '..', 'dist', 'cli.mjs');
 }
 
 export function createGatewayRoute(options: {
@@ -110,6 +113,7 @@ export async function loadGatewayClient(options: {
   readonly home: string;
   readonly version: string;
   readonly brainEntry: string;
+  readonly cliEntry?: string;
   readonly env?: NodeJS.ProcessEnv;
 }): Promise<{
   readonly client: GatewayClient;
@@ -117,32 +121,35 @@ export async function loadGatewayClient(options: {
   readonly brainHeader: string;
   readonly brainIdHeader: string;
 }> {
-  const [core, { createGatewayClient }, { launchBackgroundHost, packagedAppRoot }, server] =
-    await Promise.all([
-      import('@inkeep/openknowledge-core'),
-      import('../background-host/host/gateway-client.ts'),
-      import('../background-host/host/launch.ts'),
-      import('@inkeep/openknowledge-core/server'),
-    ]);
+  const [core, { createGatewayClient }, { launchBackgroundHost }, server] = await Promise.all([
+    import('@inkeep/openknowledge-core'),
+    import('../background-host/host/gateway-client.ts'),
+    import('../background-host/host/launch.ts'),
+    import('@inkeep/openknowledge-core/server'),
+  ]);
   const env = options.env ?? process.env;
   const productName = brainCliProductName(process.execPath, env);
   const product = core.DESKTOP_PRODUCTS[productName];
   const paths = server.backgroundHostPaths(product, options.home);
-  const cliEntry = mainCliEntry(options.brainEntry);
+  const cliEntry = mainCliEntry(options.cliEntry ?? options.brainEntry);
+  const expectation =
+    productName === 'oss'
+      ? server.desktopGatewayExpectation(ossBuildFor(cliEntry), ossHostOrigin(env))
+      : undefined;
   const client = createGatewayClient({
     paths,
     productName: product.productName,
     version: options.version,
     client: 'cli',
-    expectation:
-      productName === 'oss'
-        ? server.ossGatewayExpectation(packagedAppRoot(cliEntry), env.OK_CLOUD_ORIGIN)
-        : undefined,
-    launch: () =>
+    expectation,
+    launch: (pinned) =>
       launchBackgroundHost({
         cliEntry,
         trigger: 'cli',
-        env: { ...env, [core.OK_CHANNEL_ENV]: productName },
+        env: envForGatewayExpectation(
+          { ...env, [core.OK_CHANNEL_ENV]: productName },
+          pinned ?? expectation,
+        ),
       }),
   });
   return {
@@ -165,6 +172,7 @@ export async function loadGatewayRoute(options: {
   readonly home: string;
   readonly version: string;
   readonly brainEntry: string;
+  readonly cliEntry?: string;
   readonly deviceSettings?: FederatedDeviceSettings;
   readonly env?: NodeJS.ProcessEnv;
 }): Promise<BrainGatewayRoute> {

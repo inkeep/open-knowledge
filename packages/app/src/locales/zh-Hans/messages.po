@@ -2440,6 +2440,9 @@ msgstr "智能体记录"
 msgid "Agents"
 msgstr "智能体"
 
+msgid "Agents can access brains on this computer"
+msgstr "智能体可以访问此电脑上的大脑"
+
 msgid "Agents connected over MCP don't get this skill: {reasonText}"
 msgstr "通过 MCP 连接的智能体不会获得此技能：{reasonText}"
 
@@ -4082,6 +4085,9 @@ msgstr "连接出错——请重试"
 
 msgid "Connection lost"
 msgstr "连接已断开"
+
+msgid "Connection mode"
+msgstr "连接模式"
 
 msgid "Contemplating…"
 msgstr "正在思考…"
@@ -8467,6 +8473,9 @@ msgstr "正在加载…"
 msgid "Local and Cloud brains"
 msgstr "本地和云端大脑"
 
+msgid "Local brains only"
+msgstr "仅限本地大脑"
+
 msgid "Local brains record server logs, timing traces and a lost-edit guard log that contains no page text. The app also keeps a recording for each brain you open, which a bug report includes only when you tick Detailed diagnostics. Turning this off stops new recordings and deletes that recording, but a report you choose to send can still include earlier files."
 msgstr "本地大脑会记录服务器日志、耗时跟踪，以及防止编辑内容丢失的日志。防丢失日志不含页面文本。此应用还会为你打开的每个大脑保留一份记录，只有在你勾选“详细诊断信息”时，错误报告才会包含它。关闭此选项后，将停止生成新记录并删除这份记录，但你选择发送的报告仍可能包含之前的文件。"
 
@@ -10332,6 +10341,9 @@ msgstr "打开链接"
 msgid "Open link in a new tab or window"
 msgstr "在新标签页或新窗口中打开链接"
 
+msgid "Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS."
+msgstr "请先打开一次 OpenKnowledge Stable 以迁移之前的数据，然后重新打开 OpenKnowledge-OSS。"
+
 msgid "Open original"
 msgstr "打开原图"
 
@@ -11421,6 +11433,9 @@ msgstr "立即退出并重新启动以安装，或在下次退出 OpenKnowledge 
 msgid "Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it."
 msgstr "退出并重新启动即可安装。系统会要求您输入密码以授权安装。仅退出而不重新启动不会安装更新。"
 
+msgid "Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN."
+msgstr "请完全退出 OpenKnowledge-OSS，包括菜单栏或系统托盘中的图标，然后使用所需的 OK_CLOUD_ORIGIN 设置重新打开。"
+
 msgid "Quit OpenKnowledge?"
 msgstr "退出 OpenKnowledge？"
 
@@ -11534,6 +11549,9 @@ msgstr "就绪。 {waitingFilesAtReady, plural, other {# 个文件仍需处理�
 
 msgid "Reasons before acting"
 msgstr "先思考再行动"
+
+msgid "Rebuild from newer source and reopen the app"
+msgstr "请使用更新的源代码重新构建并重新打开应用"
 
 msgid "Rebuilt this brain from its folder"
 msgstr "已从文件夹重建此大脑"
@@ -12830,6 +12848,9 @@ msgstr "会话"
 
 msgid "Set draft aside"
 msgstr "搁置草稿"
+
+msgid "Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud"
+msgstr "设置 OK_CLOUD_ORIGIN，然后完全退出 OpenKnowledge-OSS，包括菜单栏或系统托盘中的图标，再重新打开应用即可连接到 Cloud"
 
 msgid "Set up a workspace"
 msgstr "设置工作区"
@@ -16128,6 +16149,9 @@ msgstr "此版本无法读取已保存的草稿。请先将它搁置，再继续
 
 msgid "This version can't save to the cloud anymore"
 msgstr "此版本已无法保存到云端"
+
+msgid "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app."
+msgstr "此版本已无法保存到云端。请使用更新的源代码重新构建并重新打开应用。"
 
 msgid "This version can't save to the cloud anymore. Update to keep working."
 msgstr "此版本已无法保存到云端。请更新以继续使用。"

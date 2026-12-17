@@ -15,6 +15,17 @@ export function SignedOutPage({ arrivalPath }: { arrivalPath: string }) {
   useLayoutEffect(() => {
     if (focusLeftOnShellPage()) requestArrivalFocus(arrivalPath);
   }, [arrivalPath]);
+  if (window.okDesktop?.config?.cloudServer === null)
+    return (
+      <ShellPageState
+        icon={<LogOutIcon aria-hidden="true" />}
+        arrivalPath={arrivalPath}
+        title={t`Local brains only`}
+        description={t`Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud`}
+        announcement="status"
+        unopened
+      />
+    );
   return (
     <ShellPageState
       icon={<LogOutIcon aria-hidden="true" className="rtl:-scale-x-100" />}

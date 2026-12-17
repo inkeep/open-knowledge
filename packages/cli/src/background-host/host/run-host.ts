@@ -126,6 +126,7 @@ import { loadGatewayFetch, type SyncedFolder } from '@inkeep/openknowledge-serve
 import { deviceSettingsTool } from '@inkeep/openknowledge-server/brain-mcp-device-settings';
 import { createDeviceSkillsApi } from '@inkeep/openknowledge-server/device-skills-api';
 import type { Logger } from 'pino';
+import { ossBuildFor, ossHostOrigin } from '../../brain/cli-install-kind.ts';
 import { terminalSignInAdvice } from '../../brain/sign-in-advice.ts';
 import { catalogAccount } from '../../brain/token-subject.ts';
 import { createBrainChecks } from '../../brain-checks/ask.ts';
@@ -416,16 +417,21 @@ export async function runBackgroundHost(
   const cliEntry = options.cliEntry ?? process.argv[1] ?? '';
   const resources = packagedAppRoot(cliEntry);
   const build =
-    resources !== null && (channel === 'oss' || existsSync(join(resources, 'desktop-build.json')))
-      ? readDesktopBuild(resources, channel)
-      : undefined;
+    channel === 'oss'
+      ? ossBuildFor(cliEntry)
+      : resources !== null && existsSync(join(resources, 'desktop-build.json'))
+        ? readDesktopBuild(resources, channel)
+        : undefined;
   const version = build?.version ?? PACKAGE_VERSION;
   const env = options.env ?? process.env;
-  const origin = env.OK_CLOUD_ORIGIN?.trim() || build?.embeddedOrigin;
+  const override =
+    channel === 'oss' ? ossHostOrigin(env) : env.OK_CLOUD_ORIGIN?.trim() || undefined;
+  const origin = override === undefined ? build?.embeddedOrigin : override;
   const server = origin ? parseCloudServer(origin) : undefined;
   if (build && origin && !server) throw new Error('OK_CLOUD_ORIGIN must be an HTTP or HTTPS URL.');
-  if (channel === 'oss' && !build)
-    throw new Error('The OpenKnowledge-OSS host requires its packaged desktop-build.json.');
+  if (build?.intent === 'official' && !server)
+    throw new Error('Set OK_CLOUD_ORIGIN to start this desktop build.');
+  const device = build?.intent === 'self' && !server;
   const identity: GatewayIdentity | undefined = build
     ? {
         slot: build.slot,
@@ -576,6 +582,7 @@ export async function runBackgroundHost(
     env,
     ...startWaitOverrides(env, warn),
     log,
+    warn,
     registry,
     stopHolder: createHolderStop(log),
     home: paths.home,
@@ -797,15 +804,17 @@ export async function runBackgroundHost(
     },
   });
   const endingRefusal = `${product.productName} was ending on this computer and took no call, so nothing ran.`;
-  const signIn = createHostSignIn({
-    ensure: async () => {
-      const origin = cloudOrigin();
-      return cloudAuth && origin
-        ? cloudAuth.frontDoor.ensure(origin, { interactive: true })
-        : false;
-    },
-    log,
-  });
+  const signIn: ReturnType<typeof createHostSignIn> | undefined = device
+    ? undefined
+    : createHostSignIn({
+        ensure: async () => {
+          const origin = cloudOrigin();
+          return cloudAuth && origin
+            ? cloudAuth.frontDoor.ensure(origin, { interactive: true })
+            : false;
+        },
+        log,
+      });
   const settingsFile = options.kind === 'app' ? thisComputersSettingsFile(paths) : undefined;
   const store = settingsFile && settingsFileStore(settingsFile);
   const deviceSettingsStore = store ?? settingsFileStore(thisComputersSettingsFile(paths));
@@ -893,39 +902,44 @@ export async function runBackgroundHost(
         })
       : undefined;
   let forgettingBrainSettings = Promise.resolve();
-  const cloudAuth: HostCloudAuth | undefined = store
-    ? await startHostCloudAuth({
-        ...(server ? { env: { ...env, OK_CLOUD_ORIGIN: server } } : {}),
-        home: paths.home,
-        product,
-        log,
-        onAccountEndSaved: (origin) => {
-          const server = CloudServerSchema.parse(origin);
-          const notForgotten = { event: 'background-host.brain-settings.forget-failed', server };
-          const message = 'Could not forget the signed-out server’s brain settings';
-          forgettingBrainSettings = forgettingBrainSettings
-            .then(async () => {
-              const result = await forgetCloudBrainSettings(store, server);
-              if (result.kind === 'unreadable')
-                logger.warn({ ...notForgotten, outcome: 'unreadable', code: result.code }, message);
-            })
-            .catch((err: unknown) => {
-              logger.warn({ ...notForgotten, outcome: 'failed', err }, message);
-            });
-        },
-        openExternal: (url) =>
-          new Promise((resolve) => {
-            const opened = signIn.launching();
-            launchCloudLoginUrl(url, (error) => {
-              opened(error);
-              resolve();
-            });
-          }),
-        appConnection: () =>
-          control?.connections().find((connection) => connection.client === 'app'),
-        admitCall: () => holds.admitCall('token'),
-      })
-    : undefined;
+  const cloudAuth: HostCloudAuth | undefined =
+    signIn && store
+      ? await startHostCloudAuth({
+          selectedOnly: build?.catalog === 'selected-only',
+          ...(server ? { env: { ...env, OK_CLOUD_ORIGIN: server } } : {}),
+          home: paths.home,
+          product,
+          log,
+          onAccountEndSaved: (origin) => {
+            const server = CloudServerSchema.parse(origin);
+            const notForgotten = { event: 'background-host.brain-settings.forget-failed', server };
+            const message = 'Could not forget the signed-out server’s brain settings';
+            forgettingBrainSettings = forgettingBrainSettings
+              .then(async () => {
+                const result = await forgetCloudBrainSettings(store, server);
+                if (result.kind === 'unreadable')
+                  logger.warn(
+                    { ...notForgotten, outcome: 'unreadable', code: result.code },
+                    message,
+                  );
+              })
+              .catch((err: unknown) => {
+                logger.warn({ ...notForgotten, outcome: 'failed', err }, message);
+              });
+          },
+          openExternal: (url) =>
+            new Promise((resolve) => {
+              const opened = signIn.launching();
+              launchCloudLoginUrl(url, (error) => {
+                opened(error);
+                resolve();
+              });
+            }),
+          appConnection: () =>
+            control?.connections().find((connection) => connection.client === 'app'),
+          admitCall: () => holds.admitCall('token'),
+        })
+      : undefined;
   startup.checkpoint('cloud-auth');
   for (const step of cloudAuth?.passedOver ?? []) startRetries.add(step);
   let signedInCloudAccount: CloudAccountRef | null = null;
@@ -954,11 +968,16 @@ export async function runBackgroundHost(
     );
     return cliSignIn;
   };
-  const syncFrontDoor = cloudAuth?.frontDoor ?? cliSyncFrontDoor(paths.home, loadCliSignIn);
-  const credentials = createHostBrainCredentials({ frontDoor: syncFrontDoor, log });
+  const syncFrontDoor = device
+    ? undefined
+    : (cloudAuth?.frontDoor ?? cliSyncFrontDoor(paths.home, loadCliSignIn));
+  const credentials =
+    syncFrontDoor && createHostBrainCredentials({ frontDoor: syncFrontDoor, log });
   const refreshDiscoverySkill = discoverySkillRefresher(paths.home, log, channel);
   const sync = credentials
     ? startHostSync({
+        channel,
+        ...(build?.catalog === 'selected-only' && server ? { selectedServer: server } : {}),
         paths,
         callerHome: options.home ?? homedir(),
         cliEntry,
@@ -978,7 +997,9 @@ export async function runBackgroundHost(
       })
     : undefined;
   const cloudOrigin = () =>
-    hostCloudOrigin(cloudAuth, readFederatedMcpPointer(paths.home)?.resource);
+    device
+      ? null
+      : (server ?? hostCloudOrigin(cloudAuth, readFederatedMcpPointer(paths.home)?.resource));
   let port = 0;
   let directPort: number | null = null;
   let usualPortListener: Server | undefined;
@@ -999,69 +1020,71 @@ export async function runBackgroundHost(
       );
     }
   };
-  const cloudBrains = createCloudBrains({
-    home: paths.home,
-    product,
-    log,
-    onListed: refreshDiscoverySkill,
-    holdUpload: () => holds.take('upload'),
-    syncedFolder(brainUrl, principal): SyncedFolder | undefined {
-      const target = sync?.manager.forBrainDeletion(brainUrl, principal);
-      if (target === undefined) return undefined;
-      return {
-        path: target.folder,
-        withSyncOff: target.withSyncOff,
-        probe: target.probe,
-        moveToTrash:
-          thisComputersTrash === null
-            ? null
-            : async () => {
-                const result = await target.moveToTrash(async (folder, identity) => {
-                  const moved = await thisComputersTrash(folder, {
-                    device: identity.dev,
-                    inode: identity.ino,
-                    birth: identity.birth ?? null,
-                  });
-                  switch (moved.kind) {
-                    case 'moved':
-                      return { ok: true };
-                    case 'unavailable':
-                      return {
-                        ok: false,
-                        reason: 'system-error',
-                        detail: 'This computer has no Trash OpenKnowledge can use.',
-                      };
-                    case 'refused':
-                      return {
-                        ok: false,
-                        reason: moved.trash,
-                        detail: moved.detail ?? moved.trash,
-                      };
-                  }
-                });
-                if (result.ok) return { kind: 'moved' };
-                if (result.reason === 'folder-missing' && (await target.probe()) === 'missing')
-                  return { kind: 'already-gone' };
-                return { kind: 'not-moved', detail: result.message };
-              },
-      };
-    },
-    cliAuth: loadCliSignIn,
-    ...(cloudAuth
-      ? {
-          readToken: async (pointer: { resource: string }) =>
-            accountTokenOrThrow(
-              await cloudAuth.frontDoor.apiToken(new URL(pointer.resource).origin, {
-                interactive: false,
-              }),
-            )?.accessToken,
-          openSignIn: signIn.open,
-        }
-      : {}),
-  });
+  const cloudBrains = device
+    ? undefined
+    : createCloudBrains({
+        home: paths.home,
+        product,
+        log,
+        onListed: refreshDiscoverySkill,
+        holdUpload: () => holds.take('upload'),
+        syncedFolder(brainUrl, principal): SyncedFolder | undefined {
+          const target = sync?.manager.forBrainDeletion(brainUrl, principal);
+          if (target === undefined) return undefined;
+          return {
+            path: target.folder,
+            withSyncOff: target.withSyncOff,
+            probe: target.probe,
+            moveToTrash:
+              thisComputersTrash === null
+                ? null
+                : async () => {
+                    const result = await target.moveToTrash(async (folder, identity) => {
+                      const moved = await thisComputersTrash(folder, {
+                        device: identity.dev,
+                        inode: identity.ino,
+                        birth: identity.birth ?? null,
+                      });
+                      switch (moved.kind) {
+                        case 'moved':
+                          return { ok: true };
+                        case 'unavailable':
+                          return {
+                            ok: false,
+                            reason: 'system-error',
+                            detail: 'This computer has no Trash OpenKnowledge can use.',
+                          };
+                        case 'refused':
+                          return {
+                            ok: false,
+                            reason: moved.trash,
+                            detail: moved.detail ?? moved.trash,
+                          };
+                      }
+                    });
+                    if (result.ok) return { kind: 'moved' };
+                    if (result.reason === 'folder-missing' && (await target.probe()) === 'missing')
+                      return { kind: 'already-gone' };
+                    return { kind: 'not-moved', detail: result.message };
+                  },
+          };
+        },
+        cliAuth: loadCliSignIn,
+        ...(cloudAuth && signIn
+          ? {
+              readToken: async (pointer: { resource: string }) =>
+                accountTokenOrThrow(
+                  await cloudAuth.frontDoor.apiToken(new URL(pointer.resource).origin, {
+                    interactive: false,
+                  }),
+                )?.accessToken,
+              openSignIn: signIn.open,
+            }
+          : {}),
+      });
   const relistQuietly = () =>
     void cloudBrains
-      .list({ signIn: 'never' })
+      ?.list({ signIn: 'never' })
       .catch((error: unknown) =>
         log(
           `cloud project relist failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`,
@@ -1070,7 +1093,7 @@ export async function runBackgroundHost(
   let brainListAccount: string | undefined;
   const forgetBrainList = () => {
     brainListAccount = undefined;
-    cloudBrains.forget();
+    cloudBrains?.forget();
     refreshDiscoverySkill({ kind: 'signed-out' });
   };
   cloudAuth?.frontDoor.onSignedInAccountChange((origin, account) => {
@@ -1099,7 +1122,7 @@ export async function runBackgroundHost(
   };
   const bindingsRegistry = folderBindingsRegistryPath(join(localStateRoot, 'background'));
   const folderSync =
-    sync === undefined
+    !sync || !credentials || !syncFrontDoor
       ? undefined
       : hostFolderSync({
           home: paths.home,
@@ -1115,6 +1138,7 @@ export async function runBackgroundHost(
           logger,
         });
   const brains = createGatewayBrains({
+    ...(build?.catalog === 'selected-only' ? { selectedServer: server ?? null } : {}),
     local,
     discover,
     startingPlace: {
@@ -1125,7 +1149,7 @@ export async function runBackgroundHost(
       },
     },
     stateRoot: localStateRoot,
-    cloud: cloudBrains,
+    ...(cloudBrains ? { cloud: cloudBrains } : {}),
     deferRemoteCatalog: true,
     folderSyncNotices,
     createLocalBrain,
@@ -1161,7 +1185,9 @@ export async function runBackgroundHost(
         }),
     },
     instructions: () =>
-      syncedFoldersInstructions(paths.home, cloudCliInstalled(paths.home, channel), product),
+      device
+        ? ''
+        : syncedFoldersInstructions(paths.home, cloudCliInstalled(paths.home, channel), product),
     ...(deviceSettings ? { deviceSettings: deviceSettingsTool(deviceSettings) } : {}),
     admitCall: () => {
       const request = requestCalls.getStore();
@@ -1182,7 +1208,7 @@ export async function runBackgroundHost(
               },
             ],
       ),
-      ...(cloudBrains.snapshot?.().brains ?? []).map(({ brain }) => ({
+      ...(cloudBrains?.snapshot?.().brains ?? []).map(({ brain }) => ({
         name: brain.name,
         qualifiedName: `${brain.scope}/${brain.name}`,
         ...(brain.description ? { description: brain.description } : {}),
@@ -1197,7 +1223,7 @@ export async function runBackgroundHost(
           const notices = view.notices?.(selector) ?? [];
           if (selector === undefined) return notices;
           const candidates = cloudBrains
-            .snapshot?.()
+            ?.snapshot?.()
             .brains.filter(
               ({ brain, backendId }) =>
                 selector === backendId || selector === `${brain.scope}/${brain.name}`,
@@ -1219,7 +1245,7 @@ export async function runBackgroundHost(
           if (id !== undefined) activity.connection(id, {});
           const answer = await view.call(target, call);
           const unsynced =
-            cloudBrains.owns(target) && target.projectId !== undefined
+            cloudBrains?.owns(target) && target.projectId !== undefined
               ? folderSyncNotices(target.projectId)
               : [];
           return unsynced.length === 0
@@ -1287,27 +1313,29 @@ export async function runBackgroundHost(
     return requestCalls.run(calls, () => serveGateway(request, response));
   });
   const trustedCloudOrigin = cloudAuth?.trustedOrigin;
-  const cloudMenu = createCloudMenu({
-    brains: cloudBrains,
-    ...(cloudAuth && trustedCloudOrigin
-      ? {
-          account: {
-            origin: () => trustedCloudOrigin,
-            status: (origin) => cloudAuth.frontDoor.accountStatus(origin),
-            reachable: (origin) => cloudAuth.cloudReachable(origin),
-            onChange: (listener) => void cloudAuth.frontDoor.onAccountChange(listener),
-          },
-        }
-      : {}),
-    changed: () => menuPushes?.changed(),
-    log,
-  });
+  const cloudMenu =
+    cloudBrains &&
+    createCloudMenu({
+      brains: cloudBrains,
+      ...(cloudAuth && trustedCloudOrigin
+        ? {
+            account: {
+              origin: () => trustedCloudOrigin,
+              status: (origin) => cloudAuth.frontDoor.accountStatus(origin),
+              reachable: (origin) => cloudAuth.cloudReachable(origin),
+              onChange: (listener) => void cloudAuth.frontDoor.onAccountChange(listener),
+            },
+          }
+        : {}),
+      changed: () => menuPushes?.changed(),
+      log,
+    });
   cloudAuth?.frontDoor.onAccountChange((_origin, signedIn) => {
     if (signedIn) return relistQuietly();
     forgetBrainList();
   });
-  const discoveryRelist = setInterval(relistQuietly, DISCOVERY_RELIST_MS);
-  discoveryRelist.unref();
+  const discoveryRelist = cloudBrains && setInterval(relistQuietly, DISCOVERY_RELIST_MS);
+  discoveryRelist?.unref();
   const eventLoopGaps = recordEventLoopGaps({
     intervalMs: options.eventLoopRecordMs ?? EVENT_LOOP_RECORD_MS,
     event: (fields, message) => logger.info(fields, message),
@@ -1319,7 +1347,7 @@ export async function runBackgroundHost(
   });
   const attentionClock = createMenuAttentionClock(options.menuRedAfterMs);
   const menuModel = (menuOpen: boolean, now = Date.now()) => {
-    const snapshot = cloudMenu.snapshot({ menuOpen });
+    const snapshot = cloudMenu?.snapshot({ menuOpen });
     const children = new Map(supervisor.status().map((child) => [child.lockDir, child]));
     const folders = new Map(
       (sync?.bindings() ?? []).map((binding) => {
@@ -1499,7 +1527,7 @@ export async function runBackgroundHost(
       },
       send: async (server, record, signal) => {
         try {
-          await sendServerDiagnostics(server, record, signal);
+          await sendServerDiagnostics(server, record, signal, channel);
         } catch (error) {
           if (signal.reason?.name === 'AbortError' || classifyPublicApiError(error).status === 404)
             return;

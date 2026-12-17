@@ -83,7 +83,7 @@ describe('electron-builder wrapper fixture environment isolation', () => {
       expect(result.status, result.stderr).toBe(0);
       expect(JSON.parse(readFileSync(join(fixture, 'pnpm.json'), 'utf8'))).toEqual([
         'run',
-        'build:desktop',
+        'build:desktop:official',
       ]);
       const childEnv = JSON.parse(readFileSync(join(fixture, 'child-env.json'), 'utf8')) as [
         string,

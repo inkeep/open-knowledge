@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   brainIndexCue,
@@ -14,6 +14,7 @@ import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-co
 import {
   backgroundHostPaths,
   ensureGatewayToken,
+  GATEWAY_CONFLICT,
   GATEWAY_DISCOVERY_VERSION,
   serveControlSocket,
   writeFederatedMcpPointer,
@@ -1505,6 +1506,184 @@ function ossInstall() {
     env: { OPENKNOWLEDGE_CHANNEL: 'oss' },
   };
 }
+
+async function serveOssHost(
+  install: ReturnType<typeof ossInstall>,
+  service: { readonly kind: 'device' } | { readonly kind: 'configured'; readonly server: string },
+) {
+  const build = compile('self', {
+    command: 'build',
+    sourceVersion: '0.0.0-unknown',
+    purpose: 'local',
+    buildId: 'c'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  ensureGatewayToken(install.paths);
+  const server = await serveControlSocket(install.paths, {
+    hello: () => ({
+      pid: process.pid,
+      port,
+      version: build.manifest.version,
+      host: 'app',
+      slot: 'oss',
+      instance: 'current',
+      service,
+      buildId: build.manifest.buildId,
+    }),
+    handlers: {},
+  });
+  writeFileSync(
+    install.paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+      pid: process.pid,
+      port,
+      url: `http://127.0.0.1:${port}`,
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: install.paths.tokenPath,
+      controlSocket: install.paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  return server;
+}
+
+function forwardedCalls() {
+  const sent: string[] = [];
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname !== '/mcp') return new Response(null, { status: 404 });
+    const body = (await request.json()) as { id?: unknown };
+    sent.push(request.url);
+    return Response.json({
+      jsonrpc: '2.0',
+      id: body.id,
+      result: { content: [{ type: 'text', text: 'forwarded' }] },
+    });
+  };
+  return { sent, fetch };
+}
+
+test.each([
+  ['the device', { kind: 'device' }, { kind: 'configured', server: 'https://cloud.example' }],
+  [
+    'one Cloud server',
+    { kind: 'configured', server: 'https://one.example' },
+    { kind: 'configured', server: 'https://two.example' },
+  ],
+  ['a Cloud server', { kind: 'configured', server: 'https://cloud.example' }, { kind: 'device' }],
+] as const)(
+  'an OSS pipe with no explicit origin that first reached %s refuses a restarted host on another service',
+  async (_, first, second) => {
+    const install = ossInstall();
+    const { sent, fetch } = forwardedCalls();
+    const { pipe: created } = pipe({ ...install, fetch });
+    const firstHost = await serveOssHost(install, first);
+    let firstClosed = false;
+    onTestFinished(async () => {
+      if (!firstClosed) await firstHost.close();
+    });
+    expect(text(await created.relay.call(call('brains')))).toContain('forwarded');
+    firstClosed = true;
+    await firstHost.close();
+    const secondHost = await serveOssHost(install, second);
+    onTestFinished(() => secondHost.close());
+    const refused = await created.relay.call(call('brains'));
+    expect(text(refused)).toContain(GATEWAY_CONFLICT);
+    expect(sent).toHaveLength(1);
+  },
+);
+
+test('an OSS pipe with no explicit origin adopts a restarted host on the service it first reached', async () => {
+  const install = ossInstall();
+  const { sent, fetch } = forwardedCalls();
+  const { pipe: created } = pipe({ ...install, fetch });
+  const service = { kind: 'configured', server: 'https://cloud.example' } as const;
+  const firstHost = await serveOssHost(install, service);
+  let firstClosed = false;
+  onTestFinished(async () => {
+    if (!firstClosed) await firstHost.close();
+  });
+  expect(text(await created.relay.call(call('brains')))).toContain('forwarded');
+  firstClosed = true;
+  await firstHost.close();
+  const secondHost = await serveOssHost(install, service);
+  onTestFinished(() => secondHost.close());
+  expect(text(await created.relay.call(call('brains')))).toContain('forwarded');
+  expect(sent).toHaveLength(2);
+});
+
+test('an OSS pipe that first reached a Cloud server launches a replacement with that pinned server through its default launcher', async () => {
+  const { fetch } = forwardedCalls();
+  const mainDir = join(hostHome.home, 'oss-checkout', 'packages', 'desktop', 'out', 'main');
+  const cliEntry = join(hostHome.home, 'oss-checkout', 'packages', 'cli', 'dist', 'cli.mjs');
+  const capturedPath = join(hostHome.home, 'captured-launch.json');
+  mkdirSync(mainDir, { recursive: true });
+  mkdirSync(join(hostHome.home, 'oss-checkout', 'packages', 'cli', 'dist'), { recursive: true });
+  const build = compile('self', {
+    command: 'serve',
+    purpose: 'local',
+    sourceVersion: '0.0.0-unknown',
+    buildId: 'c'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(mainDir, 'desktop-build.json'), build.bytes);
+  writeFileSync(
+    cliEntry,
+    [
+      "import { renameSync, writeFileSync } from 'node:fs';",
+      "const tmp = process.env.OK_CAPTURED_LAUNCH + '.tmp';",
+      'writeFileSync(tmp, JSON.stringify({ origin: process.env.OK_CLOUD_ORIGIN ?? null, device: process.env.OK_DESKTOP_HOST_DEVICE ?? null }));',
+      'renameSync(tmp, process.env.OK_CAPTURED_LAUNCH);',
+      'process.exit(1);',
+    ].join('\n'),
+  );
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, hostHome.home);
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: hostHome.home,
+    USERPROFILE: hostHome.home,
+    OPENKNOWLEDGE_CHANNEL: 'oss',
+    OK_LOCAL_DEV_PROFILE: '1',
+    OK_CAPTURED_LAUNCH: capturedPath,
+  };
+  delete childEnv.OK_CLOUD_ORIGIN;
+  delete childEnv.OK_DESKTOP_HOST_DEVICE;
+  const fallbacks = fakeFallbacks();
+  const created = createCloudPipe({
+    startupCwd: hostHome.home,
+    paths,
+    cliEntry,
+    env: childEnv,
+    fetch,
+    waitMs: 1_500,
+    pollMs: 100,
+    createFallback: fallbacks.create,
+  });
+  pipes.push(created);
+  const service = { kind: 'configured', server: 'https://cloud.example' } as const;
+  const firstHost = await serveOssHost({ cliEntry, paths, env: childEnv }, service);
+  let firstClosed = false;
+  onTestFinished(async () => {
+    if (!firstClosed) await firstHost.close();
+  });
+  expect(text(await created.relay.call(call('brains')))).toContain('forwarded');
+  firstClosed = true;
+  await firstHost.close();
+  rmSync(paths.discoveryPath, { force: true });
+  await created.relay.call(call('brains'));
+  await vi.waitFor(
+    () => {
+      expect(existsSync(capturedPath)).toBe(true);
+      expect(JSON.parse(readFileSync(capturedPath, 'utf8'))).toEqual({
+        origin: 'https://cloud.example',
+        device: null,
+      });
+    },
+    { timeout: 5_000 },
+  );
+});
 
 test('an OSS call cancelled before its background process starts launches nothing and says nothing ran', async () => {
   let launches = 0;

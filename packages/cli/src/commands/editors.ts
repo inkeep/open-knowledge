@@ -477,12 +477,16 @@ function commandArgsMatchCanonical(
   return e.args.every((v, i) => v === canonicalArgs[i]);
 }
 
-function chainArgvRunsOwnManagedServer(argv: unknown[], interpreter: string): boolean {
+function runsOwnLauncher(command: string, argv: unknown[]): boolean {
+  if (resolveDesktopProductName() === 'oss') {
+    const launcher = ossLauncher();
+    return launcher !== null && commandArgsMatchCanonical({ command, args: argv }, launcher);
+  }
   const bodyIsOk = (body: unknown): boolean => scriptBodyOpensWithMarker(body);
-  if (interpreter === '/bin/sh') {
+  if (command === '/bin/sh') {
     return argv[0] === '-l' && argv[1] === '-c' && bodyIsOk(argv[2]);
   }
-  if (interpreter === 'powershell') {
+  if (command === 'powershell') {
     return (
       argv[0] === '-NoProfile' &&
       argv[1] === '-NonInteractive' &&
@@ -646,8 +650,7 @@ export function entryRunsOwnManagedServer(entry: unknown): boolean {
   const e = entry as Record<string, unknown>;
   if (e.enabled === false) return false;
   if (typeof e.command !== 'string' || !Array.isArray(e.args)) return false;
-  if (resolveDesktopProductName() === 'oss') return isOssEntry(e);
-  return chainArgvRunsOwnManagedServer(e.args, e.command);
+  return runsOwnLauncher(e.command, e.args);
 }
 
 export function openCodeEntryRunsOwnManagedServer(entry: unknown): boolean {
@@ -655,9 +658,8 @@ export function openCodeEntryRunsOwnManagedServer(entry: unknown): boolean {
   const e = entry as Record<string, unknown>;
   if (e.type !== 'local' || e.enabled === false) return false;
   if (!Array.isArray(e.command)) return false;
-  if (resolveDesktopProductName() === 'oss') return isOssEntry(e);
   const [interpreter, ...argv] = e.command;
-  return typeof interpreter === 'string' && chainArgvRunsOwnManagedServer(argv, interpreter);
+  return typeof interpreter === 'string' && runsOwnLauncher(interpreter, argv);
 }
 
 export interface AppSupportOptions {

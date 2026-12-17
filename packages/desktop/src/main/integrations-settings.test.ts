@@ -533,6 +533,32 @@ describe('ok:integrations:dispatch — set editor', () => {
     expect(withoutMarker.fs.files.has(MARKER_PATH)).toBe(false);
   });
 
+  test('the last disconnect clears connected status and an unreadable editor preserves its record', async () => {
+    const prior = {
+      configured: true,
+      configuredAt: '2026-01-01T00:00:00.000Z',
+      editors: ['claude', 'cursor'],
+      firstRunVersion: 2,
+    };
+    const fs = memFs({ [MARKER_PATH]: JSON.stringify(prior) });
+    const first = setup({ fs, cli: makeCli({ classifications: { cursor: { kind: 'decline' } } }) });
+    expect(
+      (await first.set({ component: { kind: 'editor', id: 'claude' }, enabled: false })).ok,
+    ).toBe(true);
+    expect(JSON.parse(fs.files.get(MARKER_PATH) ?? 'null')).toMatchObject({
+      configured: true,
+      editors: ['cursor'],
+    });
+    const last = setup({ fs, cli: makeCli() });
+    expect(
+      (await last.set({ component: { kind: 'editor', id: 'cursor' }, enabled: false })).ok,
+    ).toBe(true);
+    expect(JSON.parse(fs.files.get(MARKER_PATH) ?? 'null')).toMatchObject({
+      configured: false,
+      firstRunVersion: 2,
+    });
+  });
+
   test('refreshing the marker keeps which first run it answered', async () => {
     const priorMarker: McpStatusMarker = {
       configured: false,

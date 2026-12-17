@@ -2440,6 +2440,46 @@ describe('bootStartServer boots the store-backed host', () => {
     return JSON.parse((await fetchText(port, '/v1/brains/local/bootstrap')).body).runtimeProfile;
   }
 
+  test.each(['bound', 'unreadable'] as const)(
+    'direct OSS start leaves the folder untouched while the Stable registry is %s and opens it after release',
+    async (state) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+      const home = join(sandbox, 'home');
+      vi.stubEnv('USERPROFILE', home);
+      const folder = sandboxedFolder('reserved');
+      const retired = join(folder, '.open-knowledge');
+      renameSync(join(folder, '.openknowledge'), retired);
+      const registry = join(home, '.openknowledge', 'background', 'folder-bindings.json');
+      mkdirSync(dirname(registry), { recursive: true });
+      const binding = { folder, projectUrl: 'https://example.test/brains/notes' };
+      writeFileSync(registry, state === 'bound' ? JSON.stringify({ bindings: [binding] }) : '{');
+      const repairLaunchJsonFn = vi.fn();
+      const start = async () => {
+        booted = await bootStartServer({
+          diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+          cwd: folder,
+          host: TEST_HOST,
+          port: 0,
+          repairLaunchJsonFn,
+        });
+        return booted.port;
+      };
+      await expect(start()).rejects.toThrow(
+        state === 'bound'
+          ? 'Stop syncing this folder in OpenKnowledge (Stable) before opening it as a local brain.'
+          : 'Could not check which folders OpenKnowledge (Stable) syncs.',
+      );
+      expect(repairLaunchJsonFn).not.toHaveBeenCalled();
+      expect(readdirSync(folder).sort()).toEqual(['.open-knowledge', 'note.md']);
+      expect(readFileSync(join(retired, 'config.yml'), 'utf8')).toBe('');
+      expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# Note\n');
+
+      writeFileSync(registry, '{"bindings":[]}');
+      expect(await runtimeProfile(await start())).toBe('store-backed');
+      expect(repairLaunchJsonFn).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('a sandboxed folder boots on the store-backed host', async () => {
     booted = await bootStartServer({
       diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,

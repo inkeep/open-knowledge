@@ -55,6 +55,12 @@ public struct LoginLauncher {
     guard let userHomeDirName = info["OKUserHomeDirName"] as? String,
       let menuBarAppName = info["OKMenuBarAppName"] as? String
     else { return nil }
+    if info["OKChannel"] as? String == "oss" || userHomeDirName == ".openknowledge-oss" || menuBarAppName == "OpenKnowledge-OSS Menu.app" {
+      guard info["OKChannel"] as? String == "oss", userHomeDirName == ".openknowledge-oss",
+        menuBarAppName == "OpenKnowledge-OSS Menu.app", info["OKRetiredUserHomeDirName"] == nil,
+        info["CFBundleIdentifier"] as? String == "com.openknowledge.oss.launcher"
+      else { return nil }
+    }
     return LoginLauncher(
       paths: LoginLauncherPaths(
         home: home, userHomeDirName: userHomeDirName,

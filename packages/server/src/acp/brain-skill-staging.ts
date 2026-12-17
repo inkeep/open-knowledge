@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  DESKTOP_PRODUCTS,
   openKnowledgeSkillTextFor,
   RESERVED_PROJECT_SKILL_NAME,
   type SkillProductNames,
@@ -16,8 +17,14 @@ export const BRAIN_SKILL_ENTRY = 'SKILL.md';
 
 const MISSING_OR_WRONG_KIND = new Set(['ENOENT', 'ENOTDIR', 'EISDIR']);
 
-export function brainSkillStageDir(localDir: string): string {
-  return join(localDir, BRAIN_SKILL_STAGE_PARENT, BRAIN_SKILL_STAGE_NAME);
+export function brainSkillStageDir(localDir: string, product?: SkillProductNames): string {
+  return join(
+    localDir,
+    BRAIN_SKILL_STAGE_PARENT,
+    product?.cliCommandName === DESKTOP_PRODUCTS.oss.cliCommandName
+      ? DESKTOP_PRODUCTS.oss.discoverySkillDirName
+      : BRAIN_SKILL_STAGE_NAME,
+  );
 }
 
 function renderedText(src: string, product: SkillProductNames): string {
@@ -111,7 +118,7 @@ export interface StageBrainSkillOptions {
 }
 
 export async function stageBrainSkill(opts: StageBrainSkillOptions): Promise<string> {
-  const stageDir = brainSkillStageDir(opts.localDir);
+  const stageDir = brainSkillStageDir(opts.localDir, opts.product);
   const parentDir = dirname(stageDir);
   const guardDestination = async (): Promise<void> => {
     await assertNotSymlink(parentDir);

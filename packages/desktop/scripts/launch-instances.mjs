@@ -50,8 +50,9 @@ function resolveAppPath(flagPath) {
   if (!existsSync(candidate)) {
     throw new Error(
       `No built app at ${candidate}.\n` +
-        `Build it first:  bun run build:dir   (from packages/desktop)\n` +
-        `or pass an explicit --app <path> / set OK_DESKTOP_APP.`,
+        `Build it first:  pnpm run build:dir:official   (from packages/desktop)\n` +
+        `or pass an explicit --app <path> / set OK_DESKTOP_APP, such as\n` +
+        `--app dist-desktop/mac-arm64/OpenKnowledge-OSS.app after pnpm run build:dir.`,
     );
   }
   return candidate;

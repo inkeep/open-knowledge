@@ -126,7 +126,7 @@ export type OkBugReportRequest =
 interface BugReportDesktopMeta {
   version: string;
   packaged: boolean;
-  channel: UpdateChannel;
+  channel: UpdateChannel | 'oss';
   buildSha: string | null;
   cloudRelease: CloudRelease | null;
 }

@@ -100,7 +100,8 @@ export function writeUserSkill(editor: EditorId, home: string): UserSkillWriteRe
           'The existing discovery skill was modified or belongs to another installation. Move it aside before installing this copy.',
         );
       if (!copy.own) {
-        sweepRetiredBuiltinSkillCopies({ home, editors: [editor] });
+        if (product.discoverySkillDirName !== 'openknowledge-oss')
+          sweepRetiredBuiltinSkillCopies({ home, editors: [editor] });
         return {
           editorId: editor,
           label: editor,
@@ -113,6 +114,8 @@ export function writeUserSkill(editor: EditorId, home: string): UserSkillWriteRe
     const action = replaceBundleDir(sourceDir, skillPath, (text) =>
       discoverySkillTextFor(text, product),
     );
+    if (product.discoverySkillDirName === 'openknowledge-oss')
+      return { editorId: editor, label: editor, action, path: skillPath };
     const cached = cachedDiscoveryCatalog(home, product);
     if (cached.kind === 'complete') refreshDiscoverySkill(home, skillRefreshLog(home), cached);
     sweepRetiredBuiltinSkillCopies({ home, editors: [editor] });

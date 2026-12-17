@@ -4,14 +4,15 @@ import {
   unsafeSignInSocketUpdateMessage,
 } from '@inkeep/openknowledge-core/cloud-token-client';
 import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { BLOCKED_CONNECTION_MESSAGE } from '../brain/connection-errors.ts';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
 import {
   brainCliDownloadUrl,
   brainCliProduct,
   brainCliProductName,
-  OSS_REBUILD_ADVICE,
+  cliUpdateEligibility,
+  REBUILD_ADVICE,
 } from '../brain/running-product.ts';
 import { NPM_PACKAGE } from '../npm-package.ts';
 import {
@@ -49,16 +50,24 @@ function describe(report: AppUpdateReport): string {
 
 function updateOutsideCli(): string {
   const product = brainCliProductName();
-  if (product === 'oss') return `${OSS_REBUILD_ADVICE}.`;
+  if (product === 'oss') return `${REBUILD_ADVICE}.`;
   return `Use Check for Updates in the app, or download the latest version from ${brainCliDownloadUrl(product)}.`;
 }
 
 export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
+  const selfManaged = cliUpdateEligibility() === 'self-managed';
   const update = new Command('update')
     .description(
-      `Ask the running ${brainCliProduct().productName} app to check for an update, download it and relaunch to install it.`,
+      selfManaged
+        ? `${REBUILD_ADVICE}.`
+        : `Ask the running ${brainCliProduct().productName} app to check for an update, download it and relaunch to install it.`,
     )
-    .option('--check', 'Only report whether an update is available; do not install it.')
+    .addOption(
+      new Option(
+        '--check',
+        'Only report whether an update is available; do not install it.',
+      ).hideHelp(selfManaged),
+    )
     .action(async (_options: unknown, command: Command) => {
       const options = command.opts<OutputFormatOptions & { check?: boolean }>();
       const json = outputFormat(options) === 'json';
@@ -72,6 +81,8 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
           'app-update-unsupported',
           'Internal builds do not update. Build a new copy from source.',
         );
+      if (cliUpdateEligibility() === 'self-managed')
+        return fail('app-update-unsupported', REBUILD_ADVICE + '.');
       const check = options.check === true;
       if ((await deps.installKind?.()) === 'cli') {
         const product = brainCliProductName();

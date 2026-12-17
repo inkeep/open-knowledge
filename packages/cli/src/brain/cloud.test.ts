@@ -38,6 +38,7 @@ import {
   sandboxRemedyCommands,
 } from './connection-errors.ts';
 import { createBrainCommand } from './generator/index.ts';
+import { ossInstall } from './oss-install.test-helper.ts';
 
 const tokenOverride = vi.hoisted(
   (): { kind: string | undefined; deadlineTimers: number | undefined } => ({
@@ -500,11 +501,9 @@ test('with the app signed in and not running, a Cloud call that cannot start it 
 });
 
 test('OSS lists and calls a signed-in Cloud brain without a vendor download', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
+  ossInstall();
   const f = await fixture();
+  vi.stubEnv('OK_CLOUD_ORIGIN', new URL(f.resource).origin);
   await f.serveToken();
   f.projects([{ id: 'cloud-id', qualifiedName: 'acme/notes' }]);
   const dispatch = createBrainDispatcher(f.options);

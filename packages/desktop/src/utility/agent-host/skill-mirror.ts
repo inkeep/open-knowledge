@@ -200,7 +200,7 @@ export async function readBrainSkillBundles(
     }
   }
   const transport = new StdioClientTransport({
-    command: brain.mcp.command,
+    ...brain.mcp,
     args: [...brain.mcp.args],
     cwd: brain.stateDir,
   });

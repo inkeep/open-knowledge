@@ -251,3 +251,15 @@ describe('About page updater availability', () => {
     }
   });
 });
+
+test('self-managed About shows rebuild guidance on the first commit', () => {
+  const { query } = installBridge(null, '1.0.0');
+  Object.defineProperty(window.okDesktop, 'config', {
+    value: { updateEligibility: 'self-managed' },
+  });
+  show();
+  expect(screen.getByText('Rebuild from newer source and reopen the app')).toBeVisible();
+  expect(screen.queryByText('Automatic updates are not available right now')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
+  expect(query).not.toHaveBeenCalled();
+});

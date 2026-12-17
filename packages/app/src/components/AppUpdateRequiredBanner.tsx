@@ -24,6 +24,7 @@ function useRequiredUpdateAction(bridge: OkDesktopBridge) {
   const { t } = useLingui();
   const available = useUpdateChecksAvailable(bridge);
   const ready = useReadyUpdate();
+  if (bridge.config?.updateEligibility === 'self-managed') return null;
   if (ready !== null) return { kind: 'act', label: t`Relaunch`, onSelect: ready.relaunch } as const;
   if (available) {
     return {
@@ -51,6 +52,7 @@ function useRequiredUpdateAction(bridge: OkDesktopBridge) {
 
 export function AppUpdateAction({ bridge, size, primary }: AppUpdateActionProps) {
   const action = useRequiredUpdateAction(bridge);
+  if (action === null) return null;
   const variant = primary ? 'default' : 'outline';
   if (action.kind === 'act') {
     return (
@@ -76,10 +78,17 @@ export function AppUpdateAction({ bridge, size, primary }: AppUpdateActionProps)
 
 export function RequiredUpdateNoticeActions({ bridge }: { bridge: OkDesktopBridge }) {
   const action = useRequiredUpdateAction(bridge);
+  if (action === null) return null;
   return <NoticeActionControl variant="outline" action={action} />;
 }
 
 export function AppUpdateRequiredMessage({ desktop }: { desktop: boolean }) {
+  if (desktop && window.okDesktop?.config?.updateEligibility === 'self-managed')
+    return (
+      <Trans>
+        This version can't save to the cloud anymore. Rebuild from newer source and reopen the app.
+      </Trans>
+    );
   return desktop ? (
     <Trans>This version can't save to the cloud anymore. Update to keep working.</Trans>
   ) : (

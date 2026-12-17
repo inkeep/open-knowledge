@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   methods as acpMethods,
@@ -82,7 +82,11 @@ import {
   LOOPBACK_VIA_SANDBOX_PROXY_ENV,
   LOOPBACK_VIA_SANDBOX_PROXY_MODES,
 } from '@inkeep/openknowledge-core/cloud-token-client';
-import { PROTECTED_DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import {
+  currentDesktopProduct,
+  DESKTOP_PRODUCTS,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from '@inkeep/openknowledge-core/constants/product';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openKnowledgeUploadsDir } from '@inkeep/openknowledge-core/server';
 import { sessionWriterId, toBroadcasterKey } from '../agent-id.ts';
@@ -303,15 +307,16 @@ export interface BrainSkillNoteInput {
 
 export function buildEnvironmentNote(skill: BrainSkillNoteInput | null): string {
   if (skill === null) return ACP_ENVIRONMENT_NOTE;
+  const name = basename(dirname(skill.skillPath));
   const pointer =
     skill.inline === true
       ? 'This brain uses OpenKnowledge. Its agent skill (SKILL.md) is attached to this message. ' +
         'Follow it before editing any markdown here; it overrides generic markdown habits. ' +
-        'If you already have the `openknowledge` skill loaded, skip it.'
+        `If you already have the \`${name}\` skill loaded, skip it.`
       : `This brain uses OpenKnowledge. Its agent skill is at \`${skill.skillPath}\`. ` +
         'Read it before editing any markdown here; it overrides generic markdown habits, ' +
         'and you may read its `references/` files by path when it points to them. ' +
-        'If you already have the `openknowledge` skill loaded, skip the read.';
+        `If you already have the \`${name}\` skill loaded, skip the read.`;
   return `${ACP_ENVIRONMENT_NOTE}\n\n${pointer}`;
 }
 
@@ -488,6 +493,7 @@ interface ThreadRecord {
   untitledTitle: string;
   titleHint?: string;
   newChatSettings?: ResolvedNewChatSettings;
+  hostedMarker: OkMcpHostedMarker;
   envNotePending: boolean;
   envFingerprint: string | null;
   routeFailures: RouteFailure[];
@@ -547,6 +553,7 @@ interface AcpThreadManagerCommonOptions {
     threadId: string,
     agentId: string,
     route: AgentBrainRoute,
+    hostedMarker: OkMcpHostedMarker,
   ) => string | undefined;
   cloudDivergenceNote?: string;
   projectSkillReminder?: (
@@ -701,7 +708,7 @@ export function preferredRoute(t: {
   agentCli: AgentBrainCli | undefined;
   agentRef: { source: 'registry' | 'custom'; id: string };
 }): AgentBrainRoute {
-  if (t.agentCli === undefined) return 'mcp';
+  if (t.agentCli === undefined || currentDesktopProduct() === DESKTOP_PRODUCTS.oss) return 'mcp';
   if (!sandboxEscalatingAgent(t.agentRef.id)) return 'cli';
   return t.agentCli.sandboxAccess !== undefined && t.agentRef.source === 'registry' ? 'cli' : 'mcp';
 }
@@ -732,7 +739,10 @@ export async function agentCliSessionMeta(
       claudeCode: {
         options: {
           settings: {
-            deniedMcpServers: OWN_MCP_SERVERS,
+            deniedMcpServers:
+              preferredRoute({ agentCli: cli, agentRef }) === 'mcp'
+                ? OWN_MCP_SERVERS.filter(({ serverName }) => serverName !== currentMcpServerName())
+                : OWN_MCP_SERVERS,
             ...(allowedDomains.length === 0
               ? {}
               : { sandbox: { network: { allowedDomains: [...allowedDomains] } } }),
@@ -1443,6 +1453,7 @@ export class AcpThreadManager {
         untitledTitle: agentInfo.name,
         titleHint: params.titleHint,
         newChatSettings: params.newChatSettings,
+        hostedMarker: 'none',
         envNotePending: false,
         envFingerprint: null,
         routeFailures: [],
@@ -2564,6 +2575,7 @@ export class AcpThreadManager {
     }
     const { servers: mcpServers } = builtMcp;
     if (!isCurrentLaunch(record, ticket)) return 'superseded';
+    record.hostedMarker = builtMcp.hostedMarker;
     if (target.kind === 'new' && record.additionalDirectories === undefined) {
       record.additionalDirectories =
         record.attachmentDraftId !== undefined &&
@@ -4806,7 +4818,12 @@ export class AcpThreadManager {
         skill === null ? null : { skillPath: skill.skillPath, inline: skill.inlineText !== null },
       ),
       t.cloudMcp === null
-        ? this.opts.environmentNote?.(t.info.threadId, t.agentRef.id, preferredRoute(t))
+        ? this.opts.environmentNote?.(
+            t.info.threadId,
+            t.agentRef.id,
+            preferredRoute(t),
+            t.hostedMarker,
+          )
         : (this.opts.cloudDivergenceNote ??
           'Use the OpenKnowledge Cloud MCP for Cloud brains and the local OpenKnowledge MCP for local brains. The bundled OpenKnowledge command line is outdated for Cloud brains.'),
     ].filter((part): part is string => part !== undefined);
@@ -5056,6 +5073,7 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     statusSince: meta.info.lastActivityAt,
     hadUserMessage: true,
     untitledTitle: typeof meta.untitledTitle === 'string' ? meta.untitledTitle : agent?.name,
+    hostedMarker: 'none',
     envNotePending: false,
     envFingerprint: typeof meta.envFingerprint === 'string' ? meta.envFingerprint : null,
     routeFailures: [],

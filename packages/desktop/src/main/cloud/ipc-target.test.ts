@@ -4,6 +4,7 @@ import type { CloudDispatchRequest } from '../../shared/ipc-channels.ts';
 import type { AppWindowId } from '../app-windows/registry.ts';
 import { accountIdFor } from '../endpoint-client/account-read.ts';
 import { ACCOUNT, CLOUD_SERVER, cloudBrainRef } from '../landing/references.test-helper.ts';
+import { cloudIpcTestDeps } from './ipc.test-helper.ts';
 import type { CloudIpcDeps } from './ipc.ts';
 import { createShownCloudWindows } from './shown-cloud-windows.ts';
 
@@ -34,7 +35,6 @@ function registerWindows() {
     return null;
   };
   const bindings: Partial<CloudIpcDeps['folderBindings']> = {
-    onState: () => () => {},
     getState: record,
     ...Object.fromEntries(
       (
@@ -75,24 +75,23 @@ function registerWindows() {
       ).map((key) => [key, record]),
     ),
   };
-  const deps: Partial<CloudIpcDeps> = {
+  const deps = cloudIpcTestDeps(CLOUD_SERVER, {
     shownCloudBrain: shown.brain,
     signedInAccountOn: (url) =>
       accountIdFor(
         { status: 'signed-in', accountId: ACCOUNT.accountId, cloudOrigin: CLOUD_SERVER },
         url,
       ),
-    folderBindings: bindings as CloudIpcDeps['folderBindings'],
+    folderBindings: bindings,
     convert: {
       release: async (url) => {
         record(url);
         return { ok: true, folder: null };
       },
     } as CloudIpcDeps['convert'],
-    windowStatus: null,
     agentsCatalog: async () => null,
-  };
-  const teardown = registerCloudIpc({ cloudWindowSpec: shown.spec }, deps as CloudIpcDeps);
+  });
+  const teardown = registerCloudIpc({ cloudWindowSpec: shown.spec }, deps);
   const dispatch = async (request: CloudDispatchRequest) => {
     const handler = handlers.get('ok:cloud:dispatch');
     if (!handler) throw new Error('Missing dispatch');

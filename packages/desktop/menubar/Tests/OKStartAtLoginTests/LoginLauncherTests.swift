@@ -200,3 +200,9 @@ func aLauncherWhoseBundleLacksARequiredKeyIsNotMade(_ missing: String) {
   #expect(FileManager.default.fileExists(atPath: retired + "/logs/background-host.log"))
   #expect(!FileManager.default.fileExists(atPath: home.home + "/.openknowledge-cloud"))
 }
+
+
+@Test func ossRejectsMismatchedLoginTarget() {
+  let info = ["OKChannel":"oss","OKUserHomeDirName":".openknowledge","OKMenuBarAppName":"OpenKnowledge-OSS Menu.app"]
+  #expect(LoginLauncher.from(info:info,home:"/synthetic",launcher:installedLauncher,open:{_,_ in nil}) == nil)
+}

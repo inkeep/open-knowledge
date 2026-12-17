@@ -19,6 +19,7 @@ import {
   createLocalFolderBrain,
   startFolderBrainHost,
 } from '../../../background-host/testing/local-folder-brain.test-helper.ts';
+import { ossInstall } from '../../../brain/oss-install.test-helper.ts';
 import { writeSyncedFolderRegistry } from '../../../brain/synced-folder-registry.test-helper.ts';
 import { catalogAccount } from '../../../brain/token-subject.ts';
 import {
@@ -272,10 +273,7 @@ async function bridge(
 }
 
 test('OSS lists and calls a Cloud brain through the signed-in bridge', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
+  ossInstall(new URL(RESOURCE).origin);
   const brainId = 'brn_01m9vht5hheccsq2g7kt50t2eb';
   const { client, door } = await bridge('owner', {
     cloud: async () => [{ id: brainId, scope: 'acme', name: 'wine' }],

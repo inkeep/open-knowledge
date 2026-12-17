@@ -20,7 +20,7 @@ import {
   reportBrainSessionEnded,
 } from '@/lib/brain-session-ended';
 import { CLOUD_CREATION_SETTLES_WITHIN_MS } from '@/lib/cloud-creation-window';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { accountQueryPrefix, queryClient } from '@/lib/data/query-client';
 import { docPathFromHash } from '@/lib/doc-hash';
 import { startEarlyBrainData } from '@/lib/early-brain-data';
@@ -516,7 +516,7 @@ function savedBrainAt(brainPath: string): SavedBrainAccess | null {
   const presented = presentedBrainAccessAt(brainPath);
   if (presented?.kind === 'saved') return presented;
   if (presented !== null) return null;
-  const route = offlineRouteEntry(brainPath, clients().cloudServer);
+  const route = offlineRouteEntry(brainPath, configuredClients().cloudServer);
   const principal = route?.bootstrap.principal ?? null;
   if (route === null || principal === null) return null;
   return {

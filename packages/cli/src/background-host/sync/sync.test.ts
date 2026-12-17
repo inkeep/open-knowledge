@@ -31,12 +31,14 @@ import {
   IMPORT_STAMP_FILE,
 } from '@inkeep/openknowledge-daemon';
 import {
+  createRemoteFolderBindingManager,
   createStagingRoots,
   FolderShutdownHeldError,
   STAGING_ROOTS_DIR,
   stagingRootFor,
 } from '@inkeep/openknowledge-daemon/bindings';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { createGitFixture } from '../../../../daemon/src/git-coverage/git-fixture.test-helper.ts';
 import { PACKAGE_VERSION } from '../../constants.ts';
 import * as openTargets from '../../utils/open-target.ts';
 import { CLI_ENTRY } from '../testing/host-process.test-helper.ts';
@@ -227,6 +229,106 @@ test('binding a fresh folder creates no .openknowledge folder, and an old per-fo
     findCloudFolderBinding(fresh, backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home).stateRoot),
   ).toMatchObject({ projectUrl: 'https://cloud.example.com/brains/p1', projectId: 'p1' });
   expect(readFileSync(oldRecord, 'utf8')).toBe('{"version":1}');
+});
+
+test('a selected server resumes and lists only its own sync state without deleting the rest', async () => {
+  const active = { projectUrl: 'https://selected.test/brains/p1', folder: join(home, 'Active') };
+  const dormant = { projectUrl: 'https://other.test/brains/p2', folder: join(home, 'Dormant') };
+  mkdirSync(active.folder);
+  mkdirSync(dormant.folder);
+  seed([active, dormant]);
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home);
+  sync = startHostSync({
+    paths,
+    cliEntry: CLI_ENTRY,
+    logFd: 'ignore',
+    log: () => {},
+    credentials,
+    appConnection: () => undefined,
+    publish: () => {},
+    selectedServer: 'https://selected.test',
+  });
+  await sync.start();
+  expect(ensured).toEqual([active.projectUrl]);
+  expect(sync.bindings()).toMatchObject([active]);
+  expect(await sync.handlers['folder-states']?.({}, undefined as never)).toMatchObject([active]);
+  expect(readRegistry(paths).bindings).toMatchObject([active, dormant]);
+});
+
+test.each(['same', 'enclosing', 'nested'])(
+  'switching servers keeps a dormant folder reserved against %s paths',
+  async (relation) => {
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    onTestFinished(() => vi.unstubAllEnvs());
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ items: [], nextCursor: null, folderRevision: null }),
+    );
+    onTestFinished(() => vi.unstubAllGlobals());
+    const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+    const parent = join(home, 'Projects');
+    const folder = join(parent, 'Notes');
+    const child = join(folder, 'Nested');
+    const picked = relation === 'same' ? folder : relation === 'enclosing' ? parent : child;
+    mkdirSync(relation === 'nested' ? child : folder, { recursive: true });
+    const dormant = {
+      projectUrl: 'https://other.test/brains/p1',
+      folder,
+      principalId: 'user',
+      undrained: true,
+    };
+    const file = join(paths.dataDir, 'folder-bindings.json');
+    const saved = JSON.stringify({ version: 1, bindings: [dormant] });
+    mkdirSync(paths.dataDir, { recursive: true });
+    writeFileSync(file, saved);
+    sync = startHostSync({
+      paths,
+      cliEntry: CLI_ENTRY,
+      logFd: 'ignore',
+      log: () => {},
+      credentials: {
+        ...credentials,
+        currentPrincipal: () => 'user',
+        currentCredential: () => ({ mode: 'bearer', accessToken: 'test', expiresAt: 0 }),
+      },
+      appConnection: () => undefined,
+      publish: () => {},
+      selectedServer: 'https://selected.test',
+    });
+    await sync.start();
+    expect(readRegistry(paths).bindings).toEqual([dormant]);
+    expect(sync.bindings()).toEqual([]);
+    expect(ensured).toEqual([]);
+    const refused = { ok: false, reason: 'already-bound' };
+    expect(await sync.manager.preflightFolder(picked)).toMatchObject(refused);
+    expect(
+      await sync.manager.bind('https://selected.test/brains/p1', 'Notes', picked),
+    ).toMatchObject(refused);
+    expect(readFileSync(file, 'utf8')).toBe(saved);
+  },
+);
+
+test('OSS sync preflight refuses an unreadable Stable reservation', async () => {
+  const folder = join(home, 'Notes');
+  mkdirSync(folder);
+  const stable = backgroundHostPaths(DESKTOP_PRODUCTS.stable, home);
+  mkdirSync(stable.dataDir, { recursive: true });
+  writeFileSync(join(stable.dataDir, 'folder-bindings.json'), '{');
+  sync = startHostSync({
+    paths: backgroundHostPaths(DESKTOP_PRODUCTS.oss, home),
+    channel: 'oss',
+    cliEntry: CLI_ENTRY,
+    logFd: 'ignore',
+    log: () => {},
+    credentials,
+    appConnection: () => undefined,
+    publish: () => {},
+  });
+  await sync.start();
+  await expect(sync.manager.preflightFolder(folder)).rejects.toThrow(/Stable/);
+  writeFileSync(join(stable.dataDir, 'folder-bindings.json'), '{"bindings":[]}');
+  await expect(sync.manager.preflightFolder(folder)).resolves.toMatchObject({ ok: true, folder });
 });
 
 test('every persisted binding is resumed when folder sync starts', async () => {
@@ -757,6 +859,63 @@ test('a bind that needs a folder with no app connected is cancelled, not guessed
   const result = await started.manager.bind('https://cloud.example.com/brains/p1', 'Wine');
   expect(result).toMatchObject({ ok: false });
   expect(started.manager.getState('https://cloud.example.com/brains/p1')).toBeNull();
+});
+
+test('a selected server relays local Git blockers and preflight without requesting credentials', async () => {
+  const git = createGitFixture();
+  onTestFinished(() => git.cleanup());
+  const folder = git.initRepo(git.path('Notes'));
+  const marker = join(folder, '.git', 'MERGE_HEAD');
+  git.write(marker, `${'a'.repeat(40)}\n`);
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+  sync = startHostSync({
+    paths,
+    cliEntry: CLI_ENTRY,
+    logFd: 'ignore',
+    log: () => {},
+    credentials,
+    appConnection: () => undefined,
+    publish: () => {},
+    selectedServer: 'https://selected.test',
+  });
+  await sync.start();
+  const server = await serveControlSocket(paths, {
+    hello: () => ({ pid: process.pid, port: 0, version: 'test', host: 'app' }),
+    handlers: sync.handlers,
+  });
+  onTestFinished(() => server.close());
+  const app = await connectControlSocket(paths.controlSocketPath, {
+    client: 'app',
+    version: 'test',
+  });
+  onTestFinished(() => app.close());
+  const remote = createRemoteFolderBindingManager({
+    request: (kind, params) => app.request(kind, params),
+    roots: {
+      loadBindings: sync.bindings,
+      currentPrincipal: credentials.currentPrincipal,
+      stagingRoots: createStagingRoots(join(paths.dataDir, STAGING_ROOTS_DIR)),
+      realpath: (path) => realpathSync(path),
+      logger: { error: () => {} },
+    },
+    subscribe: () => () => {},
+  });
+  onTestFinished(() => remote.dispose());
+  await expect.soft(remote.preflightFolder(folder)).resolves.toMatchObject({ ok: true, folder });
+  await expect
+    .soft(remote.syncedLocation('https://other.test/brains/p1', { kind: 'root' }))
+    .rejects.toThrow('another server');
+  await expect(remote.branchProposal(folder)).resolves.toMatchObject({
+    confirmable: false,
+    blockers: [{ kind: 'unverified', cause: 'operation-in-progress', path: marker }],
+  });
+  await expect(remote.bindingTarget('https://other.test/brains/p1', folder)).rejects.toThrow(
+    'another server',
+  );
+  expect(ensured).toEqual([]);
+  const brain = 'https://selected.test/brains/p1';
+  await remote.bindingTarget(brain, folder);
+  expect(ensured).toEqual([brain]);
 });
 
 test('a bind for a brain not yet synced loads its sign-in before binding', async () => {

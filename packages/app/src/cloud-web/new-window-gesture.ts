@@ -24,7 +24,8 @@ export function isNewWindowGesture(event: ClickModifiers & Pick<MouseEvent, 'typ
 
 export function cloudBrainOf(rawBrainId: string): BrainIdentity | null {
   const brainId = parseCloudBrainId(rawBrainId);
-  return brainId === undefined ? null : { host: 'cloud', server: clients().cloudServer, brainId };
+  const server = clients().cloudServer;
+  return brainId === undefined || server === null ? null : { host: 'cloud', server, brainId };
 }
 
 export function mayOpenInNewWindow(brain: LocalListedBrain): boolean {

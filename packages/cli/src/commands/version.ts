@@ -1,6 +1,9 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readFederatedMcpPointer } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  readFederatedMcpPointer,
+  selectedCloudServer,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import { fetchCloudRelease } from '@inkeep/openknowledge-core/cloud-auth';
 import {
   type CloudRelease,
@@ -11,7 +14,13 @@ import {
 import { cloudChecksAppVersion } from '@inkeep/openknowledge-core/constants/product';
 import { Command } from 'commander';
 import { EXIT, exitWith, isClientOutdatedRefusal } from '../brain/generator/exit-codes.ts';
-import { brainCliProduct, brainCliUpdateAdvice } from '../brain/running-product.ts';
+import {
+  brainCliProduct,
+  brainCliUpdateAdvice,
+  cliUpdateEligibility,
+  DEVICE_ADVICE,
+  REBUILD_ADVICE,
+} from '../brain/running-product.ts';
 import { signInAvailable, type terminalSignInAdvice } from '../brain/sign-in-advice.ts';
 import { addOutputFormatOptions, type OutputFormat, outputFormat } from '../output-format.ts';
 import { cliCloudStateDirectory, readCliCloudPointer } from './pointer.ts';
@@ -37,9 +46,12 @@ const VERDICT_EXIT: Record<Verdict, number> = {
 const COMPATIBILITY_FILE = 'compatibility.json';
 
 function helpWarnings(npmCommand?: string): Partial<Record<Verdict, string>> {
-  const update = npmCommand
-    ? `Run \`${npmCommand} update\` for this installation's update instructions.`
-    : `Run \`${brainCliProduct().cliCommandName} update\`.`;
+  const update =
+    cliUpdateEligibility() === 'self-managed'
+      ? REBUILD_ADVICE + '.'
+      : npmCommand
+        ? `Run \`${npmCommand} update\` for this installation's update instructions.`
+        : `Run \`${brainCliProduct().cliCommandName} update\`.`;
   return {
     'update-desktop': `This app is too old for OpenKnowledge Cloud. ${update}`,
     'tools-diverged': `OpenKnowledge Cloud runs a newer major; this help may list tools Cloud has changed. ${update}`,
@@ -51,6 +63,7 @@ async function recordCloudCompatibility(
   appVersion: string | undefined,
   verdict: Verdict,
   release: CloudRelease | null = null,
+  env?: NodeJS.ProcessEnv,
 ): Promise<void> {
   try {
     const { atomicWriteFileSync } = await import('@inkeep/openknowledge-core/server');
@@ -59,7 +72,7 @@ async function recordCloudCompatibility(
     atomicWriteFileSync(
       join(directory, COMPATIBILITY_FILE),
       JSON.stringify({
-        origin: knownCloudOrigin(home),
+        origin: knownCloudOrigin(home, env),
         verdict,
         appVersion: appVersion ?? null,
         minAppVersion: release?.minAppVersion ?? null,
@@ -74,15 +87,17 @@ export async function recordOutdatedRefusal(
   home: string,
   appVersion: string | undefined,
   result: { readonly structuredContent?: unknown },
+  env?: NodeJS.ProcessEnv,
 ): Promise<void> {
   if (isClientOutdatedRefusal(result.structuredContent))
-    await recordCloudCompatibility(home, appVersion, 'update-desktop');
+    await recordCloudCompatibility(home, appVersion, 'update-desktop', null, env);
 }
 
 export function cloudCompatibilityHelpWarning(
   home: string,
   appVersion: string | undefined,
   npmCommand?: string,
+  env?: NodeJS.ProcessEnv,
 ): string {
   try {
     const warnings = helpWarnings(npmCommand);
@@ -95,7 +110,7 @@ export function cloudCompatibilityHelpWarning(
         : undefined;
     return warning !== undefined &&
       record.appVersion === (appVersion ?? null) &&
-      record.origin === knownCloudOrigin(home)
+      record.origin === knownCloudOrigin(home, env)
       ? `${warning}\n`
       : '';
   } catch {
@@ -103,8 +118,11 @@ export function cloudCompatibilityHelpWarning(
   }
 }
 
-function knownCloudOrigin(home: string): string | null {
-  const resource = readFederatedMcpPointer(home)?.resource ?? readCliCloudPointer(home)?.resource;
+function knownCloudOrigin(home: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const selected = selectedCloudServer(env);
+  if (selected !== undefined) return selected;
+  const resource =
+    readFederatedMcpPointer(home, selected)?.resource ?? readCliCloudPointer(home, env)?.resource;
   return resource === undefined ? null : new URL(resource).origin;
 }
 
@@ -113,10 +131,12 @@ export function cloudVersionHelpFooter(
   appVersion: string | undefined,
   packageVersion: string,
   command: string = brainCliProduct().cliCommandName,
+  env?: NodeJS.ProcessEnv,
 ): string {
+  if (selectedCloudServer(env) === null) return '\n' + DEVICE_ADVICE;
   let origin: string | null = null;
   try {
-    origin = knownCloudOrigin(home);
+    origin = knownCloudOrigin(home, env);
   } catch {}
   const where =
     origin === null
@@ -130,6 +150,7 @@ export interface CloudVersionDeps {
   readonly version: string;
   readonly releaseVersion?: string;
   readonly signInAdvice?: ReturnType<typeof terminalSignInAdvice>;
+  readonly env?: NodeJS.ProcessEnv;
   readonly out: (text: string) => void;
   readonly fetch?: typeof fetch;
 }
@@ -165,7 +186,7 @@ export async function reportCloudVersion(
   signIn?: SignInReport,
 ): Promise<{ readonly exit: number; readonly advice: string }> {
   const releaseVersion = deps.releaseVersion;
-  const origin = knownCloudOrigin(deps.home);
+  const origin = knownCloudOrigin(deps.home, deps.env);
   const release: CloudRelease | null =
     origin === null ? null : await fetchCloudRelease(origin, deps.fetch ?? fetch);
   const checkedByCloud = releaseVersion !== undefined && cloudChecksAppVersion(releaseVersion);
@@ -179,11 +200,13 @@ export async function reportCloudVersion(
           : (cloudReleaseMismatch(release, releaseVersion) ??
             (release.minAppVersion === null ? 'unchecked' : 'compatible'));
   if (verdict !== 'unknown')
-    await recordCloudCompatibility(deps.home, releaseVersion, verdict, release);
+    await recordCloudCompatibility(deps.home, releaseVersion, verdict, release, deps.env);
   const advice =
-    origin === null
-      ? `Sign in to OpenKnowledge Cloud to compare versions. ${signInAvailable(deps.signInAdvice)}`
-      : adviceFor(verdict, origin, release, releaseVersion, checkedByCloud);
+    selectedCloudServer(deps.env) === null
+      ? DEVICE_ADVICE
+      : origin === null
+        ? `Sign in to OpenKnowledge Cloud to compare versions. ${signInAvailable(deps.signInAdvice)}`
+        : adviceFor(verdict, origin, release, releaseVersion, checkedByCloud);
   if (format === 'json') {
     deps.out(
       `${JSON.stringify(
@@ -212,7 +235,9 @@ export async function reportCloudVersion(
         : release === null
           ? `Cloud: ${origin} (unreachable)`
           : `Cloud: ${origin}, build ${release.buildSha ?? 'unknown'}, ${release.minAppVersion === null ? 'no minimum app version' : `supports app ${release.minAppVersion} and newer`}`;
-    deps.out(`${app}\n${cloud}\nVerdict: ${verdict}\n${advice}\n`);
+    deps.out(
+      `${app}\n${selectedCloudServer(deps.env) === null ? '' : `${cloud}\n`}Verdict: ${verdict}\n${advice}\n`,
+    );
   }
   return { exit: VERDICT_EXIT[verdict], advice };
 }

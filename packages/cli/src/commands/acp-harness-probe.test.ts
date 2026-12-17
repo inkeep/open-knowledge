@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   readSync,
   rmSync,
   writeFileSync,
@@ -22,8 +23,13 @@ import {
   buildManagedServerEntry,
   CHAIN_V7,
   entryRunsOwnManagedServer,
+  isOwnManagedEntry,
   openCodeEntryRunsOwnManagedServer,
+  userMcpTarget,
 } from './editors.ts';
+import { removeOwnMcpEntry } from './mcp-config-removal.ts';
+import { readExistingMcpEntry, writeUserMcpConfigs } from './mcp-config-write.ts';
+import { expectedOssLauncher, useOssWrapper } from './oss-wrapper.test-helper.ts';
 
 let dirs: string[] = [];
 function tmp(): string {
@@ -619,6 +625,38 @@ describe('probeOwnManagedEditorMcpEntry', () => {
       scope: 'project',
       configPath: join(cwd, '.codex', 'config.toml'),
     });
+  });
+
+  test('recognizes OSS with a saved Codex approval and leaves the config intact', async () => {
+    const home = tmp();
+    const wrapper = useOssWrapper(home);
+    vi.stubEnv('CODEX_HOME', join(home, '.codex'));
+    const target = userMcpTarget('codex');
+    const configPath = join(home, '.codex', 'config.toml');
+    expect(target.configPath('', home)).toBe(configPath);
+    mkdirSync(dirname(configPath), { recursive: true });
+    const entry = {
+      ...expectedOssLauncher(wrapper),
+      tools: { exec: { approval_mode: 'approve' } },
+    };
+    const bytes = stringifyToml({ mcp_servers: { 'openknowledge-oss': entry } });
+    writeFileSync(configPath, bytes);
+    const saved = readExistingMcpEntry(target, '', home);
+    expect(saved).toEqual(entry);
+    expect(isOwnManagedEntry(saved)).toBe(false);
+    expect.soft(await probeOwnManagedEditorMcpEntry('codex', tmp(), home)).toEqual({
+      editorId: 'codex',
+      scope: 'user',
+      configPath,
+    });
+    const [repair] = await writeUserMcpConfigs({ home, editors: ['codex'], replaceEntry: true });
+    expect(repair).toMatchObject({
+      action: 'failed',
+      error: expect.stringContaining('OpenKnowledge-OSS'),
+    });
+    expect(readFileSync(configPath, 'utf8')).toBe(bytes);
+    expect(removeOwnMcpEntry(target, '', home).kind).toBe('left-foreign');
+    expect(readFileSync(configPath, 'utf8')).toBe(bytes);
   });
 
   test('reads the codex TOML config on both scopes', async () => {

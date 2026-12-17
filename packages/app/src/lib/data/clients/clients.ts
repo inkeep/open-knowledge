@@ -82,7 +82,16 @@ export interface ReadAgainSignals {
   subscribe(listener: (signal: ReadAgainSignal) => void): () => void;
 }
 
-export interface Clients {
+export type Clients = DeviceClients | ConfiguredClients;
+
+export interface DeviceClients {
+  readonly kind: 'device';
+  readonly cloudServer: null;
+  readonly thisComputer: ThisComputerClients;
+  readonly signals: ReadAgainSignals;
+}
+export interface ConfiguredClients {
+  readonly kind: 'configured';
   readonly cloudServer: CloudServer;
   account(account: CloudAccountRef): CloudClients;
   cloudBrain(brain: CloudBrainRef): CloudClients;

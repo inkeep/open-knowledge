@@ -1,4 +1,5 @@
 import {
+  acceptsGatewayService,
   type BackgroundHostPaths,
   type ControlClientKind,
   GATEWAY_CONFLICT,
@@ -9,6 +10,7 @@ import {
   inspectGatewayDiscovery,
   inspectLiveGateway,
   type LiveGatewayState,
+  pinnedHostExpectation,
   waitForProcessExit,
 } from '@inkeep/openknowledge-core/server';
 import { assessLockHolder, verdictHoldsLock } from '@inkeep/openknowledge-server';
@@ -64,7 +66,7 @@ export interface GatewayClientOptions {
   readonly productName: string;
   readonly version: string;
   readonly client: ControlClientKind;
-  readonly launch: () => LaunchedHost | undefined;
+  readonly launch: (expectation?: GatewayExpectation) => LaunchedHost | undefined;
   readonly waitMs?: number;
   readonly endingWaitMs?: number;
   readonly onLive?: (gateway: LiveGateway) => void;
@@ -79,6 +81,7 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
   const waitMs = options.waitMs ?? GATEWAY_START_WAIT_MS;
   const endingWaitMs = options.endingWaitMs ?? ENDING_WAIT_MS;
   let launching: Promise<GatewayStart> | undefined;
+  let expectation = options.expectation;
 
   const blocked = (): Extract<GatewayStart, { kind: 'failed' }> => ({
     kind: 'failed',
@@ -88,12 +91,19 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
   const inspect = () =>
     inspectLiveGateway(options.paths, {
       client: options.client,
-      expectation: options.expectation,
+      expectation,
       version: options.version,
       timeoutMs: 1_000,
       lock: { assess: assessLockHolder, holds: verdictHoldsLock },
     });
-  const adopt = ({ discovery, token, owner }: Extract<LiveGatewayState, { kind: 'live' }>) => {
+  const adopt = ({
+    discovery,
+    token,
+    owner,
+  }: Extract<LiveGatewayState, { kind: 'live' }>): LiveGateway | null => {
+    if (expectation !== undefined && (!owner || !acceptsGatewayService(owner, expectation)))
+      return null;
+    expectation = pinnedHostExpectation(expectation, owner?.service);
     const gateway: LiveGateway = {
       url: discovery.url,
       token,
@@ -111,6 +121,20 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
     code: 'older',
     cause: `The ${options.productName} background process (pid ${pid}) is older than this CLI, so nothing ran. ${earlierBackgroundProcessAdvice()}`,
   });
+  const tooNew = ({
+    pid,
+    version,
+  }: Extract<LiveGatewayState, { kind: 'too-new' }>): Extract<
+    GatewayStart,
+    { kind: 'failed' }
+  > => ({
+    kind: 'failed',
+    code: 'too-new',
+    cause:
+      version === undefined
+        ? `A newer ${options.productName} background process (pid ${pid}) is running and cannot be controlled from this build. Update ${options.productName}, then try again.`
+        : `A newer background process (pid ${pid}) is running and writes discovery format ${version}; this agent session reads format ${GATEWAY_DISCOVERY_VERSION}. Restart the agent session to use it.`,
+  });
   const settle = async (signal: AbortSignal | undefined): Promise<LiveGatewayState> => {
     const deadline = Date.now() + waitMs;
     let state = await inspect();
@@ -126,14 +150,22 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
       throw new GatewayRefusedError(gatewayConflictRefusal(state.error));
     if (state.kind === 'conflict')
       throw new GatewayRefusedError(gatewayConflictRefusal(new GatewayConflictError()));
-    return state.kind === 'live' ? adopt(state) : null;
+    if (state.kind !== 'live') return null;
+    const gateway = adopt(state);
+    if (gateway === null)
+      throw new GatewayRefusedError(gatewayConflictRefusal(new GatewayConflictError()));
+    return gateway;
   };
 
   const start = async (signal?: AbortSignal): Promise<GatewayClientStart> => {
     const state = await settle(signal);
     switch (state.kind) {
-      case 'live':
-        return { kind: 'live', gateway: adopt(state), launchRequested: false };
+      case 'live': {
+        const gateway = adopt(state);
+        return gateway === null
+          ? { kind: 'failed', code: 'refused', cause: GATEWAY_CONFLICT }
+          : { kind: 'live', gateway, launchRequested: false };
+      }
       case 'conflict':
         return { kind: 'failed', code: 'refused', cause: GATEWAY_CONFLICT };
       case 'unverified':
@@ -142,6 +174,8 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
         return blocked();
       case 'older':
         return older(state);
+      case 'too-new':
+        return tooNew(state);
       case 'stopping':
       case 'none':
         break;
@@ -186,7 +220,7 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
     );
 
   const launchAndWait = async (): Promise<GatewayStart> => {
-    const launched = options.launch();
+    const launched = options.launch(expectation);
     const deadline = Date.now() + waitMs;
     if (launched?.refused !== undefined)
       return {
@@ -205,7 +239,13 @@ export function createGatewayClient(options: GatewayClientOptions): GatewayClien
         return { kind: 'failed', code: 'refused', cause: GATEWAY_CONFLICT };
       if (state.kind === 'blocked') return blocked();
       if (state.kind === 'older') return older(state);
-      if (state.kind === 'live') return { kind: 'live', gateway: adopt(state) };
+      if (state.kind === 'too-new') return tooNew(state);
+      if (state.kind === 'live') {
+        const gateway = adopt(state);
+        return gateway === null
+          ? { kind: 'failed', code: 'refused', cause: GATEWAY_CONFLICT }
+          : { kind: 'live', gateway };
+      }
       const failure = launched?.failure();
       if (failure !== undefined) return failed(`${failure} ${logLine()}`);
       if (Date.now() >= deadline)

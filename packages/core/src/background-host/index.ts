@@ -190,6 +190,7 @@ export {
   trustedRunFile,
 } from './gateway/discovery.ts';
 export {
+  acceptsGatewayService,
   answerGatewayOwnerProof,
   desktopGatewayExpectation,
   GATEWAY_CONFLICT,
@@ -198,6 +199,7 @@ export {
   type GatewayExpectation,
   type GatewayIdentity,
   gatewayBearer,
+  pinnedHostExpectation,
 } from './gateway/owner-proof.ts';
 export {
   ensureGatewayToken,

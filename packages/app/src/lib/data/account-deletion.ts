@@ -13,7 +13,7 @@ import { CONTROL_PLANE_CLIENT_TIMEOUT_MS } from '@inkeep/openknowledge-core/clou
 import { queryOptions } from '@tanstack/react-query';
 import { answerIssueFields } from '@/lib/public-api-failure';
 import { toDate } from '@/lib/time';
-import { clients } from './clients/installed-clients';
+import { configuredClients } from './clients/installed-clients';
 import { accountQueryPrefix } from './query-client';
 
 export type { AccountDeletionBlocker, AccountDeletionPreview };
@@ -55,8 +55,8 @@ interface Refusal {
 }
 
 function send(accountId: string, path: string, init: RequestInit = {}): Promise<Response> {
-  const { cloudServer } = clients();
-  const { transport } = clients().account({ server: cloudServer, accountId });
+  const { cloudServer } = configuredClients();
+  const { transport } = configuredClients().account({ server: cloudServer, accountId });
   return transport.fetch(new URL(path, transport.origin), {
     ...init,
     cache: 'no-store',

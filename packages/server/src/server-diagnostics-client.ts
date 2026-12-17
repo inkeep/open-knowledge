@@ -1,3 +1,8 @@
+import {
+  type DesktopProductName,
+  desktopOwner,
+  resolveDesktopProductName,
+} from '@inkeep/openknowledge-core/constants/product';
 import { createLocalApiClient, INSTANCE_SECRET_HEADER } from '@inkeep/openknowledge-core/local-api';
 import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
 import { readRetireSecret } from './local-retire.ts';
@@ -8,15 +13,18 @@ export async function sendServerDiagnostics(
   lockDir: string,
   record: DeviceSettingValue<'diagnostics.record'>,
   signal: AbortSignal,
+  channel: DesktopProductName = resolveDesktopProductName(),
 ): Promise<'applied' | 'unavailable'> {
+  const owner = desktopOwner(channel);
   const observed = readServerLock(lockDir);
-  if (!observed || observed.draining) return 'unavailable';
+  if (!observed || observed.channel !== owner || observed.draining) return 'unavailable';
   const secret = await readRetireSecret(lockDir);
   if (!secret) return 'unavailable';
   const current = readServerLock(lockDir);
   if (
     !current ||
     current.draining ||
+    current.channel !== owner ||
     current.pid !== observed.pid ||
     current.startedAt !== observed.startedAt
   )

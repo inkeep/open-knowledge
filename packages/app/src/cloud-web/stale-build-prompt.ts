@@ -3,7 +3,7 @@ import { cloudWebShellBuild } from '@inkeep/openknowledge-core/launcher-shell';
 import { msg } from '@lingui/core/macro';
 import { BROWSER_RUNTIME_VERSION } from '@/lib/client-version';
 import { watchCloudRelease } from '@/lib/cloud-release-watch';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import {
   installStaleTabReloadPrompt,
   watchForSavedWork,
@@ -22,7 +22,7 @@ export function installCloudStaleBuildPrompt(): void {
       watchCloudRelease({
         appVersion: BROWSER_RUNTIME_VERSION,
         loadedBuild: cloudWebShellBuild(document),
-        readRelease: (signal) => readCloudRelease(clients().cloudServer, { signal }),
+        readRelease: (signal) => readCloudRelease(configuredClients().cloudServer, { signal }),
         unreadableAnswers: subscribeUnreadablePublicApiAnswers,
         onReloadNeeded: () => listener({ drifted: true, body: RELOAD_NEEDED }),
       }),

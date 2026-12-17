@@ -29,20 +29,44 @@ public enum HostState {
     _ paths: HostPaths, alive: (pid_t) -> Bool = ProcessTree.isRunning,
     startedAtMs: (pid_t) -> Int? = ProcessTree.startedAtMs
   ) -> (owner: GatewayOwner, pid: pid_t?) {
+    let unresolved: (GatewayOwner, pid_t?) = paths.oss && FileManager.default.fileExists(atPath: paths.discoveryPath)
+      ? (.unverified, nil) : (.none, nil)
     guard let data = trustedData(paths, paths.discoveryPath),
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let version = jsonInteger(object["discoveryVersion"]), let pid = jsonInteger(object["pid"]).flatMap(pid_t.init(exactly:)),
       pid > 1
-    else { return (.none, nil) }
+    else { return unresolved }
     if version > SharedHost.discoveryVersion { return alive(pid) ? (.versionMismatch, pid) : (.none, nil) }
-    guard version == SharedHost.discoveryVersion, let port = jsonInteger(object["port"]), (1...65535).contains(port),
-      let url = object["url"] as? String, loopback(url, port: port), object["startedAt"] is String,
-      let host = object["host"] as? String, ["app", "cli"].contains(host), object["controlSocket"] is String,
-      object["tokenPath"] as? String == paths.tokenPath
-    else { return (.none, nil) }
+    guard version == SharedHost.discoveryVersion, let port = jsonInteger(object["port"]),
+      object["startedAt"] is String, let host = object["host"] as? String, ["app", "cli"].contains(host),
+      let socket = object["controlSocket"] as? String, object["tokenPath"] as? String == paths.tokenPath
+    else { return unresolved }
+    if port == 0 {
+      guard object["url"] == nil, socket == paths.controlSocketPath, !paths.oss || host == "app"
+      else { return unresolved }
+      guard alive(pid), !startedAfterRecord(object, live: startedAtMs(pid)) else { return (.none, nil) }
+      return (.unverified, pid)
+    }
+    guard (1...65535).contains(port), let url = object["url"] as? String, loopback(url, port: port)
+    else { return unresolved }
+    if paths.oss && (socket != paths.controlSocketPath || host != "app") {
+      return (.unverified, pid)
+    }
     guard alive(pid) else { return (.none, nil) }
     if startedAfterRecord(object, live: startedAtMs(pid)) { return (.none, nil) }
     return jsonBoolean(object["draining"]) == true ? (.none, pid) : (.unverified, pid)
+  }
+
+  public static func matchesOSS(_ paths: HostPaths, hello: [String: Any]) -> Bool {
+    guard let data = trustedData(paths, paths.discoveryPath),
+      let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let pid = jsonInteger(record["pid"]).flatMap(pid_t.init(exactly:)),
+      jsonInteger(hello["pid"]) == Int(pid), jsonInteger(record["port"]) == jsonInteger(hello["port"]),
+      record["controlSocket"] as? String == paths.controlSocketPath,
+      record["tokenPath"] as? String == paths.tokenPath
+    else { return false }
+    let observed = gatewayOwnerObservation(paths)
+    return observed.owner == .unverified && observed.pid == pid
   }
 
   static func startedAfterRecord(_ record: [String: Any], live: Int?) -> Bool {

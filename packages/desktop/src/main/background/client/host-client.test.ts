@@ -12,6 +12,7 @@ import {
   APP_WINDOWS_REQUEST,
   type AppChat,
   type AppWindowEntry,
+  BACKGROUND_COPY,
   type BackgroundHostPaths,
   type BrainServerReady,
   backgroundHostPaths,
@@ -48,7 +49,9 @@ import { createLocalEndpointValue } from '../../local-endpoint/endpoint-value.ts
 import { applySpelling } from '../../spellcheck-languages.ts';
 import { buildSpellcheckMenuTemplate } from '../../spellcheck-menu.ts';
 import { BACKGROUND_START_TRIES, BACKGROUND_START_TRY_WINDOW_MS } from '../start-tries.ts';
+import { startCloudBackgroundHost } from './app-host.ts';
 import { createBrainServerClient } from './brain-server.ts';
+import type { DetachedLaunchRequest } from './detached-launch.ts';
 import {
   type AppLaunchTrigger,
   type BackgroundHostClientDeps,
@@ -192,7 +195,7 @@ async function endBackgroundProcess(
 }
 
 function openingClient(
-  launch: (trigger: AppLaunchTrigger) => void,
+  launch: BackgroundHostClientDeps['launch'],
   answers: Partial<Parameters<typeof createBackgroundHostClient>[0]['answers']> = {},
   callbacks: Pick<
     BackgroundHostClientDeps,
@@ -203,6 +206,8 @@ function openingClient(
     | 'reconnectMs'
     | 'startWaitMs'
     | 'expectation'
+    | 'mirrorBindings'
+    | 'appBindings'
     | 'replaceOtherVersion'
     | 'logger'
   > & { version?: string } = {},
@@ -1755,6 +1760,208 @@ test.each(['idle', 'busy', 'newer', 'same', 'conflict', 'wrong-successor', 'miss
   },
 );
 
+test('OSS replacement of another build launches its successor on the service the drained host served', async () => {
+  const version = '0.0.0-unknown';
+  const buildId = 'a'.repeat(64);
+  const configured = { kind: 'configured', server: 'https://selected.test' };
+  const first = await serveBackgroundProcess(
+    {
+      [HOLD_REQUEST]: () => undefined,
+      drain: () => {
+        setImmediate(() => void endBackgroundProcess(first));
+      },
+    },
+    version,
+    'app',
+    { slot: 'oss', service: configured, instance: 'first', buildId: 'b'.repeat(64) },
+  );
+  const launchedOrigins: (string | null | undefined)[] = [];
+  const { host } = openingClient(
+    (_trigger, expectation) => {
+      const origin = expectation?.explicitOrigin;
+      launchedOrigins.push(origin);
+      void serveBackgroundProcess({ [HOLD_REQUEST]: () => undefined }, version, 'app', {
+        slot: 'oss',
+        service: origin ? { kind: 'configured', server: origin } : { kind: 'device' },
+        instance: 'second',
+        buildId,
+      });
+    },
+    {},
+    { version, replaceOtherVersion: true, expectation: { slot: 'oss', buildId } },
+  );
+  expect(await host.attach()).toBe('running');
+  expect(launchedOrigins).toEqual([configured.server]);
+  expect(host.activeService()).toEqual(configured);
+});
+
+test.for([
+  { mode: 'configured', isPackaged: false },
+  { mode: 'device', isPackaged: false },
+  { mode: 'configured', isPackaged: true },
+  { mode: 'device', isPackaged: true },
+] as const)(
+  'OSS retries the adopted $mode service and refuses a different successor (packaged $isPackaged)',
+  async ({ mode, isPackaged }, { task }) => {
+    const observe = observingWithin(task);
+    paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+    ensurePrivateRunDir(paths);
+    const version = '0.0.0-unknown';
+    const buildId = 'd'.repeat(64);
+    const configured = { kind: 'configured', server: 'https://selected.test' };
+    const device = { kind: 'device' };
+    const service = mode === 'configured' ? configured : device;
+    const other = mode === 'configured' ? device : configured;
+    const holds: string[] = [];
+    const serve = (instance: string, serving = service) =>
+      serveBackgroundProcess({ [HOLD_REQUEST]: () => holds.push(instance) }, version, 'app', {
+        slot: 'oss',
+        buildId,
+        service: serving,
+        instance,
+      });
+    const first = await serve('initial');
+    const launches: DetachedLaunchRequest[] = [];
+    const host = startCloudBackgroundHost({
+      home,
+      version,
+      launch: {
+        platform: 'linux',
+        isPackaged,
+        channel: 'oss',
+        execPath: join(home, 'Electron'),
+        cliMjsPath: join(home, 'cli.mjs'),
+        expectation: { slot: 'oss', buildId },
+        env: mode === 'device' ? { OK_CLOUD_ORIGIN: 'https://embedded.test' } : {},
+      },
+      forkDetachedLauncher: () => ({
+        once: () => undefined,
+        postMessage: (request) => launches.push(request),
+        kill: () => true,
+      }),
+      showItemInFolder: () => undefined,
+      iconSetting: { read: () => isPackaged, subscribe: () => () => undefined },
+      answers: {
+        promptFolder: async () => null,
+        confirmSeedFolder: async () => false,
+        updateFromCli: async () => null,
+      },
+      appBindings: () => [],
+      mirrorBindings: () => undefined,
+      currentPrincipal: () => null,
+      logger: silent,
+      startWaitMs: 0,
+      reconnectMs: 60000,
+    });
+    teardown.push(async () => host.close());
+    expect(await host.attached).toEqual({ kind: 'service', service });
+    await vi.waitFor(() => expect(host.status()).toBe('running'), observe());
+    expect(host.activeService()).toEqual(service);
+    if (isPackaged) {
+      await host.ensureUi();
+      expect(launches).toHaveLength(2);
+      for (const icon of launches) {
+        expect(icon.args).toContain('--background');
+        expect.soft(icon.env.OK_CLOUD_ORIGIN).toBe(mode === 'configured' ? configured.server : '');
+        expect.soft(icon.env.OK_DESKTOP_HOST_DEVICE).toBe(mode === 'device' ? '1' : undefined);
+      }
+      launches.length = 0;
+    }
+    await endBackgroundProcess(first);
+    await vi.waitFor(() => expect(launches).toHaveLength(1), observe());
+    expect
+      .soft(launches[0]?.env.OK_CLOUD_ORIGIN)
+      .toBe(mode === 'configured' ? configured.server : '');
+    if (mode === 'device') expect.soft(launches[0]?.env.OK_DESKTOP_HOST_DEVICE).toBe('1');
+    const second = await serve('restored');
+    expect(await host.attach()).toBe('running');
+    expect(host.activeService()).toEqual(service);
+    await endBackgroundProcess(second);
+    await vi.waitFor(() => expect(launches).toHaveLength(2), observe());
+    await serve('different', other);
+    expect.soft(await host.attach()).toBe('unverified');
+    expect.soft(host.activeService()).toBeUndefined();
+    expect(holds).toEqual(['initial', 'restored']);
+    expect(launches).toHaveLength(2);
+  },
+);
+
+test('device attach becomes ready without importing or mirroring Cloud folders', async () => {
+  const calls: string[] = [];
+  const buildId = 'a'.repeat(64);
+  const version = '0.0.0-unknown';
+  await serveBackgroundProcess(
+    {
+      [HOLD_REQUEST]: () => calls.push('hold'),
+      'import-bindings': () => calls.push('import'),
+      'folder-states': () => calls.push('refresh'),
+    },
+    version,
+    'app',
+    { slot: 'oss', service: { kind: 'device' }, instance: 'dev', buildId },
+  );
+  const { host } = openingClient(
+    () => calls.push('launch'),
+    {},
+    {
+      version,
+      expectation: { slot: 'oss', buildId },
+      mirrorBindings: () => calls.push('mirror'),
+    },
+  );
+  expect(await host.attach()).toBe('running');
+  expect(host.activeService()).toEqual({ kind: 'device' });
+  expect(calls).toEqual(['hold']);
+});
+
+test('the configured host receives every saved binding at import and mirroring retains dormant records', async () => {
+  const active = {
+    projectUrl: 'https://s.test/brains/current',
+    folder: '/active',
+    principalId: null,
+  };
+  const dormant = {
+    projectUrl: 'https://b.test/brains/other',
+    folder: '/other',
+    principalId: null,
+  };
+  const buildId = 'e'.repeat(64);
+  const version = '0.0.0-unknown';
+  const imports: unknown[] = [];
+  const mirrors: unknown[] = [];
+  await serveBackgroundProcess(
+    {
+      [HOLD_REQUEST]: () => ({}),
+      'import-bindings': (params) => {
+        imports.push(params.bindings);
+        return { imported: 0, carried: true };
+      },
+      'folder-states': () => [],
+    },
+    version,
+    'app',
+    {
+      slot: 'oss',
+      service: { kind: 'configured', server: 'https://s.test' },
+      instance: 'configured',
+      buildId,
+    },
+  );
+  const { host } = openingClient(
+    () => {},
+    {},
+    {
+      version,
+      expectation: { slot: 'oss', buildId },
+      appBindings: () => [active, dormant],
+      mirrorBindings: (bindings) => mirrors.push(bindings),
+    },
+  );
+  expect(await host.attach()).toBe('running');
+  expect(imports).toEqual([[active, dormant]]);
+  expect(mirrors).toEqual([[dormant]]);
+});
+
 test('an OSS app whose first attach meets a discovery record it cannot read yet tries again on its reconnect', async () => {
   vi.useFakeTimers();
   onTestFinished(() => vi.useRealTimers());
@@ -1822,4 +2029,153 @@ test('an OSS app whose discovery record stays unreadable warns once each time it
   await vi.advanceTimersByTimeAsync(250);
   expect(host.status()).toBe('unverified');
   expect(unverifiedWarnings).toHaveLength(2);
+});
+
+function startOssCloudHost(
+  buildId: string,
+  launches: DetachedLaunchRequest[] = [],
+  explicitOrigin?: string,
+  startWaitMs = 0,
+  reconnectMs = 50,
+) {
+  const host = startCloudBackgroundHost({
+    home,
+    version: '0.0.0-unknown',
+    launch: {
+      platform: 'linux',
+      isPackaged: false,
+      channel: 'oss',
+      execPath: join(home, 'Electron'),
+      cliMjsPath: join(home, 'cli.mjs'),
+      expectation: { slot: 'oss', buildId, explicitOrigin },
+      env: {},
+    },
+    forkDetachedLauncher: () => ({
+      once: () => undefined,
+      postMessage: (request) => launches.push(request),
+      kill: () => true,
+    }),
+    showItemInFolder: () => undefined,
+    iconSetting: { read: () => false, subscribe: () => () => undefined },
+    answers: {
+      promptFolder: async () => null,
+      confirmSeedFolder: async () => false,
+      updateFromCli: async () => null,
+    },
+    appBindings: () => [],
+    mirrorBindings: () => undefined,
+    currentPrincipal: () => null,
+    logger: silent,
+    startWaitMs,
+    reconnectMs,
+  });
+  teardown.push(async () => host.close());
+  return host;
+}
+
+describe('the service an OSS app opens its first window with', () => {
+  const buildId = 'd'.repeat(64);
+  const service = { kind: 'configured', server: 'https://selected.test' };
+  const serveOss = (handlers: Readonly<Record<string, ControlHandler>> = {}) =>
+    serveBackgroundProcess(handlers, '0.0.0-unknown', 'app', {
+      slot: 'oss',
+      buildId,
+      service,
+      instance: 'serving',
+    });
+
+  beforeEach(() => {
+    paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+    ensurePrivateRunDir(paths);
+  });
+
+  test('waits through a background process that is still stopping and opens with the service of the one that follows', async () => {
+    await serveOss();
+    writeProcessRecord({ draining: true });
+    const host = startOssCloudHost(buildId, [], undefined, 600_000);
+    expect(await host.attach()).toBe('connecting');
+    writeProcessRecord();
+    expect(await host.attached).toEqual({ kind: 'service', service });
+  });
+
+  test('reports a background process that stays stopping past the start wait as not running', async ({
+    task,
+  }) => {
+    await serveOss();
+    writeProcessRecord({ draining: true });
+    const host = startOssCloudHost(buildId, [], undefined, 100, 60_000);
+    const decided = vi.fn();
+    void host.attached.then(decided);
+    await vi.waitFor(
+      () =>
+        expect(decided).toHaveBeenCalledWith({
+          kind: 'unavailable',
+          message: BACKGROUND_COPY.notRunningNote,
+        }),
+      observingWithin(task)(),
+    );
+  });
+
+  test('keeps the service the first window opened with when its background process closes while importing folders', async ({
+    task,
+  }) => {
+    const observe = observingWithin(task);
+    const version = '0.0.0-unknown';
+    const first = await serveBackgroundProcess(
+      {
+        'import-bindings': () => {
+          setImmediate(() => void endBackgroundProcess(first));
+          return new Promise<never>(() => undefined);
+        },
+      },
+      version,
+      'app',
+      { slot: 'oss', buildId, service, instance: 'first' },
+    );
+    const { host } = openingClient(
+      (_trigger, expectation) => {
+        const origin = expectation?.explicitOrigin;
+        void serveBackgroundProcess({}, version, 'app', {
+          slot: 'oss',
+          buildId,
+          service: origin ? { kind: 'configured', server: origin } : { kind: 'device' },
+          instance: 'relaunched',
+        });
+      },
+      {},
+      { version, expectation: { slot: 'oss', buildId }, reconnectMs: 50 },
+    );
+    expect(await host.serviceAtStart()).toEqual({ kind: 'service', service });
+    await vi.waitFor(() => expect(host.status()).toBe('running'), observe());
+    expect(host.activeService()).toEqual(service);
+  });
+
+  test('settles on the verified service without waiting for the background process to finish importing folders', async ({
+    task,
+  }) => {
+    await serveOss({ 'import-bindings': () => new Promise<never>(() => undefined) });
+    const host = startOssCloudHost(buildId);
+    const decided = vi.fn();
+    void host.attached.then(decided);
+    await vi.waitFor(
+      () => expect(decided).toHaveBeenCalledWith({ kind: 'service', service }),
+      observingWithin(task)(),
+    );
+  });
+
+  test('reports a background process that never comes up as not running once its start tries are spent', async () => {
+    const launches: DetachedLaunchRequest[] = [];
+    const host = startOssCloudHost(buildId, launches);
+    expect(await host.attached).toEqual({
+      kind: 'unavailable',
+      message: BACKGROUND_COPY.notRunningNote,
+    });
+    expect(launches.length).toBeGreaterThan(1);
+  });
+
+  test('reports a background process serving another Cloud server than the one this app was opened for as a conflict', async () => {
+    await serveOss();
+    const host = startOssCloudHost(buildId, [], 'https://intended.test');
+    expect(await host.attached).toEqual({ kind: 'conflict' });
+  });
 });

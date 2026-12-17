@@ -12,8 +12,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CloudAuthError } from '@inkeep/openknowledge-core/cloud-auth';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { compile } from '@inkeep/openknowledge-core/desktop-build';
 import {
+  backgroundHostPaths,
   connectControlSocket,
   ensurePrivateRunDir,
   HOLD_REQUEST,
@@ -21,6 +23,7 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import { readProcessLockDetailed } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test } from 'vitest';
+import { admitOssCli, ossHostOrigin } from '../../brain/cli-install-kind.ts';
 import { inProcessHost } from '../../brain-checks/brain-checks.test-helper.ts';
 import { createHostHome } from '../testing/host-process.test-helper.ts';
 import { startedForCall } from './holds.ts';
@@ -449,6 +452,139 @@ test.each(['beta', 'legacy-beta'])(
     );
   },
 );
+
+test.each(['serve', 'build'] as const)(
+  'OSS %s serves the device endpoint without Cloud handlers',
+  async (command) => {
+    const home = createHostHome();
+    onTestFinished(home.remove);
+    const resources = join(home.home, 'packages');
+    const main = command === 'serve' ? join(resources, 'desktop/out/main') : resources;
+    const cliEntry = join(resources, 'cli/dist/cli.mjs');
+    mkdirSync(dirname(cliEntry), { recursive: true });
+    mkdirSync(main, { recursive: true });
+    if (command === 'build') writeFileSync(join(resources, 'app.asar'), 'app');
+    const build = compile('self', {
+      command,
+      purpose: 'local',
+      sourceVersion: '0.0.0-unknown',
+      buildId: 'a'.repeat(64),
+    });
+    if (build.kind !== 'checked') throw new Error(build.message);
+    writeFileSync(join(main, 'desktop-build.json'), build.bytes);
+    const options = inProcessHost(home.home);
+    const host = await runBackgroundHost({
+      ...options,
+      home: home.home,
+      kind: 'app',
+      channel: 'oss',
+      cliEntry,
+      trigger: 'app',
+      port: 0,
+      env: { ...options.env, OPENKNOWLEDGE_CHANNEL: 'oss', OK_CLOUD_ORIGIN: '' },
+    });
+    if (typeof host === 'string') throw new Error(host);
+    onTestFinished(() => host.stop('stop'));
+    const client = await connectControlSocket(host.paths.controlSocketPath, {
+      client: 'app',
+      version: build.manifest.version,
+    });
+    onTestFinished(() => client.close());
+    expect(client.hello).toMatchObject({
+      host: 'app',
+      slot: 'oss',
+      service: { kind: 'device' },
+      buildId: build.manifest.buildId,
+    });
+    const implicit: NodeJS.ProcessEnv = { OPENKNOWLEDGE_CHANNEL: 'oss' };
+    await admitOssCli(cliEntry, home.home, implicit);
+    expect(ossHostOrigin(implicit)).toBeNull();
+    const explicit: NodeJS.ProcessEnv = {
+      OPENKNOWLEDGE_CHANNEL: 'oss',
+      OK_CLOUD_ORIGIN: 'https://s.test',
+    };
+    await admitOssCli(cliEntry, home.home, explicit);
+    expect(explicit.OK_CLOUD_ORIGIN).toBe('https://s.test');
+    expect(explicit.OK_DESKTOP_HOST_DEVICE).toBeUndefined();
+    expect(await client.request('local-endpoint', {})).toHaveProperty('origin');
+    expect(await client.request('status')).toMatchObject({ cloudOnly: [], host: 'app' });
+    await expect(client.request('folder-states', {})).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    await expect(client.request('simulated-offline', {})).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    expect(JSON.stringify(await client.request('menu-view', { menuOpen: true }))).not.toContain(
+      'https://',
+    );
+  },
+);
+
+test('a device restart stays local even with an embedded server while a cold launch uses it', async () => {
+  const home = createHostHome();
+  onTestFinished(home.remove);
+  const main = join(home.home, 'packages/desktop/out/main');
+  const cliEntry = join(home.home, 'packages/cli/dist/cli.mjs');
+  mkdirSync(main, { recursive: true });
+  const build = compile('self', {
+    command: 'serve',
+    purpose: 'local',
+    sourceVersion: '0.0.0-unknown',
+    buildId: 'a'.repeat(64),
+    embeddedOrigin: 'https://embedded.test',
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(main, 'desktop-build.json'), build.bytes);
+  const options = inProcessHost(home.home);
+  const cold = { ...options.env, OPENKNOWLEDGE_CHANNEL: 'oss', OK_CLOUD_ORIGIN: '' };
+  const retry = { ...cold, OK_DESKTOP_HOST_DEVICE: '1' };
+  await admitOssCli(cliEntry, home.home, cold);
+  expect(cold.OK_CLOUD_ORIGIN).toBe('https://embedded.test');
+  await admitOssCli(cliEntry, home.home, retry);
+  expect(retry.OK_CLOUD_ORIGIN).toBe('');
+  const host = await runBackgroundHost({
+    ...options,
+    home: home.home,
+    kind: 'app',
+    channel: 'oss',
+    cliEntry,
+    trigger: 'app',
+    port: 0,
+    env: retry,
+  });
+  if (typeof host === 'string') throw new Error(host);
+  onTestFinished(() => host.stop('stop'));
+  const client = await connectControlSocket(host.paths.controlSocketPath, {
+    client: 'app',
+    version: build.manifest.version,
+  });
+  onTestFinished(() => client.close());
+  expect(client.hello.service).toEqual({ kind: 'device' });
+});
+
+test('OSS admission leaves an unverifiable host to the commands that reach it', async () => {
+  const home = createHostHome();
+  onTestFinished(home.remove);
+  const main = join(home.home, 'packages/desktop/out/main');
+  const cliEntry = join(home.home, 'packages/cli/dist/cli.mjs');
+  mkdirSync(main, { recursive: true });
+  const build = compile('self', {
+    command: 'serve',
+    purpose: 'local',
+    sourceVersion: '0.0.0-unknown',
+    buildId: 'a'.repeat(64),
+    embeddedOrigin: 'https://embedded.test',
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(main, 'desktop-build.json'), build.bytes);
+  const { discoveryPath } = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home.home);
+  mkdirSync(dirname(discoveryPath), { recursive: true });
+  writeFileSync(discoveryPath, '{', { mode: 0o600 });
+  const env: NodeJS.ProcessEnv = { OPENKNOWLEDGE_CHANNEL: 'oss' };
+  const admission = await admitOssCli(cliEntry, home.home, env);
+  expect(env).toEqual({ OPENKNOWLEDGE_CHANNEL: 'oss' });
+  expect(admission).toBe('unresolved');
+});
 
 test('an OpenKnowledge-OSS host held only by its menu bar or tray hands over to a replacing app', async () => {
   const home = createHostHome();

@@ -96,7 +96,7 @@ export async function runBuilder(
   status = 0,
   signal = false,
   host: NodeJS.Platform | Pick<NodeJS.Process, 'platform' | 'arch'> = process,
-  variant = 'stable',
+  variant = args[0] === '--self' ? 'oss' : 'stable',
   scripts: Record<string, string> = {},
   writesMacManifest = true,
   extraFiles: readonly string[] = [],
@@ -221,7 +221,8 @@ export async function runBuilder(
   `,
   );
   const buildEnv = {
-    OK_CLOUD_ORIGIN: variant === 'oss' || purpose === 'isolated-qa' ? '' : 'https://build.example',
+    OK_CLOUD_ORIGIN:
+      variant === 'oss' || purpose === 'isolated-qa' ? undefined : 'https://build.example',
     OK_DESKTOP_VARIANT: variant === 'oss' ? '' : variant,
     OK_DESKTOP_SIMULATE_OFFLINE: '',
     OK_DESKTOP_BUILD_PURPOSE: variant === 'oss' ? '' : purpose,
@@ -255,7 +256,7 @@ export async function runBuilder(
       '--import',
       pathToFileURL(preload).href,
       join(fixture, 'scripts/run-electron-builder.mjs'),
-      ...(variant === 'oss' ? ['--self'] : []),
+      ...(variant === 'oss' && args[0] !== '--self' ? ['--self'] : []),
       ...args,
     ],
     {

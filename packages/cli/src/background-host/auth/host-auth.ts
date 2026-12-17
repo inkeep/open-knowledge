@@ -43,6 +43,7 @@ import {
   clearHostSignInCredentials,
 } from '../../auth/github-credential-cleanup.ts';
 import { launchCloudLoginUrl } from '../../commands/browser.ts';
+import { selectedCredentialStore } from '../../commands/cli-auth.ts';
 import { updateWithAppClosed } from '../../commands/update-next-step.ts';
 import { failureCode } from '../endpoint/failure-code.ts';
 import type { StartStep } from '../host/start-retries.ts';
@@ -172,6 +173,7 @@ export function accountPointerPublisher(
 
 export interface HostCloudAuthOptions {
   readonly home: string;
+  readonly selectedOnly?: boolean;
   readonly clearRetiredSignIn?: (service: string) => Promise<ClearHostSignInResult>;
   readonly product: DesktopProduct;
   readonly log: (message: string) => void;
@@ -235,7 +237,7 @@ export async function startHostCloudAuth(options: HostCloudAuthOptions): Promise
     const origin = new URL(resource).origin;
     for (const listener of accountListeners) queueMicrotask(() => listener(origin, signedIn));
   };
-  const store =
+  const all =
     options.store ??
     createCloudCredentialStore({
       logger,
@@ -252,10 +254,12 @@ export async function startHostCloudAuth(options: HostCloudAuthOptions): Promise
           : undefined,
       loadKeyring: () => import('@napi-rs/keyring'),
     });
-  const readPointer = () => readFederatedMcpPointer(options.home);
   const trustedOrigin = trustedCloudOrigin(env.OK_CLOUD_ORIGIN, DEFAULT_CLOUD_SERVER_URL, (value) =>
     logger.warn({ variable: 'OK_CLOUD_ORIGIN', value }, 'cloud.front-door.origin-invalid'),
   );
+  const selected = options.selectedOnly ? trustedOrigin : undefined;
+  const store = selectedCredentialStore(all, selected);
+  const readPointer = () => readFederatedMcpPointer(options.home, selected);
   const terminalSignIn = terminalSignInEnding({ home: options.home, logger });
   let publications = 0;
   let terminalEnd: Promise<TerminalSignInEnd> = Promise.resolve('none');

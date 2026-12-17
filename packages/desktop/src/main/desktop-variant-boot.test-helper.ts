@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DesktopProductName, PackagedDesktopProductName } from '@inkeep/openknowledge-core';
+import type { DesktopProductName, InstalledDesktopProductName } from '@inkeep/openknowledge-core';
 import { startAtLoginArgument } from './background/login/start-at-login.ts';
 import type { runBootstrap } from './bootstrap.ts';
 import {
@@ -15,7 +15,7 @@ declare global {
 }
 
 export interface VariantBootObservation {
-  readonly variant: PackagedDesktopProductName;
+  readonly variant: InstalledDesktopProductName;
   readonly agentHostCreated: boolean;
   readonly personalSettingsHasDeviceAuthority: boolean | null;
   readonly backgroundHostChannel: DesktopProductName | null;
@@ -27,11 +27,26 @@ export interface VariantBootObservation {
 }
 
 export async function runDesktopVariantBoot(
-  variant: PackagedDesktopProductName,
+  variant: InstalledDesktopProductName,
   home: string,
 ): Promise<VariantBootObservation> {
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
   globalThis.__OK_DESKTOP_VARIANT__ = variant;
+  if (variant === 'oss') {
+    const { compile } = await import('@inkeep/openknowledge-core/desktop-build');
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    const build = compile('self', {
+      command: 'build',
+      purpose: 'local',
+      sourceVersion: '1.0.0',
+      buildId: 'a'.repeat(64),
+    });
+    if (build.kind !== 'checked') throw new Error(build.message);
+    mkdirSync(join(home, 'resources'));
+    writeFileSync(join(home, 'resources', 'desktop-build.json'), build.bytes);
+    Object.assign(globalThis, { __OK_UPDATE_ELIGIBILITY__: build.manifest.updates });
+    process.env.OPENKNOWLEDGE_CHANNEL = 'oss';
+  }
   const indexPath = join(root, 'packages/desktop/src/main/index.ts');
   globalThis.__dirname = dirname(indexPath);
   Object.assign(process, { resourcesPath: join(home, 'resources') });
@@ -172,6 +187,11 @@ export async function runDesktopVariantBoot(
         }) => {
           backgroundHostChannel = deps.launch.channel;
           return {
+            attached: Promise.resolve({
+              kind: 'service',
+              service: variant === 'oss' ? { kind: 'device' } : undefined,
+            }),
+            activeService: () => (variant === 'oss' ? { kind: 'device' } : undefined),
             frontDoor: {
               ensure: async () => false,
               accountStatus: async () => ({ status: 'signed-out' }),
@@ -258,7 +278,8 @@ export async function runDesktopVariantBoot(
           values[name] = (coreServer as Record<string, unknown>)[name];
     if (spec === './cloud/agent-sign-in.ts')
       Object.assign(values, {
-        configuredCloudOrigin: () => 'https://app.openknowledge.example',
+        configuredCloudOrigin: () =>
+          variant === 'oss' ? undefined : 'https://app.openknowledge.example',
         createAgentSignIn: () => proxy,
         hostedCloudRelease: async () => null,
         launcherAccountOrigin: () => 'https://app.openknowledge.example',

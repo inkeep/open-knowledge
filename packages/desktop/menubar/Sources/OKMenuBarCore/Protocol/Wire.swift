@@ -12,9 +12,47 @@ public enum Incoming {
   case ask(id: String, kind: String, params: [String: Any])
 }
 
+public enum OSSService: Equatable {
+  case device
+  case configured(String)
+
+  public init?(hello: [String: Any]) {
+    guard let service = hello["service"] as? [String: String] else { return nil }
+    if service == ["kind": "device"] {
+      self = .device
+    } else {
+      guard service.count == 2, service["kind"] == "configured", let server = service["server"],
+        Wire.origin(server) == server else { return nil }
+      self = .configured(server)
+    }
+  }
+}
+
 public enum Wire {
   public static let protocolVersion = 4
   public static let holdRequest = "hold"
+
+  static func origin(_ value: String) -> String? {
+    guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+      ["http", "https"].contains(scheme), let host = url.host?.lowercased(), !host.isEmpty
+    else { return nil }
+    var origin = scheme + "://" + host
+    if let port = url.port, port != (scheme == "http" ? 80 : 443) {
+      guard (1...65535).contains(port) else { return nil }
+      origin += ":" + String(port)
+    }
+    return origin
+  }
+
+  public static func acceptsOSS(_ hello: [String: Any], buildId: String, expected: OSSService?) -> Bool {
+    guard hello["slot"] as? String == "oss", hello["buildId"] as? String == buildId,
+      hello["host"] as? String == "app", let instance = hello["instance"] as? String, !instance.isEmpty,
+      let pid = HostState.jsonInteger(hello["pid"]), pid > 1,
+      let port = HostState.jsonInteger(hello["port"]), (1...65535).contains(port),
+      let service = OSSService(hello: hello)
+    else { return false }
+    return expected == nil || expected == service
+  }
 
   public static func encode(_ object: [String: Any]) -> Data? {
     guard JSONSerialization.isValidJSONObject(object),

@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import {
   DESKTOP_PRODUCTS,
   type DesktopProductName,
+  type InstalledDesktopProductName,
   OK_CHANNEL_ENV,
-  type PackagedDesktopProductName,
 } from '@inkeep/openknowledge-core';
 import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
@@ -16,14 +16,18 @@ import {
 } from '@inkeep/openknowledge-core/helper-bundle';
 import {
   backgroundHostPaths,
+  desktopGatewayExpectation,
+  GatewayConflictError,
   type GatewayExpectation,
   ICON_QUIT_ARGUMENT,
-  ossGatewayExpectation,
+  readDesktopBuild,
+  readOssServeBuild,
   writeLaunchRequest,
 } from '@inkeep/openknowledge-core/server';
 import { enrichedSpawnEnv, getMeter } from '@inkeep/openknowledge-server';
 import { withoutAppCrashHandler } from '../../app-crash-handler-env.ts';
 import { desktopChannel } from '../../dev-channel.ts';
+import { checkoutCliEntry } from '../../local-dev.ts';
 import { resolveDetachedSqliteNativeRoot } from '../../resolve-detached-spawn-args.ts';
 import { iconPlaceOn, sessionTrayProbe, trayHostPresent } from '../tray/tray-host-probe.ts';
 import { type BrainServerClient, createBrainServerClient } from './brain-server.ts';
@@ -59,17 +63,26 @@ export function appHostLaunchFor(input: {
   readonly mainDir: string;
   readonly execPath: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly variant: PackagedDesktopProductName | 'oss';
+  readonly variant: InstalledDesktopProductName;
   readonly explicitOrigin?: string | undefined;
 }): AppHostLaunch {
   const channel =
     input.variant === 'oss' ? 'oss' : desktopChannel(input.isPackaged, input.variant, input.env);
+  const device = channel === 'oss' && input.env.OK_DESKTOP_HOST_DEVICE === '1';
+  if (device && input.explicitOrigin?.trim()) throw new GatewayConflictError();
   return {
     platform: process.platform,
     isPackaged: input.isPackaged,
     channel,
     ...(channel === 'oss'
-      ? { expectation: ossGatewayExpectation(input.resourcesPath, input.explicitOrigin) }
+      ? {
+          expectation: desktopGatewayExpectation(
+            input.isPackaged
+              ? readDesktopBuild(input.resourcesPath, channel)
+              : readOssServeBuild(input.mainDir),
+            device ? null : input.explicitOrigin,
+          ),
+        }
       : {}),
     execPath: input.execPath,
     cliMjsPath: input.isPackaged
@@ -82,7 +95,7 @@ export function appHostLaunchFor(input: {
           'dist',
           'cli.mjs',
         )
-      : join(input.mainDir, '../../../cli/dist/cli.mjs'),
+      : checkoutCliEntry(input.mainDir),
     env: input.isPackaged
       ? input.env
       : { ...input.env, OK_SQLITE_NATIVE_ROOT: resolveDetachedSqliteNativeRoot(input) },
@@ -112,9 +125,19 @@ export function hasIconProgram(input: IconProgramLaunch): boolean {
 
 export const OPENED_BY_APP_ARGUMENT = '--opened-by-app';
 
+function serviceEnvironment(input: AppHostLaunch): Record<string, string> {
+  const origin = input.expectation?.explicitOrigin;
+  if (origin === null) return { OK_DESKTOP_HOST_DEVICE: '1', OK_CLOUD_ORIGIN: '' };
+  return origin === undefined ? {} : { OK_CLOUD_ORIGIN: origin };
+}
+
 function trayProcessSpawnArgs(input: AppHostLaunch, extra: readonly string[] = []) {
   const { ELECTRON_RUN_AS_NODE: _asNode, ...env } = input.env;
-  return { file: input.execPath, args: ['--background', ...extra], env };
+  return {
+    file: input.execPath,
+    args: ['--background', ...extra],
+    env: { ...env, ...serviceEnvironment(input) },
+  };
 }
 
 export function trayQuitSpawnArgs(input: AppHostLaunch) {
@@ -122,6 +145,7 @@ export function trayQuitSpawnArgs(input: AppHostLaunch) {
 }
 
 export function appHostSpawnArgs(input: AppHostLaunch, trigger: AppLaunchTrigger, logPath: string) {
+  const origin = input.expectation?.explicitOrigin;
   const direct = directHostSpawnArgs(input, trigger);
   if (input.platform !== 'darwin' || !input.isPackaged) return direct;
   return {
@@ -130,6 +154,7 @@ export function appHostSpawnArgs(input: AppHostLaunch, trigger: AppLaunchTrigger
       bundle: resolveHelperBundle(input.execPath),
       channel: input.channel,
       cliEntry: input.cliMjsPath,
+      cloudOrigin: origin === undefined ? input.env.OK_CLOUD_ORIGIN : origin,
       trigger,
       logPath,
     }),
@@ -149,6 +174,7 @@ export function directHostSpawnArgs(
     args: [input.cliMjsPath, 'host', '--host-kind', 'app', '--trigger', trigger],
     env: {
       ...enrichedSpawnEnv(input.platform, input.env),
+      ...serviceEnvironment(input),
       ELECTRON_RUN_AS_NODE: '1',
       [OK_CHANNEL_ENV]: input.channel,
     },
@@ -197,7 +223,16 @@ export async function ensureBackgroundUiRunning(
   if (menuBar === null) return 'unavailable';
   const executables = `${menuBar}/Contents/MacOS/`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (await deps.run('/usr/bin/pgrep', ['-f', executables])) return 'running';
-  if (!(await deps.run('/usr/bin/open', ['-g', menuBar])))
+  if (
+    !(await deps.run('/usr/bin/open', [
+      '-g',
+      ...Object.entries(serviceEnvironment(input)).flatMap(([key, value]) => [
+        '--env',
+        `${key}=${value}`,
+      ]),
+      menuBar,
+    ]))
+  )
     throw new Error(`The menu bar app at ${menuBar} could not be opened.`);
   return 'launched';
 }
@@ -238,6 +273,7 @@ export interface IconSetting {
 }
 
 export interface CloudBackgroundHost extends BackgroundHostClient {
+  readonly attached: ReturnType<BackgroundHostClient['serviceAtStart']>;
   readonly brainServers: BrainServerClient;
   ensureUi(): Promise<void>;
   showIcon(): boolean;
@@ -275,8 +311,8 @@ export function startCloudBackgroundHost(
     child.unref();
     return child;
   };
-  const spawnHost = (trigger: AppLaunchTrigger) => {
-    const spec = appHostSpawnArgs(deps.launch, trigger, paths.logPath);
+  const spawnHost = (trigger: AppLaunchTrigger, expectation?: GatewayExpectation) => {
+    const spec = appHostSpawnArgs({ ...deps.launch, expectation }, trigger, paths.logPath);
     const child = spawnLogged(spec, 'background host could not be started');
     if (child === undefined || spec.file !== SYSTEM_APP_LAUNCHER) return;
     child.on('exit', (code, signal) => {
@@ -303,23 +339,29 @@ export function startCloudBackgroundHost(
     expectation: deps.launch.expectation,
     ...deps,
     paths,
-    launch: (trigger) => {
+    launch: (trigger, expectation) => {
       try {
         writeLaunchRequest(paths, trigger === 'user' ? { trigger, by: 'app' } : { trigger });
       } catch (err) {
         deps.logger.warn({ err, trigger }, 'could not record the background host launch request');
       }
-      spawnHost(trigger);
+      spawnHost(trigger, expectation);
     },
   });
   const iconProgram = hasIconProgram(deps.launch);
-  const reopenUi = backgroundUiReopener(deps.launch, ui, warn);
+  const iconLaunch = {
+    ...deps.launch,
+    get expectation() {
+      return client.gatewayExpectation();
+    },
+  };
+  const reopenUi = backgroundUiReopener(iconLaunch, ui, warn);
   const brainServers = createBrainServerClient({
     connect: () => client.connectForOpen(),
     logger: deps.logger,
     meter: getMeter,
   });
-  void client.attach();
+  const attached = client.serviceAtStart();
   let closed = false;
   const serving = () =>
     new Promise<void>((resolve) => {
@@ -351,7 +393,7 @@ export function startCloudBackgroundHost(
   });
   void Promise.all([serving(), iconSettingRead]).then(() => {
     if (closed) return;
-    void ensureBackgroundUiRunning(deps.launch, ui).then(
+    void ensureBackgroundUiRunning(iconLaunch, ui).then(
       (outcome) =>
         deps.logger.info({ outcome }, 'the app checked the menu bar app or tray at its start'),
       (err: unknown) => warn({ err }, 'could not reopen the menu bar app or tray'),
@@ -359,6 +401,7 @@ export function startCloudBackgroundHost(
   });
   return {
     ...client,
+    attached,
     close: () => {
       closed = true;
       stopWaitingForIconSetting();

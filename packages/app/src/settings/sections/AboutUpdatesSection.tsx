@@ -13,11 +13,13 @@ import {
   SettingsActionGroup,
   SettingsActionRow,
   SettingsActionRowSkeleton,
+  SettingsReadOnlyRow,
   SettingsRowLabel,
 } from '@/settings/kit/settings-action-row';
 import { SettingsStatusLine } from '@/settings/kit/settings-row';
 import { settingRowWrite, useSavedCheck } from '@/settings/kit/settings-row-write';
 import { SettingsSectionForm } from '@/settings/kit/settings-section';
+import { SettingsSectionLayout } from '@/settings/kit/settings-section-layout';
 import { SettingsSwitchRowBody } from '@/settings/kit/settings-switch-row';
 import { UnreadableSettingsNotice } from '@/settings/kit/unreadable-settings-notice';
 import { useDesktopOperationWrite } from '@/settings/kit/use-desktop-operation-write';
@@ -25,13 +27,25 @@ import type { SettingChange } from '@/settings/root/setting-names';
 import { useSetting, useSettingsRead } from '@/settings/root/use-setting';
 import { useSettingsEntryText } from '@/settings/search/settings-search';
 
-export function AboutUpdatesSection({
-  bridge,
-  open,
-}: {
+interface AboutUpdatesProps {
   readonly bridge: OkDesktopBridge;
   readonly open: () => void;
-}) {
+}
+export function AboutUpdatesSection(props: AboutUpdatesProps) {
+  if (props.bridge.config?.updateEligibility !== 'self-managed')
+    return <VendorUpdates {...props} />;
+  return (
+    <SettingsSectionLayout entry="about.section" hideTitle>
+      <SettingsActionGroup>
+        <SettingsReadOnlyRow entry="about.version">v{props.bridge.appVersion}</SettingsReadOnlyRow>
+        <SettingsReadOnlyRow entry="about.updates">
+          <Trans>Rebuild from newer source and reopen the app</Trans>
+        </SettingsReadOnlyRow>
+      </SettingsActionGroup>
+    </SettingsSectionLayout>
+  );
+}
+function VendorUpdates({ bridge, open }: AboutUpdatesProps) {
   const { t } = useLingui();
   const title = useSettingsEntryText('about.section').label;
   const label = useSettingsEntryText('about.autoUpdate').label;

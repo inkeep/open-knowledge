@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  currentCliCommandName,
+  currentDesktopProduct,
   currentSetUpCommand,
   DESKTOP_PRODUCTS,
+  type DesktopProduct,
   desktopWindowsExecutableName,
   desktopWindowsInstallDirNames,
   OPENKNOWLEDGE_DIR,
@@ -23,6 +24,7 @@ import {
 } from '@inkeep/openknowledge-server';
 import checkbox from '@inquirer/checkbox';
 import { Command, Option } from 'commander';
+import { removalAppName } from '../brain/running-product.ts';
 import { PACKAGE_VERSION } from '../constants.ts';
 import { desktopUserDataDir, readDesktopRecentBrains } from '../integrations/desktop-state.ts';
 import { readPathInstallMarker } from '../integrations/path-shim.ts';
@@ -77,9 +79,8 @@ export function detectInstallMethods(
   const methods: InstallMethod[] = [];
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
-  const desktopProducts = desktopProductsVisibleTo(
-    runningDesktopProduct(env, opts.execPath ?? process.execPath),
-  ).map((name) => DESKTOP_PRODUCTS[name]);
+  const channel = runningDesktopProduct(env, opts.execPath ?? process.execPath);
+  const desktopProducts = desktopProductsVisibleTo(channel).map((name) => DESKTOP_PRODUCTS[name]);
 
   if (platform === 'darwin') {
     for (const product of desktopProducts) {
@@ -139,6 +140,7 @@ export function detectInstallMethods(
     }
   }
 
+  if (channel === 'oss') return methods;
   const npmOut = runNpmLs(['ls', '-g', '--depth=0', ...NPM_PACKAGES]);
   for (const name of NPM_PACKAGES) {
     if (!npmOut?.includes(`${name}@`)) continue;
@@ -208,21 +210,31 @@ type CleanupState = 'finished' | 'failed' | 'background-process-may-run';
 
 function formatInstallInstructions(
   methods: InstallMethod[],
-  platform: NodeJS.Platform = process.platform,
-  cleanup: CleanupState = 'finished',
+  product: DesktopProduct,
+  platform: NodeJS.Platform,
+  cleanup: CleanupState,
 ): string {
+  const appName = removalAppName(product);
   const heading = {
-    finished: '  One more step — remove the OpenKnowledge app itself',
-    failed: `  Cleanup isn't finished. Keep OpenKnowledge installed until \`${currentCliCommandName()} uninstall\` succeeds, then remove the app:`,
-    'background-process-may-run': `  Keep OpenKnowledge installed until its background process has ended and \`${currentCliCommandName()} uninstall\` has run again, then remove the app:`,
+    finished: `  One more step — remove the ${appName} app itself`,
+    failed: `  Cleanup isn't finished. Keep ${appName} installed until \`${product.cliCommandName} uninstall\` succeeds, then remove the app:`,
+    'background-process-may-run': `  Keep ${appName} installed until its background process has ended and \`${product.cliCommandName} uninstall\` has run again, then remove the app:`,
   } satisfies Record<CleanupState, string>;
   const lines: string[] = [
     warning(CALLOUT_RULE),
     accent(heading[cleanup]),
-    dim("  (OpenKnowledge can't delete its own running binary — do this by hand.)"),
+    dim(`  (${appName} can't delete its own running binary — do this by hand.)`),
     '',
   ];
-  if (methods.length === 0) {
+  if (methods.length === 0 && product === DESKTOP_PRODUCTS.oss) {
+    const instruction =
+      platform === 'win32'
+        ? `uninstall ${appName} from Settings → Apps → Installed apps, or delete your unpacked build`
+        : platform === 'linux'
+          ? `remove the ${product.linuxPackageNames.deb} package with your package manager (apt / dnf), or delete your unpacked build`
+          : `Move /Applications/${appName}.app (or your unpacked ${appName} build) to the Trash`;
+    lines.push(`    ${info(appName)} — ${instruction}`);
+  } else if (methods.length === 0) {
     const appFallback =
       platform === 'win32'
         ? 'uninstall from Settings → Apps → Installed apps → OpenKnowledge'
@@ -315,7 +327,7 @@ export async function resolveRecentBrains(input: ResolveRecentBrainsInput): Prom
 async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<string[]> {
   return checkbox({
     message:
-      'Also remove OpenKnowledge from these brains? (Space to toggle, none selected by default)\n' +
+      `Also remove ${removalAppName(currentDesktopProduct())} from these brains? (Space to toggle, none selected by default)\n` +
       '  This stops the server and removes this edition’s brain ID for each selected folder. Other editions keep their IDs.\n' +
       `  Cleanup removes ${OPENKNOWLEDGE_DIR}/ unless it holds another edition’s ID. It also removes editor MCP entries and pre-upgrade history (.git/ok/).\n` +
       `  Your Markdown notes are kept. To set up a folder again, run \`${currentSetUpCommand()}\` there.\n`,
@@ -365,8 +377,7 @@ export interface UninstallResult {
   runFeedbackAfterReport?: () => Promise<void>;
 }
 
-function urlSchemeNote(env: NodeJS.ProcessEnv, execPath: string): string {
-  const { protocolScheme } = DESKTOP_PRODUCTS[runningDesktopProduct(env, execPath)];
+function urlSchemeNote({ protocolScheme }: DesktopProduct): string {
   return dim(
     `The ${protocolScheme}:// URL scheme deregisters itself once the app is removed — no action needed.`,
   );
@@ -377,6 +388,8 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const execPath = opts.execPath ?? process.execPath;
+  const product = DESKTOP_PRODUCTS[runningDesktopProduct(env, execPath)];
+  const appName = removalAppName(product);
   const cwd = resolve(opts.cwd ?? process.cwd());
   const host = opts.host ?? 'github.com';
   const purgeContent = opts.purgeContent ?? false;
@@ -407,7 +420,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
           ? inspectionFailure(inspection)
           : inspection.kind === 'home'
             ? 'Refusing to clean your home directory.'
-            : `No OpenKnowledge brain found at ${escapeDisplayPath(folderPath)}.`,
+            : `No ${appName} brain found at ${escapeDisplayPath(folderPath)}.`,
     });
   }
   const partial = refusals.length > 0;
@@ -463,6 +476,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
         execPath,
         npxCleanup: cleanup === 'finished',
       }),
+      product,
       platform,
       cleanup,
     );
@@ -503,7 +517,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     }
     const heading = partial
       ? 'Only valid folders will be cleaned. Global cleanup will be skipped.'
-      : 'This will remove OpenKnowledge from your machine:';
+      : `This will remove ${appName} from your machine:`;
     process.stderr.write(
       `${accent(heading)}\n\n${formatRemovalPlan(plan)}${attachedBlock}\n\n${warning('This cannot be undone.')}\n\n`,
     );
@@ -519,7 +533,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   if (!opts.json)
     process.stderr.write(
       dim(
-        'Removing OpenKnowledge. If its background process is running, stopping it first can take up to a minute.\n',
+        `Removing ${appName}. If its background process is running, stopping it first can take up to a minute.\n`,
       ),
     );
   const outcome = await runRemoval(plan, {
@@ -556,9 +570,9 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
       : formatRemovalOutcome(outcome),
   ];
   if (!opts.json) {
-    parts.push('', fallbackNote, urlSchemeNote(env, execPath));
+    parts.push('', fallbackNote, urlSchemeNote(product));
     if (cleanup === 'finished') {
-      parts.push('', success("OpenKnowledge's files have been removed from this machine."));
+      parts.push('', success(`${appName}'s files have been removed from this machine.`));
     }
     parts.push('', binaryBlock(cleanup));
   }
@@ -571,13 +585,15 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   };
 }
 
-export function uninstallCommand(): Command {
+export function uninstallCommand(product: DesktopProduct = DESKTOP_PRODUCTS.stable): Command {
   const command = addOutputFormatOptions(
     new Command('uninstall'),
     'Emit a machine-readable plan/outcome (requires --yes or --dry-run)',
   )
     .description(
-      `Remove OpenKnowledge from your machine. This clears credentials, PATH entries, editor MCP configs, skill bundles and app data. Clears app state in ~/${DESKTOP_PRODUCTS.stable.userHomeDirName} (~/${DESKTOP_PRODUCTS.beta.userHomeDirName} on Beta, ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName} on Cloud). Keeps your markdown files. By default, keeps SQLite brains in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER} (or ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} from earlier versions), backups in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} and your authored skills in ~/${OPENKNOWLEDGE_DIR}/skills. Beta and Cloud remove their own brain databases but keep ~/${DESKTOP_PRODUCTS.beta.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} or ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} unless you pass --purge-content. Uninstall always keeps ${sharedHomeEntriesList(true)}, shared by every channel. Prints instructions to remove the app. The CLI stays installed.`,
+      product === DESKTOP_PRODUCTS.oss
+        ? `Remove ${product.productName} from your machine. This clears credentials, PATH entries, editor MCP configs, skill bundles and app data. Keeps your Markdown files. By default, keeps SQLite brains in ~/${product.userHomeDirName}/${LOCAL_BRAINS_FOLDER}, backups in ~/${product.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER}, authored skills and pending folder sync data. Prints instructions to remove the app or unpacked build.`
+        : `Remove OpenKnowledge from your machine. This clears credentials, PATH entries, editor MCP configs, skill bundles and app data. Clears app state in ~/${DESKTOP_PRODUCTS.stable.userHomeDirName} (~/${DESKTOP_PRODUCTS.beta.userHomeDirName} on Beta, ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName} on Cloud). Keeps your markdown files. By default, keeps SQLite brains in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER} (or ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} from earlier versions), backups in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} and your authored skills in ~/${OPENKNOWLEDGE_DIR}/skills. Beta and Cloud remove their own brain databases but keep ~/${DESKTOP_PRODUCTS.beta.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} or ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} unless you pass --purge-content. Uninstall always keeps ${sharedHomeEntriesList(true)}, shared by every channel. Prints instructions to remove the app. The CLI stays installed.`,
     )
     .option(
       '-y, --yes',

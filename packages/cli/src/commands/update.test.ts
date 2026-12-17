@@ -1,4 +1,5 @@
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { type CloudUpdateDeps, cloudUpdateCommand } from './update.ts';
 import { updateWithAppClosed } from './update-next-step.ts';
 
@@ -243,40 +244,54 @@ test('an update refused as ending whose second try finds the app closed says to 
   expect(JSON.parse(result.out).error.code).toBe('app-not-running');
 });
 
-const OSS_REBUILD = 'Rebuild OpenKnowledge-OSS from source to update it.';
-
 test.each([
-  ['the app is closed', 'app', { kind: 'no-app' }, 'app-not-running', OSS_REBUILD],
-  [
-    'the app cannot update from the CLI',
-    'app',
-    { kind: 'bad-request' },
-    'app-update-unsupported',
-    `This version of OpenKnowledge-OSS cannot update from the CLI. ${OSS_REBUILD}`,
-  ],
-  [
-    'the app gave no usable answer',
-    'app',
-    { kind: 'invalid-response' },
-    'app-update-invalid-response',
-    `OpenKnowledge-OSS did not answer the update request (invalid-response). ${OSS_REBUILD}`,
-  ],
-  [
-    'this is the standalone CLI',
-    'cli',
-    undefined,
-    'cli-package-managed',
-    'You’re running the standalone CLI. Reinstall the CLI package to update it (`npm install -g @inkeep/openknowledge@latest`).',
-  ],
+  ['device', undefined],
+  ['configured', 'https://s.example'],
 ] as const)(
-  'OSS update guidance when %s advises a source rebuild instead of a download page',
-  async (_case, installKind, answer, code, message) => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-    const result = await run(async () => installKind, answer, '1.2.3', ['--format', 'json']);
-    expect(result.exit).toBe(69);
-    expect(JSON.parse(result.out)).toEqual({ error: { code, message } });
+  'a %s self-managed install refuses updates without contacting a broker',
+  async (_, origin) => {
+    const helpFor = () =>
+      cloudUpdateCommand({
+        home: '/nowhere',
+        out: () => {},
+        err: () => {},
+        version: '0.0.0-unknown',
+      }).helpInformation();
+    expect(helpFor()).toMatch(/download[\s\S]*--check/);
+    ossInstall(origin);
+    expect(helpFor()).not.toMatch(/--check|download/);
+    for (const check of [false, true]) {
+      const args = check ? ['--check'] : [];
+      const report = await run(async () => 'app', undefined, '0.0.0-unknown', [
+        ...args,
+        '--format',
+        'json',
+      ]);
+      expect(report).toMatchObject({ exit: 69, requested: 0, err: '' });
+      const message = 'Rebuild from newer source and reopen the app.';
+      expect(JSON.parse(report.out)).toEqual({
+        error: { code: 'app-update-unsupported', message },
+      });
+      expect(report.out).not.toMatch(/download|npm install/);
+      expect(updateWithAppClosed(check)).toBe(message);
+      expect(await run(async () => 'app', undefined, '0.0.0-unknown', args)).toEqual({
+        exit: 69,
+        requested: 0,
+        out: '',
+        err: message + '\n',
+      });
+    }
   },
 );
+
+test.each([
+  ['bad-request', 'app-update-unsupported'],
+  ['invalid-response', 'app-update-invalid-response'],
+] as const)('a vendor app answering %s gives manual update guidance', async (kind, code) => {
+  const result = await run(async () => 'app', { kind }, '1.2.3', ['--format', 'json']);
+  expect(result).toMatchObject({ exit: 69, requested: 1, err: '' });
+  expect(JSON.parse(result.out).error).toMatchObject({
+    code,
+    message: expect.stringContaining('https://openknowledge.ai/download'),
+  });
+});

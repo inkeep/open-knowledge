@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { type JoinRow, rowWorkspaceId } from '@/lib/invitations-for-you';
 import { useWorkspacesBeingJoined } from '@/lib/invitations-for-you-actions';
 import { useGuestWorkspace } from './shared-files';
-import { shellQueries, useSignedInAccount } from './shell-data';
+import { shellQueries, skippedAccountQuery, useSignedInAccount } from './shell-data';
 import { shellWorkspaces } from './shell-lists';
 import {
   acknowledgeTopBarJoinFailure,
@@ -31,10 +31,11 @@ interface TopBarJoinOffer {
 export function useTopBarJoinOffer(): TopBarJoinOffer | null {
   const accountId = useSignedInAccount().data?.id ?? null;
   const { route } = useShellListLocation(accountId);
-  const workspacesRead = shellQueries(accountId ?? '').workspaces();
+  const workspacesRead =
+    accountId === null ? skippedAccountQuery : shellQueries(accountId).workspaces();
   const listed = useQuery({ ...workspacesRead, enabled: accountId !== null }).data;
   const workspaces = accountId === null || listed === undefined ? null : shellWorkspaces(listed);
-  const invitationsJoining = useWorkspacesBeingJoined(accountId ?? '', workspacesRead.queryKey);
+  const invitationsJoining = useWorkspacesBeingJoined(accountId, workspacesRead.queryKey);
   const guest = useGuestWorkspace(accountId, route.workspaceAlias, workspaces);
   const joinable = useJoinableWorkspaces(accountId, invitationsJoining, workspaces);
   const joins = useTopBarJoins(accountId);

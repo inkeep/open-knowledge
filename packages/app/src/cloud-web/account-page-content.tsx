@@ -3,7 +3,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router';
 import { createContext, type ReactNode, use, useEffect, useEffectEvent } from 'react';
 import { useAccountSettingsRoot } from '@/lib/account-settings-root';
 import { isDesktopPage } from '@/lib/brain-capabilities';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { settingsPageOpener } from '@/lib/data/settings-write-notice';
 import { useOptionalSavedThemeEditor } from '@/lib/saved-themes-client';
 import { AboutUpdatesSection } from '@/settings/sections/AboutUpdatesSection';
@@ -101,7 +101,9 @@ function AccountProfileContent({ section }: { readonly section: AccountPage }) {
         open={(place) => deletion.open(accountId, place)}
         deleted={() => deletion.deleted(accountId)}
         browserUrl={
-          isDesktopPage() ? new URL(ACCOUNT_PROFILE_PATH, clients().cloudServer).href : null
+          isDesktopPage()
+            ? new URL(ACCOUNT_PROFILE_PATH, configuredClients().cloudServer).href
+            : null
         }
         handlesAccountAnswer={deletion.handlesAccountAnswer}
       />
@@ -200,7 +202,7 @@ function PageContent({ section }: { readonly section: AccountPage }) {
       return section.layer === 'device' ? (
         <DeviceAgentConnections />
       ) : (
-        <AccountAgentConnectionsSection origin={clients().cloudServer} />
+        <AccountAgentConnectionsSection origin={configuredClients().cloudServer} />
       );
     case ACCOUNT_WORKSPACES_PATH:
       return <AccountWorkspacesContent />;

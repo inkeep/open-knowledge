@@ -21,7 +21,7 @@ import { saveBrainWorkBeforeSwitch, useAccountSessionEnded } from '@/lib/brain-s
 import { startEarlyCollaboration } from '@/lib/cloud-startup';
 import { watchCollaborationSignOut } from '@/lib/collaboration-identity';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { useRecordFirstOpen } from '@/lib/data/opened-brains';
 import { queryClient, refreshReads } from '@/lib/data/query-client';
 import { resourceFamilyKey } from '@/lib/data/resource';
@@ -52,9 +52,9 @@ function enteredBrain(
     case 'setting-up':
       return null;
     case 'offline':
-      return isDesktopPage() ? null : offlineRouteEntry(brainPath, clients().cloudServer);
+      return isDesktopPage() ? null : offlineRouteEntry(brainPath, configuredClients().cloudServer);
     default:
-      return answeredCloudBrain(access, clients().cloudServer);
+      return answeredCloudBrain(access, configuredClients().cloudServer);
   }
 }
 

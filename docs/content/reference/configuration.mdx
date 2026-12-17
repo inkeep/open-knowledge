@@ -111,9 +111,11 @@ The desktop app’s command reads and changes the same choice. Use `openknowledg
 
 <PublicOnly otherwise="Internal builds do not update. Build a new copy from source with the same origins.">
 
+OpenKnowledge-OSS, the app you build from source, has no update controls and ignores `updates.mode`: rebuild from newer source and reopen the app. The rest of this section applies to official builds (Stable, Beta, Cloud and official development builds).
+
 In the desktop app, open **About & updates** under **This Mac** in **Settings** (the group is **This PC** on Windows and **This computer** on Linux) to see the installed version, open its release notes or check for an update. **Download and install updates automatically** controls this device whether you are signed in or signed out.
 
-The device file is `settings.yml` in the channel's home folder (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-cloud/settings.yml` for Cloud, `~/.openknowledge-dev/settings.yml` in development). The default for `updates.mode` is `automatic`. To choose manual updates in that file, set the following value.
+The device file is `settings.yml` in the channel's home folder (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-cloud/settings.yml` for Cloud, `~/.openknowledge-dev/settings.yml` for an official development build). The default for `updates.mode` is `automatic`. To choose manual updates in that file, set the following value.
 
 ```yaml
 updates:
@@ -139,7 +141,7 @@ A download already in progress when you turn it off still finishes. On macOS, a 
 
 In the desktop app on Windows, **Terminal shell** in **Settings → Agent connections**, under **This PC**, chooses the shell new terminal tabs start, CLI chats and an in-app agent's terminal sign-in included. It lists **Automatic** and each of **PowerShell 7**, **Windows PowerShell**, **Command Prompt** and **Git Bash** that this computer has. It lists a shell installed under Program Files, the Windows folder or your user folder, and the Git Bash of the Git that `PATH` finds on a local drive, such as a Git for Windows in `C:\Git`, because your terminals already run that Git. A Git Bash elsewhere, such as on a network share, is not listed. **Automatic** runs the first shell it finds: PowerShell 7, then Windows PowerShell, then the command prompt (`cmd.exe`). It also runs a PowerShell 7 that `PATH` finds in another folder.
 
-The choice is the device setting `terminal.windowsShell` in this computer's `settings.yml` (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-cloud/settings.yml` for Cloud, `~/.openknowledge-dev/settings.yml` in development). Its values are `automatic` (the default), `pwsh` (PowerShell 7), `windows_powershell`, `cmd` (Command Prompt) and `git_bash`. The app writes them in that spelling, and still reads `windows-powershell` and `git-bash` in a file an earlier release wrote, replacing them the next time the shell is set. A brain's files cannot set it, and any other value, such as a path to a program, is read as `automatic`. To choose Git Bash in that file, set the following value.
+The choice is the device setting `terminal.windowsShell` in this computer's `settings.yml` (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-cloud/settings.yml` for Cloud, `~/.openknowledge-oss/settings.yml` for OpenKnowledge-OSS, including the default development build, `~/.openknowledge-dev/settings.yml` for an official development build). Its values are `automatic` (the default), `pwsh` (PowerShell 7), `windows_powershell`, `cmd` (Command Prompt) and `git_bash`. The app writes them in that spelling, and still reads `windows-powershell` and `git-bash` in a file an earlier release wrote, replacing them the next time the shell is set. A brain's files cannot set it, and any other value, such as a path to a program, is read as `automatic`. To choose Git Bash in that file, set the following value.
 
 ```yaml
 terminal:

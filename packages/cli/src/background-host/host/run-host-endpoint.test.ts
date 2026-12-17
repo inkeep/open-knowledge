@@ -171,8 +171,10 @@ let releases: (() => void)[];
 beforeEach(() => {
   hostHome = createHostHome();
   writeFileSync(join(hostHome.home, LOCAL_HOST_SANDBOX_MARKER), '');
+  onTestFinished(() => vi.unstubAllEnvs());
   vi.stubEnv('HOME', hostHome.home);
   vi.stubEnv('USERPROFILE', hostHome.home);
+  vi.stubEnv(OK_CHANNEL_ENV, 'cloud');
   clients = [];
   sessions = [];
   streams = [];
@@ -183,8 +185,6 @@ beforeEach(() => {
   releases = [];
   supervisorOptions.length = 0;
 });
-
-afterEach(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   for (const release of releases) release();
@@ -1060,8 +1060,6 @@ test.for([
   'startup holds at most one helper on the locator of $description imported folder',
   async ({ alias, databaseBusy, namingReads }, { task, signal }) => {
     const remaining = startupLocatorDeadline(signal);
-    vi.stubEnv(OK_CHANNEL_ENV, 'cloud');
-    onTestFinished(() => vi.unstubAllEnvs());
     const wiki = await folderBrain('wiki', alias);
     const filename = brainLocatorFileName('cloud');
     const directory = join(wiki.folder, OPENKNOWLEDGE_DIR, LOCAL_DIR);
@@ -2199,10 +2197,6 @@ test.each([
 ])(
   'folder startup with a $reading Diagnostics choice governs aged log removal',
   async ({ yaml, retains, warnings }) => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
     const folder = initializedFolder('notes', 1);
     mkdirSync(hostHome.paths.stateRoot, { recursive: true });
     const settingsFile = join(hostHome.paths.stateRoot, 'settings.yml');
@@ -2331,10 +2325,6 @@ function observeRecordingDelivery() {
 }
 
 test('a brain the Cloud app starts Off pauses and resumes recording in the same server', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
   const folder = folderWithNote('recording');
   const app = await connect(await startAppHost({ env: diagnosticsEnv() }));
   const page = await openPageSession(await readEndpoint(app));
@@ -2477,10 +2467,6 @@ test('a save made while a running brain’s check is held past its bound reaches
 }, 120_000);
 
 test('the replacement app host reaches a surviving local brain server', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
   const env = diagnosticsEnv();
   const brain = await createLocalFolderBrain('folder-recording', {
     stateRoot: hostHome.paths.stateRoot,
@@ -2551,10 +2537,6 @@ test('the replacement app host reaches a surviving local brain server', async ()
 }, 120_000);
 
 test('adoption leaves a terminal brain recording its startup choice', async () => {
-  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
   const env = diagnosticsEnv();
   const terminalFolder = initializedFolder('terminal-recording', 1);
   const terminal = spawn(

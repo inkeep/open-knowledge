@@ -12,7 +12,7 @@ interface BootstrapDeps {
     currentBuild: string,
   ) => SchemaCompatibilityResult;
   publishAppState: (state: AppState) => void;
-  registerIpcHandlers: () => void;
+  registerIpcHandlers: () => void | Promise<void>;
   startPersonalSettings: () => void;
   refreshApplicationMenu: () => void;
   installDockIcon: () => void;
@@ -40,7 +40,7 @@ export async function runBootstrap(deps: BootstrapDeps): Promise<BootstrapResult
   }
 
   deps.publishAppState(appState);
-  deps.registerIpcHandlers();
+  await deps.registerIpcHandlers();
 
   deps.startPersonalSettings();
 

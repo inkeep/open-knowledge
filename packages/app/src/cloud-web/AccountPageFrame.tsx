@@ -12,7 +12,7 @@ import { SettingsSearchResultsPage } from './SettingsSearch';
 import { ShellPage, ShellPageColumn } from './ShellPage';
 import { ShellSignedOutPage } from './ShellPageState';
 import { type AccountSettingsSection, accountPageAvailability } from './settings-sections';
-import { shellQueries, useSignedInAccount } from './shell-data';
+import { shellQueries, skippedAccountQuery, useSignedInAccount } from './shell-data';
 import { shellWorkspaces } from './shell-lists';
 import { useAccountPageHost } from './use-account-settings-pages';
 import { useLandingWorkspace } from './use-landing-workspace';
@@ -22,13 +22,12 @@ function useAccountSettingsWorkspace(signedIn: boolean): string | null | undefin
   const account = useSignedInAccount();
   const accountId = signedIn ? (account.data?.id ?? null) : null;
   const looksUp = accountId !== null && origin === null;
-  const listed = useQuery({ ...shellQueries(accountId ?? '').workspaces(), enabled: looksUp });
+  const listed = useQuery({
+    ...(accountId === null ? skippedAccountQuery : shellQueries(accountId).workspaces()),
+    enabled: looksUp,
+  });
   const workspaces = listed.data === undefined ? null : shellWorkspaces(listed.data);
-  const landing = useLandingWorkspace(
-    accountId ?? '',
-    workspaces ?? [],
-    looksUp && workspaces !== null,
-  );
+  const landing = useLandingWorkspace(accountId, workspaces ?? [], looksUp && workspaces !== null);
   if (origin !== null) return origin.workspace;
   if (!signedIn || account.isError || listed.isError) return null;
   if (accountId === null || workspaces === null || landing.data === undefined) return undefined;

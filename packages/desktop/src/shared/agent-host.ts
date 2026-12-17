@@ -13,6 +13,7 @@ export interface AgentBrain {
   readonly scratchNote: string;
   readonly mcpNote?: string;
   readonly mcpScratchNote?: string;
+  readonly unpinnedMcp?: { readonly note: string; readonly scratchNote: string };
   readonly divergenceNote?: string;
   readonly scratchWorkbench: boolean;
   readonly cli: {
@@ -20,7 +21,11 @@ export interface AgentBrain {
     readonly commandName: string;
     readonly pin: BrainPin;
   };
-  readonly mcp: { readonly command: string; readonly args: readonly string[] };
+  readonly mcp: {
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly env?: Record<string, string>;
+  };
   readonly cloudMcpResource?: string;
   readonly cloudSignInResource?: string;
   readonly homeName?: string;

@@ -3,6 +3,8 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import {
+  currentDesktopProduct,
+  DESKTOP_PRODUCTS,
   HOSTED_CLOUD_MCP_SERVER_NAME,
   RESERVED_PROJECT_SKILL_NAME,
   type TerminalCli,
@@ -98,8 +100,14 @@ export async function cloudMcpForDivergence(
   return {
     name: HOSTED_CLOUD_MCP_SERVER_NAME,
     command: brain.mcp.command,
-    args: ['host', 'mcp-proxy', '--resource', resource],
-    env: [],
+    args: [
+      ...(brain.mcp.env?.ELECTRON_RUN_AS_NODE === '1' ? [brain.cli.command] : []),
+      'host',
+      'mcp-proxy',
+      '--resource',
+      resource,
+    ],
+    env: Object.entries(brain.mcp.env ?? {}).map(([name, value]) => ({ name, value })),
   };
 }
 
@@ -454,8 +462,10 @@ export function createAgentBrains(
       globalDir,
       registry,
       hostFileAccess: false,
-      environmentNote: (threadId, _agentId, route) => {
+      environmentNote: (threadId, _agentId, route, hostedMarker) => {
         const scratch = scratchThreads.has(threadId);
+        if (route === 'mcp' && brain.unpinnedMcp && hostedMarker !== 'stdio-entry-env')
+          return scratch ? brain.unpinnedMcp.scratchNote : brain.unpinnedMcp.note;
         const mcpNote = scratch ? brain.mcpScratchNote : brain.mcpNote;
         if (route === 'mcp' && mcpNote !== undefined) return mcpNote;
         return scratch ? brain.scratchNote : brain.note;
@@ -502,9 +512,13 @@ export function createAgentBrains(
         pin: brain.cli.pin,
         sandboxAccess: signIns,
       },
-      okProjectMcp: sandboxEscalatingAgent,
-      getMcpHttp: () => gatewayMcpFor(brain),
-      getMcpStdioCommand: () => ({ command: brain.mcp.command, args: [...brain.mcp.args] }),
+      getMcpStdioCommand: () => ({ ...brain.mcp, args: [...brain.mcp.args] }),
+      ...(currentDesktopProduct() === DESKTOP_PRODUCTS.oss
+        ? {}
+        : {
+            okProjectMcp: sandboxEscalatingAgent,
+            getMcpHttp: () => gatewayMcpFor(brain),
+          }),
       probeHarnessManagedMcpEntry: async (editorId, agentCwd) =>
         (await import('@inkeep/openknowledge')).probeOwnManagedEditorMcpEntry(editorId, agentCwd),
       resolveCloudMcp: () => cloudMcpForDivergence(current(), getCloudRelease),

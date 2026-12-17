@@ -35,6 +35,12 @@ type RegistryEntry = z.infer<typeof registryEntrySchema>;
 
 type RegistryRead =
   | { readonly kind: 'read'; readonly entries: readonly RegistryEntry[] }
+  | {
+      readonly kind: 'partial';
+      readonly registryPath: string;
+      readonly detail: string;
+      readonly entries: readonly RegistryEntry[];
+    }
   | { readonly kind: 'unreadable'; readonly registryPath: string; readonly detail: string };
 
 export type CloudFolderBindingLookup =
@@ -62,16 +68,18 @@ function readRegistryEntries(stateRoot: string): RegistryRead {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     return { kind: 'unreadable', registryPath, detail: 'not a JSON object' };
   const { bindings } = parsed as { bindings?: unknown };
-  if (!Array.isArray(bindings)) return { kind: 'read', entries: [] };
-  return {
-    kind: 'read',
-    entries: bindings.flatMap((entry) => {
-      const result = registryEntrySchema.safeParse(
-        readStoredBrainKeys(entry, FOLDER_BINDING_BRAIN_KEYS),
-      );
-      return result.success ? [result.data] : [];
-    }),
-  };
+  if (!Array.isArray(bindings))
+    return { kind: 'unreadable', registryPath, detail: 'missing bindings' };
+  const entries: RegistryEntry[] = [];
+  for (const entry of bindings) {
+    const result = registryEntrySchema.safeParse(
+      readStoredBrainKeys(entry, FOLDER_BINDING_BRAIN_KEYS),
+    );
+    if (result.success) entries.push(result.data);
+  }
+  if (entries.length !== bindings.length)
+    return { kind: 'partial', registryPath, detail: 'invalid folder binding', entries };
+  return { kind: 'read', entries };
 }
 
 function canonicalPath(path: string): string | undefined {
@@ -134,7 +142,9 @@ export function otherInstallSyncing(
   ownStateRoot: string,
   callerHome: string = homedir(),
   onUnreadable: (registry: UnreadableOtherInstall) => void = () => {},
+  { failClosedOnUnreadable = false }: { readonly failClosedOnUnreadable?: boolean } = {},
 ): OtherInstallSync | undefined {
+  let unresolved: UnreadableOtherInstall | undefined;
   const own = canonicalPath(ownStateRoot) ?? ownStateRoot;
   const checked = canonicalPath(folder) ?? folder;
   const owners: DesktopOwner[] = Object.keys(CHANNEL_PRODUCTS) as DesktopProductName[];
@@ -152,9 +162,15 @@ export function otherInstallSyncing(
     if ((canonicalPath(stateRoot) ?? stateRoot) === own) continue;
     const productLabel = channel === 'stable' ? desktopChannelLabel(channel) : product.productName;
     const registry = readRegistryEntries(stateRoot);
-    if (registry.kind === 'unreadable') {
-      onUnreadable({ productLabel, registryPath: registry.registryPath, detail: registry.detail });
-      continue;
+    if (registry.kind !== 'read') {
+      const problem = {
+        productLabel,
+        registryPath: registry.registryPath,
+        detail: registry.detail,
+      };
+      unresolved ??= problem;
+      onUnreadable(problem);
+      if (registry.kind === 'unreadable') continue;
     }
     for (const entry of registry.entries) {
       const synced = canonicalPath(entry.folder) ?? entry.folder;
@@ -169,6 +185,10 @@ export function otherInstallSyncing(
         };
     }
   }
+  if (failClosedOnUnreadable && unresolved)
+    throw new Error(
+      `Could not check which folders ${unresolved.productLabel} syncs. Check ${unresolved.registryPath} before using this folder.`,
+    );
   return undefined;
 }
 

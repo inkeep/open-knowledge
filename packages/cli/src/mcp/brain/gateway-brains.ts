@@ -17,6 +17,7 @@ export interface GatewayBrainsOptions {
   readonly local: LocalBrains;
   readonly discover: () => LocalBrainEntry[] | Promise<LocalBrainEntry[]>;
   readonly startingPlace?: AskStartingPlace;
+  readonly selectedServer?: string | null;
   readonly cloud?: RemoteBrains;
   readonly stateRoot?: string;
   readonly maxViews?: number;
@@ -83,6 +84,7 @@ export function createGatewayBrains(options: GatewayBrainsOptions): GatewayBrain
         ...(options.stateRoot !== undefined ? { stateRoot: options.stateRoot } : {}),
         ...(options.cloud !== undefined ? { cloud: options.cloud } : {}),
         ...(options.deferRemoteCatalog === true ? { deferRemoteCatalog: true } : {}),
+        ...(options.selectedServer !== undefined ? { selectedServer: options.selectedServer } : {}),
         ...(options.startingPlace !== undefined ? { startingPlace: options.startingPlace } : {}),
         scopedCaller: scope.connectionId !== undefined,
         ...(options.createLocalBrain !== undefined

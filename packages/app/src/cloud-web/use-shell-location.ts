@@ -5,7 +5,7 @@ import { useBrowserBrainName } from '@/lib/brain-capabilities';
 import { getBrainScope, subscribeBrainScope } from '@/lib/brain-scope';
 import { isAccountPageRoute } from './account-return';
 import type { SettingsView } from './settings-sections';
-import { shellQueries } from './shell-data';
+import { shellQueries, skippedAccountQuery } from './shell-data';
 import { type ShellBrain, type ShellBrainIdentity, shellWorkspaces } from './shell-lists';
 import type { ShellOpenBrain } from './shell-notifications';
 import {
@@ -138,9 +138,9 @@ export function useShellListLocation(accountId: string | null) {
 
 export function useShellWorkspace(accountId: string | null) {
   const { route, cloud, brain } = useShellListLocation(accountId);
-  const queries = shellQueries(accountId ?? '');
+  const queries = accountId === null ? null : shellQueries(accountId);
   const workspaces = useQuery({
-    ...queries.workspaces(),
+    ...(queries?.workspaces() ?? skippedAccountQuery),
     enabled: cloud === null && accountId !== null && route.workspaceAlias !== null,
   });
   const workspace =

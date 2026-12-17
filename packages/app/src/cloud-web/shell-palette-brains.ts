@@ -23,6 +23,7 @@ import {
   brainFilterQueryKeys,
   brainSearchQueryKey,
   brainSearchRequest,
+  skippedAccountQuery,
   useSignedInAccount,
 } from './shell-data';
 import { matchesShellBrain, shellBrains } from './shell-lists';
@@ -127,11 +128,11 @@ export function useShellPaletteBrainSwitch(): PaletteBrainSwitch | null {
   const fallback = useRouteWorkspace(shell.workspace === undefined ? resolved.alias : null);
   const workspace = shell.workspace ?? fallback.workspace ?? undefined;
   const workspaces = useQuery({
-    ...shell.queries.workspaces(),
+    ...(shell.queries?.workspaces() ?? skippedAccountQuery),
     enabled: accountId !== null && resolved.alias !== null && workspace === undefined,
   });
   const brains = useQuery({
-    ...shell.queries.brains(workspace?.workspaceId ?? ''),
+    ...(shell.queries?.brains(workspace?.workspaceId ?? '') ?? skippedAccountQuery),
     enabled: workspace !== undefined,
   });
   const settings = useShellPaletteSettings();

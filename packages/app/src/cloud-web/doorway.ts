@@ -122,6 +122,7 @@ async function followDestination(
 }
 
 export async function enterByTheDoorway(): Promise<never> {
+  if (clients().kind === 'device') return landOnThisComputer();
   return followDestination(await settleBareDoorway(doorwayReads), '/');
 }
 
@@ -129,6 +130,7 @@ export async function enterWorkspaceById(
   workspaceId: string,
   signInReturn = workspacePathById(workspaceId),
 ): Promise<{ readonly accountId: string }> {
+  if (clients().kind === 'device') return landOnThisComputer();
   const destination = await settleDoorway({ kind: 'workspace-by-id', workspaceId }, doorwayReads);
   if (destination.kind === 'not-listed') return { accountId: destination.accountId };
   return followDestination(destination, signInReturn);
@@ -140,6 +142,7 @@ export async function enterWorkspaceSettingsById(
   signInReturn: string,
   checkoutStart: BillingCheckoutStart | null,
 ): Promise<void> {
+  if (clients().kind === 'device') return landOnThisComputer();
   const destination = await settleDoorway(
     { kind: 'workspace-settings-by-id', workspaceId, section },
     doorwayReads,

@@ -203,6 +203,15 @@ afterEach(() => {
   host.cloudWindow = false;
 });
 
+test('device mode neither offers conversion nor asks Cloud about progress', () => {
+  const cloud = showLocalDesktopBrain();
+  if (!window.okDesktop) throw new Error('Missing bridge');
+  Object.assign(window.okDesktop.config, { cloudServer: null });
+  renderHeader();
+  expect(moveToCloudInHeader()).toBeNull();
+  expect(cloud.convertStatus).not.toHaveBeenCalled();
+});
+
 describe('The regular edition', () => {
   test('a local brain offers Move to cloud in OpenKnowledge and OpenKnowledge Beta', () => {
     showLocalDesktopBrain({ mcpLauncher: 'standard' });

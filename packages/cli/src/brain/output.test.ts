@@ -7,6 +7,7 @@ import { EXEC_REFUSAL_CODES } from '@inkeep/openknowledge-server/brain-tool-defi
 import { expect, test } from 'vitest';
 import { refusalOf } from '../../../server/src/bash/refusals.ts';
 import { commitFailure } from '../../../server/src/mcp/brain/shared/commit-failure.ts';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import type { OutputFormat } from '../output-format.ts';
 import exitCodes from './exit-codes.json' with { type: 'json' };
 import { printBrainResult } from './output.ts';
@@ -759,3 +760,22 @@ test('a local invalid-arguments refusal does not blame the CLI version', () => {
   expect(r.code).toBe(64);
   expect(r.err).not.toContain('openknowledge status');
 });
+
+test.each([409, undefined])(
+  'a self-managed CLI explains the rebuild for outdated replies with status %s',
+  (status) => {
+    ossInstall('https://s.example');
+    const error = {
+      code: 'client-outdated',
+      message: 'Download the app',
+      ...(status === undefined ? {} : { status }),
+    };
+    const printed = result('exec', { error }, 'json');
+    expect(printed.code).toBe(78);
+    expect(JSON.parse(printed.out).error.message).toMatch(/Rebuild from newer source/);
+    expect(printed.out).not.toMatch(/download|openknowledge-oss update/i);
+    expect(
+      result('exec', { error: { code: 'conflict', status: 409, message: 'conflict' } }).code,
+    ).toBe(65);
+  },
+);

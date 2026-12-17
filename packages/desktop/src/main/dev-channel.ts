@@ -2,17 +2,21 @@ import {
   DESKTOP_PRODUCTS,
   type DesktopProductName,
   defaultToDevChannel,
+  type InstalledDesktopProductName,
   OK_CHANNEL_ENV,
-  type PackagedDesktopProductName,
   resolveDesktopProductName,
 } from '@inkeep/openknowledge-core/constants/product';
 
 export function applyUnpackagedDevChannel(
   env: Record<string, string | undefined>,
   isPackaged: boolean,
-  variantProduct: PackagedDesktopProductName,
+  variantProduct: InstalledDesktopProductName,
 ): void {
   if (isPackaged) return;
+  if (variantProduct === 'oss') {
+    env[OK_CHANNEL_ENV] = variantProduct;
+    return;
+  }
   if (env.OK_DESKTOP_E2E_SMOKE !== '1') {
     defaultToDevChannel(env);
     return;
@@ -24,17 +28,17 @@ export function applyUnpackagedDevChannel(
 
 export function desktopChannel(
   isPackaged: boolean,
-  variantProduct: PackagedDesktopProductName,
+  variantProduct: InstalledDesktopProductName,
   env: Record<string, string | undefined> = process.env,
 ): DesktopProductName {
-  return isPackaged || !env[OK_CHANNEL_ENV]?.trim()
+  return variantProduct === 'oss' || isPackaged || !env[OK_CHANNEL_ENV]?.trim()
     ? variantProduct
     : resolveDesktopProductName(env);
 }
 
 export function desktopProtocolScheme(
   isPackaged: boolean,
-  variantProduct: PackagedDesktopProductName,
+  variantProduct: InstalledDesktopProductName,
   env: Record<string, string | undefined> = process.env,
 ): string {
   return DESKTOP_PRODUCTS[desktopChannel(isPackaged, variantProduct, env)].protocolScheme;

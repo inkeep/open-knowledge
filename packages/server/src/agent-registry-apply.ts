@@ -1,6 +1,7 @@
 import {
   type ApplyReport,
   buildConnectionsView,
+  currentDesktopProduct,
   EMPTY_DETECTION_SNAPSHOT,
   type EnvTier,
   emptyProbeSnapshot,
@@ -12,7 +13,6 @@ import {
   type StepExecutor,
 } from '@inkeep/openknowledge-core';
 import { getLogger } from './logger.ts';
-import { BUNDLE_SKILL_NAME } from './skill-bundles.ts';
 import { writeBundleDecision } from './skill-state.ts';
 
 const log = getLogger('agent-registry-apply');
@@ -86,11 +86,13 @@ export async function applyAgentRegistryIntents(
         ? false
         : null;
   if (record !== null) {
-    await writeBundleDecision(decisionHome, BUNDLE_SKILL_NAME.discovery, record).catch(
-      (err: unknown) => {
-        log.warn({ err }, 'user-skill decision not recorded');
-      },
-    );
+    await writeBundleDecision(
+      decisionHome,
+      currentDesktopProduct().discoverySkillDirName,
+      record,
+    ).catch((err: unknown) => {
+      log.warn({ err }, 'user-skill decision not recorded');
+    });
   }
 
   return { report, snapshot: await safeSnapshot(options.snapshot, options.env) };

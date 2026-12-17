@@ -9,7 +9,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { CreateWorkspaceActions, mayCreate } from './CreateWorkspaceActions';
 import type { CreateFormEvent, CreateFormState, CreateNameProblem } from './create-form-state';
 import { NewsletterField, PersonNameField } from './PersonFields';
@@ -110,7 +110,7 @@ function TeamFields({
   };
   const nameErrorId = `${ids}-name-error`;
   const urlId = `${ids}-url`;
-  const host = new URL(clients().cloudServer).host;
+  const host = new URL(configuredClients().cloudServer).host;
   return (
     <div className="flex flex-col gap-4" data-testid="setup-team-fields">
       <Field data-invalid={nameProblem !== null}>

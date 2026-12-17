@@ -1,8 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import type { BundleStateFile } from '@inkeep/openknowledge';
-import { ACP_LAUNCH_FAILURE_LOG } from '@inkeep/openknowledge-core';
+import {
+  ACP_LAUNCH_FAILURE_LOG,
+  DESKTOP_PRODUCTS,
+  OK_CHANNEL_ENV,
+} from '@inkeep/openknowledge-core';
 import { windowsSegmentHazard } from '@inkeep/openknowledge-core/asset-naming';
+import { selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import { nativeMcpResource } from '@inkeep/openknowledge-core/cloud-auth';
 import { homeKey, type PlaceRef } from '@inkeep/openknowledge-core/names';
 import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
@@ -121,6 +126,7 @@ export function agentBrainFor(input: {
   const { key, pin, envPin } = brainAddress(input.project);
   const stateDir = join(agentStateRoot(input.home), ...stateFolders(input.project));
   const command = input.cliCommandName;
+  const oss = command === DESKTOP_PRODUCTS.oss.cliCommandName;
   const noteFor = (folder: string) =>
     `The user's brain is "${input.name}", stored in OpenKnowledge. ${folder} ` +
     'When the user asks about their files, documents, or brain, they mean this ' +
@@ -146,22 +152,32 @@ export function agentBrainFor(input: {
   const scratchNote = home
     ? homeNote
     : noteFor('Your working folder is a scratch workbench, not the brain.');
-  const mcpNoteFor = (folder: string) =>
+  const mcpFolder =
+    'Your working folder is a synced copy of the brain. It can lag behind, and edits made there are not ' +
+    'attributed to you, so do not read, search or edit its files directly. Use the brain skills in your own skills folder there.';
+  const mcpScratch = 'Your working folder is a scratch workbench, not the brain.';
+  const mcpNoteFor = (folder: string, selection: 'pinned' | 'unpinned') =>
     `The user's brain is "${input.name}", stored in OpenKnowledge. ${folder} ` +
     'Use the connected OpenKnowledge brain MCP tools to read and change this brain. ' +
-    'The MCP is already pinned to this brain. Use its skills tool to discover brain skills and its exec tool to read their files.';
+    (selection === 'pinned'
+      ? 'The MCP is already pinned to this brain. '
+      : "List brains with the brains tool and pass this brain's qualified name as brain. ") +
+    'Use its skills tool to discover brain skills and its exec tool to read their files.';
   const mcpScratchNote = home
     ? `No OpenKnowledge brain is open. ${scratchRule} ` +
       'Use the OpenKnowledge MCP brains tool to list or create a brain when the user asks for one.' +
       workspaceNote
-    : mcpNoteFor('Your working folder is a scratch workbench, not the brain.');
+    : mcpNoteFor(mcpScratch, 'pinned');
   return {
     key,
     workDir: input.syncedFolder ?? stateDir,
     stateDir,
     scratchWorkbench: input.syncedFolder === null,
-    note:
-      input.syncedFolder === null
+    note: oss
+      ? input.syncedFolder === null
+        ? mcpScratchNote
+        : mcpNoteFor('This folder is a synced copy. Use the MCP tools for brain files.', 'pinned')
+      : input.syncedFolder === null
         ? scratchNote
         : noteFor(
             'Your working folder is a synced copy of the brain. It can lag behind, and edits made there ' +
@@ -171,15 +187,16 @@ export function agentBrainFor(input: {
               `\`nextCursor\` back as \`--op.cursor\` until it is \`null\`, and read one ` +
               `with \`${command} exec 'cat <path>'\`.`,
           ),
-    scratchNote,
-    mcpNote:
-      input.syncedFolder === null
-        ? mcpScratchNote
-        : mcpNoteFor(
-            'Your working folder is a synced copy of the brain. It can lag behind, and edits made there are not ' +
-              'attributed to you, so do not read, search or edit its files directly. Use the brain skills in your own skills folder there.',
-          ),
+    scratchNote: oss ? mcpScratchNote : scratchNote,
+    mcpNote: input.syncedFolder === null ? mcpScratchNote : mcpNoteFor(mcpFolder, 'pinned'),
     mcpScratchNote,
+    ...(oss &&
+      !home && {
+        unpinnedMcp: {
+          note: mcpNoteFor(input.syncedFolder === null ? mcpScratch : mcpFolder, 'unpinned'),
+          scratchNote: mcpNoteFor(mcpScratch, 'unpinned'),
+        },
+      }),
     divergenceNote: home
       ? `No OpenKnowledge brain is open. ${scratchRule} ` +
         'The local OpenKnowledge tool contract is too old for Cloud brains. ' +
@@ -189,7 +206,14 @@ export function agentBrainFor(input: {
         'List brains through the appropriate MCP and select this brain by its name. ' +
         `The bundled \`${command}\` command is outdated for Cloud brains in this session.`,
     cli: { command: input.cliCommand, commandName: command, pin: envPin },
-    mcp: { command: input.cliPath, args: ['mcp', ...pin] },
+    mcp:
+      oss && input.cliPath.endsWith('.mjs')
+        ? {
+            command: process.execPath,
+            args: [input.cliPath, 'mcp', ...pin],
+            env: { ELECTRON_RUN_AS_NODE: '1', [OK_CHANNEL_ENV]: 'oss' },
+          }
+        : { command: input.cliPath, args: ['mcp', ...pin] },
     ...(home && input.name !== '' ? { homeName: input.name } : {}),
   };
 }
@@ -206,8 +230,15 @@ export function agentCloudResources(
   savedPointer: () => { readonly resource: string } | undefined,
   signInOrigin: string | undefined,
 ): Pick<AgentBrain, 'cloudMcpResource' | 'cloudSignInResource'> {
+  const selected = selectedCloudServer();
+  if (selected === null) return {};
   const cloudMcpResource = agentCloudMcpResource(cloudOrigin, savedPointer);
-  if (cloudMcpResource !== undefined) return { cloudMcpResource };
+  if (
+    cloudMcpResource !== undefined &&
+    (selected === undefined || URL.parse(cloudMcpResource)?.origin === selected)
+  )
+    return { cloudMcpResource };
+  if (selected !== undefined && signInOrigin !== selected) return {};
   return signInOrigin === undefined ? {} : { cloudSignInResource: nativeMcpResource(signInOrigin) };
 }
 

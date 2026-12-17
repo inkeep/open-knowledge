@@ -70,6 +70,7 @@ export function createHostHome(): HostHome {
       HOME: home,
       USERPROFILE: home,
       OPENKNOWLEDGE_CHANNEL: 'cloud',
+      OK_DESKTOP_HOST_DEVICE: undefined,
       OK_LOCAL_DEV_PROFILE: home,
       [TEST_STOP_HOLD_ENV]: join(home, STOP_HOLD_FILE),
     },

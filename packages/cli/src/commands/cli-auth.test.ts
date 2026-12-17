@@ -17,6 +17,7 @@ import {
 } from '@inkeep/openknowledge-core/cloud-auth';
 import { writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { ended } from '../brain-checks/brain-checks.test-helper.ts';
 import { launchCloudLoginUrl } from './browser.ts';
 
@@ -1086,3 +1087,19 @@ it.each([false, true])(
     expect(readCliCloudPointer(directory)?.resource).toBe(`${origin}/v1/mcp`);
   },
 );
+
+it('OSS leaves another terminal server dormant during recovery and logout', async () => {
+  const directory = ossInstall('https://s.example');
+  const resource = 'https://b.example/mcp';
+  const { store, records } = revocationStore({ [resource]: signedIn('fixture') });
+  const reads = vi.spyOn(store, 'read');
+  await mkdir(cliCloudStateDirectory(directory), { recursive: true });
+  const bytes = JSON.stringify({ resource, issuer: ISSUER, keyringService: 'other' });
+  await writeFile(cliCloudPointerPath(directory), bytes);
+  const auth = createCliCloudAuth(directory, { store });
+  expect(await auth.pointer()).toBeUndefined();
+  expect(await auth.logout()).toBe('revoked');
+  expect(reads).not.toHaveBeenCalled();
+  expect(records.has(resource)).toBe(true);
+  expect(await readFile(cliCloudPointerPath(directory), 'utf8')).toBe(bytes);
+});

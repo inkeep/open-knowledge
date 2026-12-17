@@ -85,6 +85,13 @@ export const NATIVE_MENU_LABELS = {
     'Your Markdown files are unchanged. OpenKnowledge can rebuild the database from them. Anything that existed only in the missing database, such as edits that were never written to the files, can\u2019t be recovered.',
   reimportDatabaseConfirm: 'Re-import from Files',
   reimportDatabaseCancel: 'Cancel',
+  ossConflict:
+    'Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN.',
+  ossDevice:
+    'Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud',
+  ossDeviceLabel: 'Local brains only',
+  ossNeedsStable:
+    'Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS.',
   retiredHomeHeldTitle: '{appName} can\u2019t finish updating yet',
   retiredHomeHeldDetail:
     'An earlier version of {appName} is still running, so the brains, comments and history on this computer can\u2019t move to this version yet. Nothing was moved. Close the AI tools that use {appName}, quit every other copy of {appName}, then open {appName} again. Still running:',

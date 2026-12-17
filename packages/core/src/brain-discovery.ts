@@ -26,10 +26,12 @@ export {
 export { CLOUD_DESKTOP, resolveDesktopProductName } from './constants/product.ts';
 export { DEFAULT_SERVER_HOST } from './constants/server.ts';
 export { MACHINE_ID_FILENAME } from './constants/shared-home-entries.ts';
+export { readDesktopBuild, readOssServeBuild } from './desktop-install.ts';
 export {
   type FederatedMcpPointer,
   namesRetiredSignInService,
   readFederatedMcpPointer,
+  selectedCloudServer,
 } from './federated-mcp-pointer.ts';
 export {
   EARLIER_LOCAL_PROJECTS_FOLDER,

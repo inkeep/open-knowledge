@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type JoinRow, rowWorkspaceId, splitInvitationsForYou } from '@/lib/invitations-for-you';
 import type { JoinedInvitation } from '@/lib/invitations-for-you-actions';
-import { shellQueries } from './shell-data';
+import { shellQueries, skippedAccountQuery } from './shell-data';
 import type { ShellWorkspace } from './shell-lists';
 
 export interface JoinableWorkspaces {
@@ -14,10 +14,16 @@ export function useJoinableWorkspaces(
   joining: readonly JoinedInvitation[],
   workspaces: readonly ShellWorkspace[] | null,
 ): JoinableWorkspaces | null {
-  const queries = shellQueries(accountId ?? '');
+  const queries = accountId === null ? null : shellQueries(accountId);
   const signedIn = accountId !== null;
-  const invitations = useQuery({ ...queries.invitationsForYou(), enabled: signedIn });
-  const company = useQuery({ ...queries.companyWorkspaces(), enabled: signedIn });
+  const invitations = useQuery({
+    ...(queries?.invitationsForYou() ?? skippedAccountQuery),
+    enabled: signedIn,
+  });
+  const company = useQuery({
+    ...(queries?.companyWorkspaces() ?? skippedAccountQuery),
+    enabled: signedIn,
+  });
   if (!signedIn || invitations.data === undefined || company.data === undefined) return null;
   const joinedOrJoining = new Set(
     [...joining, ...(workspaces ?? [])].map((workspace) => workspace.workspaceId),

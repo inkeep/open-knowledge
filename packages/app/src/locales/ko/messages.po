@@ -2440,6 +2440,9 @@ msgstr "에이전트 대화 기록"
 msgid "Agents"
 msgstr "에이전트"
 
+msgid "Agents can access brains on this computer"
+msgstr "에이전트가 이 컴퓨터의 브레인에 접근할 수 있습니다"
+
 msgid "Agents connected over MCP don't get this skill: {reasonText}"
 msgstr "MCP를 통해 연결된 에이전트는 이 스킬을 받지 않습니다: {reasonText}"
 
@@ -4082,6 +4085,9 @@ msgstr "연결 오류. 다시 시도하세요."
 
 msgid "Connection lost"
 msgstr "연결이 끊어짐"
+
+msgid "Connection mode"
+msgstr "연결 모드"
 
 msgid "Contemplating…"
 msgstr "숙고 중…"
@@ -8467,6 +8473,9 @@ msgstr "불러오는 중…"
 msgid "Local and Cloud brains"
 msgstr "로컬 및 클라우드 브레인"
 
+msgid "Local brains only"
+msgstr "로컬 브레인만 사용"
+
 msgid "Local brains record server logs, timing traces and a lost-edit guard log that contains no page text. The app also keeps a recording for each brain you open, which a bug report includes only when you tick Detailed diagnostics. Turning this off stops new recordings and deletes that recording, but a report you choose to send can still include earlier files."
 msgstr "로컬 브레인은 서버 로그, 소요 시간 추적 기록, 편집 내용 손실 방지 로그를 기록합니다. 손실 방지 로그에는 페이지 텍스트가 포함되지 않습니다. 앱은 여는 각 브레인의 기록도 보관하며, 버그 보고서에는 상세 진단을 선택한 경우에만 포함됩니다. 이 설정을 끄면 새 기록이 중단되고 해당 기록이 삭제되지만, 직접 보내기로 한 보고서에는 이전 파일이 포함될 수 있습니다."
 
@@ -10332,6 +10341,9 @@ msgstr "링크 열기"
 msgid "Open link in a new tab or window"
 msgstr "새 탭 또는 새 창에서 링크 열기"
 
+msgid "Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS."
+msgstr "기존 데이터를 옮기려면 OpenKnowledge Stable을 한 번 연 다음 OpenKnowledge-OSS를 다시 여세요."
+
 msgid "Open original"
 msgstr "원본 열기"
 
@@ -11421,6 +11433,9 @@ msgstr "지금 종료 후 다시 시작하여 설치하거나, 다음에 OpenKno
 msgid "Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it."
 msgstr "종료 후 다시 시작하면 설치됩니다. 설치를 승인하려면 암호를 입력해야 합니다. 다시 시작하지 않고 종료하면 설치되지 않습니다."
 
+msgid "Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN."
+msgstr "메뉴 막대나 시스템 트레이의 아이콘까지 포함해 OpenKnowledge-OSS를 완전히 종료한 다음 원하는 OK_CLOUD_ORIGIN 값으로 다시 여세요."
+
 msgid "Quit OpenKnowledge?"
 msgstr "OpenKnowledge를 종료할까요?"
 
@@ -11534,6 +11549,9 @@ msgstr "준비됨. {waitingFilesAtReady, plural, other {파일 #개에 아직 �
 
 msgid "Reasons before acting"
 msgstr "행동하기 전에 생각합니다"
+
+msgid "Rebuild from newer source and reopen the app"
+msgstr "더 최신 소스 코드로 다시 빌드하고 앱을 다시 여세요"
 
 msgid "Rebuilt this brain from its folder"
 msgstr "폴더에서 이 브레인을 다시 만들었습니다"
@@ -12830,6 +12848,9 @@ msgstr "세션"
 
 msgid "Set draft aside"
 msgstr "초안 따로 보관"
+
+msgid "Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud"
+msgstr "Cloud에 연결하려면 OK_CLOUD_ORIGIN을 설정하고, 메뉴 막대나 시스템 트레이의 아이콘까지 포함해 OpenKnowledge-OSS를 완전히 종료한 다음 앱을 다시 여세요"
 
 msgid "Set up a workspace"
 msgstr "워크스페이스 설정"
@@ -16128,6 +16149,9 @@ msgstr "이 버전에서는 저장된 초안을 읽을 수 없습니다. 초안�
 
 msgid "This version can't save to the cloud anymore"
 msgstr "이 버전은 더 이상 클라우드에 저장할 수 없습니다"
+
+msgid "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app."
+msgstr "이 버전은 더 이상 클라우드에 저장할 수 없습니다. 더 최신 소스 코드로 다시 빌드하고 앱을 다시 여세요."
 
 msgid "This version can't save to the cloud anymore. Update to keep working."
 msgstr "이 버전은 더 이상 클라우드에 저장할 수 없습니다. 계속 작업하려면 업데이트하세요."

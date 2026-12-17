@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { AGENT_ASKS_USER } from '@inkeep/openknowledge-core/brain-discovery';
+import { AGENT_ASKS_USER, selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import { currentCloudBrainUrl } from '@inkeep/openknowledge-core/cloud-brain-url';
 import {
   type CloudFolderRecoveryLifecycle,
@@ -41,6 +41,7 @@ import {
   SAVED_STATE_FOLDER_METHODS,
 } from '../background-host/sync/folder-sync-running.ts';
 import { inheritedBrainOptionValue } from '../brain/brain-option.ts';
+import { bindingOnServer } from '../brain/folder-binding.ts';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
 import { brainCliProduct } from '../brain/running-product.ts';
 import {
@@ -116,6 +117,7 @@ export interface FolderSyncControl {
 }
 
 export interface FolderSyncDeps {
+  readonly env?: NodeJS.ProcessEnv;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly cwd: string;
@@ -840,6 +842,13 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
     }
     const here = deps.bindingAt(commandCwd());
     if (here !== null) {
+      if (!bindingOnServer(here, selectedCloudServer(deps.env)))
+        return fail(
+          json,
+          'brain-required',
+          'Choose a brain on the selected server with --brain.',
+          EXIT.usage,
+        );
       const binding = listed.find((entry) => sameBrain(entry, here)) ?? null;
       return { projectUrl: binding?.projectUrl ?? here, binding };
     }

@@ -16,8 +16,23 @@ export function cloudServerArg(server: CloudServer): string {
 }
 
 export function cloudServerOf(argv: readonly string[]): CloudServer | undefined {
-  const value = argv
-    .find((arg) => arg.startsWith(CLOUD_SERVER_ARG_PREFIX))
-    ?.slice(CLOUD_SERVER_ARG_PREFIX.length);
-  return value === undefined ? undefined : canonicalCloudServer(value);
+  const servers = argv.filter((arg) => arg.startsWith(CLOUD_SERVER_ARG_PREFIX));
+  return servers.length === 1
+    ? canonicalCloudServer(servers[0].slice(CLOUD_SERVER_ARG_PREFIX.length))
+    : undefined;
+}
+
+export function windowPolicy(argv: readonly string[]) {
+  const modes = argv.filter((arg) => /^--ok-cloud-(device|server)(=|$)/.test(arg));
+  const updates = argv.filter((arg) => /^--ok-update-eligibility(=|$)/.test(arg));
+  const cloudServer = modes[0] === '--ok-cloud-device=1' ? null : cloudServerOf(modes);
+  if (modes.length !== 1 || cloudServer === undefined)
+    throw new Error("A desktop window was opened without the app's Cloud server.");
+  const updateEligibility = updates[0]?.slice('--ok-update-eligibility='.length);
+  if (
+    updates.length !== 1 ||
+    (updateEligibility !== 'self-managed' && updateEligibility !== 'vendor')
+  )
+    throw new Error('Invalid update eligibility for this window.');
+  return { cloudServer, updateEligibility } as const;
 }

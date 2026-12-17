@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import {
   currentDesktopProduct,
   DESKTOP_PRODUCTS,
@@ -23,6 +24,7 @@ import {
   createCloudCredentialStore,
   type KeyringEntryLike,
 } from '@inkeep/openknowledge-core/cloud-auth';
+import { bindingStateDir, CustodyStore } from '@inkeep/openknowledge-daemon';
 import {
   BUNDLE_SKILL_NAME,
   MCP_SERVER_NAME,
@@ -34,6 +36,7 @@ import {
   clearHostSignInCredentials,
   clearTokenFromAllBackends,
 } from '../auth/github-credential-cleanup.ts';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { cloudSkillDir } from '../integrations/cloud-skill-roots.ts';
 import { DESKTOP_UPDATER_CACHE_DIR_NAME } from '../integrations/desktop-state.ts';
 import { discoverySkillBaseHash } from '../integrations/discovery-skill-index.ts';
@@ -597,6 +600,78 @@ describe('buildUninstallPlan — the global directory', () => {
 });
 
 describe('runRemoval — uninstall end to end', () => {
+  test('ordinary OSS removal keeps an unsent folder edit after sync stops', async () => {
+    const home = ossInstall();
+    const root = join(home, '.openknowledge-oss');
+    const binding = {
+      projectUrl: 'https://selected.test/brains/p1',
+      folder: join(home, 'Notes'),
+      principalId: null,
+      undrained: true,
+    };
+    const registry = join(root, 'background', 'folder-bindings.json');
+    write(registry, JSON.stringify({ version: 1, bindings: [binding] }));
+    const state = bindingStateDir(binding.projectUrl, binding.folder);
+    expect(dirname(state)).toBe(join(root, 'daemon'));
+    mkdirSync(state, { recursive: true });
+    const path = join(state, 'custody.db');
+    const bytes = new TextEncoder().encode('unsent local edit');
+    const store = CustodyStore.open(path);
+    try {
+      store.captureFile({ workspaceId: 'p1', docId: 'd1' }, 'note.md', bytes, 'unsent-before-hold');
+    } finally {
+      store.close();
+    }
+    const log = join(root, 'logs', 'old.log');
+    write(log, 'log');
+    const outcome = await runRemoval(
+      buildUninstallPlan(baseInput(home, { markers: [] })),
+      stubDeps(),
+    );
+    expect(outcome.failed).toEqual([]);
+    expect(existsSync(log)).toBe(false);
+    expect(JSON.parse(readFileSync(registry, 'utf8')).bindings).toEqual([binding]);
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      expect(
+        db
+          .prepare(
+            'SELECT rel_path, bytes, reason FROM recovery_version WHERE workspace_id = ? AND doc_id = ?',
+          )
+          .get('p1', 'd1'),
+      ).toEqual({
+        rel_path: 'note.md',
+        bytes,
+        reason: 'unsent-before-hold',
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  test('ordinary OSS removal preserves brain data, backups and shared state', async () => {
+    const home = ossInstall();
+    const root = join(home, '.openknowledge-oss');
+    const kept = [
+      join(root, 'brains', 'notes', 'project.sqlite'),
+      join(root, 'projects', 'earlier', 'project.sqlite'),
+      join(root, 'backups', 'notes', 'saved', 'project.sqlite'),
+      join(root, 'skills', 'research', 'SKILL.md'),
+      join(root, 'background', 'folder-bindings.json'),
+      join(home, '.openknowledge', 'skills', 'shared', 'SKILL.md'),
+      join(home, '.openknowledge', 'brains', 'vendor', 'project.sqlite'),
+    ];
+    for (const path of kept) write(path, path);
+    const log = join(root, 'logs', 'old.log');
+    write(log, 'log');
+    const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+    const outcome = await runRemoval(plan, stubDeps());
+    expect(outcome.failed).toEqual([]);
+    expect(existsSync(log)).toBe(false);
+    for (const path of kept) expect(readFileSync(path, 'utf8')).toBe(path);
+    expect(plan.ops.find((op) => op.path === root)?.label).toContain('~/.openknowledge-oss/brains');
+  });
+
   test('names the projects store an earlier version made as the one it keeps', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
