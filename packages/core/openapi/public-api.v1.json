@@ -11304,165 +11304,6 @@
         "required": ["path", "text"],
         "description": "A file in a brain skill."
       },
-      "SkillWritten": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Skill name, unique in the brain."
-          },
-          "description": {
-            "description": "The skill’s `description` from frontmatter, or `null` if absent.",
-            "type": ["string", "null"]
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Path to `SKILL.md` relative to the brain. Edits apply to this copy."
-          },
-          "hosts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Host IDs of the AI tools that have this skill."
-          },
-          "symlinkedHosts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Host IDs of the AI tools that link to the skill."
-          },
-          "forks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BrainSkillFork"
-            },
-            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
-          },
-          "filePaths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths relative to the skill folder, excluding `SKILL.md`."
-          },
-          "size": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BrainSkillSize"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Estimated loading cost, or `null` if unmeasured."
-          },
-          "unservableReason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
-                "x-extensible-enum": [
-                  "reserved_name",
-                  "name_missing",
-                  "description_missing",
-                  "name_invalid",
-                  "name_mismatch",
-                  "description_too_long",
-                  "license_invalid",
-                  "compatibility_invalid",
-                  "metadata_invalid",
-                  "allowed_tools_invalid",
-                  "binary_asset",
-                  "too_many_files",
-                  "too_large"
-                ],
-                "examples": [
-                  "reserved_name",
-                  "name_missing",
-                  "description_missing",
-                  "name_invalid",
-                  "name_mismatch",
-                  "description_too_long",
-                  "license_invalid",
-                  "compatibility_invalid",
-                  "metadata_invalid",
-                  "allowed_tools_invalid",
-                  "binary_asset",
-                  "too_many_files",
-                  "too_large"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
-          },
-          "managed": {
-            "type": "boolean",
-            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BrainSkillOrigin"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
-          },
-          "modified": {
-            "type": "boolean",
-            "description": "Whether the skill differs from its original import or plugin copy. Always false for built-in skills."
-          },
-          "revertable": {
-            "type": "boolean",
-            "description": "Whether `brains_skills_revert` can restore the imported version from the brain’s history."
-          },
-          "plugin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BrainSkillPlugin"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
-          },
-          "warnings": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Warning"
-            },
-            "description": "Warnings in the order they occurred. Omitted if there are none."
-          }
-        },
-        "required": [
-          "name",
-          "description",
-          "path",
-          "hosts",
-          "symlinkedHosts",
-          "forks",
-          "filePaths",
-          "size",
-          "unservableReason",
-          "managed",
-          "origin",
-          "modified",
-          "revertable",
-          "plugin"
-        ],
-        "description": "The skill afterward, as reading it without `includeContent` returns it."
-      },
       "BrainSkillSummary": {
         "type": "object",
         "properties": {
@@ -22203,6 +22044,33 @@
         "headers": {
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "BrainSkillSummary": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/BrainSkillSummary"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
+                }
+              ]
+            }
           }
         }
       },
@@ -47956,6 +47824,7 @@
                     }
                   },
                   "listChanges": {
+                    "minProperties": 1,
                     "description": "Values to add to or remove from list properties such as `tags`: `remove` deletes every exact match, `add` appends missing values. On a missing property, `add` creates a list and `remove` does nothing. Top-level `remove` deletes a property.",
                     "type": "object",
                     "propertyNames": {
@@ -52165,7 +52034,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillWritten"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainSkillSummary"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -52175,7 +52061,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillWritten"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainSkillSummary"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -52525,14 +52428,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SkillWritten"
-                }
-              }
-            }
+            "$ref": "#/components/responses/BrainSkillSummary"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestResponse"
@@ -53024,14 +52920,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SkillWritten"
-                }
-              }
-            }
+            "$ref": "#/components/responses/BrainSkillSummary"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestResponse"
@@ -53226,7 +53115,7 @@
       "post": {
         "operationId": "brains_skills_duplicate",
         "summary": "Duplicate a skill",
-        "description": "Copies the skill to a new name in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Copies the skill to a new name in `.agents/skills` and returns the new copy.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53265,14 +53154,7 @@
         ],
         "responses": {
           "201": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SkillWritten"
-                }
-              }
-            }
+            "$ref": "#/components/responses/BrainSkillSummary"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestResponse"

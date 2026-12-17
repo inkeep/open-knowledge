@@ -399,6 +399,7 @@ export const patchDocumentFrontmatter = contentEdit(
               'One or more unique property names to delete. Missing properties are ignored.',
           }),
         listChanges: frontmatterRecord(FrontmatterListChangeSchema).optional().meta({
+          minProperties: 1,
           description:
             'Values to add to or remove from list properties such as `tags`: `remove` deletes every exact match, `add` appends missing values. On a missing property, `add` creates a list and `remove` does nothing. Top-level `remove` deletes a property.',
         }),

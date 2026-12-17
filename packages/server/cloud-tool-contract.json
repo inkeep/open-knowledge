@@ -27307,6 +27307,7 @@
               },
               "type": "object"
             },
+            "minProperties": 1,
             "propertyNames": {
               "type": "string"
             },

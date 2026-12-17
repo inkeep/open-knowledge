@@ -36907,6 +36907,7 @@
               },
               "type": "object"
             },
+            "minProperties": 1,
             "propertyNames": {
               "type": "string"
             },
@@ -80053,7 +80054,7 @@
     "mcp shared_with_me": "0c665e83021f2c7d",
     "mcp single-brain brains": "5c02464408b31970",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "1dea18c11903ac9f",
+    "mcp skills": "69f2c897e879f43a",
     "mcp trash": "e7eb68f0ce6a8c3d",
     "mcp upload": "726da2847d813ee6",
     "mcp versions": "1fb8482d6b8f11c5",
@@ -80301,7 +80302,7 @@
       "output": "233914980837aa74"
     },
     "cli properties": {
-      "input": "1ed31691255638b3",
+      "input": "d9d1bd89504fcb5d",
       "output": "27b7d9801e3f45d4"
     },
     "cli publish": {

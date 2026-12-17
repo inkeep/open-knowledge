@@ -298,14 +298,9 @@ export const SkillWriteSuccessSchema = carryingMeta(
   BrainSkillSchema.extend({ warnings: warningsField }),
 );
 
-const SkillWrittenSchema = BrainSkillMetadataSchema.meta({
-  id: 'SkillWritten',
-  description: 'The skill afterward, as reading it without `includeContent` returns it.',
-});
-
 const SkillWrittenSuccessSchema = carryingMeta(
-  SkillWrittenSchema,
-  SkillWrittenSchema.extend({ warnings: warningsField }),
+  BrainSkillSummarySchema,
+  BrainSkillSummarySchema.extend({ warnings: warningsField }),
 );
 
 export const listSkills = procedure(
@@ -566,7 +561,7 @@ export const duplicateSkill = procedure(
     path: `${skillBase}/duplicate`,
     operationId: 'brains_skills_duplicate',
     summary: 'Duplicate a skill',
-    description: 'Copies the skill to a new name in `.agents/skills`.',
+    description: 'Copies the skill to a new name in `.agents/skills` and returns the new copy.',
     successStatus: 201,
   },
   {
