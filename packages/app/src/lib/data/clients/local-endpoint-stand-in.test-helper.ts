@@ -392,10 +392,6 @@ function personalThemesStandIn() {
       const answer = await inTheCloud.update(request);
       return answer instanceof Response ? answer : onThisComputer(answer);
     },
-    delete: async (request: Request) => {
-      const answer = await inTheCloud.delete(request);
-      return answer instanceof Response ? answer : { deleted: true as const };
-    },
     inTheCloud,
   };
 }

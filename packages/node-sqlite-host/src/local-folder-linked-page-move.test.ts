@@ -388,7 +388,7 @@ describe('a link reached through a folder link, addressed by ID for move and del
 
     expect({
       status: answer.status,
-      removed: answer.body.symlink.id,
+      removed: answer.body.id,
     }).toEqual({ status: 200, removed: id });
     await vi.waitFor(
       () => expect(lstatSync(join(folder, 'real', 'M'), { throwIfNoEntry: false })).toBeUndefined(),

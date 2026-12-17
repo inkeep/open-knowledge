@@ -316,7 +316,7 @@ test.each(['web', 'desktop'] as const)(
         unusable: [withLaterField(broken)],
         nextCursor: null,
       });
-    const deleted = () => withLaterField(host === 'web' ? theme : { deleted: true as const });
+    const deleted = () => withLaterField({ kind: 'theme' as const, updatedAt: null, ...theme });
     if (host === 'web') {
       endpoint.answerCloud('me.settings.themes.list', page);
       endpoint.answerCloud('me.settings.themes.delete', deleted);

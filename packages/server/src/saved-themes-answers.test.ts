@@ -49,6 +49,23 @@ describe('listing the themes in this computer’s themes folder', () => {
   });
 });
 
+test('deleting a local theme returns the matching record without inventing timestamps', async () => {
+  const themes = savedThemesInFolder({ home });
+  const before = themes.lookup('saved-ocean');
+  if (!before.ok) throw new Error('the theme did not load');
+
+  const deleted = await themes.delete({ themeId: before.value.id, ifMatch: before.value.etag });
+
+  expect(deleted).toEqual({
+    ok: true,
+    value: { ...before.value, kind: 'theme', updatedAt: null },
+  });
+  expect(themes.lookup(before.value.id)).toMatchObject({
+    ok: false,
+    refusal: { code: 'NOT_FOUND' },
+  });
+});
+
 describe('reading one saved theme by its ID', () => {
   test('answers the row the list gives it, with an unusable theme retryable only when its file failed to read with a transient code', () => {
     const themes = savedThemesInFolder({ home });

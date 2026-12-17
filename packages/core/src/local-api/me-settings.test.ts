@@ -12,6 +12,18 @@ import { localEndpointContract } from './contract.ts';
 const { get, update } = localEndpointContract.me.settings;
 const FILE = '/home/person/.openknowledge/settings.yml';
 
+test('deleting an unusable account theme returns its identity and the reason it failed to load', () => {
+  const output = localEndpointContract.me.settings.themes.delete['~orpc'].outputSchemas?.[0];
+  expect(
+    accepted(output, {
+      kind: 'unusable',
+      id: 'saved-broken',
+      reason: 'invalid',
+      createdAt: '2026-11-20T08:30:00.000Z',
+    }),
+  ).toBe(true);
+});
+
 function accepted(schema: StandardSchemaV1 | undefined, value: unknown): boolean {
   if (schema === undefined) throw new Error('the operation declares no schema');
   const result = schema['~standard'].validate(value);

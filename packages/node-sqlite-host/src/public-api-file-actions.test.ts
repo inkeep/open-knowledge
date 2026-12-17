@@ -461,7 +461,7 @@ describe('file actions by ID on a local folder host', () => {
 
     const deleted = await api.brains.symlinks.delete({ params: { brainId, symlinkId: link.id } });
 
-    expect(deleted).toEqual({ symlink: link });
+    expect(deleted).toEqual(link);
     expect((await send('GET', `symlinks/${encodeURIComponent(link.id)}`)).status).toBe(404);
     expect(await api.brains.documents.get({ brainId, documentId: target.id })).toMatchObject({
       id: target.id,

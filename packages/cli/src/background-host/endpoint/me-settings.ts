@@ -4,6 +4,7 @@ import {
   type LocalMySettings,
   LocalMySettingsSchema,
   type LocalSettingsThemeDelete,
+  type LocalSettingsThemeDeleted,
   LocalSettingsThemeDeleteInputSchema,
   LocalSettingsThemeGetSchema,
   type LocalSettingsThemeList,
@@ -94,7 +95,7 @@ export type MyThemeWritten =
   | {
       readonly kind: 'written';
       readonly status: 200 | 201;
-      readonly value: LocalSettingsThemeResource | { readonly deleted: true };
+      readonly value: LocalSettingsThemeResource | LocalSettingsThemeDeleted;
     }
   | { readonly kind: 'refused'; readonly refusal: SavedThemeRefusal }
   | { readonly kind: 'state'; readonly state: LocalEndpointState }
@@ -237,7 +238,7 @@ export function createThisComputersSettings(options: {
   const themes = savedThemesInFolder({ home: options.paths.home });
   const fileWatch = watchSettingsFile(options.store.path, options.changed, options.event);
   const written = (
-    value: LocalSettingsThemeResource | { readonly deleted: true },
+    value: LocalSettingsThemeResource | LocalSettingsThemeDeleted,
     status: 200 | 201,
   ): Extract<MyThemeWritten, { readonly kind: 'written' }> => {
     options.changed();

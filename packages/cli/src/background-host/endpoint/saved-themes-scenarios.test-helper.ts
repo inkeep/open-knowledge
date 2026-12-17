@@ -42,7 +42,11 @@ export interface ThemeRecordReaders {
 export const THIS_COMPUTERS_THEME_RECORDS: ThemeRecordReaders = {
   theme: LocalSettingsThemeResourceSchema,
   list: LocalSettingsThemeListSchema,
-  deleted: () => ({ deleted: true }),
+  deleted: (theme) => ({
+    ...theme,
+    kind: 'theme',
+    updatedAt: theme.createdAt === null ? null : expect.any(String),
+  }),
 };
 
 export const THE_ACCOUNTS_THEME_RECORDS: ThemeRecordReaders = {

@@ -1937,7 +1937,7 @@ export const BrainMemberSchema = z
 
 export const BrainMembersAddedSchema = z
   .object({
-    members: z.array(BrainMemberSchema).meta({
+    items: z.array(BrainMemberSchema).meta({
       description:
         'Each person in the request with their direct role, in request order, as `brains_members_get` returns them.',
     }),
