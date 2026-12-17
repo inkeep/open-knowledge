@@ -748,7 +748,7 @@ async function adviseMoves(
     }
   } catch (error) {
     log.warn(
-      { err: error, roots: [...roots], movedPages: searched.length },
+      { err: error, roots: roots.size, movedPages: searched.length },
       'exec could not search for the pages linking what it moved',
     );
     for (const move of searched) unsearched.push({ ...move, cause: 'search-unavailable' });

@@ -53,7 +53,39 @@ test('an exec read of a file only on disk refused while the writes held during t
   });
 });
 
-test('an exec that waits for the open records its first pass as deferred rather than as an error, then the pass that ran', async () => {
+function execCallSpans(records: ReturnType<typeof recordingOperations>['records']) {
+  return records
+    .filter((record) => record.name === 'exec.call')
+    .map((record) => ({
+      outcome: record.attributes['ok.outcome'],
+      refusal: record.attributes['ok.refusal'],
+      awaitedOpen: record.attributes['ok.exec_awaited_open'],
+      searchSpent: record.attributes['ok.exec_search_spent_ms'],
+      exceptions: record.exceptions.length,
+    }));
+}
+
+test('an exec save refused because the brain failed its open check is traced as refused, not busy', async () => {
+  const { tracing, records } = recordingOperations();
+  const result = await withOperationTracing(tracing, () =>
+    runExecCall(
+      { ...testExecDeps(), writeAdmission: refusingAdmission(BrainOpenRefusal.failed()) },
+      { command: 'echo changed > notes.md', attribution },
+    ),
+  );
+  expect(result).toMatchObject({ kind: 'busy', error: { code: 'brain-open-failed' } });
+  expect(execCallSpans(records)).toEqual([
+    {
+      outcome: 'refused',
+      refusal: 'brain-open-failed',
+      awaitedOpen: undefined,
+      searchSpent: 0,
+      exceptions: 0,
+    },
+  ]);
+});
+
+test('an exec that waits for the open is traced as one call that ran and says it waited', async () => {
   const { tracing, records } = recordingOperations();
   let opened = false;
   const admission: WriteAdmission = {
@@ -70,26 +102,27 @@ test('an exec that waits for the open records its first pass as deferred rather 
     ),
   );
   expect(result).toMatchObject({ kind: 'ran', run: { exitCode: 1 } });
-  expect(
-    records
-      .filter((record) => record.name === 'exec.call')
-      .map((record) => [
-        record.attributes['ok.outcome'],
-        record.attributes['ok.error_kind'],
-        record.exceptions.length,
-      ]),
-  ).toEqual([
-    ['deferred', undefined, 0],
-    ['ran', undefined, 0],
+  expect(execCallSpans(records)).toEqual([
+    { outcome: 'ran', refusal: undefined, awaitedOpen: true, searchSpent: 0, exceptions: 0 },
   ]);
 });
 
 test.for([
-  ['still opening', BrainOpenRefusal.opening(), 'brain-busy'],
-  ['after a failed check', BrainOpenRefusal.failed(), 'brain-open-failed'],
+  [
+    'still opening',
+    BrainOpenRefusal.opening(),
+    'brain-busy',
+    { outcome: 'busy', refusal: undefined },
+  ],
+  [
+    'after a failed check',
+    BrainOpenRefusal.failed(),
+    'brain-open-failed',
+    { outcome: 'refused', refusal: 'brain-open-failed' },
+  ],
 ] as const)(
-  'an exec whose wait for the open is refused %s records the refusal it answered after the deferred pass',
-  async ([, refusal, code]) => {
+  'an exec whose wait for the open is refused %s is traced as one call with the refusal it answered and no search time from the pass it threw away',
+  async ([, refusal, code, traced]) => {
     const { tracing, records } = recordingOperations();
     const result = await withOperationTracing(tracing, () =>
       runExecCall(
@@ -102,17 +135,8 @@ test.for([
       ),
     );
     expect(result).toMatchObject({ kind: 'busy', error: { code } });
-    expect(
-      records
-        .filter((record) => record.name === 'exec.call')
-        .map((record) => [
-          record.attributes['ok.outcome'],
-          record.attributes['ok.error_kind'],
-          record.exceptions.length,
-        ]),
-    ).toEqual([
-      ['deferred', undefined, 0],
-      ['busy', undefined, 0],
+    expect(execCallSpans(records)).toEqual([
+      { ...traced, awaitedOpen: true, searchSpent: undefined, exceptions: 0 },
     ]);
   },
 );

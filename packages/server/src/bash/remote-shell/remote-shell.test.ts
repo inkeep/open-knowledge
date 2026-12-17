@@ -145,7 +145,7 @@ describe('a remote exec shell', () => {
       'ok.exec_placement': 'runner',
       'ok.exec_search': 'grep',
       'ok.exec_line_matcher': 'shadow',
-      'ok.exec_search_budget_ms': 39,
+      'ok.exec_search_spent_ms': 39,
     });
   });
 
@@ -167,7 +167,7 @@ describe('a remote exec shell', () => {
       'ok.exec_search': 'rg',
       'ok.exec_line_matcher': 'off',
     });
-    expect(call?.attributes).not.toHaveProperty('ok.exec_search_budget_ms');
+    expect(call?.attributes).not.toHaveProperty('ok.exec_search_spent_ms');
   });
 
   test('the exec trace says whether the runner’s searches had a literal to prefilter on', async () => {

@@ -1,7 +1,8 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Bash, type IFileSystem, InMemoryFs, MountableFs } from 'just-bash/browser';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
+import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { runBrainCommand } from './brain-shell.ts';
 import { ConnectionViews } from './connection-views.ts';
 import { memoryStore, type StoreOptions, storedFilesOf } from './crdt-fs.test-helper.ts';
@@ -1672,6 +1673,56 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
       expect(refusals).toEqual([refusal('read-failed', op, 'a.md')]);
     },
   );
+
+  test('a failed stat of one page logs that page', async () => {
+    const warnings: unknown[] = [];
+    const previous = setRuntimeLoggerFactory(() => ({
+      error: () => {},
+      warn: (data) => warnings.push(data),
+      info: () => {},
+      debug: () => {},
+    }));
+    onTestFinished(() => {
+      setRuntimeLoggerFactory(previous);
+    });
+
+    await run({ 'notes/a.md': 'a\n' }, 'stat notes/a.md', { failingReads: ['notes/a.md'] });
+
+    expect(warnings).toEqual([expect.objectContaining({ op: 'stat', docName: 'notes/a.md' })]);
+  });
+
+  test('a failed store read logs the stored page it read, even after the same exec moved its folder', async () => {
+    const warnings: unknown[] = [];
+    const previous = setRuntimeLoggerFactory(() => ({
+      error: () => {},
+      warn: (data) => warnings.push(data),
+      info: () => {},
+      debug: () => {},
+    }));
+    onTestFinished(() => {
+      setRuntimeLoggerFactory(previous);
+    });
+
+    const store = memoryStore({ 'notes/a.md': 'a\n' });
+    const failingContent = {
+      ...store,
+      corpus: {
+        ...store.corpus,
+        readMirroredHead: async () => {
+          throw new Error('store down');
+        },
+      },
+    };
+
+    const { stdout } = await execSettled(
+      mountAtWorkspace(new CrdtFileSystem(failingContent)),
+      'mv notes moved && ls moved && cat moved/a.md',
+    );
+
+    expect(stdout).toBe('a.md\n');
+    expect(warnings).toEqual([expect.objectContaining({ op: 'open', docName: 'notes/a.md' })]);
+    expect(JSON.stringify(warnings)).not.toContain('moved');
+  });
 
   test.each([
     ['cat big.md big.md > twice.md', 'twice.md', 1402],
