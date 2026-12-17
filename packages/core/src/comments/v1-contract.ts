@@ -17,6 +17,12 @@ export const GUEST_COMMENT_SAVE_DESCRIPTION =
   'A Guest without brain access who saves this text replaces it for everyone with the placeholders or `Comment unavailable`.';
 export const COMMENT_QUOTE_MAX_LENGTH = 65_536;
 export const COMMENT_CONTEXT_MAX_LENGTH = 1_000;
+export const COMMENT_PROPERTY_KEY_MAX_LENGTH = 1_000;
+export const COMMENT_PROPERTY_PATH_MAX_ITEMS = 32;
+
+export function commentTextLength(text: string): number {
+  return z.core.util.codePointLength(text);
+}
 
 const VISIBILITY_DESCRIPTION =
   'Anyone with comment access can see shared threads. Only the thread owner can see a private thread.';
@@ -41,9 +47,9 @@ function timestamps(created: string, updated: string) {
 const BODY_LIMIT = `Limit each message to ${COMMENT_BODY_MAX_LENGTH.toLocaleString('en-US')} characters.`;
 const COMMENT_MARKDOWN_DESCRIPTION =
   'Markdown links (HTTP, HTTPS, mailto, tel), bold, italics, strikethrough, code, lists, quotes, emoji and `<br>` line breaks; other markup shows as text. HTML and MDX stay inert. Emoji reactions are unavailable.';
-const body = z
-  .string()
-  .min(1)
+const storedBody = z.string().min(1);
+const body = storedBody
+  .max(COMMENT_BODY_MAX_LENGTH)
   .meta({ description: `${COMMENT_MARKDOWN_DESCRIPTION} ${BODY_LIMIT}` });
 const DOCUMENT_ID_SOURCE = 'The thread’s `documentId` stays the same after a rename.';
 export const CommentDocumentIdSchema = ResourceIdSchemas.document.meta({
@@ -56,6 +62,13 @@ export const CommentDocPathSchema = z.string().min(1).max(4096).meta({
   description:
     'Brain-relative file path of the document, such as `notes/plan.md`, instead of `documentId`.',
 });
+
+const TEXT_TARGET_DESCRIPTION =
+  'A thread target that is a passage of the document body, with the text that finds it again.';
+const CONTEXT_LIMIT = COMMENT_CONTEXT_MAX_LENGTH.toLocaleString('en-US');
+const QUOTE_DESCRIPTION = `Text of the passage when the thread was started, up to ${COMMENT_QUOTE_MAX_LENGTH.toLocaleString('en-US')} characters. Used to find the passage again when its comment mark is gone.`;
+const PREFIX_DESCRIPTION = `Text just before \`quote\`, used to tell repeated passages apart, up to ${CONTEXT_LIMIT} characters.`;
+const SUFFIX_DESCRIPTION = `Text just after \`quote\`, used to tell repeated passages apart, up to ${CONTEXT_LIMIT} characters.`;
 
 const commentTargets = z.discriminatedUnion('kind', [
   z
@@ -73,27 +86,11 @@ const commentTargets = z.discriminatedUnion('kind', [
       kind: z
         .literal('text')
         .meta({ description: '`text`: the thread discusses a passage of the document body.' }),
-      quote: identifier.optional().meta({
-        description: `Text of the passage when the thread was started, up to ${COMMENT_QUOTE_MAX_LENGTH.toLocaleString('en-US')} characters. Used to find the passage again when its comment mark is gone.`,
-      }),
-      prefix: z
-        .string()
-        .optional()
-        .meta({
-          description: `Text just before \`quote\`, used to tell repeated passages apart, up to ${COMMENT_CONTEXT_MAX_LENGTH.toLocaleString('en-US')} characters.`,
-        }),
-      suffix: z
-        .string()
-        .optional()
-        .meta({
-          description: `Text just after \`quote\`, used to tell repeated passages apart, up to ${COMMENT_CONTEXT_MAX_LENGTH.toLocaleString('en-US')} characters.`,
-        }),
+      quote: identifier.optional().meta({ description: QUOTE_DESCRIPTION }),
+      prefix: z.string().optional().meta({ description: PREFIX_DESCRIPTION }),
+      suffix: z.string().optional().meta({ description: SUFFIX_DESCRIPTION }),
     })
-    .meta({
-      id: 'TextCommentTargetInput',
-      description:
-        'A thread target that is a passage of the document body, with the text that finds it again.',
-    }),
+    .meta({ description: TEXT_TARGET_DESCRIPTION }),
   z
     .strictObject({
       kind: z
@@ -111,10 +108,56 @@ const commentTargets = z.discriminatedUnion('kind', [
     }),
 ]);
 
+const TARGET_DESCRIPTION =
+  'A document, text passage or frontmatter property that a thread discusses.';
+
 export const CommentTargetSchema = closedResponseUnion(commentTargets, {
-  id: 'CommentTarget',
-  description: 'A document, text passage or frontmatter property that a thread discusses.',
+  description: TARGET_DESCRIPTION,
 });
+
+const [documentTarget, textTarget, propertyTarget] = commentTargets.options;
+const propertyKeyInput = identifier.max(COMMENT_PROPERTY_KEY_MAX_LENGTH);
+const PROPERTY_KEY_LIMIT = COMMENT_PROPERTY_KEY_MAX_LENGTH.toLocaleString('en-US');
+
+const CommentTargetInputSchema = z
+  .discriminatedUnion('kind', [
+    documentTarget,
+    textTarget
+      .extend({
+        quote: identifier
+          .max(COMMENT_QUOTE_MAX_LENGTH)
+          .optional()
+          .meta({ description: QUOTE_DESCRIPTION }),
+        prefix: z
+          .string()
+          .max(COMMENT_CONTEXT_MAX_LENGTH)
+          .optional()
+          .meta({ description: PREFIX_DESCRIPTION }),
+        suffix: z
+          .string()
+          .max(COMMENT_CONTEXT_MAX_LENGTH)
+          .optional()
+          .meta({ description: SUFFIX_DESCRIPTION }),
+      })
+      .meta({ id: 'TextCommentTargetInput', description: TEXT_TARGET_DESCRIPTION }),
+    propertyTarget
+      .extend({
+        key: propertyKeyInput.meta({
+          description: `Name of the frontmatter property, up to ${PROPERTY_KEY_LIMIT} characters.`,
+        }),
+        path: z
+          .array(z.union([propertyKeyInput, z.number().int().nonnegative()]))
+          .max(COMMENT_PROPERTY_PATH_MAX_ITEMS)
+          .meta({
+            description: `Path to the target within the property: up to ${COMMENT_PROPERTY_PATH_MAX_ITEMS} object keys and array indexes, outermost first, each key up to ${PROPERTY_KEY_LIMIT} characters. An empty list selects the whole value.`,
+          }),
+      })
+      .meta({
+        id: 'PropertyCommentTargetInput',
+        description: 'A thread target that is a frontmatter property, or a place inside its value.',
+      }),
+  ])
+  .meta({ id: 'CommentTarget', description: TARGET_DESCRIPTION });
 
 export type CommentTarget = z.infer<typeof CommentTargetSchema>;
 
@@ -246,7 +289,7 @@ export const CommentMessageSchema = z
       description:
         'Agent that wrote the message for `createdBy`, or `null` for a direct post; the name defaults to `Agent`. Hosted MCP, `local_mcp`, `desktop_acp_cli` and `desktop_acp_mcp` writes count as agents, and others with `openknowledge-session-name`, except `browser` and `folder_sync`.',
     }),
-    body: body.meta({
+    body: storedBody.meta({
       description: `Guests without brain access see escaped text with placeholder mentions. ${GUEST_COMMENT_SAVE_DESCRIPTION} Only the owner can edit; \`createdBy: null\` messages cannot be edited.`,
     }),
     resolvedDocuments: z
@@ -329,7 +372,6 @@ export type CommentThreadRecord = z.infer<typeof CommentThreadRecordSchema>;
 
 export const CommentMessageAnswerSchema = readingOwnIdFrom('messageId', CommentMessageSchema);
 
-const [documentTarget, textTarget, propertyTarget] = commentTargets.options;
 const threadTargets = z.discriminatedUnion('kind', [
   documentTarget,
   textTarget
@@ -469,7 +511,7 @@ export const CommentMessageRefSchema = z.strictObject({
 export const CreateCommentThreadRequestSchema = z
   .strictObject({
     documentId: CommentDocumentIdSchema,
-    target: CommentTargetSchema.default({ kind: 'document' }).meta({
+    target: CommentTargetInputSchema.default({ kind: 'document' }).meta({
       description: 'Where to attach the comment. Defaults to the whole document.',
     }),
     visibility: CommentVisibilitySchema,

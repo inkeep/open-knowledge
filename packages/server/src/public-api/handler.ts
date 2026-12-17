@@ -28,6 +28,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { DOCUMENT_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/schemas/api';
 import { SKILL_INLINE_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
+import { CLOUD_UPLOAD_REQUEST_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/uploads';
 import { boundedCauseCode } from '@inkeep/openknowledge-core/util/cause-code';
 import { cloneORPCError } from '@orpc/client';
 import { type AnyProcedureContract, ValidationError } from '@orpc/contract';
@@ -925,12 +926,22 @@ function byteSize(bytes: number): string {
 
 const SKILL_IMPORT_PATH = /^\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/skills\/import$/;
 const FILE_IMPORT_PATH = /^\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/files\/import$/;
+const UPLOAD_REQUEST_PATH =
+  /^\/v1\/(?:workspaces\/[^/]+\/)?brains\/[^/]+\/uploads(?:\/[^/]+\/(?:complete|refresh|end))?$/;
 
 export const PUBLIC_API_LARGEST_BODY_BYTES = Math.max(
   MAX_BODY_BYTES,
   DOCUMENT_IMPORT_MAX_BODY_BYTES,
   SKILL_INLINE_IMPORT_MAX_BODY_BYTES,
 );
+
+export function publicApiRouteBodyLimit(method: string, pathname: string): number {
+  if (method !== 'POST') return MAX_BODY_BYTES;
+  if (SKILL_IMPORT_PATH.test(pathname)) return SKILL_INLINE_IMPORT_MAX_BODY_BYTES;
+  if (FILE_IMPORT_PATH.test(pathname)) return DOCUMENT_IMPORT_MAX_BODY_BYTES;
+  if (UPLOAD_REQUEST_PATH.test(pathname)) return CLOUD_UPLOAD_REQUEST_MAX_BODY_BYTES;
+  return MAX_BODY_BYTES;
+}
 
 function bodyCeiling(maxBodyBytes: number | undefined): number {
   if (maxBodyBytes === undefined) return MAX_BODY_BYTES;
@@ -1274,15 +1285,15 @@ export function createPublicApiPolicyHandler<T extends Context>(
     }
   };
   const handler = buildHandler(maxBodySize);
-  const skillImportHandler =
-    options.maxBodyBytes === undefined ? buildHandler(SKILL_INLINE_IMPORT_MAX_BODY_BYTES) : handler;
-  let documentImportHandler: typeof handler | undefined;
-  const importHandlerFor = (pathname: string) => {
-    if (SKILL_IMPORT_PATH.test(pathname)) return skillImportHandler;
-    if (!FILE_IMPORT_PATH.test(pathname)) return handler;
+  const routeHandlers = new Map([[maxBodySize, handler]]);
+  const handlerFor = (method: string, pathname: string) => {
     if (options.maxBodyBytes !== undefined) return handler;
-    documentImportHandler ??= buildHandler(DOCUMENT_IMPORT_MAX_BODY_BYTES);
-    return documentImportHandler;
+    const limit = publicApiRouteBodyLimit(method, pathname);
+    const built = routeHandlers.get(limit);
+    if (built !== undefined) return built;
+    const fresh = buildHandler(limit);
+    routeHandlers.set(limit, fresh);
+    return fresh;
   };
   return {
     procedures,
@@ -1297,8 +1308,7 @@ export function createPublicApiPolicyHandler<T extends Context>(
       try {
         const request = decodedAsJson(inbound);
         REQUEST_IDS.set(request.signal, requestId);
-        const selected =
-          request.method === 'POST' ? importHandlerFor(new URL(request.url).pathname) : handler;
+        const selected = handlerFor(request.method, new URL(request.url).pathname);
         const result = await selected.handle(request, { context });
         if (!result.matched) return undefined;
         const { headers, status } = result.response;

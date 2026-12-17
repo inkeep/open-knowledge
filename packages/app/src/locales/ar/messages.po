@@ -3944,6 +3944,9 @@ msgstr "تعذّر على التعليقات التحقق من حسابك."
 msgid "Comments matching \"{query}\""
 msgstr "تعليقات تطابق \"{query}\""
 
+msgid "Comments too long for the cloud"
+msgstr "تعليقات أطول من أن تُنقل إلى السحابة"
+
 msgid "Comments, links, search and other brain data"
 msgstr "التعليقات والروابط والبحث وبيانات الدماغ الأخرى"
 

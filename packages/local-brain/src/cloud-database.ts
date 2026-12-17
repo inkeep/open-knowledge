@@ -7,6 +7,10 @@ import {
 } from '@inkeep/openknowledge-core';
 import { ARCHIVE_MAX_TEXT_BYTES } from '@inkeep/openknowledge-core/cloud-constants';
 import type { CloudConvertInclude } from '@inkeep/openknowledge-core/desktop-bridge';
+import {
+  IMPORT_COMMENT_TARGET_MAX_BYTES,
+  IMPORT_RECORD_SCHEMAS,
+} from '@inkeep/openknowledge-core/public-api/import-records';
 import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import { seedEmptyFragment, stageFileContentInto } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -98,11 +102,49 @@ async function perDocumentCounts(db: BrainDb, table: string): Promise<Map<string
   );
 }
 
+async function hasColumn(db: BrainDb, table: string, column: string): Promise<boolean> {
+  const columns = await db.query<{ name: string }>(`PRAGMA table_info(${table})`);
+  return columns.rows.some(({ name }) => name === column);
+}
+
 async function liveThreadFilter(db: BrainDb): Promise<string> {
-  const columns = await db.query<{ name: string }>('PRAGMA table_info(comment_threads)');
-  return columns.rows.some((column) => column.name === 'deleted_at')
-    ? ' AND deleted_at IS NULL'
-    : '';
+  return (await hasColumn(db, 'comment_threads', 'deleted_at')) ? ' AND deleted_at IS NULL' : '';
+}
+
+const importedTarget = IMPORT_RECORD_SCHEMAS.comment_thread.shape.target;
+const importedBody = IMPORT_RECORD_SCHEMAS.comment_message.shape.body;
+const IMPORTED_BODY_MAX_LENGTH = importedBody.maxLength ?? Number.POSITIVE_INFINITY;
+
+export async function commentThreadsOverImportLimits(db: BrainDb): Promise<Map<string, string>> {
+  const liveThreads = (await hasColumn(db, 'comment_threads', 'deleted_at'))
+    ? 't.deleted_at IS NULL'
+    : '1';
+  const liveMessages = (await hasColumn(db, 'comment_messages', 'deleted_at'))
+    ? 'm.deleted_at IS NULL'
+    : '1';
+  const { rows } = await db.query<{
+    thread_id: string;
+    doc_id: string;
+    target: string | null;
+    body: string | null;
+  }>(
+    `SELECT t.thread_id, t.doc_id, t.target, NULL AS body FROM comment_threads t
+       WHERE ${liveThreads} AND length(CAST(t.target AS BLOB)) > ?
+     UNION ALL
+     SELECT t.thread_id, t.doc_id, NULL AS target, m.body FROM comment_messages m
+       JOIN comment_threads t ON t.thread_id = m.thread_id
+       WHERE ${liveThreads} AND ${liveMessages} AND length(CAST(m.body AS BLOB)) > ?`,
+    [IMPORT_COMMENT_TARGET_MAX_BYTES, IMPORTED_BODY_MAX_LENGTH],
+  );
+  const refused = new Map<string, string>();
+  for (const { thread_id, doc_id, target, body } of rows) {
+    const fits =
+      target !== null
+        ? importedTarget.safeParse(target).success
+        : importedBody.safeParse(body).success;
+    if (!fits) refused.set(thread_id, doc_id);
+  }
+  return refused;
 }
 
 function sumFor(counts: ReadonlyMap<string, number>, docIds: ReadonlySet<string>): number {
@@ -115,6 +157,7 @@ async function readBrainDatabaseStats(
   db: BrainDb,
   ownerLocalIds: ReadonlySet<string>,
   measured: readonly MeasuredDocument[],
+  refusedThreads: ReadonlySet<string>,
 ): Promise<BrainDatabaseStats> {
   const pages = new Set<string>();
   const withHistory = new Set<string>();
@@ -123,10 +166,10 @@ async function readBrainDatabaseStats(
     if (keepHistory) withHistory.add(document.docId);
   }
   const threads = (
-    await db.query<{ doc_id: string; visibility: string; created_by: string }>(
-      `SELECT doc_id, visibility, created_by FROM comment_threads WHERE doc_id IN (${LIVE_DOCS})${await liveThreadFilter(db)}`,
+    await db.query<{ thread_id: string; doc_id: string; visibility: string; created_by: string }>(
+      `SELECT thread_id, doc_id, visibility, created_by FROM comment_threads WHERE doc_id IN (${LIVE_DOCS})${await liveThreadFilter(db)}`,
     )
-  ).rows.filter((row) => pages.has(row.doc_id));
+  ).rows.filter((row) => pages.has(row.doc_id) && !refusedThreads.has(row.thread_id));
   return {
     documents: pages.size,
     historyEntries: sumFor(await perDocumentCounts(db, 'doc_updates'), withHistory),
@@ -346,6 +389,7 @@ export interface DocumentPreflight {
   readonly readOnlyPages: readonly string[];
   readonly tooLargePages: readonly string[];
   readonly pagesWithOversizedHistory: readonly string[];
+  readonly pagesWithOversizedComments: readonly string[];
 }
 
 export async function preflightDocuments(
@@ -367,12 +411,26 @@ export async function preflightDocuments(
       );
     else if (!keepHistory) pagesWithOversizedHistory.push(document.path);
   }
+  const refusedThreads = await commentThreadsOverImportLimits(db);
+  const refusedThreadDocs = new Set(refusedThreads.values());
+  const pagesWithOversizedComments = measured
+    .filter(
+      ({ document, disposition }) =>
+        disposition !== 'attachment' && refusedThreadDocs.has(document.docId),
+    )
+    .map(({ document }) => document.path);
   return {
-    stats: await readBrainDatabaseStats(db, ownerLocalIds, measured),
+    stats: await readBrainDatabaseStats(
+      db,
+      ownerLocalIds,
+      measured,
+      new Set(refusedThreads.keys()),
+    ),
     pages: measured.filter(({ disposition }) => disposition !== 'attachment'),
     readOnlyPages,
     tooLargePages,
     pagesWithOversizedHistory,
+    pagesWithOversizedComments,
   };
 }
 
@@ -603,6 +661,13 @@ function summaryWithoutCredentials(row: BrainImportRow): BrainImportRow {
   return cleaned === summary ? row : { ...row, summary: cleaned };
 }
 
+function eventSummaryWithinArchiveLimit(row: BrainImportRow): BrainImportRow {
+  const summary = text(row, 'summary');
+  return summary !== null && documentSourceBytes(summary) > ARCHIVE_MAX_TEXT_BYTES
+    ? { ...row, summary: null }
+    : row;
+}
+
 function excludeRows(
   batches: readonly BrainImportBatch[],
   exclusions: CloudExclusions,
@@ -633,7 +698,7 @@ function excludeRows(
           exclusions.folderIds.has(text(row, 'folder_id') ?? '') ||
           excludedLinks.has(text(row, 'symlink_id') ?? '')
           ? null
-          : summaryWithoutCredentials(row);
+          : eventSummaryWithinArchiveLimit(summaryWithoutCredentials(row));
       case 'docs':
       case 'doc_update_chunks':
         return docExcluded(row) ? null : row;
@@ -672,12 +737,24 @@ function withoutRowsOf(
   });
 }
 
+function withoutThreads(
+  batches: readonly BrainImportBatch[],
+  threadIds: ReadonlySet<string>,
+): BrainImportBatch[] {
+  if (threadIds.size === 0) return [...batches];
+  return batches.flatMap((batch) => {
+    const rows = batch.rows.filter((row) => !threadIds.has(text(row, 'thread_id') ?? ''));
+    return rows.length > 0 ? [{ ...batch, rows }] : [];
+  });
+}
+
 function shapeBrainImport(
   original: BrainImportPayload,
   options: {
     readonly latestOnly: LatestStateRows;
     readonly comments: boolean;
     readonly exclusions: CloudExclusions;
+    readonly refusedThreads: ReadonlySet<string>;
   },
 ): BrainImportPayload {
   const kept = excludeRows(original.batches, options.exclusions);
@@ -693,7 +770,12 @@ function shapeBrainImport(
     ...batchRows('doc_updates', latestOnly.updates),
     ...batchRows('doc_update_chunks', latestOnly.chunks),
   ];
-  const tail = options.comments ? kept.filter((batch) => COMMENT_TABLES.has(batch.table)) : [];
+  const tail = options.comments
+    ? withoutThreads(
+        kept.filter((batch) => COMMENT_TABLES.has(batch.table)),
+        options.refusedThreads,
+      )
+    : [];
   const batches: BrainImportBatch[] = [...head, ...history, ...tail].map((batch) => ({
     formatVersion: BRAIN_IMPORT_FORMAT_VERSION,
     table: batch.table,
@@ -728,6 +810,9 @@ export async function planCloudImport(
     await buildBrainImportManifest(db, { ownerLocalIds: options.ownerLocalIds }),
     {
       comments: options.include.comments,
+      refusedThreads: new Set(
+        options.include.comments ? (await commentThreadsOverImportLimits(db)).keys() : [],
+      ),
       exclusions: excludeDocuments(
         options.exclusions,
         readOnlyPages.map(({ document }) => document),

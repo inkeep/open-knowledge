@@ -3944,6 +3944,9 @@ msgstr "تبصرے آپ کے اکاؤنٹ کی تصدیق نہیں کر سکے۔
 msgid "Comments matching \"{query}\""
 msgstr "\"{query}\" سے مماثل تبصرے"
 
+msgid "Comments too long for the cloud"
+msgstr "کلاؤڈ کے لیے بہت لمبے تبصرے"
+
 msgid "Comments, links, search and other brain data"
 msgstr "تبصرے، لنکس، تلاش اور دماغ کا دیگر ڈیٹا"
 

@@ -1937,6 +1937,7 @@ export type CloudConvertStaysLocalKind =
   | 'local-only-setting'
   | 'older-history'
   | 'oversized-history'
+  | 'oversized-comments'
   | 'agent-conversations';
 
 export interface CloudConvertPathSample {

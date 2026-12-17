@@ -129,7 +129,8 @@ export function refuseOverlappingFrontmatterChanges(
 }
 
 export const changeSummary = summaryField.meta({
-  description: 'Short description of the change, shown in the brain history.',
+  description:
+    'Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.',
 });
 
 export const fileChangeIdempotencyKey = IdempotencyKeySchema.optional().meta({

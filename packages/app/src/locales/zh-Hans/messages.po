@@ -3944,6 +3944,9 @@ msgstr "评论无法确认你的账户。"
 msgid "Comments matching \"{query}\""
 msgstr "与 \"{query}\" 匹配的评论"
 
+msgid "Comments too long for the cloud"
+msgstr "评论过长，无法移到云端"
+
 msgid "Comments, links, search and other brain data"
 msgstr "评论、链接、搜索及其他大脑数据"
 

@@ -1,12 +1,15 @@
 import {
   COMMENT_BODY_MAX_LENGTH,
   COMMENT_CONTEXT_MAX_LENGTH,
+  COMMENT_PROPERTY_KEY_MAX_LENGTH,
+  COMMENT_PROPERTY_PATH_MAX_ITEMS,
   COMMENT_QUOTE_MAX_LENGTH,
   type CommentOperation,
   type CommentsService,
   type CommentThreadPassage,
   type CommentWriter,
   commentOperationTarget,
+  commentTextLength,
   type StoredCommentMessage,
   type StoredCommentThread,
   threadStatusEventFor,
@@ -136,13 +139,24 @@ function passageFor(
 const log = getLogger('comments.passages');
 
 export function exceedsCommentLimits(operation: CommentOperation): boolean {
-  if (operation.payload.body.length > COMMENT_BODY_MAX_LENGTH) return true;
-  if (operation.kind !== 'create' || operation.payload.target.kind !== 'text') return false;
-  const { quote = '', prefix = '', suffix = '' } = operation.payload.target;
+  if (commentTextLength(operation.payload.body) > COMMENT_BODY_MAX_LENGTH) return true;
+  if (operation.kind !== 'create') return false;
+  const { target } = operation.payload;
+  if (target.kind === 'property')
+    return (
+      commentTextLength(target.key) > COMMENT_PROPERTY_KEY_MAX_LENGTH ||
+      target.path.length > COMMENT_PROPERTY_PATH_MAX_ITEMS ||
+      target.path.some(
+        (step) =>
+          typeof step === 'string' && commentTextLength(step) > COMMENT_PROPERTY_KEY_MAX_LENGTH,
+      )
+    );
+  if (target.kind !== 'text') return false;
+  const { quote = '', prefix = '', suffix = '' } = target;
   return (
-    quote.length > COMMENT_QUOTE_MAX_LENGTH ||
-    prefix.length > COMMENT_CONTEXT_MAX_LENGTH ||
-    suffix.length > COMMENT_CONTEXT_MAX_LENGTH
+    commentTextLength(quote) > COMMENT_QUOTE_MAX_LENGTH ||
+    commentTextLength(prefix) > COMMENT_CONTEXT_MAX_LENGTH ||
+    commentTextLength(suffix) > COMMENT_CONTEXT_MAX_LENGTH
   );
 }
 
@@ -669,7 +683,7 @@ export function createAuthorizedCommentsProviders(
     },
 
     editMessage: async (context, command) => {
-      if (command.body.length > COMMENT_BODY_MAX_LENGTH) return TOO_LARGE;
+      if (commentTextLength(command.body) > COMMENT_BODY_MAX_LENGTH) return TOO_LARGE;
       const gate = await ownMessage(context, command);
       if (!gate.ok) return gate;
       const scoped = await mutationStore(context, gate.thread.documentId);

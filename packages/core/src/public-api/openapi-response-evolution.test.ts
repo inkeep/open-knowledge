@@ -70,7 +70,7 @@ interface Document {
 const BASE = 'https://openknowledge.invalid/api.v1.json';
 
 const DOCUMENTS = [
-  ['public', buildPublicApiDocument, ['TextCommentTargetInput']],
+  ['public', buildPublicApiDocument, ['TextCommentTargetInput', 'PropertyCommentTargetInput']],
   ['local', buildLocalApiDocument, []],
 ] as const;
 

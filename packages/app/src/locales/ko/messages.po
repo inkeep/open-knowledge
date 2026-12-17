@@ -3944,6 +3944,9 @@ msgstr "댓글에서 계정을 확인할 수 없습니다."
 msgid "Comments matching \"{query}\""
 msgstr "\"{query}\"와 일치하는 댓글"
 
+msgid "Comments too long for the cloud"
+msgstr "클라우드로 옮기기에 너무 긴 댓글"
+
 msgid "Comments, links, search and other brain data"
 msgstr "댓글, 링크, 검색 및 기타 브레인 데이터"
 

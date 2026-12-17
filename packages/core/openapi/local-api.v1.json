@@ -9312,7 +9312,7 @@
                     "description": "Where the skill moves to. Must differ from `fromScope`."
                   },
                   "summary": {
-                    "description": "Brief summary of the change shown in the brain’s history.",
+                    "description": "Brief summary of the change shown in the brain’s history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },

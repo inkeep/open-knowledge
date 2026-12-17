@@ -37,6 +37,7 @@ export const STAYS_LOCAL_LABELS: Record<
   'local-only-setting': msg`Settings for this computer only`,
   'older-history': msg`Older history of templates, folder details and skills`,
   'oversized-history': msg`Edit history too large for the cloud`,
+  'oversized-comments': msg`Comments too long for the cloud`,
   'agent-conversations': msg`Agent conversations and commands`,
 };
 

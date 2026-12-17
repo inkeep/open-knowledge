@@ -3944,6 +3944,9 @@ msgstr "टिप्पणियाँ आपके खाते की पु�
 msgid "Comments matching \"{query}\""
 msgstr "\"{query}\" से मेल खाने वाली टिप्पणियाँ"
 
+msgid "Comments too long for the cloud"
+msgstr "क्लाउड के लिए बहुत लंबी टिप्पणियाँ"
+
 msgid "Comments, links, search and other brain data"
 msgstr "टिप्पणियाँ, लिंक, खोज और ब्रेन का अन्य डेटा"
 

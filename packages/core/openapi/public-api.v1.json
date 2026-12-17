@@ -7926,11 +7926,10 @@
             "$ref": "#/components/schemas/TextCommentTargetInput"
           },
           {
-            "$ref": "#/components/schemas/PropertyCommentTarget"
+            "$ref": "#/components/schemas/PropertyCommentTargetInput"
           }
         ],
-        "description": "A document, text passage or frontmatter property that a thread discusses.",
-        "x-openknowledge-closed-union": true
+        "description": "A document, text passage or frontmatter property that a thread discusses."
       },
       "TextCommentTargetInput": {
         "type": "object",
@@ -7943,20 +7942,61 @@
           "quote": {
             "description": "Text of the passage when the thread was started, up to 65,536 characters. Used to find the passage again when its comment mark is gone.",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 65536
           },
           "prefix": {
             "description": "Text just before `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000
           },
           "suffix": {
             "description": "Text just after `quote`, used to tell repeated passages apart, up to 1,000 characters.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000
           }
         },
         "required": ["kind"],
         "additionalProperties": false,
         "description": "A thread target that is a passage of the document body, with the text that finds it again."
+      },
+      "PropertyCommentTargetInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "property",
+            "description": "`property`: the thread discusses a frontmatter property."
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Name of the frontmatter property, up to 1,000 characters."
+          },
+          "path": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              ]
+            },
+            "description": "Path to the target within the property: up to 32 object keys and array indexes, outermost first, each key up to 1,000 characters. An empty list selects the whole value."
+          }
+        },
+        "required": ["kind", "key", "path"],
+        "additionalProperties": false,
+        "description": "A thread target that is a frontmatter property, or a place inside its value."
       },
       "StorageFull": {
         "title": "StorageFull",
@@ -9572,7 +9612,7 @@
             "description": "Full brain-relative path the item moves to, with its extension for a document or asset, such as `guides/setup.md`."
           },
           "summary": {
-            "description": "Short description of the change, shown in the brain history.",
+            "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
             "type": "string"
           },
           "idempotencyKey": {
@@ -9729,7 +9769,7 @@
         "type": "object",
         "properties": {
           "summary": {
-            "description": "Short description of the change, shown in the brain history.",
+            "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
             "type": "string"
           },
           "idempotencyKey": {
@@ -10899,7 +10939,7 @@
             "description": "Full brain-relative path of the new folder, with no trailing slash, such as `guides/setup`."
           },
           "summary": {
-            "description": "Short description of the change, shown in the brain history.",
+            "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
             "type": "string"
           },
           "idempotencyKey": {
@@ -12036,7 +12076,7 @@
         "type": "object",
         "properties": {
           "summary": {
-            "description": "Short description of the change, shown in the brain history.",
+            "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
             "type": "string"
           },
           "folderId": {
@@ -17725,11 +17765,20 @@
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Name of the folder. Use one path segment. The names `.` and `..` are reserved."
+                  "maxLength": 65536,
+                  "description": "Name of the folder. Use one path segment. The names `.` and `..` are reserved. At most 65536 UTF-8 bytes."
                 },
                 "nameFold": {
-                  "description": "Exported `name` in Unicode NFC form, or `null` if unavailable.",
-                  "type": ["string", "null"]
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Exported `name` in Unicode NFC form, or `null` if unavailable. At most 65536 UTF-8 bytes."
                 },
                 "sortKey": {
                   "anyOf": [
@@ -17896,15 +17945,25 @@
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Single-segment filename with extension (e.g. `notes.md` or `config.yaml`). `.md` and `.mdx` import as Markdown documents (valid without extension); others as text documents. `.` and `..` are invalid."
+                  "maxLength": 65536,
+                  "description": "Single-segment filename with extension (e.g. `notes.md` or `config.yaml`). `.md` and `.mdx` import as Markdown documents (valid without extension); others as text documents. `.` and `..` are invalid. At most 65536 UTF-8 bytes."
                 },
                 "nameFold": {
-                  "description": "Exported `name` in Unicode NFC form, or `null` if unavailable.",
-                  "type": ["string", "null"]
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Exported `name` in Unicode NFC form, or `null` if unavailable. At most 65536 UTF-8 bytes."
                 },
                 "sortExtension": {
                   "type": "string",
-                  "description": "File extension used for sorting in the export."
+                  "maxLength": 65536,
+                  "description": "File extension used for sorting in the export. At most 65536 UTF-8 bytes."
                 },
                 "sortKey": {
                   "anyOf": [
@@ -18043,12 +18102,14 @@
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Name of the link. Use one path segment. The names `.` and `..` are reserved."
+                  "maxLength": 65536,
+                  "description": "Name of the link. Use one path segment. The names `.` and `..` are reserved. At most 65536 UTF-8 bytes."
                 },
                 "nameFold": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Lowercase `name` in Unicode NFC form, as exported."
+                  "maxLength": 65536,
+                  "description": "Lowercase `name` in Unicode NFC form, as exported. At most 65536 UTF-8 bytes."
                 },
                 "target": {
                   "type": "string",
@@ -18158,8 +18219,16 @@
                   "description": "Associated `document_update` sequence number, or `null` if none."
                 },
                 "summary": {
-                  "description": "Author’s change summary, or `null` if none.",
-                  "type": ["string", "null"]
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Author’s change summary, or `null` if none. At most 65536 UTF-8 bytes."
                 },
                 "createdAt": {
                   "type": "string",
@@ -18483,7 +18552,8 @@
                 "target": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Thread location as a JSON string from the export."
+                  "maxLength": 262144,
+                  "description": "Thread location as a JSON string from the export. At most 262144 UTF-8 bytes."
                 },
                 "visibility": {
                   "type": "string",
@@ -18627,7 +18697,8 @@
                 },
                 "body": {
                   "type": "string",
-                  "description": "Text of the message."
+                  "maxLength": 10000,
+                  "description": "Text of the message. At most 10000 characters."
                 },
                 "createdAt": {
                   "type": "string",
@@ -18788,7 +18859,8 @@
                 "metadata": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Baseline metadata as a JSON string."
+                  "maxLength": 524288,
+                  "description": "Baseline metadata as a JSON string. At most 524288 UTF-8 bytes."
                 },
                 "bytes": {
                   "type": "string",
@@ -44209,6 +44281,7 @@
                   "body": {
                     "type": "string",
                     "minLength": 1,
+                    "maxLength": 10000,
                     "description": "The initial message. Markdown links (HTTP, HTTPS, mailto, tel), bold, italics, strikethrough, code, lists, quotes, emoji and `<br>` line breaks; other markup shows as text. HTML and MDX stay inert. Emoji reactions are unavailable. Limit each message to 10,000 characters."
                   },
                   "path": {
@@ -44793,6 +44866,7 @@
                   "body": {
                     "type": "string",
                     "minLength": 1,
+                    "maxLength": 10000,
                     "description": "Markdown links (HTTP, HTTPS, mailto, tel), bold, italics, strikethrough, code, lists, quotes, emoji and `<br>` line breaks; other markup shows as text. HTML and MDX stay inert. Emoji reactions are unavailable. Limit each message to 10,000 characters."
                   },
                   "idempotencyKey": {
@@ -45052,6 +45126,7 @@
                   "body": {
                     "type": "string",
                     "minLength": 1,
+                    "maxLength": 10000,
                     "description": "Markdown links (HTTP, HTTPS, mailto, tel), bold, italics, strikethrough, code, lists, quotes, emoji and `<br>` line breaks; other markup shows as text. HTML and MDX stay inert. Emoji reactions are unavailable. Limit each message to 10,000 characters."
                   }
                 },
@@ -47113,7 +47188,7 @@
                     "format": "uuid"
                   },
                   "summary": {
-                    "description": "Brief summary of the change shown in the brain’s history.",
+                    "description": "Brief summary of the change shown in the brain’s history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },
@@ -47540,7 +47615,7 @@
                     "format": "uuid"
                   },
                   "summary": {
-                    "description": "Brief summary of the change shown in the brain’s history.",
+                    "description": "Brief summary of the change shown in the brain’s history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },
@@ -47904,7 +47979,7 @@
                     "format": "uuid"
                   },
                   "summary": {
-                    "description": "Brief summary of the change shown in the brain’s history.",
+                    "description": "Brief summary of the change shown in the brain’s history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },
@@ -48398,7 +48473,7 @@
                     "description": "Initial source. Send `\"\"` to create an empty document."
                   },
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   },
                   "idempotencyKey": {
@@ -49663,7 +49738,7 @@
                 "type": "object",
                 "properties": {
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },
@@ -50365,7 +50440,7 @@
                     "format": "uuid"
                   },
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   },
                   "idempotencyKey": {
@@ -52404,7 +52479,7 @@
                     "type": "string"
                   },
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   },
                   "folderId": {
@@ -52650,7 +52725,7 @@
                     "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `brains_skills_update` for text fields such as `name` or `description`."
                   },
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   },
                   "folderId": {
@@ -54360,7 +54435,7 @@
                     }
                   },
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },
@@ -60549,7 +60624,7 @@
                 "type": "object",
                 "properties": {
                   "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
+                    "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
                     "type": "string"
                   }
                 },

@@ -250,6 +250,7 @@ export async function inventoryLocalBrainForCloud(
         ].sort(),
       ),
       ...staysLocalItem('oversized-history', database.pages.pagesWithOversizedHistory),
+      ...staysLocalItem('oversized-comments', database.pages.pagesWithOversizedComments),
       ...staysLocalItem('unstorable-name', scan.unstorableNames),
       ...staysLocalItem('secret-file', scan.secrets),
       ...staysLocalItem('ignored-document', database.ignored),

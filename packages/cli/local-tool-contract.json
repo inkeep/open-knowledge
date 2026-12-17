@@ -22277,6 +22277,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -22323,13 +22324,16 @@
                             "type": "string"
                           },
                           "prefix": {
+                            "maxLength": 1000,
                             "type": "string"
                           },
                           "quote": {
+                            "maxLength": 65536,
                             "minLength": 1,
                             "type": "string"
                           },
                           "suffix": {
+                            "maxLength": 1000,
                             "type": "string"
                           }
                         },
@@ -22342,6 +22346,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "key": {
+                            "maxLength": 1000,
                             "minLength": 1,
                             "type": "string"
                           },
@@ -22353,6 +22358,7 @@
                             "items": {
                               "anyOf": [
                                 {
+                                  "maxLength": 1000,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -22363,6 +22369,7 @@
                                 }
                               ]
                             },
+                            "maxItems": 32,
                             "type": "array"
                           }
                         },
@@ -22373,8 +22380,7 @@
                         ],
                         "type": "object"
                       }
-                    ],
-                    "x-openknowledge-closed-union": true
+                    ]
                   },
                   "visibility": {
                     "enum": [
@@ -22457,6 +22463,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -22485,6 +22492,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -80264,15 +80272,15 @@
     "cli brains transfer": "9bb8d0767b7ab8b4",
     "cli brains update": "9ffd03f356d09cb8",
     "cli bug_report": "2f266f4326433d6e",
-    "cli comments": "0c769543a60a6d23",
-    "cli comments create": "d61cb1e476ba5f3e",
-    "cli comments create_message": "69f375c6dbf735ce",
+    "cli comments": "c09e5a8b7f2e8560",
+    "cli comments create": "2928a23ad2f94681",
+    "cli comments create_message": "645e90209562c399",
     "cli comments delete": "91b0a4e54ff1d57c",
     "cli comments delete_message": "0f20444651c79e52",
     "cli comments get": "e33cbf63f3c15941",
     "cli comments list": "b1d0c202df327ecf",
     "cli comments update": "9b3ce8286b41a96a",
-    "cli comments update_message": "54626c0dfc7039d5",
+    "cli comments update_message": "1cd0a5185585ca90",
     "cli exec": "817e3ed85b977245",
     "cli folder-sync": "045b33a0dc6c889d",
     "cli folder-sync branch": "0d4060f343f9793c",
@@ -80322,7 +80330,7 @@
     "cli members remove": "8fbe830d45cf46db",
     "cli members update": "971617c24b4220b5",
     "cli open": "28e4cecf3ba9e0f6",
-    "cli properties": "ab001cec55bfec75",
+    "cli properties": "787ab92cbff37478",
     "cli ps": "38c06e0d2b9a4b74",
     "cli publish": "f41e51a2900e0f68",
     "cli publish get": "54cffb15d65add23",
@@ -80347,8 +80355,8 @@
     "cli share lookup_document": "e74956523c9f2679",
     "cli share remove": "2c650aab72a86c33",
     "cli share update": "b6db2e92f5a5ed7f",
-    "cli shared_with_me": "2ad19e6dbf19396c",
-    "cli shared_with_me find_replace_content": "14cdf8a08f8f67f7",
+    "cli shared_with_me": "422000427fefa715",
+    "cli shared_with_me find_replace_content": "05b1174bca628e2c",
     "cli shared_with_me get": "6f4a56cfe2927ebd",
     "cli shared_with_me get_content": "495a0939ae17cca2",
     "cli shared_with_me list_headings": "7e0b538a67490e6a",
@@ -80356,20 +80364,20 @@
     "cli shared_with_me lookup": "6b2abd141de91fdf",
     "cli shared_with_me lookup_content": "9d14abec3e49f69e",
     "cli shared_with_me undo": "ae2376aac6044711",
-    "cli shared_with_me write_content": "7456a7916b1bdfb0",
+    "cli shared_with_me write_content": "26df6e2507b11f67",
     "cli skill_registry": "77c7779d3e56bef7",
     "cli skill_registry discover": "41bca614616f0eab",
     "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "ff571742f35572d1",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "5ecbd6d37dacd48c",
+    "cli skills": "405daedc830736aa",
     "cli skills get_upstream": "5692e4fce00a24bd",
-    "cli skills import": "f1e050e1c0b6ef2d",
+    "cli skills import": "6a2bf4c70184a6fa",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "0f3b3ae4463d0201",
-    "cli skills reimport": "bc46f2a87ee5780c",
-    "cli skills revert": "8da15320aff59e7c",
-    "cli skills update": "dc72dde0849a962d",
+    "cli skills reimport": "f7178f8cf95c9fa7",
+    "cli skills revert": "5607f544fb484021",
+    "cli skills update": "bebd308af6945d6c",
     "cli start-at-login": "bd65b3a0806004dd",
     "cli start-at-login app": "16a062166d679f5a",
     "cli start-at-login background": "558a4aec0ca889bb",
@@ -80377,23 +80385,23 @@
     "cli start-at-login status": "75cf11859b1f2587",
     "cli status": "99eb4575aa9bc844",
     "cli stop": "7dd901af830c590a",
-    "cli trash": "ec9c3c8169a1bbdd",
+    "cli trash": "c79703c1acce667e",
     "cli trash delete": "d22813c4245b2824",
     "cli trash empty": "3c43b6b4f820771e",
     "cli trash get": "9ef21a9775bbd445",
     "cli trash list": "aa9442b6b3293f7f",
-    "cli trash restore": "4f328e58769af2bc",
+    "cli trash restore": "73b2381c130569e7",
     "cli update": "32de297952e79bba",
     "cli upload": "4b151836f1393a20",
     "cli version": "77a299d02fab1835",
-    "cli versions": "927b960813ffa536",
+    "cli versions": "751c2f9689841309",
     "cli versions get_asset": "1ee0e79339c87e32",
     "cli versions get_document": "c8b0c6f4ba6f9260",
     "cli versions list_asset": "bd1e2e23c8a46882",
     "cli versions list_document": "124d4aaddd436eff",
     "cli versions lookup_document": "e74956523c9f2679",
     "cli versions restore_asset": "4b781568bdcd89cf",
-    "cli versions restore_document": "28a797b770840082",
+    "cli versions restore_document": "fc641a85dda2bd07",
     "cli workspaces": "295754c5e4f4c132",
     "cli workspaces get": "32316607ffc10224",
     "cli workspaces get_plan": "8b64923689ae2d18",
@@ -80408,24 +80416,24 @@
     "mcp account": "4586a77f50018712",
     "mcp brains": "b410e3abef3098bd",
     "mcp bug_report": "9d3f17e9d1f1078b",
-    "mcp comments": "7f880b94236a0d30",
+    "mcp comments": "3b412b29372da7a5",
     "mcp exec": "24d2ae53fcb93a89",
     "mcp invitations": "93f8b56683c7f33b",
     "mcp links": "891be3e55fe0fcda",
     "mcp members": "a3a4b75d1ec510c0",
-    "mcp properties": "7fc940b2ae82aa82",
+    "mcp properties": "d9cfc8fd4e359e75",
     "mcp publish": "01f701845f86ab4e",
     "mcp read_asset": "0f2f5b8d23eb74ee",
     "mcp search": "8fa8a46eb35f7953",
     "mcp settings": "4bfa7a00cab23b2e",
     "mcp share": "a9ee313169f4962d",
-    "mcp shared_with_me": "0c665e83021f2c7d",
+    "mcp shared_with_me": "a388b1bb7b5989ca",
     "mcp single-brain brains": "5c02464408b31970",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "938ac9990afa77a8",
-    "mcp trash": "e7eb68f0ce6a8c3d",
+    "mcp skills": "2aa853a7aa5887dd",
+    "mcp trash": "e975aa5729404600",
     "mcp upload": "726da2847d813ee6",
-    "mcp versions": "1fb8482d6b8f11c5",
+    "mcp versions": "0c5a5e839b1c5fea",
     "mcp workspaces": "230ad914a23edf4c"
   },
   "cliSchemas": {
@@ -80530,15 +80538,15 @@
       "output": "b1942a060867c281"
     },
     "cli comments": {
-      "input": "56f22a069ac7ab18",
+      "input": "0f807c2d357715f0",
       "output": "ca02829f714fd6c1"
     },
     "cli comments create": {
-      "input": "795a4ea39a23d687",
+      "input": "f5e4697321295e7e",
       "output": "ca02829f714fd6c1"
     },
     "cli comments create_message": {
-      "input": "a66d7146e1c3e8a0",
+      "input": "677002c70a39d321",
       "output": "ca02829f714fd6c1"
     },
     "cli comments delete": {
@@ -80562,7 +80570,7 @@
       "output": "ca02829f714fd6c1"
     },
     "cli comments update_message": {
-      "input": "77162097c80bf8e2",
+      "input": "a70e0a7e5703fd1b",
       "output": "ca02829f714fd6c1"
     },
     "cli exec": {

@@ -176,6 +176,7 @@ export async function inventoryNamedBrainForCloud(
       staysLocal: [
         ...staysLocalItem('too-large-file', pages.tooLargePages),
         ...staysLocalItem('oversized-history', pages.pagesWithOversizedHistory),
+        ...staysLocalItem('oversized-comments', pages.pagesWithOversizedComments),
       ],
       blockers: blocker('schema-mismatch', newerSchema),
       settings: await readSettingsWithoutUpgrade(db, brain.brainId),

@@ -3946,6 +3946,9 @@ msgstr "Не удалось подтвердить ваш аккаунт для 
 msgid "Comments matching \"{query}\""
 msgstr "Комментарии, соответствующие запросу «{query}»"
 
+msgid "Comments too long for the cloud"
+msgstr "Комментарии, слишком длинные для облака"
+
 msgid "Comments, links, search and other brain data"
 msgstr "Комментарии, ссылки, поиск и другие данные мозга"
 
