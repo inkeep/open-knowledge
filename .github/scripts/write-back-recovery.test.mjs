@@ -9,7 +9,7 @@ import {
 import { planIssueClose } from './write-back-gate.mjs';
 
 const origin = 'https://github.com/inkeep/open-knowledge/issues/1428';
-const pull = 'https://github.com/inkeep/agents-private/pull/4879';
+const pull = 'https://github.com/inkeep/demo-source-ci/pull/4879';
 const oldVersion = '0.78.0-beta.0';
 const version = '0.78.0-beta.6';
 const oldMarker = notificationMarkerUrl({ version: oldVersion, originUrl: origin });

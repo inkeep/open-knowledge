@@ -79,20 +79,20 @@ describe('parseFixRef', () => {
   });
 
   test('accepts a PR URL and keeps its owner/repo', () => {
-    expect(parseFixRef('https://github.com/inkeep/agents-private/pull/2767')).toEqual({
+    expect(parseFixRef('https://github.com/inkeep/demo-source-ci/pull/2767')).toEqual({
       kind: 'pr',
       owner: 'inkeep',
-      repo: 'agents-private',
+      repo: 'demo-source-ci',
       number: 2767,
     });
   });
 
   test('accepts a PR URL with trailing path or query junk', () => {
-    expect(parseFixRef('https://github.com/inkeep/agents-private/pull/2767/files').number).toBe(
+    expect(parseFixRef('https://github.com/inkeep/demo-source-ci/pull/2767/files').number).toBe(
       2767,
     );
     expect(
-      parseFixRef('https://github.com/inkeep/agents-private/pull/2767#issuecomment-1').number,
+      parseFixRef('https://github.com/inkeep/demo-source-ci/pull/2767#issuecomment-1').number,
     ).toBe(2767);
   });
 
@@ -347,7 +347,7 @@ describe('resolvePrivateSha', () => {
   test('resolves a PR ref through the injected boundary', () => {
     const seen = [];
     const sha = resolvePrivateSha(
-      { kind: 'pr', owner: 'inkeep', repo: 'agents-private', number: 2767 },
+      { kind: 'pr', owner: 'inkeep', repo: 'demo-source-ci', number: 2767 },
       {
         resolvePrMergeSha: (ref) => {
           seen.push(ref);
@@ -356,13 +356,13 @@ describe('resolvePrivateSha', () => {
       },
     );
     expect(sha).toBe(PRIVATE_SHA);
-    expect(seen).toEqual([{ kind: 'pr', owner: 'inkeep', repo: 'agents-private', number: 2767 }]);
+    expect(seen).toEqual([{ kind: 'pr', owner: 'inkeep', repo: 'demo-source-ci', number: 2767 }]);
   });
 
   test('propagates an unmerged-PR failure instead of returning nothing', () => {
     expect(() =>
       resolvePrivateSha(
-        { kind: 'pr', owner: 'inkeep', repo: 'agents-private', number: 1 },
+        { kind: 'pr', owner: 'inkeep', repo: 'demo-source-ci', number: 1 },
         {
           resolvePrMergeSha: () => {
             throw new Error('is not merged; there is no fix commit to resolve.');

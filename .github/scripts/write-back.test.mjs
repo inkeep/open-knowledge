@@ -437,7 +437,7 @@ describe('version derivation', () => {
     expect(isSelfRepoPr(pr('inkeep', 'Open-Knowledge'), 'inkeep/openknowledge')).toBe(true);
     expect(isSelfRepoPr(pr('inkeep', 'openknowledge'), 'inkeep/openknowledge')).toBe(true);
     expect(isSelfRepoPr(pr('inkeep', 'openknowledge'), 'inkeep/open-knowledge')).toBe(true);
-    expect(isSelfRepoPr(pr('inkeep', 'agents-private'), 'inkeep/openknowledge')).toBe(false);
+    expect(isSelfRepoPr(pr('inkeep', 'demo-source-ci'), 'inkeep/openknowledge')).toBe(false);
     expect(isSelfRepoPr({ kind: 'sha', sha: 'a'.repeat(40) }, 'inkeep/openknowledge')).toBe(false);
     expect(isSelfRepoPr(pr('inkeep', 'open-knowledge'), undefined)).toBe(false);
     expect(isSelfRepoPr(pr('inkeep', 'agents-private'), 'inkeep/agents-private')).toBe(false);
@@ -517,11 +517,11 @@ describe('version derivation', () => {
   });
 
   test('remit is decided by repo identity, and a bare commit SHA needs no repo at all', () => {
-    const at = { defaultRepo: 'inkeep/agents-private', selfRepo: 'inkeep/openknowledge' };
-    expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'agents-private' }, at)).toBe(
+    const at = { defaultRepo: 'inkeep/demo-source-ci', selfRepo: 'inkeep/openknowledge' };
+    expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'demo-source-ci' }, at)).toBe(
       true,
     );
-    expect(isFixRepoInRemit({ kind: 'pr', owner: 'InKeep', repo: 'Agents-Private' }, at)).toBe(
+    expect(isFixRepoInRemit({ kind: 'pr', owner: 'InKeep', repo: 'Demo-Source-Ci' }, at)).toBe(
       true,
     );
     expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'open-knowledge' }, at)).toBe(
@@ -558,7 +558,7 @@ describe('version derivation', () => {
   });
 
   test('parsePullRequestOutput separates merged, closed-unmerged and open pull requests', () => {
-    const at = { owner: 'inkeep', repo: 'agents-private', number: 11755 };
+    const at = { owner: 'inkeep', repo: 'demo-source-ci', number: 11755 };
     const sha = 'cd'.repeat(20);
     const syntheticClosedSha = 'ef'.repeat(20);
 
@@ -600,7 +600,7 @@ describe('version derivation', () => {
   test('isCommitAncestorWith maps GitHub compare statuses and missing commits and rethrows infra errors', () => {
     const ref = {
       owner: 'inkeep',
-      repo: 'agents-private',
+      repo: 'demo-source-ci',
       base: '1'.repeat(40),
       head: '2'.repeat(40),
     };
@@ -618,11 +618,11 @@ describe('version derivation', () => {
     expect(calls[0]).toEqual({
       args: [
         'api',
-        `repos/inkeep/agents-private/compare/${'1'.repeat(40)}...${'2'.repeat(40)}?per_page=1`,
+        `repos/inkeep/demo-source-ci/compare/${'1'.repeat(40)}...${'2'.repeat(40)}?per_page=1`,
         '--jq',
         '.status',
       ],
-      target: { owner: 'inkeep', repo: 'agents-private' },
+      target: { owner: 'inkeep', repo: 'demo-source-ci' },
       options: { timeout: expect.any(Number) },
     });
 
@@ -897,7 +897,7 @@ describe('version derivation', () => {
         fixReferences: [
           {
             channel: 'commit',
-            url: `https://github.com/inkeep/agents-private/commit/${otherSha}`,
+            url: `https://github.com/inkeep/demo-source-ci/commit/${otherSha}`,
             sha: otherSha,
           },
         ],
@@ -2000,7 +2000,7 @@ describe('locating the changeset a fix shipped with', () => {
   const INTERNAL_ONLY_CHANGESET = `public/openknowledge/.changeset/cloud-workspace-sharing${PRIVATE_INFIX}md`;
 
   test('a monorepo pull request keeps its changeset under the subtree, not at the root', () => {
-    expect(findChangesetPath(MONOREPO_FILES, { repo: 'agents-private' })).toBe(
+    expect(findChangesetPath(MONOREPO_FILES, { repo: 'demo-source-ci' })).toBe(
       'public/openknowledge/.changeset/default-theme-tile-own-colors.md',
     );
   });
@@ -2009,7 +2009,7 @@ describe('locating the changeset a fix shipped with', () => {
     const earlier = preMovePath('public/openknowledge/.changeset/default-theme-tile-own-colors.md');
     expect(
       findChangesetPath([earlier, preMovePath('public/openknowledge/.changeset/README.md')], {
-        repo: 'agents-private',
+        repo: 'demo-source-ci',
       }),
     ).toBe(earlier);
     expect(changesetDirsFor('open-knowledge')).toEqual(['.changeset/']);
@@ -2026,19 +2026,19 @@ describe('locating the changeset a fix shipped with', () => {
       'public/agents/.changeset/some-agents-fix.md',
       '.changeset/a-stray-root-changeset.md',
     ];
-    expect(findChangesetPath(foreign, { repo: 'agents-private' })).toBeNull();
+    expect(findChangesetPath(foreign, { repo: 'demo-source-ci' })).toBeNull();
   });
 
   test('the changeset README is never mistaken for a changeset', () => {
     expect(
-      findChangesetPath(['public/openknowledge/.changeset/README.md'], { repo: 'agents-private' }),
+      findChangesetPath(['public/openknowledge/.changeset/README.md'], { repo: 'demo-source-ci' }),
     ).toBeNull();
   });
 
   test("an internal-only changeset the public mirror withholds is not taken as the fix's changeset", () => {
     expect(
       findChangesetPath([INTERNAL_ONLY_CHANGESET, 'public/openknowledge/packages/app/src/x.ts'], {
-        repo: 'agents-private',
+        repo: 'demo-source-ci',
       }),
     ).toBeNull();
   });
@@ -2047,7 +2047,7 @@ describe('locating the changeset a fix shipped with', () => {
     expect(
       findChangesetPath(
         [INTERNAL_ONLY_CHANGESET, 'public/openknowledge/.changeset/share-dialog-keeps-focus.md'],
-        { repo: 'agents-private' },
+        { repo: 'demo-source-ci' },
       ),
     ).toBe('public/openknowledge/.changeset/share-dialog-keeps-focus.md');
   });
@@ -2055,16 +2055,16 @@ describe('locating the changeset a fix shipped with', () => {
   test('a pull request that added no changeset yields nothing rather than a wrong file', () => {
     expect(
       findChangesetPath(['public/openknowledge/packages/app/src/x.ts'], {
-        repo: 'agents-private',
+        repo: 'demo-source-ci',
       }),
     ).toBeNull();
-    expect(findChangesetPath([], { repo: 'agents-private' })).toBeNull();
+    expect(findChangesetPath([], { repo: 'demo-source-ci' })).toBeNull();
   });
 
   test('the directory is chosen by repo, since only the mirror has it at the root', () => {
     expect(changesetDirFor('open-knowledge')).toBe('.changeset/');
     expect(changesetDirFor('openknowledge')).toBe('.changeset/');
-    expect(changesetDirFor('agents-private')).toBe('public/openknowledge/.changeset/');
+    expect(changesetDirFor('demo-source-ci')).toBe('public/openknowledge/.changeset/');
   });
 });
 
@@ -2072,7 +2072,7 @@ describe('cross-repo token selection', () => {
   const env = { CROSS_REPO_TOKEN: 'bridge-token', GITHUB_REPOSITORY: 'inkeep/openknowledge' };
 
   test('a read against the private monorepo uses the bridge token', () => {
-    expect(selectGhToken({ owner: 'inkeep', repo: 'agents-private', env })).toBe('bridge-token');
+    expect(selectGhToken({ owner: 'inkeep', repo: 'demo-source-ci', env })).toBe('bridge-token');
   });
 
   test('a read against this repo keeps the ambient token, which the bridge token cannot replace', () => {
@@ -2083,11 +2083,11 @@ describe('cross-repo token selection', () => {
 
   test('with no bridge token configured every call falls back to the ambient one', () => {
     const bare = { GITHUB_REPOSITORY: 'inkeep/openknowledge' };
-    expect(selectGhToken({ owner: 'inkeep', repo: 'agents-private', env: bare })).toBeNull();
+    expect(selectGhToken({ owner: 'inkeep', repo: 'demo-source-ci', env: bare })).toBeNull();
     expect(
       selectGhToken({
         owner: 'inkeep',
-        repo: 'agents-private',
+        repo: 'demo-source-ci',
         env: { ...bare, CROSS_REPO_TOKEN: '  ' },
       }),
     ).toBeNull();
