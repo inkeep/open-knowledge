@@ -173,3 +173,45 @@ test('isolated release routes stop before resolving assets or redirecting', asyn
     disallow: '/',
   });
 });
+
+test('isolated stable and Cloud downloads reject valid installer selectors without fetching', async () => {
+  const query = 'os=macos&arch=arm64&format=dmg';
+  const cloudRequest = new Request(`${build.site}/download/cloud?${query}`, {
+    headers: { 'sec-purpose': 'prefetch' },
+  });
+  const stableRequest = new Request(`${build.site}/download/stable?${query}`);
+  const tag = 'v0.89.16-cloud.19223';
+  const assetName = 'OpenKnowledge-Cloud-arm64.dmg';
+  const assetUrl = `https://github.com/inkeep/openknowledge/releases/download/${tag}/${assetName}`;
+  const fetch = vi.fn(async () =>
+    Response.json([
+      {
+        tag_name: tag,
+        draft: false,
+        prerelease: true,
+        assets: [{ name: assetName, browser_download_url: assetUrl }],
+      },
+    ]),
+  );
+  vi.stubGlobal('fetch', fetch);
+  vi.stubEnv('OK_DOCS_BUILD_PROFILE', undefined);
+
+  const normalCloud = await import('../app/download/cloud/route');
+  const normalResponse = await normalCloud.GET(cloudRequest);
+  expect(fetch).toHaveBeenCalled();
+  expect(normalResponse.status).toBe(302);
+  expect(normalResponse.headers.get('location')).toBe(assetUrl);
+
+  fetch.mockClear();
+  vi.resetModules();
+  enable();
+  const stable = await import('../app/download/stable/route');
+  const cloud = await import('../app/download/cloud/route');
+  const responses = [stable.GET(stableRequest), await cloud.GET(cloudRequest)];
+
+  expect(fetch).not.toHaveBeenCalled();
+  for (const response of responses) {
+    expect(response.status).toBe(404);
+    expect(response.headers.has('location')).toBe(false);
+  }
+});
