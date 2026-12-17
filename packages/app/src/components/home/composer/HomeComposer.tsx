@@ -39,6 +39,7 @@ interface HomeComposerProps {
   readonly onOpen: (brain: HomeComposerBrain) => void;
   readonly blob?: HomeBlob;
   readonly seedText?: string;
+  readonly onChatStarted?: () => void;
   readonly finishMigration?: () => void;
 }
 
@@ -62,7 +63,14 @@ export function HomeComposer(props: HomeComposerProps) {
   );
 }
 
-function HomeComposerCard({ brains, onOpen, blob, seedText, finishMigration }: HomeComposerProps) {
+function HomeComposerCard({
+  brains,
+  onOpen,
+  blob,
+  seedText,
+  onChatStarted,
+  finishMigration,
+}: HomeComposerProps) {
   const { t } = useLingui();
   const migrationPrompt = useMigrationPrompt();
   const [untaken, setUntaken] = useState(peekHomeAsk);
@@ -132,6 +140,7 @@ function HomeComposerCard({ brains, onOpen, blob, seedText, finishMigration }: H
             ? undefined
             : (file) => setUntaken(forgetHomeAskFile(recovered, file))
         }
+        onChatStarted={onChatStarted}
         onTransientDraftSent={finishMigration}
         onSeedReleased={
           finishMigration || untaken === null
