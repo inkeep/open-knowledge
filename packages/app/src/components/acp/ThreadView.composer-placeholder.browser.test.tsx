@@ -1,71 +1,14 @@
 import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render as rtlRender, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SUGGESTION_FADE_MS, SUGGESTION_HOLD_MS } from '@/hooks/use-rotating-suggestion';
-import type { ThreadRenderModel } from '@/lib/acp/thread-event-model';
-import { MockComposerMentionInput } from './composer-mention-input.test-helper';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { ThreadView } from './ThreadView';
 
-const render = (ui: Parameters<typeof rtlRender>[0]) => {
-  const queryClient = new QueryClient();
-  return rtlRender(ui, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>{children}</TooltipProvider>
-      </QueryClientProvider>
-    ),
-  });
+const render = (ui: Parameters<typeof renderWithI18n>[0]) => {
+  return renderWithI18n(<TooltipProvider>{ui}</TooltipProvider>);
 };
-
-let model: ThreadRenderModel | null = null;
-
-vi.doMock('@/lib/acp/thread-client', () => ({
-  getAgentThreadClient: () => ({
-    respondPermission: () => {},
-    respondRuntimeConsent: () => {},
-    cancel: () => {},
-    prompt: () => {},
-    editQueued: () => {},
-    removeQueued: () => {},
-    setMode: async () => false,
-    setConfigOption: async () => false,
-    closeThread: () => {},
-    createThread: async () => {
-      throw new Error('unused');
-    },
-    resumeThread: async () => {
-      throw new Error('unused');
-    },
-  }),
-  ThreadAttachmentsUnavailableError: class ThreadAttachmentsUnavailableError extends Error {},
-  ThreadChannelUnavailableError: class ThreadChannelUnavailableError extends Error {},
-  ThreadResumeError: class ThreadResumeError extends Error {
-    readonly code: string;
-    constructor(code: string, message: string) {
-      super(message);
-      this.code = code;
-    }
-  },
-  useAgentThread: () => ({ info: undefined, events: [], lastSeq: 5 }),
-  useAgentThreadModel: () => model,
-  useAgentThreadDeliversOpenFile: () => false,
-}));
-
-vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null }),
-}));
-vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
-vi.doMock('@/components/acp/AgentMarkdown', () => ({
-  AgentMarkdown: ({ text }: { text: string }) => <div>{text}</div>,
-}));
-vi.doMock('@/editor/ComposerMentionInput', () => ({
-  ComposerMentionInput: MockComposerMentionInput,
-}));
-vi.doMock('@/comments/queue-attachment', () => ({ prepareQueuedComments: async () => [] }));
-
-const { ThreadView } = await import('./ThreadView');
 
 function info(overrides?: Partial<ThreadInfo>): ThreadInfo {
   return {
@@ -119,7 +62,6 @@ function collectPhrases(count: number): string[] {
 
 afterEach(() => {
   cleanup();
-  model = null;
   vi.useRealTimers();
 });
 
@@ -131,7 +73,7 @@ describe('ACP composer placeholder', () => {
   });
 
   test('rotates through the mention hint and back around', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     render(<ThreadView info={info()} />);
 
     expect(collectPhrases(3)).toEqual([
@@ -142,7 +84,7 @@ describe('ACP composer placeholder', () => {
   });
 
   test('offers the slash hint only when the agent reports commands', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     render(
       <ThreadView
         info={info({ availableCommands: [{ name: 'review', description: 'Review the diff' }] })}
@@ -158,7 +100,7 @@ describe('ACP composer placeholder', () => {
   });
 
   test('holds the sign-in prompt instead of rotating while auth is pending', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     render(<ThreadView info={info({ status: 'auth_required' })} />);
 
     expect(placeholderText()).toBe('Sign in to Claude first');
@@ -169,7 +111,7 @@ describe('ACP composer placeholder', () => {
   });
 
   test('holds the resume prompt on an archived thread', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     render(<ThreadView info={info({ archived: true })} />);
 
     expect(placeholderText()).toBe('Pick up where you left off');
@@ -180,7 +122,7 @@ describe('ACP composer placeholder', () => {
   });
 
   test('holds a plain prompt while the agent is still starting', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     render(<ThreadView info={info({ status: 'spawning' })} />);
 
     expect(placeholderText()).toBe('Message Claude');

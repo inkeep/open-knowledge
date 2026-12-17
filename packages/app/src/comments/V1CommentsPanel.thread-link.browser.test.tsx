@@ -1,52 +1,25 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
-import { render } from '@/test-utils/render-with-queries.test-helper';
-import type { CommentsSnapshot } from './v1-store';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import type { CommentsResult } from './v1-client';
 
-const fixture = vi.hoisted(() => ({
-  snapshot: {
-    status: 'loading',
-    threads: [],
-    refreshing: false,
-    failure: null,
-  } as CommentsSnapshot,
+const { listCommentThreads } = vi.hoisted(() => ({
+  listCommentThreads: vi.fn<typeof import('./v1-client').listCommentThreads>(),
 }));
-
-vi.mock('./use-comment-draft', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./use-comment-draft')>()),
-  useCommentDraftScope: () => null,
-}));
-vi.mock('./comment-draft-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./comment-draft-repository')>()),
-  listCommentOutboxEntries: async () => ({ records: [], unreadable: [] }),
-  listCommentAnchorCleanups: async () => [],
-  subscribeCommentDraftChanges: () => () => {},
-}));
-vi.mock('./v1-store', () => ({
-  currentCommentsScope: (docId: string | null) => ({ workspaceId: 'workspace-1', docId }),
-  refreshCommentThreads: async () => fixture.snapshot,
-  useCommentThreads: () => fixture.snapshot,
-  useCommentsListLiveness: () => 'live',
-  useDeletedCommentThreadIds: () => [],
-}));
-vi.mock('./v1-client', () => ({
-  deleteCommentMessage: vi.fn(),
-  editCommentMessage: vi.fn(),
-  replyToCommentThread: vi.fn(),
-}));
-vi.mock('./v1-lifecycle', () => ({
-  deleteAnchoredCommentThread: vi.fn(),
-  deriveCommentThreadAnchorStates: vi.fn(),
-  locateQuotedCommentRange: vi.fn(() => null),
-  reattachCommentThread: vi.fn(),
-  setCommentThreadStatus: vi.fn(),
+vi.mock('./v1-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./v1-client')>()),
+  listCommentThreads,
 }));
 
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { emitOpenThread, requestThreadCardFocus } from './thread-bus';
 import { V1CommentsPanel } from './V1CommentsPanel';
+
+withAppStylesheet();
 
 function thread(threadId: string, status: 'open' | 'resolved' = 'open'): CommentThread {
   return {
@@ -80,10 +53,6 @@ function thread(threadId: string, status: 'open' | 'resolved' = 'open'): Comment
   };
 }
 
-function listed(threads: CommentThread[]): CommentsSnapshot {
-  return { status: 'ready', threads, refreshing: false, failure: null };
-}
-
 function panel() {
   return (
     <TooltipProvider>
@@ -96,29 +65,32 @@ function focusOutside(): HTMLElement {
   const outside = document.createElement('div');
   outside.tabIndex = -1;
   document.body.append(outside);
+  onTestFinished(() => outside.remove());
   outside.focus();
   return outside;
 }
 
 beforeEach(() => {
-  fixture.snapshot = { status: 'loading', threads: [], refreshing: false, failure: null };
+  listCommentThreads.mockReset();
 });
 
 afterEach(() => {
   act(() => emitOpenThread(null));
   cleanup();
-  document.body.replaceChildren();
+  switchBrainScope(getBrainScope());
 });
 
 test('a thread opened from a link takes keyboard focus once the panel lists it', async () => {
-  const view = render(panel());
+  const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+  listCommentThreads.mockReturnValue(read.promise);
+  render(panel());
+  expect(listCommentThreads).toHaveBeenCalled();
   act(() => {
     requestThreadCardFocus('second');
     emitOpenThread('second');
   });
 
-  fixture.snapshot = listed([thread('first'), thread('second')]);
-  view.rerender(panel());
+  await act(async () => read.resolve({ ok: true, value: [thread('first'), thread('second')] }));
 
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByTestId('comment-thread-second')),
@@ -126,14 +98,18 @@ test('a thread opened from a link takes keyboard focus once the panel lists it',
 });
 
 test('a resolved thread opened from a link is shown and focused once the panel lists it', async () => {
-  const view = render(panel());
+  const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+  listCommentThreads.mockReturnValue(read.promise);
+  render(panel());
+  expect(listCommentThreads).toHaveBeenCalled();
   act(() => {
     requestThreadCardFocus('done');
     emitOpenThread('done');
   });
 
-  fixture.snapshot = listed([thread('first'), thread('done', 'resolved')]);
-  view.rerender(panel());
+  await act(async () =>
+    read.resolve({ ok: true, value: [thread('first'), thread('done', 'resolved')] }),
+  );
 
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByTestId('comment-thread-done')),
@@ -141,21 +117,25 @@ test('a resolved thread opened from a link is shown and focused once the panel l
 });
 
 test('a thread opened from the document leaves keyboard focus where it was', async () => {
-  fixture.snapshot = listed([thread('first'), thread('second')]);
+  listCommentThreads.mockResolvedValue({ ok: true, value: [thread('first'), thread('second')] });
   render(panel());
+  await screen.findByTestId('comment-thread-second');
   const outside = focusOutside();
 
   act(() => emitOpenThread('second'));
 
   await waitFor(() =>
-    expect(screen.getByTestId('comment-thread-second').className).toContain('ring-2'),
+    expect(getComputedStyle(screen.getByTestId('comment-thread-second')).boxShadow).not.toBe(
+      'none',
+    ),
   );
   expect(document.activeElement).toBe(outside);
 });
 
 test('a link to one thread does not pull focus when a different thread opens', async () => {
-  fixture.snapshot = listed([thread('first'), thread('second')]);
+  listCommentThreads.mockResolvedValue({ ok: true, value: [thread('first'), thread('second')] });
   render(panel());
+  await screen.findByTestId('comment-thread-second');
   const outside = focusOutside();
 
   act(() => {
@@ -164,7 +144,7 @@ test('a link to one thread does not pull focus when a different thread opens', a
   });
 
   await waitFor(() =>
-    expect(screen.getByTestId('comment-thread-first').className).toContain('ring-2'),
+    expect(getComputedStyle(screen.getByTestId('comment-thread-first')).boxShadow).not.toBe('none'),
   );
   expect(document.activeElement).toBe(outside);
 });

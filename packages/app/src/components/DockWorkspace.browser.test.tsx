@@ -1,19 +1,14 @@
-import * as actualLinguiMacro from '@lingui/react/macro';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DockExtent, DockLayout } from '@/lib/dock-layout';
 import { DEFAULT_DOCK_TREE, type DockNode, moveDockPane } from '@/lib/dock-tree';
 import type { PaneId } from '@/lib/pane-visibility-store';
-import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import { DockWorkspace } from './DockWorkspace';
 
-vi.doMock('@lingui/react/macro', () => ({
-  ...actualLinguiMacro,
-  Trans: ({ children }: { children: ReactNode }) => children,
-  useLingui: () => ({ t: renderLinguiTemplate }),
-}));
-
-const { DockWorkspace } = await import('./DockWorkspace');
+withAppStylesheet();
 
 const WIDTH = 1200;
 const HEIGHT = 800;
@@ -26,61 +21,24 @@ const MINS: Record<PaneId, DockExtent> = {
 const LABELS: Record<PaneId, string> = { editor: 'Editor', agents: 'Agents', terminal: 'Terminal' };
 const EVERY_PANE: Record<PaneId, boolean> = { editor: true, agents: true, terminal: true };
 
-let direction = 'ltr';
-let workspaceSize = { width: WIDTH, height: HEIGHT };
-let resizeCallbacks: ResizeObserverCallback[] = [];
+let host: HTMLDivElement;
 
 beforeEach(() => {
-  direction = 'ltr';
-  workspaceSize = { width: WIDTH, height: HEIGHT };
-  resizeCallbacks = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: ResizeObserverCallback) {
-        resizeCallbacks.push(callback);
-      }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    const { width, height } = this.hasAttribute('data-dock-workspace')
-      ? workspaceSize
-      : { width: 0, height: 0 };
-    return {
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      right: width,
-      bottom: height,
-      width,
-      height,
-      toJSON() {},
-    } as DOMRect;
-  });
-  const realComputedStyle = window.getComputedStyle.bind(window);
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
-    const style = realComputedStyle(element, pseudo);
-    return new Proxy(style, {
-      get(target, property) {
-        if (property === 'direction') return direction;
-        const value = Reflect.get(target, property);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-  });
+  host = document.createElement('div');
+  host.style.cssText = 'display:flex;position:fixed;inset:0 auto auto 0';
+  host.style.width = `${WIDTH}px`;
+  host.style.height = `${HEIGHT}px`;
+  document.body.append(host);
 });
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  host.remove();
 });
+
+function render(ui: Parameters<typeof renderWithI18n>[0]) {
+  return renderWithI18n(ui, { container: host });
+}
 
 function unit(pane: PaneId): HTMLElement {
   const element = document.querySelector<HTMLElement>(`[data-dock-unit="${pane}"]`);
@@ -92,7 +50,7 @@ function px(
   element: HTMLElement,
   property: 'width' | 'height' | 'insetInlineStart' | 'insetBlockStart',
 ) {
-  return Number.parseFloat(element.style[property]);
+  return Number.parseFloat(getComputedStyle(element)[property]);
 }
 
 function Workspace({
@@ -211,14 +169,13 @@ describe('DockWorkspace', () => {
     expect(px(terminal, 'insetBlockStart') + px(terminal, 'height')).toBe(HEIGHT);
   });
 
-  test('lays the units out again when the workspace is resized, keeping their shares', () => {
+  test('lays the units out again when the workspace is resized, keeping their shares', async () => {
     render(<Workspace tree={DEFAULT_DOCK_TREE} />);
     const agentsShare = px(unit('agents'), 'width') / (WIDTH - GAP);
 
-    workspaceSize = { width: 1100, height: 600 };
-    act(() => {
-      for (const callback of resizeCallbacks) callback([], {} as ResizeObserver);
-    });
+    host.style.width = '1100px';
+    host.style.height = '600px';
+    await waitFor(() => expect(px(unit('agents'), 'height')).toBe(600));
 
     expect(px(unit('agents'), 'insetInlineStart') + px(unit('agents'), 'width')).toBe(1100);
     expect(px(unit('agents'), 'height')).toBe(600);
@@ -226,18 +183,17 @@ describe('DockWorkspace', () => {
     expect(px(unit('agents'), 'width') / (1100 - GAP)).toBeCloseTo(agentsShare, 2);
   });
 
-  test('keeps a pane that is off inside the workspace when the workspace narrows', () => {
+  test('keeps a pane that is off inside the workspace when the workspace narrows', async () => {
     const { rerender } = render(<Workspace tree={DEFAULT_DOCK_TREE} />);
     rerender(<Workspace tree={DEFAULT_DOCK_TREE} visible={{ ...EVERY_PANE, agents: false }} />);
     const agents = unit('agents');
     expect(px(agents, 'insetInlineStart')).toBeGreaterThan(600);
 
-    workspaceSize = { width: 600, height: 500 };
-    act(() => {
-      for (const callback of resizeCallbacks) callback([], {} as ResizeObserver);
-    });
+    host.style.width = '600px';
+    host.style.height = '500px';
+    await waitFor(() => expect(px(unit('editor'), 'width')).toBe(600));
 
-    expect(agents.classList.contains('invisible')).toBe(true);
+    expect(getComputedStyle(agents).visibility).toBe('hidden');
     expect(px(agents, 'insetInlineStart') + px(agents, 'width')).toBeLessThanOrEqual(600);
     expect(px(agents, 'insetBlockStart') + px(agents, 'height')).toBeLessThanOrEqual(500);
     expect(px(unit('editor'), 'insetInlineStart') + px(unit('editor'), 'width')).toBe(600);
@@ -259,7 +215,7 @@ describe('DockWorkspace', () => {
     const editor = unit('editor');
     expect(editor.hidden).toBe(false);
     expect(editor.hasAttribute('inert')).toBe(true);
-    expect(editor.classList.contains('invisible')).toBe(true);
+    expect(getComputedStyle(editor).visibility).toBe('hidden');
     expect(px(editor, 'width')).toBe(width);
     expect(px(editor, 'height')).toBe(height);
     expect(px(unit('terminal'), 'insetBlockStart')).toBe(0);
@@ -343,7 +299,7 @@ describe('DockWorkspace', () => {
   );
 
   test('right to left, the arrow toward the start grows the pane before the seam', () => {
-    direction = 'rtl';
+    host.dir = 'rtl';
     function Harness() {
       const [tree, setTree] = useState<DockNode>(DEFAULT_DOCK_TREE);
       return <Workspace tree={tree} onTreeChange={setTree} />;
@@ -361,7 +317,7 @@ describe('DockWorkspace', () => {
       return <Workspace tree={tree} onTreeChange={setTree} />;
     }
     render(<Harness />);
-    direction = 'rtl';
+    host.dir = 'rtl';
     const seam = screen.getByRole('separator', { name: 'Resize Agents' });
     const before = px(unit('editor'), 'width');
 
@@ -382,7 +338,7 @@ describe('DockWorkspace', () => {
     fireEvent.pointerDown(seam, { button: 0, pointerId: 1, clientY: 500 });
     fireEvent.pointerMove(seam, { pointerId: 1, clientY: 450 });
     expect(workspace?.hasAttribute('data-dragging')).toBe(true);
-    expect(unit('editor').classList.contains('pointer-events-none')).toBe(true);
+    expect(getComputedStyle(unit('editor')).pointerEvents).toBe('none');
 
     rerender(
       <Workspace
@@ -394,8 +350,8 @@ describe('DockWorkspace', () => {
 
     expect(screen.queryByRole('separator', { name: 'Resize Terminal' })).toBeNull();
     expect(workspace?.hasAttribute('data-dragging')).toBe(false);
-    expect(unit('editor').classList.contains('pointer-events-none')).toBe(false);
-    expect(unit('agents').classList.contains('pointer-events-none')).toBe(false);
+    expect(getComputedStyle(unit('editor')).pointerEvents).toBe('auto');
+    expect(getComputedStyle(unit('agents')).pointerEvents).toBe('auto');
     fireEvent.pointerUp(window, { pointerId: 1, clientY: 450 });
     expect(onTreeChange).not.toHaveBeenCalled();
   });
@@ -798,7 +754,7 @@ describe('DockWorkspace re-docking', () => {
   });
 
   test('right to left, a drop near the physical left of the editor docks at its end', () => {
-    direction = 'rtl';
+    host.dir = 'rtl';
     render(<RedockHarness />);
     const editor = box('editor');
     const physicalLeft = WIDTH - (editor.start + editor.width);

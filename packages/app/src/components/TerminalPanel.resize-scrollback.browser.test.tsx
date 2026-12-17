@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import type { Terminal as XtermTerminal } from '@xterm/xterm';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
 import type { OkDesktopBridge, OkPtyData } from '@/lib/desktop-bridge-types';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 interface Geometry {
   readonly cols: number;
@@ -64,6 +64,9 @@ class LayoutResizeObserver {
   }
 }
 vi.stubGlobal('ResizeObserver', LayoutResizeObserver);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const { TerminalPanel } = await import('./TerminalPanel');
 
@@ -271,7 +274,7 @@ function rowsOfWidth(line: string, cols: number): string[] {
 type SessionEstablishment = 'created' | 'adopted';
 
 async function mountTerminalWithHistory(host: ModelledHost, establishment: SessionEstablishment) {
-  const token = randomUUID().replaceAll('-', '');
+  const token = crypto.randomUUID().replaceAll('-', '');
   const session = hostSession(host, token);
   const fixture = scrollbackFixture(token, host.prompt);
   if (establishment === 'adopted') session.holdForAdoption(fixture.transcript, DOCK_GEOMETRY);
@@ -353,7 +356,7 @@ describe.each([
 describe('TerminalPanel line wrapping on a ConPTY-hosted shell (win32)', () => {
   test('narrowing the terminal reflows a line longer than the new width into wrapped rows', async () => {
     const { term, session, layOut } = await mountTerminalWithHistory(conptyHost, 'created');
-    const label = `REFLOW_${randomUUID().replaceAll('-', '')}_`;
+    const label = `REFLOW_${crypto.randomUUID().replaceAll('-', '')}_`;
     const longLine = filledLine(label, DOCK_GEOMETRY.cols - 1);
     await session.print(`\r\n${longLine}\r\n${conptyHost.prompt}`);
     expect(
@@ -383,7 +386,7 @@ describe('TerminalPanel line wrapping on a ConPTY-hosted shell (win32)', () => {
 
   test('a full-width line followed by a line break leaves the next row unwrapped', async () => {
     const { term, session } = await mountTerminalWithHistory(conptyHost, 'created');
-    const token = randomUUID().replaceAll('-', '');
+    const token = crypto.randomUUID().replaceAll('-', '');
     const fullWidthLine = filledLine(`FULL_${token}_`, term.cols);
     const nextLine = `NEXT_${token}`;
     await session.print(`\r\n${fullWidthLine}\r\n${nextLine}\r\n${conptyHost.prompt}`);

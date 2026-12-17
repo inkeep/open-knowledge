@@ -1,6 +1,7 @@
 import type { AssetVersion } from '@inkeep/openknowledge-core/uploads';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { commands } from 'vitest/browser';
 import { FileViewerRegion } from '@/components/file-viewer-region';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -14,6 +15,7 @@ import {
   writtenBy,
 } from '@/test-utils/asset-versions-fetch.test-helper';
 import { localApiRoute, publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 const pdfRequests: string[] = [];
 
@@ -83,7 +85,8 @@ let served: AssetVersion[] = [V3, V2, V1];
 let listCalls = 0;
 let restoreBodies: RestoreRequest[] = [];
 let restoreRequests = 0;
-let originalFetch: typeof globalThis.fetch;
+const originalUrl = window.location.href;
+const originalFetch = globalThis.fetch;
 
 function servedHistory(overrides: Partial<History> = {}): History {
   return {
@@ -167,7 +170,7 @@ function timelineBesideViewer(collapsed: boolean) {
 }
 
 async function rowOf(versionId: string): Promise<HTMLElement> {
-  const container = await waitFor(() => {
+  const container = await vi.waitFor(() => {
     const found = document.querySelector<HTMLElement>(`[data-version="${versionId}"]`);
     if (found === null) throw new Error(`no row for ${versionId}`);
     return found;
@@ -180,21 +183,30 @@ function viewer(): HTMLElement {
 }
 
 async function previewOf(versionId: string): Promise<HTMLElement> {
-  return waitFor(() => {
+  return vi.waitFor(() => {
     const found = viewer().querySelector<HTMLElement>(`[data-file-version-preview="${versionId}"]`);
     if (found === null) throw new Error(`no preview of ${versionId}`);
     return found;
   });
 }
 
-beforeEach(() => {
+beforeEach(async ({ onTestFinished }) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const body = { base64: canvas.toDataURL('image/png').split(',')[1] };
+  const png = (entry: AssetVersion) => ({
+    pathname: versionAddress(entry.version),
+    contentType: 'image/png',
+    body,
+  });
+  onTestFinished(() => commands.stopServingPathBytes());
+  await commands.servePathBytes(png(V1), png(V2), png(V3));
   served = [V3, V2, V1];
   listCalls = 0;
   restoreBodies = [];
   restoreRequests = 0;
   pdfRequests.length = 0;
   history = servedHistory();
-  originalFetch = globalThis.fetch;
   installFetch();
   window.history.replaceState(null, '', `/projects/${BRAIN}/`);
   setBrowserBrainId(BRAIN);
@@ -207,7 +219,7 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'visibilityState');
   globalThis.fetch = originalFetch;
   setBrowserBrainId(null);
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', originalUrl);
 });
 
 describe('previewing a version', () => {
@@ -222,6 +234,8 @@ describe('previewing a version', () => {
       if (found === null) throw new Error('no image in the preview');
       return found;
     });
+    await image.decode();
+    expect(image.naturalWidth).toBe(1);
     expect(image.getAttribute('src')).toBe(versionAddress(versionIdOf('v2')));
     expect(within(preview).getByTestId('file-version-restore')).toBeTruthy();
     expect(within(preview).getByTestId('file-version-download')).toBeTruthy();
@@ -534,9 +548,7 @@ describe('restoring a version', () => {
     expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.click(confirm);
     fireEvent.click(cancel);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await act(async () => {});
     expect(screen.queryByRole('dialog')).toBe(dialog);
     expect(restoreRequests).toBe(1);
     expect(status().textContent).toBe('');
@@ -694,9 +706,6 @@ describe('restoring a version', () => {
 
   test('the restore sends the etag that was current when the dialog opened, so a version that arrives meanwhile is refused as a change', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const flush = async () => {
-      for (let pass = 0; pass < 5; pass += 1) await act(() => vi.advanceTimersByTimeAsync(0));
-    };
     const V4 = version(versionIdOf('v4'), 0, { current: true });
     let items: AssetVersion[] = [V3, V2, V1];
     history = servedHistory({
@@ -708,32 +717,26 @@ describe('restoring a version', () => {
         }),
     });
     renderTimelineBesideViewer();
-    await flush();
-    const row = document.querySelector<HTMLElement>(
-      `[data-version="${versionIdOf('v2')}"] [data-testid="file-version-row"]`,
-    );
-    if (row === null) throw new Error('no v2 row');
-    fireEvent.click(row);
-    await flush();
-    const preview = viewer().querySelector<HTMLElement>(
-      `[data-file-version-preview="${versionIdOf('v2')}"]`,
-    );
-    if (preview === null) throw new Error('no v2 preview');
-    fireEvent.click(within(preview).getByTestId('file-version-restore'));
+    fireEvent.click(await rowOf(versionIdOf('v2')));
+    const preview = await previewOf(versionIdOf('v2'));
+    fireEvent.click(await vi.waitFor(() => within(preview).getByTestId('file-version-restore')));
     const dialog = screen.getByRole('dialog');
 
     items = [V4, V3, V2, V1];
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    await flush();
+    await rowOf(versionIdOf('v4'));
     expect(document.querySelector(`[data-version="${versionIdOf('v4')}"]`)).toBeTruthy();
 
     fireEvent.click(within(dialog).getByTestId('file-version-restore-confirm'));
-    await flush();
 
-    expect(restoreBodies).toEqual([
-      { version: versionIdOf('v2'), assetId: ASSET_ID, ifMatch: V3.etag },
-    ]);
-    expect(status().textContent).toBe('This file changed since you opened its history');
+    await vi.waitFor(() =>
+      expect(restoreBodies).toEqual([
+        { version: versionIdOf('v2'), assetId: ASSET_ID, ifMatch: V3.etag },
+      ]),
+    );
+    await vi.waitFor(() =>
+      expect(status().textContent).toBe('This file changed since you opened its history'),
+    );
   });
 
   test('restoring while the panel is collapsed keeps the preview open, says the outcome there and returns focus to Restore', async () => {
@@ -896,9 +899,6 @@ describe('restoring while the panel is off screen', () => {
 
   test('a relist that fails off screen is tried again until a list is read, and until then the preview does not say the list is current', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const flush = async () => {
-      for (let pass = 0; pass < 5; pass += 1) await act(() => vi.advanceTimersByTimeAsync(0));
-    };
     const V4 = version(versionIdOf('v4'), 0, { current: true });
     let items: AssetVersion[] = [V3, V2, V1];
     let failingLists = 0;
@@ -913,19 +913,10 @@ describe('restoring while the panel is off screen', () => {
       restore: (body) => answerRestore(body),
     });
     const view = render(timelineBesideViewer(false));
-    await flush();
-    const row = document.querySelector<HTMLElement>(
-      `[data-version="${versionIdOf('v2')}"] [data-testid="file-version-row"]`,
-    );
-    if (row === null) throw new Error('no v2 row');
-    fireEvent.click(row);
-    await flush();
-    const preview = viewer().querySelector<HTMLElement>(
-      `[data-file-version-preview="${versionIdOf('v2')}"]`,
-    );
-    if (preview === null) throw new Error('no v2 preview');
+    fireEvent.click(await rowOf(versionIdOf('v2')));
+    const preview = await previewOf(versionIdOf('v2'));
     const previewStatus = () => within(preview).getByTestId('file-version-preview-status');
-    fireEvent.click(within(preview).getByTestId('file-version-restore'));
+    fireEvent.click(await vi.waitFor(() => within(preview).getByTestId('file-version-restore')));
     const dialog = screen.getByRole('dialog');
     view.rerender(timelineBesideViewer(true));
     items = [V4, V3, V2, V1];
@@ -933,31 +924,35 @@ describe('restoring while the panel is off screen', () => {
     const listsBefore = listCalls;
 
     fireEvent.click(within(dialog).getByTestId('file-version-restore-confirm'));
-    await flush();
 
-    expect(listCalls).toBe(listsBefore + 1);
-    expect(previewStatus().textContent).toBe(
-      'Couldn’t confirm the restore. Checking the file’s current version…',
+    await vi.waitFor(() => expect(listCalls).toBe(listsBefore + 1));
+    await vi.waitFor(() =>
+      expect(previewStatus().textContent).toBe(
+        'Couldn’t confirm the restore. Checking the file’s current version…',
+      ),
     );
 
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    await flush();
-
-    expect(listCalls).toBe(listsBefore + 2);
-    expect(previewStatus().textContent).toBe(
-      'Couldn’t confirm the restore, and the file doesn’t hold this version. You can restore it again.',
+    await vi.waitFor(async () => {
+      if (listCalls < listsBefore + 2) await act(() => vi.advanceTimersToNextTimerAsync());
+      expect(listCalls).toBe(listsBefore + 2);
+    });
+    await vi.waitFor(() =>
+      expect(previewStatus().textContent).toBe(
+        'Couldn’t confirm the restore, and the file doesn’t hold this version. You can restore it again.',
+      ),
     );
 
     answerRestore = restored;
-    fireEvent.click(within(preview).getByTestId('file-version-restore'));
+    fireEvent.click(await vi.waitFor(() => within(preview).getByTestId('file-version-restore')));
     fireEvent.click(within(screen.getByRole('dialog')).getByTestId('file-version-restore-confirm'));
-    await flush();
 
-    expect(restoreBodies.at(-1)).toEqual({
-      version: versionIdOf('v2'),
-      assetId: ASSET_ID,
-      ifMatch: V4.etag,
-    });
+    await vi.waitFor(() =>
+      expect(restoreBodies.at(-1)).toEqual({
+        version: versionIdOf('v2'),
+        assetId: ASSET_ID,
+        ifMatch: V4.etag,
+      }),
+    );
   });
 
   test('an unconfirmed restore made off screen says, once the list is read, that the file now holds the version', async () => {
@@ -1129,14 +1124,15 @@ describe('a preview while new versions arrive', () => {
     return Array.from({ length: count }, (_, index) => `b${newest - index}`);
   }
 
-  function expectNewestPageListed() {
+  async function expectNewestPageListed() {
+    await rowOf('b60');
     expect(listedVersions()).toEqual(agentWriteIds(60, PAGE_SIZE));
     expect(screen.getByRole('button', { name: 'Show older' })).toBeTruthy();
   }
 
   async function previewV1WithFocusOnRestore() {
     renderTimelineBesideViewer();
-    await flush();
+    await rowOf(versionIdOf('v1'));
     expect(listedVersions()).toEqual([versionIdOf('v3'), versionIdOf('v2'), versionIdOf('v1')]);
     expect(vi.getTimerCount()).toBeGreaterThan(0);
 
@@ -1148,6 +1144,8 @@ describe('a preview while new versions arrive', () => {
       if (found === null) throw new Error('the v1 preview is not ready');
       return found;
     });
+    const image = await vi.waitFor(() => within(viewer()).getByRole<HTMLImageElement>('img'));
+    await image.decode();
     restore.focus();
 
     expect(openPreview(versionIdOf('v1'))).toEqual(OPEN_V1);
@@ -1157,7 +1155,7 @@ describe('a preview while new versions arrive', () => {
   async function landBetweenPolls() {
     recorded = withCurrent([...agentWrites(60), ...SEEDED]);
     await advance(POLL_MS);
-    expect(listCursors).toEqual([null, null]);
+    await vi.waitFor(() => expect(listCursors).toEqual([null, null]));
   }
 
   async function landWhileHidden() {
@@ -1169,14 +1167,13 @@ describe('a preview while new versions arrive', () => {
     expect(openPreview(versionIdOf('v1'))).toEqual(OPEN_V1);
 
     setVisibility('visible');
-    await flush();
-    expect(listCursors).toEqual([null, null]);
+    await vi.waitFor(() => expect(listCursors).toEqual([null, null]));
   }
 
   async function landWhileUnreachable() {
     unreachable = true;
     await advance(POLL_MS);
-    expect(listCursors).toEqual([null, null]);
+    await vi.waitFor(() => expect(listCursors).toEqual([null, null]));
     expect(listedVersions()).toEqual([versionIdOf('v3'), versionIdOf('v2'), versionIdOf('v1')]);
     expect(openPreview(versionIdOf('v1'))).toEqual(OPEN_V1);
 
@@ -1184,7 +1181,7 @@ describe('a preview while new versions arrive', () => {
     unreachable = false;
     const askedWhileUnreachable = listCursors.length;
     await advance(2 * POLL_MS);
-    expect(listCursors.length).toBeGreaterThan(askedWhileUnreachable);
+    await vi.waitFor(() => expect(listCursors.length).toBeGreaterThan(askedWhileUnreachable));
     expect(listCursors.every((cursor) => cursor === null)).toBe(true);
   }
 
@@ -1214,7 +1211,7 @@ describe('a preview while new versions arrive', () => {
 
       await arrive();
 
-      expectNewestPageListed();
+      await expectNewestPageListed();
       expect(openPreview(versionIdOf('v1'))).toEqual(OPEN_V1);
     },
   );
@@ -1222,11 +1219,11 @@ describe('a preview while new versions arrive', () => {
   test('after the burst, Show older lists the previewed version as the selected row, and selecting it again closes its preview', async () => {
     await previewV1WithFocusOnRestore();
     await landBetweenPolls();
-    expectNewestPageListed();
+    await expectNewestPageListed();
     expect(openPreview(versionIdOf('v1'))).toEqual(OPEN_V1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
-    await flush();
+    await rowOf(versionIdOf('v1'));
 
     expect(listCursors).toEqual([null, null, 'before-b11']);
     expect(listedVersions()).toEqual([
@@ -1251,7 +1248,8 @@ describe('a preview while new versions arrive', () => {
     recorded = withCurrent([...agentWrites(49), ...SEEDED]);
     await advance(POLL_MS);
 
-    expect(listCursors).toEqual([null, null]);
+    await vi.waitFor(() => expect(listCursors).toEqual([null, null]));
+    await rowOf('b49');
     expect(listedVersions()).toEqual([
       ...agentWriteIds(49),
       versionIdOf('v3'),

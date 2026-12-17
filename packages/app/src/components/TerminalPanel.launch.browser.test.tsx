@@ -5,7 +5,7 @@ import {
   type TerminalCli,
   type TerminalLaunchCommand,
 } from '@inkeep/openknowledge-core';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   ClaudeReadiness,
@@ -14,13 +14,7 @@ import type {
   OkPtyData,
   OkPtyNotice,
 } from '@/lib/desktop-bridge-types';
-
-class MockFitAddon {
-  fit = vi.fn(() => {});
-}
-class MockWebglAddon {}
-class MockWebLinksAddon {}
-class MockUnicode11Addon {}
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 let lastTerm: MockTerminal | null = null;
 
@@ -69,18 +63,7 @@ class MockTerminal {
   }
 }
 
-class MockResizeObserver {
-  observe = vi.fn(() => {});
-  unobserve = vi.fn(() => {});
-  disconnect = vi.fn(() => {});
-}
-
 vi.doMock('@xterm/xterm', () => ({ Terminal: MockTerminal }));
-vi.doMock('@xterm/addon-fit', () => ({ FitAddon: MockFitAddon }));
-vi.doMock('@xterm/addon-webgl', () => ({ WebglAddon: MockWebglAddon }));
-vi.doMock('@xterm/addon-web-links', () => ({ WebLinksAddon: MockWebLinksAddon }));
-vi.doMock('@xterm/addon-unicode11', () => ({ Unicode11Addon: MockUnicode11Addon }));
-vi.doMock('@xterm/xterm/css/xterm.css', () => ({}));
 
 const WIRED: ClaudeReadiness = {
   claude: 'present',
@@ -111,6 +94,7 @@ function makeBridge(
       }) => ({
         ok: true as const,
         ptyId: 'pty-1',
+        folder: null,
       }),
     ),
     input: vi.fn((_id: string, _d: string) => {}),
@@ -224,7 +208,6 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     lastTerm = null;
-    (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockResizeObserver;
     Object.defineProperty(globalThis.navigator, 'clipboard', {
       configurable: true,
       value: {
@@ -236,6 +219,7 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    Reflect.deleteProperty(navigator, 'clipboard');
   });
 
   test("bakes `claude --settings '<json>' '<escaped prompt>'` into create — no `\\r`, never via input", async () => {
@@ -724,9 +708,6 @@ describe('the two --settings halves are gated independently, across all four MCP
     mcpPreApprovable: false,
   };
 
-  beforeEach(() => {
-    (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockResizeObserver;
-  });
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -777,9 +758,6 @@ describe('the two --settings halves are gated independently, across all four MCP
 });
 
 describe('the agent CLI reported to the host alongside the spawn', () => {
-  beforeEach(() => {
-    (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockResizeObserver;
-  });
   afterEach(() => {
     cleanup();
   });
@@ -820,12 +798,7 @@ describe('the agent CLI reported to the host alongside the spawn', () => {
 
   test('names no agent when a failed adoption falls through to a plain shell', async () => {
     const { bridge, terminal } = makeBridge(WIRED);
-    terminal.adopt = vi.fn(
-      async (): Promise<{ ok: true; replay: string } | { ok: false; reason: string }> => ({
-        ok: false,
-        reason: 'unknown-session',
-      }),
-    );
+    terminal.adopt.mockResolvedValue({ ok: false, reason: 'unknown-session' });
     render(
       <TerminalPanel
         bridge={bridge}

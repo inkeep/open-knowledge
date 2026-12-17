@@ -4,45 +4,27 @@ import type {
   ThreadInfo,
   ThreadServerFrame,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import fixture from '../../../../../test-support/fixtures/codex-legacy-warning-envelopes.json' with {
-  type: 'json',
-};
-import { MockComposerMentionInput } from './composer-mention-input.test-helper';
+import { getAgentThreadClient } from '@/lib/acp/thread-client';
+import fixture from '../../../../../test-support/fixtures/codex-legacy-warning-envelopes.json';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { ThreadView } from './ThreadView';
 
-vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null }),
-}));
-vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
-vi.doMock('@/editor/ComposerMentionInput', () => ({
-  ComposerMentionInput: MockComposerMentionInput,
-}));
-
-const { ThreadView } = await import('./ThreadView');
-const { getAgentThreadClient } = await import('@/lib/acp/thread-client');
-
-const render = (ui: Parameters<typeof rtlRender>[0]) => {
-  const queryClient = new QueryClient();
-  return rtlRender(ui, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>{children}</TooltipProvider>
-      </QueryClientProvider>
-    ),
-  });
+const render = (ui: Parameters<typeof renderWithI18n>[0]) => {
+  return renderWithI18n(<TooltipProvider>{ui}</TooltipProvider>);
 };
 
-const CODEX = fixture.agents.codexRegistry;
 const SOCKET_URL = 'ws://localhost:5173/collab/thread';
 
-type AgentIdentity = typeof fixture.agents.codexRegistry;
-const agentNamed = (name: string | undefined): AgentIdentity =>
-  name === undefined ? CODEX : (fixture.agents as Record<string, AgentIdentity>)[name];
+function agentNamed(name = 'codexRegistry'): ThreadInfo['agent'] {
+  const agent = Object.entries(fixture.agents).find(([key]) => key === name)?.[1];
+  if (!agent || (agent.source !== 'registry' && agent.source !== 'custom'))
+    throw new Error(`Invalid agent fixture: ${name}`);
+  return { ...agent, source: agent.source };
+}
 
 class FakeSocket {
   static readonly CONNECTING = 0;
@@ -58,7 +40,9 @@ class FakeSocket {
   onerror: (() => void) | null = null;
   readonly sent: string[] = [];
 
-  constructor(readonly url: string) {
+  readonly url: string;
+  constructor(url: string) {
+    this.url = url;
     FakeSocket.last = this;
   }
 
@@ -81,7 +65,6 @@ class FakeSocket {
   }
 }
 
-const realWebSocket = globalThis.WebSocket;
 let socket: FakeSocket;
 let threadId: string;
 let threadCounter = 0;
@@ -104,7 +87,7 @@ afterEach(() => {
   act(() => {
     getAgentThreadClient().setUrl(null);
   });
-  vi.stubGlobal('WebSocket', realWebSocket);
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -112,7 +95,7 @@ function openThread(overrides?: Omit<Partial<ThreadInfo>, 'threadId'>): ThreadIn
   threadCounter += 1;
   threadId = `composed-${threadCounter}`;
   const info: ThreadInfo = {
-    agent: CODEX,
+    agent: agentNamed(),
     title: 'Composed thread',
     status: 'ready',
     createdAt: 1,
@@ -518,9 +501,7 @@ describe('composed transcript: existing rows keep their behaviour', () => {
       await userEvent.click(restore);
     });
 
-    expect(screen.getByTestId<HTMLTextAreaElement>('agent-thread-composer').value).toBe(
-      'summarise the skills',
-    );
+    expect(screen.getByTestId('agent-thread-composer').textContent).toBe('summarise the skills');
   });
 
   test('replies, thoughts, and tool calls draw as they always did alongside a warning', () => {

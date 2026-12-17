@@ -1,10 +1,9 @@
-import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
-import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
-import 'fake-indexeddb/auto';
 import {
   type CommentMention,
   serializeCommentDraft,
 } from '@inkeep/openknowledge-core/comments-api';
+import { brainKey, parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { I18nProvider } from '@lingui/react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -13,11 +12,21 @@ import { userEvent } from 'vitest/browser';
 import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { BRAIN_OPEN, type BrainOpenState, setBrainOpenState } from '@/lib/brain-open-store';
 import { i18n } from '@/lib/i18n';
+import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
+import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
 
-const fixture = vi.hoisted(() => ({
-  scope: { backendId: '', brainKey: '', principalId: 'me', branch: 'main' },
-}));
-vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => fixture.scope }));
+function freshScope() {
+  const brainId = parseDeviceBrainId(FIXTURE_BRAIN_ID);
+  if (brainId === undefined) throw new Error('Invalid fixture brain');
+  return {
+    backendId: crypto.randomUUID(),
+    brainKey: brainKey({ host: 'device', brainId }),
+    principalId: 'me',
+    branch: 'main',
+  };
+}
+let draftScope: ReturnType<typeof freshScope>;
+vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => draftScope }));
 vi.mock('@/components/PageListContext', async (importOriginal) => {
   const { pageListDouble } = await import('@/components/page-list-double.test-helper');
   const pageList = pageListDouble({
@@ -29,8 +38,14 @@ vi.mock('@/components/PageListContext', async (importOriginal) => {
   };
 });
 
+vi.mock('./comment-draft-repository', async (importOriginal) => {
+  const repository = await importOriginal<typeof import('./comment-draft-repository')>();
+  return { ...repository, updateCommentOutbox: vi.fn(repository.updateCommentOutbox) };
+});
+
 import { CommentOutboxProvider, CommentOutboxStatus } from './CommentOutboxStatus';
 import {
+  type CommentOutboxRecord,
   enqueueCommentOperation,
   listCommentOutbox,
   openCommentDraftSession,
@@ -45,6 +60,7 @@ drainIndexedDbAfterEachTest();
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(updateCommentOutbox).mockClear();
 });
 
 function Providers({ children }: { children: ReactNode }) {
@@ -62,13 +78,8 @@ test.each(['local', 'Cloud'] as const)(
       const cloudPage = markPageAsCloudWeb();
       onTestFinished(() => cloudPage.remove());
     }
-    fixture.scope = {
-      backendId: crypto.randomUUID(),
-      brainKey: crypto.randomUUID(),
-      principalId: 'me',
-      branch: 'main',
-    };
-    const session = await openCommentDraftSession(fixture.scope);
+    draftScope = freshScope();
+    const session = await openCommentDraftSession(draftScope);
     const body = 'Hi Jane and Plan';
     const mentions: CommentMention[] = [
       { userId: 'usr_7km2xp9qa4ls', start: 3, end: 7 },
@@ -130,13 +141,8 @@ function clipboardRefuses() {
 }
 
 async function replyThatFailedToPost(body: string, status: 'failed' | 'blocked' = 'failed') {
-  fixture.scope = {
-    backendId: crypto.randomUUID(),
-    brainKey: crypto.randomUUID(),
-    principalId: 'me',
-    branch: 'main',
-  };
-  const session = await openCommentDraftSession(fixture.scope);
+  draftScope = freshScope();
+  const session = await openCommentDraftSession(draftScope);
   const draft = await saveCommentDraft(
     session,
     { id: 'reply', kind: 'reply', docId: 'doc', threadId: 'thread', value: { body, mentions: [] } },
@@ -191,7 +197,7 @@ describe('Copy text on a comment that could not be posted', () => {
 });
 
 async function outboxStatuses(): Promise<string[]> {
-  const session = await openCommentDraftSession(fixture.scope);
+  const session = await openCommentDraftSession(draftScope);
   return (await listCommentOutbox(session)).map((record) => record.status);
 }
 
@@ -237,3 +243,176 @@ describe.each([
     });
   },
 );
+
+const CREATE_OPERATION_ID = '0b6f2a4e-8c1d-4e2a-9f3b-5d7c8e9a1b2c';
+const CREATE_CARD = `comment-outbox-${CREATE_OPERATION_ID}`;
+
+async function queueComment(patch: Partial<CommentOutboxRecord>) {
+  draftScope = freshScope();
+  const session = await openCommentDraftSession(draftScope);
+  const body = 'Hi Alex and Plan';
+  const mentions: CommentMention[] = [
+    { userId: 'usr_7km2xp9qa4ls', start: 3, end: 7 },
+    { kind: 'file', target: 'notes/plan', start: 12, end: 16 },
+  ];
+  const draft = await saveCommentDraft(
+    session,
+    {
+      id: 'draft',
+      kind: 'text',
+      docId: 'doc',
+      value: { body, mentions, visibility: 'shared' },
+    },
+    null,
+  );
+  await enqueueCommentOperation(
+    session,
+    'draft',
+    draft.record.revision,
+    {
+      kind: 'create',
+      operationId: CREATE_OPERATION_ID,
+      clientCreatedAt: Date.now(),
+      payload: {
+        documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
+        target: { kind: 'text' },
+        visibility: 'shared',
+        body: serializeCommentDraft(body, mentions),
+      },
+    },
+    { from: 1, to: 9, text: 'selected' },
+  );
+  const record = await updateCommentOutbox(session, CREATE_OPERATION_ID, (current) => ({
+    ...current,
+    attempts: 1,
+    status: 'attempting',
+    ...patch,
+  }));
+  if (!record) throw new Error('No queued comment');
+  return record;
+}
+
+test('removes the optimistic card after its server thread arrives', async () => {
+  await queueComment({ status: 'confirmed', threadId: 'thread-1' });
+  const view = render(<CommentOutboxStatus docId="doc" threadIds={[]} />, { wrapper: Providers });
+  expect(await screen.findByTestId(CREATE_CARD)).toBeTruthy();
+  view.rerender(<CommentOutboxStatus docId="doc" threadIds={['thread-1']} />);
+  expect(screen.queryByTestId(CREATE_CARD)).toBeNull();
+});
+
+test('keeps a confirmed optimistic card until its server thread arrives', async () => {
+  await queueComment({ status: 'confirmed', threadId: 'thread-1' });
+  const view = render(<CommentOutboxStatus docId="doc" threadIds={[]} />, { wrapper: Providers });
+  expect(await screen.findByTestId(CREATE_CARD)).toBeTruthy();
+  view.rerender(<CommentOutboxStatus docId="doc" threadIds={['unrelated']} />);
+  expect(screen.getByTestId(CREATE_CARD)).toBeTruthy();
+});
+
+test('says a comment whose answer could not be read is unconfirmed and that Dismiss only removes the local copy', async () => {
+  const unconfirmed = await queueComment({ status: 'unknown', unconfirmed: 'read-back' });
+  const updates = vi.mocked(updateCommentOutbox);
+  updates.mockClear();
+  render(<CommentOutboxStatus docId="doc" threadIds={[]} />, { wrapper: Providers });
+
+  expect((await screen.findAllByRole('status'))[0]?.textContent).toBe(
+    'Could not confirm that this comment was posted. OpenKnowledge will check again. Dismiss only removes this copy from this device.',
+  );
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Copy text' })).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+  await waitFor(async () => expect(await outboxStatuses()).toEqual([]));
+  expect(updates).toHaveBeenCalledTimes(1);
+  const [, operationId, update] = updates.mock.calls[0];
+  expect(operationId).toBe(CREATE_OPERATION_ID);
+  expect(update(unconfirmed)).toBeNull();
+  const checking: CommentOutboxRecord = { ...unconfirmed, status: 'attempting' };
+  expect(update(checking)).toBe(checking);
+  expect(
+    update({ ...unconfirmed, unconfirmed: undefined, status: 'confirmed', threadId: 'thread-1' }),
+  ).toMatchObject({
+    threadId: 'thread-1',
+  });
+  expect(update({ ...unconfirmed, unconfirmed: undefined, status: 'unknown' })).toMatchObject({
+    status: 'unknown',
+  });
+});
+
+test('a queued comment that is still retrying says it is queued and can be copied or removed, without a Dismiss', async () => {
+  await queueComment({ status: 'unknown' });
+  render(<CommentOutboxStatus docId="doc" threadIds={[]} />, { wrapper: Providers });
+
+  expect((await screen.findAllByRole('status'))[0]?.textContent).toBe('Queued to post');
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Copy text' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
+});
+
+test('ignores malformed reversed mention ranges without duplicating text', async () => {
+  await queueComment({
+    displayDraft: {
+      body: 'abcdefghij',
+      mentions: [
+        { userId: 'usr_7km2xp9qa4ls', start: 0, end: 5 },
+        { userId: 'usr_9pt4mr8xv2nc', start: 8, end: 3 },
+      ],
+    },
+  });
+  render(<CommentOutboxStatus docId="doc" />, { wrapper: Providers });
+
+  const card = await screen.findByTestId(CREATE_CARD);
+  expect(card.querySelector('p')?.textContent).toBe('abcdefghij');
+});
+
+test('shows a posting request to your agent under the name you picked, not as a link', async () => {
+  await queueComment({
+    displayDraft: {
+      body: 'Codex tighten this',
+      mentions: [{ kind: 'agent', agentId: 'codex-acp', start: 0, end: 5 }],
+      visibility: 'private',
+    },
+  });
+  const { container } = render(<CommentOutboxStatus docId="doc" />, { wrapper: Providers });
+
+  await waitFor(() => expect(screen.getByTestId(CREATE_CARD)).toBeTruthy());
+  expect(container.textContent).toContain('Codex tighten this');
+  expect(screen.getByText('Codex').tagName).toBe('SPAN');
+  expect(screen.queryByRole('link', { name: 'Codex' })).toBeNull();
+});
+
+test('pending replies render chronologically even when operation IDs sort backwards', async () => {
+  draftScope = freshScope();
+  const session = await openCommentDraftSession(draftScope);
+  const first = '00000000-0000-4000-8000-000000000002';
+  const second = '00000000-0000-4000-8000-000000000001';
+  for (const [operationId, body, clientCreatedAt] of [
+    [first, 'First reply', 1],
+    [second, 'Second reply', 2],
+  ] as const) {
+    const draft = await saveCommentDraft(
+      session,
+      {
+        id: operationId,
+        kind: 'reply',
+        docId: 'doc',
+        threadId: 'thread',
+        value: { body, mentions: [] },
+      },
+      null,
+    );
+    await enqueueCommentOperation(session, operationId, draft.record.revision, {
+      kind: 'reply',
+      operationId,
+      clientCreatedAt,
+      threadId: 'thread',
+      payload: { body },
+    });
+  }
+  const { container } = render(<CommentOutboxStatus docId="doc" />, { wrapper: Providers });
+  await screen.findByText('First reply');
+  expect(
+    [...container.querySelectorAll('[data-outbox-card]')].map((card) =>
+      card.getAttribute('data-outbox-card'),
+    ),
+  ).toEqual([first, second]);
+});
