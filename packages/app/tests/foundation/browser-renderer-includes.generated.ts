@@ -184,6 +184,7 @@ export const BROWSER_RENDERER_INCLUDES = [
   'lucide-react/dist/esm/icons/package',
   'lucide-react/dist/esm/icons/users',
   'next-themes',
+  'parse5',
   'pdfjs-dist',
   'posthog-js/dist/module.no-external',
   'radix-ui',

@@ -5,7 +5,8 @@ import { Editor } from '@tiptap/core';
 import { EditorContent } from '@tiptap/react';
 import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { commands, userEvent } from 'vitest/browser';
+import clip from '../../../tests/fixtures/bug-report-video/phone-encoded-short.webm?inline';
 import {
   advanceTime,
   clickAndFlush,
@@ -13,6 +14,7 @@ import {
 } from '../../../tests/foundation/controlled-time.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { DocumentCodeBlockFidelity } from './code-block';
+import { setEditorDocName } from './doc-context';
 
 const agents = vi.hoisted(() => ({ hosted: false }));
 
@@ -84,7 +86,7 @@ function mountCodeBlock() {
   return editor;
 }
 
-function mountHtmlPreview(editable: boolean) {
+function mountHtmlPreview(editable: boolean, html = '<p>Harvest board</p>') {
   const editor = new Editor({
     extensions: sharedExtensions.map((extension) =>
       extension.name === 'codeBlock' ? DocumentCodeBlockFidelity : extension,
@@ -96,14 +98,58 @@ function mountHtmlPreview(editable: boolean) {
         {
           type: 'codeBlock',
           attrs: { language: 'html', meta: 'preview w=480px h=200px' },
-          content: [{ type: 'text', text: '<p>Harvest board</p>' }],
+          content: [{ type: 'text', text: html }],
         },
       ],
     },
   });
   onTestFinished(() => editor.destroy());
+  setEditorDocName(editor, 'fishing-log/page');
   renderWithI18n(<EditorContent editor={editor} />);
 }
+
+test('a local video renders in the opaque preview without granting pixel or fetch access', async () => {
+  const pathname = '/fishing-log/assets/clip.webm';
+  await commands.servePathBytes({
+    pathname,
+    contentType: 'video/webm',
+    body: { base64: clip.split(',')[1] },
+  });
+  onTestFinished(() => commands.stopServingPathBytes());
+  const messages: unknown[] = [];
+  const reports: unknown[] = [];
+  const receive = (event: MessageEvent) => {
+    if (event.source !== document.querySelector('iframe')?.contentWindow) return;
+    if (event.data?.videoResult) messages.push(event.data.videoResult);
+    if (event.data?.okPreviewCspViolation) reports.push(event.data.okPreviewCspViolation);
+  };
+  window.addEventListener('message', receive);
+  onTestFinished(() => window.removeEventListener('message', receive));
+  mountHtmlPreview(
+    false,
+    `<video src="assets/clip.webm" preload="auto"></video>
+    <script>
+      const video = document.querySelector('video');
+      video.onerror = () => parent.postMessage({videoResult: video.src}, '*');
+      video.onloadeddata = () => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(video, 0, 0);
+        let result = 'readable';
+        try { ctx.getImageData(0, 0, 1, 1); } catch (error) { result = error.name; }
+        parent.postMessage({videoResult: [video.currentSrc, result]}, '*');
+      };
+      addEventListener('message', event => {
+        if (event.data === 'probe') fetch(video.src).catch(() => {});
+      });
+    </script>`,
+  );
+  await expect.poll(() => messages[0]).toEqual([location.origin + pathname, 'SecurityError']);
+  expect(reports).toEqual([]);
+  expect(screen.queryByRole('button', { name: 'Dismiss notice' })).toBeNull();
+  document.querySelector('iframe')?.contentWindow?.postMessage('probe', '*');
+  await expect.poll(() => reports[0]).toMatchObject({ blocked: [{ directive: 'connect-src' }] });
+  expect(await screen.findByRole('button', { name: 'Dismiss notice' })).toBeInTheDocument();
+});
 
 function resizeHandles(): HTMLElement[] {
   return screen.queryAllByRole('button', { name: /^Resize /, hidden: true });

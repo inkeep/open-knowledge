@@ -13,6 +13,7 @@ import {
 interface PreviewFrameProps {
   header: string;
   content: string;
+  authoredContent?: string;
   title: string;
   className?: string;
   frameRef?: RefObject<HTMLIFrameElement | null>;
@@ -26,13 +27,14 @@ export function PreviewFrame(props: PreviewFrameProps) {
 function GuardedPreviewFrame({
   header,
   content,
+  authoredContent = content,
   title,
   className,
   frameRef,
   onLoad,
 }: PreviewFrameProps) {
   const { t } = useLingui();
-  const fingerprint = previewRunFingerprint(content);
+  const fingerprint = previewRunFingerprint(authoredContent);
   const [state, setState] = useState<'held' | 'stopped' | 'run'>(() => {
     if (windowPreviewRunGuard().stoppedBefore(fingerprint)) return 'held';
     return previewKeyboardStops.has(fingerprint) ? 'stopped' : 'run';

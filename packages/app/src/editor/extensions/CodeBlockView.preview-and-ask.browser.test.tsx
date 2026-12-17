@@ -1,7 +1,9 @@
+import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { subscribeStartComment } from '@/comments/thread-bus';
+import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { CodeBlockView } from './CodeBlockView';
 
@@ -18,12 +20,12 @@ function makeEditor(): NodeViewProps['editor'] {
   } as unknown as NodeViewProps['editor'];
 }
 
-function makeProps(): NodeViewProps {
+function makeProps(textContent = '<div id="probe">hello</div>'): NodeViewProps {
   return {
     editor: makeEditor(),
     node: {
       attrs: { language: 'html', meta: 'preview' },
-      textContent: '<div id="probe">hello</div>',
+      textContent,
     },
     getPos: () => 0,
     selected: false,
@@ -31,8 +33,8 @@ function makeProps(): NodeViewProps {
   } as unknown as NodeViewProps;
 }
 
-function renderPostedPreviewDocument(): string {
-  const { container } = renderWithI18n(<CodeBlockView {...makeProps()} />);
+function renderPostedPreviewDocument(content?: string): string {
+  const { container } = renderWithI18n(<CodeBlockView {...makeProps(content)} />);
   const iframe = container.querySelector('iframe');
   if (!iframe?.contentWindow) throw new Error('Expected a rendered preview iframe');
   expect(iframe.getAttribute('src')).toMatch(/assets\/preview-frame\.html$/);
@@ -48,6 +50,35 @@ function renderPostedPreviewDocument(): string {
 describe('CodeBlockView preview-CSP wiring', () => {
   afterEach(() => {
     cleanup();
+  });
+
+  test('Desktop targets the bound brain server, not the packaged app', ({ onTestFinished }) => {
+    vi.stubGlobal('okDesktop', { config: {} });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      switchBrainScope({ brainPath: null });
+    });
+    const brainId =
+      parseDeviceBrainId('3f2504e0-4f89-41d3-9a0c-0305e82c3301') ?? expect.unreachable();
+    const server = 'http://127.0.0.1:4101';
+    enterBrain({ brain: { host: 'device', brainId }, server });
+    const posted = renderPostedPreviewDocument('<video src="assets/clip.mp4"></video>');
+    expect(posted).toContain(`src="${server}/assets/clip.mp4?openknowledge-brain-id=${brainId}"`);
+    expect(posted).toContain(`media-src https: data: blob: ${server};`);
+  });
+
+  test('a Cloud shell on loopback does not turn authored paths into capabilities', ({
+    onTestFinished,
+  }) => {
+    const shell = document.createElement('meta');
+    shell.name = 'ok-shell';
+    shell.content = 'cloud-web';
+    document.head.append(shell);
+    onTestFinished(() => shell.remove());
+    const html = '<video src="assets/clip.mp4"></video>';
+    const posted = renderPostedPreviewDocument(html);
+    expect(posted).toContain(html);
+    expect(posted).toContain('media-src https: data: blob:;');
   });
 
   test('posts the fixed open-network CSP and the block content to the preview frame page', () => {

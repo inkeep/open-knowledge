@@ -655,6 +655,9 @@ importers:
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      parse5:
+        specifier: ^8.1.1
+        version: 8.1.1
       pdfjs-dist:
         specifier: ^6.2.108
         version: 6.2.108(patch_hash=dddd36346ef1a550f425f370705b493e2ba196388f28ac9ac0af4ea26704449c)
