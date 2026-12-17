@@ -125,6 +125,13 @@ function notFromTheApi(response: Response): Error {
   });
 }
 
+function refusedNotFromTheApi(response: Response): Error {
+  const error = notFromTheApi(response);
+  const retryAfter = response.headers.get('retry-after');
+  if (retryAfter !== null) recordRefusalRetryAfter(error, retryAfter);
+  return error;
+}
+
 function mediaType(response: Response): string {
   return response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
 }
@@ -172,12 +179,19 @@ async function apiAnswer(
     throw transportFailure(error, signal);
   }
   const { statusText } = response;
-  if (text === '') return new Response(null, { status, statusText });
+  if (text === '') {
+    const retryAfter = response.headers.get('retry-after');
+    return new Response(null, {
+      status,
+      statusText,
+      headers: retryAfter === null ? undefined : { 'retry-after': retryAfter },
+    });
+  }
   const json = JSON_MEDIA_TYPE.test(mediaType(response));
   if (!json && status < 300) throw notFromTheApi(response);
   const syntaxError = json ? jsonSyntaxError(text) : undefined;
   if (syntaxError !== undefined) {
-    if (status >= 300) throw notFromTheApi(response);
+    if (status >= 300) throw refusedNotFromTheApi(response);
     recordThrownFailure(syntaxError, 'unreadable');
     throw syntaxError;
   }

@@ -59,7 +59,7 @@ import {
   type UploadServerPlan,
   wholeFileEtag,
 } from './asset-model.ts';
-import { failureErrnoCode, isUnreachableFailure } from './failure-classes.ts';
+import { failureErrnoCode, isUnreachableFailure, THROTTLE_CEILING_MS } from './failure-classes.ts';
 import { AdmissionCheck } from './folder-sync/admission-check.ts';
 import { HTTP_TIMEOUT_MS, httpTimeoutSignal } from './http-timeout.ts';
 import type { DaemonLogger } from './logger.ts';
@@ -70,7 +70,6 @@ import { withRequestAdmission, withSendTimeout } from './transport.ts';
 const TRANSFER_GRACE_SECONDS = 12;
 const THROTTLE_DEFAULT_MS = 30_000;
 const THROTTLE_FLOOR_MS = 1_000;
-const THROTTLE_CEILING_MS = 15 * 60_000;
 
 type Transient = {
   readonly kind: 'transient';

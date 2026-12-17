@@ -12398,19 +12398,11 @@ export class SyncCoordinator {
       this.#markStuck({
         docId: target.docId,
         relPath: target.relPath,
-        reason: classification.reason,
-        owner: classification.owner,
+        ...classification,
         shape: options.shape ?? conflictShapeOf(error) ?? null,
-        detail: classification.detail,
         trigger: site,
         evidence,
         failedCloudMove: options.failedCloudMove,
-        ...(classification.clashesWith === undefined
-          ? {}
-          : { clashesWith: classification.clashesWith }),
-        ...(classification.limitBytes === undefined
-          ? {}
-          : { limitBytes: classification.limitBytes }),
         ...(options.origin === undefined ? {} : { origin: options.origin }),
       });
     }
@@ -12431,26 +12423,22 @@ export class SyncCoordinator {
       this.#emit({ kind: 'auth-error', message: error.message });
       return;
     }
+    const { owner, ...failure } = classification;
     const mark: Omit<StuckMark, 'owner'> = {
       docId: target.docId,
       relPath: target.relPath,
-      reason: classification.reason,
+      ...failure,
       shape:
         options.shape ??
         conflictShapeOf(error) ??
         (classification.reason === 'conflict' ? 'both-modified' : null),
-      detail: classification.detail,
       trigger: site,
       evidence,
-      ...(classification.clashesWith === undefined
-        ? {}
-        : { clashesWith: classification.clashesWith }),
-      ...(classification.limitBytes === undefined ? {} : { limitBytes: classification.limitBytes }),
     };
     this.#markStuck(
       options.origin === 'excluded-download'
         ? { ...mark, origin: options.origin }
-        : { ...mark, owner: classification.owner },
+        : { ...mark, owner },
     );
   }
 

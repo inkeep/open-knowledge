@@ -328,18 +328,19 @@ export function recordThrownFailure(error: unknown, failure: ThrownFailure): voi
     thrownFailures.set(error, failure);
 }
 
-const refusalRetryAfter = new WeakMap<object, string>();
+const refusalRetryAfter = new WeakMap<Error, string>();
 
 export function recordRefusalRetryAfter(error: unknown, retryAfter: string): void {
-  if (error instanceof ORPCError) refusalRetryAfter.set(error, retryAfter);
+  if (error instanceof ORPCError || error instanceof MalformedResponseError)
+    refusalRetryAfter.set(error, retryAfter);
 }
 
 export function publicApiRefusalSentRetryAfter(error: unknown): boolean {
-  return error instanceof ORPCError && refusalRetryAfter.has(error);
+  return error instanceof Error && refusalRetryAfter.has(error);
 }
 
 export function publicApiRefusalRetryAfterMs(error: unknown, now: number): number | undefined {
-  return error instanceof ORPCError ? retryAfterMs(refusalRetryAfter.get(error), now) : undefined;
+  return error instanceof Error ? retryAfterMs(refusalRetryAfter.get(error), now) : undefined;
 }
 
 export function publicApiCallNotSent<Failure>(error: Failure): Failure {

@@ -49,22 +49,25 @@ failure reported by another path while a retry is waiting neither spends an atte
 wait, except a failure of another kind on a file waiting at the open-document limit, which starts
 its own budget (see below). A retry reruns the document's sync inside its own start, and the
 incident clears only when the saved base matches the file on disk. Time spent unreachable,
-disk-full or asleep extends the 15-minute window by the same amount. Being offline blocks
+disk-full or asleep extends the 15-minute window by the same amount, and so does a wait the
+Cloud requests with `Retry-After`, which is capped at 15 minutes. Being offline blocks
 recovery starts only; an ordinary edit still queues into its open binding until the connection
 returns.
 
 An `unreachable` incident, where a request for this page timed out, lost or could not open its
-connection or got a 5xx answer, or live editing was unavailable, while the folder stayed
-reachable, never runs out. After its six starts it keeps retrying the same work after waits of 10,
-20 and 40 minutes and then every hour, jittered like the first five, with no attempt limit and no
-15-minute window. Slow retries take at most one start per two-second maintenance tick per synced
-folder, after the pages still on their first six starts, and send nothing while the folder is
-unreachable. The attempt count and due time are stored with the episode, so a restart resumes at
-the same step, and a stored wait longer than the longest the schedule can produce (72 minutes) is
-cut back to that at startup. From its sixth failed start on, each failed start also deletes the
-incident's finished starts other than its first and that one, as at the open-document limit. A
-page waiting for an open document (`resident-limit`) keeps its own handling, and a Cloud refusal
-(`cloud-rejected`) or an unclassified failure (`internal`) still stops.
+connection or got a 5xx answer, the lookup before creating a new page got a 429 from a gateway
+rather than the Cloud API, or live editing was unavailable, while the folder stayed reachable,
+never runs out. After its six starts it keeps
+retrying the same work after waits of 10, 20 and 40 minutes and then every hour, jittered like the
+first five, with no attempt limit and no 15-minute window. Slow retries take at most one start per
+two-second maintenance tick per synced folder, after the pages still on their first six starts, and
+send nothing while the folder is unreachable. The attempt count and due time are stored with the
+episode, so a restart resumes at the same step, and a stored wait longer than the longest the
+schedule can produce (72 minutes) is cut back to that at startup. From its sixth failed start on,
+each failed start also deletes the incident's finished starts other than its first and that one, as
+at the open-document limit. A page waiting for an open document (`resident-limit`) keeps its own
+handling, and a Cloud refusal (`cloud-rejected`), including a rate limit or busy answer the Cloud
+API itself classifies, or an unclassified failure (`internal`) still stops.
 
 For a scheduled unreachable page, a sign-in refusal on its first metadata request asks for
 sign-in and restores the previous attempt count and due time when recovery storage can record

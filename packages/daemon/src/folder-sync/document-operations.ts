@@ -11,13 +11,14 @@ import {
   FolderSyncOperationFailedError,
   FolderSyncSnapshotBusyError,
   FolderSyncUnknownRefusalError,
+  failureDetail,
   PageInReservedPathError,
   PageNameNotComposedError,
   PagePathRefusedError,
   TextSiblingSettlingError,
 } from '../failure-classes.ts';
 import type { DaemonLogger } from '../logger.ts';
-import type { FolderSyncRenameDependency, FolderSyncSnapshotEntry } from './api.ts';
+import { type FolderSyncRenameDependency, type FolderSyncSnapshotEntry, failureOf } from './api.ts';
 import type { ContentResult, PlannedOperation } from './executor.ts';
 import type { OperationAttempt } from './journal.ts';
 import {
@@ -306,18 +307,19 @@ export class FolderSyncDocuments {
     if (refused !== null) return Promise.reject(refused);
     return this.#session.exclusive(async (identity) => {
       const siblingPath = textSiblingOfPage(cloudPath);
-      const view = new SnapshotIndex(
-        (
-          await this.#session.api
-            .snapshot(
-              identity,
-              pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
-            )
-            .catch((error: unknown) => {
-              throw beforeCreateSent(error);
-            })
-        ).entries,
-      );
+      const { entries } = await this.#session.api
+        .snapshot(
+          identity,
+          pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
+        )
+        .catch((error: unknown) => {
+          const failure = failureOf(error);
+          if (failure?.kind !== 'unavailable') throw beforeCreateSent(error);
+          throw new FolderSyncOperationFailedError(failureDetail(error), failure, {
+            beforeSend: true,
+          });
+        });
+      const view = new SnapshotIndex(entries);
       const builder = new ManifestBuilder(view);
       const sibling = siblingPath === undefined ? undefined : view.at(siblingPath);
       if (

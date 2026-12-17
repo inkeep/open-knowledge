@@ -734,6 +734,7 @@ export class CustodyStore {
         nextDueAtMs: null,
         outcome: 'prerequisite',
       });
+      this.#dropCreationCopy(receipt);
       this.#prep(
         'UPDATE recovery_operation SET completed_at = ?, outcome = ? WHERE operation_id = ?',
       ).run(completedAtMs, 'failed', operationId);
@@ -766,11 +767,17 @@ export class CustodyStore {
           nextDueAtMs: null,
           outcome,
         });
-      }
+      } else if (episode.outcome !== 'identity-uncertain') this.#dropCreationCopy(receipt);
       this.#prep(
         'UPDATE recovery_operation SET completed_at = ?, outcome = ? WHERE operation_id = ?',
       ).run(completedAtMs, outcome, operationId);
     });
+  }
+
+  #dropCreationCopy(receipt: RecoveryOperation): void {
+    this.#prep(
+      'DELETE FROM recovery_version WHERE workspace_id = ? AND doc_id = ? AND reason = ?',
+    ).run(receipt.workspaceId, receipt.docId, `original-creation:${receipt.operationId}`);
   }
 
   recordRecoveryIncident(

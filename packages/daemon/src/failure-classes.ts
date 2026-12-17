@@ -45,6 +45,8 @@ export const RESIDENT_LIMIT = COLLABORATION_REJECTION.residentLimit;
 
 export const DISK_FULL = 'disk-full';
 
+export const THROTTLE_CEILING_MS = 15 * 60_000;
+
 export type FailureSite =
   | 'batch-op'
   | 'server-change'
@@ -312,6 +314,7 @@ export interface FailureClassification {
   readonly reason: StuckReason;
   readonly owner: StuckOwner;
   readonly detail: string;
+  readonly retryAfterMs?: number;
   readonly clashesWith?: string;
   readonly limitBytes?: number;
 }
@@ -510,6 +513,17 @@ export function classifyFailure(err: unknown, site: FailureSite): FailureClassif
     return { reason: 'name-refused', owner: 'user', detail };
   if (err instanceof PageInReservedPathError)
     return { reason: 'reserved-path', owner: 'user', detail };
+  if (
+    err instanceof FolderSyncOperationFailedError &&
+    err.beforeSend &&
+    err.stop.kind === 'unavailable'
+  )
+    return {
+      reason: err.stop.cause === null ? 'unreachable' : 'cloud-rejected',
+      owner: 'system',
+      detail,
+      retryAfterMs: Math.min(err.stop.retryAfterMs ?? 0, THROTTLE_CEILING_MS),
+    };
   if (err instanceof FolderSyncCreateRefusedError && err.reason === 'batch_sealed')
     return { reason: 'cloud-rejected', owner: 'system', detail };
   if (err instanceof FolderSyncCreateRefusedError && err.reason === 'permission_changed')

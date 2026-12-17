@@ -2949,6 +2949,36 @@ describe('the folder sync session on the final wire contract', () => {
     },
   );
 
+  test('a shutdown that ends the Retry-After wait of an operation a gateway answered with a plain 429 keeps it sent, because the cloud may have applied it', async () => {
+    await session.ready();
+    const held = Promise.withResolvers<void>();
+    onTestFinished(() => held.resolve());
+    pause = () => held.promise;
+    cloud.overrides.push((seen) =>
+      seen.method === 'POST' && seen.path.includes('/operations/')
+        ? new Response('Too Many Requests', {
+            status: 429,
+            headers: { 'content-type': 'text/plain', 'retry-after': '30' },
+          })
+        : undefined,
+    );
+
+    const sending = deleteOne().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.waitFor(() => expect(sleeps).toEqual([30_000]), { timeout: 4_000 });
+    session.endWaits();
+
+    const failure = await sending;
+    expect(cloud.requests((seen) => seen.path.includes('/operations/'))).toHaveLength(1);
+    expect(failure).toBeInstanceOf(FolderSyncNotReadyError);
+    expect(creationNotCommitted(failure)).toBe(false);
+    expect(session.journal.unacknowledged()).toMatchObject([
+      { state: 'open', operations: [{ remote: 'sent' }] },
+    ]);
+  });
+
   test('a shutdown that ends the Retry-After wait after a resend the cloud also refused with TOO_MANY_REQUESTS reports that nothing was committed', async () => {
     await session.ready();
     const held = Promise.withResolvers<void>();
