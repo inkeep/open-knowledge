@@ -1,11 +1,19 @@
 import type { CommentMessage } from '@inkeep/openknowledge-core/comments-api';
 import { i18n } from '@lingui/core';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { draftFromCommentMessage } from './comment-mention-draft';
 
 i18n.load('en', {});
 i18n.activate('en');
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function openCloudBrainPage() {
+  vi.stubGlobal('window', { location: { pathname: '/brains/brn_shared' } });
+}
 
 test('hydrates the current name and editable range from a stored user token', () => {
   const userId = 'usr_7km2xp9qa4ls';
@@ -58,7 +66,8 @@ test('hydrates Markdown file ranges and preserves labels and anchors on save', a
   expect(serializeCommentDraft(draft.body, draft.mentions)).toBe(message.body);
 });
 
-test('an agent mention reads as the local agent’s name only when given, and stays stored by id', async () => {
+test('in a Cloud brain, an agent mention reads as the local agent’s name only when given, and stays stored by id', async () => {
+  openCloudBrainPage();
   const { serializeCommentDraft } = await import('@inkeep/openknowledge-core/comments-api');
   const request: CommentMessage = {
     brainId: FIXTURE_BRAIN_ID,
@@ -105,4 +114,24 @@ test('an agent mention reads as the local agent’s name only when given, and st
   expect(
     draftFromCommentMessage({ ...request, createdBy: null, actor: { name: 'Claude Code' } }).body,
   ).toBe('Codex tighten this');
+});
+
+test('in a local brain, an agent mention that is not one of your agents reads as the agent alone', () => {
+  const request: CommentMessage = {
+    brainId: FIXTURE_BRAIN_ID,
+    documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
+    id: 'message',
+    threadId: 'thread',
+    createdBy: { userId: 'local-me', name: 'Local User', image: null, email: '' },
+    actor: null,
+    resolvedDocuments: [],
+    resolvedMentions: [],
+    body: '<@a:codex-acp> tighten this',
+    createdAt: new Date(1).toISOString(),
+    updatedAt: null,
+  };
+
+  expect(draftFromCommentMessage(request, [{ id: 'claude-acp', name: 'Claude' }]).body).toBe(
+    'Codex tighten this',
+  );
 });

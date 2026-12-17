@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { renderEntityName } from '@/components/entity-name';
 import { Button } from '@/components/ui/base-button';
 import { useMentionNames } from '@/hooks/use-mention-name';
+import { isCloudHost } from '@/lib/brain-capabilities';
 import { messageContent, messageText } from '@/lib/named-message';
 import { agentPresenceLabel } from './agent-tooltip-name';
 import {
@@ -43,7 +44,7 @@ export function FollowFrame() {
 function AgentFollowIndicator({ agent }: { agent: AgentFollowTarget }) {
   const shown = agent.shown ?? { displayName: agent.name, icon: '' };
   const ownerId = agent.shown?.principalId ?? agent.principalId;
-  const owners = useMentionNames(ownerId !== undefined);
+  const owners = useMentionNames(ownerId !== undefined && isCloudHost());
   const label = agentPresenceLabel(
     shown,
     ownerId === undefined ? undefined : owners.nameOf(ownerId),

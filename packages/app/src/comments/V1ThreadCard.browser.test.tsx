@@ -13,7 +13,14 @@ import {
   OVERFLOWING_COMMENT,
 } from './comment-composer-geometry.test-helper';
 
-const fixture = vi.hoisted(() => ({ workspace: 'thread-workspace' }));
+const fixture = vi.hoisted(() => ({
+  workspace: 'thread-workspace',
+  principal: { id: 'principal-me', displayName: 'Jane Doe', source: 'git_config' } as Record<
+    string,
+    string
+  >,
+  identity: { name: 'Curious Rabbit', color: '#C8E0FF', coeditor: 'standalone', tabId: 'tab-1' },
+}));
 vi.mock('@/lib/acp/thread-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/acp/thread-client')>()),
   getAgentThreadClient: () => ({
@@ -24,8 +31,9 @@ vi.mock('@/lib/acp/thread-client', async (importOriginal) => ({
   }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'principal-me' } }),
+  useOptionalDocumentContext: () => ({ principal: fixture.principal }),
 }));
+vi.mock('@/presence/identity', () => ({ useIdentity: () => fixture.identity }));
 vi.mock('@/lib/server-instance-store', () => ({ useServerInstanceId: () => fixture.workspace }));
 vi.mock('@/components/emoji-picker', async () => {
   const { Button } = await import('@/components/ui/base-button');
@@ -47,6 +55,12 @@ vi.mock('@/lib/current-branch-store', () => ({
   getBranchSnapshot: () => 'main',
 }));
 
+import {
+  colorFromSeed,
+  deriveIconColor,
+  HUMAN_COLORS,
+} from '@inkeep/openknowledge-core/utils/identity';
+import { Rabbit } from 'lucide-react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { BRAIN_OPEN, type BrainOpenState, setBrainOpenState } from '@/lib/brain-open-store';
@@ -124,6 +138,7 @@ function renderThreadCard(
 
 beforeEach(() => {
   fixture.workspace = crypto.randomUUID();
+  fixture.principal = { id: 'principal-me', displayName: 'Jane Doe', source: 'git_config' };
 });
 
 afterEach(() => {
@@ -156,8 +171,10 @@ test.each([
   [{ name: 'Claude' }, "Pip's Claude", 'Claude icon', 1],
   [{ name: 'Agent' }, "Pip's agent", '', 1],
 ] as const)(
-  'a message written through %o reads %j, with the avatar text %j and %i agent icons',
+  'on a Cloud brain, a message written through %o reads %j, with the avatar text %j and %i agent icons',
   (actor, author, avatarText, icons) => {
+    const cloudPage = markPageAsCloudWeb();
+    onTestFinished(() => cloudPage.remove());
     const thread = soleMessageThread();
     const pip = { userId: 'principal-other', name: 'Pip', image: null, email: '' };
     const message = { ...thread.messages[0], createdBy: pip, actor };
@@ -208,7 +225,82 @@ test('a local thread shows context and messages in server order without an audie
   expect(screen.queryByText('principal-other')).toBeNull();
 });
 
-test('a message your agent wrote is headed with your agent’s name above it, not You', async () => {
+function avatarBeside(item: HTMLElement, author: string): HTMLElement {
+  const avatar = within(item)
+    .getByText(exactTextContent(author))
+    .closest('[id]')
+    ?.parentElement?.querySelector<HTMLElement>('[aria-hidden="true"]');
+  if (!avatar) throw new Error(`No avatar beside ${author}`);
+  return avatar;
+}
+
+function shownColor(color: string): string {
+  const probe = document.createElement('span');
+  probe.style.backgroundColor = color;
+  document.body.append(probe);
+  onTestFinished(() => probe.remove());
+  return getComputedStyle(probe).backgroundColor;
+}
+
+test('in a local brain with no git name, your message reads You beside the animal your presence shows', () => {
+  fixture.principal = {
+    id: 'principal-me',
+    displayName: 'Local User',
+    displayEmail: 'local-1234@openknowledge.local',
+    source: 'synthesized',
+  };
+  renderThreadCard(true);
+  const presenceColor = colorFromSeed('principal-me', HUMAN_COLORS);
+  const { container: drawn } = renderWithI18n(
+    <Rabbit size={14} color={deriveIconColor(presenceColor)} strokeWidth={1.5} />,
+  );
+
+  const message = within(screen.getByRole('list')).getAllByRole('listitem')[0];
+  const avatar = avatarBeside(message, 'You');
+  const icon = avatar.querySelector('svg');
+  expect(avatar.textContent).toBe('');
+  expect(icon?.outerHTML).toBe(drawn.querySelector('svg')?.outerHTML);
+  expect(icon?.parentElement && getComputedStyle(icon.parentElement).backgroundColor).toBe(
+    shownColor(presenceColor),
+  );
+  expect(screen.queryByText('Local User')).toBeNull();
+});
+
+test('with a git name, your message keeps the initial of that name beside You', () => {
+  fixture.principal = {
+    id: 'principal-me',
+    displayName: 'Alex Rivera',
+    displayEmail: 'alex@example.com',
+    source: 'git_config',
+  };
+  renderThreadCard(true);
+
+  const message = within(screen.getByRole('list')).getAllByRole('listitem')[0];
+  const avatar = avatarBeside(message, 'You');
+  expect([avatar.textContent, avatar.querySelectorAll('svg').length]).toEqual(['A', 0]);
+});
+
+test('in a local brain, a reply your agent wrote reads the agent’s name alone, not its person’s', () => {
+  const thread = soleMessageThread();
+  thread.messages.push({
+    ...thread.messages[0],
+    id: 'message-agent',
+    createdBy: { userId: 'principal-me', name: 'Local User', image: null, email: '' },
+    actor: { name: 'Claude' },
+    body: 'Agent message',
+    createdAt: new Date(2000).toISOString(),
+  });
+  renderThreadCard(true, thread);
+
+  const messages = within(screen.getByRole('list')).getAllByRole('listitem');
+  expect(within(messages[1]).getByText(exactTextContent('Claude'))).toBeTruthy();
+  expect(within(messages[1]).getByTitle('Claude icon')).toBeTruthy();
+  expect(screen.queryByText(/Local User/)).toBeNull();
+});
+
+test('on a Cloud brain, a message your agent wrote is headed with your agent’s name above it, not You', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
   const thread = soleMessageThread();
   thread.messages.push({
     brainId: FIXTURE_BRAIN_ID,
@@ -237,7 +329,9 @@ test('a message your agent wrote is headed with your agent’s name above it, no
   );
 });
 
-test('a byline names the agent as its person’s, an older one with no person as An agent, and a person with no name as Unknown', () => {
+test('on a Cloud brain, a byline names the agent as its person’s, an older one with no person as An agent, and a person with no name as Unknown', () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
   const thread = soleMessageThread();
   const reply = (
     id: string,
@@ -278,7 +372,9 @@ test('a byline names the agent as its person’s, an older one with no person as
   expect(within(messages[3]).getByText(exactTextContent('An agent'))).toBeTruthy();
 });
 
-test('an agent message byline follows the active language', () => {
+test('on a Cloud brain, an agent message byline follows the active language', () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
   i18n.load('es', spanish.messages as unknown as Messages);
   act(() => i18n.activate('es'));
   onTestFinished(() => act(() => i18n.activate('en')));

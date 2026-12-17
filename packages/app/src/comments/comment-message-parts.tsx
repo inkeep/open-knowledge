@@ -13,6 +13,7 @@ import { useOptionalPageList } from '@/components/PageListContext';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipTrigger } from '@/components/ui/base-tooltip';
+import { buildAwarenessUser } from '@/editor/awareness-user';
 import { useOptionalDocumentContext } from '@/editor/DocumentContext';
 import { InternalDocPreviewTooltipContent } from '@/editor/link-preview/InternalDocPreviewCard';
 import { useInternalDocPreview } from '@/editor/link-preview/use-internal-doc-preview';
@@ -22,6 +23,8 @@ import { routeHref } from '@/lib/app-route';
 import { hashFromDocPath, hashIfListed } from '@/lib/doc-hash';
 import { getPointerPositionVersion } from '@/lib/input-modality';
 import { cn } from '@/lib/utils';
+import { HumanAvatarFace } from '@/presence/HumanAvatarFace';
+import { useIdentity } from '@/presence/identity';
 import { CommentMarkdown } from './CommentMarkdown';
 import { commentAudience } from './comment-audience';
 import {
@@ -74,10 +77,20 @@ export function CommentHoverToolbar({
 
 export function OwnCommentAvatar() {
   const principal = useOptionalDocumentContext()?.principal;
+  const identity = useIdentity();
   if (!principal) return null;
   return (
     <span aria-hidden="true" className="flex shrink-0">
-      <PersonAvatar seed={principal.id} name={principal.displayName} image={null} />
+      {principal.source === 'synthesized' ? (
+        <HumanAvatarFace
+          user={buildAwarenessUser({ principal, identity })}
+          className="size-5.5"
+          iconSize={14}
+          initialClassName="text-2xs"
+        />
+      ) : (
+        <PersonAvatar seed={principal.id} name={principal.displayName} image={null} />
+      )}
     </span>
   );
 }

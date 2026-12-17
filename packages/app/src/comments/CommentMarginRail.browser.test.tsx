@@ -26,6 +26,20 @@ import { setCommentsAvailable } from './provider';
 import { emitOpenThread, getOpenThread } from './thread-bus';
 import { type CommentsResult, listCommentThreads } from './v1-client';
 
+const viewer = vi.hoisted(() => ({
+  principal: null as { id: string } | null,
+  agents: [] as { id: string; name: string }[],
+}));
+vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
+  useOptionalDocumentContext: () =>
+    viewer.principal === null ? null : { principal: viewer.principal },
+}));
+vi.mock('./use-mentionable-agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./use-mentionable-agents')>()),
+  useMentionableAgents: () => viewer.agents,
+}));
+
 vi.mock(import('./v1-client'), async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, listCommentThreads: vi.fn(actual.listCommentThreads) };
@@ -65,6 +79,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  viewer.principal = null;
+  viewer.agents = [];
   setCommentsAvailable(false);
   switchBrainScope({ brainPath: null });
   vi.mocked(listCommentThreads).mockReset();
@@ -199,7 +215,11 @@ test.each([
   },
 );
 
-function noteThread(docId: string, paragraph: number): CommentThread {
+function noteThread(
+  docId: string,
+  paragraph: number,
+  body = `Note on paragraph ${paragraph}`,
+): CommentThread {
   const threadId = `thread-${paragraph}`;
   return {
     brainId: BRAIN_ID,
@@ -224,7 +244,7 @@ function noteThread(docId: string, paragraph: number): CommentThread {
         actor: null,
         resolvedDocuments: [],
         resolvedMentions: [],
-        body: `Note on paragraph ${paragraph}`,
+        body,
         createdAt: new Date(1000).toISOString(),
         updatedAt: null,
       },
@@ -235,7 +255,7 @@ function noteThread(docId: string, paragraph: number): CommentThread {
 const WIDE_PANE = 720;
 
 async function renderLongDocument(
-  paragraphs: readonly number[],
+  paragraphs: readonly (number | { readonly paragraph: number; readonly body: string })[],
   width?: number,
   rightMargin?: number,
   clipped?: boolean,
@@ -253,7 +273,11 @@ async function renderLongDocument(
   ).join('\n\n');
   vi.mocked(listCommentThreads).mockResolvedValue({
     ok: true,
-    value: paragraphs.map((paragraph) => noteThread(docId, paragraph)),
+    value: paragraphs.map((note) =>
+      typeof note === 'number'
+        ? noteThread(docId, note)
+        : noteThread(docId, note.paragraph, note.body),
+    ),
   });
   let editor: Editor | undefined;
   renderWithI18n(
@@ -434,6 +458,62 @@ test('the scrub track previews the nearest comment and opens it on release', asy
 
   await track.click({ position: nearLastComment });
   expect(getOpenThread()).toBe('thread-58');
+});
+
+test('in a local brain, the preview names a mentioned agent alone, as the thread does', async () => {
+  await renderLongDocument(
+    [{ paragraph: 30, body: 'Ask <@a:codex-acp> to check this' }],
+    WIDE_PANE,
+  );
+  const track = page.getByTestId('comment-scrub-track');
+  await expect.element(track).toBeInTheDocument();
+  const { height, width } = track.element().getBoundingClientRect();
+
+  await track.hover({ position: { x: width / 2, y: height * (30 / 60) } });
+
+  await expect.element(page.getByText('Ask Codex to check this')).toBeVisible();
+  expect(document.body.textContent).not.toContain("Jane Doe's Codex");
+});
+
+test('the preview of a comment you wrote reads You, as your thread does', async () => {
+  viewer.principal = { id: 'comment-author' };
+  await renderLongDocument([30], WIDE_PANE);
+  const track = page.getByTestId('comment-scrub-track');
+  await expect.element(track).toBeInTheDocument();
+  const { height, width } = track.element().getBoundingClientRect();
+
+  await track.hover({ position: { x: width / 2, y: height * (30 / 60) } });
+
+  await expect.element(page.getByText('Note on paragraph 30')).toBeVisible();
+  await expect.element(page.getByText('You', { exact: true })).toBeVisible();
+  expect(document.body.textContent).not.toContain('Jane Doe');
+});
+
+test("the preview of a teammate's comment keeps the teammate's name", async () => {
+  viewer.principal = { id: 'someone-else' };
+  await renderLongDocument([30], WIDE_PANE);
+  const track = page.getByTestId('comment-scrub-track');
+  await expect.element(track).toBeInTheDocument();
+  const { height, width } = track.element().getBoundingClientRect();
+
+  await track.hover({ position: { x: width / 2, y: height * (30 / 60) } });
+
+  await expect.element(page.getByText('Note on paragraph 30')).toBeVisible();
+  await expect.element(page.getByText('Jane Doe', { exact: true })).toBeVisible();
+  expect(page.getByText('You', { exact: true }).elements()).toHaveLength(0);
+});
+
+test('the preview names your registered agent as your thread does', async () => {
+  viewer.principal = { id: 'comment-author' };
+  viewer.agents = [{ id: 'gemini', name: 'Gemini CLI' }];
+  await renderLongDocument([{ paragraph: 30, body: 'Ask <@a:gemini> to check this' }], WIDE_PANE);
+  const track = page.getByTestId('comment-scrub-track');
+  await expect.element(track).toBeInTheDocument();
+  const { height, width } = track.element().getBoundingClientRect();
+
+  await track.hover({ position: { x: width / 2, y: height * (30 / 60) } });
+
+  await expect.element(page.getByText('Ask Gemini CLI to check this')).toBeVisible();
 });
 
 test('the scrub track picks up a pointer a few pixels in from its marks', async () => {

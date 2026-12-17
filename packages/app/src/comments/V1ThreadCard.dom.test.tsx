@@ -3,11 +3,16 @@ import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import 'fake-indexeddb/auto';
 import type { ThreadInfo, ThreadStatus } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
-import { type DeviceBrainId, parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
+import {
+  type DeviceBrainId,
+  parseCloudBrainId,
+  parseCloudServer,
+  parseDeviceBrainId,
+} from '@inkeep/openknowledge-core/names';
 import { I18nProvider } from '@lingui/react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { render as renderComponent } from '@/test-utils/render-with-queries.test-helper';
 
 const fixture = vi.hoisted(() => ({ workspace: 'thread-workspace' }));
@@ -44,6 +49,7 @@ vi.mock('@/lib/current-branch-store', () => ({
   getBranchSnapshot: () => 'main',
 }));
 
+import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { registerAgent, reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
@@ -193,6 +199,21 @@ afterEach(() => {
   switchBrainScope({ brainPath: null });
 });
 
+function showCloudBrain(): void {
+  const server = parseCloudServer('https://cloud.example');
+  const brainId = parseCloudBrainId('b1058f9d-ef68-4ce4-88f1-02eab6d09ae4');
+  if (server === undefined || brainId === undefined) throw new Error('a fixture value was refused');
+  enterBrain({
+    brain: {
+      host: 'cloud',
+      account: { server, accountId: 'account-a' },
+      workspaceId: 'workspace',
+      brainId,
+    },
+    name: 'Cloud brain',
+  });
+}
+
 describe('SQLite comment thread card', () => {
   test('an invalid restored mention does not leave reply or thread controls pending', async () => {
     const session = await openCommentDraftSession({
@@ -303,6 +324,8 @@ describe('SQLite comment thread card', () => {
   });
 
   test('shows an agent reply under its distinct author name', () => {
+    const cloudPage = markPageAsCloudWeb();
+    onTestFinished(() => cloudPage.remove());
     const root = thread().messages[0];
     if (root === undefined) throw new Error('Missing root fixture');
     const reply = {
@@ -577,6 +600,7 @@ describe('agent mentions', () => {
 
   test('your desktop names your own agent; other people’s requests read as their agent', () => {
     hostAgentsInTheCloudDesktopApp();
+    showCloudBrain();
     renderCard({ thread: agentRequestThread() });
 
     expect(agentChips()).toEqual(['codex-acp:Codex', "codex-acp:Dana's Codex"]);
@@ -584,6 +608,8 @@ describe('agent mentions', () => {
   });
 
   test('in the browser, your own request reads as your agent', () => {
+    const cloudPage = markPageAsCloudWeb();
+    onTestFinished(() => cloudPage.remove());
     renderCard({ thread: agentRequestThread() });
 
     expect(agentChips()).toEqual(["codex-acp:Sheila's Codex", "codex-acp:Dana's Codex"]);
@@ -834,6 +860,7 @@ describe('agent status lines', () => {
 
   test('the card shows the latest request’s state', async () => {
     runAgentsOnThisComputer();
+    showCloudBrain();
     liveChat('chat-1', 'ready');
     await ranHere('chat-1');
     const chat2: ThreadInfo = {
@@ -862,6 +889,7 @@ describe('agent status lines', () => {
 
   test('Retry is offered only on a stopped agent this desktop can run, while the thread is open', async () => {
     runAgentsOnThisComputer();
+    showCloudBrain();
     const onRetryAgentRequest = vi.fn(async () => {});
     const retries = () => screen.queryAllByRole('button', { name: /^Retry/ }).length;
     liveChat('chat-1', 'running');

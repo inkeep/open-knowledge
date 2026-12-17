@@ -218,6 +218,7 @@ export function useCommentFindHighlights(rootRef: RefObject<HTMLElement | null>)
 
 export interface CommentSearchHit {
   readonly thread: CommentThread;
+  readonly message: CommentMessage;
   readonly text: string;
   readonly matchStart: number;
 }
@@ -237,7 +238,7 @@ export function searchCommentThreads(
         wholeWord: false,
       });
       if (query === '' || match !== undefined) {
-        hits.push({ thread, text, matchStart: match?.start ?? 0 });
+        hits.push({ thread, message, text, matchStart: match?.start ?? 0 });
         break;
       }
     }

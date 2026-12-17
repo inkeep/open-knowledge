@@ -2,13 +2,14 @@ import { type CommentThread, commentDocName } from '@inkeep/openknowledge-core/c
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { commentAuthorLabel } from '@/comments/comment-author-label';
+import { commentAuthorLabel, writtenByViewer } from '@/comments/comment-author-label';
 import { type CommentSearchHit, searchCommentThreads } from '@/comments/comment-find';
 import { useCommentThreads } from '@/comments/v1-store';
 import { HighlightedText } from '@/components/CommandPaletteHighlightedText';
 import { UserText } from '@/components/UserText';
 import { CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
+import { useOptionalDocumentContext } from '@/editor/DocumentContext';
 
 const MAX_COMMENT_ROWS = 50;
 const SNIPPET_LEAD = 32;
@@ -31,6 +32,7 @@ export function CommandPaletteCommentResults({
 }) {
   const { t } = useLingui();
   const snapshot = useCommentThreads(null);
+  const principalId = useOptionalDocumentContext()?.principal?.id ?? null;
   const hits = searchCommentThreads(snapshot.threads, query, MAX_COMMENT_ROWS);
   const loaded = snapshot.status === 'ready' || snapshot.status === 'cached';
 
@@ -53,10 +55,11 @@ export function CommandPaletteCommentResults({
     <CommandGroup heading={query ? t`Comments matching "${query}"` : t`Recent comments`}>
       {status === null ? null : <CommandEmpty>{status}</CommandEmpty>}
       {hits.map((hit) => {
-        const { thread } = hit;
+        const { thread, message } = hit;
         const docName = commentDocName(thread) ?? '';
-        const first = thread.messages[0];
-        const author = (first && commentAuthorLabel(first)) ?? '';
+        const author = writtenByViewer(message, principalId)
+          ? t`You`
+          : (commentAuthorLabel(message) ?? '');
         return (
           <CommandItem
             key={`comment:${thread.id}`}

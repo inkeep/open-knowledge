@@ -60,7 +60,7 @@ import {
 } from '@/lib/unreadable-versions-store';
 import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 import { cn } from '@/lib/utils';
-import { writerCreditLabel } from '@/lib/writer-credit-label';
+import { brainWriterCreditLabel } from '@/lib/writer-credit-label';
 
 interface TimelineContentProps {
   docName: string;
@@ -171,7 +171,7 @@ function shownCredit(credit: WriterCredit): WriterCredit {
 
 function contributorLabel(credit: WriterCredit, translate: Translate): ProseMessage {
   if (contributorKindOf(credit) === 'file-system') return translate(msg`Outside change`);
-  return writerCreditLabel(shownCredit(credit));
+  return brainWriterCreditLabel(shownCredit(credit));
 }
 
 function displayAuthor(entry: TimelineEntry, translate: Translate): string {

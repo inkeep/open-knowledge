@@ -3,6 +3,7 @@ import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-cha
 import { GENERIC_AGENT_NAME } from '@inkeep/openknowledge-core/utils/identity';
 import { msg, t } from '@lingui/core/macro';
 import { renderEntityName } from '@/components/entity-name';
+import { isCloudHost } from './brain-capabilities';
 import { namedMessage, type ProseMessage } from './named-message';
 
 export interface WriterCreditNames {
@@ -22,6 +23,11 @@ export function writerCreditLabel({ createdBy, actor }: WriterCreditNames): Pros
   if (actor.name === GENERIC_AGENT_NAME)
     return namedMessage(msg({ message: "{name}'s agent" }), { name });
   return namedMessage(msg({ message: "{name}'s {client}" }), { name, client: actor.name });
+}
+
+export function brainWriterCreditLabel(names: WriterCreditNames): ProseMessage {
+  if (names.actor === null || isCloudHost()) return writerCreditLabel(names);
+  return writerCreditLabel({ createdBy: null, actor: names.actor });
 }
 
 function entityName(name: string): ProseMessage {

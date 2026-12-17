@@ -1,6 +1,7 @@
 import type { AgentPresenceEntry } from '@inkeep/openknowledge-core/types/awareness';
 import { GENERIC_AGENT_NAME } from '@inkeep/openknowledge-core/utils/identity';
 import { t } from '@lingui/core/macro';
+import { isCloudHost } from '@/lib/brain-capabilities';
 import type { ProseMessage } from '@/lib/named-message';
 import { writerCreditLabel } from '@/lib/writer-credit-label';
 
@@ -18,7 +19,12 @@ export function agentPresenceLabel(
   presence: ShownAgent,
   ownerName: string | undefined,
 ): ProseMessage {
-  if (ownerName === undefined) return agentTooltipName(presence);
-  const actor = { name: sentName(presence) ?? GENERIC_AGENT_NAME };
-  return writerCreditLabel({ createdBy: { name: ownerName }, actor });
+  const name = sentName(presence);
+  if (ownerName !== undefined && isCloudHost())
+    return writerCreditLabel({
+      createdBy: { name: ownerName },
+      actor: { name: name ?? GENERIC_AGENT_NAME },
+    });
+  if (name === undefined || name === GENERIC_AGENT_NAME) return agentTooltipName(presence);
+  return writerCreditLabel({ createdBy: null, actor: { name } });
 }

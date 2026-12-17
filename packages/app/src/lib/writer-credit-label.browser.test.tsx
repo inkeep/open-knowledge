@@ -1,12 +1,13 @@
 import { FALLBACK_LOCALE } from '@inkeep/openknowledge-core/i18n/resolve-locale';
 import type { User, WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import type { Messages } from '@lingui/core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
+import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { i18n } from '@/lib/i18n';
 import arabicCatalog from '@/locales/ar/messages.json';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { messageContent, messageText } from './named-message';
-import { writerCreditLabel } from './writer-credit-label';
+import { brainWriterCreditLabel, writerCreditLabel } from './writer-credit-label';
 
 const omar: User = { userId: 'usr_omar', name: 'Omar', image: null, email: 'omar@example.com' };
 const unnamed: User = { ...omar, name: '' };
@@ -84,5 +85,26 @@ describe('writerCreditLabel', () => {
     expect(
       [...container.querySelectorAll('[data-slot="entity-name"]')].map((node) => node.textContent),
     ).toEqual(['Omar', 'Claude']);
+  });
+});
+
+describe('brainWriterCreditLabel', () => {
+  test.for<{ case: string; credit: WriterCredit; label: string }>([
+    { case: 'person directly', credit: direct, label: 'Omar' },
+    { case: "a person's named agent", credit: claude, label: "Omar's Claude" },
+    { case: 'person and an unnamed agent', credit: genericAgent, label: "Omar's agent" },
+  ])('on a Cloud brain, $case reads $label', ({ credit, label }) => {
+    const cloudPage = markPageAsCloudWeb();
+    onTestFinished(() => cloudPage.remove());
+    expect(messageText(brainWriterCreditLabel(credit))).toBe(label);
+  });
+
+  test.for<{ case: string; credit: WriterCredit; label: string }>([
+    { case: 'person directly', credit: direct, label: 'Omar' },
+    { case: "a person's named agent", credit: claude, label: 'Claude' },
+    { case: 'person and an unnamed agent', credit: genericAgent, label: 'An agent' },
+    { case: 'system', credit: service, label: 'OpenKnowledge' },
+  ])('in a local brain, $case reads $label', ({ credit, label }) => {
+    expect(messageText(brainWriterCreditLabel(credit))).toBe(label);
   });
 });
