@@ -6,7 +6,6 @@ import { BRAIN_WRITE_CAUSE_CODES, writeErrors } from '../public-api/families/sha
 import {
   BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
-  BrainSkillSummarySchema,
   BrainSkillsListSuccessSchema,
   refuseTextListChanges,
   SKILL_CONTENT_LIST_MAX_BYTES,
@@ -35,17 +34,17 @@ import {
   NotFoundResourceSchema,
   PAGE_PAGINATION,
 } from '../public-api/schemas.ts';
-import { warningsField } from '../public-api/warnings.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
 import { SkillPutRequestSchema } from '../schemas/api/tags-search.ts';
-import { AGENT_SKILL_NAME_RE } from '../skills-catalog/served-skill.ts';
 import { localEndpoint } from './admission.ts';
 import {
   DetectedSkillFileRequestSchema,
+  DetectedSkillsRequestSchema,
   DetectedSkillsSchema,
   SkillFileEtagSchema,
   SkillFileSchema,
   skillFilePath,
+  skillMoveScopes,
 } from './skills.ts';
 
 export const LOCAL_DEVICE_SKILLS_PATH = '/v1/local/device/skills';
@@ -331,7 +330,7 @@ const listLocalDeviceDetectedSkills = procedure(
     method: 'GET',
     path: `${LOCAL_DEVICE_SKILLS_PATH}/detected`,
     operationId: 'local_device_skills_detected_list',
-    summary: 'List skills detected outside Global',
+    summary: 'List skills the device host detects outside Global',
     description:
       "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true. `detected` cannot name a Global skill: creating, importing, duplicating or renaming to it answers `400`.",
     tags,
@@ -342,13 +341,7 @@ const listLocalDeviceDetectedSkills = procedure(
     defaultOrder: { kind: 'fields', keys: [{ field: 'path', direction: 'asc' }] },
   },
 )
-  .input(
-    z.strictObject({
-      cursor: CursorSchema,
-      limit: LimitSchema,
-      includeTotalCount: IncludeTotalCountSchema,
-    }),
-  )
+  .input(DetectedSkillsRequestSchema)
   .output(DetectedSkillsSchema);
 
 const getLocalDeviceDetectedSkillFile = procedure(
@@ -534,31 +527,14 @@ const moveLocalDeviceSkillFile = procedure(
   )
   .output(SkillFileSchema);
 
-const SkillPlaceSchema = z
-  .discriminatedUnion('kind', [
-    z
-      .strictObject({
-        kind: z.literal('brain'),
-        brainId: ResourceIdSchemas.brain.meta({
-          description:
-            'Brain ID only, not an alias: a brain on this computer, as `local_brains_list` lists it, or a Cloud brain the signed-in account can edit.',
-        }),
-      })
-      .meta({ id: 'LocalDeviceSkillBrainPlace', description: 'The skills of one brain.' }),
-    z
-      .strictObject({ kind: z.literal('global') })
-      .meta({ id: 'LocalDeviceSkillGlobalPlace', description: 'The Global skills.' }),
-  ])
-  .meta({ id: 'LocalDeviceSkillPlace', description: 'Where a skill lives: a brain, or Global.' });
-
 const moveLocalDeviceSkillScope = procedure(
   {
     method: 'POST',
     path: `${LOCAL_DEVICE_SKILLS_PATH}/move-scope`,
     operationId: 'local_device_skills_moveScope',
-    summary: 'Move a skill between a brain and Global',
+    summary: 'Move a skill between a local or Cloud brain and Global on this device',
     description:
-      "Moves a whole skill folder between a brain's `.agents/skills` and `~/.agents/skills`; `from` and `to` name one brain and Global. It copies and checks the skill, then removes the source (via the trash from a brain, for good from Global). It answers `409` `DOC_ALREADY_EXISTS` when the name is taken, `404` for a missing skill or brain, and `409` `DEVICE_SKILL_MOVE_REFUSED`, whose `copyRemoved` says whether the copy was cleaned up, when the move did not finish.",
+      'Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOC_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.',
     tags,
   },
   {
@@ -576,32 +552,23 @@ const moveLocalDeviceSkillScope = procedure(
     z
       .strictObject({
         name: SkillNameSchema.meta({ description: 'Name of the skill at its current home.' }),
-        from: SkillPlaceSchema.meta({ description: 'Where the skill is now.' }),
-        to: SkillPlaceSchema.meta({ description: 'Where the skill moves to.' }),
-        toName: z
-          .string()
-          .min(1)
-          .max(64)
-          .regex(AGENT_SKILL_NAME_RE)
-          .nullable()
+        toName: WritableSkillNameSchema.nullable()
           .optional()
           .meta({
-            description: `Name for the skill at the destination: ${WRITABLE_NAME_RULE}. Null or left out keeps \`name\`. The SKILL.md \`name\` frontmatter is rewritten to match.`,
+            description: `Destination name: ${WRITABLE_NAME_RULE}. Null or omitted keeps \`name\`. Renaming updates the frontmatter in \`SKILL.md\`.`,
           }),
+        ...skillMoveScopes,
+        brainId: ResourceIdSchemas.brain.meta({
+          description:
+            'Brain ID only, not an alias: a local brain from `local_brains_list` or a Cloud brain the signed-in account can edit.',
+        }),
       })
-      .refine((input) => input.from.kind !== input.to.kind, {
-        message: 'One of from and to is a brain and the other is global.',
-        path: ['to'],
+      .refine((input) => input.fromScope !== input.toScope, {
+        message: 'Source and destination scope must differ.',
+        path: ['toScope'],
       }),
   )
-  .output(
-    z.strictObject({
-      skill: BrainSkillSummarySchema.meta({
-        description: 'The skill at its new home.',
-      }),
-      warnings: warningsField,
-    }),
-  );
+  .output(SkillWriteSuccessSchema);
 
 export const localDeviceSkillsContract = {
   list: listLocalDeviceSkills,

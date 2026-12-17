@@ -66,7 +66,7 @@ describe('moving a skill to another scope after the brain failed to finish openi
     const moves: unknown[] = [];
     serveDeviceSkills().answerLocal('device.skills.moveScope', async (request) => {
       moves.push(await request.json());
-      return { skill: deviceSkill('trip-log') };
+      return deviceSkill('trip-log');
     });
     act(() =>
       setBrainOpenState({
@@ -100,9 +100,7 @@ describe('moving a skill to another scope after the brain failed to finish openi
     await userEvent.click(screen.getByRole('button', { name: 'Move trip-log' }));
 
     await waitFor(() =>
-      expect(moves).toEqual([
-        { name: 'trip-log', from: { kind: 'brain', brainId }, to: { kind: 'global' } },
-      ]),
+      expect(moves).toEqual([{ name: 'trip-log', brainId, fromScope: 'brain', toScope: 'global' }]),
     );
   });
 });

@@ -699,20 +699,26 @@ test('a skill moves from Global into a brain on this computer and back, in one c
   const { home, call, seed } = await device(brain.reach);
   seed('pdf', { 'references/guide.md': 'Guide\n' });
 
+  for (const input of [
+    { name: 'pdf', fromScope: 'global', toScope: 'brain' },
+    { name: 'pdf', brainId: brain.brainId, fromScope: 'global', toScope: 'global' },
+  ]) {
+    expect(await call('POST', '/move-scope', input)).toMatchObject({ status: 400 });
+  }
+
   const toBrain = await call('POST', '/move-scope', {
     name: 'pdf',
-    from: { kind: 'global' },
-    to: { kind: 'brain', brainId: brain.brainId },
+    brainId: brain.brainId,
+    fromScope: 'global',
+    toScope: 'brain',
     toName: null,
   });
   expect(toBrain).toMatchObject({
     status: 200,
     body: {
-      skill: {
-        name: 'pdf',
-        path: '.agents/skills/pdf/SKILL.md',
-        filePaths: ['references/guide.md'],
-      },
+      name: 'pdf',
+      path: '.agents/skills/pdf/SKILL.md',
+      filePaths: ['references/guide.md'],
     },
   });
   expect(toBrain.body).not.toHaveProperty('warnings');
@@ -722,13 +728,14 @@ test('a skill moves from Global into a brain on this computer and back, in one c
 
   const back = await call('POST', '/move-scope', {
     name: 'pdf',
-    from: { kind: 'brain', brainId: brain.brainId },
-    to: { kind: 'global' },
+    brainId: brain.brainId,
+    fromScope: 'brain',
+    toScope: 'global',
     toName: 'pdf-reader',
   });
   expect(back).toMatchObject({
     status: 200,
-    body: { skill: { name: 'pdf-reader', path: '.agents/skills/pdf-reader/SKILL.md' } },
+    body: { name: 'pdf-reader', path: '.agents/skills/pdf-reader/SKILL.md' },
   });
   expect(readFileSync(join(home, '.agents/skills/pdf-reader/SKILL.md'), 'utf-8')).toContain(
     'name: pdf-reader',
@@ -757,8 +764,9 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
 
   const refused = await call('POST', '/move-scope', {
     name: 'pdf',
-    from: { kind: 'brain', brainId: brain.brainId },
-    to: { kind: 'global' },
+    brainId: brain.brainId,
+    fromScope: 'brain',
+    toScope: 'global',
   });
 
   expect(refused).toMatchObject({
@@ -782,8 +790,9 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
   ).toBe(201);
   const occupied = await call('POST', '/move-scope', {
     name: 'taken',
-    from: { kind: 'brain', brainId: brain.brainId },
-    to: { kind: 'global' },
+    brainId: brain.brainId,
+    fromScope: 'brain',
+    toScope: 'global',
   });
   expect(occupied).toMatchObject({ status: 409, body: { code: 'DOC_ALREADY_EXISTS' } });
   expect(readFileSync(join(home, '.agents/skills/taken/SKILL.md'), 'utf-8')).toContain(
@@ -792,15 +801,17 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
   expect(
     await call('POST', '/move-scope', {
       name: 'pdf',
-      from: { kind: 'brain', brainId: '00000000-0000-4000-8000-000000000000' },
-      to: { kind: 'global' },
+      brainId: '00000000-0000-4000-8000-000000000000',
+      fromScope: 'brain',
+      toScope: 'global',
     }),
   ).toMatchObject({ status: 404 });
   expect(
     await call('POST', '/move-scope', {
       name: 'pdf',
-      from: { kind: 'brain', brainId: brain.brainId },
-      to: { kind: 'global' },
+      brainId: brain.brainId,
+      fromScope: 'brain',
+      toScope: 'global',
       toName: 'detected',
     }),
   ).toMatchObject({ status: 400, body: { code: 'BAD_REQUEST' } });
@@ -812,13 +823,15 @@ const MOVE_LIMIT = 60_000;
 const unanswered = new Error('the connection closed before the answer');
 const globalToBrain = (brainId: string) => ({
   name: 'pdf',
-  from: { kind: 'global' },
-  to: { kind: 'brain', brainId },
+  brainId,
+  fromScope: 'global',
+  toScope: 'brain',
 });
 const brainToGlobal = (brainId: string) => ({
   name: 'pdf',
-  from: { kind: 'brain', brainId },
-  to: { kind: 'global' },
+  brainId,
+  fromScope: 'brain',
+  toScope: 'global',
 });
 const inBrain = { frontmatter: { description: 'Reads PDF files' }, body: '# PDF\n' };
 

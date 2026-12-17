@@ -356,8 +356,9 @@ test('a skill move to Global that is out when the brain changes reads as possibl
   const moving = moveSkillScope({ name: 'demo', fromScope: 'project', toScope: 'global' });
   expect(await moveSent.promise).toEqual({
     name: 'demo',
-    from: { kind: 'brain', brainId: BRAIN_ID },
-    to: { kind: 'global' },
+    brainId: BRAIN_ID,
+    fromScope: 'brain',
+    toScope: 'global',
   });
   switchBrainScope({ brainPath: '/projects/another-brain' });
   const result = await moving;

@@ -885,6 +885,10 @@ function moveCopyRemoved(err: unknown): unknown {
   return failure.source === 'api' && failure.defined && failure.status < 500 ? true : undefined;
 }
 
+function scopeMove(name: string, fromScope: SkillScope, toScope: SkillScope) {
+  return { name, fromScope: skillScopeNameOf(fromScope), toScope: skillScopeNameOf(toScope) };
+}
+
 async function moveDeviceSkillScope(
   name: string,
   fromScope: SkillScope,
@@ -896,16 +900,14 @@ async function moveDeviceSkillScope(
   if (device === null || brain === null || brain.kind === 'lone-file')
     return { ...localServerMissing(), outcome: { kind: 'coherent' }, droppedLocations: [] };
   const { brainId } = brain.brain;
-  const place = (scope: SkillScope) =>
-    scope === 'global' ? ({ kind: 'global' } as const) : ({ kind: 'brain', brainId } as const);
   try {
-    const { skill, warnings = [] } = await sendWithinScope(requestScope, null, (signal) =>
-      device.moveScope({ name, from: place(fromScope), to: place(toScope) }, { signal }),
+    const { path, warnings = [] } = await sendWithinScope(requestScope, null, (signal) =>
+      device.moveScope({ ...scopeMove(name, fromScope, toScope), brainId }, { signal }),
     );
     return {
       ok: true,
       scope: toScope,
-      ...(toScope === 'project' ? { path: skill.path.replace(/\/SKILL\.md$/, '') } : {}),
+      ...(toScope === 'project' ? { path: path.replace(/\/SKILL\.md$/, '') } : {}),
       droppedLocations: [],
       ...(warnings.length > 0 ? { warnings: warnings.map(({ detail }) => detail) } : {}),
     };
@@ -955,11 +957,7 @@ export async function moveSkillScope(
     if (api === undefined) {
       return { ...localServerMissing(), outcome: { kind: 'coherent' }, droppedLocations: [] };
     }
-    const payload: unknown = await api.skills.moveScope({
-      name,
-      fromScope: skillScopeNameOf(fromScope),
-      toScope: skillScopeNameOf(toScope),
-    });
+    const payload: unknown = await api.skills.moveScope(scopeMove(name, fromScope, toScope));
     const path = readField(payload, 'path');
     const sent = readField(payload, 'warnings');
     const warnings = normalizeApiWarnings(
