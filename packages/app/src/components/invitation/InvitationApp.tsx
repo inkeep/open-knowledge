@@ -546,7 +546,7 @@ function useActionFailureText(
     case 'seat-payment-failed':
       return t`This workspace's payment didn't go through. We've let the owners know. Try again later.`;
     case 'seat-billing-blocked':
-      return t`This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help.`;
+      return t`This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help.`;
     case 'seat-billing-unavailable':
       return namedMessage(
         msg({ message: 'We could not add you to {workspace} right now. Try again in a moment.' }),
@@ -584,7 +584,7 @@ function useRefusalText(
         { inviter },
       );
     case 'contact-support':
-      return t`This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com.`;
+      return t`This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com.`;
     case null:
       return null;
   }

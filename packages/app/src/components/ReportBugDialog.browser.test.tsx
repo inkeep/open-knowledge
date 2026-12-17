@@ -475,7 +475,7 @@ describe('ReportBugDialog', () => {
       {
         ok: false as const,
         reason: 'send-failed' as const,
-        fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=OpenKnowledge%20bug' },
+        fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=OpenKnowledge%20bug' },
       },
     ],
     [
@@ -483,7 +483,7 @@ describe('ReportBugDialog', () => {
       {
         ok: false as const,
         reason: 'email-draft' as const,
-        fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=OpenKnowledge%20bug' },
+        fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=OpenKnowledge%20bug' },
       },
     ],
   ])(

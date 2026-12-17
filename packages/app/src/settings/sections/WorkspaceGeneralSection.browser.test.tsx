@@ -394,14 +394,15 @@ describe('Workspace details', () => {
     expect(within(details()).getByText(`${new URL(ORIGIN).host}/`)).toBeVisible();
     expect(within(details()).getByText('acme')).toBeVisible();
     expect(within(details()).getByText(/To change it, contact/).textContent).toBe(
-      'To change it, contact support@inkeep.com',
+      'To change it, contact support@openknowledge.com',
     );
     const email = new URL(
-      within(details()).getByRole('link', { name: 'support@inkeep.com' }).getAttribute('href') ??
-        '',
+      within(details())
+        .getByRole('link', { name: 'support@openknowledge.com' })
+        .getAttribute('href') ?? '',
     );
     expect(email.protocol).toBe('mailto:');
-    expect(email.pathname).toBe('support@inkeep.com');
+    expect(email.pathname).toBe('support@openknowledge.com');
     expect(email.searchParams.get('subject')).toBe('Change the URL of the workspace Acme');
     expect(email.searchParams.get('body')).toBe(
       `Please change the URL of the workspace Acme from ${ORIGIN}/acme to: `,

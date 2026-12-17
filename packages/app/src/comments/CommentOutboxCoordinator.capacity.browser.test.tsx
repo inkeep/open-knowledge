@@ -174,7 +174,7 @@ test('a capacity refusal retains the queued text across remounts, stops automati
       /This brain is full\. Keep this window open so you don't lose unsaved changes\. Delete pages and empty the trash to free space, or start a new brain for more room\./,
     ),
   ).toBeTruthy();
-  expect(document.body.textContent).not.toContain('support@inkeep.com');
+  expect(document.body.textContent).not.toContain('support@openknowledge.com');
   expect(await storedRefusals()).toEqual(['project-storage-full']);
   expect(screen.getByText(body)).toBeTruthy();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });

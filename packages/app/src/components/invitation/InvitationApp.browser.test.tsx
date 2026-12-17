@@ -384,7 +384,7 @@ describe('a pending invitation for the signed-in recipient', () => {
       'seat_billing_blocked',
       'invitation-seat-billing-blocked',
       false,
-      "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help.",
+      "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help.",
     ],
     [
       'seat_billing_unavailable',
@@ -582,7 +582,7 @@ describe('a pending invitation for the signed-in recipient', () => {
     await userEvent.click(await screen.findByTestId('invitation-accept'));
     const refused = await screen.findByTestId('invitation-refused');
     expect(refused.textContent).toBe(
-      'This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com.',
+      'This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com.',
     );
     expect(refused.textContent).not.toContain('for a new invitation');
     expect(assign).not.toHaveBeenCalled();

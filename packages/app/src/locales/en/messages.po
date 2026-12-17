@@ -2996,8 +2996,8 @@ msgstr "Big section heading."
 msgid "Billing"
 msgstr "Billing"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
 
 msgid "Billing period"
 msgstr "Billing period"
@@ -6072,8 +6072,8 @@ msgstr "Email me product updates and tips"
 msgid "Email support about this report"
 msgstr "Email support about this report"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11391,8 +11391,8 @@ msgstr "Published to the web · Publish failed"
 msgid "Publishing"
 msgstr "Publishing"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "Publishing is unavailable right now. Try again in a moment."
@@ -15045,11 +15045,11 @@ msgstr "The workspace name has changed. Its subscription is already cancelled, w
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "The workspace name has changed. Reload the page to check."
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "The workspace wasn't deleted. Contact support@inkeep.com."
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "The workspace wasn't deleted. Contact support@openknowledge.com."
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
@@ -15796,8 +15796,8 @@ msgstr "This folder's sync state was written by a newer version of OpenKnowledge
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
 
 msgid "This invitation expires on {expiry}."
 msgstr "This invitation expires on {expiry}."
@@ -16294,8 +16294,8 @@ msgstr "This workspace can't be deleted until we fix a problem with access to on
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
 
 msgid "This workspace has no free plan to switch to."
 msgstr "This workspace has no free plan to switch to."
@@ -16363,8 +16363,8 @@ msgstr "This workspace may have been deleted. If you were removed from it, ask a
 msgid "This workspace now has a paid plan."
 msgstr "This workspace now has a paid plan."
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "This workspace's payment didn't go through. We've let the owners know. Try again later."
@@ -16646,8 +16646,8 @@ msgstr "Try again later."
 msgid "Try again to finish it."
 msgstr "Try again to finish it."
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "Try again, or email support@inkeep.com and describe what happened."
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "Try again, or email support@openknowledge.com and describe what happened."
 
 msgid "Try again."
 msgstr "Try again."
@@ -17991,8 +17991,8 @@ msgstr "You don't have permission to create brains in this workspace."
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "You don't have permission to do this. Ask a brain Owner or Editor for access."
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."

@@ -486,17 +486,17 @@ describe('deleting the account from Profile', () => {
 
     expect(blockerLines(dialog)).toEqual([
       "Ledger has more than 32 brains. Delete some of them from each brain's settings first, or email cancel@inkeep.com from the email address you sign in with.",
-      "Couldn't check the subscription of Acme. Try again later, or contact support@inkeep.com.",
-      "The subscription of Ledger can't be cancelled here. Contact support@inkeep.com.",
+      "Couldn't check the subscription of Acme. Try again later, or contact support@openknowledge.com.",
+      "The subscription of Ledger can't be cancelled here. Contact support@openknowledge.com.",
     ]);
     const mailTo = (address: string) =>
       within(dialog)
         .getAllByRole('link', { name: address })
         .map((link) => link.getAttribute('href'));
     expect(mailTo('cancel@inkeep.com')).toEqual(['mailto:cancel@inkeep.com']);
-    expect(mailTo('support@inkeep.com')).toEqual([
-      'mailto:support@inkeep.com',
-      'mailto:support@inkeep.com',
+    expect(mailTo('support@openknowledge.com')).toEqual([
+      'mailto:support@openknowledge.com',
+      'mailto:support@openknowledge.com',
     ]);
     expect(within(dialog).queryByRole('button', { name: 'Email me a code' })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Brains settings' })).toBeNull();
@@ -1873,13 +1873,13 @@ describe('handing over what only you own', () => {
         (_, element) =>
           element?.tagName === 'P' &&
           element.textContent ===
-            "It has more than 32 brains, so it can't be deleted here. Contact support@inkeep.com.",
+            "It has more than 32 brains, so it can't be deleted here. Contact support@openknowledge.com.",
       ),
     ).toBeTruthy();
     expect(
       within(dialog).getByRole('combobox', { name: 'What happens to Labs' }),
     ).toHaveAccessibleDescription(
-      "It has more than 32 brains, so it can't be deleted here. Contact support@inkeep.com.",
+      "It has more than 32 brains, so it can't be deleted here. Contact support@openknowledge.com.",
     );
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'What happens to Labs' }));
     expect(await screen.findByRole('option', { name: 'Delete with my account' })).toHaveAttribute(
@@ -1898,7 +1898,7 @@ describe('handing over what only you own', () => {
     ],
     [
       'brain_access_blocked',
-      "An earlier access change to a brain in it needs a fix first, so it can't be deleted here. Contact support@inkeep.com.",
+      "An earlier access change to a brain in it needs a fix first, so it can't be deleted here. Contact support@openknowledge.com.",
     ],
   ] as const)(
     'a workspace whose %s keeps it from being deleted says so and offers only a new Owner',

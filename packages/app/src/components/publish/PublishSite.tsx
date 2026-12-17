@@ -327,7 +327,7 @@ export function usePublishCopy() {
       case 'page_refused':
         return t`This page cannot be published as written.`;
       case 'publish_unavailable':
-        return t`Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again.`;
+        return t`Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again.`;
       default:
         return t`The publish did not finish. Try again.`;
     }

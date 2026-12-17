@@ -82,7 +82,7 @@ const kindGuidance = (): Readonly<Partial<Record<PublicApiErrorKind, Guidance>>>
 
 const STORAGE_QUOTA_GUIDANCE: Guidance = {
   what: `This ${CLOUD} brain has run out of storage space, so nothing was saved.`,
-  next: 'Contact support@inkeep.com for help before trying again.',
+  next: 'Contact support@openknowledge.com for help before trying again.',
 };
 
 function isStorageQuotaRefusal(data: unknown): boolean {

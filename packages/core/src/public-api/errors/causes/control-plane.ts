@@ -118,7 +118,7 @@ export const CONTROL_PLANE_CAUSES = {
     retryable: false,
     capability: true,
     summary:
-      'Billing, or the requested plan, is not available on this deployment. Contact support@inkeep.com.',
+      'Billing, or the requested plan, is not available on this deployment. Contact support@openknowledge.com.',
     legacyReason: 'billing_not_configured',
   }),
   NO_BILLING_ACCOUNT: defineCause('NO_BILLING_ACCOUNT', {
@@ -290,7 +290,7 @@ export const CONTROL_PLANE_CAUSES = {
     data: {
       seatRefusal: z.enum(SEAT_REFUSALS).meta({
         description:
-          '`payment_failed` means Stripe could not charge the workspace; try again after a workspace Owner updates the payment method. `billing_blocked` means a billing issue needs support; ask a workspace Owner to contact support@inkeep.com.',
+          '`payment_failed` means Stripe could not charge the workspace; try again after a workspace Owner updates the payment method. `billing_blocked` means a billing issue needs support; ask a workspace Owner to contact support@openknowledge.com.',
       }),
     },
     legacyReason: (data) =>
@@ -350,14 +350,14 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com.',
+      'A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@openknowledge.com.',
     legacyReason: 'administrator_required',
   }),
   SETTINGS_UNREADABLE: defineCause('SETTINGS_UNREADABLE', {
     status: 409,
     retryable: false,
     summary:
-      'The saved settings could not be read, so nothing changed. Contact support@inkeep.com if this persists.',
+      'The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists.',
     legacyReason: 'settings_unreadable',
   }),
   ACCOUNT_ACTIVE: defineCause('ACCOUNT_ACTIVE', {
@@ -377,7 +377,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'Access cannot change because an earlier access update failed. If the problem persists, contact support@inkeep.com with the `x-request-id` response header.',
+      'Access cannot change because an earlier access update failed. If the problem persists, contact support@openknowledge.com with the `x-request-id` response header.',
     data: {
       brainId: z
         .string()
@@ -447,7 +447,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The workspace was not deleted after its subscription was canceled. Contact support@inkeep.com to finish deleting it.',
+      'The workspace was not deleted after its subscription was canceled. Contact support@openknowledge.com to finish deleting it.',
     data: { subscriptionCanceled },
     legacyReason: 'deletion_failed',
   }),
@@ -462,7 +462,7 @@ export const CONTROL_PLANE_CAUSES = {
   DELETION_LIMIT: defineCause('DELETION_LIMIT', {
     status: 409,
     retryable: false,
-    summary: `The workspace holds more than ${WORKSPACE_DELETION_BRAIN_LIMIT} brains, the self-service deletion limit. Contact support@inkeep.com.`,
+    summary: `The workspace holds more than ${WORKSPACE_DELETION_BRAIN_LIMIT} brains, the self-service deletion limit. Contact support@openknowledge.com.`,
     legacyReason: 'workspace_deletion_limit',
   }),
   PREVIEW_CHANGED: defineCause('PREVIEW_CHANGED', {

@@ -2996,8 +2996,8 @@ msgstr "بڑا سیکشن عنوان۔"
 msgid "Billing"
 msgstr "بلنگ"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "{name} کی بلنگ پر توجہ کی ضرورت ہے، اس لیے آپ ابھی شامل نہیں ہو سکتے۔ کسی ورک اسپیس مالک سے کہیں کہ وہ support@inkeep.com پر سپورٹ سے رابطہ کرے؛ دوبارہ کوشش کرنے سے کوئی فائدہ نہیں ہوگا۔"
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "{name} کی بلنگ پر توجہ کی ضرورت ہے، اس لیے آپ ابھی شامل نہیں ہو سکتے۔ کسی ورک اسپیس مالک سے کہیں کہ وہ support@openknowledge.com پر سپورٹ سے رابطہ کرے؛ دوبارہ کوشش کرنے سے کوئی فائدہ نہیں ہوگا۔"
 
 msgid "Billing period"
 msgstr "بلنگ مدت"
@@ -6072,8 +6072,8 @@ msgstr "مجھے مصنوعات کی اپ ڈیٹس اور مشورے ای میل
 msgid "Email support about this report"
 msgstr "اس رپورٹ کے بارے میں سپورٹ کو ای میل کریں"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "فائل support@inkeep.com پر ای میل کریں۔ اس میں اسکرین شاٹ، آپ کی تصاویر یا اسکرین ریکارڈنگ شامل نہیں، اس لیے ان میں سے جو بھی بھیجنا ہو، خود منسلک کریں۔"
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "فائل support@openknowledge.com پر ای میل کریں۔ اس میں اسکرین شاٹ، آپ کی تصاویر یا اسکرین ریکارڈنگ شامل نہیں، اس لیے ان میں سے جو بھی بھیجنا ہو، خود منسلک کریں۔"
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11391,8 +11391,8 @@ msgstr "ویب پر شائع شدہ · اشاعت ناکام"
 msgid "Publishing"
 msgstr "شائع ہو رہا ہے"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "اس دماغ کے لیے اشاعت ابھی ترتیب نہیں دی گئی۔ support@inkeep.com پر سپورٹ سے رابطہ کریں، پھر دوبارہ شائع کریں۔"
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "اس دماغ کے لیے اشاعت ابھی ترتیب نہیں دی گئی۔ support@openknowledge.com پر سپورٹ سے رابطہ کریں، پھر دوبارہ شائع کریں۔"
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "اشاعت ابھی دستیاب نہیں ہے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔"
@@ -15045,11 +15045,11 @@ msgstr "ورک اسپیس کا نام بدل گیا ہے۔ اس کی سبسکر�
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "ورک اسپیس کا نام بدل گیا ہے۔ جانچنے کے لیے صفحہ دوبارہ لوڈ کریں۔"
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "ورک اسپیس حذف نہیں ہوئی۔ support@inkeep.com سے رابطہ کریں۔"
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "ورک اسپیس حذف نہیں ہوئی۔ support@openknowledge.com سے رابطہ کریں۔"
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "ورک اسپیس حذف نہیں ہوئی۔ اس کی سبسکرپشن پہلے ہی منسوخ ہو چکی ہے اور رقم واپس نہیں ملے گی۔ support@inkeep.com سے رابطہ کریں۔"
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "ورک اسپیس حذف نہیں ہوئی۔ اس کی سبسکرپشن پہلے ہی منسوخ ہو چکی ہے اور رقم واپس نہیں ملے گی۔ support@openknowledge.com سے رابطہ کریں۔"
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "ورک اسپیس حذف نہیں ہوئی۔ اس کی سبسکرپشن پہلے ہی منسوخ ہو چکی ہے اور رقم واپس نہیں ملے گی۔ کچھ دیر بعد دوبارہ کوشش کریں۔"
@@ -15796,8 +15796,8 @@ msgstr "اس فولڈر کی مطابقت پذیری کی حالت OpenKnowledge
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "یہ دعوت ابھی قبول نہیں کی جا سکتی۔ {inviter} سے نئی دعوت مانگیں۔"
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "یہ دعوت ابھی قبول نہیں کی جا سکتی۔ اگر ایسا بار بار ہو تو support@inkeep.com پر سپورٹ سے رابطہ کریں۔"
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "یہ دعوت ابھی قبول نہیں کی جا سکتی۔ اگر ایسا بار بار ہو تو support@openknowledge.com پر سپورٹ سے رابطہ کریں۔"
 
 msgid "This invitation expires on {expiry}."
 msgstr "یہ دعوت {expiry} کو ختم ہو جائے گی۔"
@@ -16294,8 +16294,8 @@ msgstr "اس ورک اسپیس کو اس وقت تک حذف نہیں کیا جا
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "اس ورک اسپیس کو اس وقت تک حذف نہیں کیا جا سکتا جب تک ہم اس کے کسی دماغ تک رسائی میں موجود ایک مسئلہ ٹھیک نہ کر دیں۔ اس کی سبسکرپشن پہلے ہی منسوخ ہو چکی ہے اور رقم واپس نہیں ملے گی۔"
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "یہ ورک اسپیس یہاں حذف کرنے کی دماغ کی حد سے تجاوز کر گیا ہے۔ support@inkeep.com سے رابطہ کریں۔"
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "یہ ورک اسپیس یہاں حذف کرنے کی دماغ کی حد سے تجاوز کر گیا ہے۔ support@openknowledge.com سے رابطہ کریں۔"
 
 msgid "This workspace has no free plan to switch to."
 msgstr "اس ورک اسپیس کے پاس سوئچ کرنے کے لیے کوئی مفت پلان نہیں ہے۔"
@@ -16363,8 +16363,8 @@ msgstr "ہو سکتا ہے یہ ورک اسپیس حذف کر دی گئی ہو۔
 msgid "This workspace now has a paid plan."
 msgstr "اس ورک اسپیس کے پاس اب ایک بامعاوضہ پلان ہے۔"
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "اس ورک اسپیس کی بلنگ پر توجہ کی ضرورت ہے، اس لیے آپ ابھی شامل نہیں ہو سکتے۔ کسی ورک اسپیس مالک سے کہیں کہ وہ support@inkeep.com پر سپورٹ سے رابطہ کرے؛ دوبارہ کوشش کرنے سے کوئی فائدہ نہیں ہوگا۔"
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "اس ورک اسپیس کی بلنگ پر توجہ کی ضرورت ہے، اس لیے آپ ابھی شامل نہیں ہو سکتے۔ کسی ورک اسپیس مالک سے کہیں کہ وہ support@openknowledge.com پر سپورٹ سے رابطہ کرے؛ دوبارہ کوشش کرنے سے کوئی فائدہ نہیں ہوگا۔"
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "اس ورک اسپیس کی ادائیگی مکمل نہیں ہوئی۔ ہم نے مالکان کو مطلع کر دیا ہے۔ بعد میں دوبارہ کوشش کریں۔"
@@ -16646,8 +16646,8 @@ msgstr "بعد میں دوبارہ کوشش کریں۔"
 msgid "Try again to finish it."
 msgstr "اسے مکمل کرنے کے لیے دوبارہ کوشش کریں۔"
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "دوبارہ کوشش کریں، یا support@inkeep.com پر ای میل کر کے بتائیں کہ کیا ہوا۔"
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "دوبارہ کوشش کریں، یا support@openknowledge.com پر ای میل کر کے بتائیں کہ کیا ہوا۔"
 
 msgid "Try again."
 msgstr "دوبارہ کوشش کریں۔"
@@ -17991,8 +17991,8 @@ msgstr "آپ کو اس ورک اسپیس میں دماغ بنانے کی اجا�
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "آپ کو یہ کرنے کی اجازت نہیں ہے۔ دماغ کے مالک یا ایڈیٹر سے رسائی مانگیں۔"
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "آپ کو مزید کچھ کرنے کی ضرورت نہیں۔ چاہیں تو فائل support@inkeep.com پر ای میل کریں اور بتائیں کہ یہ کسی پچھلی رپورٹ کو دہرا سکتی ہے۔ اس میں اسکرین شاٹ، آپ کی تصاویر یا اسکرین ریکارڈنگ شامل نہیں، اس لیے ان میں سے جو بھی بھیجنا ہو، خود منسلک کریں۔"
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "آپ کو مزید کچھ کرنے کی ضرورت نہیں۔ چاہیں تو فائل support@openknowledge.com پر ای میل کریں اور بتائیں کہ یہ کسی پچھلی رپورٹ کو دہرا سکتی ہے۔ اس میں اسکرین شاٹ، آپ کی تصاویر یا اسکرین ریکارڈنگ شامل نہیں، اس لیے ان میں سے جو بھی بھیجنا ہو، خود منسلک کریں۔"
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "آپ نے اس مہارت میں ترمیم کی ہے اور اس کا ماخذ بدل گیا ہے۔ ماخذ والی لینے سے آپ کی ترامیم کی جگہ ماخذ کا ورژن آ جائے گا۔"

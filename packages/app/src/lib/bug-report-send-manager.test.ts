@@ -26,7 +26,7 @@ const OTHER_OPERATION_ID = 'ok-report-2026-08-18-130000.zip';
 const FAILED_RESULT: OkBugReportSendResult = {
   ok: false,
   reason: 'send-failed',
-  fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=failed' },
+  fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=failed' },
 };
 
 function createDeferredBridge() {
@@ -219,13 +219,13 @@ describe('bug-report send manager', () => {
     await stub.settle({
       ok: false,
       reason: 'email-draft',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=draft' },
+      fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=draft' },
     });
 
     expect(manager.get(OPERATION_ID)).toEqual(
       expect.objectContaining({
         status: 'email-draft',
-        mailtoUrl: 'mailto:support@inkeep.com?subject=draft',
+        mailtoUrl: 'mailto:support@openknowledge.com?subject=draft',
       }),
     );
   });
@@ -240,7 +240,7 @@ describe('bug-report send manager', () => {
     expect(manager.get(OPERATION_ID)).toEqual(
       expect.objectContaining({
         status: 'failed',
-        mailtoUrl: 'mailto:support@inkeep.com?subject=failed',
+        mailtoUrl: 'mailto:support@openknowledge.com?subject=failed',
       }),
     );
   });
@@ -253,7 +253,7 @@ describe('bug-report send manager', () => {
     await stub.settle({
       ok: false,
       reason: 'send-in-flight',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=inflight' },
+      fallback: { mailtoUrl: 'mailto:support@openknowledge.com?subject=inflight' },
     });
 
     expect(manager.get(OPERATION_ID)?.status).toBe('already-sending');

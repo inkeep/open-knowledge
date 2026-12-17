@@ -1708,7 +1708,7 @@ describe('the capacity notice on comment calls', () => {
         },
       },
     });
-    expect(body).not.toContain('support@inkeep.com');
+    expect(body).not.toContain('support@openknowledge.com');
   });
 
   const documentScoped = async (): Promise<BrainPublicAuthorization> => ({

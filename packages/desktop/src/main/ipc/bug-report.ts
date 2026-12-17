@@ -898,7 +898,7 @@ export function createBugReportMediaHold(
   };
 }
 
-const SUPPORT_EMAIL = 'support@inkeep.com';
+const SUPPORT_EMAIL = 'support@openknowledge.com';
 
 export const DEFAULT_BUG_REPORT_INTAKE_URL = 'https://openknowledge.ai';
 

@@ -2996,8 +2996,8 @@ msgstr "大号章节标题。"
 msgid "Billing"
 msgstr "账单"
 
-msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "{name} 的账单需要处理，因此你暂时无法加入。请让工作区所有者通过 support@inkeep.com 联系支持团队；重试无济于事。"
+msgid "Billing for {name} needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "{name} 的账单需要处理，因此你暂时无法加入。请让工作区所有者通过 support@openknowledge.com 联系支持团队；重试无济于事。"
 
 msgid "Billing period"
 msgstr "计费周期"
@@ -6072,8 +6072,8 @@ msgstr "通过电子邮件向我发送产品动态和使用技巧"
 msgid "Email support about this report"
 msgstr "就此报告发送邮件给支持团队"
 
-msgid "Email the file to support@inkeep.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "请将该文件通过邮件发送至 support@inkeep.com。该文件不包含截图、你的图片或屏幕录制，如需提供，请自行附上。"
+msgid "Email the file to support@openknowledge.com. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "请将该文件通过邮件发送至 support@openknowledge.com。该文件不包含截图、你的图片或屏幕录制，如需提供，请自行附上。"
 
 msgid "email@company.com, email2@company.com"
 msgstr "email@company.com, email2@company.com"
@@ -11391,8 +11391,8 @@ msgstr "已发布到网络 · 发布失败"
 msgid "Publishing"
 msgstr "正在发布"
 
-msgid "Publishing is not set up for this brain yet. Contact support@inkeep.com, then publish again."
-msgstr "此大脑尚未设置发布。请联系支持团队（support@inkeep.com），然后重新发布。"
+msgid "Publishing is not set up for this brain yet. Contact support@openknowledge.com, then publish again."
+msgstr "此大脑尚未设置发布。请联系支持团队（support@openknowledge.com），然后重新发布。"
 
 msgid "Publishing is unavailable right now. Try again in a moment."
 msgstr "发布功能当前不可用。请稍后重试。"
@@ -15045,11 +15045,11 @@ msgstr "工作区名称已更改。其订阅已取消，且不予退款。请重
 msgid "The workspace name has changed. Reload the page to check."
 msgstr "工作区名称已更改。请重新加载页面以确认。"
 
-msgid "The workspace wasn't deleted. Contact support@inkeep.com."
-msgstr "工作区未被删除。请联系 support@inkeep.com。"
+msgid "The workspace wasn't deleted. Contact support@openknowledge.com."
+msgstr "工作区未被删除。请联系 support@openknowledge.com。"
 
-msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com."
-msgstr "工作区未被删除。其订阅已取消，且不予退款。请联系 support@inkeep.com。"
+msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@openknowledge.com."
+msgstr "工作区未被删除。其订阅已取消，且不予退款。请联系 support@openknowledge.com。"
 
 msgid "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly."
 msgstr "工作区未被删除。其订阅已取消，且不予退款。请稍后重试。"
@@ -15796,8 +15796,8 @@ msgstr "此文件夹的同步状态是由更新版本的 OpenKnowledge 写入的
 msgid "This invitation cannot be accepted right now. Ask {inviter} for a new invitation."
 msgstr "目前无法接受此邀请。请向 {inviter} 索取新的邀请。"
 
-msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@inkeep.com."
-msgstr "目前无法接受此邀请。如果问题持续出现，请通过 support@inkeep.com 联系支持团队。"
+msgid "This invitation cannot be accepted right now. If this keeps happening, contact support at support@openknowledge.com."
+msgstr "目前无法接受此邀请。如果问题持续出现，请通过 support@openknowledge.com 联系支持团队。"
 
 msgid "This invitation expires on {expiry}."
 msgstr "此邀请将于 {expiry} 过期。"
@@ -16294,8 +16294,8 @@ msgstr "此工作区中某个大脑的访问权限存在问题，修复之前无
 msgid "This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund."
 msgstr "此工作区中某个大脑的访问权限存在问题，修复之前无法删除此工作区。其订阅已取消，且不予退款。"
 
-msgid "This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com."
-msgstr "此工作区超出了可在此处删除的大脑数量上限。请联系 support@inkeep.com。"
+msgid "This workspace exceeds the brain limit for deleting it here. Contact support@openknowledge.com."
+msgstr "此工作区超出了可在此处删除的大脑数量上限。请联系 support@openknowledge.com。"
 
 msgid "This workspace has no free plan to switch to."
 msgstr "此工作区没有可切换的免费方案。"
@@ -16363,8 +16363,8 @@ msgstr "此工作区可能已被删除。如果你已被移出此工作区，请
 msgid "This workspace now has a paid plan."
 msgstr "此工作区现在有付费方案。"
 
-msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@inkeep.com; trying again won't help."
-msgstr "此工作区的账单需要处理，因此你暂时无法加入。请让工作区所有者通过 support@inkeep.com 联系支持团队；重试无济于事。"
+msgid "This workspace's billing needs attention, so you can't join yet. Ask a workspace owner to contact support at support@openknowledge.com; trying again won't help."
+msgstr "此工作区的账单需要处理，因此你暂时无法加入。请让工作区所有者通过 support@openknowledge.com 联系支持团队；重试无济于事。"
 
 msgid "This workspace's payment didn't go through. We've let the owners know. Try again later."
 msgstr "此工作区的付款未成功。我们已通知所有者。请稍后重试。"
@@ -16646,8 +16646,8 @@ msgstr "请稍后再试。"
 msgid "Try again to finish it."
 msgstr "请重试以完成。"
 
-msgid "Try again, or email support@inkeep.com and describe what happened."
-msgstr "请重试，或发送邮件至 support@inkeep.com 并描述发生了什么。"
+msgid "Try again, or email support@openknowledge.com and describe what happened."
+msgstr "请重试，或发送邮件至 support@openknowledge.com 并描述发生了什么。"
 
 msgid "Try again."
 msgstr "请重试。"
@@ -17991,8 +17991,8 @@ msgstr "你没有在此工作区中创建大脑的权限。"
 msgid "You don't have permission to do this. Ask a brain Owner or Editor for access."
 msgstr "你没有执行此操作的权限。请向大脑所有者或编辑者申请访问权限。"
 
-msgid "You don't need to do anything else. If you want, email the file to support@inkeep.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
-msgstr "你无需再做任何操作。如有需要，可将该文件通过邮件发送至 support@inkeep.com，并说明它可能与之前的报告重复。该文件不包含截图、你的图片或屏幕录制，如需提供，请自行附上。"
+msgid "You don't need to do anything else. If you want, email the file to support@openknowledge.com and mention that it may repeat an earlier report. It doesn't contain the screenshot, your images or the screen recording, so attach any of them yourself."
+msgstr "你无需再做任何操作。如有需要，可将该文件通过邮件发送至 support@openknowledge.com，并说明它可能与之前的报告重复。该文件不包含截图、你的图片或屏幕录制，如需提供，请自行附上。"
 
 msgid "You edited this skill and its source has changed. Take upstream replaces your edits with the source's version."
 msgstr "你编辑过这个技能，而它的来源已更改。采用来源版本会用来源的版本替换你的编辑。"
