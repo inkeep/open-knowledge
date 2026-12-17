@@ -11,7 +11,7 @@ import {
 } from '@/lib/page-account';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { FeedbackForm } from './FeedbackForm';
-import { SubscribeForm } from './SubscribeForm';
+import { SubscribeDialog } from './SubscribeForm';
 
 const ACCOUNT_EMAIL = 'reader@example.test';
 
@@ -91,13 +91,13 @@ describe('FeedbackForm with a signed-in account', () => {
   });
 });
 
-describe('SubscribeForm with a signed-in account', () => {
+describe('SubscribeDialog with a signed-in account', () => {
   test('fills in the account email and subscribes with it', async () => {
     const bodies = captureIntakeBodies('/api/subscribe');
     signIn();
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
 
-    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     await waitFor(() => expect(input.value).toBe(ACCOUNT_EMAIL));
 
     await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
@@ -109,14 +109,15 @@ describe('SubscribeForm with a signed-in account', () => {
   test('an account email that arrives during a held request keeps the typed address and the pending submit', async () => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     const bodies = captureIntakeBodies('/api/subscribe', held);
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
 
-    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     await userEvent.type(input, 'typed@example.test');
     const submit = screen.getByTestId('subscribe-submit');
     await userEvent.click(submit);
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(submit.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
 
     signIn();
 
@@ -129,8 +130,8 @@ describe('SubscribeForm with a signed-in account', () => {
 
   test('an untouched account email clears when the session ends, and a typed address stays', async () => {
     signIn();
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
-    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     await waitFor(() => expect(input.value).toBe(ACCOUNT_EMAIL));
 
     act(() => {
@@ -143,8 +144,8 @@ describe('SubscribeForm with a signed-in account', () => {
     resetPageAccountForTests();
 
     signIn();
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
-    const second = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
+    const second = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     await waitFor(() => expect(second.value).toBe(ACCOUNT_EMAIL));
     await userEvent.clear(second);
     await userEvent.type(second, 'typed@example.test');
@@ -157,8 +158,8 @@ describe('SubscribeForm with a signed-in account', () => {
   });
 
   test('an account email that fills the field clears the error from an earlier empty submit', async () => {
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
-    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     await userEvent.click(screen.getByTestId('subscribe-submit'));
     expect(await screen.findByRole('alert')).not.toBeNull();
     expect(input.getAttribute('aria-invalid')).toBe('true');
@@ -167,13 +168,13 @@ describe('SubscribeForm with a signed-in account', () => {
 
     await waitFor(() => expect(input.value).toBe(ACCOUNT_EMAIL));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(input.getAttribute('aria-invalid')).not.toBe('true');
   });
 
   test('signed out, the email field starts empty', async () => {
-    renderWithI18n(<SubscribeForm source="resources_menu" />);
+    renderWithI18n(<SubscribeDialog open onOpenChange={() => {}} source="resources_menu" />);
 
-    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email address' });
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Email' });
     expect(input.value).toBe('');
   });
 });

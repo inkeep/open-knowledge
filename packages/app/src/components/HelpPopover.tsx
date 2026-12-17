@@ -22,7 +22,7 @@ import type { ComponentProps, FC, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useHasEarlierVersionContent } from '@/components/home/upgrade/use-earlier-version';
 import { ReportBugDialog } from '@/components/ReportBugDialog';
-import { SubscribeForm } from '@/components/SubscribeForm';
+import { SubscribeDialog } from '@/components/SubscribeForm';
 import { ThirdPartyNoticesDialog } from '@/components/ThirdPartyNoticesDialog';
 import { Button } from '@/components/ui/base-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
@@ -155,7 +155,6 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
   const { t } = useLingui();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
-  const [subscribedNow, setSubscribedNow] = useState(false);
   const { subscribed, recordSubscribed } = useMarketingSubscription();
   const bugReport = useReportBug();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -196,15 +195,7 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
 
   return (
     <>
-      <Popover
-        open={popoverOpen}
-        onOpenChange={(open) => {
-          setPopoverOpen(open);
-          if (open) return;
-          setSubscribeOpen(false);
-          setSubscribedNow(false);
-        }}
-      >
+      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -318,39 +309,16 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
                         <Trans>Check for updates</Trans>
                       </ActionRow>
                     ) : null}
-                    {subscribed && !subscribedNow ? null : (
-                      <li>
-                        <Popover open={subscribeOpen} onOpenChange={setSubscribeOpen}>
-                          <PopoverTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                className={cn(HELP_ROW_CLASS, HELP_ACTION_ROW_CLASS)}
-                              />
-                            }
-                          >
-                            <Mail aria-hidden="true" className="size-4 shrink-0" />
-                            <Trans>Subscribe</Trans>
-                          </PopoverTrigger>
-                          <PopoverContent
-                            side="left"
-                            align="center"
-                            sideOffset={20}
-                            className="w-80 p-4"
-                          >
-                            <SubscribeForm
-                              source="resources_menu"
-                              autoFocus
-                              onDismiss={() => setSubscribeOpen(false)}
-                              onSuccess={() => {
-                                proactiveCardsSession.complete('newsletter', Date.now());
-                                setSubscribedNow(true);
-                                recordSubscribed();
-                              }}
-                            />
-                          </PopoverContent>
-                        </Popover>
-                      </li>
+                    {subscribed ? null : (
+                      <ActionRow
+                        icon={Mail}
+                        onSelect={() => {
+                          setPopoverOpen(false);
+                          setSubscribeOpen(true);
+                        }}
+                      >
+                        <Trans>Subscribe</Trans>
+                      </ActionRow>
                     )}
                   </ul>
                 </nav>
@@ -396,6 +364,16 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
       {bugReport.kind === 'desktop' && (
         <ReportBugDialog capture={bugReport.capture} onClose={bugReport.close} />
       )}
+      <SubscribeDialog
+        open={subscribeOpen}
+        onOpenChange={setSubscribeOpen}
+        finalFocus={triggerRef}
+        source="resources_menu"
+        onSuccess={() => {
+          proactiveCardsSession.complete('newsletter', Date.now());
+          recordSubscribed();
+        }}
+      />
       <FeedbackFormDialog
         open={feedbackOpen}
         onOpenChange={setFeedbackOpen}

@@ -119,7 +119,6 @@ export function NewsletterCard({
     >
       <SubscribeEmailForm
         source="post_update_card"
-        compactSubmit
         onSubscribed={() => {
           setSubscribed(true);
           recordSubscribed();
