@@ -2043,6 +2043,9 @@
                   "brain-not-stopped": {
                     "const": 75
                   },
+                  "client-outdated": {
+                    "const": 78
+                  },
                   "cloud-brain-required": {
                     "const": 64
                   },
@@ -79880,7 +79883,7 @@
     "cli brains": "8f0ac032db4e4433",
     "cli brains bind_folder": "b429a60de7825411",
     "cli brains create": "d9c5c3530e97be6e",
-    "cli brains create_from_folder": "b0027b9d9bd14bd5",
+    "cli brains create_from_folder": "a8a6edac01fb32f6",
     "cli brains create_local": "0b119f42e259a869",
     "cli brains delete": "be0519c7b083fb03",
     "cli brains get": "9418ffe0ab26ac44",
@@ -80034,7 +80037,7 @@
     "cli workspaces list_trial_offers": "3fe61818bbd5e565",
     "cli workspaces update": "9bf2315855490d24",
     "mcp account": "4586a77f50018712",
-    "mcp brains": "90a41ded7262d501",
+    "mcp brains": "b410e3abef3098bd",
     "mcp bug_report": "9d3f17e9d1f1078b",
     "mcp comments": "7f880b94236a0d30",
     "mcp exec": "24d2ae53fcb93a89",

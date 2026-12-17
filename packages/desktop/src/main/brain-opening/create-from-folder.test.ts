@@ -143,6 +143,7 @@ describe('what the dialog hears back from the background process', () => {
     ['cloud-sign-in-required', 'sign-in'],
     ['brain-action-permission', 'no-permission'],
     ['cloud-unavailable', 'try-again'],
+    ['client-outdated', 'update-app'],
   ] as const)('the refusal %s reads as %s', (code, reason) => {
     expect(readCreateFromFolderReply(refusal(code))).toEqual({
       answer: { kind: 'refused', reason },

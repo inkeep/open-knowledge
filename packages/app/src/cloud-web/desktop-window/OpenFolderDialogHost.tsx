@@ -275,6 +275,8 @@ function OpenFolderDialog({
         return t`Sign in to your cloud account, then try again.`;
       case 'no-permission':
         return t`You can't create a brain in ${workspaceName}.`;
+      case 'update-app':
+        return t`The cloud needs a newer version of OpenKnowledge. Update the app, then try again.`;
       case 'try-again':
         return t`Couldn't create the brain. Try again.`;
     }

@@ -14493,6 +14493,9 @@ msgstr "Cloud terus merespons dengan kesalahan. Coba lagi sebentar lagi."
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "Cloud memerlukan versi OpenKnowledge yang lebih baru untuk menyinkronkan folder ini dengan aman."
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "Cloud memerlukan versi OpenKnowledge yang lebih baru. Perbarui aplikasi, lalu coba lagi."
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "Cloud perlu diperbarui sebelum dapat menerapkan perubahan ini. Tidak ada yang diubah, dan sinkronisasi folder tetap dijeda."
 

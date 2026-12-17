@@ -14495,6 +14495,9 @@ msgstr "Облако продолжает возвращать ошибку. П�
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "Для безопасной синхронизации этой папки облаку нужна более новая версия OpenKnowledge."
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "Облаку нужна более новая версия OpenKnowledge. Обновите приложение и повторите попытку."
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "Облако необходимо обновить, прежде чем оно сможет применить эти изменения. Ничего не изменено, синхронизация папки остаётся приостановленной."
 

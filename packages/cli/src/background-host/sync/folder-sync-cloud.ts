@@ -1,6 +1,7 @@
 import { parseCloudBrainUrl } from '@inkeep/openknowledge-core';
 import {
   type BrainAudience,
+  ClientOutdatedRefusalSchema,
   can,
   classifyPublicApiError,
   createPublicApiClient,
@@ -18,6 +19,8 @@ import {
   type WorkspaceKind,
 } from '@inkeep/openknowledge-core/public-api-values';
 import type { FolderSyncRefusalCode } from '@inkeep/openknowledge-core/server';
+import { cloudAppVersionHeaders } from '../../brain/app-version.ts';
+import { brainCliUpdateAdvice } from '../../brain/running-product.ts';
 
 export interface CloudWorkspace {
   readonly id: string;
@@ -103,6 +106,18 @@ function refusalOf(
       ? refused('invalid-arguments', false)
       : refused('cloud-unavailable', true);
   if (TRANSIENT_KINDS.has(failure.kind)) return refused('cloud-unavailable', true);
+  const outdated =
+    failure.kind === 'client-outdated'
+      ? ClientOutdatedRefusalSchema.safeParse(failure.data).data
+      : undefined;
+  if (outdated !== undefined)
+    return {
+      kind: 'refused',
+      code: 'client-outdated',
+      message: `This OpenKnowledge app (${outdated.appVersion}) is older than OpenKnowledge Cloud supports (${outdated.minAppVersion} or newer), so nothing ran. ${brainCliUpdateAdvice()}, then try again.`,
+      sent,
+      retryable: false,
+    };
   if (failure.code === 'UNAUTHORIZED') return refused(signInCode, false);
   if (failure.code === 'FORBIDDEN') return refused('brain-action-permission', false);
   if (scopeNotFoundResource(error) === 'workspace')
@@ -134,7 +149,11 @@ export function folderSyncCloud(options: {
     connection: { connectionType: 'folder_sync' },
     validation: 'except-outputs',
     origin: options.origin,
-    headers: { accept: 'application/json', authorization: `Bearer ${options.token}` },
+    headers: {
+      accept: 'application/json',
+      authorization: `Bearer ${options.token}`,
+      ...cloudAppVersionHeaders(),
+    },
     fetch: (url, init) => send(String(url), { ...init, cache: 'no-store' }),
   });
   const call = async <T>(

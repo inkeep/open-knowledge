@@ -624,6 +624,124 @@ test('a new brain whose folder is linked but could not start syncing is reported
   expect(pending.get(folder)).toBeNull();
 });
 
+test('a new brain whose folder sync Cloud refuses to register for an app below its minimum version keeps that brain, asks for the update, and syncs into the same brain after it', async () => {
+  const { r, service, pending } = rig();
+  r.afterPass = state({
+    phase: 'paused',
+    safety: {
+      bindingId: 'binding-1',
+      generation: 4,
+      phase: 'paused',
+      rescanRequired: false,
+      holds: [
+        {
+          kind: 'protocol-upgrade-required',
+          since: 1,
+          detail: { cause: 'client-outdated', refusal: 'client-outdated', source: 'folder-sync' },
+        },
+      ],
+    },
+  });
+  const held = reportOf(await service(create(true), signal));
+  expect(held).toMatchObject({
+    result: 'blocked',
+    created: true,
+    brain: { id: BRAIN_ID, qualifiedName: 'acme/notes' },
+    blocked: { code: 'needs-attention' },
+  });
+  if (held.result !== 'blocked') throw new Error('unreachable');
+  expect(held.blocked.message).toContain('Update the app');
+  expect(held.blocked.message).toContain(
+    'The folder stays linked to the Cloud brain acme/notes, so do not make another brain for it',
+  );
+  expect(held.blocked.message).toContain(
+    `\`open-knowledge-cloud brains sync_folder --op.folder ${commandWord(folder)}\``,
+  );
+  expect(pending.get(folder)).toBeNull();
+
+  r.bindings = [{ projectUrl: BRAIN_URL, folder, principalId: 'p1' }];
+  r.afterPass = state({ phase: 'up-to-date', pending: 0 });
+  expect(
+    await service({ kind: 'sync_folder', target: { folder }, waitMs: 1_000 }, signal),
+  ).toMatchObject({ kind: 'report', report: { result: 'synced', brain: { id: BRAIN_ID } } });
+  expect(r.created).toHaveLength(1);
+  expect(r.uploads).toEqual([folder]);
+});
+
+test('a new brain whose folder sync hold names the app version only as a later cause still asks for the update', async () => {
+  const { r, service } = rig();
+  r.afterPass = state({
+    phase: 'paused',
+    safety: {
+      bindingId: 'binding-1',
+      generation: 4,
+      phase: 'paused',
+      rescanRequired: false,
+      holds: [
+        {
+          kind: 'protocol-upgrade-required',
+          since: 1,
+          detail: { cause: 'registration', source: 'folder-sync' },
+          causes: [
+            { since: 1, detail: { cause: 'registration', source: 'folder-sync' } },
+            {
+              since: 2,
+              detail: {
+                cause: 'client-outdated',
+                refusal: 'client-outdated',
+                source: 'folder-sync',
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  const held = reportOf(await service(create(true), signal));
+  if (held.result !== 'blocked') throw new Error('expected a blocked report');
+  expect(held.blocked.code).toBe('needs-attention');
+  expect(held.blocked.message).toContain('Update the app');
+  expect(held.blocked.message).toContain(
+    'The folder stays linked to the Cloud brain acme/notes, so do not make another brain for it',
+  );
+  expect(held.blocked.message).not.toContain('folder-sync status');
+});
+
+test('a new brain whose folder sync is held for a reason other than the app version, or whose folder went missing, keeps that step instead of asking for an update', async () => {
+  const upgradeHold = (cause: string) => ({
+    kind: 'protocol-upgrade-required',
+    since: 1,
+    detail: { cause, source: 'folder-sync' },
+  });
+  const safety = (cause: string) => ({
+    bindingId: 'binding-1',
+    generation: 4,
+    phase: 'paused' as const,
+    rescanRequired: false,
+    holds: [upgradeHold(cause)],
+  });
+
+  const batchStatus = rig();
+  batchStatus.r.afterPass = state({ phase: 'paused', safety: safety('batch-status') });
+  const unknownBatch = reportOf(await batchStatus.service(create(true), signal));
+  if (unknownBatch.result !== 'blocked') throw new Error('expected a blocked report');
+  expect(unknownBatch.blocked.code).toBe('needs-attention');
+  expect(unknownBatch.blocked.message).toContain('folder-sync status');
+  expect(unknownBatch.blocked.message).not.toContain('Update the app');
+
+  const missing = rig();
+  missing.r.afterPass = state({
+    phase: 'paused',
+    pauseReason: 'folder-missing',
+    safety: safety('client-outdated'),
+  });
+  const gone = reportOf(await missing.service(create(true), signal));
+  if (gone.result !== 'blocked') throw new Error('expected a blocked report');
+  expect(gone.blocked.code).toBe('folder-missing');
+  expect(gone.blocked.message).toContain('The folder is gone.');
+  expect(gone.blocked.message).not.toContain('Update the app');
+});
+
 test('binding a folder with files to an empty brain without consent uploads nothing and asks with its size; with consent it uploads', async () => {
   const { r, service } = rig();
   expect(await service(bind(false), signal)).toMatchObject({
@@ -865,6 +983,45 @@ test('after a create whose answer was lost, a lasting refusal frees the folder a
   );
   expect(refusal.message).toContain(`folder ${folder} and uploadConsent true`);
   expect(pending.get(folder)).toBeNull();
+});
+
+test('after a create whose answer was lost, an outdated-app refusal of the resend keeps its key, so the call after the update finishes the same brain', async () => {
+  const { r, service, pending } = rig();
+  r.createAnswers = [
+    refusedCall('cloud-unavailable', true, 'unknown'),
+    refusedCall('client-outdated', false),
+  ];
+  await service(create(true), signal);
+  expect(await service(create(true), signal)).toEqual({
+    kind: 'refused',
+    code: 'client-outdated',
+    message:
+      'refused client-outdated. An earlier call from this folder may already have made the brain acme/notes. After the update, call again with the same arguments: that call finishes this brain instead of making another.',
+    retryable: false,
+    folder,
+  });
+  expect(pending.get(folder)).not.toBeNull();
+
+  expect(await service(create(true), signal)).toMatchObject({
+    kind: 'report',
+    report: { result: 'synced', created: true, brain: { id: BRAIN_ID } },
+  });
+  expect(r.created).toHaveLength(3);
+  expect(new Set(r.created.map((made) => made.idempotencyKey)).size).toBe(1);
+});
+
+test('an outdated-app refusal of a resend after the brain was made names that brain and keeps it for the call after the update', async () => {
+  const { r, service, pending } = rig();
+  r.creationAnswers = [answered({ status: 'pending' })];
+  await service(create(true, 0), signal);
+  r.createAnswers = [refusedCall('client-outdated', false)];
+  const refusal = await service(create(true), signal);
+  expect(refusal).toMatchObject({ kind: 'refused', code: 'client-outdated', retryable: false });
+  if (refusal.kind !== 'refused') throw new Error('unreachable');
+  expect(refusal.message).toContain(
+    'The brain acme/notes, which an earlier call made from this folder, exists. After the update, call again',
+  );
+  expect(pending.get(folder)).toMatchObject({ brainId: BRAIN_ID });
 });
 
 test('a resend Cloud turns away after a create whose answer was lost keeps its key, so the next retry finishes the same brain', async () => {

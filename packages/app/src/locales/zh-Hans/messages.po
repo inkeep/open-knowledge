@@ -14493,6 +14493,9 @@ msgstr "云端一直返回错误。请稍后重试。"
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "云端需要更新版本的 OpenKnowledge 才能安全地同步此文件夹。"
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "云端需要更新版本的 OpenKnowledge。请更新应用，然后重试。"
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "云端需要先更新，才能应用这些更改。没有做任何更改，文件夹同步会保持暂停。"
 

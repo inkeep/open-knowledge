@@ -354,6 +354,41 @@ test.each([
   },
 );
 
+test('an app too old for the cloud says to update, keeps the folder and name, and Continue after the update makes the brain', async () => {
+  const answers: CreateFromFolderAnswer[] = [{ kind: 'refused', reason: 'update-app' }, CREATED];
+  const shell = await folderWindow({
+    startAddress: '/acme',
+    createFromFolder: () => {
+      const answer = answers.shift();
+      if (answer === undefined) throw new Error('no answer left for this request');
+      return answer;
+    },
+  });
+  const dialog = await chooseFolder('Trip journal');
+
+  await userEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+
+  expect((await dialog.findByRole('alert')).textContent).toBe(
+    'The cloud needs a newer version of OpenKnowledge. Update the app, then try again.',
+  );
+  expect(dialog.getByText(/Field notes$/)).toBeVisible();
+  expect(dialog.getByRole('textbox', { name: 'Brain name' })).toHaveValue('Trip journal');
+
+  await userEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+
+  await shell.shownAt('/acme/trip-journal/');
+  expect(
+    shell.bridge.requests.createFromFolder.map((request) => [
+      request.selection.id,
+      request.name,
+      request.uploadConsent,
+    ]),
+  ).toEqual([
+    ['pick-1', 'Trip journal', false],
+    ['pick-1', 'Trip journal', false],
+  ]);
+});
+
 test.each([
   [
     'a folder that is gone',

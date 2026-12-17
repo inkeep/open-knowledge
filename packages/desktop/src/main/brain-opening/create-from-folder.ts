@@ -34,6 +34,7 @@ const REFUSALS: Readonly<Record<FolderSyncRefusalCode, CreateFromFolderRefusal>>
   'brain-action-permission': 'no-permission',
   'brain-create-failed': 'try-again',
   'cloud-unavailable': 'try-again',
+  'client-outdated': 'update-app',
 };
 
 function refusalFor(code: string): CreateFromFolderRefusal {

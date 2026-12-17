@@ -14493,6 +14493,9 @@ msgstr "ক্লাউড বারবার ত্রুটি দিয়ে
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "এই ফোল্ডারটি নিরাপদে সিঙ্ক করতে ক্লাউডের OpenKnowledge-এর নতুন সংস্করণ দরকার।"
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "ক্লাউডের OpenKnowledge-এর নতুন সংস্করণ দরকার। অ্যাপ আপডেট করুন, তারপর আবার চেষ্টা করুন।"
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "এই পরিবর্তনগুলো প্রয়োগ করার আগে ক্লাউডের একটি হালনাগাদ দরকার। কিছুই বদলানো হয়নি, আর ফোল্ডার সিঙ্ক থেমে থাকে।"
 

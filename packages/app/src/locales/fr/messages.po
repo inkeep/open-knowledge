@@ -14493,6 +14493,9 @@ msgstr "Le cloud a continué de répondre par une erreur. Réessayez dans un ins
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "Le cloud a besoin d’une version plus récente d’OpenKnowledge pour synchroniser ce dossier en toute sécurité."
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "Le cloud a besoin d’une version plus récente d’OpenKnowledge. Mettez à jour l’application, puis réessayez."
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "Le cloud a besoin d’une mise à jour avant de pouvoir appliquer ces modifications. Rien n’a été modifié, et la synchronisation du dossier reste en pause."
 
